@@ -42,9 +42,11 @@ The phone and the computer must be on the same network for Metro.
 
 ## Connect to a computer
 
-Run `vibest device add` on the computer and scan the code on the Connect screen, or paste its link. Computer and phone must both be in the same Tailscale network ([docs/features/device.md](../../docs/features/device.md)). `vibest://connect?link=<link, percent-encoded>` opens the app with a link.
+Run `vibest device add` on the computer and scan the code on the Connect screen, or paste its link. The phone then reaches the computer from anywhere ([docs/features/device.md](../../docs/features/device.md)).
 
-For a trial in a simulator no Tailscale is needed: the app also takes the bearer of a vibestd on `127.0.0.1`, which ends when that vibestd restarts. With a vibestd of your own for the trial, make the link of its `vibestd.json` and the id of its environment (`environmentId` of any row of `vibest ls`):
+The connection is made by `modules/vibest-iroh`, a native module of this app around [iroh-ffi](https://github.com/n0-computer/iroh-ffi) 2.0.0: on Android its Maven package, on iOS the prebuilt library and Swift file of the same release, which the podspec downloads and checks. It needs iOS 17.5 or Android 7.
+
+A trial in a simulator needs no such connection: the app also takes the bearer of a vibestd on `127.0.0.1`, which ends when that vibestd restarts. With a vibestd of your own for the trial, make the link of its `vibestd.json` and the id of its environment (`environmentId` of any row of `vibest ls`):
 
 ```bash
 link=$(jq -r --arg id "$ENVIRONMENT_ID" '.http | "\(.url)/auth/enter?token=\($id).\(.token)"' "$VIBEST_HOME/vibestd.json")

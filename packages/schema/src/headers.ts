@@ -87,8 +87,7 @@ export const HEADERS: ReadonlyArray<Header> = [
     grammar: "bearer",
     forwarded: false,
     tcp: true,
-    description:
-      "Bearer token, required on the TCP listener and not used on the Unix socket: the one vibestd wrote at its start, on 127.0.0.1 only, or the token of a signed-in phone, through Tailscale only",
+    description: "Bearer token vibestd wrote at its start; required on the TCP listener, not used on the Unix socket",
   },
   {
     name: USER_AGENT_HEADER,

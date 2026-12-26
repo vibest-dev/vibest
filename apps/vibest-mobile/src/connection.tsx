@@ -3,13 +3,14 @@ import { remoteLayer } from "@vibest/app-api/api"
 import { AppProvider, newQueryClient, type Notify } from "@vibest/app-api/context"
 import { DEMO_COMPUTERS, DEMO_URL, makeDemo } from "@vibest/app-api/demo"
 import { Fleet } from "@vibest/app-api/fleet"
-import type { Computer } from "@vibest/app-api/pairing"
+import { type Computer, httpTo } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
 
 import { useAppOpen } from "./app-open.ts"
 import { type Computers, ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
+import { phone } from "./iroh.ts"
 import { readLastSeen, writeLastSeen } from "./last-seen.ts"
 import { useToast } from "./toast.tsx"
 import { Loading, Screen } from "./ui.tsx"
@@ -25,7 +26,10 @@ const fleetOf = (computers: readonly Computer[], queryClient: QueryClient): Flee
   }
 
   return new Fleet(
-    computers.map((computer) => ({ computer, layer: (signedOut) => remoteLayer(computer, signedOut) })),
+    computers.map((computer) => ({
+      computer,
+      layer: (signedOut) => remoteLayer(computer, signedOut, httpTo(computer, phone)),
+    })),
     readLastSeen(queryClient),
   )
 }

@@ -21,7 +21,6 @@ appending facts.
   and `remote.*` facts, including `remote.outbox.*`). Historical facts retain their original aggregate keys. The aggregate field is defined by
   `durable: { aggregate: "<field>", version: <n> }` on `Event.durable`.
 - `kv`: `event_log` identifies the ledger. The separate `environment_id` pins the owning environment’s UUID.
-  `tailscale_https_port` and `tailscale_target` are the phones' address ([Devices](#devices)).
 - `migration`: the ids of the incremental schema migrations applied to this file.
 - The read model, one purpose per table: `project`, `project_repository`, `session`, `session_edge`, `unresolved_edge`, `process` (one harness
   run of a session), `execution` (one input a session handled until it ended), `inbox` (text for a session, and whether it
@@ -194,12 +193,9 @@ written, at its end, so `time_updated` of an ended row is its end; rows are neve
 An operational table, written directly by `packages/core/src/device/store.ts` with no facts: who is signed in is a fact of
 now, and a log that is never rewritten must hold no sign-in.
 
-- `device`: one phone that is signed in ([device.md](../features/device.md)). `token_hash` is the SHA-256 of its token,
-  `used_at` its last use, written at most once a day. The row is deleted when the phone is removed or was not used for 30
+- `device`: one phone that is signed in ([device.md](../features/device.md)). `public_key` is the key it proves with
+  each connection, `used_at` its last use, written at most once a day. The row is deleted when the phone is removed or was not used for 30
   days.
-- In `kv`: `tailscale_https_port` is the port of the address Tailscale serves, used again for the next code;
-  `tailscale_target` what that address leads to, `http://127.0.0.1:<port>`, there only while vibestd has it up. By it
-  vibestd knows its own address from every other one of the computer.
 
 ## Facts
 

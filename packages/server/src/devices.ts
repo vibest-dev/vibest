@@ -1,170 +1,145 @@
+import { HttpConnector } from "@vibest/client/client"
 import { DeviceStore } from "@vibest/core/device/store"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { identifierSequence } from "@vibest/core/identifier"
 import { Identity } from "@vibest/core/identity"
-import { Host } from "@vibest/plugin/host"
-import { Device, DeviceNotFound, InvalidDeviceCode, TailscalePortTaken } from "@vibest/schema/device"
+import { Device, DeviceLinkFailed, DeviceNotFound } from "@vibest/schema/device"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Deferred, Duration, Effect, Layer, Semaphore } from "effect"
-import { Digest, SecureRandom } from "effect/crypto"
+import { Clock, Context, Deferred, Duration, Effect, Layer, Schema, Semaphore } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
+import { HttpClient, HttpClientRequest } from "effect/http"
 
-import { Tailscale } from "./tailscale.ts"
+import { VibestApiTools } from "./codemode/vibest-api-tools.ts"
+import { Iroh } from "./environment/iroh.ts"
+import { admittedPhone, servePipe } from "./environment/serve-pipe.ts"
+import { sameToken } from "./web-login.ts"
 
 export * as Devices from "./devices.ts"
 
 export const LINK = Duration.minutes(5)
 export const IDLE = Duration.days(30)
 const RENEW = Duration.days(1)
-export const GRACE = Duration.minutes(1)
-const STOP = Duration.seconds(5)
-const RETRY = Host.reconnectSchedule({ first: Duration.seconds(1), max: Duration.minutes(1) })
 
-const textEncoder = new TextEncoder()
+const readSignIn = Schema.decodeUnknownEffect(Schema.fromJsonString(Device.SignInInput))
+const writeSignedIn = Schema.encodeEffect(Schema.fromJsonString(Device.SignedIn))
 
 const make = Effect.gen(function* () {
   const store = yield* DeviceStore.Service
-  const tailscale = yield* Tailscale.Service
+  const iroh = yield* Iroh.Service
   const self = yield* Identity.Service
   const random = yield* SecureRandom.SecureRandom
-  const digest = yield* Digest.Digest
+  const connect = yield* HttpConnector.Service
   const nextId = yield* identifierSequence("descending")
   const scope = yield* Effect.scope
   const lock = yield* Semaphore.make(1)
-  const local = yield* Deferred.make<string>()
+  const local = yield* Deferred.make<HttpClient.HttpClient>()
   const codes = new Map<string, number>()
-  const signedOut = new Map<string, Deferred.Deferred<void>>()
-  let tailnet: string | undefined
+  const live = new Map<string, Set<Iroh.Connection>>()
 
-  const gone = (deviceId: string) => {
-    const known = signedOut.get(deviceId) ?? Deferred.makeUnsafe<void>()
-    signedOut.set(deviceId, known)
-
-    return known
-  }
-
-  const secret = (bytes: number) => Effect.map(random.randomBytes(bytes), Hex.encode)
-  const hash = (text: string) => digest.digestHex(Digest.sha256, textEncoder.encode(text)).pipe(Effect.orDie)
   const forget = Effect.flatMap(Clock.currentTimeMillis, (now) => store.removeUnused(now - Duration.toMillis(IDLE)))
   const list = Effect.andThen(forget, store.list)
-  const lastPort = Effect.map(store.setting("tailscale_https_port"), (port) => Number(port ?? 443))
 
-  const takeDown = Effect.gen(function* () {
-    const target = yield* store.setting("tailscale_target")
+  const pipe = (connection: Iroh.Connection) =>
+    Effect.gen(function* () {
+      const { publicKey } = connection
+      yield* Effect.acquireRelease(
+        Effect.sync(() => live.set(publicKey, (live.get(publicKey) ?? new Set()).add(connection))),
+        () =>
+          Effect.sync(() => {
+            const open = live.get(publicKey)
+            open?.delete(connection)
 
-    if (target === undefined) return
-    const httpsPort = yield* lastPort
+            if (open?.size === 0) live.delete(publicKey)
+          }),
+      )
+      yield* forget
+      const device = yield* store.byPublicKey(publicKey)
 
-    if ((yield* tailscale.served(httpsPort)) === target) yield* tailscale.off(httpsPort)
-    yield* store.unset("tailscale_target")
-    tailnet = undefined
-  })
+      if (device === undefined) return yield* connection.refuse("signed out")
 
-  const putUp = Effect.fnUntraced(function* (httpsPort: number) {
-    const name = yield* tailscale.name
-    const target = yield* Deferred.await(local)
-    const served = yield* tailscale.served(httpsPort)
-    const samePort = httpsPort === (yield* lastPort)
-    const own = samePort ? yield* store.setting("tailscale_target") : undefined
+      if ((yield* Clock.currentTimeMillis) - device.usedAt >= Duration.toMillis(RENEW))
+        yield* store.used(device.deviceId)
+      const socket = yield* connection.socket.pipe(Effect.timeout(Iroh.HANDSHAKE_WAIT))
+      yield* servePipe(socket, admittedPhone, yield* Deferred.await(local)).pipe(Effect.raceFirst(connection.closed))
+    })
 
-    if (served !== undefined && served !== target && served !== own) return yield* new TailscalePortTaken({ httpsPort })
-
-    if (!samePort || served !== target) yield* takeDown
-    yield* store.set("tailscale_https_port", String(httpsPort))
-    yield* store.set("tailscale_target", target)
-
-    if (served !== target) yield* tailscale.serve(httpsPort, target)
-    tailnet = httpsPort === 443 ? name : `${name}:${httpsPort}`
-
-    return tailnet
-  })
-
-  const unused = Effect.gen(function* () {
+  const enter = Effect.fnUntraced(function* (publicKey: string, { code, name }: Device.SignInInput) {
     const now = yield* Clock.currentTimeMillis
+    const known = [...codes.keys()].find((each) => sameToken(each, code))
 
-    for (const [code, expiresAt] of codes) if (expiresAt <= now) codes.delete(code)
+    if (known === undefined || codes.get(known)! <= now) return undefined
+    codes.delete(known)
 
-    return codes.size === 0 && (yield* list).length === 0
+    return yield* store.signIn({ deviceId: Device.ID.make(`dev_${yield* nextId(now)}`), name, publicKey })
+  }, lock.withPermit)
+
+  const signIn = (connection: Iroh.Connection) =>
+    Effect.gen(function* () {
+      const socket = yield* connection.socket
+      const reader = yield* socket.reader
+      const writer = yield* socket.writer
+      const deviceId = yield* enter(connection.publicKey, yield* Effect.flatMap(Iroh.readLine(reader), readSignIn))
+
+      if (deviceId === undefined) return yield* connection.refuse("the code is not valid")
+      yield* writer.write(`${yield* writeSignedIn({ deviceId, environmentId: self.id, name: self.name })}\n`)
+      yield* connection.closed
+    }).pipe(Effect.timeout(Iroh.HANDSHAKE_WAIT))
+
+  const sync = yield* iroh.door({
+    protocols: ["phone", "phoneSignIn"],
+    needed: Effect.map(list, (devices) => codes.size > 0 || devices.length > 0),
+    serve: (connection) => (connection.protocol === "phoneSignIn" ? signIn(connection) : pipe(connection)),
   })
 
-  const takeDownUnused = Effect.gen(function* () {
-    if (yield* unused) yield* takeDown
-  }).pipe(
-    lock.withPermit,
-    Effect.catch((error) => Effect.logWarning(`the Tailscale address stays on: ${error.message}`)),
-  )
-
-  const start = Effect.gen(function* () {
-    if (yield* unused) yield* takeDown
-    else yield* putUp(yield* lastPort)
-  }).pipe(lock.withPermit)
-
-  yield* Effect.addFinalizer(() =>
-    takeDown.pipe(
-      Effect.timeout(STOP),
-      Effect.interruptible,
-      Effect.catch((error) => Effect.logWarning(`the Tailscale address stays on: ${error.message}`)),
-    ),
-  )
+  const drop = (code: string) => Effect.sync(() => codes.delete(code)).pipe(Effect.andThen(sync), Effect.ignore)
 
   return {
-    listen: Effect.fn("Devices.listen")(function* (url: string) {
-      yield* Deferred.succeed(local, url)
-      yield* start.pipe(
-        Effect.tapError((error) => Effect.logWarning(`phones cannot reach this computer: ${error.message}`)),
-        Effect.catchTag("TailscaleUnavailable", () => Effect.retry(start, RETRY)),
-        Effect.ignore,
+    listen: Effect.fn("Devices.listen")(function* (listener: { readonly port: number; readonly token: string }) {
+      yield* Deferred.succeed(
+        local,
+        HttpClient.mapRequest(connect({ host: "127.0.0.1", port: listener.port }), (request) =>
+          HttpClientRequest.bearerToken(request, listener.token),
+        ),
+      )
+      yield* sync.pipe(
+        Effect.catch((error) => Effect.logWarning(`phones cannot reach this computer: ${error.message}`)),
         Effect.forkIn(scope),
       )
     }),
 
-    tailnet: () => tailnet,
-
-    add: Effect.fn("Devices.add")(function* (httpsPort: number | undefined) {
-      const host = yield* putUp(httpsPort ?? (yield* lastPort))
-      const code = yield* secret(16)
+    add: Effect.fn("Devices.add")(function* () {
+      const code = Hex.encode(yield* random.randomBytes(16))
       const expiresAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(LINK)
-      codes.set(yield* hash(code), expiresAt)
-      yield* takeDownUnused.pipe(Effect.delay(LINK), Effect.forkIn(scope))
+      codes.set(code, expiresAt)
 
-      return { url: `https://${host}/auth/enter?code=${code}`, expiresAt }
-    }, lock.withPermit),
+      return yield* Effect.gen(function* () {
+        yield* sync
+        const endpoint = yield* iroh.endpoint
+        const relay = yield* Iroh.home(endpoint)
+        yield* drop(code).pipe(Effect.delay(LINK), Effect.forkIn(scope))
 
-    signIn: Effect.fn("Devices.signIn")(function* (code: string, name: string) {
-      const key = yield* hash(code)
-      const expiresAt = codes.get(key) ?? 0
-      codes.delete(key)
-      const now = yield* Clock.currentTimeMillis
-
-      if (expiresAt <= now) return yield* new InvalidDeviceCode({})
-      const token = yield* secret(32)
-      const deviceId = Device.ID.make(`dev_${yield* nextId(now)}`)
-      yield* store.insert({ deviceId, name, tokenHash: yield* hash(token) })
-
-      return { deviceId, token, environmentId: self.id, name: self.name }
-    }, lock.withPermit),
-
-    admit: Effect.fnUntraced(function* (token: string) {
-      const device = yield* store.byTokenHash(yield* hash(token))
-
-      if (device === undefined) return undefined
-      const idle = (yield* Clock.currentTimeMillis) - device.usedAt
-
-      if (idle >= Duration.toMillis(IDLE)) return undefined
-
-      if (idle >= Duration.toMillis(RENEW)) yield* store.used(device.deviceId)
-
-      return device.deviceId
+        return {
+          url: Device.linkOf({ publicKey: endpoint.publicKey, code, relays: [relay, ...(yield* iroh.relays)] }),
+          expiresAt,
+        }
+      }).pipe(
+        Effect.scoped,
+        Effect.onError(() => drop(code)),
+        Effect.mapError((error) => new DeviceLinkFailed({ message: error.message })),
+      )
     }),
-
-    signedOut: (deviceId: Device.ID) => Effect.suspend(() => Deferred.await(gone(deviceId))),
 
     list,
 
     remove: Effect.fn("Devices.remove")(function* (deviceId: string) {
-      if (!(yield* store.remove(deviceId))) return yield* new DeviceNotFound({ deviceId })
-      yield* Deferred.succeed(gone(deviceId), undefined)
-      yield* takeDownUnused.pipe(Effect.delay(GRACE), Effect.forkIn(scope))
+      const publicKey = yield* store.remove(deviceId)
+
+      if (publicKey === undefined) return yield* new DeviceNotFound({ deviceId })
+      yield* Effect.forEach([...(live.get(publicKey) ?? [])], (connection) => connection.refuse("signed out"), {
+        discard: true,
+      })
+      yield* sync.pipe(Effect.ignore)
     }),
   }
 })
@@ -178,5 +153,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [DeviceStore.node, Tailscale.node, Identity.node, PlatformNode.secureRandom, PlatformNode.digest],
+  deps: [DeviceStore.node, Iroh.node, Identity.node, VibestApiTools.httpConnectorNode, PlatformNode.secureRandom],
 })

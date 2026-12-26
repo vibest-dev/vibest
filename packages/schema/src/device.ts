@@ -22,40 +22,53 @@ export const Info = Schema.Struct({
 
 export type Info = typeof Info.Type
 
-export const Port = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }))
-
-export const AddInput = Schema.Struct({
-  httpsPort: Schema.optionalKey(Port).annotate({
-    description:
-      "The port Tailscale serves Vibest on (default 443, or the one used before). Another port ends the address before it",
-  }),
-}).annotate({ identifier: "DeviceAddInput" })
-
-export type AddInput = typeof AddInput.Type
-
 export const Invite = Schema.Struct({
   url: Schema.String.annotate({
-    description:
-      "The one-time link to show as a QR code. The Vibest phone app takes it as its sign-in; a browser that opens it is only led to the app",
+    description: "The one-time link to show as a QR code. The Vibest phone app takes it as its sign-in",
   }),
   expiresAt: Schema.Number,
 }).annotate({ identifier: "DeviceInvite" })
 
 export type Invite = typeof Invite.Type
 
+export const PROTOCOLS = { phone: "vibest/phone/1", signIn: "vibest/phone-sign-in/1" } as const
+
+export const Peer = Schema.Struct({
+  publicKey: Schema.String,
+  relays: Schema.NonEmptyArray(Schema.String),
+})
+
+export type Peer = typeof Peer.Type
+
+export interface Link extends Peer {
+  readonly code: string
+}
+
+const LINK = "vibest://connect?link="
+const PARTS = /^([0-9a-f]{64})\.([0-9a-f]{32})\.(https?:\/\/[^\s,]+(?:,https?:\/\/[^\s,]+)*)$/
+
+export const linkOf = ({ publicKey, code, relays }: Link) =>
+  `${LINK}${encodeURIComponent(`${publicKey}.${code}.${relays.join(",")}`)}`
+
+export const readLink = (text: string): Link | undefined => {
+  const given = text.trim()
+  const found = PARTS.exec(given.startsWith(LINK) ? decodeURIComponent(given.slice(LINK.length)) : given)
+
+  if (found === null) return undefined
+  const [, publicKey = "", code = "", relays = ""] = found
+  const [home = "", ...own] = relays.split(",")
+
+  return { publicKey, code, relays: [home, ...own] }
+}
+
 export const SignInInput = Schema.Struct({
-  code: Schema.NonEmptyString.annotate({ description: "code in the link" }),
-  name: Schema.NonEmptyString.check(Schema.isMaxLength(80)).annotate({ description: "The phone's own name" }),
-}).annotate({ identifier: "DeviceSignInInput" })
+  code: Schema.NonEmptyString,
+  name: Schema.NonEmptyString.check(Schema.isMaxLength(80)),
+})
 
 export type SignInInput = typeof SignInInput.Type
 
-export const SignedIn = Schema.Struct({
-  deviceId: ID,
-  token: Schema.String.annotate({ description: "The device's own bearer token; it is shown once" }),
-  environmentId: EnvironmentId,
-  name: Schema.String.annotate({ description: "The computer's name" }),
-}).annotate({ identifier: "DeviceSignedIn" })
+export const SignedIn = Schema.Struct({ deviceId: ID, environmentId: EnvironmentId, name: Schema.String })
 
 export type SignedIn = typeof SignedIn.Type
 
@@ -70,49 +83,12 @@ export class DeviceNotFound extends GuidedError<DeviceNotFound>()(
   }),
 ) {}
 
-export class InvalidDeviceCode extends GuidedError<InvalidDeviceCode>()("InvalidDeviceCode", {}, 410, () => ({
-  message: "This code was used already or is too old",
-  action: "Make a new one on the computer: `vibest device add`.",
-  actionBy: "user",
-})) {}
-
-const TAILSCALE = {
-  not_installed: {
-    message: "Tailscale is not installed on this computer",
-    action: "Install it from https://tailscale.com/download and sign in, here and on the phone.",
-  },
-  not_connected: {
-    message: "Tailscale is not connected on this computer",
-    action: "Open Tailscale, sign in and connect.",
-  },
-  https_off: {
-    message: "HTTPS certificates are off in your Tailscale network",
-    action: "Turn on HTTPS Certificates at https://login.tailscale.com/admin/dns (MagicDNS must be on).",
-  },
-  not_allowed: {
-    message: "Tailscale does not let this user serve an address",
-    action: "Run `sudo tailscale set --operator=$USER` once.",
-  },
-  failed: {
-    message: "Tailscale did not answer as expected",
-    action: "Check that `tailscale status` and `tailscale serve status` work.",
-  },
-} as const
-
-export class TailscaleUnavailable extends GuidedError<TailscaleUnavailable>()(
-  "TailscaleUnavailable",
-  { reason: Schema.Literals(["not_installed", "not_connected", "https_off", "not_allowed", "failed"]) },
+export class DeviceLinkFailed extends GuidedError<DeviceLinkFailed>()(
+  "DeviceLinkFailed",
+  { message: Schema.String },
   503,
-  (e) => ({ ...TAILSCALE[e.reason], actionBy: "user" }),
-) {}
-
-export class TailscalePortTaken extends GuidedError<TailscalePortTaken>()(
-  "TailscalePortTaken",
-  { httpsPort: Port },
-  409,
-  (e) => ({
-    message: `Tailscale already serves something else on port ${e.httpsPort} of this computer`,
-    action: `Use another port: \`vibest device add --https-port ${e.httpsPort === 8443 ? 10000 : 8443}\`.`,
+  () => ({
+    action: "Check this computer's internet connection, then run `vibest device add` again.",
     actionBy: "user",
   }),
 ) {}

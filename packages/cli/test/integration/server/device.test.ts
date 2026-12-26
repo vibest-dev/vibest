@@ -1,50 +1,51 @@
-import http from "node:http"
-
 import { assert, describe, it } from "@effect/vitest"
+import { signInOver, lineLayer, type Line, LineFailed } from "@vibest/app-api/line"
+import { IrohNet, RELAY } from "@vibest/cli/fakes/iroh-fakes"
+import { repoStack } from "@vibest/cli/fakes/machines-fakes"
 import { asCli, asEntry, client } from "@vibest/cli/fakes/rpc-helpers"
+import { services } from "@vibest/cli/vibestd/platform.bun"
+import { PIPE_BASE } from "@vibest/client/pipe"
+import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
-import type { Device } from "@vibest/schema/device"
+import { Device } from "@vibest/schema/device"
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
-import type { Tailscale } from "@vibest/server/tailscale"
+import { Iroh } from "@vibest/server/environment/iroh"
 import * as TcpListener from "@vibest/server/tcp-listener"
-import { Effect, Logger } from "effect"
+import { Context, Effect, Fiber, Layer, Logger, Stream } from "effect"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { TestClock } from "effect/testing"
 
-import { httpRequest, servedWithTcp } from "./http-fixture.ts"
+import { servedWithTcp } from "./http-fixture.ts"
 
-const HOST = "mini.tail1.ts.net"
-const SIGN_IN = "/api/experimental/device/sign-in"
-const protocol = { [PROTOCOL_HEADER]: String(PROTOCOL) }
-const far = { host: HOST, "x-forwarded-host": HOST, "x-forwarded-for": "100.64.0.7", "x-forwarded-proto": "https" }
+const REFUSED = "closed (code 403)"
+const phoneKey = (fill: number) => new Uint8Array(32).fill(fill)
 
-const tailscale = (): Tailscale.Interface => {
-  let target: string | undefined
+const phoneOn = (net: IrohNet, fill: number) =>
+  Effect.map(net.bind({ secretKey: phoneKey(fill), relays: [] }), (endpoint) => ({
+    dial: (peer: Device.Peer, protocol: Iroh.Protocol) =>
+      Effect.gen(function* () {
+        const connection = yield* endpoint.connect({ publicKey: peer.publicKey, relay: peer.relays[0] }, protocol)
+        const socket = yield* connection.socket
+        const reader = yield* Effect.orDie(socket.reader)
+        const writer = yield* socket.writer
+        const context = yield* Effect.context()
+        const run = Effect.runPromiseWith(context)
 
-  return {
-    name: Effect.succeed(HOST),
-    served: () => Effect.sync(() => target),
-    serve: (_, to) => Effect.sync(() => void (target = to)),
-    off: () => Effect.sync(() => void (target = undefined)),
-  }
-}
+        return {
+          read: () =>
+            run(Effect.map(reader.pull, ([bytes]) => (bytes instanceof Uint8Array ? bytes : new Uint8Array()))),
+          write: (bytes) => run(writer.write(bytes)),
+          closed: () => run(Effect.map(connection.closed, ({ refused, message }) => (refused ? REFUSED : message))),
+          close: () => undefined,
+        } satisfies Line
+      }).pipe(Effect.mapError(({ message }) => new LineFailed({ message }))),
+  }))
 
-const openEvents = (port: number, headers: http.OutgoingHttpHeaders) =>
-  Effect.promise(
-    () =>
-      new Promise<{ readonly ended: Promise<void> }>((resolve, reject) => {
-        http
-          .get({ hostname: "127.0.0.1", port, path: "/api/event", headers }, (res) => {
-            const ended = new Promise<void>((done) => void res.once("close", done))
-            res.once("data", () => resolve({ ended }))
-            res.on("error", () => undefined)
-          })
-          .on("error", reject)
-      }),
-  )
-
-describe("a phone at the address Tailscale serves", () => {
-  it.live("signs in once with the link, reads and listens with its token, and is out as soon as it is removed", () => {
+describe("a phone", () => {
+  it.live("signs in once with the link, calls and listens with its key, and is out as soon as it is removed", () => {
     const logs: Array<unknown> = []
+    const net = new IrohNet()
 
     return Effect.scoped(
       Effect.gen(function* () {
@@ -55,95 +56,96 @@ describe("a phone at the address Tailscale serves", () => {
         const agent = (yield* asEntry(raw, repo))["server.device"]
 
         for (const refused of [
-          agent["experimental.device.add"]({ payload: {} }),
+          agent["experimental.device.add"](),
           agent["experimental.device.list"](),
-          agent["experimental.device.remove"]({ params: { deviceId: "dev_000000000001TestTestTestTe" as Device.ID } }),
+          agent["experimental.device.remove"]({ params: { deviceId: "dev_000000000001TestTestTestTe" } }),
         ])
-          assert.strictEqual(
-            (yield* Effect.flip(refused as Effect.Effect<unknown, { _tag: string }>))._tag,
-            "Forbidden",
+          assert.strictEqual((yield* Effect.flip(Effect.asVoid(refused)))._tag, "Forbidden")
+        assert.lengthOf(net.bound, 0)
+
+        const { url } = yield* user["experimental.device.add"]()
+        const link = Device.readLink(url)!
+        assert.deepStrictEqual(link.relays, [RELAY])
+        const phone = yield* phoneOn(net, 5)
+        const other = yield* phoneOn(net, 6)
+
+        const signIn = (from: typeof phone, code = link.code) =>
+          signInOver(from.dial(link, "phoneSignIn"), { code, name: "Phone" })
+
+        const http = (from: typeof phone) =>
+          Effect.map(Layer.build(lineLayer(from.dial(link, "phone"))), (context) =>
+            Context.get(context, HttpClient.HttpClient),
           )
 
-        const { url } = yield* user["experimental.device.add"]({ payload: {} })
-        const code = new URL(url).searchParams.get("code")!
-        assert.isTrue(url.startsWith(`https://${HOST}/auth/enter?code=`), url)
+        const call = (from: HttpClient.HttpClient, path: string, headers: Readonly<Record<string, string>> = {}) =>
+          from.execute(
+            HttpClientRequest.get(`${PIPE_BASE}${path}`).pipe(
+              HttpClientRequest.setHeaders({ [PROTOCOL_HEADER]: String(PROTOCOL), ...headers }),
+            ),
+          )
 
-        const signIn = (headers: http.OutgoingHttpHeaders) =>
-          httpRequest(info.port, "POST", SIGN_IN, { ...protocol, ...headers }, JSON.stringify({ code, name: "Phone" }))
+        assert.strictEqual((yield* Effect.flip(signIn(phone, "0".repeat(32))))._tag, "LineRefused")
+        const { deviceId } = yield* signIn(phone)
+        assert.strictEqual((yield* Effect.flip(signIn(other)))._tag, "LineRefused")
+        const mine = yield* http(phone)
+        assert.strictEqual((yield* call(yield* http(other), "/api/session")).status, 401)
+        assert.strictEqual((yield* call(mine, "/api/session")).status, 200)
 
-        const opened = yield* httpRequest(info.port, "GET", `/auth/enter?code=${code}`, far)
-        assert.strictEqual(opened.status, 200)
-        assert.include(opened.body, `vibest://connect?link=${encodeURIComponent(url)}`)
-        assert.isUndefined(opened.headers["set-cookie"])
+        assert.strictEqual(
+          (yield* call(mine, "/api/session", { [AUTHORIZATION_HEADER]: bearer("x"), origin: "http://evil.example" }))
+            .status,
+          200,
+        )
+        const events = yield* call(mine, "/api/event")
+        const listening = yield* Effect.forkChild(Stream.runDrain(events.stream).pipe(Effect.exit))
 
-        assert.strictEqual((yield* signIn({ ...far, host: "evil.example" })).status, 403)
-        assert.strictEqual((yield* signIn({ host: `127.0.0.1:${info.port}` })).status, 401)
-        const entered = yield* signIn(far)
-        assert.strictEqual(entered.status, 200, entered.body)
-        const phone = JSON.parse(entered.body) as Device.SignedIn
-        const again = yield* signIn(far)
-        assert.strictEqual(again.status, 410)
-        assert.notInclude(again.body, code)
-
-        const read = (token: string, headers: http.OutgoingHttpHeaders = far) =>
-          httpRequest(info.port, "GET", "/api/session", {
-            ...protocol,
-            ...headers,
-            [AUTHORIZATION_HEADER]: bearer(token),
-          })
-
-        assert.strictEqual((yield* read(phone.token)).status, 200)
-        assert.strictEqual((yield* read(phone.token, { host: `127.0.0.1:${info.port}` })).status, 401)
-        assert.strictEqual((yield* read(phone.token, { ...far, origin: "http://evil.example" })).status, 403)
-        assert.strictEqual((yield* read(phone.token, { ...far, "tailscale-funnel-request": "?1" })).status, 403)
-        assert.strictEqual((yield* read(info.token)).status, 401)
-        assert.strictEqual((yield* read(info.token, { ...far, host: `127.0.0.1:${info.port}` })).status, 403)
-        assert.strictEqual((yield* read(info.token, { host: HOST })).status, 401)
-        assert.strictEqual((yield* read(info.token, { host: `127.0.0.1:${info.port}` })).status, 200)
-
-        const events = yield* openEvents(info.port, {
-          ...protocol,
-          ...far,
-          [AUTHORIZATION_HEADER]: bearer(phone.token),
-        })
-
-        assert.deepInclude((yield* user["experimental.device.list"]()).data[0], {
-          deviceId: phone.deviceId,
-          name: "Phone",
-        })
-        yield* user["experimental.device.remove"]({ params: { deviceId: phone.deviceId } })
-        yield* Effect.promise(() => events.ended)
-        assert.strictEqual((yield* read(phone.token)).status, 401)
+        assert.deepInclude((yield* user["experimental.device.list"]()).data[0], { deviceId, name: "Phone" })
+        yield* user["experimental.device.remove"]({ params: { deviceId } })
+        yield* Fiber.join(listening)
+        assert.strictEqual((yield* call(mine, "/api/session")).status, 401)
 
         const written = JSON.stringify(logs)
 
-        for (const secret of [code, phone.token, info.token]) assert.notInclude(written, secret)
+        for (const secret of [link.code, info.token]) assert.notInclude(written, secret)
       }),
     ).pipe(
-      Effect.provide(servedWithTcp({ tailscale: tailscale() })),
+      Effect.provide(servedWithTcp({ iroh: net.bind })),
       Effect.provide(Logger.layer([Logger.make((entry) => void logs.push([entry.message, entry.cause.toString()]))])),
     )
   })
+})
 
-  it.live("a browser there gets no page and no call with the cookie of vibest web", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const info = yield* TcpListener.Service
-        const raw = yield* client
-        const caller = yield* asCli(raw, yield* makeRepository)
-        yield* caller["server.device"]["experimental.device.add"]({ payload: {} })
-        const { url } = yield* caller["server.web"]["web.open"]({ payload: { next: "/" } })
-        const local = { host: `127.0.0.1:${info.port}` }
-        const entered = yield* httpRequest(info.port, "GET", url.slice(info.url.length), local)
-        assert.strictEqual(entered.status, 303, entered.body)
-        const cookie = (entered.headers["set-cookie"]?.[0] ?? "").split(";")[0]!
-        const call = { ...protocol, cookie, "sec-fetch-site": "same-origin" }
+describe("time", () => {
+  it.effect("a code ends after 5 minutes, and iroh with it when no phone signed in", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const computer = yield* repoStack(undefined, { iroh: net.bind })
+      const { url } = yield* computer.cli(computer.raw["server.device"]["experimental.device.add"]())
+      const link = Device.readLink(url)!
+      const phone = yield* phoneOn(net, 5)
+      yield* TestClock.adjust("5 minutes")
+      const late = yield* Effect.flip(signInOver(phone.dial(link, "phoneSignIn"), { code: link.code, name: "Phone" }))
+      assert.strictEqual(late._tag, "LineRefused")
+    }).pipe(Effect.provide(services)),
+  )
 
-        assert.strictEqual((yield* httpRequest(info.port, "GET", "/api/session", { ...call, ...local })).status, 200)
-        assert.strictEqual((yield* httpRequest(info.port, "GET", "/api/session", { ...call, ...far })).status, 401)
-        assert.strictEqual((yield* httpRequest(info.port, "GET", "/", { ...call, ...far })).status, 401)
-        assert.deepStrictEqual((yield* caller["server.device"]["experimental.device.list"]()).data, [])
-      }),
-    ).pipe(Effect.provide(servedWithTcp({ tailscale: tailscale() }))),
+  it.effect("a phone stays signed in while it is used and ends 30 days after its last use", () =>
+    Effect.gen(function* () {
+      const net = new IrohNet()
+      const computer = yield* repoStack(undefined, { iroh: net.bind })
+      const { url } = yield* computer.cli(computer.raw["server.device"]["experimental.device.add"]())
+      const listed = computer.cli(computer.raw["server.device"]["experimental.device.list"]())
+      const link = Device.readLink(url)!
+      const phone = yield* phoneOn(net, 5)
+      yield* signInOver(phone.dial(link, "phoneSignIn"), { code: link.code, name: "Phone" })
+      const { usedAt } = (yield* listed).data[0]!
+      yield* TestClock.adjust("20 days")
+      yield* phone.dial(link, "phone")
+      yield* until(listed, ({ data }) => data[0]!.usedAt > usedAt)
+      yield* TestClock.adjust("20 days")
+      assert.lengthOf((yield* listed).data, 1)
+      yield* TestClock.adjust("10 days")
+      assert.lengthOf((yield* listed).data, 0)
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

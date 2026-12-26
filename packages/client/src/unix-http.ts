@@ -12,7 +12,9 @@ import {
 
 export * as HttpConnector from "./unix-http.ts"
 
-export type Interface = (socket: string) => HttpClient.HttpClient
+export type Address = string | { readonly host: string; readonly port: number }
+
+export type Interface = (address: Address) => HttpClient.HttpClient
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/client/HttpConnector") {}
 

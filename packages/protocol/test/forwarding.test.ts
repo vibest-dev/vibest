@@ -17,7 +17,6 @@ describe("forwarding to another environment", () => {
       "experimental.device.add": "process",
       "experimental.device.list": "process",
       "experimental.device.remove": "process",
-      "experimental.device.signIn": "process",
       "experimental.workflow.run": "process",
       "experimental.workflow.submit": "process",
       "hook.executionEnd": "process",

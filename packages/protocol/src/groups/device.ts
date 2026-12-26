@@ -1,10 +1,4 @@
-import {
-  Device,
-  DeviceNotFound,
-  InvalidDeviceCode,
-  TailscalePortTaken,
-  TailscaleUnavailable,
-} from "@vibest/schema/device"
+import { Device, DeviceLinkFailed, DeviceNotFound } from "@vibest/schema/device"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -15,18 +9,15 @@ import { Page } from "../page.ts"
 
 export const DEVICE_PATH = "/api/experimental/device"
 
-export const DEVICE_SIGN_IN_PATH = `${DEVICE_PATH}/sign-in` as const
-
 const endpoints = HttpApiGroup.make("server.device").add(
   HttpApiEndpoint.post("experimental.device.add", "/api/experimental/device", {
-    payload: Device.AddInput,
     success: Device.Invite,
-    error: [Forbidden, TailscaleUnavailable, TailscalePortTaken],
+    error: [Forbidden, DeviceLinkFailed],
   }).pipe(
-    described("Make the one-time link that signs in the Vibest phone app through Tailscale", "user", {
+    described("Make the one-time link that signs in the Vibest phone app", "user", {
       here: "process",
       description:
-        "Has Tailscale serve this vibestd to the user's own Tailscale network (tailscale serve) when it does not yet, and makes a link that works once, within five minutes. An error says in plain words what is missing",
+        "The link carries this computer's public key, a relay server to reach it by and a code that works once, within five minutes. The phone proves its own key from then on",
     }),
   ),
   HttpApiEndpoint.get("experimental.device.list", "/api/experimental/device", {
@@ -57,18 +48,6 @@ const endpoints = HttpApiGroup.make("server.device").add(
         args: ["deviceId"],
         fields: { deviceId: { name: "id", help: "The id from vibest device ls (dev_…)" } },
       },
-    }),
-  ),
-  HttpApiEndpoint.post("experimental.device.signIn", DEVICE_SIGN_IN_PATH, {
-    payload: Device.SignInInput,
-    success: Device.SignedIn,
-    error: [Forbidden, InvalidDeviceCode],
-  }).pipe(
-    described("Sign the phone app in with the code of a link", "user", {
-      here: "process",
-      raw: false,
-      description:
-        "The one operation the TCP listener takes without authorization: the code is the authorization. The answer's token is the device's bearer from then on",
     }),
   ),
 )

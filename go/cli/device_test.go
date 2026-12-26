@@ -6,29 +6,18 @@ import (
 )
 
 func TestDeviceAddPrintsTheLinkOfTheAnswer(t *testing.T) {
-	link := "https://mini.tail1.ts.net/auth/enter?code=c"
-	for _, c := range []struct {
-		args []string
-		body string
-	}{{[]string{"device", "add"}, "{}"}, {[]string{"device", "add", "--https-port", "8443"}, `{"httpsPort":8443}`}} {
-		h := newHarness(t, false)
-		server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(`{"url":"`+link+`","expiresAt":1}`))
-		out := h.run(t, c.args)
-		reqs := server.wait(t)
-		if out.Code != 0 || out.Stdout != link+"\n" || !strings.Contains(out.Stderr, "works once") || len(reqs) != 2 || reqs[1].Method != "POST" || reqs[1].Route != "/api/experimental/device" || reqs[1].Body != c.body {
-			t.Fatalf("%v: %+v %+v", c.args, out, reqs)
-		}
-	}
+	link := "vibest://connect?link=c"
 	h := newHarness(t, false)
-	for _, port := range []string{"0", "65536", "https"} {
-		if out := h.run(t, []string{"device", "add", "--https-port", port}); out.Code != 2 {
-			t.Errorf("port %s: %+v", port, out)
-		}
+	server := spawnScriptedServer(t, h.sock, ok200(pingReply(true)), ok200(`{"url":"`+link+`","expiresAt":1}`))
+	out := h.run(t, []string{"device", "add"})
+	reqs := server.wait(t)
+	if out.Code != 0 || out.Stdout != link+"\n" || !strings.Contains(out.Stderr, "works once") || len(reqs) != 2 || reqs[1].Method != "POST" || reqs[1].Route != "/api/experimental/device" || reqs[1].Body != "" {
+		t.Fatalf("%+v %+v", out, reqs)
 	}
 }
 
 func TestQRTextDrawsSquareRowsOfOneWidth(t *testing.T) {
-	drawn, err := qrText("https://mini.tail1.ts.net/auth/enter?code=0123456789abcdef0123456789abcdef")
+	drawn, err := qrText("vibest://connect?link=0123456789abcdef0123456789abcdef")
 	if err != nil {
 		t.Fatal(err)
 	}

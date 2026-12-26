@@ -1,7 +1,10 @@
 import { type Computer, signOut } from "@vibest/app-api/pairing"
+import { Device } from "@vibest/schema/device"
 import { Schema } from "effect"
 import * as SecureStore from "expo-secure-store"
 import { Alert } from "react-native"
+
+import { phone } from "./iroh.ts"
 
 const LIST = "vibest.computers"
 
@@ -18,6 +21,7 @@ const Saved = Schema.fromJsonString(
     url: Schema.String,
     token: Schema.String,
     deviceId: Schema.String,
+    peer: Schema.optionalKey(Device.Peer),
   }),
 )
 
@@ -38,7 +42,7 @@ const saved = async (id: string): Promise<readonly Computer[]> => {
 }
 
 const leave = async (computer: Computer) => {
-  if (!computer.url.startsWith("http") || (await signOut(computer))) return
+  if (!computer.url.startsWith("http") || (await signOut(computer, phone))) return
   Alert.alert(
     "Removed from this phone only",
     `${computer.name} was offline, so it still lists this phone. Remove it on ${computer.name} in Settings → Phones, or with vibest device remove.`,
@@ -51,7 +55,8 @@ export const deviceStore: ComputerStore = {
   add: async (computer) => {
     const known = await ids()
 
-    for (const before of await saved(computer.id)) void signOut(before)
+    for (const before of await saved(computer.id))
+      if (before.deviceId !== computer.deviceId) void signOut(before, phone)
 
     await SecureStore.setItemAsync(keyOf(computer.id), JSON.stringify(computer), options)
 

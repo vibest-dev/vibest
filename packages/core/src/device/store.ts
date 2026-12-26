@@ -6,22 +6,25 @@ import { Database } from "../database/database.ts"
 
 export * as DeviceStore from "./store.ts"
 
-export type Setting = "tailscale_https_port" | "tailscale_target"
-
 const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
 
   return {
-    insert: Effect.fn("DeviceStore.insert")(function* (
-      device: Pick<Device.Info, "deviceId" | "name"> & { readonly tokenHash: string },
+    signIn: Effect.fn("DeviceStore.signIn")(function* (
+      device: Pick<Device.Info, "deviceId" | "name"> & { readonly publicKey: string },
     ) {
       const now = yield* Clock.currentTimeMillis
-      yield* sql`INSERT INTO device (id, name, token_hash, created_at, used_at)
-        VALUES (${device.deviceId}, ${device.name}, ${device.tokenHash}, ${now}, ${now})`.pipe(Effect.orDie)
+
+      const rows = yield* sql<{ id: Device.ID }>`INSERT INTO device (id, name, public_key, created_at, used_at)
+        VALUES (${device.deviceId}, ${device.name}, ${device.publicKey}, ${now}, ${now})
+        ON CONFLICT (public_key) DO UPDATE SET name = excluded.name, used_at = excluded.used_at
+        RETURNING id`.pipe(Effect.orDie)
+
+      return rows[0]!.id
     }),
 
-    byTokenHash: Effect.fn("DeviceStore.byTokenHash")((tokenHash: string) =>
-      sql<Device.Info>`SELECT id AS device_id, name, created_at, used_at FROM device WHERE token_hash = ${tokenHash}`.pipe(
+    byPublicKey: Effect.fn("DeviceStore.byPublicKey")((publicKey: string) =>
+      sql<Device.Info>`SELECT id AS device_id, name, created_at, used_at FROM device WHERE public_key = ${publicKey}`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
       ),
@@ -36,30 +39,14 @@ const make = Effect.gen(function* () {
     }),
 
     remove: Effect.fn("DeviceStore.remove")((id: string) =>
-      sql`DELETE FROM device WHERE id = ${id} RETURNING id`.pipe(
-        Effect.map((rows) => rows.length > 0),
+      sql<{ publicKey: string }>`DELETE FROM device WHERE id = ${id} RETURNING public_key`.pipe(
+        Effect.map((rows) => rows[0]?.publicKey),
         Effect.orDie,
       ),
     ),
 
     removeUnused: Effect.fn("DeviceStore.removeUnused")(function* (since: number) {
       yield* sql`DELETE FROM device WHERE used_at <= ${since}`.pipe(Effect.orDie)
-    }),
-
-    setting: Effect.fn("DeviceStore.setting")((key: Setting) =>
-      sql<{ value: string }>`SELECT value FROM kv WHERE key = ${key}`.pipe(
-        Effect.map((rows) => rows[0]?.value),
-        Effect.orDie,
-      ),
-    ),
-
-    set: Effect.fn("DeviceStore.set")(function* (key: Setting, value: string) {
-      yield* sql`INSERT INTO kv (key, value) VALUES (${key}, ${value})
-        ON CONFLICT (key) DO UPDATE SET value = excluded.value`.pipe(Effect.orDie)
-    }),
-
-    unset: Effect.fn("DeviceStore.unset")(function* (key: Setting) {
-      yield* sql`DELETE FROM kv WHERE key = ${key}`.pipe(Effect.orDie)
     }),
   }
 })

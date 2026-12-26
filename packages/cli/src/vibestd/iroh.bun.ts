@@ -1,10 +1,18 @@
 import type { BiStream, Connection, Endpoint, Incoming } from "@number0/iroh"
 import { stdioSocket } from "@vibest/client/pipe"
+import { Device } from "@vibest/schema/device"
 import { messageOf } from "@vibest/schema/error"
 import { Iroh } from "@vibest/server/environment/iroh"
-import { Cause, Deferred, Effect, Stream } from "effect"
+import { Cause, Deferred, Effect, Stream, Struct } from "effect"
 
-const PROTOCOLS = { pipe: "vibest/pipe/1", redeem: "vibest/redeem/1" } as const
+const PROTOCOLS = {
+  pipe: "vibest/pipe/1",
+  redeem: "vibest/redeem/1",
+  phone: Device.PROTOCOLS.phone,
+  phoneSignIn: Device.PROTOCOLS.signIn,
+} as const satisfies Record<Iroh.Protocol, string>
+
+const protocolOf = (alpn: string) => Struct.keys(PROTOCOLS).find((protocol) => PROTOCOLS[protocol] === alpn) ?? "pipe"
 const REFUSED = 403n
 const CHUNK = 64 * 1024
 const CLOSE_WAIT = "2 seconds"
@@ -61,7 +69,7 @@ export const handshake = <C extends Native>(
 
       return {
         publicKey: connection.remoteId().toString(),
-        protocol: new TextDecoder().decode(connection.alpn()) === PROTOCOLS.redeem ? "redeem" : "pipe",
+        protocol: protocolOf(new TextDecoder().decode(connection.alpn())),
         socket: Effect.flatMap(
           attempt(() => stream(connection)),
           socketOf,

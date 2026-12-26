@@ -8,21 +8,19 @@ import { GENERATION } from "@vibest/protocol/protocol"
 import { Environment, EnvironmentInviteFailed, GuestNotFound } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, Exit, Layer, Schema, Scope, Semaphore, Stream } from "effect"
+import { Clock, Context, Duration, Effect, Layer, Schema, Semaphore } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
 
 import { VibestApiTools } from "../codemode/vibest-api-tools.ts"
 import { sameToken } from "../web-login.ts"
 import { Iroh } from "./iroh.ts"
-import { servePipe } from "./serve-pipe.ts"
+import { admitted, servePipe } from "./serve-pipe.ts"
 
 export * as Guests from "./guests.ts"
 
 export const INVITE_TTL = Duration.minutes(10)
 const SECRET_BYTES = 32
-const HANDSHAKE_WAIT = Duration.seconds(10)
-const RELAY_WAIT = Duration.seconds(20)
 
 const commandName = (name: string) => {
   const plain = name.replaceAll(/[^A-Za-z0-9._-]+/g, "-")
@@ -41,7 +39,6 @@ const make = Effect.gen(function* () {
   const lock = yield* Semaphore.make(1)
   const invites = new Map<string, number>()
   const live = new Map<string, Set<Iroh.Connection>>()
-  let accepting: Scope.Closeable | undefined
 
   const pipe = (connection: Iroh.Connection) =>
     Effect.gen(function* () {
@@ -59,8 +56,8 @@ const make = Effect.gen(function* () {
       const guest = (yield* remoteStore.guests).find((row) => row.publicKey === publicKey)
 
       if (guest === undefined) return yield* connection.refuse("not a guest")
-      const socket = yield* connection.socket.pipe(Effect.timeout(HANDSHAKE_WAIT))
-      yield* servePipe(socket, guest.environmentId, http).pipe(Effect.raceFirst(connection.closed))
+      const socket = yield* connection.socket.pipe(Effect.timeout(Iroh.HANDSHAKE_WAIT))
+      yield* servePipe(socket, admitted(guest.environmentId), http).pipe(Effect.raceFirst(connection.closed))
     })
 
   const accept = (publicKey: string, input: typeof Iroh.RedeemInput.Type) =>
@@ -100,51 +97,18 @@ const make = Effect.gen(function* () {
         yield* writer.write(`${yield* Schema.encodeEffect(Iroh.Redeemed)(answer)}\n`)
 
         return true
-      }).pipe(Effect.timeout(HANDSHAKE_WAIT))
+      }).pipe(Effect.timeout(Iroh.HANDSHAKE_WAIT))
 
       yield* answered
-        ? connection.closed.pipe(Effect.timeout(HANDSHAKE_WAIT))
+        ? connection.closed.pipe(Effect.timeout(Iroh.HANDSHAKE_WAIT))
         : connection.refuse("the code is not valid")
     })
 
-  const serve = (handshake: Iroh.Handshake) =>
-    handshake.pipe(
-      Effect.timeout(HANDSHAKE_WAIT),
-      Effect.flatMap((connection) => (connection.protocol === "redeem" ? redeem(connection) : pipe(connection))),
-      Effect.scoped,
-      Effect.ignore,
-      Effect.catchDefect((defect) => Effect.logError("serving another environment failed", defect)),
-    )
-
-  const sync = lock.withPermit(
-    Effect.gen(function* () {
-      const needed = invites.size > 0 || (yield* remoteStore.guests).length > 0
-
-      if (needed === (accepting !== undefined)) return
-
-      if (accepting !== undefined) {
-        const held = accepting
-        accepting = undefined
-
-        return yield* Scope.close(held, Exit.void)
-      }
-
-      const held = yield* Scope.fork(scope)
-
-      yield* iroh.endpoint.pipe(
-        Effect.flatMap((endpoint) =>
-          endpoint.incoming.pipe(
-            Stream.mapEffect(serve, { concurrency: "unbounded" }),
-            Stream.runDrain,
-            Effect.forkScoped,
-          ),
-        ),
-        Scope.provide(held),
-        Effect.onError(() => Scope.close(held, Exit.void)),
-      )
-      accepting = held
-    }),
-  )
+  const sync = yield* iroh.door({
+    protocols: ["pipe", "redeem"],
+    needed: Effect.map(remoteStore.guests, (guests) => invites.size > 0 || guests.length > 0),
+    serve: (connection) => (connection.protocol === "redeem" ? redeem(connection) : pipe(connection)),
+  })
 
   const drop = (secret: string) => Effect.sync(() => invites.delete(secret)).pipe(Effect.andThen(sync), Effect.ignore)
 
@@ -172,13 +136,7 @@ const make = Effect.gen(function* () {
         yield* sync
         const endpoint = yield* iroh.endpoint
 
-        const relay = yield* endpoint.relay.pipe(
-          Effect.timeoutOrElse({
-            duration: RELAY_WAIT,
-            orElse: () => Effect.fail(new Iroh.IrohFailed({ message: "no relay server answered in 20 s" })),
-          }),
-        )
-
+        const relay = yield* Iroh.home(endpoint)
         yield* drop(secret).pipe(Effect.delay(INVITE_TTL), Effect.forkIn(scope))
 
         return {

@@ -14,9 +14,7 @@ export const DeviceHandler = HttpApiBuilder.group(VibestApi, "server.device", (h
     const checks = yield* CallerChecks.Service
 
     return handlers
-      .handle("experimental.device.add", ({ payload }) =>
-        Effect.andThen(checks.userOnly("device.add", PERSON), devices.add(payload.httpsPort)),
-      )
+      .handle("experimental.device.add", () => Effect.andThen(checks.userOnly("device.add", PERSON), devices.add()))
       .handle("experimental.device.list", () =>
         Effect.andThen(
           checks.userOnly("device.list", PERSON),
@@ -25,9 +23,6 @@ export const DeviceHandler = HttpApiBuilder.group(VibestApi, "server.device", (h
       )
       .handle("experimental.device.remove", ({ params }) =>
         Effect.andThen(checks.userOnly("device.remove", PERSON), devices.remove(params.deviceId)),
-      )
-      .handle("experimental.device.signIn", ({ payload }) =>
-        Effect.andThen(checks.userOnly("device.signIn", PERSON), devices.signIn(payload.code, payload.name)),
       )
   }),
 )

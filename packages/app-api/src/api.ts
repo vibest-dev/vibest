@@ -89,7 +89,7 @@ const on =
 const withRemote = (request: HttpClientRequest.HttpClientRequest, remote: Remote) => {
   const located = remote.url === undefined ? request : HttpClientRequest.prependUrl(request, remote.url)
 
-  return remote.token === undefined ? located : HttpClientRequest.bearerToken(located, remote.token)
+  return remote.token ? HttpClientRequest.bearerToken(located, remote.token) : located
 }
 
 export const httpClient = (client: HttpClient.HttpClient, signedOut: SignedOut["Service"], remote: Remote = {}) =>
@@ -145,20 +145,21 @@ export const liveEventsLayer = Layer.effect(
   })),
 )
 
-const fetchLayer = (signedOut: SignedOut["Service"], remote: Remote) => {
+const appLayer = (signedOut: SignedOut["Service"], remote: Remote, http: Layer.Layer<HttpClient.HttpClient>) => {
   const client = clientLayer.pipe(
-    Layer.provide([FetchHttpClient.layer, Layer.succeed(SignedOut, signedOut), Layer.succeed(RemoteTarget, remote)]),
+    Layer.provide([http, Layer.succeed(SignedOut, signedOut), Layer.succeed(RemoteTarget, remote)]),
   )
 
   return Layer.merge(client, liveEventsLayer.pipe(Layer.provide(client)))
 }
 
-export const browserLayer = (signedOut: SignedOut["Service"]) => fetchLayer(signedOut, {})
+export const browserLayer = (signedOut: SignedOut["Service"]) => appLayer(signedOut, {}, FetchHttpClient.layer)
 
 export const remoteLayer = (
   remote: { readonly url: string; readonly token: string },
   signedOut: SignedOut["Service"],
-) => fetchLayer(signedOut, remote)
+  http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
+) => appLayer(signedOut, remote, http)
 
 const LIMIT = 500
 

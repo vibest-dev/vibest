@@ -1,7 +1,8 @@
 import stream from "node:stream"
 
 import { assert, describe, it } from "@effect/vitest"
-import { connectPipe, stdioSocket } from "@vibest/client/pipe"
+import { connectPipe } from "@vibest/client/connect-pipe"
+import { stdioSocket } from "@vibest/client/pipe"
 import { Effect, Fiber, Predicate } from "effect"
 import { TestClock } from "effect/testing"
 

@@ -1,38 +1,72 @@
-import { PROTOCOL } from "@vibest/schema/version"
+import { Device } from "@vibest/schema/device"
 import { describe, expect, it } from "vitest"
 
-import { type Computer, inviteOf, signIn, signOut } from "../src/pairing.ts"
+import { problemOf } from "../src/connection-problem.ts"
+import { dialed, type Line } from "../src/line.ts"
+import { type Computer, inviteOf, type Phone, signIn, signOut } from "../src/pairing.ts"
 
-const LINK = "https://mini.tail1.ts.net/auth/enter?code=c0de"
+const PEER = { publicKey: "ab".repeat(32), relays: ["https://relay.example/", "https://own.example/"] } as const
 
-const answer =
-  (status: number): typeof globalThis.fetch =>
-  async () =>
-    Response.json({}, { status })
+const CODE = "0123456789abcdef0123456789abcdef"
 
-const fails =
-  (message: string): typeof globalThis.fetch =>
-  async () => {
-    throw new TypeError("fetch failed", { cause: new Error(message) })
+const LINK = Device.linkOf({ ...PEER, code: CODE })
+
+const COMPUTER: Computer = {
+  id: "00000000-0000-4000-8000-000000000001",
+  name: "mini",
+  url: "http://vibest",
+  token: "",
+  deviceId: "dev_000000000001TestTestTestTe",
+  peer: PEER,
+}
+
+const offline: Phone = { dial: () => dialed(() => Promise.reject(new Error("timed out"))) }
+
+const answering = (text: string, closed = "closed by peer (code 0)") => {
+  const asked: { protocol: string; peer: Device.Peer; text: string }[] = []
+
+  const phone: Phone = {
+    dial: (peer, protocol) =>
+      dialed(async (): Promise<Line> => {
+        const written = Promise.withResolvers<void>()
+
+        return {
+          write: async (bytes) => {
+            asked.push({ protocol, peer, text: new TextDecoder().decode(bytes) })
+            written.resolve()
+          },
+          read: async () => {
+            await written.promise
+
+            return new TextEncoder().encode(text)
+          },
+          closed: async () => {
+            await written.promise
+
+            return closed
+          },
+          close: () => undefined,
+        }
+      }),
   }
 
-const problem = (fetch: typeof globalThis.fetch, link = LINK) =>
-  signIn(link, "Phone", fetch).then(
+  return { asked, phone }
+}
+
+const problem = (phone: Phone) =>
+  signIn(LINK, "Phone", phone).then(
     () => "signed in",
     (error: { readonly problem: { readonly type: string } }) => error.problem.type,
   )
 
 describe("pairing", () => {
-  it("reads the link of a code, by itself and inside the app's own link", () => {
-    const invite = { url: "https://mini.tail1.ts.net", host: "mini.tail1.ts.net", code: "c0de" }
-
-    expect(inviteOf(` ${LINK} `)).toEqual(invite)
-    expect(inviteOf(`vibest://connect?link=${encodeURIComponent(LINK)}`)).toEqual(invite)
-    expect(inviteOf("https://mini.tail1.ts.net:8443/auth/enter?code=c0de")?.url).toBe("https://mini.tail1.ts.net:8443")
+  it("reads the link of a code, also as the app gets it from the system", () => {
+    expect(inviteOf(` ${LINK} `)).toEqual({ ...PEER, code: CODE })
+    expect(inviteOf(`${PEER.publicKey}.${CODE}.${PEER.relays.join(",")}`)).toEqual({ ...PEER, code: CODE })
   })
 
   it("takes the bearer of a vibestd on 127.0.0.1 for a trial in a simulator, without asking it for a sign-in", async () => {
-    expect(await signIn("http://127.0.0.1:4100/auth/enter?token=env.t0ken", "Phone", fails("not asked"))).toEqual({
+    expect(await signIn("http://127.0.0.1:4100/auth/enter?token=env.t0ken", "Phone", offline)).toEqual({
       id: "env",
       name: "127.0.0.1:4100",
       url: "http://127.0.0.1:4100",
@@ -46,90 +80,39 @@ describe("pairing", () => {
       "",
       "hello",
       "vibest://connect",
-      "https://mini.tail1.ts.net/auth/enter",
-      "https://mini.tail1.ts.net/?code=c0de",
-      "http://mini.tail1.ts.net/auth/enter?code=c0de",
+      "vibest://connect?link=c0de",
+      `${PEER.publicKey}.${CODE}.`,
+      `${PEER.publicKey}.${CODE}.relay.example`,
       "http://192.168.1.5:4100/auth/enter?token=env.t0ken",
       "http://127.0.0.1:4100/auth/enter?ticket=t1&next=%2F",
       "https://evil.example/auth/enter?code=c0de",
-      "https://ts.net.evil.example/auth/enter?code=c0de",
     ])
       expect(inviteOf(text)).toBeNull()
   })
 
-  it("trades the code for the token of this phone", async () => {
-    const seen: Array<{ url: string; init: RequestInit | undefined }> = []
+  it("trades the code for a place on the computer's list", async () => {
+    const { id, deviceId, name } = COMPUTER
+    const { asked, phone } = answering(`${JSON.stringify({ environmentId: id, deviceId, name })}\n`)
 
-    const computer = await signIn(LINK, "Phone", async (input, init) => {
-      seen.push({ url: String(input), init })
-
-      return Response.json({
-        deviceId: "dev_000000000001TestTestTestTe",
-        token: "t0ken",
-        environmentId: "00000000-0000-4000-8000-000000000001",
-        name: "mini",
-      })
-    })
-
-    expect(computer).toEqual({
-      id: "00000000-0000-4000-8000-000000000001",
-      name: "mini",
-      url: "https://mini.tail1.ts.net",
-      token: "t0ken",
-      deviceId: "dev_000000000001TestTestTestTe",
-    })
-    expect(seen[0]?.url).toBe("https://mini.tail1.ts.net/api/experimental/device/sign-in")
-    expect(seen[0]?.init?.body).toBe(JSON.stringify({ code: "c0de", name: "Phone" }))
-    expect(new Headers(seen[0]?.init?.headers).get("vibest-protocol")).toBe(String(PROTOCOL))
+    expect(await signIn(LINK, "Phone", phone)).toEqual(COMPUTER)
+    expect(asked).toEqual([
+      { protocol: "vibest/phone-sign-in/1", peer: PEER, text: `${JSON.stringify({ code: CODE, name: "Phone" })}\n` },
+    ])
   })
 
   it("signs this phone out on the computer, and says when it is still listed there", async () => {
-    const computer: Computer = {
-      id: "env",
-      name: "mini",
-      url: "https://mini.tail1.ts.net",
-      token: "t0ken",
-      deviceId: "dev_1",
-    }
-
-    const seen: Array<{ url: string; init: RequestInit | undefined }> = []
-
-    const there = await signOut(computer, async (input, init) => {
-      seen.push({ url: String(input), init })
-
-      return new Response(null, { status: 204 })
-    })
-
-    expect(there).toBe(true)
-    expect(seen[0]?.url).toBe("https://mini.tail1.ts.net/api/experimental/device/dev_1")
-    expect(seen[0]?.init?.method).toBe("DELETE")
-    expect(new Headers(seen[0]?.init?.headers).get("authorization")).toBe("Bearer t0ken")
-    expect(await signOut(computer, answer(401))).toBe(true)
-    expect(await signOut(computer, answer(404))).toBe(true)
-    expect(await signOut(computer, answer(502))).toBe(false)
-    expect(await signOut(computer, fails("The request timed out."))).toBe(false)
+    expect(await signOut(COMPUTER, answering("", "closed by peer: signed out (code 403)").phone)).toBe(true)
+    expect(await signOut(COMPUTER, offline)).toBe(false)
   })
 
   it("says what is wrong", async () => {
-    expect(await problem(answer(410))).toBe("code")
-    expect(await problem(answer(409))).toBe("version")
-    expect(await problem(answer(502))).toBe("stopped")
-    expect(await problem(fails("A server with the specified hostname could not be found."))).toBe("no_tailscale")
-    expect(await problem(fails('Unable to resolve host "mini.tail1.ts.net": No address associated'))).toBe(
-      "no_tailscale",
-    )
-    expect(await problem(fails("The request timed out."))).toBe("asleep")
-    expect(await problem(fails("The Internet connection appears to be offline."))).toBe("offline")
-    expect(await problem(fails("Could not connect to the server."))).toBe("stopped")
-    expect(await problem(fails("Failed to connect to mini.tail1.ts.net/100.64.0.7:443"))).toBe("stopped")
-    expect(
-      await problem(
-        fails("failed to connect to mini.tail1.ts.net/100.64.0.7 (port 443) from /100.64.0.8 after 10000ms"),
-      ),
-    ).toBe("asleep")
-    await expect(signIn(LINK, "Phone", fails("Could not connect to the server."))).rejects.toThrow(
-      "This code is too old, or Vibest is not running on mini. Make a new code there.",
-    )
-    expect(await problem(answer(200), "https://evil.example/auth/enter?code=c0de")).toBe("other")
+    expect(await problem(answering("", "closed by peer: the code is not valid (code 403)").phone)).toBe("code")
+    expect(await problem(offline)).toBe("asleep")
+    const place = { name: "mini" }
+
+    expect(problemOf({ status: 401 }, place).type).toBe("signed_out")
+    expect(problemOf({ status: 409 }, place).type).toBe("version")
+    expect(problemOf({ status: 502 }, place).type).toBe("stopped")
+    expect(problemOf(new Error("The Internet connection appears to be offline."), place).type).toBe("offline")
   })
 })

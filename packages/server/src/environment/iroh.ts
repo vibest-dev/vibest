@@ -13,6 +13,7 @@ import {
   Data,
   Duration,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Path,
@@ -20,8 +21,9 @@ import {
   RcRef,
   Result,
   Schema,
-  type Scope,
-  type Stream,
+  Scope,
+  Semaphore,
+  Stream,
 } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Base64 } from "effect/encoding"
@@ -35,11 +37,13 @@ export * as Iroh from "./iroh.ts"
 const KEY_BYTES = 32
 const IDLE = Duration.minutes(1)
 const ANSWER_WAIT = Duration.seconds(20)
+const RELAY_WAIT = Duration.seconds(20)
+export const HANDSHAKE_WAIT = Duration.seconds(10)
 const LINE_MAX = 4096
 
 export class IrohFailed extends Data.TaggedError("IrohFailed")<{ readonly message: string }> {}
 
-export type Protocol = "pipe" | "redeem"
+export type Protocol = "pipe" | "redeem" | "phone" | "phoneSignIn"
 
 export interface Peer {
   readonly publicKey: string
@@ -73,8 +77,18 @@ export class Bind extends Context.Service<
 
 export const bindNode = LayerNode.unbound(Bind)
 
+type Serve = (connection: Connection) => Effect.Effect<unknown, unknown, Scope.Scope>
+
+export interface Door {
+  readonly protocols: ReadonlyArray<Protocol>
+  readonly needed: Effect.Effect<boolean>
+  readonly serve: Serve
+}
+
 export interface Interface {
+  readonly relays: Effect.Effect<ReadonlyArray<string>>
   readonly endpoint: Effect.Effect<Endpoint, IrohFailed, Scope.Scope>
+  readonly door: (door: Door) => Effect.Effect<Effect.Effect<void, IrohFailed>, never, Scope.Scope>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/server/Iroh") {}
@@ -136,8 +150,72 @@ const make = Effect.gen(function* () {
     idleTimeToLive: IDLE,
   })
 
-  return Service.of({ endpoint: RcRef.get(shared) })
+  const serving = new Map<Protocol, Serve>()
+
+  const answer = (handshake: Handshake) =>
+    handshake.pipe(
+      Effect.timeout(HANDSHAKE_WAIT),
+      Effect.flatMap(
+        (connection) => serving.get(connection.protocol)?.(connection) ?? connection.refuse("nobody is let in here"),
+      ),
+      Effect.scoped,
+      Effect.ignore,
+      Effect.catchDefect((defect) => Effect.logError("serving a connection failed", defect)),
+    )
+
+  const arrivals = yield* RcRef.make({
+    acquire: Effect.flatMap(RcRef.get(shared), (endpoint) =>
+      endpoint.incoming.pipe(
+        Stream.mapEffect(answer, { concurrency: "unbounded" }),
+        Stream.runDrain,
+        Effect.forkScoped,
+      ),
+    ),
+  })
+
+  const door = Effect.fnUntraced(function* ({ protocols, needed, serve }: Door) {
+    const scope = yield* Effect.scope
+    const lock = yield* Semaphore.make(1)
+    let open: Scope.Closeable | undefined
+
+    return Effect.gen(function* () {
+      if ((yield* needed) === (open !== undefined)) return
+
+      if (open !== undefined) {
+        const held = open
+        open = undefined
+
+        for (const protocol of protocols) serving.delete(protocol)
+
+        return yield* Scope.close(held, Exit.void)
+      }
+
+      const held = yield* Scope.fork(scope)
+
+      for (const protocol of protocols) serving.set(protocol, serve)
+
+      yield* RcRef.get(arrivals).pipe(
+        Scope.provide(held),
+        Effect.onError(() => Scope.close(held, Exit.void)),
+      )
+      open = held
+    }).pipe(lock.withPermit)
+  })
+
+  return Service.of({
+    relays: Effect.map(config.current, ({ relays }) => relays ?? []),
+    endpoint: RcRef.get(shared),
+    door,
+  })
 })
+
+export const home = (endpoint: Endpoint) =>
+  endpoint.relay.pipe(
+    Effect.timeoutOrElse({
+      duration: RELAY_WAIT,
+      orElse: () => Effect.fail(new IrohFailed({ message: "no relay server answered in 20 s" })),
+    }),
+  )
 
 export const layer = Layer.effect(Service, make)
 

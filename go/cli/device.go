@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"os"
 	"strings"
 
@@ -10,28 +9,18 @@ import (
 	"github.com/vibest-dev/vibest/go/api"
 )
 
-func portValue(text string) error {
-	if number, err := integer(text); err != nil || number < 1 || number > 65535 {
-		return errors.New("expected a port from 1 to 65535")
-	}
-	return nil
-}
-
 func deviceCommand() *Command {
 	return &Command{
 		Name:      "device",
 		About:     "Phones that are signed in to this computer",
-		LongAbout: "The phones that are signed in to vibestd on this computer. A phone reaches it through Tailscale, which must be installed and signed in on both; nothing is open to the internet. Only the user may add, list or remove them",
+		LongAbout: "The phones that are signed in to vibestd on this computer. A phone reaches it from anywhere over an encrypted connection of its own: no port is open, and neither side needs an account or another program. Only the user may add, list or remove them",
 		Subcommands: []*Command{
 			{
 				Name:      "add",
-				About:     "Show the code that signs in the Vibest app on a phone through Tailscale",
-				LongAbout: "Has Tailscale serve Vibest to your own Tailscale network (tailscale serve, https) and prints a QR code and its link. Scan the code with the Vibest app, or with the phone's camera, which leads to the app. The code works once, within 5 minutes. A phone stays signed in until it is not used for 30 days or vibest device remove signs it out. Tailscale serves Vibest only while a phone is signed in and vibestd runs",
-				Args: []*Arg{
-					{ID: "https_port", Long: "https-port", Help: "The port Tailscale serves Vibest on (default 443, or the one used before). Another port ends the address before it: sign the phones in again", ValueName: "port", Validate: portValue},
-				},
-				Run:    deviceAdd,
-				Prints: "plain text: the QR code when stdout is a terminal, then the link, one line",
+				About:     "Show the code that signs in the Vibest app on a phone",
+				LongAbout: "Prints a QR code and its link. Scan the code with the Vibest app, or with the phone's camera, which opens the app. The code works once, within 5 minutes. A phone stays signed in until it is not used for 30 days or vibest device remove signs it out",
+				Run:       deviceAdd,
+				Prints:    "plain text: the QR code when stdout is a terminal, then the link, one line",
 			},
 		},
 	}
@@ -39,15 +28,7 @@ func deviceCommand() *Command {
 
 func deviceAdd(m *Matches) int {
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
-		var input api.ExperimentalDeviceAddRequest
-		if text, ok := m.Value("https_port"); ok {
-			port, err := integer(text)
-			if err != nil {
-				return 1, err
-			}
-			input.HttpsPort = &port
-		}
-		_, invite, err := answerAs[api.ExperimentalDeviceAddResponse](client.Answer("POST", api.EndpointExperimentalDeviceAdd.Path, nil, input))
+		_, invite, err := answerAs[api.ExperimentalDeviceAddResponse](client.Answer("POST", api.EndpointExperimentalDeviceAdd.Path, nil, nil))
 		if err != nil {
 			return 1, err
 		}
@@ -59,7 +40,7 @@ func deviceAdd(m *Matches) int {
 			WriteStdout(drawn)
 		}
 		WriteStdoutLine(invite.Url)
-		notice("Scan it with the Vibest app or the phone's camera. It works once, within 5 minutes; the phone needs Tailscale too")
+		notice("Scan it with the Vibest app or the phone's camera. It works once, within 5 minutes")
 		return 0, nil
 	})
 }

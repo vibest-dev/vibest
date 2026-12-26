@@ -1,0 +1,46 @@
+import type { Line } from "@vibest/app-api/line"
+
+interface Asked {
+  readonly protocol: string
+  readonly peer: string
+  readonly text: string
+}
+
+export const COMPUTER_THERE = {
+  asked: new Array<Asked>(),
+  answer: "",
+  offline: false,
+}
+
+export const VibestIroh = {
+  newKey: () => new Uint8Array(32),
+  shut: async () => undefined,
+  dial: async (
+    _key: Uint8Array,
+    _relays: readonly string[],
+    peer: string,
+    _relay: string,
+    _addresses: readonly string[],
+    protocol: string,
+  ): Promise<Line> => {
+    if (COMPUTER_THERE.offline) throw new Error("timed out")
+    const end = Promise.withResolvers<string>()
+    const asked = Promise.withResolvers<void>()
+
+    return {
+      write: async (bytes) => {
+        COMPUTER_THERE.asked.push({ protocol, peer, text: new TextDecoder().decode(bytes) })
+        asked.resolve()
+
+        if (COMPUTER_THERE.answer === "") end.resolve("closed by peer: the code is not valid (code 403)")
+      },
+      read: async () => {
+        await asked.promise
+
+        return new TextEncoder().encode(COMPUTER_THERE.answer)
+      },
+      closed: () => end.promise,
+      close: () => end.resolve("closed"),
+    }
+  },
+}
