@@ -813,11 +813,13 @@ describe("the event stream with remote environments", () => {
         yield* events.next(connectedFrom(b.id))
         const direct = yield* eventStream(a.raw, { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id })
         yield* direct.next(connectedFrom(b.id))
+
         const one = yield* eventStream(
           a.raw,
           { ...cliHeaders(), [ENVIRONMENT_ID_HEADER]: b.id },
           Session.Id.make(bRemoteId),
         )
+
         yield* one.next(connectedFrom(b.id))
 
         const touch = (stack: typeof a, sessionId: string) =>
