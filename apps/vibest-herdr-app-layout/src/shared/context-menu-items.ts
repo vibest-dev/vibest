@@ -13,8 +13,11 @@ export interface ContextPlace extends EnvironmentPlace {
 
 export type ContextMenuAction =
   | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultEnvironmentId: string | null }
+  | { readonly kind: "start-task"; readonly projectKey: string; readonly environmentId: string | null }
   | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
   | { readonly kind: "stop-session"; readonly session: SessionRef }
+  | { readonly kind: "handoff-session"; readonly session: SessionRef }
+  | { readonly kind: "archive-session"; readonly session: SessionRef }
   | { readonly kind: "pin-terminal"; readonly terminal: string; readonly pinned: boolean }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
@@ -193,18 +196,32 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
     action: { kind: "copy-text", text: sessionId },
   })
 
+  items.push({ kind: "separator" })
+
   if (running) {
-    items.push(
-      { kind: "separator" },
-      {
-        kind: "action",
-        id: "ses-stop",
-        label: "Stop session",
-        icon: "square",
-        action: { kind: "stop-session", session: { environmentId, sessionId } },
-      },
-    )
+    items.push({
+      kind: "action",
+      id: "ses-handoff",
+      label: "Hand off…",
+      icon: "arrow-up",
+      action: { kind: "handoff-session", session: { environmentId, sessionId } },
+    })
+    items.push({
+      kind: "action",
+      id: "ses-stop",
+      label: "Stop session",
+      icon: "square",
+      action: { kind: "stop-session", session: { environmentId, sessionId } },
+    })
   }
+
+  items.push({
+    kind: "action",
+    id: "ses-archive",
+    label: "Archive",
+    icon: "archive",
+    action: { kind: "archive-session", session: { environmentId, sessionId } },
+  })
 
   return items
 }
@@ -283,8 +300,6 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
 
   const { environmentId, sessionId, entry } = tab
   const items = agentRowContextItems({ environmentId, sessionId, running: entry.running, terminal })
-
-  if (tab.closable && !entry.running) items.push({ kind: "separator" })
 
   if (tab.closable) {
     items.push({

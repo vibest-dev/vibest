@@ -21,7 +21,7 @@ import {
 } from "@vibest/state/project-tabs"
 import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element } from "gpui-kit"
-import { hc, notify, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
+import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
 import { readable } from "./controls.ts"
 import type { Selected } from "./focus-target.ts"
@@ -213,6 +213,10 @@ export const chooseEnvironment = (environmentId: string): void => {
   const request = startRequest()
 
   if (request) setStart({ ...request, environmentId, fresh: true, launched: null, attempt: undefined })
+}
+
+export const openHandoff = ({ environmentId, sessionId }: SessionRef): void => {
+  openOverlay({ mod: "vibest-handoff", kind: "dialog", width: 440, height: 420, props: { environmentId, sessionId } })
 }
 
 export const takeStartTask = (request: StartRequest): void => setStart({ ...request, task: undefined })

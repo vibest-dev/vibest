@@ -1,6 +1,6 @@
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectTabList, type ProjectTabsState, sessionTabKey } from "@vibest/state/project-tabs"
-import { sessionKey, type VibestSession } from "@vibest/state/vibest-model"
+import { sessionKey, starterOf, type VibestSession } from "@vibest/state/vibest-model"
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
@@ -92,7 +92,7 @@ const rootTop = (group: ProjectGroup, session: VibestSession): VibestSession | n
     if (seen.has(key)) break
 
     seen.add(key)
-    current = byId.get(sessionKey({ environmentId: current.session.environmentId, sessionId: current.parent }))
+    current = byId.get(sessionKey(starterOf(current)!))
   }
 
   return current && group.tops.includes(current) ? current : null
