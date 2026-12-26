@@ -327,6 +327,16 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
             }
         }
         Event::SessionStatus(e) => with_status(&mut state.sessions, &e.data.status),
+        Event::SessionModelSelected(e) => {
+            let mut sessions = state.sessions.iter_mut();
+            let Some(session) = sessions.find(|s| s.is(&e.environment_id, &e.data.session_id)) else {
+                return false;
+            };
+            let (session, model) = (&mut session.session, &e.data.model);
+            session.model = Some(model.id.clone());
+            session.provider = model.provider_id.clone().or(session.provider.take());
+            session.variant.clone_from(&model.variant);
+        }
         Event::SessionRemoved(e) => {
             remove_session(state, &e.environment_id, &e.data.session_id);
         }
@@ -426,11 +436,20 @@ pub fn environment_of(event: &Event) -> &str {
         SessionUpdated,
         SessionRemoved,
         SessionStatus,
-        SessionTranscriptChanged,
-        SessionModelChanged,
-        SessionContextChanged,
-        SessionCommandChanged,
-        SessionRequestChanged,
+        SessionMessageUpdated,
+        SessionTextStarted,
+        SessionTextDelta,
+        SessionTextEnded,
+        SessionReasoningStarted,
+        SessionReasoningEnded,
+        SessionModelSelected,
+        SessionUsageUpdated,
+        PermissionAsked,
+        PermissionReplied,
+        FormCreated,
+        FormReplied,
+        FormCancelled,
+        CommandUpdated,
         EnvironmentUpdated,
         RuntimeStatus,
         HarnessUpdated,
@@ -456,6 +475,7 @@ pub fn environment_of(event: &Event) -> &str {
         SessionExecutionInterrupted,
         SessionExecutionUnresolved,
         SessionInboxEnqueued,
+        SessionInboxDeliveryChanged,
         SessionInboxDelivered,
         SessionInboxFailed,
         SessionInboxDropped,
@@ -471,8 +491,6 @@ pub enum News {
     Said(String),
     /// What the agent in this pane asks.
     Asked(String),
-    /// What the agent in this pane runs with.
-    Model(String),
     /// How full its context is.
     Context(String),
     /// The commands of its program.
@@ -485,12 +503,16 @@ pub enum News {
 pub fn news_of(event: &Event) -> Option<News> {
     let (news, session_id): (fn(String) -> News, &str) = match event {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
-        Event::SessionRequestChanged(e) => (News::Asked, &e.data.session_id),
-        Event::SessionModelChanged(e) => (News::Model, &e.data.session_id),
-        Event::SessionContextChanged(e) => (News::Context, &e.data.session_id),
-        Event::SessionCommandChanged(e) => (News::Commands, &e.data.session_id),
-        Event::SessionTranscriptChanged(e) => (News::Said, &e.data.session_id),
+        Event::PermissionAsked(e) => (News::Asked, &e.data.session_id),
+        Event::PermissionReplied(e) => (News::Asked, &e.data.session_id),
+        Event::FormCreated(e) => (News::Asked, &e.data.session_id),
+        Event::FormReplied(e) => (News::Asked, &e.data.session_id),
+        Event::FormCancelled(e) => (News::Asked, &e.data.session_id),
+        Event::SessionUsageUpdated(e) => (News::Context, &e.data.session_id),
+        Event::CommandUpdated(e) => (News::Commands, &e.data.session_id),
+        Event::SessionMessageUpdated(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxEnqueued(e) => (News::Said, &e.data.session_id),
+        Event::SessionInboxDeliveryChanged(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxDelivered(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxFailed(e) => (News::Said, &e.data.session_id),
         Event::SessionInboxDropped(e) => (News::Said, &e.data.session_id),
@@ -512,6 +534,7 @@ fn changes(event: &Event, list: &List) -> bool {
             event,
             Event::SessionUpdated(_)
                 | Event::SessionStatus(_)
+                | Event::SessionModelSelected(_)
                 | Event::SessionRemoved(_)
                 | Event::ProjectRemoved(_)
                 | Event::SessionExecutionFailed(_)

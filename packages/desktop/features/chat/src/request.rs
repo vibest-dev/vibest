@@ -1,8 +1,8 @@
 //! From the first client's chat, apps/vibest-desktop/crates/app/src/ui/chat/request.rs at 3b9d93d4b (desktop/chat-live);
 //! changed: Rune's elements, and the pages of the questions are its own.
 //!
-//! What the agent asks and waits for, on top of the dock: whether a tool may run, questions, or a plan. The answers are
-//! the ones the harness offers, in its words and order; the person's own words are written in the field under the card.
+//! What the agent asks and waits for, on top of the dock: whether a tool may run, questions, or a plan. What can be
+//! answered is worked out in `vibest_state::asked`; the person's own words are written in the field under the card.
 //! A yes is always meant: the card has the keyboard only when the person goes there, with Tab from the field or a click.
 
 use std::collections::HashMap;
@@ -14,14 +14,11 @@ use rune_kit::markdown::{Block, parse};
 use rune_kit::{
     AnsiLog, Button, ButtonVariant, Checkbox, ControlSize, Kit, KitCx as _, RadioGroup, RadioItem, popover,
 };
-use vibest_api::types::{
-    SessionAsked as Asked, SessionPermissionRequest, SessionPlanRequest, SessionQuestionRequest, SessionRequest,
-    SessionRequestAnswer as Answer, SessionRequestAnswerChoices, SessionRequestAnswerChoicesType,
-    SessionRequestAnswerOption, SessionRequestAnswerOptionType, SessionRequestOption as Offer,
-    SessionRequestOptionEffect as Effect, SessionRequestQuestion as Question, SessionStepKind as Kind,
-};
+use vibest_api::manual::FormValue;
+use vibest_api::types::{SessionForm, SessionPermission, SessionStepKind as Kind};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::asked::{Ask, Offer, Question, Reply, fill, kind_of};
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::style::{
     BODY, BODY_MEDIUM, CARD_INSET_X, HEADING, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
@@ -50,7 +47,9 @@ struct Cards {
 
 /// A request, with what the person chose and wrote for it.
 struct Card {
-    request: SessionRequest,
+    ask: Ask,
+    /// The answers that are given with one press.
+    offers: Vec<Offer>,
     /// How many are open, this one included.
     many: usize,
     has_keyboard: bool,
@@ -78,11 +77,13 @@ pub fn key(pane: &str) -> String {
 /// The key of what Tab goes to from the field: the first choice of a question, else the card, where Enter is a yes.
 pub fn entry(app: &App, pane: &str) -> String {
     let card = app[&CARDS].open.get(pane);
-    let question = card.and_then(|card| match &card.request.asked {
-        Asked::QuestionRequest(asked) => asked.questions.get(card.at),
-        _ => None,
-    });
-    match question.is_some_and(|question| !question.options.is_empty()) {
+    let has_choice = |card: &Card| {
+        let questions = card.ask.questions();
+        questions
+            .get(card.at)
+            .is_some_and(|question| !question.options.is_empty())
+    };
+    match card.is_some_and(has_choice) {
         true => format!("chat-choice-0-{pane}"),
         false => key(pane),
     }
@@ -90,19 +91,16 @@ pub fn entry(app: &App, pane: &str) -> String {
 
 /// Keeps the card of the oldest request; what was written for one that is gone goes with it.
 pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
-    let Some(requests) = app[&STORE].chat(pane).map(|chat| &chat.requests) else {
+    let Some(asks) = app[&STORE].chat(pane).map(|chat| &chat.asks) else {
         return false;
     };
-    let (many, old) = (requests.len(), app[&CARDS].open.get(pane));
-    let is_same = old.map(|card| &card.request.request_id) == requests.first().map(|request| &request.request_id);
+    let (many, old) = (asks.len(), app[&CARDS].open.get(pane));
+    let is_same = old.map(|card| card.ask.id()) == asks.first().map(Ask::id);
     if is_same && old.is_none_or(|card| card.many == many) {
         return false;
     }
     let had_keyboard = old.is_some_and(|card| card.has_keyboard);
-    let card = requests
-        .first()
-        .filter(|_| !is_same)
-        .map(|request| Card::new(request.clone()));
+    let card = asks.first().filter(|_| !is_same).map(|ask| Card::new(ask.clone()));
     let cards = &mut app[&CARDS];
     if !is_same {
         cards.open.remove(pane);
@@ -135,50 +133,65 @@ pub fn let_go(app: &mut App, pane: &str) {
 }
 
 /// Shows the card of this request, for the stories.
-pub fn put(app: &mut App, pane: &str, request: SessionRequest, many: usize) {
-    let mut card = Card::new(request);
+pub fn put(app: &mut App, pane: &str, ask: Ask, many: usize) {
+    let mut card = Card::new(ask);
     card.many = many;
     app[&CARDS].open.insert(pane.into(), card);
 }
 
 impl Card {
-    fn new(request: SessionRequest) -> Self {
-        let (mut taken, mut plan) = (vec![], vec![]);
-        let (mut edit, mut detail) = (None, AnsiLog::new());
-        match &request.asked {
-            Asked::PermissionRequest(asked) => {
-                if asked.kind == Kind::Edit {
-                    edit = edited(&asked.detail);
-                }
-                detail = AnsiLog::parse(&asked.detail);
+    fn new(ask: Ask) -> Self {
+        let (mut edit, mut detail, mut plan) = (None, AnsiLog::new(), vec![]);
+        if let Ask::Permission(asked) = &ask {
+            if kind_of(asked) == Kind::Edit {
+                edit = edited(&asked.detail);
             }
-            Asked::QuestionRequest(asked) => taken.resize_with(asked.questions.len(), Default::default),
-            Asked::PlanRequest(asked) => read(&parse(&asked.plan), &mut plan),
+            detail = AnsiLog::parse(&asked.detail);
+        }
+        if let Some(words) = ask.plan() {
+            read(&parse(words), &mut plan);
         }
         Self {
-            request,
+            offers: ask.offers(),
             many: 1,
             has_keyboard: false,
             edit,
             detail,
             plan,
             at: 0,
-            taken,
+            taken: vec![Default::default(); ask.questions().len()],
+            ask,
         }
     }
 
+    /// The offer that the words of the field go with.
+    fn with_words(&self) -> Option<&Offer> {
+        self.offers.iter().find(|offer| offer.takes_words)
+    }
+
+    /// The value for the field of a question; None while there is no answer.
+    fn filled(&self, at: usize, question: &Question<'_>) -> Option<(String, FormValue)> {
+        let mut chosen = self.chosen(at, question);
+        let value = match question.is_multiple {
+            true if chosen.is_empty() => None,
+            true => Some(FormValue::Strings(chosen)),
+            false => chosen.pop().map(FormValue::String),
+        };
+        Some((question.key.into(), value?))
+    }
+
     /// The answer to a question; empty while there is none.
-    fn chosen(&self, at: usize, question: &Question) -> Vec<String> {
+    fn chosen(&self, at: usize, question: &Question<'_>) -> Vec<String> {
         let Some((taken, own)) = self.taken.get(at) else {
             return vec![];
         };
         let own = Some(own.trim()).filter(|own| !own.is_empty());
         // The person's own words take the place of the one choice.
-        let taken = taken.iter().filter(|_| question.multiple || own.is_none());
-        let labels = taken
+        let taken = taken.iter().filter(|_| question.is_multiple || own.is_none());
+        let values = taken
             .filter_map(|at| question.options.get(*at))
-            .map(|option| option.label.as_str());
-        labels.chain(own).map(String::from).collect()
+            .map(|option| option.value.as_str());
+        values.chain(own).map(String::from).collect()
     }
 }
 
@@ -221,21 +234,9 @@ fn read(blocks: &[Block], lines: &mut Vec<String>) {
     }
 }
 
-fn asked<'a>(app: &'a App, pane: &str) -> Option<&'a Asked> {
-    Some(&app[&CARDS].open.get(pane)?.request.asked)
-}
-
-fn offers(asked: &Asked) -> &[Offer] {
-    match asked {
-        Asked::PermissionRequest(SessionPermissionRequest { options, .. })
-        | Asked::PlanRequest(SessionPlanRequest { options, .. }) => options,
-        Asked::QuestionRequest(_) => &[],
-    }
-}
-
-fn reply(app: &mut App, pane: &str, answer: Answer) {
-    if let Some(id) = app[&CARDS].open.get(pane).map(|card| card.request.request_id.clone()) {
-        app[&STORE].reply(pane, &id, answer);
+fn reply(app: &mut App, pane: &str, reply: Reply) {
+    if let Some(id) = app[&CARDS].open.get(pane).map(|card| card.ask.id().to_owned()) {
+        app[&STORE].reply(pane, &id, reply);
     }
 }
 
@@ -245,28 +246,25 @@ pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
     if app[&DRAFTS].by_pane.get(pane).is_some_and(|draft| draft.is_message) {
         return None;
     }
-    let refuses = || first(app, pane, Effect::Deny).is_some();
-    match &card.request.asked {
-        Asked::PermissionRequest(_) => refuses().then_some("Or tell the agent what to do instead"),
-        Asked::PlanRequest(_) => refuses().then_some("Or say what to change"),
-        Asked::QuestionRequest(asked) => {
-            let question = asked.questions.get(card.at)?;
-            // Some programs take one of the choices only.
-            question
-                .own_words
-                .unwrap_or(true)
-                .then_some(match question.options.is_empty() {
-                    true => "Your answer",
-                    false => "Or in your own words",
-                })
-        }
-    }
+    let questions = card.ask.questions();
+    let Some(question) = questions.get(card.at) else {
+        return card.with_words().map(|_| match card.ask.plan() {
+            Some(_) => "Or say what to change",
+            None => "Or tell the agent what to do instead",
+        });
+    };
+    // Some programs take one of the choices only.
+    question.takes_words.then_some(match question.options.is_empty() {
+        true => "Your answer",
+        false => "Or in your own words",
+    })
 }
 
 /// Answers with the words of the field: they go with a no, or answer the question on the page.
 pub fn answer(app: &mut App, pane: &str, words: String, tx: &mut Tx) {
-    match first(app, pane, Effect::Deny) {
-        Some(no) => take(app, pane, &no, Some(words)),
+    let card = app[&CARDS].open.get(pane);
+    match card.and_then(Card::with_words).cloned() {
+        Some(no) => reply(app, pane, no.reply(Some(words))),
         None => {
             write(app, pane, words);
             go_on(app, pane, tx);
@@ -282,33 +280,17 @@ fn write(app: &mut App, pane: &str, words: String) {
     }
 }
 
-fn take(app: &mut App, pane: &str, offer: &Offer, words: Option<String>) {
-    let answer = SessionRequestAnswerOption {
-        option_id: offer.option_id.clone(),
-        text: words,
-        type_: SessionRequestAnswerOptionType::Option,
-    };
-    reply(app, pane, Answer::Option(answer));
-}
-
-/// The first offer that does this.
-fn first(app: &App, pane: &str, effect: Effect) -> Option<Offer> {
-    let offers = offers(asked(app, pane)?);
-    offers.iter().find(|offer| offer.effect == effect).cloned()
-}
-
 /// Takes a choice of the question on the page, or gives it back.
 fn choose(app: &mut App, pane: &str, choice: usize) {
-    let Some(Asked::QuestionRequest(asked)) = asked(app, pane) else {
+    let Some(card) = app[&CARDS].open.get_mut(pane) else {
         return;
     };
-    let at = app[&CARDS].open.get(pane).map_or(0, |card| card.at);
-    let Some(question) = asked.questions.get(at) else {
-        return;
-    };
-    let is_multiple = question.multiple;
-    let card = app[&CARDS].open.get_mut(pane);
-    let Some((taken, own)) = card.and_then(|card| card.taken.get_mut(at)) else {
+    let is_multiple = card
+        .ask
+        .questions()
+        .get(card.at)
+        .is_some_and(|question| question.is_multiple);
+    let Some((taken, own)) = card.taken.get_mut(card.at) else {
         return;
     };
     match taken.iter().position(|taken| *taken == choice) {
@@ -326,35 +308,32 @@ fn choose(app: &mut App, pane: &str, choice: usize) {
 
 /// Goes to the next question, and sends the answers after the last one.
 fn go_on(app: &mut App, pane: &str, tx: &mut Tx) {
-    let Some(Asked::QuestionRequest(asked)) = asked(app, pane) else {
-        return;
-    };
     let Some(card) = app[&CARDS].open.get(pane) else { return };
-    let questions = asked.questions.iter().enumerate();
-    let mut choices: Vec<_> = questions.map(|(at, question)| card.chosen(at, question)).collect();
-    if choices.get(card.at).is_none_or(Vec::is_empty) {
+    let (at, questions) = (card.at, card.ask.questions());
+    let filled = questions
+        .iter()
+        .enumerate()
+        .map(|(at, question)| card.filled(at, question));
+    let filled: Vec<_> = filled.collect();
+    if filled.get(at).is_none_or(Option::is_none) {
         return;
     }
-    if card.at + 1 < choices.len() {
-        choices.clear();
-        turn(app, pane, 1, tx);
-        return;
+    match at + 1 < filled.len() {
+        true => turn(app, pane, 1, tx),
+        false => reply(app, pane, fill(filled.into_iter().flatten())),
     }
-    let answer = SessionRequestAnswerChoices {
-        choices,
-        type_: SessionRequestAnswerChoicesType::Choices,
-    };
-    reply(app, pane, Answer::Choices(answer));
 }
 
 /// The button takes the words in the field along, unless they would take the place of the one choice.
 fn press_on(app: &mut App, pane: &str, tx: &mut Tx) {
-    let Some(Asked::QuestionRequest(asked)) = asked(app, pane) else {
-        return;
+    let takes_along = |card: &Card| {
+        let has_none = card.taken.get(card.at).is_some_and(|(taken, _)| taken.is_empty());
+        let questions = card.ask.questions();
+        questions
+            .get(card.at)
+            .is_some_and(|question| question.is_multiple || has_none)
     };
-    let card = app[&CARDS].open.get(pane);
-    let page = card.and_then(|card| asked.questions.get(card.at).zip(card.taken.get(card.at)));
-    if page.is_some_and(|(question, (taken, _))| question.multiple || taken.is_empty())
+    if app[&CARDS].open.get(pane).is_some_and(takes_along)
         && let Some(words) = field::take_words(app, pane)
     {
         write(app, pane, words);
@@ -384,8 +363,9 @@ fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key != Key::Enter || event.mods != rune::Mods::NONE || !is_on_card {
         return false;
     }
-    match first(app, pane, Effect::Allow) {
-        Some(yes) => take(app, pane, &yes, None),
+    let mut offers = app[&CARDS].open.get(pane).into_iter().flat_map(|card| &card.offers);
+    match offers.find(|offer| offer.is_narrowest).cloned() {
+        Some(yes) => reply(app, pane, yes.reply(None)),
         None => press_on(app, pane, tx),
     }
     true
@@ -394,21 +374,21 @@ fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
 pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
     let card = app[&CARDS].open.get(pane)?;
-    let (request, many) = (&card.request, card.many);
+    let many = card.many;
     let k = &cx.kit();
     let p = &k.ext::<Palette>();
     let say = |words: String| text(words).font(META).color(p.muted);
     let many = (many > 1).then(|| say(format!("1 of {many}")));
-    let who = request.subagent.as_ref().map(|agent| say(format!("{agent} asks")));
+    let who = card.ask.subagent().map(|agent| say(format!("{agent} asks")));
     let top = (many.is_some() || who.is_some()).then(|| {
         let top = row().w_full().gap(INLINE_GAP).center_y();
         top.children(many).children(who)
     });
     let drawn = Drawn { app, pane, card, k, p };
-    let body = match &request.asked {
-        Asked::PermissionRequest(asked) => drawn.permission(asked),
-        Asked::QuestionRequest(asked) => drawn.questions(asked),
-        Asked::PlanRequest(asked) => drawn.plan(asked),
+    let body = match &card.ask {
+        Ask::Permission(asked) => drawn.permission(asked),
+        Ask::Form(form) if card.ask.plan().is_some() => drawn.plan(form),
+        Ask::Form(_) => drawn.questions(),
     };
     let [pressed, left, held] = std::array::from_fn(|_| pane.to_owned());
     // The conversation goes on under it.
@@ -465,13 +445,13 @@ impl Drawn<'_> {
         path.and_then(|path| path.strip_prefix('/')).unwrap_or(title)
     }
 
-    fn permission(&self, asked: &SessionPermissionRequest) -> Vec<El> {
+    fn permission(&self, asked: &SessionPermission) -> Vec<El> {
         let title = match self.local(&asked.title) {
-            "" => &asked.tool_name,
+            "" => &asked.action,
             title => title,
         };
         // The title is whole, also a long path: it wraps.
-        let sign = icon(glyph(asked.kind), INLINE_ICON).color(self.p.blocked);
+        let sign = icon(glyph(kind_of(asked)), INLINE_ICON).color(self.p.blocked);
         let head = row()
             .w_full()
             .items_start()
@@ -501,11 +481,11 @@ impl Drawn<'_> {
             .into_iter()
             .chain(detail)
             .chain(self.facts(&asked.facts))
-            .chain([self.offered(&asked.options, None)])
+            .chain([self.offered(None)])
             .collect()
     }
 
-    fn plan(&self, asked: &SessionPlanRequest) -> Vec<El> {
+    fn plan(&self, form: &SessionForm) -> Vec<El> {
         let mut lines = self.card.plan.iter().map(String::as_str);
         let title = lines.next().unwrap_or_default();
         let first = lines.take(PLAN_LINES);
@@ -519,8 +499,8 @@ impl Drawn<'_> {
             .key(self.name("read-plan"));
         [self.title(title), col().w_full().children(first)]
             .into_iter()
-            .chain(self.facts(&asked.facts))
-            .chain([self.offered(&asked.options, Some(read))])
+            .chain(self.facts(&form.facts))
+            .chain([self.offered(Some(read))])
             .collect()
     }
 
@@ -533,39 +513,39 @@ impl Drawn<'_> {
     }
 
     /// The offers as buttons; the narrowest yes is the solid one, and a no takes the words in the field along.
-    fn offered(&self, options: &[Offer], before: Option<El>) -> El {
-        let solid = options.iter().position(|offer| offer.effect == Effect::Allow);
-        let buttons = options.iter().enumerate().map(|(at, offer)| {
+    fn offered(&self, before: Option<El>) -> El {
+        let buttons = self.card.offers.iter().map(|offer| {
             let (pane, taken) = (self.pane.to_owned(), offer.clone());
-            pill(&offer.label, Some(at) == solid)
+            pill(&offer.label, offer.is_narrowest)
                 .on_press(move |app: &mut App| {
-                    let words = (taken.effect == Effect::Deny).then(|| field::take_words(app, &pane));
-                    take(app, &pane, &taken, words.flatten());
+                    let words = taken.takes_words.then(|| field::take_words(app, &pane));
+                    reply(app, &pane, taken.reply(words.flatten()));
                 })
                 .build(self.k)
-                .key(self.name(&format!("option-{}", offer.option_id)))
+                .key(self.name(&format!("option-{}", offer.id)))
         });
         let row = row().w_full().flex_wrap().gap(INLINE_GAP_TIGHT);
         row.children(before).children(buttons)
     }
 
     /// The question on the page, with its choices and the way on.
-    fn questions(&self, asked: &SessionQuestionRequest) -> Vec<El> {
+    fn questions(&self) -> Vec<El> {
         let (at, k) = (self.card.at, self.k);
-        let Some((question, (taken, _))) = asked.questions.get(at).zip(self.card.taken.get(at)) else {
+        let questions = self.card.ask.questions();
+        let Some((question, (taken, _))) = questions.get(at).zip(self.card.taken.get(at)) else {
             return vec![];
         };
         let chosen = self.card.chosen(at, question);
-        let is_last = at + 1 == asked.questions.len();
-        let header = question.header.as_ref();
-        let header = header.map(|header| text(header.as_str()).font(META).color(self.p.muted).key("header"));
+        let many = questions.len();
+        let header = question.header;
+        let header = header.map(|header| text(header).font(META).color(self.p.muted).key("header"));
         let picks = |choice: usize| {
             let pane = self.pane.to_owned();
             move |app: &mut App| choose(app, &pane, choice)
         };
         let options = question.options.iter().enumerate();
         let has_options = !question.options.is_empty();
-        let choices = match question.multiple {
+        let choices = match question.is_multiple {
             true => col()
                 .key(self.name("choices"))
                 .w_full()
@@ -592,7 +572,7 @@ impl Drawn<'_> {
                     };
                     group.item(item.on_select(picks(at)))
                 });
-                group.gap(INLINE_GAP).label(&question.question).hide_label().build(k)
+                group.gap(INLINE_GAP).label(question.words).hide_label().build(k)
             }
         };
         let [on, back] = std::array::from_fn(|_| self.pane.to_owned());
@@ -600,17 +580,16 @@ impl Drawn<'_> {
             let back = pill("Back", false).on_press(move |app: &mut App, tx: &mut Tx| turn(app, &back, -1, tx));
             back.build(k).key(self.name("back"))
         });
-        let on = pill(if is_last { "Answer" } else { "Next" }, true)
+        let on = pill(if at + 1 == many { "Answer" } else { "Next" }, true)
             .disabled(chosen.is_empty() && !field::has_words(self.app, self.pane))
             .on_press(move |app: &mut App, tx: &mut Tx| press_on(app, &on, tx))
             .build(k)
             .key(self.name("next"));
-        let many = asked.questions.len();
         let place = (many > 1).then(|| format!("Question {} of {many}", at + 1));
         let place = place.map(|place| text(place).font(META).color(self.p.dim));
         let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place).key("foot");
-        let question = self.title(&question.question).key("question");
+        let question = self.title(question.words).key("question");
         let choices = has_options.then_some(choices);
         let parts = [header, Some(question), choices, Some(foot)];
         parts.into_iter().flatten().collect()
@@ -624,7 +603,7 @@ fn close_plan(app: &mut App) {
 /// The whole plan over the page, as formatted text.
 fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(pane) = &app[&CARDS].plan else { return };
-    let Some(Asked::PlanRequest(asked)) = asked(app, pane) else {
+    let Some(plan) = app[&CARDS].open.get(pane).and_then(|card| card.ask.plan()) else {
         return;
     };
     let k = cx.kit();
@@ -644,7 +623,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .build(&k)
                 .key("chat-plan-close"),
         );
-    let words = markdown(app, pane, "plan", &asked.plan, p.foreground, false, &k);
+    let words = markdown(app, pane, "plan", plan, p.foreground, false, &k);
     let words = col()
         .w_full()
         .px(2.0 * CARD_INSET_X)
@@ -690,23 +669,21 @@ mod tests {
 
     #[test]
     fn own_words_take_the_place_of_the_one_choice_and_go_with_several() {
-        let request = |multiple: bool| {
-            let options = json!([{ "label": "Yes" }, { "label": "No" }]);
-            let question = json!({ "question": "Go on?", "options": options, "multiple": multiple });
-            let asked = json!({ "type": "question", "questions": [question] });
-            serde_json::from_value::<SessionRequest>(json!({ "requestId": "r", "asked": asked })).unwrap()
-        };
         let chosen = |multiple: bool, own: &str| {
-            let mut card = Card::new(request(multiple));
+            let kind = if multiple { "multiselect" } else { "string" };
+            let options = json!([{ "value": "yes", "label": "Yes" }, { "value": "no", "label": "No" }]);
+            let field = json!({ "key": "q0", "type": kind, "title": "Go on?", "options": options, "custom": true });
+            let form = json!({ "id": "r", "title": "Questions", "metadata": { "kind": "question" }, "facts": [],
+                "fields": [field] });
+            let mut card = Card::new(Ask::Form(serde_json::from_value(form).unwrap()));
             card.taken[0] = (vec![1], own.into());
-            let Asked::QuestionRequest(asked) = &card.request.asked else {
-                panic!("{:?}", card.request)
-            };
-            card.chosen(0, &asked.questions[0])
+            card.filled(0, &card.ask.questions()[0]).unwrap()
         };
-        assert_eq!(chosen(false, " "), ["No"]);
-        assert_eq!(chosen(false, "Later"), ["Later"]);
-        assert_eq!(chosen(true, "Later"), ["No", "Later"]);
+        let one = |words: &str| ("q0".to_string(), FormValue::String(words.into()));
+        assert_eq!(chosen(false, " "), one("no"));
+        assert_eq!(chosen(false, "Later"), one("Later"));
+        let both = FormValue::Strings(vec!["no".into(), "Later".into()]);
+        assert_eq!(chosen(true, "Later"), ("q0".to_string(), both));
     }
 
     #[test]

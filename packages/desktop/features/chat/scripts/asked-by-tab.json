@@ -4,37 +4,24 @@
     "colorMode": "light"
   },
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/request": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
       "data": [
         {
-          "requestId": "req_1",
-          "asked": {
-            "type": "permission",
-            "toolName": "Bash",
-            "kind": "command",
-            "title": "Run the retry test",
-            "detail": "pnpm test retry",
-            "facts": [],
-            "options": [
-              {
-                "optionId": "yes",
-                "label": "Yes",
-                "effect": "allow"
-              },
-              {
-                "optionId": "no",
-                "label": "No",
-                "effect": "deny"
-              }
-            ]
-          }
+          "id": "req_1",
+          "action": "command",
+          "title": "Run the retry test",
+          "detail": "pnpm test retry",
+          "facts": [],
+          "always": null
         }
-      ],
-      "cursor": {}
+      ]
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
+      "data": []
     }
   },
   "after": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": [
       {
         "type": "session.status",
         "data": {

@@ -10,7 +10,7 @@ use rune::{El, Icon, col, row, text};
 use rune_kit::diff::{DiffState, parse};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
 use serde_json::Value;
-use vibest_api::types::{SessionStepKind as Kind, SessionTranscriptPart as Part};
+use vibest_api::types::{SessionMessagePart as Part, SessionStepKind as Kind};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;

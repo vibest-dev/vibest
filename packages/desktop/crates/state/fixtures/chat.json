@@ -45,7 +45,8 @@
             "agent": "general",
             "harness": "claude",
             "provider": null,
-            "model": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
             "runtime": "hc",
             "directory": "/home/me/shop",
             "terminal": {
@@ -107,7 +108,19 @@
             "git": null
           }
         ],
-        "harnesses": []
+        "harnesses": [
+          {
+            "harnessId": "claude",
+            "binary": "claude",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            },
+            "switchModel": "default"
+          }
+        ]
       }
     }
   ],
@@ -116,26 +129,92 @@
     "t2": "\u001b[1m> Check the retry\u001b[0m\r\n"
   },
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
-      "messages": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
         {
-          "id": "c41:0",
+          "id": "c41:5020",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999931000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_03",
+              "input": {
+                "path": "test/retry.test.ts"
+              },
+              "state": "input-available",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:5020",
+                  "size": 34,
+                  "title": "test/retry.test.ts",
+                  "kind": "read",
+                  "startedAt": 1799999931000
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:4096",
           "role": "user",
           "metadata": {
             "harness": "claude",
-            "time": 1799999868000,
-            "executionId": 4,
+            "time": 1799999928000,
+            "executionId": 5,
             "delivered": [
               {
-                "messageId": 7,
-                "text": "The retry test fails. Fix it."
+                "messageId": 8,
+                "text": "Please also cover a wait of zero.\nIt fails on Linux.",
+                "sender": {
+                  "type": "session",
+                  "environmentId": "00000000-0000-4000-8000-000000000001",
+                  "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                  "agent": "reviewer",
+                  "title": "Check the retry"
+                }
               }
             ]
           },
           "parts": [
             {
               "type": "text",
-              "text": "The retry test fails. Fix it."
+              "text": "Message from @Reviewer · Check the retry (ses_2ab7c01f4001Kq8ZtW3nXcVbLm)\nPlease also cover a wait of zero."
+            }
+          ]
+        },
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999888000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999868000,
+                "endedAt": 1799999888000,
+                "files": [
+                  {
+                    "path": "src/retry.ts",
+                    "added": 1,
+                    "removed": 1
+                  }
+                ],
+                "commands": {
+                  "total": 1,
+                  "failed": 1
+                }
+              }
             }
           ]
         },
@@ -207,125 +286,66 @@
           ]
         },
         {
-          "id": "c41:4096",
+          "id": "c41:0",
           "role": "user",
           "metadata": {
             "harness": "claude",
-            "time": 1799999928000,
-            "executionId": 5,
+            "time": 1799999868000,
+            "executionId": 4,
             "delivered": [
               {
-                "messageId": 8,
-                "text": "Please also cover a wait of zero.\nIt fails on Linux.",
-                "sender": {
-                  "type": "session",
-                  "environmentId": "00000000-0000-4000-8000-000000000001",
-                  "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
-                  "agent": "reviewer",
-                  "title": "Check the retry"
-                }
+                "messageId": 7,
+                "text": "The retry test fails. Fix it."
               }
             ]
           },
           "parts": [
             {
               "type": "text",
-              "text": "Message from @Reviewer · Check the retry (ses_2ab7c01f4001Kq8ZtW3nXcVbLm)\nPlease also cover a wait of zero."
+              "text": "The retry test fails. Fix it."
             }
           ]
-        },
-        {
-          "id": "c41:5020",
-          "role": "assistant",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999931000,
-            "executionId": 5
-          },
-          "parts": [
-            {
-              "type": "dynamic-tool",
-              "toolName": "Read",
-              "toolCallId": "toolu_03",
-              "input": {
-                "path": "test/retry.test.ts"
-              },
-              "state": "input-available",
-              "callProviderMetadata": {
-                "vibest": {
-                  "ref": "c41:5020",
-                  "size": 34,
-                  "title": "test/retry.test.ts",
-                  "kind": "read",
-                  "startedAt": 1799999931000
-                }
-              }
-            }
-          ]
-        }
-      ],
-      "turns": [
-        {
-          "executionId": 4,
-          "allocatedAt": 1799999868000,
-          "endedAt": 1799999888000,
-          "outcome": "completed",
-          "failure": null,
-          "files": [
-            {
-              "path": "src/retry.ts",
-              "added": 1,
-              "removed": 1
-            }
-          ],
-          "commands": {
-            "total": 1,
-            "failed": 1
-          }
-        },
-        {
-          "executionId": 5,
-          "allocatedAt": 1799999928000,
-          "endedAt": null,
-          "outcome": null,
-          "failure": null,
-          "files": [],
-          "commands": {
-            "total": 0,
-            "failed": 0
-          }
-        }
-      ],
-      "waiting": [
-        {
-          "messageId": 9,
-          "text": "Then open a pull request.",
-          "delivery": "queue"
         }
       ],
       "cursor": {
-        "before": null,
-        "after": "c41:4096"
-      },
-      "replaced": false
+        "previous": "newer:c41:4096",
+        "next": null
+      }
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript/live": "data: {\"parts\":[]}\n\n",
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/request": {
-      "data": [],
-      "cursor": {}
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [
+        {
+          "id": 9,
+          "type": "user",
+          "payload": {
+            "text": "Then open a pull request.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "user"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        }
+      ]
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": {
-      "provider": null,
-      "model": "claude-opus-5-6",
-      "effort": "high",
-      "efforts": ["low", "medium", "high", "xhigh", "max"],
-      "switchable": "default"
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
+      "data": []
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
+      "data": []
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/context/usage": {
-      "tokens": 84300,
-      "window": 200000
+      "data": {
+        "window": {
+          "measured": 84300,
+          "limit": 200000
+        }
+      }
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/command": {
+    "GET /api/experimental/command": {
       "data": []
     },
     "GET /api/harness/claude/model": {
@@ -333,17 +353,68 @@
         {
           "modelId": "claude-opus-5-6",
           "name": "Opus 5.6",
-          "default": true
+          "default": true,
+          "variants": [
+            {
+              "id": "low"
+            },
+            {
+              "id": "medium"
+            },
+            {
+              "id": "high"
+            },
+            {
+              "id": "xhigh"
+            },
+            {
+              "id": "max"
+            }
+          ]
         },
         {
           "modelId": "claude-sonnet-5-6",
           "name": "Sonnet 5.6",
-          "default": false
+          "default": false,
+          "variants": [
+            {
+              "id": "low"
+            },
+            {
+              "id": "medium"
+            },
+            {
+              "id": "high"
+            },
+            {
+              "id": "xhigh"
+            },
+            {
+              "id": "max"
+            }
+          ]
         },
         {
           "modelId": "claude-haiku-5-5",
           "name": "Haiku 5.5",
-          "default": false
+          "default": false,
+          "variants": [
+            {
+              "id": "low"
+            },
+            {
+              "id": "medium"
+            },
+            {
+              "id": "high"
+            },
+            {
+              "id": "xhigh"
+            },
+            {
+              "id": "max"
+            }
+          ]
         }
       ],
       "cursor": {}

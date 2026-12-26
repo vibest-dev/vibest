@@ -1,12 +1,12 @@
 //! What agents do for the person, who asked for it on a page of the panel.
 
 use vibest_api::Target;
+use vibest_api::types::SessionSendInput;
 use vibest_state::composer::Letter;
 use vibest_state::finish::Errand;
 use vibest_state::model::Session;
 use vibest_state::worktrees::{holding, owns_worktree};
 
-use super::chat::input_of;
 use super::{Store, pane_of};
 
 /// An errand that an agent has.
@@ -55,9 +55,16 @@ impl Store {
             return;
         }
         let (client, pane) = (self.client.clone(), pane.to_string());
+        let input = SessionSendInput {
+            text: letter.text,
+            actor: None,
+            delivery: None,
+            files: None,
+            request_id: None,
+        };
         let answer = async move {
             let to = Target::environment(session.environment_id());
-            client.session_send(&to, session.id(), &input_of(letter, None)).await
+            client.session_send(&to, session.id(), &input).await
         };
         let take = move |store: &mut Self, answer: Result<_, vibest_api::Error>| {
             if let Err(error) = answer {

@@ -31,8 +31,8 @@
       ],
       "cursor": {}
     },
-    "GET /api/experimental/session/ses_000000000015FixtureFixture/transcript": {
-      "messages": [
+    "GET /api/experimental/session/ses_000000000015FixtureFixture/message": {
+      "data": [
         {
           "id": "one",
           "role": "assistant",
@@ -47,16 +47,19 @@
           ]
         }
       ],
-      "turns": [],
       "cursor": {
-        "before": null,
-        "after": null
-      },
-      "replaced": false
+        "previous": null,
+        "next": null
+      }
     },
-    "GET /api/experimental/session/ses_000000000015FixtureFixture/request": {
-      "data": [],
-      "cursor": {}
+    "GET /api/experimental/session/ses_000000000015FixtureFixture/inbox": {
+      "data": []
+    },
+    "GET /api/experimental/session/ses_000000000015FixtureFixture/permission": {
+      "data": []
+    },
+    "GET /api/experimental/session/ses_000000000015FixtureFixture/form": {
+      "data": []
     }
   },
   "events": [

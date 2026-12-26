@@ -256,7 +256,7 @@ pub fn count(many: usize, one: &str, more: &str) -> String {
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
-    use vibest_api::types::SessionTranscript;
+    use vibest_api::types::VibestUiMessage;
 
     use super::*;
     use crate::turns::{Message, Sender, turns};
@@ -264,12 +264,27 @@ mod tests {
     /// The example of the design, as the scripts play it.
     fn example() -> Vec<Turn> {
         let fixture: Value = serde_json::from_str(include_str!("../../../crates/state/fixtures/chat.json")).unwrap();
-        read(fixture["answers"]["GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript"].clone())
+        let page = &fixture["answers"]["GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message"];
+        let mut messages: Vec<Value> = serde_json::from_value(page["data"].clone()).unwrap();
+        messages.reverse();
+        read(&messages)
     }
 
-    fn read(page: Value) -> Vec<Turn> {
-        let page: SessionTranscript = serde_json::from_value(page).unwrap();
-        turns(&page.messages, &page.turns, false)
+    fn of(messages: &[Value], works: bool) -> Vec<Turn> {
+        let messages: Vec<VibestUiMessage> = serde_json::from_value(json!(messages)).unwrap();
+        turns(&messages, works)
+    }
+
+    fn read(messages: &[Value]) -> Vec<Turn> {
+        of(messages, false)
+    }
+
+    /// How the turn 1 ended.
+    fn end(ended_at: i64, outcome: &str) -> Value {
+        let data = json!({ "outcome": outcome, "allocatedAt": 0, "endedAt": ended_at, "files": [],
+            "commands": { "total": 0, "failed": 0 } });
+        json!({ "id": "idle:1", "role": "system", "metadata": { "harness": "claude", "time": ended_at, "executionId": 1 },
+            "parts": [{ "type": "data-vibest-idle", "data": data }] })
     }
 
     fn tool(id: &str, kind: &str, title: &str, state: &str) -> Value {
@@ -288,16 +303,12 @@ mod tests {
         let mut parts = parts.to_vec();
         parts.push(json!({ "type": "text", "text": "Done." }));
         let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
-        let page = json!({
-            "messages": [
-                { "id": "m", "role": "user", "metadata": metadata, "parts": [{ "type": "text", "text": "Go" }] },
-                { "id": "a", "role": "assistant", "metadata": metadata, "parts": parts },
-            ],
-            "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": ended_at, "outcome": null, "failure": null,
-                "files": [], "commands": { "total": 0, "failed": 0 } }],
-            "cursor": { "before": null, "after": null }, "replaced": false,
-        });
-        read(page).remove(0)
+        let mut messages = vec![
+            json!({ "id": "m", "role": "user", "metadata": metadata, "parts": [{ "type": "text", "text": "Go" }] }),
+            json!({ "id": "a", "role": "assistant", "metadata": metadata, "parts": parts }),
+        ];
+        messages.extend(ended_at.map(|at| end(at, "completed")));
+        read(&messages).remove(0)
     }
 
     fn keys(rows: &[Row]) -> Vec<&str> {
@@ -426,22 +437,20 @@ mod tests {
     #[test]
     fn a_turn_that_was_stopped_has_a_stopped_step_and_no_answer() {
         let message = |id: &str, role: &str, parts: Value| json!({ "id": id, "role": role, "metadata": { "harness": "grok", "executionId": 1 }, "parts": parts });
-        let messages = [message(
-            "a",
-            "assistant",
-            json!([
-                tool("s1", "read", "gone.rs", "output-error"),
-                { "type": "text", "text": "I'll wait for it." },
-                tool("s2", "command", "sleep 120", "output-error"),
-                { "type": "data-vibest-notice", "data": { "kind": "compacted", "text": "The conversation was compacted" } },
-            ]),
-        )];
-        let turns = read(json!({
-            "messages": messages,
-            "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": 9, "outcome": "interrupted", "failure": null,
-                "files": [], "commands": { "total": 1, "failed": 0 } }],
-            "cursor": { "before": null, "after": null }, "replaced": false,
-        }));
+        let messages = [
+            message(
+                "a",
+                "assistant",
+                json!([
+                    tool("s1", "read", "gone.rs", "output-error"),
+                    { "type": "text", "text": "I'll wait for it." },
+                    tool("s2", "command", "sleep 120", "output-error"),
+                    { "type": "data-vibest-notice", "data": { "kind": "compacted", "text": "The conversation was compacted" } },
+                ]),
+            ),
+            end(9, "interrupted"),
+        ];
+        let turns = read(&messages);
         let states = turns[0].items.iter().filter_map(|item| match item {
             Item::Step(step) => Some(step.state),
             _ => None,
@@ -472,12 +481,9 @@ mod tests {
             ),
         ];
         let rows = |many: usize, ended_at: i64| {
-            let turns = read(json!({
-                "messages": messages[..many],
-                "turns": [{ "executionId": 1, "allocatedAt": 0, "endedAt": ended_at, "outcome": "completed", "failure": null,
-                    "files": [], "commands": { "total": 0, "failed": 0 } }],
-                "cursor": { "before": null, "after": null }, "replaced": false,
-            }));
+            let mut messages = messages[..many].to_vec();
+            messages.push(end(ended_at, "completed"));
+            let turns = read(&messages);
             let rows = turns.iter().flat_map(|turn| turn_rows(turn, |_| false));
             rows.collect::<Vec<_>>()
         };
@@ -521,9 +527,7 @@ mod tests {
                 ]),
             ),
         ];
-        let turns = read(
-            json!({ "messages": messages, "turns": [], "cursor": { "before": null, "after": null }, "replaced": false }),
-        );
+        let turns = read(&messages);
         let [own, asked] = turns.as_slice() else {
             panic!("{turns:?}")
         };
@@ -557,9 +561,7 @@ mod tests {
             message("b", "assistant", "1"),
             message("c", "user", "Two"),
         ];
-        let turns = read(
-            json!({ "messages": messages, "turns": [], "cursor": { "before": null, "after": null }, "replaced": false }),
-        );
+        let turns = read(&messages);
         let items: Vec<_> = turns.iter().map(|turn| turn.items.len()).collect();
         assert_eq!(items, [2, 1]);
         assert_eq!(turns[0].ended_at, Some(5));
@@ -572,11 +574,9 @@ mod tests {
             message("a", "user", json!({ "type": "text", "text": "One" })),
             message("b", "assistant", tool("s", "command", "ls", "input-available")),
         ];
-        let page = |many: usize| json!({ "messages": messages[..many], "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
-        assert_eq!(keys(&turn_rows(&read(page(1))[0], |_| false)), ["a"]);
-        let page: SessionTranscript = serde_json::from_value(page(2)).unwrap();
-        let of = |works| turn_rows(&turns(&page.messages, &page.turns, works)[0], |_| false);
-        assert_eq!(keys(&of(false)), ["a", "a/worked"]);
-        assert_eq!(keys(&of(true)), ["a", "s"]);
+        assert_eq!(keys(&turn_rows(&read(&messages[..1])[0], |_| false)), ["a"]);
+        let rows = |works| turn_rows(&of(&messages, works)[0], |_| false);
+        assert_eq!(keys(&rows(false)), ["a", "a/worked"]);
+        assert_eq!(keys(&rows(true)), ["a", "s"]);
     }
 }

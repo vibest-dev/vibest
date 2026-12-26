@@ -4,14 +4,29 @@
     "colorMode": "light"
   },
   "answers": {
-    "DELETE /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/9": {
-      "text": "Then open a pull request.",
-      "files": [
-        {
-          "name": "notes.md",
-          "content": "IyBOb3Rlcw=="
+    "DELETE /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox/9": {
+      "data": {
+        "id": 9,
+        "type": "user",
+        "payload": {
+          "text": "Then open a pull request.",
+          "files": [
+            {
+              "name": "notes.md",
+              "mediaType": "text/markdown",
+              "size": 7,
+              "content": "IyBOb3Rlcw=="
+            }
+          ]
+        },
+        "delivery": "queue",
+        "sender": {
+          "type": "user"
+        },
+        "time": {
+          "created": 1799999930000
         }
-      ]
+      }
     }
   },
   "events": [

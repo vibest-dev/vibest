@@ -7,10 +7,10 @@
 use std::collections::HashMap;
 
 use vibest_api::types::{
-    SessionStepKind, SessionTranscriptActor, SessionTranscriptPart as Part, SessionTranscriptTurn,
-    SessionTranscriptTurnOutcome, VibestUiMessage, VibestUiMessageRole as Role,
+    SessionDeliveredMessageSender, SessionIdle, SessionIdleOutcome, SessionInboxItemSender, SessionMessagePart as Part,
+    SessionStepKind, VibestUiMessage, VibestUiMessageRole as Role,
 };
-use vibest_state::chat::SENT;
+use vibest_state::chat::{SENT, ended};
 use vibest_state::model::millis;
 
 /// What vibestd calls the steps that are for the person, in every harness.
@@ -159,29 +159,37 @@ impl Item {
 
 /// The turns of a conversation, the first one first. A turn holds the messages of one execution; one that Vibest did not
 /// start begins with a message of the person. `works` says whether the agent is at it now.
-pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], works: bool) -> Vec<Turn> {
-    let facts: HashMap<i64, &SessionTranscriptTurn> = facts.iter().map(|turn| (turn.execution_id, turn)).collect();
+pub fn turns(messages: &[VibestUiMessage], works: bool) -> Vec<Turn> {
+    let ends = messages
+        .iter()
+        .filter_map(|message| message.metadata.execution_id.zip(ended(message)));
+    let ends: HashMap<i64, &SessionIdle> = ends.collect();
     let mut turns: Vec<Turn> = vec![];
     let mut execution = None;
-    for message in messages {
+    for message in messages.iter().filter(|message| ended(message).is_none()) {
         let time = message.metadata.time.as_ref().map(|time| millis(time) as i64);
         let id = message.metadata.execution_id;
+        let end = id.and_then(|id| ends.get(&id));
         let is_person = matches!(message.role, Role::User);
-        let last = match turns.pop() {
+        let mut turn = match turns.pop() {
             Some(last) if id == execution && (id.is_some() || !is_person) => last,
             other => {
                 turns.extend(other);
-                let known = id.and_then(|id| facts.get(&id)).map(|facts| of(facts));
+                let known = id.zip(end).map(|(id, end)| of(id, end));
                 known.unwrap_or_else(|| Turn {
-                    id: message.id.clone(),
+                    id: id.map_or_else(|| message.id.clone(), |id| format!("turn-{id}")),
                     started_at: time.unwrap_or_default(),
                     ended_at: Some(time.unwrap_or_default()),
                     ..Turn::default()
                 })
             }
         };
+        // Where nobody saw the end, it is over with its last message.
+        if end.is_none_or(|end| end.ended_at.is_none()) {
+            turn.ended_at = turn.ended_at.max(time);
+        }
         execution = id;
-        turns.push(with(last, message, time));
+        turns.push(with(turn, message, time));
     }
     for turn in turns.iter_mut().filter(|turn| turn.outcome == Outcome::Stopped) {
         // What the person stopped did not fail, though some harnesses end it with an error.
@@ -194,8 +202,8 @@ pub fn turns(messages: &[VibestUiMessage], facts: &[SessionTranscriptTurn], work
         }
     }
     // vibestd says when a turn is over that it knows; any other goes on as long as the agent works.
-    let is_known = execution.is_some_and(|id| facts.contains_key(&id));
-    if let Some(last) = turns.last_mut().filter(|_| works && !is_known) {
+    let goes_on = execution.map_or(works, |id| !ends.contains_key(&id));
+    if let Some(last) = turns.last_mut().filter(|_| goes_on) {
         last.ended_at = None;
         for item in &mut last.items {
             if let Item::Step(Step { state, .. }) = item
@@ -256,24 +264,25 @@ fn parts(turn: Turn) -> Vec<Turn> {
     parts
 }
 
-fn of(facts: &SessionTranscriptTurn) -> Turn {
-    let files = &facts.files;
+/// A turn that is over, as its end says it.
+fn of(id: i64, end: &SessionIdle) -> Turn {
+    let files = &end.files;
     Turn {
-        id: format!("turn-{}", facts.execution_id),
-        started_at: facts.allocated_at,
-        ended_at: facts.ended_at,
-        outcome: match facts.outcome {
-            None | Some(SessionTranscriptTurnOutcome::Completed) => Outcome::Done,
-            Some(SessionTranscriptTurnOutcome::Interrupted) => Outcome::Stopped,
-            Some(_) => Outcome::Failed,
+        id: format!("turn-{id}"),
+        started_at: end.allocated_at,
+        ended_at: end.ended_at.or(Some(end.allocated_at)),
+        outcome: match end.outcome {
+            SessionIdleOutcome::Completed => Outcome::Done,
+            SessionIdleOutcome::Interrupted => Outcome::Stopped,
+            _ => Outcome::Failed,
         },
-        error: facts.failure.clone().map(|why| (facts.execution_id, why)),
+        error: end.error.as_ref().map(|error| (id, error.message.clone())),
         result: TurnResult {
             files: files.len(),
             added: files.iter().map(|file| file.added as u64).sum(),
             removed: files.iter().map(|file| file.removed as u64).sum(),
-            commands: facts.commands.total as usize,
-            failed: facts.commands.failed as usize,
+            commands: end.commands.total as usize,
+            failed: end.commands.failed as usize,
         },
         items: vec![],
     }
@@ -281,9 +290,6 @@ fn of(facts: &SessionTranscriptTurn) -> Turn {
 
 /// The turn with one more message in it.
 fn with(mut turn: Turn, message: &VibestUiMessage, time: Option<i64>) -> Turn {
-    if message.metadata.execution_id.is_none() {
-        turn.ended_at = turn.ended_at.max(time);
-    }
     let is_person = matches!(message.role, Role::User);
     let delivered = &message.metadata.delivered;
     let text = match is_person && delivered.is_empty() {
@@ -303,7 +309,8 @@ fn with(mut turn: Turn, message: &VibestUiMessage, time: Option<i64>) -> Turn {
             let part = &file.provider_metadata.vibest.ref_;
             File::new(part, &file.media_type, file.filename.as_deref())
         });
-        (id, sender(given.sender.as_ref()), given.text.clone(), files.collect())
+        let from = given.sender.as_ref().map_or(Sender::Person, Sender::from);
+        (id, from, given.text.clone(), files.collect())
     });
     turn.items
         .extend(own.into_iter().chain(given).map(|(id, from, text, files)| {
@@ -375,26 +382,35 @@ fn file(part: &Part) -> Option<File> {
     }
 }
 
-/// Who a message is from. One without a sender is the person's.
-pub fn sender(sender: Option<&SessionTranscriptActor>) -> Sender {
-    match sender {
-        None | Some(SessionTranscriptActor::User(_)) => Sender::Person,
-        Some(SessionTranscriptActor::Session(session)) => {
-            let title = session.title.clone().or_else(|| session.agent.clone());
-            Sender::Session {
-                environment_id: session.environment_id.to_string(),
-                session_id: session.session_id.to_string(),
-                title: title.unwrap_or_default(),
+/// Who sent a message, which a message that waits says with one type and one in the conversation with another.
+macro_rules! sender {
+    ($of:ident) => {
+        impl From<&$of> for Sender {
+            fn from(sender: &$of) -> Self {
+                match sender {
+                    $of::User(_) => Self::Person,
+                    $of::Session(session) => {
+                        let title = session.title.clone().or_else(|| session.agent.clone());
+                        Self::Session {
+                            environment_id: session.environment_id.to_string(),
+                            session_id: session.session_id.to_string(),
+                            title: title.unwrap_or_default(),
+                        }
+                    }
+                    $of::Plugin(plugin) => Self::System(plugin.plugin.to_string()),
+                    $of::Vibest(_) => Self::System("Vibest".into()),
+                    $of::Unresolved(agent) => {
+                        let title = agent.title.clone().or_else(|| agent.agent.clone());
+                        Self::System(title.unwrap_or_else(|| agent.session_id.clone()))
+                    }
+                }
             }
         }
-        Some(SessionTranscriptActor::Plugin(plugin)) => Sender::System(plugin.plugin.to_string()),
-        Some(SessionTranscriptActor::Vibest(_)) => Sender::System("Vibest".into()),
-        Some(SessionTranscriptActor::Unresolved(agent)) => {
-            let title = agent.title.clone().or_else(|| agent.agent.clone());
-            Sender::System(title.unwrap_or_else(|| agent.session_id.clone()))
-        }
-    }
+    };
 }
+
+sender!(SessionDeliveredMessageSender);
+sender!(SessionInboxItemSender);
 
 /// The step of a tool part, whose three states are three types.
 macro_rules! step {
@@ -431,6 +447,8 @@ fn add(turn: &mut Turn, id: String, part: &Part, is_own: bool) {
             id,
             text: notice.data.text.clone(),
         },
+        // The turn has it already.
+        Part::DataVibestIdle(_) => return,
         Part::DynamicTool(step) => step!(
             step,
             is_own,

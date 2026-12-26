@@ -1,7 +1,7 @@
 {
   "fixture": "crates/state/fixtures/chat.json",
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript/live": "data: {\"parts\":[{\"type\":\"reasoning\",\"text\":\"The wait may be in seconds.\"},{\"type\":\"text\",\"text\":\"The wait is in **seconds**, so the\"}]}\n\n"
+    "GET /api/event?sessionId=ses_2ab7c0315001Qm4RtY8uIoPaSd": "data: {\"type\":\"session.reasoning.started\",\"data\":{\"sessionId\":\"ses_2ab7c0315001Qm4RtY8uIoPaSd\",\"ordinal\":0},\"eventId\":\"evt_000000000001FixtureFixture\",\"createdAt\":1,\"environmentId\":\"00000000-0000-4000-8000-000000000001\"}\n\ndata: {\"type\":\"session.text.started\",\"data\":{\"sessionId\":\"ses_2ab7c0315001Qm4RtY8uIoPaSd\",\"ordinal\":1},\"eventId\":\"evt_000000000002FixtureFixture\",\"createdAt\":1,\"environmentId\":\"00000000-0000-4000-8000-000000000001\"}\n\ndata: {\"type\":\"session.text.delta\",\"data\":{\"sessionId\":\"ses_2ab7c0315001Qm4RtY8uIoPaSd\",\"ordinal\":1,\"delta\":\"The wait is in **seconds**, so the\"},\"eventId\":\"evt_000000000003FixtureFixture\",\"createdAt\":1,\"environmentId\":\"00000000-0000-4000-8000-000000000001\"}\n\n"
   },
   "events": [
     {

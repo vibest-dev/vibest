@@ -265,7 +265,7 @@ fn field(app: &App, pane: &str, is_stacked: bool, k: &Kit, p: &Palette) -> El {
             let store = &app[&STORE];
             match event.key {
                 // The card over the field gives the keyboard back with Escape.
-                Key::Tab if store.chat(&hears).is_some_and(|chat| !chat.requests.is_empty()) => {
+                Key::Tab if store.chat(&hears).is_some_and(|chat| !chat.asks.is_empty()) => {
                     tx.focus(request::entry(app, &hears), true);
                     true
                 }

@@ -3,7 +3,7 @@
 
 use rune::{El, Tx, col, row, text};
 use rune_kit::Kit;
-use vibest_api::types::{SessionInboxMessage, SessionInboxMessageDelivery};
+use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
@@ -13,7 +13,7 @@ use vibest_ui::theme::Palette;
 
 use crate::field::choose;
 use crate::rows::notice_title;
-use crate::turns::{Sender, sender};
+use crate::turns::Sender;
 
 /// With less room than this for the words of a message, what can be done with it goes below them.
 const WORDS_MIN: f32 = 120.0;
@@ -29,8 +29,8 @@ pub fn view(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
 }
 
 /// One of somebody else says whose it is. One that was not delivered says why.
-fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> El {
-    let id = message.message_id;
+fn message(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
+    let id = message.id;
     let words = text(summary(message)).font(BODY).color(p.muted).truncate();
     let line = row()
         .w_full()
@@ -40,7 +40,7 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
         .center_y()
         .child(words.grow(1.0).flex_basis(WORDS_MIN).shrink().min_w(0.0));
     let whole = col().key(format!("chat-message-{id}")).w_full();
-    let from = match sender(message.sender.as_ref()) {
+    let from = match Sender::from(&message.sender) {
         Sender::Person => None,
         Sender::Session { title, .. } | Sender::System(title) => Some(title),
     };
@@ -57,20 +57,22 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
             .key(format!("chat-{name}-{id}"))
     };
     let Some(why) = &message.failed else {
-        let waits_for_the_end = message.delivery == Some(SessionInboxMessageDelivery::Queue);
         // One that vibestd does not have yet has a number below zero.
+        let is_there = id >= 0;
+        let waits_for_the_end = message.delivery == SessionInboxItemDelivery::Queue;
+        // Only the person's own is theirs to change.
+        let is_own = from.is_none() && is_there;
         let waits = match from {
             Some(from) => format!("{from} · Waiting"),
-            None if waits_for_the_end || id < 0 => "Waiting".into(),
+            None if waits_for_the_end || !is_there => "Waiting".into(),
             None => "Waiting for the next step".into(),
         };
-        let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
-        let back = message
-            .delivery
-            .is_some()
-            .then(|| button("back", "Take back", Store::take_back));
         // Both go below the words together.
-        let buttons = back.map(|back| row().gap(INLINE_GAP).children(now).child(back));
+        let buttons = is_own.then(|| {
+            let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
+            let back = button("back", "Take back", Store::take_back);
+            row().gap(INLINE_GAP).children(now).child(back)
+        });
         return whole.child(line.child(fact(waits)).children(buttons));
     };
     let end = match from {
@@ -85,11 +87,12 @@ fn message(pane: &str, message: &SessionInboxMessage, k: &Kit, p: &Palette) -> E
 }
 
 /// The words of a message and the names of its files, in one line.
-fn summary(message: &SessionInboxMessage) -> String {
-    let files = message.files.iter().filter_map(|file| file.filename.as_deref());
-    let words = match sender(message.sender.as_ref()) {
-        Sender::System(_) => notice_title(&message.text),
-        _ => one_line(&message.text),
+fn summary(message: &SessionInboxItem) -> String {
+    let payload = &message.payload;
+    let files = payload.files.iter().map(|file| file.name.as_str());
+    let words = match Sender::from(&message.sender) {
+        Sender::System(_) => notice_title(&payload.text),
+        _ => one_line(&payload.text),
     };
     let parts = std::iter::once(words.as_str())
         .chain(files)
@@ -107,7 +110,9 @@ mod tests {
     fn only_a_notice_leaves_out_the_id_of_a_session() {
         let says = |sender| {
             let text = "ses_2ab7c0315001Qm4RtY8uIoPaSd (Ask the warehouse) (opencode) is blocked";
-            summary(&serde_json::from_value(json!({ "messageId": 9, "text": text, "sender": sender })).unwrap())
+            let item = json!({ "id": 9, "type": "user", "payload": { "text": text, "files": [] },
+                "delivery": "queue", "sender": sender, "time": { "created": 1 } });
+            summary(&serde_json::from_value(item).unwrap())
         };
         assert_eq!(says(json!({ "type": "vibest" })), "Ask the warehouse is blocked");
         assert!(says(json!({ "type": "user" })).starts_with("ses_"));

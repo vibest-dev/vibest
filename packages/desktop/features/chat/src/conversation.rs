@@ -11,7 +11,7 @@ use rune::{
     Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row, text,
 };
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
-use vibest_api::types::SessionTranscriptPart;
+use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
@@ -261,7 +261,7 @@ impl Page {
 
     /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
     fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row]) -> Vec<Row> {
-        let mut turns = turns(&chat.messages, &chat.turns, works);
+        let mut turns = turns(&chat.messages, works);
         self.take_answers(&mut turns);
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         let running = running.map(|turn| turn.id.clone());
@@ -378,7 +378,7 @@ impl Page {
     }
 
     /// Shows what was read since; false when that is nothing.
-    pub fn take_parts<'a>(&mut self, read: impl Fn(&str) -> Option<&'a Arc<SessionTranscriptPart>>) -> bool {
+    pub fn take_parts<'a>(&mut self, read: impl Fn(&str) -> Option<&'a Arc<SessionMessagePart>>) -> bool {
         let mut is_new = false;
         for (part, shown) in &mut self.shown {
             is_new |= read(part).is_some_and(|read| shown.take(read));
@@ -621,7 +621,7 @@ fn opening(column: f32, p: &Palette) -> El {
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
-    use vibest_api::TranscriptQuery;
+    use vibest_state::chat::Which;
 
     use super::*;
     use crate::turns::File;
@@ -630,9 +630,9 @@ mod tests {
     fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
         let take = |chat: &mut Chat, parts: Value| {
             let metadata = json!({ "harness": "claude", "time": 5 });
-            let page = json!({ "messages": [{ "id": "a", "role": "assistant", "metadata": metadata, "parts": parts }],
-                "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
-            chat.take(&TranscriptQuery::First, serde_json::from_value(page).unwrap());
+            let page = json!({ "data": [{ "id": "a", "role": "assistant", "metadata": metadata, "parts": parts }],
+                "cursor": { "previous": null, "next": null } });
+            chat.take(&Which::Newest, serde_json::from_value(page).unwrap());
         };
         let writing = |id, is_thought, text: &str| Writing {
             id,

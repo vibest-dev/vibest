@@ -5,12 +5,10 @@
 
 use std::path::Path;
 
-use vibest_api::TranscriptQuery;
-use vibest_api::types::{SessionTranscriptAnswer, SessionTranscriptPart};
 use vibest_state::file_links::meanings;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 
-use super::chat_live::bytes_of;
+use super::chat_live::files_of;
 use super::{Event, Store};
 use crate::exec::{Command, Output};
 use crate::work::blocking;
@@ -66,22 +64,20 @@ impl Store {
         };
         // One that was just sent is still here.
         let sent = self.chat_file(pane, part).cloned();
-        let query = TranscriptQuery::Part(part.into());
+        let message = self.chat(pane).and_then(|chat| chat.message_with_file(part));
+        let message = message.unwrap_or_default().to_owned();
+        let part = part.to_owned();
         let folder = format!("{session_id}-{part}").replace([':', '/'], "-");
         let (name, problem) = (name.to_owned(), format!("Couldn't open {name}"));
         let path = async move {
             let bytes = match sent {
                 Some(bytes) => bytes,
                 None => {
-                    let answer = client.session_transcript(&target, &session_id, &query).await;
-                    let answer = answer.map_err(|error| error.message())?;
-                    let bytes = match &answer {
-                        SessionTranscriptAnswer::Variant1(content) => match &content.part {
-                            SessionTranscriptPart::File(file) => bytes_of(&file.url),
-                            _ => None,
-                        },
-                        SessionTranscriptAnswer::Variant0(_) => None,
-                    };
+                    let message = client.session_message_get(&target, &session_id, &message).await;
+                    let files = files_of(&message.map_err(|error| error.message())?);
+                    let bytes = files
+                        .into_iter()
+                        .find_map(|(each, bytes)| (each == part).then_some(bytes));
                     bytes.ok_or("Vibest has no file there")?
                 }
             };

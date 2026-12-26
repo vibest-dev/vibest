@@ -100,9 +100,8 @@ async fn open_start(store: &mut Store, woken: &Notify) -> String {
 }
 
 #[tokio::test]
-async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
+async fn an_agent_starts_in_its_role_with_its_model_the_words_and_the_files() {
     const LAUNCH: &str = "POST /api/session/launch";
-    const SEND: &str = "POST /api/session/ses_000000000099FixtureFixture/send";
     let role = json!({ "agentId": "reviewer", "description": "Reads a change", "plugin": "agents" });
     let model = |id: &str, is_own| json!({ "modelId": id, "name": id, "default": is_own });
     let models = json!({ "data": [model("glm", true), model("grok", false)], "cursor": {} });
@@ -113,7 +112,6 @@ async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
             LAUNCH,
             json!({ "_tag": "SessionLaunchError", "message": "pi is not on PATH" }),
         ),
-        (SEND, json!({ "sessionId": "ses_000000000099FixtureFixture" })),
     ];
     let answers = answers.map(|(call, answer)| (call.to_string(), answer));
     let played = || {
@@ -126,7 +124,7 @@ async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
     assert_eq!(before.runs(&key).unwrap().model.as_deref(), Some("glm"));
     before.choose_role(Some("reviewer"));
     let grok = before.run_offers(&key).unwrap().models.remove(1);
-    before.control(&key, grok.control);
+    before.switch_model(&key, grok.to);
 
     // Both are still chosen after a restart.
     let vibestd = played();
@@ -159,13 +157,10 @@ async fn an_agent_starts_in_its_role_with_its_model_and_then_gets_the_files() {
     store.send_chat(&key, letter).unwrap();
     until(&woken, || {
         store.poll();
-        !vibestd.asked(SEND).is_empty()
+        vibestd.asked(LAUNCH).len() == 2
     })
     .await;
     let asked = json!({ "harness": "pi", "model": "grok", "agent": "reviewer", "harnessSession": "new",
-        "runtime": "hc", "focus": false });
+        "runtime": "hc", "focus": false, "prompt": "Read this", "files": [{ "name": "a.png", "content": "cG5n" }] });
     assert_eq!(vibestd.asked(LAUNCH)[1].body, Some(asked));
-    let files = json!([{ "name": "a.png", "content": "cG5n" }]);
-    let first = json!({ "text": "Read this", "delivery": "queue", "files": files });
-    assert_eq!(vibestd.asked(SEND)[0].body, Some(first));
 }

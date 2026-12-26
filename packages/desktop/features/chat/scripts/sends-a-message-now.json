@@ -4,13 +4,7 @@
     "colorMode": "light"
   },
   "answers": {
-    "DELETE /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/9": {
-      "text": "Then open a pull request.",
-      "files": []
-    },
-    "POST /api/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/send": {
-      "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd"
-    }
+    "PATCH /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox/9": ""
   },
   "events": [
     {
@@ -36,8 +30,35 @@
   ],
   "expect": [
     "all(.elements[]; .key != \"chat-now-9\")",
-    "all(.elements[]; .key != \"chat-message-9\")",
-    "all(.elements[]; .text != \"Couldn't take the message back\")",
+    "any(.elements[]; .text == \"Waiting for the next step\")",
+    "all(.elements[]; .text != \"Couldn't send the message now\")",
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
-  ]
+  ],
+  "after": {
+    "PATCH /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox/9": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+            "data": [
+              {
+                "id": 9,
+                "type": "user",
+                "payload": {
+                  "text": "Then open a pull request.",
+                  "files": []
+                },
+                "delivery": "steer",
+                "sender": {
+                  "type": "user"
+                },
+                "time": {
+                  "created": 1799999930000
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
 }

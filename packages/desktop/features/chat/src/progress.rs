@@ -65,7 +65,7 @@ pub fn view(app: &App, pane: &str, k: &Kit) -> Option<El> {
     let (p, store) = (&k.ext::<Palette>(), &app[&STORE]);
     let mut groups = store.groups().iter();
     let (group, main) = groups.find_map(|group| Some((group, session_in(&group.tops, pane)?)))?;
-    if store.chat(pane).is_some_and(|chat| !chat.requests.is_empty()) {
+    if store.chat(pane).is_some_and(|chat| !chat.asks.is_empty()) {
         return None;
     }
     let say = |words: String| text(words).font(META).color(p.muted).group_color(p.foreground);

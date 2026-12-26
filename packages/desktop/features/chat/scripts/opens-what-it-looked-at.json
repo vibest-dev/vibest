@@ -2,24 +2,8 @@
   "fixture": "crates/state/fixtures/chat.json",
   "scene": "chat",
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
-      "messages": [
-        {
-          "id": "c41:0",
-          "role": "user",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999988000,
-            "executionId": 4,
-            "delivered": [
-              {
-                "messageId": 7,
-                "text": "Why does the retry test fail?"
-              }
-            ]
-          },
-          "parts": []
-        },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
         {
           "id": "c41:612",
           "role": "assistant",
@@ -114,41 +98,127 @@
               }
             }
           ]
-        }
-      ],
-      "turns": [
+        },
         {
-          "executionId": 4,
-          "allocatedAt": 1799999988000,
-          "endedAt": null,
-          "outcome": null,
-          "failure": null,
-          "files": [],
-          "commands": {
-            "total": 0,
-            "failed": 0
-          }
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999988000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "Why does the retry test fail?"
+              }
+            ]
+          },
+          "parts": []
         }
       ],
-      "waiting": [],
       "cursor": {
-        "before": null,
-        "after": "c41:612"
-      },
-      "replaced": false
+        "previous": "newer:c41:612",
+        "next": null
+      }
     },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A5": {
-      "part": {
-        "type": "file",
-        "mediaType": "image/svg+xml",
-        "filename": "retry.svg",
-        "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjAwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCI+PHJlY3Qgd2lkdGg9IjMyMCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiM0YTciLz48Y2lyY2xlIGN4PSIxNjAiIGN5PSIxMDAiIHI9IjYwIiBmaWxsPSIjZmZmIi8+PC9zdmc+",
-        "providerMetadata": {
-          "vibest": {
-            "ref": "c41:5",
-            "size": 200
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": []
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A612": {
+      "data": {
+        "id": "c41:612",
+        "role": "assistant",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999989000,
+          "executionId": 4
+        },
+        "parts": [
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r1",
+            "input": null,
+            "state": "output-available",
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:1",
+                "size": 20,
+                "title": "src/retry.ts",
+                "kind": "read",
+                "startedAt": 1799999990000,
+                "endedAt": 1799999990000
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r2",
+            "input": null,
+            "state": "output-available",
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:2",
+                "size": 20,
+                "title": "setTimeout",
+                "kind": "search",
+                "startedAt": 1799999990000,
+                "endedAt": 1799999990000
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r3",
+            "input": null,
+            "state": "output-available",
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:3",
+                "size": 20,
+                "title": "test/retry.test.ts",
+                "kind": "read",
+                "startedAt": 1799999990000,
+                "endedAt": 1799999990000
+              }
+            }
+          },
+          {
+            "type": "dynamic-tool",
+            "toolName": "Tool",
+            "toolCallId": "r4",
+            "input": null,
+            "state": "output-available",
+            "output": null,
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:4",
+                "size": 20,
+                "title": "docs/retry.svg",
+                "kind": "read",
+                "startedAt": 1799999990000,
+                "endedAt": 1799999990000
+              }
+            }
+          },
+          {
+            "type": "file",
+            "mediaType": "image/svg+xml",
+            "filename": "retry.svg",
+            "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjAwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCI+PHJlY3Qgd2lkdGg9IjMyMCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiM0YTciLz48Y2lyY2xlIGN4PSIxNjAiIGN5PSIxMDAiIHI9IjYwIiBmaWxsPSIjZmZmIi8+PC9zdmc+",
+            "providerMetadata": {
+              "vibest": {
+                "ref": "c41:5",
+                "size": 200
+              }
+            }
           }
-        }
+        ]
       }
     }
   },

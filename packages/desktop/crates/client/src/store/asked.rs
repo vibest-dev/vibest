@@ -1,8 +1,8 @@
 //! What the agents ask that wait in their terminals, for the page Attention. It is read only while that is on screen.
 
 use tokio::sync::broadcast::error::RecvError;
-use vibest_api::Error;
-use vibest_api::types::{SessionRequest, SessionRequests};
+use vibest_api::{Client, Target};
+use vibest_state::asked::{Ask, asks};
 use vibest_state::focus::Waiting;
 use vibest_state::split_layout::environment_of;
 use vibest_state::watch::News;
@@ -12,15 +12,15 @@ use super::{Change, Store, pane_of};
 /// What an agent asks, as it was read last.
 #[derive(Default)]
 pub(super) struct Asked {
-    request: Option<SessionRequest>,
+    ask: Option<Ask>,
     /// It was read, or is being read, since it last changed.
     is_read: bool,
 }
 
 impl Store {
     /// What the agent in a pane asks; None until it was read, and when its harness does not tell it.
-    pub fn asked(&self, pane: &str) -> Option<&SessionRequest> {
-        self.asked.get(pane)?.request.as_ref()
+    pub fn asked(&self, pane: &str) -> Option<&Ask> {
+        self.asked.get(pane)?.ask.as_ref()
     }
 
     /// Whether `read_asked` has something to do.
@@ -41,11 +41,10 @@ impl Store {
             let Some((client, target, session_id)) = self.session_call(&pane) else {
                 continue;
             };
-            let answer = async move { client.session_request_list(&target, &session_id).await };
-            let take = move |store: &mut Self, requests: Result<SessionRequests, Error>| {
+            let answer = async move { asks_of(&client, &target, &session_id).await };
+            let take = move |store: &mut Self, asks: Option<Vec<Ask>>| {
                 if let Some(asked) = store.asked.get_mut(&pane) {
-                    // An older vibestd has no list of requests.
-                    asked.request = requests.ok().and_then(|requests| requests.data.into_iter().next());
+                    asked.ask = asks.into_iter().flatten().next();
                 }
             };
             self.after(answer, take).detach();
@@ -88,4 +87,12 @@ impl Store {
             })
         });
     }
+}
+
+/// All that an agent asks; None from a vibestd that does not tell it.
+pub(super) async fn asks_of(client: &Client, target: &Target, session_id: &str) -> Option<Vec<Ask>> {
+    let permissions = client.session_permission_list(target, session_id);
+    let forms = client.session_form_list(target, session_id);
+    let (permissions, forms) = tokio::try_join!(permissions, forms).ok()?;
+    Some(asks(permissions, forms))
 }

@@ -105,8 +105,9 @@ While the helpers of a main agent work or need you, or one of its to-dos is open
 question of the agent itself stands there first.
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
-one message. Its button and Escape stop the agent. A message the agent has not taken yet stands over the field: it is
-sent now, or taken back into the field with its files, as is one that was not delivered. One sent now waits for the next
+one message. Its button and Escape stop the agent; what you wrote and it has not taken yet goes back into the field
+first. A message the agent has not taken yet stands over the field: it is sent now, or taken back into the field with
+its files, as is one that was not delivered. One sent now waits for the next
 step of the turn, so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the
 model and the effort, and says when the harness keeps that for later sessions. The ring under it says how full the
 context is, from the first message on. What a harness does not say or cannot change is not there for it. Words that

@@ -18,11 +18,33 @@ pub fn offered<'a>(typed: &str, commands: &'a [SessionCommand]) -> Vec<&'a Sessi
     offered
 }
 
+/// The command that a message gives, and what follows its name; None for words, and for a name that the agent's program
+/// does not have.
+pub fn given<'a>(text: &'a str, commands: &'a [SessionCommand]) -> Option<(&'a str, &'a str)> {
+    let words = text.strip_prefix('/')?;
+    let (name, rest) = words.split_once(char::is_whitespace).unwrap_or((words, ""));
+    let is_there = commands.iter().any(|each| each.name == name);
+    is_there.then(|| (name, rest.trim_start()))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_message_gives_a_command_when_it_begins_with_one_of_the_program() {
+        let command = json!([{ "name": "compact", "description": "", "terminal": false }]);
+        let commands: Vec<SessionCommand> = serde_json::from_value(command).unwrap();
+        let given = |text| given(text, &commands);
+        assert_eq!(given("/compact"), Some(("compact", "")));
+        assert_eq!(
+            given("/compact  keep the plan\nand the names"),
+            Some(("compact", "keep the plan\nand the names"))
+        );
+        assert_eq!((given("/etc/hosts is wrong"), given("compact")), (None, None));
+    }
 
     #[test]
     fn the_name_that_is_typed_comes_first_then_what_begins_so_and_what_needs_the_terminal_last() {

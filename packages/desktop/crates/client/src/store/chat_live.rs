@@ -5,8 +5,9 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use vibest_api::Error;
-use vibest_api::types::SessionTranscriptLive;
-use vibest_state::live::Writing;
+use vibest_api::types::VibestUiMessage;
+use vibest_state::chat::files;
+use vibest_state::live::{Live, Writing};
 
 use super::Store;
 use super::chat::AGAIN;
@@ -17,20 +18,19 @@ impl Store {
         self.reading(pane).into_iter().flat_map(|reading| reading.live.parts())
     }
 
-    /// Follows what the agent in a pane writes, as long as its conversation is on screen. A vibestd that does not know
-    /// of it is not asked again.
+    /// Follows what the agent in a pane writes, as long as its conversation is on screen.
     pub(super) fn follow_live(&mut self, pane: &str) {
         let is_followed = |reading: &super::chat::Reading| reading.hears.is_none() || reading.writes.is_some();
         if self.reading(pane).is_none_or(is_followed) {
             return;
         }
-        let Some((client, target, session_id)) = self.session_call(pane) else {
+        let Some((client, _, session_id)) = self.session_call(pane) else {
             return;
         };
         let (change, wake, of) = (self.change.clone(), self.work.wake(), pane.to_string());
         let writes = self.work.start(async move {
             loop {
-                let mut stream = match client.session_live(&target, &session_id).await {
+                let mut stream = match client.event_subscribe_session(&session_id).await {
                     Ok(stream) => Some(stream),
                     Err(Error::Api { .. }) => return,
                     Err(_) => None,
@@ -40,13 +40,15 @@ impl Store {
                         Some(stream) => stream.next().await,
                         None => None,
                     };
-                    let (live, is_over) = match next {
-                        Some(Ok(live)) => (live, false),
-                        // Nothing says what became of it: the conversation does.
-                        _ => (SessionTranscriptLive { parts: vec![] }, true),
+                    let event = next.and_then(Result::ok);
+                    let (is_over, of) = (event.is_none(), of.clone());
+                    let take = move |store: &mut Self| {
+                        store.take_live(&of, |live| match &event {
+                            Some(event) => live.take(event),
+                            // Nothing says what became of it: the conversation does.
+                            None => live.end_all(),
+                        });
                     };
-                    let of = of.clone();
-                    let take = move |store: &mut Self| store.take_live(&of, live);
                     if change.send(Box::new(take)).await.is_err() {
                         return;
                     }
@@ -63,15 +65,18 @@ impl Store {
         }
     }
 
-    fn take_live(&mut self, pane: &str, live: SessionTranscriptLive) {
-        if self.reading_mut(pane).is_some_and(|reading| reading.live.take(live)) {
+    fn take_live(&mut self, pane: &str, take: impl FnOnce(&mut Live) -> bool) {
+        if self.reading_mut(pane).is_some_and(|reading| take(&mut reading.live)) {
             self.refresh_chat(pane);
         }
     }
 }
 
-/// What is in a `data:` URL.
-pub(super) fn bytes_of(url: &str) -> Option<Arc<[u8]>> {
-    let (_, data) = url.strip_prefix("data:")?.split_once(";base64,")?;
-    Some(STANDARD.decode(data).ok()?.into())
+/// What is in the files of a message that was read whole, by their `ref`.
+pub(super) fn files_of(message: &VibestUiMessage) -> Vec<(String, Arc<[u8]>)> {
+    let files = files(message).filter_map(|(part, url)| {
+        let (_, data) = url.strip_prefix("data:")?.split_once(";base64,")?;
+        Some((part.to_string(), STANDARD.decode(data).ok()?.into()))
+    });
+    files.collect()
 }

@@ -1,33 +1,20 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "answers": {
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/request": {
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/permission": {
       "data": [
         {
-          "requestId": "req_1",
-          "asked": {
-            "type": "permission",
-            "toolName": "Bash",
-            "kind": "command",
-            "title": "Run the retry test",
-            "detail": "pnpm test retry",
-            "facts": [],
-            "options": [
-              {
-                "optionId": "yes",
-                "label": "Yes",
-                "effect": "allow"
-              },
-              {
-                "optionId": "no",
-                "label": "No",
-                "effect": "deny"
-              }
-            ]
-          }
+          "id": "req_1",
+          "action": "command",
+          "title": "Run the retry test",
+          "detail": "pnpm test retry",
+          "facts": [],
+          "always": null
         }
-      ],
-      "cursor": {}
+      ]
+    },
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/form": {
+      "data": []
     },
     "GET /api/attention 00000000-0000-4000-8000-000000000001": {
       "data": [
@@ -231,7 +218,13 @@
             ]
           }
         }
-      ]
+      ],
+      "turns": [],
+      "waiting": [],
+      "cursor": {
+        "before": null,
+        "after": null
+      }
     }
   },
   "events": [

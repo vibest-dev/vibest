@@ -2,23 +2,9 @@
   "fixture": "crates/state/fixtures/chat.json",
   "scene": "chat",
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
-      "messages": [],
-      "turns": [],
-      "waiting": [],
-      "cursor": {
-        "before": null,
-        "after": null
-      },
-      "replaced": false
-    },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript/live": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
       "_tag": "EndpointNotFound",
-      "message": "No GET /transcript/live"
-    },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": {
-      "_tag": "EndpointNotFound",
-      "message": "No GET /model"
+      "message": "No GET /message"
     }
   },
   "events": [

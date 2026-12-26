@@ -2,17 +2,16 @@
 //! the person wrote.
 
 use vibest_api::types::{
-    AgentPageDataItem as Role, EntryLaunchInput, EntryLaunched, HarnessModel, SessionModel, SessionSendInputDelivery,
+    AgentPageDataItem as Role, EntryLaunchInput, EntryLaunchInputFilesItem, EntryLaunched, HarnessModel, SessionModel,
 };
 use vibest_api::{Error, Target};
 use vibest_state::composer::Letter;
 use vibest_state::harness::harness_view;
-use vibest_state::project_tabs::session_tab_key;
 use vibest_state::runs::starts;
 use vibest_state::start::{chosen_harness, is_start, names, start_key, with_task};
 
 use super::Store;
-use super::chat::input_of;
+use super::chat::files;
 use super::launch::Task;
 
 impl Store {
@@ -58,7 +57,7 @@ impl Store {
     }
 
     /// What the agent of the start page will run with, and the models of its harness.
-    pub(super) fn starts(&self) -> Option<(SessionModel, &[HarnessModel])> {
+    pub(super) fn starts(&self) -> Option<(Option<SessionModel>, &[HarnessModel])> {
         let (on, harness) = (self.start()?.environment_id.clone(), self.start_harness()?);
         let (provider, model) = self.chosen.runs(&harness);
         let models = self.models.get(&(on, harness.clone(), None));
@@ -133,15 +132,16 @@ impl Store {
         let task = self.begun.get(&project).filter(names_it).cloned();
         let (name, issue) = task.map(|task| (task.name, task.issue)).unzip();
         let (provider, model) = self.chosen.runs(&harness);
-        // vibestd takes files only with a message to a session that is there, and that one does not name the session.
-        let is_whole = letter.files.is_empty();
-        let first = letter.text.lines().next().filter(|_| !is_whole).map(String::from);
         let input = EntryLaunchInput {
             harness: Some(harness.clone()),
             provider: provider.map(String::from),
             model: model.map(String::from),
             agent: self.start_role().map(|role| role.agent_id.clone()),
-            prompt: Some(letter.text.clone()).filter(|words| is_whole && !words.is_empty()),
+            prompt: Some(letter.text.clone()).filter(|words| !words.is_empty()),
+            files: files(letter.clone(), |name, content| EntryLaunchInputFilesItem {
+                name,
+                content,
+            }),
             ..EntryLaunchInput::default()
         };
         let written = letter.clone();
@@ -152,9 +152,6 @@ impl Store {
                     store.begun.remove(&project);
                     if let Some((target, issue)) = issue.flatten() {
                         store.link_issue(target, &issue, &on, &launched.session_id);
-                    }
-                    if !is_whole {
-                        store.send_first(&on, &launched.session_id, letter);
                     }
                 }
                 Err(error) => {
@@ -169,28 +166,9 @@ impl Store {
         let asked = self.launch_then(&project, &on, input, then).ok_or(written)?;
         asked.detach();
         if let Some(start) = &mut self.start {
-            start.name = name.or(first);
+            start.name = name;
         }
         Ok(())
-    }
-
-    /// Sends the first message of a session that was just started. It goes into the field of its conversation when it
-    /// cannot go.
-    fn send_first(&mut self, on: &str, session_id: &str, letter: Letter) {
-        let (client, target) = (self.client.clone(), Target::environment(on));
-        let (pane, session_id) = (session_tab_key(on, session_id), session_id.to_string());
-        let back = letter.clone();
-        let answer = async move {
-            let input = input_of(letter, Some(SessionSendInputDelivery::Queue));
-            client.session_send(&target, &session_id, &input).await
-        };
-        let take = move |store: &mut Self, answer: Result<_, Error>| {
-            if let Err(error) = answer {
-                store.fail("Couldn't send the message", error.message());
-                store.give_back(&pane, back);
-            }
-        };
-        self.after(answer, take).detach();
     }
 
     pub(super) fn is_start(&self, pane: &str) -> bool {

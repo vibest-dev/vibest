@@ -4,34 +4,43 @@
     "colorMode": "light"
   },
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/request": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
+      "data": []
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
       "data": [
         {
-          "requestId": "req_1",
-          "asked": {
-            "type": "question",
-            "questions": [
-              {
-                "question": "Where should the delivery day show?",
-                "multiple": false,
-                "options": [
-                  {
-                    "label": "In the cart"
-                  },
-                  {
-                    "label": "At the checkout"
-                  }
-                ]
-              }
-            ]
-          }
+          "id": "req_1",
+          "title": "Questions",
+          "metadata": {
+            "kind": "question"
+          },
+          "facts": [],
+          "fields": [
+            {
+              "key": "q0",
+              "type": "string",
+              "description": "Where should the delivery day show?",
+              "required": true,
+              "options": [
+                {
+                  "value": "In the cart",
+                  "label": "In the cart"
+                },
+                {
+                  "value": "At the checkout",
+                  "label": "At the checkout"
+                }
+              ],
+              "custom": true
+            }
+          ]
         }
-      ],
-      "cursor": {}
+      ]
     }
   },
   "after": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": [
       {
         "type": "session.status",
         "data": {

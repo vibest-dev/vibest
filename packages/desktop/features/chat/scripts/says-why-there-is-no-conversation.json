@@ -2,8 +2,8 @@
   "fixture": "crates/state/fixtures/chat.json",
   "scene": "chat",
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
-      "messages": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
         {
           "id": "n",
           "role": "assistant",
@@ -21,13 +21,13 @@
           ]
         }
       ],
-      "turns": [],
-      "waiting": [],
       "cursor": {
-        "before": null,
-        "after": null
-      },
-      "replaced": false
+        "previous": null,
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": []
     }
   },
   "events": [

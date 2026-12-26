@@ -2,65 +2,8 @@
   "fixture": "crates/state/fixtures/chat.json",
   "scene": "chat",
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
-      "messages": [
-        {
-          "id": "c41:0",
-          "role": "user",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999868000,
-            "executionId": 4,
-            "delivered": [
-              {
-                "messageId": 7,
-                "text": "Which plants are in the cart?"
-              }
-            ]
-          },
-          "parts": [
-            {
-              "type": "text",
-              "text": "Which plants are in the cart?"
-            }
-          ]
-        },
-        {
-          "id": "c41:612",
-          "role": "assistant",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999871000,
-            "executionId": 4
-          },
-          "parts": [
-            {
-              "type": "text",
-              "text": "1. Plant 1 is in the cart.\n2. Plant 2 is in the cart.\n3. Plant 3 is in the cart.\n4. Plant 4 is in the cart.\n5. Plant 5 is in the cart.\n6. Plant 6 is in the cart.\n7. Plant 7 is in the cart.\n8. Plant 8 is in the cart.\n9. Plant 9 is in the cart.\n10. Plant 10 is in the cart.\n11. Plant 11 is in the cart.\n12. Plant 12 is in the cart.\n13. Plant 13 is in the cart.\n14. Plant 14 is in the cart.\n15. Plant 15 is in the cart.\n16. Plant 16 is in the cart.\n17. Plant 17 is in the cart.\n18. Plant 18 is in the cart.\n19. Plant 19 is in the cart.\n20. Plant 20 is in the cart.\n21. Plant 21 is in the cart.\n22. Plant 22 is in the cart.\n23. Plant 23 is in the cart.\n24. Plant 24 is in the cart.\n25. Plant 25 is in the cart.\n26. Plant 26 is in the cart.\n27. Plant 27 is in the cart.\n28. Plant 28 is in the cart.\n29. Plant 29 is in the cart.\n30. Plant 30 is in the cart.\n31. Plant 31 is in the cart.\n32. Plant 32 is in the cart.\n33. Plant 33 is in the cart.\n34. Plant 34 is in the cart.\n35. Plant 35 is in the cart.\n36. Plant 36 is in the cart.\n37. Plant 37 is in the cart.\n38. Plant 38 is in the cart.\n39. Plant 39 is in the cart.\n40. Plant 40 is in the cart."
-            }
-          ]
-        },
-        {
-          "id": "c41:2048",
-          "role": "user",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999928000,
-            "executionId": 5,
-            "delivered": [
-              {
-                "messageId": 8,
-                "text": "Show the delivery day."
-              }
-            ]
-          },
-          "parts": [
-            {
-              "type": "text",
-              "text": "Show the delivery day."
-            }
-          ]
-        },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
         {
           "id": "c41:2612",
           "role": "assistant",
@@ -89,92 +32,159 @@
               "output": null
             }
           ]
-        }
-      ],
-      "turns": [
-        {
-          "executionId": 4,
-          "allocatedAt": 1799999868000,
-          "endedAt": 1799999888000,
-          "outcome": "completed",
-          "failure": null,
-          "files": [],
-          "commands": {
-            "total": 0,
-            "failed": 0
-          }
         },
         {
-          "executionId": 5,
-          "allocatedAt": 1799999928000,
-          "endedAt": null,
-          "outcome": null,
-          "failure": null,
-          "files": [],
-          "commands": {
-            "total": 0,
-            "failed": 0
-          }
-        }
-      ],
-      "waiting": [],
-      "cursor": {
-        "before": null,
-        "after": "c41:2612"
-      },
-      "replaced": false
-    },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A3000": {
-      "part": {
-        "type": "dynamic-tool",
-        "toolName": "AskUserQuestion",
-        "toolCallId": "toolu_04",
-        "state": "output-available",
-        "callProviderMetadata": {
-          "vibest": {
-            "ref": "c41:3000",
-            "size": 420,
-            "title": "Question",
-            "kind": "other",
-            "startedAt": 1799999931000,
-            "endedAt": 1799999934000
-          }
-        },
-        "input": {
-          "questions": [
+          "id": "c41:2048",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999928000,
+            "executionId": 5,
+            "delivered": [
+              {
+                "messageId": 8,
+                "text": "Show the delivery day."
+              }
+            ]
+          },
+          "parts": [
             {
-              "question": "Where should the delivery day show?",
-              "header": "Place",
-              "multiSelect": false,
-              "options": [
-                {
-                  "label": "On the invoice",
-                  "description": ""
-                },
-                {
-                  "label": "At the checkout",
-                  "description": ""
-                }
-              ]
-            },
-            {
-              "question": "Where should its price show?",
-              "header": "Price",
-              "multiSelect": false,
-              "options": [
-                {
-                  "label": "On the invoice",
-                  "description": ""
-                },
-                {
-                  "label": "At the checkout",
-                  "description": ""
-                }
-              ]
+              "type": "text",
+              "text": "Show the delivery day."
             }
           ]
         },
-        "output": "User has answered your questions: \"Where should the delivery day show?\"=\"At the checkout\", \"Where should its price show?\"=\"On the invoice\". You can now continue with the user's answers in mind."
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999888000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999868000,
+                "endedAt": 1799999888000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:612",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999871000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "1. Plant 1 is in the cart.\n2. Plant 2 is in the cart.\n3. Plant 3 is in the cart.\n4. Plant 4 is in the cart.\n5. Plant 5 is in the cart.\n6. Plant 6 is in the cart.\n7. Plant 7 is in the cart.\n8. Plant 8 is in the cart.\n9. Plant 9 is in the cart.\n10. Plant 10 is in the cart.\n11. Plant 11 is in the cart.\n12. Plant 12 is in the cart.\n13. Plant 13 is in the cart.\n14. Plant 14 is in the cart.\n15. Plant 15 is in the cart.\n16. Plant 16 is in the cart.\n17. Plant 17 is in the cart.\n18. Plant 18 is in the cart.\n19. Plant 19 is in the cart.\n20. Plant 20 is in the cart.\n21. Plant 21 is in the cart.\n22. Plant 22 is in the cart.\n23. Plant 23 is in the cart.\n24. Plant 24 is in the cart.\n25. Plant 25 is in the cart.\n26. Plant 26 is in the cart.\n27. Plant 27 is in the cart.\n28. Plant 28 is in the cart.\n29. Plant 29 is in the cart.\n30. Plant 30 is in the cart.\n31. Plant 31 is in the cart.\n32. Plant 32 is in the cart.\n33. Plant 33 is in the cart.\n34. Plant 34 is in the cart.\n35. Plant 35 is in the cart.\n36. Plant 36 is in the cart.\n37. Plant 37 is in the cart.\n38. Plant 38 is in the cart.\n39. Plant 39 is in the cart.\n40. Plant 40 is in the cart."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999868000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "Which plants are in the cart?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Which plants are in the cart?"
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:2612",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": []
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A2612": {
+      "data": {
+        "id": "c41:2612",
+        "role": "assistant",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999931000,
+          "executionId": 5
+        },
+        "parts": [
+          {
+            "type": "dynamic-tool",
+            "toolName": "AskUserQuestion",
+            "toolCallId": "toolu_04",
+            "state": "output-available",
+            "callProviderMetadata": {
+              "vibest": {
+                "ref": "c41:3000",
+                "size": 420,
+                "title": "Question",
+                "kind": "other",
+                "startedAt": 1799999931000,
+                "endedAt": 1799999934000
+              }
+            },
+            "input": {
+              "questions": [
+                {
+                  "question": "Where should the delivery day show?",
+                  "header": "Place",
+                  "multiSelect": false,
+                  "options": [
+                    {
+                      "label": "On the invoice",
+                      "description": ""
+                    },
+                    {
+                      "label": "At the checkout",
+                      "description": ""
+                    }
+                  ]
+                },
+                {
+                  "question": "Where should its price show?",
+                  "header": "Price",
+                  "multiSelect": false,
+                  "options": [
+                    {
+                      "label": "On the invoice",
+                      "description": ""
+                    },
+                    {
+                      "label": "At the checkout",
+                      "description": ""
+                    }
+                  ]
+                }
+              ]
+            },
+            "output": "User has answered your questions: \"Where should the delivery day show?\"=\"At the checkout\", \"Where should its price show?\"=\"On the invoice\". You can now continue with the user's answers in mind."
+          }
+        ]
       }
     }
   },

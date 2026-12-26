@@ -37,6 +37,30 @@ fn hoist_union_members(defs: &mut serde_json::Map<String, serde_json::Value>) {
     }
 }
 
+/// Effect writes the description of a union or of a reference beside it, in an `allOf` of its own, and says twice that an
+/// optional one can be null: typify would make a type of each.
+fn plain(schema: &mut serde_json::Value) {
+    match schema {
+        serde_json::Value::Array(items) => items.iter_mut().for_each(plain),
+        serde_json::Value::Object(object) => {
+            object.values_mut().for_each(plain);
+            if let Some(members) = object.get_mut("anyOf").and_then(|m| m.as_array_mut()) {
+                members.dedup();
+            }
+            let Some(all) = object.get_mut("allOf").and_then(|m| m.as_array_mut()) else {
+                return;
+            };
+            all.retain(|each| each.as_object().is_none_or(|each| each.keys().ne(["description"])));
+            match all.as_mut_slice() {
+                [] => drop(object.remove("allOf")),
+                [only] => *schema = only.take(),
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+}
+
 fn hoist_in(owner: &str, schema: &mut serde_json::Value, hoisted: &mut Vec<(String, serde_json::Value)>) {
     let Some(object) = schema.as_object_mut() else { return };
     for key in ["anyOf", "oneOf"] {
@@ -126,9 +150,7 @@ fn main() {
         inline("/paths/~1api~1session~1{sessionId}~1archive/post/responses/200/content/application~1json/schema"),
     );
 
-    // A vibestd that does not keep it leaves it out, and null says that nothing is needed: typify reads both as None.
-    defs["SessionInfo"]["properties"]["needs"] = serde_json::json!({ "$ref": "#/$defs/SessionNeeds" });
-    defs["SessionInfo"]["properties"]["remoteParent"] = serde_json::json!({ "$ref": "#/$defs/SessionRef" });
+    defs.values_mut().for_each(plain);
 
     let event_kinds = kinds(&defs["Event"]);
     let part_kinds = kinds(&defs["SessionMessagePart"]);
@@ -149,6 +171,7 @@ fn main() {
     // A newer vibest may answer with fields this app does not know; every union is told apart by its literals.
     let types = prettyplease::unparse(&file).replace("#[serde(deny_unknown_fields)]\n", "");
     assert!(!types.contains("deny_unknown_fields"), "typify writes it another way");
+    // A vibestd that does not keep it leaves it out, and null says that nothing is needed.
     let needs = "pub needs: ::std::option::Option<SessionNeeds>,";
     assert!(types.contains(needs), "typify writes it another way");
     let types = types.replace(

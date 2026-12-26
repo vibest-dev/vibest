@@ -1,8 +1,23 @@
 {
   "fixture": "crates/state/fixtures/chat.json",
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript": {
-      "messages": [
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "c41:2",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999910000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "It stands in the middle now."
+            }
+          ]
+        },
         {
           "id": "c41:0",
           "role": "user",
@@ -35,56 +50,49 @@
             ]
           },
           "parts": []
-        },
-        {
-          "id": "c41:2",
-          "role": "assistant",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999910000,
-            "executionId": 4
-          },
-          "parts": [
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:0",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": []
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A0": {
+      "data": {
+        "id": "c41:0",
+        "role": "user",
+        "metadata": {
+          "harness": "claude",
+          "time": 1799999900000,
+          "executionId": 4,
+          "delivered": [
             {
-              "type": "text",
-              "text": "It stands in the middle now."
+              "messageId": 7,
+              "text": "The logo is off centre. Fix it.",
+              "sender": {
+                "type": "user"
+              },
+              "files": [
+                {
+                  "type": "file",
+                  "mediaType": "image/svg+xml",
+                  "filename": "logo.svg",
+                  "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjAwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCI+PHJlY3Qgd2lkdGg9IjMyMCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiM0YTciLz48Y2lyY2xlIGN4PSIxNjAiIGN5PSIxMDAiIHI9IjYwIiBmaWxsPSIjZmZmIi8+PC9zdmc+",
+                  "providerMetadata": {
+                    "vibest": {
+                      "ref": "c41:1",
+                      "size": 200
+                    }
+                  }
+                }
+              ]
             }
           ]
-        }
-      ],
-      "turns": [
-        {
-          "executionId": 4,
-          "allocatedAt": 1799999900000,
-          "endedAt": null,
-          "outcome": null,
-          "failure": null,
-          "files": [],
-          "commands": {
-            "total": 0,
-            "failed": 0
-          }
-        }
-      ],
-      "waiting": [],
-      "cursor": {
-        "before": null,
-        "after": "c41:0"
-      },
-      "replaced": false
-    },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/transcript?part=c41%3A1": {
-      "part": {
-        "type": "file",
-        "mediaType": "image/svg+xml",
-        "filename": "logo.svg",
-        "url": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMjAwIiB3aWR0aD0iMzIwIiBoZWlnaHQ9IjIwMCI+PHJlY3Qgd2lkdGg9IjMyMCIgaGVpZ2h0PSIyMDAiIGZpbGw9IiM0YTciLz48Y2lyY2xlIGN4PSIxNjAiIGN5PSIxMDAiIHI9IjYwIiBmaWxsPSIjZmZmIi8+PC9zdmc+",
-        "providerMetadata": {
-          "vibest": {
-            "ref": "c41:1",
-            "size": 200
-          }
-        }
+        },
+        "parts": []
       }
     }
   },

@@ -4,45 +4,64 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use vibest_api::types::{
-    HarnessModel, HarnessModelPage, SessionCommand, SessionCommandList, SessionContextUsage, SessionInboxCanceled,
-    SessionModel, SessionModelSwitch, SessionSendInputDelivery,
+    HarnessModel, HarnessModelPage, HarnessSwitchModel, SessionCommand, SessionContextUsage, SessionInboxItemCancelled,
+    SessionInboxUpdateInput, SessionInboxUpdateInputDelivery, SessionModel, SessionModelChoice,
+    SessionSwitchModelInput,
 };
 use vibest_api::{Error, Target};
 use vibest_state::commands::offered;
 use vibest_state::composer::{Attached, Letter};
-use vibest_state::runs::{Offers, Runs, Used, offers, runs, used};
+use vibest_state::runs::{Offers, Runs, Used, in_use, offers, runs, used};
 
 use super::Store;
 
-/// What an agent runs with, as vibestd said it last.
+/// What an agent runs with, beside what its session says.
 #[derive(Default)]
 pub(super) struct Running {
     is_asked: bool,
-    model: Option<SessionModel>,
+    /// What the session said when the person chose another model, and what they chose: it shows until the session says
+    /// something else.
+    chosen: Option<(Option<SessionModel>, SessionModel)>,
     usage: Option<SessionContextUsage>,
-    commands: Vec<SessionCommand>,
+    pub(super) commands: Vec<SessionCommand>,
 }
+
+/// The model of an agent, those of its harness, and what a change from outside changes there.
+type Has<'a> = (Option<SessionModel>, &'a [HarnessModel], Option<HarnessSwitchModel>);
 
 impl Store {
     /// What the agent in a pane runs with; None as long as that is not known.
     pub fn runs(&self, pane: &str) -> Option<Runs> {
-        let (has, models) = self.running(pane)?;
-        Some(runs(&has, models))
+        let (has, models, switches) = self.running(pane)?;
+        Some(runs(has.as_ref(), models, switches))
     }
 
     /// What can be chosen in its place.
     pub fn run_offers(&self, pane: &str) -> Option<Offers> {
-        let (has, models) = self.running(pane)?;
-        Some(offers(&has, models))
+        let (has, models, _) = self.running(pane)?;
+        let mut offers = offers(has.as_ref(), models);
+        if self.is_start(pane) {
+            // An agent starts with the effort that its harness has.
+            offers.efforts.clear();
+        }
+        Some(offers)
     }
 
-    fn running(&self, pane: &str) -> Option<(SessionModel, &[HarnessModel])> {
+    fn running(&self, pane: &str) -> Option<Has<'_>> {
         if self.is_start(pane) {
-            return self.starts();
+            let (has, models) = self.starts()?;
+            return Some((has, models, Some(HarnessSwitchModel::Session)));
         }
-        let has = self.reading(pane)?.running.model.clone()?;
+        let session = self.session_at(pane)?;
+        let now = in_use(&session.session);
+        let chosen = self.reading(pane)?.running.chosen.as_ref();
+        let chosen = chosen.filter(|(was, _)| *was == now).map(|(_, to)| to.clone());
         let models = self.models.get(&self.models_key(pane)?);
-        Some((has, models.map_or(&[], Vec::as_slice)))
+        let mut lists = self.snapshot.state.harnesses.iter();
+        let list = lists.find(|list| list.environment_id == session.environment_id());
+        let harness = list.and_then(|list| list.harnesses.iter().find(|each| each.id == session.session.harness));
+        let switches = harness.and_then(|harness| harness.switch_model);
+        Some((chosen.or(now), models.map_or(&[], Vec::as_slice), switches))
     }
 
     /// How much of its context the agent in a pane uses; None before the first message and while it is not known.
@@ -54,27 +73,31 @@ impl Store {
 
     /// Has the agent in a pane run with another model or effort, which shows at once. One that is not started yet will
     /// start with it.
-    pub fn switch_model(&mut self, pane: &str, to: SessionModelSwitch) {
+    pub fn switch_model(&mut self, pane: &str, to: SessionModelChoice) {
         if self.is_start(pane) {
-            return self.choose_start_model(to.provider, to.model);
+            return self.choose_start_model(to.provider_id, to.id);
         }
+        let was = self.session_at(pane).and_then(|session| in_use(&session.session));
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return;
         };
-        if let Some(has) = self
-            .reading_mut(pane)
-            .and_then(|reading| reading.running.model.as_mut())
-        {
-            has.provider.clone_from(&to.provider);
-            has.model = Some(to.model.clone());
-            has.effort = to.effort.clone().or(has.effort.take());
+        if let Some(reading) = self.reading_mut(pane) {
+            let shown = SessionModel {
+                provider_id: to.provider_id.clone(),
+                id: to.id.clone(),
+                variant: to.variant.clone().or(was.as_ref().and_then(|was| was.variant.clone())),
+            };
+            reading.running.chosen = Some((was, shown));
         }
-        let answer = async move { client.session_switch_model(&target, &session_id, &to).await };
+        let input = SessionSwitchModelInput { model: to };
+        let answer = async move { client.session_switch_model(&target, &session_id, &input).await };
         let pane = pane.to_string();
         let take = move |store: &mut Self, answer: Result<(), Error>| {
             if let Err(error) = answer {
+                if let Some(reading) = store.reading_mut(&pane) {
+                    reading.running.chosen = None;
+                }
                 store.fail("Couldn't change what the agent runs with", error.message());
-                store.read_model(&pane);
             }
         };
         self.after(answer, take).detach();
@@ -86,48 +109,33 @@ impl Store {
         reading.map_or(vec![], |reading| offered(typed, &reading.running.commands))
     }
 
-    /// Sends the agent a message, which shows at once.
+    /// Sends the agent a message, or gives it the command that the message begins with. It shows at once.
     pub fn send_chat(&mut self, pane: &str, letter: Letter) -> Result<(), Letter> {
         match self.is_start(pane) {
             true => self.start_agent(letter),
-            false => self.send_letter(pane, letter, None),
+            false => self.send_letter(pane, letter),
         }
     }
 
-    /// Reads what the agent in a pane runs with, unless that was done.
+    /// Reads what belongs to the model of the agent in a pane, unless that was done.
     pub(super) fn know_runs(&mut self, pane: &str) {
-        if self.reading(pane).is_some_and(|reading| !reading.running.is_asked) {
+        let now = self.session_at(pane).and_then(|session| in_use(&session.session));
+        let Some(reading) = self.reading_mut(pane) else { return };
+        let is_changed = reading.running.chosen.take_if(|(was, _)| *was != now).is_some();
+        if is_changed || !reading.running.is_asked {
             self.read_runs(pane);
         }
     }
 
     pub(super) fn read_runs(&mut self, pane: &str) {
-        self.read_model(pane);
+        if let Some(key) = self.models_key(pane) {
+            self.read_models(key);
+            if let Some(reading) = self.reading_mut(pane) {
+                reading.running.is_asked = true;
+            }
+        }
         self.read_usage(pane);
         self.read_commands(pane);
-    }
-
-    pub(super) fn read_model(&mut self, pane: &str) {
-        let Some((client, target, session_id)) = self.session_call(pane) else {
-            return;
-        };
-        let Some(reading) = self.reading_mut(pane) else { return };
-        reading.running.is_asked = true;
-        let answer = async move { client.session_model(&target, &session_id).await };
-        let pane = pane.to_string();
-        let take = move |store: &mut Self, answer: Result<SessionModel, Error>| {
-            let Some(reading) = store.reading_mut(&pane) else {
-                return;
-            };
-            reading.is_old = answer.as_ref().is_err_and(Error::is_unknown_call);
-            // Without it the chat does not say what the agent runs with.
-            let Ok(model) = answer else { return };
-            reading.running.model = Some(model);
-            if let Some(key) = store.models_key(&pane) {
-                store.read_models(key);
-            }
-        };
-        self.after(answer, take).detach();
     }
 
     pub(super) fn read_usage(&mut self, pane: &str) {
@@ -139,10 +147,8 @@ impl Store {
 
     pub(super) fn read_commands(&mut self, pane: &str) {
         if let Some((client, target, session_id)) = self.session_call(pane) {
-            let answer = async move { client.session_command_list(&target, &session_id).await };
-            self.keep_answer(pane, answer, |running, list: SessionCommandList| {
-                running.commands = list.data
-            });
+            let answer = async move { client.command_list(&target, &session_id).await };
+            self.keep_answer(pane, answer, |running, commands| running.commands = commands);
         }
     }
 
@@ -187,17 +193,58 @@ impl Store {
 
     /// Takes a message that the agent has not taken yet back into the field: `take_returned` has it then.
     pub fn take_back(&mut self, pane: &str, message_id: i64) {
-        self.bring_back(pane, message_id, Self::give_back);
+        let call = self.session_call(pane);
+        let Some(chat) = self.reading_mut(pane).and_then(|reading| reading.chat.as_mut()) else {
+            return;
+        };
+        // One that vibestd never had is only here.
+        if let Some(letter) = chat.take_back(message_id) {
+            return self.give_back(pane, letter);
+        }
+        let Some((client, target, session_id)) = call else {
+            return;
+        };
+        chat.hide(message_id, true);
+        let answer = async move {
+            let answer = client.session_inbox_cancel(&target, &session_id, message_id).await;
+            answer.map(letter_of)
+        };
+        let pane = pane.to_string();
+        let take = move |store: &mut Self, answer: Result<Letter, Error>| match answer {
+            Ok(letter) => store.give_back(&pane, letter),
+            Err(error) => {
+                if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                    chat.hide(message_id, false);
+                }
+                store.fail("Couldn't take the message back", error.message());
+                store.refresh_chat(&pane);
+            }
+        };
+        self.after(answer, take).detach();
     }
 
-    /// Sends a message that waits for the end of the turn once more, for the agent's next step.
+    /// Has the agent read a message that waits for the end of the turn at its next step.
     pub fn send_now(&mut self, pane: &str, message_id: i64) {
-        self.bring_back(pane, message_id, |store, pane, letter| {
-            let now = Some(SessionSendInputDelivery::Steer);
-            if let Err(letter) = store.send_letter(pane, letter, now) {
-                store.give_back(pane, letter);
+        let Some((client, target, session_id)) = self.session_call(pane) else {
+            return;
+        };
+        let answer = async move {
+            let input = SessionInboxUpdateInput {
+                delivery: SessionInboxUpdateInputDelivery::Steer,
+            };
+            let call = client.session_inbox_update(&target, &session_id, message_id, &input);
+            call.await
+        };
+        let pane = pane.to_string();
+        let take = move |store: &mut Self, answer: Result<(), Error>| {
+            match answer {
+                Err(Error::Api { tag, .. }) if tag == "InboxItemNotWaiting" => {}
+                Err(error) => store.fail("Couldn't send the message now", error.message()),
+                Ok(()) => {}
             }
-        });
+            store.refresh_chat(&pane);
+        };
+        self.after(answer, take).detach();
     }
 
     pub(super) fn give_back(&mut self, pane: &str, letter: Letter) {
@@ -212,51 +259,19 @@ impl Store {
     pub fn take_returned(&mut self) -> Vec<(String, Letter)> {
         std::mem::take(&mut self.returned)
     }
-
-    fn bring_back(&mut self, pane: &str, message_id: i64, then: fn(&mut Self, &str, Letter)) {
-        let call = self.session_call(pane);
-        let Some(chat) = self.reading_mut(pane).and_then(|reading| reading.chat.as_mut()) else {
-            return;
-        };
-        // One that vibestd never had is only here.
-        if let Some(letter) = chat.take_back(message_id) {
-            return then(self, pane, letter);
-        }
-        let Some((client, target, session_id)) = call else {
-            return;
-        };
-        chat.hide(message_id, true);
-        let answer = async move {
-            client
-                .session_inbox_cancel(&target, &session_id, message_id)
-                .await
-                .map(letter)
-        };
-        let pane = pane.to_string();
-        let take = move |store: &mut Self, answer: Result<Letter, Error>| match answer {
-            Ok(letter) => then(store, &pane, letter),
-            Err(error) => {
-                if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
-                    chat.hide(message_id, false);
-                }
-                store.fail("Couldn't take the message back", error.message());
-                store.refresh_chat(&pane);
-            }
-        };
-        self.after(answer, take).detach();
-    }
 }
 
 /// A harness on a machine, with the provider it was started with.
 pub(super) type ModelsOf = (String, String, Option<String>);
 
-fn letter(back: SessionInboxCanceled) -> Letter {
-    let files = back.files.into_iter().filter_map(|file| {
+pub(super) fn letter_of(back: SessionInboxItemCancelled) -> Letter {
+    let files = back.payload.files.into_iter().filter_map(|file| {
         let bytes = STANDARD.decode(file.content).ok()?.into();
         Some(Attached { name: file.name, bytes })
     });
+    let files = files.collect();
     Letter {
-        text: back.text,
-        files: files.collect(),
+        text: back.payload.text,
+        files,
     }
 }

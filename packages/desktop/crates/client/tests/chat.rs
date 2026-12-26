@@ -55,33 +55,56 @@ fn letter(text: &str) -> Letter {
 /// What waits, in its order.
 fn waiting(store: &Store, pane: &str) -> Vec<String> {
     let waiting = &store.chat(pane).unwrap().waiting;
-    waiting.iter().map(|each| each.text.clone()).collect()
+    waiting.iter().map(|each| each.payload.text.clone()).collect()
 }
 
-fn changed() -> Vec<Value> {
-    vec![json!({
-        "type": "session.transcript.changed", "eventId": "evt_000000000099FixtureFixture", "createdAt": 99,
-        "environmentId": LOCAL, "data": { "sessionId": ID },
-    })]
+/// The newest page of the conversation, whose first message is the newest one.
+fn page() -> Value {
+    fixture()["answers"][format!("GET {CHAT}/message")].clone()
+}
+
+/// The message with this id in a page.
+fn message<'a>(page: &'a mut Value, id: &str) -> &'a mut Value {
+    let mut messages = page["data"].as_array_mut().unwrap().iter_mut();
+    messages.find(|message| message["id"] == id).unwrap()
+}
+
+/// What the call for what came since the page of the fixture is answered with.
+fn since() -> String {
+    format!("GET {CHAT}/message?cursor=newer%3Ac41%3A4096")
+}
+
+fn event(kind: &str, data: Value) -> Value {
+    json!({ "type": kind, "eventId": "evt_000000000099FixtureFixture", "createdAt": 99, "environmentId": LOCAL,
+        "data": data })
+}
+
+/// Has vibestd tell this event, by a call that the store does not make.
+async fn tell(vibestd: &FakeVibestd, store: &Store, event: Value) {
+    let stop = format!("POST {SESSION}/stop");
+    let ack = json!({ "sessionId": ID, "environmentId": LOCAL });
+    vibestd.data().answers.insert(stop.clone(), ack);
+    vibestd.data().after.insert(stop, vec![event]);
+    let target = Target::environment(LOCAL);
+    store.client().session_stop(&target, ID).await.unwrap();
 }
 
 #[tokio::test]
 async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
-    let request = json!({ "requestId": "req_2ab7c0315001Zx3CvB6nMqWeRt", "asked": { "type": "permission",
-        "toolName": "Bash", "kind": "command", "title": "Push", "detail": "git push", "facts": [],
-        "options": [{ "optionId": "allow", "label": "Yes", "effect": "allow" }] } });
-    let list = format!("GET {CHAT}/request");
+    let asked = json!({ "id": "req_2ab7c0315001Zx3CvB6nMqWeRt", "action": "command", "title": "Push",
+        "detail": "git push", "facts": [], "always": null });
+    let list = format!("GET {CHAT}/permission");
     let mut asks = fixture();
-    asks["answers"][&list] = json!({ "data": [request], "cursor": {} });
-    let step = asks["answers"][format!("GET {CHAT}/transcript")]["messages"][1]["parts"][2].clone();
-    asks["answers"][format!("GET {CHAT}/transcript?part=c41%3A2210")] = json!({ "part": step });
+    asks["answers"][&list] = json!({ "data": [asked] });
+    let whole = message(&mut page(), "c41:612").clone();
+    asks["answers"][format!("GET {CHAT}/message/c41%3A612")] = json!({ "data": whole });
     let (vibestd, mut store, woken, pane) = store_over(&asks).await;
     until(&woken, || {
         store.poll();
-        !store.chat(&pane).unwrap().requests.is_empty()
+        !store.chat(&pane).unwrap().asks.is_empty()
     })
     .await;
-    assert_eq!(store.chat(&pane).unwrap().messages.len(), 4);
+    assert_eq!(store.chat(&pane).unwrap().messages.len(), 5);
 
     store.read_chat_part(&pane, "c41:2210");
     until(&woken, || {
@@ -90,37 +113,33 @@ async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
     })
     .await;
 
-    let reply = format!("POST {CHAT}/request/req_2ab7c0315001Zx3CvB6nMqWeRt/reply");
+    let reply = format!("POST {CHAT}/permission/req_2ab7c0315001Zx3CvB6nMqWeRt/reply");
     vibestd.data().answers.insert(reply.clone(), json!(""));
-    vibestd.data().answers.insert(list, json!({ "data": [], "cursor": {} }));
-    let answer = json!({ "type": "option", "optionId": "allow" });
-    let said = serde_json::from_value(answer.clone()).unwrap();
-    store.reply(&pane, "req_2ab7c0315001Zx3CvB6nMqWeRt", said);
+    vibestd.data().answers.insert(list, json!({ "data": [] }));
+    let yes = store.chat(&pane).unwrap().asks[0].offers().remove(0);
+    store.reply(&pane, "req_2ab7c0315001Zx3CvB6nMqWeRt", yes.reply(None));
     until(&woken, || {
         store.poll();
-        store.chat(&pane).unwrap().requests.is_empty()
+        store.chat(&pane).unwrap().asks.is_empty()
     })
     .await;
-    assert_eq!(vibestd.asked(&reply)[0].body, Some(answer));
+    assert_eq!(vibestd.asked(&reply)[0].body, Some(json!({ "decision": "once" })));
 }
 
 #[tokio::test]
 async fn a_conversation_that_cannot_be_read_says_why() {
     let mut away = fixture();
     let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "mini does not answer" });
-    away["answers"][format!("GET {CHAT}/transcript")] = refusal;
+    away["answers"][format!("GET {CHAT}/message")] = refusal;
     let (_, store, _, pane) = store_over(&away).await;
     assert_eq!(store.chat_unread(&pane).as_deref(), Some("mini does not answer"));
 }
 
 #[tokio::test]
-async fn an_empty_conversation_says_that_vibest_is_too_old_for_it() {
+async fn a_vibest_that_is_too_old_for_the_chat_is_said_to_be() {
     let mut old = fixture();
-    let page = old["answers"][format!("GET {CHAT}/transcript")].clone();
-    let unknown = json!({ "_tag": "EndpointNotFound", "message": "No GET /model" });
-    old["answers"][format!("GET {CHAT}/model")] = unknown;
-    old["answers"][format!("GET {CHAT}/transcript")] =
-        json!({ "messages": [], "turns": [], "cursor": { "before": null, "after": null }, "replaced": false });
+    let read = format!("GET {CHAT}/message");
+    old["answers"][&read] = json!({ "_tag": "EndpointNotFound", "message": "No GET /message" });
     let (vibestd, mut store, woken, pane) = store_over(&old).await;
     until(&woken, || {
         store.poll();
@@ -130,7 +149,7 @@ async fn an_empty_conversation_says_that_vibest_is_too_old_for_it() {
     assert!(store.chat_unread(&pane).unwrap().contains("is too old for the chat"));
 
     // It is asked again while the agent works.
-    vibestd.data().answers.insert(format!("GET {CHAT}/transcript"), page);
+    vibestd.data().answers.insert(read, page());
     until(&woken, || {
         store.poll();
         !store.chat(&pane).unwrap().messages.is_empty()
@@ -144,14 +163,14 @@ async fn a_message_waits_until_the_agent_took_it() {
     let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
     assert!(matches!(store.doing(&pane), Some(Doing::Works { since: Some(_) })));
     let send = format!("POST {SESSION}/send");
-    let mut page = fixture()["answers"][format!("GET {CHAT}/transcript")].clone();
-    let answer = |page: &Value| {
-        let read = format!("GET {CHAT}/transcript?after=c41%3A4096");
-        vibestd.data().answers.insert(read, page.clone());
-    };
-    let more = json!({ "messageId": 10, "text": "On Windows too." });
-    page["waiting"].as_array_mut().unwrap().push(more);
-    answer(&page);
+    let inbox = format!("GET {CHAT}/inbox");
+    let mut waits = fixture()["answers"][&inbox].clone();
+    let mut more = waits["data"][0].clone();
+    more["id"] = json!(10);
+    more["payload"]["text"] = json!("On Windows too.");
+    waits["data"].as_array_mut().unwrap().push(more);
+    vibestd.data().answers.insert(since(), page());
+    vibestd.data().answers.insert(inbox.clone(), waits);
     vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
 
     store.send_chat(&pane, letter("On Windows too.")).unwrap();
@@ -159,24 +178,25 @@ async fn a_message_waits_until_the_agent_took_it() {
     assert_eq!(waiting(&store, &pane), both, "before vibestd has it");
     until(&woken, || {
         store.poll();
-        store.chat(&pane).unwrap().waiting[1].message_id == 10
+        store.chat(&pane).unwrap().waiting[1].id == 10
     })
     .await;
     assert_eq!(waiting(&store, &pane), both, "it is there once");
     assert_eq!(vibestd.asked(&send)[0].body, Some(json!({ "text": "On Windows too." })));
 
-    page["waiting"] = json!([]);
     let taken = json!({ "id": "c41:6000", "role": "user", "metadata": { "harness": "claude" },
         "parts": [{ "type": "text", "text": "On Windows too." }] });
-    page["messages"].as_array_mut().unwrap().push(taken);
-    answer(&page);
+    let mut page = page();
+    page["data"].as_array_mut().unwrap().insert(0, taken);
+    vibestd.data().answers.insert(since(), page);
+    vibestd.data().answers.insert(inbox, json!({ "data": [] }));
     // Nothing tells of it: a page is asked for again while the agent works.
     until(&woken, || {
         store.poll();
         store.chat(&pane).unwrap().waiting.is_empty()
     })
     .await;
-    assert_eq!(store.chat(&pane).unwrap().messages.len(), 5);
+    assert_eq!(store.chat(&pane).unwrap().messages.len(), 6);
 }
 
 #[tokio::test]
@@ -269,18 +289,28 @@ async fn a_message_that_vibestd_refuses_goes_back_into_the_field() {
     let files = json!([{ "name": "a.png", "content": "cG5n" }]);
     let body = json!({ "text": "Go on", "files": files });
     assert_eq!(vibestd.asked(&format!("POST {SESSION}/send"))[0].body, Some(body));
-    store.take_back(&pane, failed.message_id);
+    store.take_back(&pane, failed.id);
     assert_eq!(store.take_returned(), [(pane.clone(), sent)]);
     assert_eq!(waiting(&store, &pane), ["Then open a pull request."]);
+}
+
+/// The message that waits in the fixture, as it is answered when it is taken back.
+fn taken_back(files: Value) -> Value {
+    let mut item = fixture()["answers"][format!("GET {CHAT}/inbox")]["data"][0].clone();
+    item["payload"]["files"] = files;
+    json!({ "data": item })
 }
 
 #[tokio::test]
 async fn a_message_that_waits_goes_back_into_the_field_or_to_the_agent_now() {
     let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
-    let (take_back, send) = (format!("DELETE {CHAT}/inbox/9"), format!("POST {SESSION}/send"));
-    let back = json!({ "text": "Then open a pull request.", "files": [{ "name": "a.png", "content": "cG5n" }] });
-    vibestd.data().answers.insert(take_back.clone(), back.clone());
-    vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
+    let (take_back, now) = (format!("DELETE {CHAT}/inbox/9"), format!("PATCH {CHAT}/inbox/9"));
+    let picture = json!({ "name": "a.png", "mediaType": "image/png", "size": 3, "content": "cG5n" });
+    vibestd
+        .data()
+        .answers
+        .insert(take_back.clone(), taken_back(json!([picture])));
+    vibestd.data().answers.insert(now.clone(), json!(""));
     store.take_back(&pane, 9);
     assert!(waiting(&store, &pane).is_empty(), "it is gone at once");
     until(&woken, || {
@@ -298,15 +328,13 @@ async fn a_message_that_waits_goes_back_into_the_field_or_to_the_agent_now() {
     store.send_now(&pane, 9);
     until(&woken, || {
         store.poll();
-        !vibestd.asked(&send).is_empty()
+        !vibestd.asked(&now).is_empty()
     })
     .await;
-    let mut now = back;
-    now["delivery"] = json!("steer");
-    assert_eq!(vibestd.asked(&send)[0].body, Some(now));
+    assert_eq!(vibestd.asked(&now)[0].body, Some(json!({ "delivery": "steer" })));
     assert!(!store.has_returned());
 
-    let refusal = json!({ "_tag": "MessageNotWaiting", "message": "The agent has it already" });
+    let refusal = json!({ "_tag": "InboxItemNotWaiting", "message": "The agent has it already" });
     vibestd.data().answers.insert(take_back, refusal);
     store.take_events();
     store.take_back(&pane, 9);
@@ -360,46 +388,47 @@ async fn what_the_agent_runs_with_is_read_and_changed() {
     .await;
     assert!(matches!(&events[0], Event::Failed { title, .. } if title.starts_with("Couldn't change")));
     let asked: Vec<_> = vibestd.asked(&switch).into_iter().map(|asked| asked.body).collect();
-    let to = |effort: Value| Some(json!({ "provider": null, "model": "claude-haiku-5-5", "effort": effort }));
-    assert_eq!(asked, [to(Value::Null), to(json!("low"))]);
+    let haiku = json!({ "model": { "providerId": null, "id": "claude-haiku-5-5" } });
+    let low = json!({ "model": { "providerId": null, "id": "claude-haiku-5-5", "variant": "low" } });
+    assert_eq!(asked, [Some(haiku), Some(low)]);
 }
 
 #[tokio::test]
 async fn each_event_has_only_its_own_part_read_again() {
-    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
-    let parts = ["model", "context/usage", "command"].map(|part| format!("GET {CHAT}/{part}"));
+    let (vibestd, mut store, woken, _) = store_over(&fixture()).await;
+    let parts = [
+        format!("GET {CHAT}/context/usage"),
+        "GET /api/experimental/command".into(),
+    ];
     let count = || parts.each_ref().map(|part| vibestd.asked(part).len());
-    let stop = format!("POST {SESSION}/interrupt");
-    vibestd.data().answers.insert(stop.clone(), json!({ "sessionId": ID }));
     until(&woken, || {
         store.poll();
-        count() == [1, 1, 1]
+        count() == [1, 1]
     })
     .await;
-    for (at, event) in ["model", "context", "command"].into_iter().enumerate() {
-        let changed = json!({
-            "type": format!("session.{event}.changed"), "eventId": format!("evt_00000000009{at}FixtureFixture"),
-            "createdAt": 99, "environmentId": LOCAL, "data": { "sessionId": ID },
-        });
-        vibestd.data().after.insert(stop.clone(), vec![changed]);
-        store.stop_turn(&pane);
+    let events = [
+        event("session.usage.updated", json!({ "sessionId": ID, "usage": null })),
+        event("command.updated", json!({ "sessionId": ID })),
+    ];
+    for (at, event) in events.into_iter().enumerate() {
+        tell(&vibestd, &store, event).await;
         until(&woken, || {
             store.poll();
             count()[at] == 2
         })
         .await;
-        assert_eq!(count().iter().sum::<usize>(), 4 + at, "{event}");
+        assert_eq!(count().iter().sum::<usize>(), 3 + at);
     }
 }
 
 #[tokio::test]
-async fn a_command_goes_out_as_a_message() {
+async fn a_message_that_begins_with_a_command_gives_it() {
     let mut knows = fixture();
     let command = |name: &str, terminal| json!({ "name": name, "description": "", "terminal": terminal });
     let commands = json!({ "data": [command("login", true), command("compact", false)] });
-    knows["answers"][format!("GET {CHAT}/command")] = commands;
-    let send = format!("POST {SESSION}/send");
-    knows["answers"][&send] = json!({ "sessionId": ID });
+    knows["answers"]["GET /api/experimental/command"] = commands;
+    let give = format!("POST {CHAT}/command");
+    knows["answers"][&give] = json!("");
     let (vibestd, mut store, woken, pane) = store_over(&knows).await;
     until(&woken, || {
         store.poll();
@@ -407,19 +436,39 @@ async fn a_command_goes_out_as_a_message() {
     })
     .await;
     store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
-    assert_eq!(
-        waiting(&store, &pane),
-        ["Then open a pull request.", "/compact keep the plan"]
-    );
+    let both = ["Then open a pull request.", "/compact keep the plan"];
+    assert_eq!(waiting(&store, &pane), both);
     until(&woken, || {
         store.poll();
-        !vibestd.asked(&send).is_empty()
+        !vibestd.asked(&give).is_empty()
     })
     .await;
-    assert_eq!(
-        vibestd.asked(&send)[0].body,
-        Some(json!({ "text": "/compact keep the plan" }))
-    );
+    let given = json!({ "name": "compact", "text": "keep the plan" });
+    assert_eq!(vibestd.asked(&give)[0].body, Some(given));
+}
+
+#[tokio::test]
+async fn stopping_first_takes_what_waits_back_into_the_field() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let (take_back, stop) = (format!("DELETE {CHAT}/inbox/9"), format!("POST {SESSION}/interrupt"));
+    let refusal = json!({ "_tag": "SessionNotFound", "message": "The session has ended" });
+    vibestd.data().answers.insert(take_back, taken_back(json!([])));
+    vibestd.data().answers.insert(stop, refusal);
+    store.take_events();
+    store.stop_turn(&pane);
+    let mut events = vec![];
+    until(&woken, || {
+        store.poll();
+        events.extend(store.take_events());
+        !events.is_empty()
+    })
+    .await;
+    assert!(matches!(&events[0], Event::Failed { title, .. } if title == "Couldn't stop the agent"));
+    assert_eq!(store.take_returned(), [(pane, letter("Then open a pull request."))]);
+    let data = vibestd.data();
+    let calls = data.requests.iter().map(|request| request.method.as_str());
+    let calls: Vec<_> = calls.filter(|method| *method != "GET").collect();
+    assert_eq!(calls, ["DELETE", "POST"]);
 }
 
 #[tokio::test]
@@ -427,40 +476,51 @@ async fn a_conversation_on_screen_is_read_again_when_its_session_says_so() {
     let mut idle = fixture();
     idle["steps"][2]["lists"]["statuses"][0]["status"] = json!("idle");
     let (vibestd, mut store, woken, pane) = store_over(&idle).await;
-    let stop = format!("POST {SESSION}/interrupt");
-    vibestd.data().after.insert(stop.clone(), changed());
-    let refusal = json!({ "_tag": "SessionNotFound", "message": "The session has ended" });
-    vibestd.data().answers.insert(stop.clone(), refusal);
-    let read = format!("GET {CHAT}/transcript");
+    let read = format!("GET {CHAT}/message");
     assert_eq!(vibestd.asked(&read).len(), 1);
-    store.stop_turn(&pane);
-    let mut failed = vec![];
+    // The agent began another record: what is there goes.
+    let gone = json!({ "_tag": "InvalidCursor", "message": "This record is over" });
+    let mut other = page();
+    other["data"].as_array_mut().unwrap().truncate(2);
+    vibestd.data().answers.insert(since(), gone);
+    vibestd.data().answers.insert(read.clone(), other);
+    let changed = event("session.message.updated", json!({ "sessionId": ID }));
+    tell(&vibestd, &store, changed.clone()).await;
     until(&woken, || {
         store.poll();
-        failed.extend(store.take_events());
-        vibestd.asked(&read).len() == 2
+        store.chat(&pane).unwrap().messages.len() == 2
     })
     .await;
-    assert_eq!(vibestd.asked(&stop).len(), 1);
-    assert!(failed.iter().any(|event| matches!(event, Event::Failed { .. })));
+    assert_eq!(vibestd.asked(&read).len(), 3);
 
     store.hide_chat(&pane);
-    store.stop_turn(&pane);
+    store.take_events();
+    tell(&vibestd, &store, changed).await;
+    let refusal = json!({ "_tag": "ModelNotSwitched", "message": "" });
+    vibestd.data().answers.insert(format!("POST {CHAT}/model"), refusal);
+    let model = json!({ "providerId": null, "id": "claude-haiku-5-5" });
+    store.switch_model(&pane, serde_json::from_value(model).unwrap());
     until(&woken, || {
         store.poll();
         !store.take_events().is_empty()
     })
     .await;
-    assert_eq!(vibestd.asked(&read).len(), 2, "nobody sees it");
+    assert_eq!(vibestd.asked(&read).len(), 3, "nobody sees it");
 }
 
 #[tokio::test]
 async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
-    let live = format!("GET {CHAT}/transcript/live");
-    let mut writes = fixture();
-    let words = json!({ "parts": [{ "type": "text", "text": "The wait is" }] });
-    writes["answers"][&live] = json!(format!("data: {words}\n\n"));
-    let (vibestd, mut store, woken, pane) = store_over(&writes).await;
+    let live = format!("GET /api/event?sessionId={ID}");
+    let writes = |kind: &str, mut data: Value| {
+        data["sessionId"] = json!(ID);
+        data["ordinal"] = json!(0);
+        event(&format!("session.text.{kind}"), data)
+    };
+    let delta = writes("delta", json!({ "delta": "The wait is" }));
+    let begun = format!("data: {}\n\ndata: {delta}\n\n", writes("started", json!({})));
+    let mut fixture = fixture();
+    fixture["answers"][&live] = json!(begun);
+    let (vibestd, mut store, woken, pane) = store_over(&fixture).await;
     let written = |store: &Store, pane: &str| store.chat_live(pane).next().map(|writing| writing.text.clone());
     until(&woken, || {
         store.poll();
@@ -468,16 +528,15 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
     })
     .await;
 
-    let mut page = fixture()["answers"][format!("GET {CHAT}/transcript")].clone();
+    let mut page = page();
     let said = json!({ "id": "c41:6000", "role": "assistant", "metadata": { "harness": "claude", "executionId": 5 },
         "parts": [{ "type": "text", "text": "The wait is in seconds." }] });
-    page["messages"].as_array_mut().unwrap().push(said);
-    let read = format!("GET {CHAT}/transcript?after=c41%3A4096");
-    vibestd.data().answers.insert(read, page);
-    vibestd.stream(&live, &json!({ "parts": [] }));
+    page["data"].as_array_mut().unwrap().insert(0, said);
+    vibestd.data().answers.insert(since(), page);
+    vibestd.stream(&live, &writes("ended", json!({})));
     until(&woken, || {
         store.poll();
-        let is_there = store.chat(&pane).unwrap().messages.len() == 5;
+        let is_there = store.chat(&pane).unwrap().messages.len() == 6;
         let is_written = written(&store, &pane).is_some();
         assert!(is_there || is_written, "never gone in between");
         is_there && !is_written
@@ -485,7 +544,7 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
     .await;
 
     store.hide_chat(&pane);
-    vibestd.stream(&live, &words);
+    vibestd.stream(&live, &delta);
     store.poll();
     assert_eq!(written(&store, &pane), None, "nobody sees it");
 
@@ -499,13 +558,28 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
     assert_eq!(again, Some(2), "it is not the text from before");
 }
 
+/// The example, whose first message has a file, and what is in it when the message is read whole.
+fn with_file(name: &str, media_type: &str) -> Value {
+    let mut fixture = fixture();
+    let mut put = |call: String, page: Value| fixture["answers"][call] = page;
+    let file = |url: String| {
+        json!({ "type": "file", "mediaType": media_type, "filename": name, "url": url,
+            "providerMetadata": { "vibest": { "ref": "c41:7", "size": 3 } } })
+    };
+    let mut page = page();
+    let first = message(&mut page, "c41:0");
+    let mut whole = first.clone();
+    first["parts"].as_array_mut().unwrap().push(file(String::new()));
+    let content = file(format!("data:{media_type};base64,AQID"));
+    whole["parts"].as_array_mut().unwrap().push(content);
+    put(format!("GET {CHAT}/message"), page);
+    put(format!("GET {CHAT}/message/c41%3A0"), json!({ "data": whole }));
+    fixture
+}
+
 #[tokio::test]
-async fn a_picture_of_the_conversation_is_read_by_its_part() {
-    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
-    let picture = json!({ "part": { "type": "file", "mediaType": "image/png", "url": "data:image/png;base64,AQID",
-        "providerMetadata": { "vibest": { "ref": "c41:7", "size": 3 } } } });
-    let read = format!("GET {CHAT}/transcript?part=c41%3A7");
-    vibestd.data().answers.insert(read, picture);
+async fn a_picture_of_the_conversation_is_read_with_its_message() {
+    let (_, mut store, woken, pane) = store_over(&with_file("a.png", "image/png")).await;
     store.read_chat_part(&pane, "c41:7");
     until(&woken, || {
         store.poll();
@@ -517,11 +591,7 @@ async fn a_picture_of_the_conversation_is_read_by_its_part() {
 
 #[tokio::test]
 async fn a_file_of_the_conversation_opens_in_the_panel() {
-    let mut sent = fixture();
-    sent["answers"][format!("GET {CHAT}/transcript?part=c41%3A7")] = json!({ "part": { "type": "file",
-        "mediaType": "text/markdown", "url": "data:text/markdown;base64,AQID",
-        "providerMetadata": { "vibest": { "ref": "c41:7", "size": 3 } } } });
-    let vibestd = FakeVibestd::from_state_fixture(&sent);
+    let vibestd = FakeVibestd::from_state_fixture(&with_file("delivery.md", "text/markdown"));
     // Every path that is looked for is there.
     let exec = Exec::fake(|command| Output {
         code: Some(0),
@@ -530,7 +600,14 @@ async fn a_file_of_the_conversation_opens_in_the_panel() {
     });
     let (mut store, woken) = store_running(&vibestd, exec).await;
     store.open(Page::Project("github.com/me/shop".into()));
-    store.open_chat_file(&format!("session:{LOCAL}:{ID}"), "c41:7", "delivery.md");
+    let pane = format!("session:{LOCAL}:{ID}");
+    store.show_chat(&pane);
+    until(&woken, || {
+        store.poll();
+        store.chat(&pane).is_some()
+    })
+    .await;
+    store.open_chat_file(&pane, "c41:7", "delivery.md");
     until(&woken, || {
         store.poll();
         store.panel().visible_file().is_some()

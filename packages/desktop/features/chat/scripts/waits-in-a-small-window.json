@@ -4,20 +4,102 @@
     "colorMode": "light"
   },
   "answers": {
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": {
-      "provider": "tcpa",
-      "model": "m-0",
-      "effort": "medium",
-      "efforts": ["low", "medium", "high", "xhigh", "max"],
-      "switchable": "session"
-    },
     "GET /api/harness/claude/model": {
       "data": [
         {
           "modelId": "m-0",
           "name": "Qwen 3 Coder 480B Instruct",
           "default": true,
-          "provider": "tcpa"
+          "provider": "tcpa",
+          "variants": [
+            {
+              "id": "low"
+            },
+            {
+              "id": "medium"
+            },
+            {
+              "id": "high"
+            },
+            {
+              "id": "xhigh"
+            },
+            {
+              "id": "max"
+            }
+          ]
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": null,
+          "title": "Fix the retry test",
+          "agent": "general",
+          "harness": "claude",
+          "provider": "tcpa",
+          "model": "m-0",
+          "variant": "medium",
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t1"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799996400000,
+          "activeAt": 1799996400000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "title": "Check the retry",
+          "agent": "reviewer",
+          "harness": "claude",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t2"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999400000,
+          "activeAt": 1799999400000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/harness 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "harnessId": "claude",
+          "binary": "claude",
+          "status": {
+            "type": "available"
+          },
+          "listing": {
+            "type": "pending"
+          },
+          "switchModel": "session"
         }
       ],
       "cursor": {}
