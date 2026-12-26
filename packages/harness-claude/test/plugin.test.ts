@@ -499,6 +499,83 @@ describe("Claude plugin launch execution", () => {
       { type: "execution.end", reply: "turn 1 answer", executionId: 7 },
     ])
   })
+
+  const reported = (h: ReturnType<typeof host>) =>
+    h.requests.filter((r) => /\/(prompt|execution-end)$/.test(r.url)).map((r) => r.body)
+
+  const unsent = [
+    { type: "accepted", executionId: 7 },
+    {
+      type: "execution.end",
+      reply: "",
+      failure: "Claude Code did not start its first message within 60 s; it may still stand in its input field",
+      executionId: 7,
+    },
+  ]
+
+  it("a launch whose turn has not started 60 s after ready ends with an error, and the next message is taken", async () => {
+    const h = host(WORKER, 7)
+    const takes = [batch(12, [{ sender: { type: "vibest" }, text: "later" }], "later")]
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.tick()
+    assert.deepStrictEqual(idleTakes(h), [])
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h), unsent)
+    await h.tick()
+    assert.lengthOf(idleTakes(h), 1)
+    await h.draw()
+    await h.prompt("Message from Vibest\nlater", ownSubmit)
+    await h.turnStart("Message from Vibest\nlater", "t1")
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h).slice(2), [
+      { type: "accepted", messageIds: [12] },
+      { type: "execution.end", reply: "done", executionId: 12 },
+    ])
+  })
+
+  it("a launch that was a command starts no turn and ends without an error", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.hooks["command.run"]!(
+      h.$,
+      { command: "compact", args: "", origin: { kind: "composer" } },
+      async (e: HookEvent) => e,
+    )
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h), [
+      { type: "accepted", executionId: 7 },
+      { type: "execution.end", reply: "", executionId: 7 },
+    ])
+  })
+
+  it("a launch whose turn started within the 60 s keeps its execution, however long the turn takes", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.prompt("initial launch argv prompt", { kind: "composer" })
+    await h.turnStart("initial launch argv prompt", "t1")
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h), [{ type: "accepted", executionId: 7 }])
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h).slice(1), [{ type: "execution.end", reply: "done", executionId: 7 }])
+  })
+
+  it("a turn that starts after the launch ended unsent does not get the launch's execution", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.fire(plugin.LAUNCH_START_MS)
+    await h.prompt("initial launch argv prompt", { kind: "composer" })
+    await h.turnStart("initial launch argv prompt", "t1")
+    await h.executionComplete({ reason: "answer", answer: "late", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h), [
+      ...unsent,
+      { type: "input", text: "initial launch argv prompt" },
+      { type: "execution.end", reply: "late" },
+    ])
+  })
 })
 
 describe("Claude plugin inbox", () => {

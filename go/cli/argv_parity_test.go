@@ -124,6 +124,7 @@ var parityRoutes = []route{
 	answers(api.RouteAutomationResume, automation()),
 	answers(api.RouteAutomationCreate, automation()),
 	answers(api.RouteAutomationUpdate, automation()),
+	answers(api.RouteExperimentalWorkflowList, api.WorkflowRunPage{Data: []api.WorkflowRun{}}),
 	answers(api.RouteExperimentalWorkflowRun, workflowRun()),
 	answers(api.RouteExperimentalWorkflowGet, workflowRun()),
 	answers(api.RouteExperimentalWorkflowStop, workflowRun()),

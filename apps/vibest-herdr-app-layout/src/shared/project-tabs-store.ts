@@ -1,4 +1,5 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { HeldConversation, StartRequest } from "@vibest/state/project-page"
 import {
   activateProjectTab,
   closeProjectTab,
@@ -12,7 +13,7 @@ import {
   pruneProjectTabs,
   type SessionTabEntry,
 } from "@vibest/state/project-tabs"
-import { runningInHc, type VibestSession } from "@vibest/state/vibest-model"
+import { runningInHc, sameSession, type VibestSession } from "@vibest/state/vibest-model"
 import { focused, type PaneInfo, setShared, shared, spaces } from "herdr"
 
 import {
@@ -112,11 +113,36 @@ export type { FocusedVibestSession, FocusInfo }
 
 export const activeFocus = (): FocusInfo | null => resolveActiveFocus(focused(), spaces())
 
+export const mainPage = (): StartRequest | HeldConversation | null => {
+  const value = shared(SIGNAL.starting)
+
+  if (!value) return null
+
+  const page: StartRequest | HeldConversation = JSON.parse(String(value))
+
+  return page
+}
+
+export const heldConversation = (): HeldConversation | null => {
+  const page = mainPage()
+
+  return page && "session" in page ? page : null
+}
+
+export const heldSession = (groups: readonly ProjectGroup[]): FocusedVibestSession | null => {
+  const held = heldConversation()
+  const group = groups.find((g) => g.key === held?.key)
+  const session = group?.tops.find((s) => held && sameSession(s.session, held.session))
+
+  return group && session ? { kind: "session", group, session } : null
+}
+
 export const focusedVibestSession = (
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   allPanes: readonly PaneInfo[],
-): FocusedVibestSession | null => resolveFocusedVibestSession(groups, sessions, allPanes, activeFocus())
+): FocusedVibestSession | null =>
+  heldSession(groups) ?? resolveFocusedVibestSession(groups, sessions, allPanes, activeFocus())
 
 export interface SyncProjectTabsInput {
   readonly groups: readonly ProjectGroup[]

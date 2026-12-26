@@ -1,5 +1,5 @@
 import { CodeMode } from "@vibest/schema/codemode"
-import { NoCallingSession } from "@vibest/schema/session"
+import { AmbiguousSession, NoCallingSession, Session, SessionNotFound } from "@vibest/schema/session"
 import { Workflow } from "@vibest/schema/workflow"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -7,6 +7,7 @@ import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/ht
 import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 
 const idParam = { workflowRunId: Schema.String.annotate({ description: "Workflow run id (wfr_…)" }) }
 
@@ -68,6 +69,32 @@ const endpoints = HttpApiGroup.make("server.workflow").add(
         },
       }),
     ),
+  HttpApiEndpoint.get("experimental.workflow.list", "/api/experimental/workflow", {
+    query: {
+      sessionId: Schema.optional(
+        Session.Selector.annotate({ description: "The session that started the runs; default: the calling session" }),
+      ),
+      ...PageQuery,
+    },
+    success: Page("WorkflowRunPage", Workflow.Run),
+    error: [Forbidden, NoCallingSession, SessionNotFound, AmbiguousSession, InvalidCursor],
+  }).pipe(
+    described("List the workflow runs a session started, without their outputs", "agent", {
+      cli: {
+        command: "workflow ls",
+        output: "page",
+        about:
+          "Experimental: the runs of workflows a session started, newest first, without their outputs; vibest workflow get shows those",
+        fields: {
+          sessionId: {
+            name: "session",
+            help: "Only the runs this session started (ses_…); an agent's default: its own",
+          },
+          ...PAGE_FIELDS,
+        },
+      },
+    }),
+  ),
   HttpApiEndpoint.get("experimental.workflow.get", "/api/experimental/workflow/:workflowRunId", {
     params: idParam,
     success: Workflow.Run,
@@ -134,6 +161,6 @@ export const WorkflowGroup = endpoints
     OpenApi.annotations({
       title: "workflow",
       description:
-        "Experimental: run a script that gives tasks to agents, read and stop a run, and submit the output of a step",
+        "Experimental: run a script that gives tasks to agents, list, read and stop runs, and submit the output of a step",
     }),
   )

@@ -14,6 +14,7 @@ declare const VIBEST_VERSION: string
 export const RETRY_MS = 1000
 export const WAIT_TRY_MS = 28_000
 export const QUEUED_START_MS = 5000
+export const LAUNCH_START_MS = 60_000
 export const POLL_FAILURES_SHOWN = 5
 export const GUARD_TRY_MS = 2000
 export const GUARD_BACKOFF_MS = [100, 300, 900] as const
@@ -21,6 +22,7 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 const ANSWERED = "Answered in a Vibest client."
+const LAUNCH_NOT_SENT = "Claude Code did not start its first message within 60 s; it may still stand in its input field"
 
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
@@ -135,6 +137,7 @@ export function register(on: On) {
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
+  let commandRan = false
   let launched: Promise<void> | undefined
   let interruptFor: number | undefined
   let abortedFor: number | undefined
@@ -157,7 +160,26 @@ export function register(on: On) {
 
     if (running === undefined && !turnSeen) running = LAUNCH_TURN
     await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
+    host.after(LAUNCH_START_MS, () => endLaunchWithoutTurn(host, execution))
     void abortInterrupted(host)
+  }
+
+  const endLaunchWithoutTurn = (host: Host, executionId: number) => {
+    if (running !== LAUNCH_TURN) return
+    running = undefined
+    initialPending = undefined
+
+    void inOrder(() => {
+      bound = undefined
+      begun = undefined
+
+      return report(host, hookRoute("claude", "execution-end"), {
+        type: "execution.end",
+        reply: "",
+        ...(!commandRan && { failure: LAUNCH_NOT_SENT }),
+        executionId,
+      })
+    })
   }
 
   const announce = (host: Host) => {
@@ -649,6 +671,12 @@ export function register(on: On) {
       void ask(host)
       void reportState(host)
     }
+
+    return next(e)
+  })
+
+  on("command.run", async ($, e, next) => {
+    if (e.origin.kind === "composer") commandRan = true
 
     return next(e)
   })
