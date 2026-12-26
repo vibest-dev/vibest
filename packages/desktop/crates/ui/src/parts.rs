@@ -1,17 +1,18 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/parts.rs at 1761c6f50; changed: Rune's elements, and
-//! its kit for the buttons. The project tiles are not here, and of the rows of tabs only the mark.
+//! its kit for the buttons. The project tiles are not here, nor the rows of tabs.
 //!
 //! The pieces the pages share.
 
 use std::f32::consts::FRAC_PI_2;
 
+use rune::text::advance;
 use rune::{Align, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
 use rune_kit::{
     Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem, SegmentedControl,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
-use vibest_state::file_meta::{FileVisualKind, file_visual};
+use vibest_state::file_meta::{FileVisual, FileVisualKind, file_visual};
 use vibest_state::focus::issue_label;
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of, status_tone};
 
@@ -21,8 +22,8 @@ use crate::motion;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y,
     EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT,
-    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR, SIZE_ICON_SM, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM, shadow_pane,
+    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -65,16 +66,6 @@ pub fn menu_note(words: &str) -> MenuItem {
 /// The room between two panes, which a drag moves. There is no line in it.
 pub fn divider(key: &'static str) -> El {
     el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
-}
-
-/// The card under the selected tab of a row, whose tabs stand `step` from each other. It slides to the tab that is selected
-/// next; the row gives it a key that says of what the row is, so that another row begins with its mark in place.
-pub fn tab_mark(at: usize, step: f32, width: f32, p: &Palette) -> El {
-    picked(el(), p)
-        .size(width, TAB_HEIGHT)
-        .absolute(0.0, 0.0)
-        .offset(at as f32 * step, 0.0)
-        .offset_motion(motion::glide(motion::MEDIUM))
 }
 
 /// How far from its pane's edge the button that hides the sidebar stands, clear of the traffic lights.
@@ -283,6 +274,11 @@ fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {
     }
 }
 
+/// How wide these words are.
+pub fn written(words: &str, style: TextStyle) -> f32 {
+    advance(words, style).ceil()
+}
+
 /// A colour the shared state names, such as a file kind's.
 pub fn themed(color: ThemeColor, p: &Palette) -> Color {
     match color {
@@ -313,18 +309,34 @@ pub fn file_glyph(path: &str, p: &Palette) -> El {
 }
 
 const FILE_KIND: TextStyle = TextStyle::new(12.0, 700.0).lh(16.0);
+const BADGE_LEAST: f32 = 26.0;
+const BADGE_INSET: f32 = 3.0;
 
 /// A file's kind as a small label on its colour; a `compact` one fits a row.
 pub fn file_badge(path: &str, compact: bool, p: &Palette) -> El {
     let visual = file_visual(path);
     let tone = themed(visual.color, p);
-    let (width, height) = if compact { (26.0, 18.0) } else { (28.0, 20.0) };
+    let (width, height) = if compact { (BADGE_LEAST, 18.0) } else { (28.0, 20.0) };
     let badge = row().h(height).min_w(width).center();
-    if visual.kind == FileVisualKind::File {
+    let Some(letters) = letters(&visual) else {
         return badge.child(icon(&icons::FILE, SIZE_ICON_SM).color(tone));
-    }
-    let letters = text(visual.badge.unwrap_or("IMG")).font(FILE_KIND).color(tone);
-    badge.px(3.0).radius(RADIUS_XS).fill(tone.alpha(0.12)).child(letters)
+    };
+    let letters = text(letters).font(FILE_KIND).color(tone);
+    badge
+        .px(BADGE_INSET)
+        .radius(RADIUS_XS)
+        .fill(tone.alpha(0.12))
+        .child(letters)
+}
+
+/// How wide the compact one is.
+pub fn file_badge_width(path: &str) -> f32 {
+    let letters = letters(&file_visual(path)).map_or(0.0, |letters| written(letters, FILE_KIND));
+    (letters + 2.0 * BADGE_INSET).max(BADGE_LEAST)
+}
+
+fn letters(visual: &FileVisual) -> Option<&'static str> {
+    (visual.kind != FileVisualKind::File).then(|| visual.badge.unwrap_or("IMG"))
 }
 
 /// What a page of the panel says when it has nothing to show.

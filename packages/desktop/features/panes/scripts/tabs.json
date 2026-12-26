@@ -15,6 +15,7 @@
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .label == \"Pi · entry\")",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture\" and .label == \"Pi · entry on mac-mini\")",
-    "[.elements[] | select(.role == \"tab\" and (.key | startswith(\"tab-session:\"))) | .rect[2]] == [152, 152]"
+    "first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect) as $tab | any(.elements[]; .key == \"close-tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])",
+    "[.elements[] | select(.role == \"tab\" and (.key | startswith(\"tab-session:\"))) | .rect[2]] | length == 2 and all(. > 80 and . < 130)"
   ]
 }

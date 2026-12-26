@@ -24,6 +24,6 @@
   "expect": [
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"tabs-before\")",
-    "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | [.elements[] | select(.role == \"tab\" and (.key | startswith(\"tab-session:\")) and .rect[0] + .rect[2] > $row[0] + 4 and .rect[0] < $row[0] + $row[2] - 4) | .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1] | length > 0 and all"
+    "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | [.elements[] | select(.role == \"tab\" and (.key | startswith(\"tab-session:\")) and .opacity == 1 and .rect[0] + .rect[2] > $row[0] + 4 and .rect[0] < $row[0] + $row[2] - 4) | .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1] | length > 0 and all"
   ]
 }

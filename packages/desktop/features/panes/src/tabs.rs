@@ -11,32 +11,26 @@ use vibest_client::store::{STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session, environment_down, environment_place, status_label_of};
-use vibest_state::panel_tabs::PANEL_TAB_GAP;
 use vibest_state::places::{FIRST, Moved as Part};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{SplitLayout, terminal_of};
 use vibest_ui::apps::{self, Badge, Row, harness_label, program, row_of};
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, machine_icon, tab_mark, tone};
+use vibest_ui::parts::{icon_button, machine_icon, tone};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, RADIUS_MD, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, TAB_HEIGHT, TEXT_SM, TEXT_XS,
+    BUTTON_ICON_XS_SIZE, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT, TAB_TYPOGRAPHY,
+    TEXT_XS,
 };
-use vibest_ui::tab_row::{lists, scrolls, short_tabs, takes_between, unseen};
+use vibest_ui::tab_row::{Places, Tab, close_button, lists, name, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
 use crate::split::Moved;
 use crate::{MenuOf, PANES, close, opens, switch};
 
-const USUAL_WIDTH: f32 = 152.0;
-/// A narrower tab has room for its tile alone.
-const TILE_ONLY: f32 = 56.0;
 /// A narrower pane combines its overflow controls.
 const SHORT_BAR: f32 = 300.0;
-const PROGRAM_TILE: f32 = 18.0;
-const CLOSE_BOX: f32 = 18.0;
-const MARK: f32 = 12.0;
 /// What stays free of the row to move the window by.
 const DRAG_MIN_W: f32 = 24.0;
 const BACK_WIDTH: f32 = 180.0;
@@ -118,8 +112,7 @@ pub fn view(
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let tabs = row_here.map_or(&[][..], |row| row.tabs.as_slice());
-    let chosen = selected(store, project, id);
-    let on = chosen.as_ref().map(|(_, at)| *at);
+    let on = selected(store, project, id).map(|(_, at)| at);
     let count = tabs.len();
     let has_start = store.start_in(project).is_some() && store.focused_row(project) == id;
     let all = count + usize::from(has_start);
@@ -134,28 +127,14 @@ pub fn view(
     let least = if is_short && !divided { 0. } else { DRAG_MIN_W };
     let bar = if stacked { bar.gap(0.) } else { bar };
     let room = laid_out(&name, f32::INFINITY) + laid_out(&free, 0.0) - least;
-    let (width, strip_width) = short_tabs(room, all, USUAL_WIDTH);
-    let step = width + PANEL_TAB_GAP;
-    let start = has_start.then(|| start_tab(width, &k, &p));
-    let strip = row()
-        .role("tablist")
+    let start = has_start.then(|| start_tab(&k, &p));
+    let drawn = tabs.iter().enumerate();
+    let drawn = drawn.map(|(at, each)| tab(app, group, each, on == Some(at), &k));
+    let drawn: Vec<Tab> = drawn.chain(start).collect();
+    let places = Places::new(room, &drawn);
+    let strip = strip(app, &name, &places, drawn, count, &p)
         .label("Tabs")
-        .focus_group()
-        .no_focus_follows()
-        .w(strip_width)
-        .shrink()
-        .min_w(if is_short { TAB_HEIGHT } else { 0.0 })
-        .h(TAB_HEIGHT)
-        .gap(PANEL_TAB_GAP)
-        // Tabs of another width have their mark in place at once.
-        .children(on.map(|at| tab_mark(at, step, width, &p).key(format!("mark-{}-{width}", group.key))))
-        .children(tabs.iter().enumerate().map(|(at, each)| {
-            let is_on = on == Some(at);
-            tab(app, group, each, width, is_on, &k)
-        }))
-        .children(start)
-        .children(unseen(app, &name).line(step, strip_width, &p));
-    let strip = scrolls(strip, &name, count, step, chosen);
+        .min_w(if is_short { TAB_HEIGHT } else { 0.0 });
     let [before, after] = match is_short {
         true => [None, unseen(app, &name).combined_button("tabs-hidden", &k)],
         false => unseen(app, &name).buttons("tabs", &k),
@@ -208,7 +187,7 @@ pub fn view(
             crate::focus(app, tx);
         }
     };
-    let line = takes_between(bar, &name, count, step, own, put)
+    let line = takes_between(bar, &name, &places, count, own, put)
         .children(before)
         .child(strip)
         .children(after);
@@ -284,62 +263,31 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
     }
 }
 
-/// The shape of a tab. The mark is under the one that is selected. The arrows go along the row, Enter opens.
-fn card(name: &str, about: &str, width: f32, is_on: bool, p: &Palette) -> El {
-    let card = row()
-        .key(name)
-        .role("tab")
-        .label(about)
-        .help(about)
-        .focusable(true)
-        .focus_selected(is_on)
-        .preserve_focus_on_press(true)
-        .w(width)
-        .h(TAB_HEIGHT)
-        .gap(6.0)
-        .center_y()
-        .radius(RADIUS_MD)
-        .hover_group();
-    let card = if width < TILE_ONLY {
-        card.center()
-    } else {
-        card.pl(8.0).pr(4.0)
-    };
-    if is_on { card } else { card.hover_fill(p.accent) }
-}
-
-fn words(title: &str, is_on: bool, p: &Palette) -> El {
-    let tone = if is_on { p.foreground } else { p.muted_foreground };
-    let words = text(title).font(TEXT_SM).color(tone).group_color(p.foreground);
-    words.truncate().grow(1.0).shrink().min_w(0.0)
-}
-
-fn close_button(name: &str, press: impl Fn(&mut App) + 'static, k: &Kit) -> El {
-    icon_button(&icons::X, "Close tab", false)
-        .control_size(ControlSize::Mini)
-        .side(CLOSE_BOX)
-        .on_press(press)
-        .build(k)
-        .key(format!("close-{name}"))
-        .focus_group_item(false)
-}
-
-fn start_tab(width: f32, k: &Kit, p: &Palette) -> El {
-    card(START, "New session", width, true, p)
-        .child(icon(&icons::PLUS, SIZE_ICON_SM).color(p.foreground))
-        .children((width >= TILE_ONLY).then(|| words("New session", true, p)))
-        .children((width >= TILE_ONLY).then(|| close_button(START, |app| app[&STORE].close_start(), k)))
-        .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
+fn start_tab(k: &Kit, p: &Palette) -> Tab {
+    let title = "New session";
+    let close = |app: &mut App| app[&STORE].close_start();
+    let card = row().label(title).help(title);
+    Tab {
+        key: START.into(),
+        card: card.on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| {
             app[&PANES].open_menu(MenuOf::StartTab(at.x, at.y));
-        })
+        }),
+        parts: vec![
+            (SIZE_ICON, icon(&icons::PLUS, SIZE_ICON).color(p.foreground)),
+            name(title, TAB_TYPOGRAPHY, p.foreground, p),
+        ],
+        note: None,
+        close: Some(close_button(format!("close-{START}"), "Close tab", close, k)),
+        is_on: true,
+    }
 }
 
-fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool, k: &Kit) -> El {
+fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &Kit) -> Tab {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let state = &store.snapshot().state;
     let (key, on) = (tab.key(), tab.environment_id());
-    let name = name_of(&key);
+    let name_here = name_of(&key);
     let quiet = if is_on { p.muted_foreground } else { p.dim };
     let is_down = environment_down(state, on).is_some();
     let status = store.status_of(&key).unwrap_or(AgentStatus::Idle);
@@ -352,51 +300,59 @@ fn tab(app: &App, group: &ProjectGroup, tab: &TabEntry, width: f32, is_on: bool,
         },
         waits: status == AgentStatus::Blocked,
     });
-    let title = words(tab.label(), is_on, &p);
-    let title = match is_down || store.has_ended(&key) {
-        true => title.color(quiet),
-        false => title,
+    let ink = if is_down || store.has_ended(&key) {
+        quiet
+    } else if is_on {
+        p.foreground
+    } else {
+        p.muted_foreground
     };
-    let is_pinned = store.pinned(&key) == Some(true);
-    let marks = is_pinned.then(|| icon(&icons::PIN, MARK).color(quiet));
-    // A tab that can close says so under the pointer, and when it is selected, unless its machine stands there.
-    let machine = environment_place(state, on).label.map(|_| {
-        let machine = icon(machine_icon(store.machine_kind(on)), SIZE_ICON_SM).color(quiet);
-        machine.group_opacity(1.0, if tab.closable() { 0.0 } else { 1.0 })
-    });
-    let shows_close = is_on && machine.is_none();
+    let mut parts = vec![
+        (
+            SIZE_TILE_SM,
+            apps::tile(app_of(store, group, &key), SIZE_TILE_SM, badge, k),
+        ),
+        name(tab.label(), TAB_TYPOGRAPHY, ink, &p),
+    ];
+    if store.pinned(&key) == Some(true) {
+        parts.push((SIZE_ICON_XS, icon(&icons::PIN, SIZE_ICON_XS).color(quiet)));
+    }
+    if environment_place(state, on).label.is_some() {
+        let machine = machine_icon(store.machine_kind(on));
+        parts.push((SIZE_ICON_SM, icon(machine, SIZE_ICON_SM).color(quiet)));
+    }
     let close = tab.closable().then(|| {
         let (project, key) = (group.key.clone(), key.clone());
         let press = move |app: &mut App| {
             let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
             close(app, closing);
         };
-        let button = close_button(&name, press, k).absolute(0.0, 0.0);
-        button.group_opacity(if shows_close { 1.0 } else { 0.0 }, 1.0)
+        close_button(format!("close-{name_here}"), "Close tab", press, k)
     });
-    let end = row()
-        .size(CLOSE_BOX, CLOSE_BOX)
-        .center()
-        .children(machine)
-        .children(close);
-    let beside = (width >= TILE_ONLY).then(|| once(title).chain(marks).chain(once(end)));
     let chosen = (group.key.clone(), key.clone());
     let renamed = chosen.clone();
-    let clicked = key.clone();
     let moved = Moved {
         project: group.key.clone(),
         part: Part::Tab(tab.clone()),
     };
-    let card = card(&name, &about(store, group, tab), width, is_on, &p)
+    let about = about(store, group, tab);
+    let card = row()
+        .label(about.as_str())
+        .help(about.as_str())
         .opacity(if is_down { 0.6 } else { 1.0 })
-        .child(apps::tile(app_of(store, group, &key), PROGRAM_TILE, badge, k))
-        .children(beside.into_iter().flatten())
         .on_press(move |app: &mut App| app[&STORE].select_tab(&chosen.0, &chosen.1))
         .on_double_press(move |app: &mut App| rename(app, &renamed.0, &renamed.1))
         .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-            app[&PANES].open_menu(MenuOf::Tab(clicked.clone(), at.x, at.y));
+            app[&PANES].open_menu(MenuOf::Tab(key.clone(), at.x, at.y));
         });
-    movable(card, moved, tab.label())
+    Tab {
+        key: name_here,
+        card: movable(card, moved, tab.label()),
+        parts,
+        note: None,
+        close,
+        is_on,
+    }
 }
 
 /// Asks for the name of a tab.
