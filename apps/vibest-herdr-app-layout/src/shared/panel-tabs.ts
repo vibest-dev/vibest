@@ -64,9 +64,9 @@ export const setPanelMode = (mode: PanelMode): void => {
 
 export const togglePanel = (): void => setPanelMode(toggledPanelMode(panelMode(liveLayout())))
 
-const showItem = (item: PanelItem, keep = false): void => {
+const showItem = (item: PanelItem, keep = false, key?: string): void => {
   if (isInspectorTab(item)) setShared(SIGNAL.panelShownAt, String(Date.now()))
-  updatePanel(openItem(readPanel(), item, keep))
+  updatePanel(openItem(readPanel(key), item, keep), key)
 
   if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
 }
@@ -74,9 +74,9 @@ const showItem = (item: PanelItem, keep = false): void => {
 export const showPanelTab = (tab: PanelTab): void => showItem(tab)
 export const showPanelFile = (file: PanelFile, keep = false): void => showItem(file, keep)
 
-export const showPanelIssue = (issueId: string): void => {
+export const showPanelIssue = (issueId: string, key?: string): void => {
   setShared(SIGNAL.panelIssue, issueId)
-  showPanelTab("issues")
+  showItem("issues", false, key)
 }
 
 export const takePanelIssue = (): string | null => {

@@ -34,6 +34,20 @@ export class AttentionSelection {
   }
 }
 
+export const showAttentionIssue = (
+  group: ProjectGroup,
+  { environmentId, projectId, issueId }: VibestAttention,
+  show: {
+    home(group: ProjectGroup, environmentId: string): void
+    issue(issueId: string, memberKey: string): void
+  },
+): void => {
+  if (issueId === null) return
+
+  show.home(group, environmentId)
+  show.issue(issueId, `${environmentId}:${projectId}`)
+}
+
 export const answerFor = (group: ProjectGroup | null, item: VibestAttention, disconnected: boolean) => {
   const context =
     group?.sessions.find(
