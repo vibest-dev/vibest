@@ -16,17 +16,11 @@
       "stdout": "{\"data\":{\"r0\":{\"viewerPermission\":\"WRITE\",\"squashMergeAllowed\":true,\"mergeCommitAllowed\":true,\"rebaseMergeAllowed\":true,\"pullRequest\":{\"id\":\"PR_14\",\"headRefOid\":\"1111111111\",\"isCrossRepository\":false,\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"BLOCKED\",\"reviewDecision\":\"CHANGES_REQUESTED\"}}}}"
     },
     {
-      "words": [
-        "gh",
-        "graphql"
-      ],
+      "words": ["gh", "graphql"],
       "stdout": "{\"data\":{\"r0\":{\"pullRequest\":{\"number\":14,\"title\":\"Wait longer before each retry\",\"url\":\"https://github.com/me/shop/pull/14\",\"state\":\"OPEN\",\"isDraft\":false,\"body\":\"A retry waits **twice as long** as the one before.\\n\",\"author\":{\"login\":\"me\"},\"headRefName\":\"fix/retry\",\"baseRefName\":\"main\",\"additions\":12,\"deletions\":4,\"files\":{\"totalCount\":2,\"nodes\":[{\"path\":\"src/retry.ts\",\"additions\":9,\"deletions\":4},{\"path\":\"test/retry.test.ts\",\"additions\":3,\"deletions\":0}]},\"commits\":{\"totalCount\":1,\"nodes\":[{\"commit\":{\"abbreviatedOid\":\"1111111\",\"messageHeadline\":\"Wait longer before each retry\",\"committedDate\":\"2026-12-22T00:00:00Z\",\"author\":{\"name\":\"Me\",\"user\":null}}}]},\"tip\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"totalCount\":3,\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"test\",\"conclusion\":\"SUCCESS\"},{\"__typename\":\"CheckRun\",\"name\":\"lint\",\"conclusion\":\"SUCCESS\"},{\"__typename\":\"CheckRun\",\"name\":\"docs\",\"conclusion\":\"SUCCESS\"}]}}}}]},\"reviews\":{\"totalCount\":0,\"nodes\":[]}}}}}"
     },
     {
-      "words": [
-        "worktree",
-        "list"
-      ],
+      "words": ["worktree", "list"],
       "stdout": "worktree /home/me/shop\nHEAD 1111111111\nbranch refs/heads/fix/retry\n"
     }
   ],
@@ -74,7 +68,7 @@
         },
         {
           "messageId": 10,
-          "text": "Fix the failing checks (test, lint) of https://github.com/me/shop/pull/14"
+          "text": "Address the review of https://github.com/me/shop/pull/14"
         }
       ],
       "cursor": {
