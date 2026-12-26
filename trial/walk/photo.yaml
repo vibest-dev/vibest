@@ -39,3 +39,8 @@ appId: dev.vibest.mobile
 - waitForAnimationToEnd
 - takeScreenshot: ${WHO}-photo
 - assertVisible: "A picture came.*"
+- tapOn:
+    text: "Image .*"
+    index: 0
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-photo-opened

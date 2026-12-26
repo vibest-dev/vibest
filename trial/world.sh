@@ -46,7 +46,7 @@ cat > "$HOME/.config/opencode/opencode.json" <<EOF
 {"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"$url/v1","apiKey":"none"},"models":{"local":{"name":"Local"},"local-large":{"name":"Local Large"}$more}}},"model":"local/local","permissions":[{"action":"shell","resource":"mkdir *","effect":"ask"}]}
 EOF
 cat > "$HOME/.claude/settings.json" <<EOF
-{"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)"],"ask":["Bash(mkdir *)"],"defaultMode":"default","disableAutoMode":"disable"}}
+{"env":{"ANTHROPIC_BASE_URL":"$url","ANTHROPIC_API_KEY":"$key","DISABLE_AUTOUPDATER":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"},"disableAutoMode":"disable","permissions":{"allow":["Bash(node wait.mjs)","Bash(node test/all.js)"],"ask":["Bash(mkdir *)"],"defaultMode":"default","disableAutoMode":"disable"}}
 EOF
 cat > "$HOME/.claude.json" <<EOF
 {"hasCompletedOnboarding":true,"customApiKeyResponses":{"approved":["${key: -20}"],"rejected":[]},"projects":{"$HOME":{"hasTrustDialogAccepted":true},"$PROJECT":{"hasTrustDialogAccepted":true}}}
@@ -91,6 +91,7 @@ printf '{ "name": "shop", "type": "module" }\n' > package.json
 printf 'export const total = (cart) => cart.reduce((sum, plant) => sum + plant.price, 0)\n' > src/cart.js
 printf 'import { total } from "../src/cart.js"\n\nconsole.assert(total([{ price: 2 }, { price: 3 }]) === 5)\n' > test/cart.test.js
 printf 'setTimeout(() => console.log("The warehouse answered."), 150000)\n' > wait.mjs
+printf 'setTimeout(() => {\n  console.log("2 tests, 1 failed: the total of an empty cart")\n  process.exit(1)\n}, 3000)\n' > test/all.js
 node "$here/picture.mjs" > plants.png
 git init -q -b main
 git -c user.name=Shop -c user.email=shop@example.com add -A

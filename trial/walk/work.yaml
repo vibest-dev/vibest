@@ -1,0 +1,50 @@
+appId: dev.vibest.mobile
+---
+# Each step is one line, also the one that failed; pressing it shows no more. The to-dos open.
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Do the work
+- extendedWaitUntil:
+    visible: "Running .*all.js.*|Run all tests.*|.*all.js.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-work-runs
+- extendedWaitUntil:
+    visible: "The work is done.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    text: "(.* · )?[0-9]+ steps?"
+    below: ".*Do the work.*"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-work
+- runFlow:
+    when:
+      visible: "Read 2 files.*"
+    commands:
+      - tapOn: "Read 2 files.*"
+      - waitForAnimationToEnd
+      - takeScreenshot: ${WHO}-work-group
+- tapOn:
+    text: ".*cart.js.*"
+    optional: true
+- assertNotVisible: ".*cart.reduce.*"
+- tapOn:
+    text: "(Run all tests|.*all.js).*"
+    optional: true
+- assertNotVisible: ".*an empty cart.*"
+- runFlow:
+    when:
+      visible: "To-dos.*"
+    commands:
+      - tapOn: "To-dos.*"
+      - extendedWaitUntil:
+          visible: "Ask the warehouse.*"
+          timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-work-pressed

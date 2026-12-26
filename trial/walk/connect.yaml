@@ -8,7 +8,7 @@ appId: dev.vibest.mobile
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: connect
-- evalScript: ${output.link = encodeURIComponent(json(http.get('http://127.0.0.1:8931/link').body).link)}
+- evalScript: ${output.link = encodeURIComponent(json(http.get('http://127.0.0.1:8931/link').body).link.replace(/:\d+\//, ':8932/'))}
 - openLink: vibest://connect?link=${output.link}
 - runFlow:
     when:
