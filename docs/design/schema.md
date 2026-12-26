@@ -82,7 +82,7 @@ git's own repair would rewrite every worktree of the repository, the user's incl
 A project is archived softly (`project.archived`, `archived_at` set), never deleted: by `vibest project archive`, or by
 vibestd once at start for a project whose directory is gone while its parent directory still exists (an unmounted volume
 is left alone) and that has no live session. Archiving pauses the project's active automations and archives any exited
-unarchived sessions first (a worktree with changes is kept); without `--force` a live session refuses it, while
+unarchived sessions first (saving changes as in [S6](../features/sessions.md#s6-archiving)); without `--force` a live session refuses it, while
 `--force` archives live sessions too. The refusal keeps its message and carries `reason`: the live session ids, or the one session whose archive failed. `reason` may be absent, so a newer caller still reads a refusal from an older peer of the same generation. The project's directory and `projects/<project id>/` are never touched. An archived project leaves the project list
 and Watch (`ProjectRemoved`). Starting a session there (`vibest`, `vibest run`), `vibest project add`, creating an issue, or opening an attention item records `project.unarchived`, as does `vibest project move`. A read does not. Its paused automations stay paused.
 

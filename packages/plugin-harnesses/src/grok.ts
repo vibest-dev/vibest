@@ -5,7 +5,7 @@ import { noProvider, opt } from "./models.ts"
 import { text } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
 
-const MODEL_LINE = /^\s*(\*\s+)?(\S+)(?:\s+\(([^)]*)\))?$/
+const MODEL_LINE = /^\s*(?:([*-])\s+)?(\S+)(?:\s+\(([^)]*)\))?$/
 
 export const grokModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.RawModel> | undefined => {
   const start = lines.findIndex((line) => line.trim() === "Available models:")
@@ -15,7 +15,7 @@ export const grokModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.
   return lines.slice(start + 1).flatMap((line) => {
     const m = MODEL_LINE.exec(line)
 
-    return m ? [{ model: m[2]!, default: m[1] !== undefined || m[3] === "default" }] : []
+    return m ? [{ model: m[2]!, default: m[1] === "*" || m[3] === "default" }] : []
   })
 }
 

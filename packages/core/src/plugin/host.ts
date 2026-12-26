@@ -19,6 +19,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Subscriptions } from "../harness/subscriptions.ts"
 import { Activation, activationNode, Builtins, builtinsNode, DEFAULT_TIMEOUT, type Host } from "../plugin.ts"
+import { Generate } from "../provider/generate.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { Archive } from "../session/archive.ts"
 import { Infos } from "../session/infos.ts"
@@ -93,7 +94,8 @@ const sessionsFor = (
   plugin: string,
 ): VibestPlugin.SessionDomain => ({
   hook,
-  list: () => infos.list(),
+  list: (options) => (options?.stopped ? infos.list({ stopped: true, archived: false }) : infos.list()),
+  issuesOf: infos.issuesOf,
   get: (id) =>
     isLocalSessionId(id)
       ? infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))
@@ -113,6 +115,13 @@ const sessionsFor = (
       Effect.mapError((e) => new VibestPlugin.SessionSendFailed({ message: e.message })),
     )
   },
+  archive: (id, { idleSinceAt }) =>
+    archive
+      .archive(id, { actor: { type: "plugin", plugin }, idleSinceAt })
+      .pipe(
+        Effect.asVoid,
+        Effect.catchTags({ SessionBusy: () => Effect.void, SessionArchiveRefused: () => Effect.void }),
+      ),
   stop: (id, options) => {
     if (!isLocalSessionId(id)) return Effect.fail(new VibestPlugin.SessionStopFailed({ message: `no session ${id}` }))
 
@@ -133,6 +142,7 @@ export const make = Effect.gen(function* () {
   const infos = yield* Infos.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
+  const generate = yield* Generate.Service
   const run = yield* FiberSet.makeRuntime()
 
   const contextFor: ContextFor = ({ plugin, activation, options, stats }: Input) => {
@@ -177,6 +187,7 @@ export const make = Effect.gen(function* () {
       harness: { transform: harnesses.transform },
       subscription: { report: (input) => subscriptions.report(input) },
       event: { subscribe: factsFor(bus, plugin) },
+      generate: { decisions: generate.decisions },
       session: sessionsFor(infos, sends, archive, hook, plugin),
     }
   }
@@ -241,6 +252,7 @@ export const node = LayerNode.make({
     Admission.node,
     Agents.node,
     Bus.node,
+    Generate.node,
     Harnesses.node,
     Hooks.node,
     Runtimes.node,

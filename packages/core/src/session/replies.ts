@@ -74,6 +74,9 @@ export const sessionEnvelope = (
     ["message", message],
   )
 
+export const linkedList = (targets: ReadonlyArray<{ readonly id: string; readonly label: string }>) =>
+  targets.map((s) => `${s.id} (${s.label})`).join(", ")
+
 export const noticeEnvelope = (message: string) => envelope("vibest-message", [], ["message", message])
 
 export const envelopeOf = (sender: Actor, message: string, local: Environment.Id) => {

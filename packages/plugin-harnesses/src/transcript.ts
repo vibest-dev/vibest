@@ -43,6 +43,17 @@ const launchOf = (input: Schema.Json, output: string): T.Launch | undefined => {
   return { sessionId: ack.sessionId, environmentId: ack.environmentId ?? null, title: title?.[1] ?? title?.[2] ?? null }
 }
 
+export const readOnce = <A extends object>(read: (text: string) => A) => {
+  const known = new WeakMap<T.Line, A>()
+
+  return (line: T.Line) => {
+    const value = known.get(line) ?? read(line.text)
+    known.set(line, value)
+
+    return value
+  }
+}
+
 const timeOf = (iso: string | undefined) => {
   const time = iso === undefined ? Number.NaN : Date.parse(iso)
 

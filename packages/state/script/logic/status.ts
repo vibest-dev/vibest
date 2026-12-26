@@ -35,10 +35,15 @@ export const status = () => [
     status: "done",
     needs: null,
   }),
-  shown("one with an open question needs an answer while it works on", {
+  shown("one with an open attention item that works is working", { ...SESSION, status: "working", needs: "answer" }),
+  shown("one with an open attention item at rest is idle", { ...SESSION, status: "idle", needs: "answer" }),
+  shown("one with an open attention item that is through is idle", { ...SESSION, status: "done", needs: "answer" }),
+  shown("one blocked in its terminal needs the person", { ...SESSION, status: "blocked", needs: "answer" }),
+  shown("one with an open attention item that failed reads Error", {
     ...SESSION,
-    status: "working",
+    status: "idle",
     needs: "answer",
+    outcome: "failed",
   }),
   shown("one that works again is working", { ...SESSION, status: "working", needs: "look" }),
   shown("the terminal says it for a vibestd that does not", { ...SESSION, status: "done" }),

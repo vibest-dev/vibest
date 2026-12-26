@@ -48,7 +48,7 @@ pub fn archive_prompt(
         (false, false) => "The session ends for good and leaves the lists. Its messages stay readable.",
     };
     let folder = match has_own_worktree(session, project_directory, has_repositories) {
-        true => "Its worktree is removed when nothing in it is unsaved, and kept otherwise.",
+        true => "Before removing its worktree, Vibest saves unsaved files in Git for 90 days.",
         false => "The project folder is left alone.",
     };
     let mut words = format!("{first} {folder}");
@@ -205,7 +205,7 @@ mod tests {
         assert_eq!(prompt.title, "Archive Reviewer?");
         assert_eq!(
             prompt.words,
-            "The agent ends for good and leaves the lists. Its messages stay readable and its branch is kept. Its worktree is removed when nothing in it is unsaved, and kept otherwise."
+            "The agent ends for good and leaves the lists. Its messages stay readable and its branch is kept. Before removing its worktree, Vibest saves unsaved files in Git for 90 days."
         );
 
         let root = sample_session(ID, "Main", "/work/cards/", "running", live_terminal());

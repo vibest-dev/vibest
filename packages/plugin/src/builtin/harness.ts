@@ -15,10 +15,12 @@ export interface LaunchInput {
   readonly resume: boolean
   readonly pluginDir: string
   readonly env: Readonly<Record<string, string>>
+  readonly logFile?: string | undefined
 }
 
 interface StartupPane {
   readonly screen: Effect.Effect<string>
+  readonly logFile: string
   readonly sendKeys: (keys: ReadonlyArray<string>) => Effect.Effect<void>
 }
 
@@ -78,7 +80,8 @@ export interface TranscriptSource {
 export interface TranscriptReader {
   readonly configDirEnv?: string
   readonly path: (source: TranscriptSource) => string
-  readonly decode: Transcript.Decode
+  readonly skipped?: ReadonlyArray<string>
+  readonly decode: (lines: ReadonlyArray<Transcript.Line>, shown?: string) => ReadonlyArray<Transcript.Read>
 }
 
 export interface HarnessRequest {
@@ -100,6 +103,7 @@ export interface HarnessDefinition {
   readonly clearKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>
   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>
+  readonly takesFirstMessage?: Effect.Effect<(pane: StartupPane) => Effect.Effect<boolean>>
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
   readonly launchEnv?: (input: LaunchInput) => Readonly<Record<string, string>>

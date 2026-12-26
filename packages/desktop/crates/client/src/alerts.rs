@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use vibest_api::types::{AttentionInfo, SessionNeeds};
-use vibest_state::focus::needs;
+use vibest_state::focus::{is_asking, needs};
 use vibest_state::machine_links::machine_link_rows;
-use vibest_state::model::{AgentStatus, Session, Watched, shown_status};
+use vibest_state::model::{Session, Watched};
 use vibest_state::project_tabs::session_tab_key;
 
 use crate::live::Snapshot;
@@ -44,7 +44,7 @@ pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&str]) -> Vec
 
 /// A session that failed needs an answer too, but asks nothing.
 fn is_question(news: News, session: &Session) -> bool {
-    news == News::NeedsYou && shown_status(session) == AgentStatus::Blocked
+    news == News::NeedsYou && is_asking(session)
 }
 
 fn news_of(was: &Session, is: &Session) -> Option<News> {

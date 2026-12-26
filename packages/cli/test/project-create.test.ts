@@ -306,17 +306,21 @@ describe("multi-repository isolated workspace", () => {
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "completed")
 
       yield* fakeGit.checkout(sdkWt, { state: { branch: "feat/sdk", pushed: false, saved: true, why: "" } })
-      yield* fakeGit.checkout(appWt, { state: { branch: "", pushed: false, saved: false, why: "uncommitted changes" } })
+      yield* fakeGit.checkout(appWt, {
+        state: { branch: "", pushed: false, saved: false, why: "uncommitted changes" },
+        refuseSave: "cannot write ref",
+      })
       const kept = (yield* sessions.archive(id))!
       assert.strictEqual(kept.worktree, "kept")
-      assert.match(kept.reasons.join("\n"), /app: worktree kept: uncommitted changes/)
+      assert.match(kept.reasons.join("\n"), /app: worktree kept: git refused: cannot write ref/)
       assert.deepStrictEqual(kept.branches, [{ repository: "sdk", branch: "feat/sdk" }])
       assert.isTrue(yield* fs.exists(appWt))
       assert.isFalse(yield* fs.exists(sdkWt))
 
-      yield* fakeGit.checkout(appWt, { state: { branch: "", pushed: false, saved: true, why: "" } })
+      yield* fakeGit.checkout(appWt, { refuseSave: null })
       const removed = (yield* sessions.archive(id))!
       assert.strictEqual(removed.worktree, "removed")
+      assert.deepStrictEqual(removed.reasons, [`app: unsaved files are in refs/vibest/${id}, kept for 90 days`])
       assert.isFalse(yield* fs.exists(workspace))
     }),
   )

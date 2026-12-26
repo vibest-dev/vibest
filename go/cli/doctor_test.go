@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -91,13 +92,19 @@ func TestDoctorHarnessProblemKeepsOnlyWhatTheHarnessSaid(t *testing.T) {
 
 func TestDoctorSignedOutHarnessSaysSoWithItsFix(t *testing.T) {
 	got := cannotList("agy", "agy model discovery failed: agy gave no model list: Error: Please sign in to view available models. Launch the CLI without arguments to sign in.")
-	if got.text != "not signed in" || got.info.Fix != "run agy once and sign in" || got.problem != "not signed in" {
+	if got.text != "not signed in" || got.info.Fix != signInFix("agy", runtime.GOOS) || got.problem != "not signed in" {
 		t.Fatalf("%+v", got)
 	}
 	for _, c := range [][2]string{{"grok", "grok gave no model list: Error: Not signed in"}, {"pi", "pi gave no model list: Not logged in"}} {
-		if got := cannotList(c[0], c[1]); got.text != "not signed in" || got.info.Fix != "run "+c[0]+" once and sign in" {
+		if got := cannotList(c[0], c[1]); got.text != "not signed in" || got.info.Fix != signInFix(c[0], runtime.GOOS) {
 			t.Fatalf("%s: %+v", c[0], got)
 		}
+	}
+	if got := signInFix("agy", "linux"); got != "run agy once and sign in" {
+		t.Fatal(got)
+	}
+	if got := signInFix("agy", "darwin"); got != "run agy once and sign in; if agy already works in a terminal on this Mac's desktop, run vibest server restart in that terminal: a vibestd started over ssh may not see that sign-in" {
+		t.Fatal(got)
 	}
 	next := cannotList("pi", "HarnessFailed: pi did not answer\nNext: pi --version")
 	if next.text != "HarnessFailed: pi did not answer" || next.info.Fix != "pi --version" {
@@ -227,7 +234,7 @@ func doctorRoutes(version string) map[string]string {
 	}
 }
 
-func runDoctorAgainst(t *testing.T, routes map[string]string) outcome {
+func runDoctorAgainst(t *testing.T, routes map[string]string, args ...string) outcome {
 	t.Helper()
 	h := harnessWithHomeAndWorkdir(t)
 	startScriptedServer(t, h.home, func(method, path, _ string) (int, string) {
@@ -236,7 +243,7 @@ func runDoctorAgainst(t *testing.T, routes map[string]string) outcome {
 		}
 		return 404, "{}"
 	})
-	out := h.run(t, []string{"doctor"}, "PATH=/usr/bin:/bin")
+	out := h.run(t, append([]string{"doctor"}, args...), "PATH=/usr/bin:/bin")
 	if h.sentinelRan() {
 		t.Fatalf("%+v", out)
 	}
@@ -258,6 +265,11 @@ func TestDoctorCountsAnUnansweredCheckAsAnIssue(t *testing.T) {
 	clean := runDoctorAgainst(t, routes)
 	if clean.Code != 0 || clean.Stderr != "" || !strings.Contains(clean.Stdout, "\nConcurrency: at most 1 live harness process in this environment\n") || !strings.HasSuffix(clean.Stdout, "\n\n✔ No issues found.\n") {
 		t.Fatalf("%+v", clean)
+	}
+
+	verbose := runDoctorAgainst(t, routes, "--verbose")
+	if verbose.Code != 1 || !strings.Contains(verbose.Stdout, "\nRequests since vibestd started (most frequent)\nnot checked: vibestd did not list recent requests. Fix: vibest server restart\n") || !strings.HasSuffix(verbose.Stdout, "\n\n✘ 1 issue: requests not checked. Run the Fix lines above.\n") {
+		t.Fatalf("%+v", verbose)
 	}
 }
 
