@@ -1,0 +1,26 @@
+{
+ "ref": "4a96f6f6befbe76aef0e57fa7d0fb0eea01c733d",
+ "file": true,
+ "pages": [
+  "start",
+  "upright"
+ ],
+ "devices": [
+  "android-tablet",
+  "android-tablet-small",
+  "ipad"
+ ],
+ "only": {
+  "android-tablet-small": [
+   "start"
+  ]
+ },
+ "themes": [
+  "light",
+  "dark"
+ ],
+ "flows": {
+  "start.yaml": "appId: dev.vibest.mobile\n---\n- setOrientation: LANDSCAPE_LEFT\n- runFlow: common/demo.yaml\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: sideways-list\n- setOrientation: PORTRAIT\n",
+  "upright.yaml": "appId: dev.vibest.mobile\n---\n- setOrientation: PORTRAIT\n- runFlow: common/demo.yaml\n- waitForAnimationToEnd:\n    timeout: 3000\n- takeScreenshot: upright-list\n- setOrientation: PORTRAIT\n"
+ }
+}
