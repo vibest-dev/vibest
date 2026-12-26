@@ -3,7 +3,7 @@ import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { countsOf, type FileCounts, type Hunk, replacing } from "./patch.ts"
-import { openLines, readOnce } from "./transcript-file.ts"
+import { openLines, readOnce, sizeOf } from "./transcript-file.ts"
 import { type Step as Done, transcriptBuilder } from "./transcript.ts"
 
 const Step = Schema.Struct({
@@ -233,6 +233,7 @@ export const agyReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =
       Effect.map((isFull) => `${logs}/${isFull ? FULL : "transcript.jsonl"}`),
     )
   },
+  version: sizeOf(fs),
   open: (file, conversation, at) =>
     openLines(fs, (lines) => {
       const { messages, background } = agyTranscript(lines, file.endsWith(FULL))

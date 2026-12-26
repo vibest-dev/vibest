@@ -56,6 +56,8 @@ describe("conversations read from a harness's database", () => {
         yield* sql`CREATE TABLE session_part (message_id TEXT, session_id TEXT, ordinal INTEGER, type TEXT, data TEXT)`
         yield* sql`CREATE TABLE session_v2 (id TEXT PRIMARY KEY, revert TEXT)`
         yield* sql`CREATE TABLE blob (hash TEXT PRIMARY KEY, data BLOB)`
+        yield* sql`CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER)`
+        yield* sql`INSERT INTO event_sequence VALUES ('ses_c1', 5), ('ses_c2', 2)`
         yield* sql`INSERT INTO session_v2 VALUES ('ses_c1', NULL)`
         yield* sql`INSERT INTO blob VALUES ('h1', ${new TextEncoder().encode("leaf")})`
 
@@ -158,6 +160,7 @@ describe("conversations read from a harness's database", () => {
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "opencode", time: TIME })
         assert.deepStrictEqual(yield* readFrom(reader, "", "c1", 3), messages.slice(1))
+        assert.strictEqual(yield* reader.version("", "c1"), 5)
         assert.deepInclude(messages[0]!.parts[2], { providerMetadata: { vibest: { ref: "c1:1.1", size: 4 } } })
         assert.strictEqual(new TextDecoder().decode(yield* reader.attachment!("", "media:h1")), "leaf")
 
@@ -412,9 +415,11 @@ describe("conversations read from a harness's database", () => {
         assert.strictEqual(yield* reader.file(source), "/home/u/.grok/agent-host/sessions/c1/session.sqlite")
         const read = (from: number) => readFrom(reader, "", "c1", from)
         assert.deepStrictEqual(yield* read(0), [], "a session before its first message")
+        assert.isUndefined(yield* reader.version("", "c1"))
 
         yield* manifest(2, 21)
         const messages = yield* read(0)
+        assert.strictEqual(yield* reader.version("", "c1"), Hex.encode(blobId(21)))
 
         assert.deepStrictEqual(conversation(messages), [
           ["user", ["text:Fix the failing test", "file:image/png:data:image/png;base64,aGk="]],

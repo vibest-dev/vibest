@@ -203,6 +203,16 @@ const sizesOf = Effect.fnUntraced(function* (keys: ReadonlyArray<string>) {
 
 const NO_TURNS = { count: 0, pending: [], turnsIn: () => Effect.succeed([]) }
 
+const version = Effect.fnUntraced(function* () {
+  const sql = yield* SqlClient.SqlClient
+
+  const [entry] = yield* sql<{ readonly root: string | null }>`
+    SELECT CAST(value AS TEXT) ->> 'latestRootBlobIdHex' AS root FROM ItemTable
+    WHERE key = 'agentHost:sessionManifest'`
+
+  return entry?.root ?? undefined
+})
+
 const listed = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
 
@@ -446,6 +456,7 @@ export const grokReader = (sqlite: SqliteFile.Interface): Harness.TranscriptRead
   configDirEnv: "GROK_HOME",
   file: ({ userHome, configDir, harnessSessionId }) =>
     Effect.succeed(`${configDir ?? `${userHome}/.grok`}/agent-host/sessions/${harnessSessionId}/session.sqlite`),
+  version: SqliteFile.versionIn(sqlite, version),
   open: SqliteFile.openStore(sqlite, { harness: "grok", count: 8, before, after, read }),
   attachment: (file, url) =>
     valuesOf([url]).pipe(

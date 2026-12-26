@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { Bus } from "@vibest/core/bus"
 import { type ReadRange, textFiles } from "@vibest/core/fakes/files"
 import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -80,6 +81,7 @@ const transcriptOf = (harness: LoadedHarness, undeliveredTo: InboxStore.Interfac
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(FileSystem.FileSystem, fileSystem),
+        Layer.mock(Bus.Service, { sequenceOf: () => Effect.succeed(1) }),
         Layer.mock(SessionStore.Service, {
           environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
           executionsSince: () => Effect.succeed([]),
@@ -153,8 +155,10 @@ describe("Claude transcript paging", () => {
         assert.strictEqual(toolOf(done)?.state, "output-available")
         assert.deepInclude(done.parts.at(-1), { type: "text", text: "All green." })
 
+        reads.length = 0
         const quiet = yield* service.page("ses_a", { after: after.cursor.after!, limit: 50 })
-        assert.deepStrictEqual(quiet, after, "nothing new is the last message again")
+        assert.deepStrictEqual(quiet, { ...after, messages: [], turns: [] })
+        assert.deepStrictEqual(reads, [], "nothing new: the record is not read")
       }).pipe(Effect.provide(transcript)),
   )
 
@@ -259,10 +263,10 @@ describe("Claude transcript paging", () => {
         const before = `${CONVERSATION}:${file.text.indexOf('{"uuid":"u5-60"')}`
         const older = yield* amount(service.page("ses_a", { before, limit: 2 }))
         assert.include(texts(older.answer), "prompt 59")
-        assert.deepStrictEqual(older.answer.cursor.after, first.answer.cursor.after)
+        assert.deepStrictEqual(older.answer.cursor.after, first.answer.messages.at(-1)!.id)
         assert.isAtMost(older.bytes, 3 * 256 * 1024)
 
-        const refresh = yield* amount(service.page("ses_a", { after: first.answer.cursor.after!, limit: 2 }))
+        const refresh = yield* amount(service.page("ses_a", { after: first.answer.messages.at(-1)!.id, limit: 2 }))
         assert.deepStrictEqual(refresh.answer.messages, first.answer.messages.slice(-1))
         assert.isAtMost(refresh.bytes, 11_000)
       }).pipe(Effect.provide(transcript)),
