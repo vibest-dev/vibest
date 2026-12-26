@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::panel_tabs::{PanelFile, PanelTab, open_tabs};
 use crate::pulls::PullState;
 use crate::split_layout::SplitLayout;
+use crate::worktrees::holding;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -260,6 +261,18 @@ impl PanelState {
             {
                 row.selected = at;
             }
+        }
+    }
+
+    /// The person works in another folder now, by its machine: the file that is not kept goes when it is in another one of
+    /// `folders`, which are those that the project and its agents have there.
+    pub fn work_in(&mut self, on: Option<&str>, folder: Option<&str>, folders: &[&str]) {
+        let goes = |file: &&PanelFile| {
+            let is_on_disk = file.project.is_none() && file.pull.is_none() && file.issue.is_none();
+            is_on_disk && (file.on.as_deref(), holding(folders.iter().copied(), &file.path)) != (on, folder)
+        };
+        if let Some(file) = self.preview.as_ref().filter(goes).cloned() {
+            self.close_item(&PanelItem::File(file));
         }
     }
 

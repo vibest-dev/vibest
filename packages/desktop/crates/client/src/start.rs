@@ -79,7 +79,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     };
     let again = Arc::new(Notify::new());
     let (live, snapshots) = Live::new(client.clone(), RETRY, again.clone());
-    let news = live.news();
+    let (news, asks) = (live.news(), live.asks());
     let work = Work::new(runtime.handle().clone(), wake);
     std::thread::spawn(move || runtime.block_on(live.run()));
     let folder = saved::folder().filter(|_| !played);
@@ -92,6 +92,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     }
     let mut store = Store::new(snapshots, client, cores, exec, work);
     store.follow_news(news);
+    store.asks = asks;
     store.recorded = recorded;
     if let Some(listed) = listed {
         store.play_terminals(&listed);
