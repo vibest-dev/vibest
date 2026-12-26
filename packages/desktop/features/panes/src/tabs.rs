@@ -22,7 +22,7 @@ use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT, TAB_TYPOGRAPHY,
     TEXT_XS,
 };
-use vibest_ui::tab_row::{Places, Tab, close_button, comes_back, lists, name, strip, takes_between, unseen};
+use vibest_ui::tab_row::{Places, Tab, close_button, lists, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
 use crate::peek::pane_of;
@@ -76,8 +76,9 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     if *before == shown {
         return false;
     }
-    for (strip, tab) in shown.iter().filter(|each| !before.contains(each)) {
-        tx.scroll_into_view_in(strip.as_str(), tab.as_str());
+    let new: Vec<_> = shown.iter().filter(|each| !before.contains(each)).collect();
+    for (strip, tab) in new {
+        show(app, strip, tab, tx);
     }
     app[&PANES].shown = shown;
     true
@@ -88,7 +89,6 @@ pub(crate) fn keep_in_view(app: &mut App) {
     if let Some(group) = store.group() {
         let used = strip_of(&group.key, store.focused_row(&group.key));
         app[&PANES].shown.retain(|(strip, _)| *strip != used);
-        comes_back(app, &used);
     }
 }
 
