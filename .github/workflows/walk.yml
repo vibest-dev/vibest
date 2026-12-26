@@ -23,7 +23,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev optipng
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/e2e-tools
+      - run: bash trial/programs.sh && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: rustup toolchain install
         working-directory: packages/desktop
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1

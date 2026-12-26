@@ -47,11 +47,18 @@ const keyed = (pattern) => nodes().find((n) => pattern.test(n.key ?? ""))
 const vibest = (...args) => { try { return execFileSync("vibest", args, { encoding: "utf8", cwd: process.env.HOME + "/shop" }) } catch (error) { return "refused: " + String(error.stdout || error.stderr || error.message).slice(0, 400) } }
 const START = /^(start-|tab-|role-|harness-|chat-(run|model|chip|commands))/
 const openTab = async (sessionId, terminal) => {
-  const tab = (await until((all) => all.some((n) => (n.key ?? "").startsWith("tab-") && n.key.includes(sessionId)), 15, "the tab")).find((n) => (n.key ?? "").startsWith("tab-") && n.key.includes(sessionId))
+  const its = (n) => (n.key ?? "").startsWith("tab-") && n.key.includes(sessionId)
+  const tab = (await until((all) => all.some(its), 15, "the tab")).find(its)
   const pane = tab.key.slice(4)
-  const [x, , width] = tab.bounds ?? [400, 0, 0]
-  // A tab that is not in the strip is brought there with the wheel, as a person does.
-  if (x < 308 || x + width > 772) await input({ type: "wheel", x: 520, y: 26, dx: x < 308 ? 900 : -900 })
+  // A tab that is not in the strip is brought there with the wheel, as a person does; a small window shows only two.
+  for (let turn = 0; turn < 12; turn++) {
+    const all = nodes()
+    const [x, , width] = all.find(its).bounds
+    const end = all.find((n) => n.key === "new-session").bounds[0] - 24
+    const middle = x + width / 2
+    if (middle > 320 && middle < end) break
+    await input({ type: "wheel", x: 400, y: 26, dx: middle <= 320 ? 120 : -120 })
+  }
   await tap(tab.key)
   if (terminal) { await sleep(2500); await pic(terminal) }
   if (!has(nodes(), /^chat-field-/)) await tap("pane-chat-" + pane)
@@ -237,6 +244,9 @@ if (has(nodes(), /^chat-models$/)) {
 }
 
 console.log("\n===== an agent without a task, and its first message in the chat")
+// Without the panel the tabs of a small window fit.
+await input({ menu: "panel.toggle" })
+await sleep(1000)
 await tap("new-session")
 await tap("harness-claude")
 await sleep(12000)
@@ -271,6 +281,25 @@ await until(hasWords(/Understood: .Then open/), 30, "the answer to the message")
 await sleep(1000)
 await pic("asked-while-writing-done")
 console.log("  notes.md is there:", fs.existsSync(process.env.HOME + "/shop/notes.md"))
+
+console.log("\n===== Antigravity: an answer, then one more sentence when its background command ends")
+if (by.agy) {
+  const agy = await openTab(by.agy, "agy-terminal")
+  await tap("chat-field-" + agy)
+  await type("Wait a while")
+  await enter()
+  await sleep(15000)
+  await pic("agy-waits")
+  await type("What is in the picture")
+  await enter()
+  await until(hasWords(/No picture came with your message/), 60, "the answer")
+  await sleep(1500)
+  await pic("agy-answered")
+  await until(hasWords(/The warehouse answered/), 200, "the later sentence")
+  await sleep(3000)
+  await pic("agy-later")
+  console.log("  the answer still stands:", hasWords(/No picture came with your message/)(nodes()))
+}
 
 console.log("\n===== words that were not sent")
 await openTab(by.opencode)
