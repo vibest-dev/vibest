@@ -16,13 +16,13 @@ use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::chevron;
 use vibest_ui::style::{
-    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIZE_ICON_SM, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
 use crate::{CHANGES, Changes, with_page};
 
-pub const ROW: f32 = 26.0;
 pub const LIST: &str = "changes-list";
 /// How wide the list is when the heading of the commits says what they are compared with.
 const NAMES_BASE: f32 = 320.0;
@@ -83,7 +83,7 @@ pub fn view(rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
-            ROW,
+            LIST_ROW_HEIGHT,
             move |_: &App, at| keys[at].key().into(),
             move |app: &App, at| draw(&app[&CHANGES], &rows[at], alone, &k),
         )
@@ -111,7 +111,7 @@ fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
             let drawn = read.and_then(|read| read.file(selection));
             drawn.map(|drawn| file(selection, drawn, &changes.page, alone, &p))
         }
-        Row::NoBase => Some(line().child(text(NO_BASE).font(TEXT_XS).color(p.dim).truncate())),
+        Row::NoBase => Some(line().child(text(NO_BASE).font(TEXT_XS).color(p.muted_foreground).truncate())),
     };
     drawn.unwrap_or_else(line)
 }
@@ -119,18 +119,20 @@ fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
 fn line() -> El {
     row()
         .w_full()
-        .h(ROW)
-        .px(CONTROL_INSET_X)
+        .h(LIST_ROW_HEIGHT)
+        .px(LIST_ROW_PADDING)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS_MD)
+        .radius(LIST_ROW_ROUNDED)
 }
 
 fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
     let (kind, whole) = (group.kind, group.title.as_str());
     let folded = changes.folded.contains(&kind);
     let sum = |lines: fn(&ChangedFile) -> u64| group.files.iter().map(lines).sum();
-    let count = text(group.files.len().to_string()).font(TEXT_XS).color(p.dim);
+    let count = text(group.files.len().to_string())
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
     let short = whole.split_once(" ahead of ").map(|(commits, _)| commits);
     let short = short.filter(|_| !changes.list_width.reaches(NAMES_BASE));
     let title = text(short.unwrap_or(whole))
@@ -188,8 +190,8 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         .grow(1.0)
         .min_w(0.0);
     let line = match is_open {
-        true => line().fill(p.accent),
-        false => line(),
+        true => line().fill(p.selected),
+        false => line().hover_fill(p.accent),
     };
     let count = page.comments_on(selection);
     let comments = (count > 0).then(|| {
@@ -200,7 +202,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
             .child(text(count.to_string()).font(TEXT_XS).color(p.muted_foreground))
     });
     let seen = page.is_seen(selection).then(|| {
-        let seen = icon(&icons::CHECK, SIZE_ICON_SM).color(p.dim);
+        let seen = icon(&icons::CHECK, SIZE_ICON_SM).color(p.muted_foreground);
         seen.key(format!("seen-{:?}-{}", selection.group, selection.path))
     });
     let line = match page.on_disk(file) {
@@ -212,7 +214,6 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         .focusable(true)
         .focus_on_press()
         .focus_selected(is_open)
-        .hover_fill(p.accent)
         .child(row().w(SIZE_ICON_SM).child(status_letter(file.status, p)))
         .child(text(name).font(TEXT_SM).color(p.foreground).truncate())
         .child(folder)
