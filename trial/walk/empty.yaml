@@ -1,0 +1,47 @@
+appId: dev.vibest.mobile
+---
+# An agent without a task: the first answers must stand over the keyboard, which stays open the whole time.
+- launchApp
+- extendedWaitUntil:
+    visible: Agents
+    timeout: 60000
+- openLink: ${CHAT}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-empty
+- tapOn:
+    id: message
+- inputText: Show me everything
+- tapOn:
+    id: send-or-stop
+- waitForAnimationToEnd:
+    timeout: 20000
+- takeScreenshot: ${WHO}-empty-first-answer
+- inputText: And one more
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: ".*Understood: .And one more.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${WHO}-empty-second-answer
+- inputText: And the last
+- tapOn:
+    id: send-or-stop
+- extendedWaitUntil:
+    visible: ".*Understood: .And the last.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${WHO}-empty-third-answer

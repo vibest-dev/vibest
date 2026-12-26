@@ -1,0 +1,25 @@
+appId: dev.vibest.mobile
+---
+# Seven pictures the agent looked at: a row that fits, "+N" opens the steps, each picture under its step; one named in the
+# answer; one of the web is a link.
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Show me all pictures
+- extendedWaitUntil:
+    visible: "This is the one that matters.*"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: ${WHO}-pictures
+- tapOn: "Show all [0-9]+ pictures"
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: ${WHO}-pictures-steps
+- tapOn:
+    text: "Image .*"
+    index: 0
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: ${WHO}-pictures-large

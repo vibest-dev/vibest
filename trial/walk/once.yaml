@@ -1,0 +1,38 @@
+appId: dev.vibest.mobile
+---
+# What was sent stands once: at once, while the agent works, when it is done, and after the app was started again.
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Take one step
+- assertNotVisible:
+    text: ".*Take one step.*"
+    index: 1
+- takeScreenshot: ${WHO}-once-sent
+- extendedWaitUntil:
+    visible: "One step is done.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-once-done
+- assertNotVisible:
+    text: "One step is done.*"
+    index: 1
+- assertNotVisible:
+    text: ".*Take one step.*"
+    index: 1
+- stopApp
+- runFlow: common/open.yaml
+- extendedWaitUntil:
+    visible: "One step is done.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-once-again
+- assertNotVisible:
+    text: "One step is done.*"
+    index: 1
+- assertNotVisible:
+    text: ".*Take one step.*"
+    index: 1

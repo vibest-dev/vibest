@@ -1,0 +1,26 @@
+appId: dev.vibest.mobile
+---
+- tapOn:
+    id: add-files
+- waitForAnimationToEnd
+- tapOn: Choose photos
+- extendedWaitUntil:
+    visible: "Photo.*|Media.*|.*taken on.*"
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: "(Photo|Media item).* taken on.*|Photo taken.*"
+          index: 0
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Photo, .*"
+          index: 0
+- tapOn: "Add.*|Done"
+- waitForAnimationToEnd

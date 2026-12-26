@@ -1,0 +1,19 @@
+appId: dev.vibest.mobile
+---
+# A command of the program, from its list.
+- runFlow: common/open.yaml
+- tapOn:
+    id: message
+- inputText: /compact
+- waitForAnimationToEnd
+- tapOn: "Command compact.*"
+- tapOn:
+    id: send-or-stop
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${WHO}-command
+- extendedWaitUntil:
+    visible: "The conversation was shortened"
+    timeout: 60000
+    optional: true
+- takeScreenshot: ${WHO}-command-done
