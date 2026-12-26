@@ -1,0 +1,15 @@
+{
+  "ref": "439e88b7cd5fd46dbdf20877f506f5ec4625b242",
+  "pages": [
+    "chat-typing",
+    "new-agent",
+    "chat-steps"
+  ],
+  "devices": [
+    "android-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {}
+}
