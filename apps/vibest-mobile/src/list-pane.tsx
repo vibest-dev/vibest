@@ -61,7 +61,7 @@ function TabButton({
       onPress={onPress}
       style={styles.tab}
     >
-      <View style={[styles.tabIcon, selected ? { backgroundColor: theme.tintFill } : null]}>
+      <View style={[styles.tabIcon, { backgroundColor: selected ? theme.tintFill : "transparent" }]}>
         <Icon color={color} name={icon} size={22} />
         {count === 0 ? null : (
           <View style={[styles.badge, { backgroundColor: theme.tones.error.mark }]}>
@@ -168,7 +168,8 @@ const styles = StyleSheet.create({
   head: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 56,
+    minHeight: IOS ? 44 : 64,
+    marginBottom: IOS ? space.md : 0,
     paddingLeft: space.lg + space.xs,
     paddingRight: space.xs,
   },
