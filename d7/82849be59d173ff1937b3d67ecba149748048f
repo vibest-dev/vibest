@@ -1,0 +1,23 @@
+packages/core/src/session/launcher.ts
+  s_4e5a1fd5782d95::t_1510f528dda919 361,364-370,378-379,494,496-500,503-511,517-518,585-610,620,622-626
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d782849be59d173ff1937b3d67ecba149748048f",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0ec2b64cc3ed47": 2,
+    "t_1510f528dda919": 2
+  }
+}
