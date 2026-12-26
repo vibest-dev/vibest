@@ -1,5 +1,6 @@
 import { SessionActor } from "@vibest/schema/event"
 import { formatDelivery } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
@@ -41,10 +42,14 @@ describe("transcript pages", () => {
       { sender: reviewer, text: "One more thing" },
     ])
 
-    const shot = { type: "file" as const, mediaType: "image/png", filename: "shot.png", url: "" }
+    const metadata = { vibest: { ref: "1:0", size: 3 } }
 
-    const delivered = [
-      { messageId: 1, text: mine, files: [shot] },
+    const delivered: Transcript.Delivered[] = [
+      {
+        messageId: 1,
+        text: mine,
+        files: [{ type: "file", mediaType: "image/png", filename: "shot.png", url: "", providerMetadata: metadata }],
+      },
       { messageId: 2, text: "One more thing", sender: reviewer },
     ]
 

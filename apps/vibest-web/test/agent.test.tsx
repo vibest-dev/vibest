@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { formatDelivery } from "@vibest/schema/session"
+import type { Transcript } from "@vibest/schema/transcript"
 import { afterEach, describe, expect, it } from "vitest"
 
 import {
@@ -249,11 +250,13 @@ describe("Agent view", () => {
       { sender: build, text: "The build is red\nsince noon" },
     ])
 
-    const delivered = [
+    const metadata = { vibest: { ref: "1:0", size: 3 } }
+
+    const delivered: Transcript.Delivered[] = [
       {
         messageId: 1,
         text: "Fix the login\nand the logout",
-        files: [{ type: "file" as const, mediaType: "image/png", filename: "shot.png", url: "" }],
+        files: [{ type: "file", mediaType: "image/png", filename: "shot.png", url: "", providerMetadata: metadata }],
       },
       { messageId: 2, text: "The build is red\nsince noon", sender: build },
     ]
