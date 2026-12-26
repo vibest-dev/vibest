@@ -87,6 +87,11 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
+    runsOf: Effect.fn("WorkflowStore.runsOf")((creator: string, before: string | undefined, limit: number) =>
+      sql<RunRow>`SELECT * FROM workflow_run WHERE creator_session_id = ${creator}
+        ${before === undefined ? sql`` : sql`AND id < ${before}`} ORDER BY id DESC LIMIT ${limit}`.pipe(Effect.orDie),
+    ),
+
     runningRuns: sql<RunRow>`SELECT * FROM workflow_run WHERE status = 'running' ORDER BY id`.pipe(Effect.orDie),
 
     runAbove: Effect.fn("WorkflowStore.runAbove")((sessionId: string) => runAbove(sql, sessionId).pipe(Effect.orDie)),

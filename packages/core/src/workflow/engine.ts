@@ -1,6 +1,7 @@
 import { Forbidden, messageOf } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import { SessionId } from "@vibest/schema/id"
+import { pageOf, type PageRequest } from "@vibest/schema/page"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { SessionEvent } from "@vibest/schema/session-event"
@@ -172,30 +173,43 @@ export const make = Effect.gen(function* () {
     },
   )
 
-  const get = Effect.fn("WorkflowEngine.get")(function* (id: string) {
-    const run = yield* store.run(id)
-
-    if (run === undefined) return yield* new Workflow.WorkflowRunNotFound({ workflowRunId: id })
+  const view = Effect.fnUntraced(function* (run: RunRow, outputs: boolean) {
+    const ending = (row: Parameters<typeof endOf>[0]) => endOf(outputs ? row : { ...row, output: null })
 
     return {
       workflowRunId: run.id,
       creatorSessionId: run.creatorSessionId,
       title: titleOf(run.code),
       status: run.status,
-      ...endOf(run),
+      ...ending(run),
       createdAt: run.timeCreated,
       updatedAt: run.timeUpdated,
-      steps: (yield* store.steps(id)).map((step) => ({
+      steps: (yield* store.steps(run.id)).map((step) => ({
         workflowStepId: step.id,
         ...(step.sessionId !== null && { sessionId: step.sessionId }),
         ...(step.title !== null && { title: step.title }),
         ...(step.task !== null && { task: Text.firstLine(unwrapped(step.task), "") }),
         status: step.status,
-        ...endOf(step),
+        ...ending(step),
         createdAt: step.timeCreated,
         updatedAt: step.timeUpdated,
       })),
     } satisfies Workflow.Run
+  })
+
+  const get = Effect.fn("WorkflowEngine.get")(function* (id: string) {
+    const run = yield* store.run(id)
+
+    if (run === undefined) return yield* new Workflow.WorkflowRunNotFound({ workflowRunId: id })
+
+    return yield* view(run, true)
+  })
+
+  const list = Effect.fn("WorkflowEngine.list")(function* (creator: SessionId, { limit, after }: PageRequest) {
+    const before = after === undefined ? undefined : String(after[0])
+    const page = pageOf(yield* store.runsOf(creator, before, limit + 1), limit, (run) => [run.id])
+
+    return { ...page, data: yield* Effect.forEach(page.data, (run) => view(run, false)) }
   })
 
   const dismiss = Effect.fnUntraced(function* (id: string) {
@@ -455,7 +469,7 @@ export const make = Effect.gen(function* () {
 
   yield* Effect.forEach(yield* store.runningRuns, (run) => go(run.id))
 
-  return { run, get, stop }
+  return { run, get, list, stop }
 })
 
 export type Interface = Effect.Success<typeof make>

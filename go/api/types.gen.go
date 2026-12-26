@@ -54,6 +54,7 @@ var EndpointExperimentalSessionRequestList = Endpoint{ID: "experimental.session.
 var EndpointExperimentalSessionRequestReply = Endpoint{ID: "experimental.session.requestReply", Method: "POST", Path: "/api/experimental/session/{sessionId}/request/{requestId}/reply", SSE: false, JSON: false}
 var EndpointExperimentalSessionTranscript = Endpoint{ID: "experimental.session.transcript", Method: "GET", Path: "/api/experimental/session/{sessionId}/transcript", SSE: false, JSON: true}
 var EndpointExperimentalUsageList = Endpoint{ID: "experimental.usage.list", Method: "GET", Path: "/api/experimental/usage", SSE: false, JSON: true}
+var EndpointExperimentalWorkflowList = Endpoint{ID: "experimental.workflow.list", Method: "GET", Path: "/api/experimental/workflow", SSE: false, JSON: true}
 var EndpointExperimentalWorkflowRun = Endpoint{ID: "experimental.workflow.run", Method: "POST", Path: "/api/experimental/workflow", SSE: false, JSON: true}
 var EndpointExperimentalWorkflowSubmit = Endpoint{ID: "experimental.workflow.submit", Method: "POST", Path: "/api/experimental/workflow/submit", SSE: false, JSON: false}
 var EndpointExperimentalWorkflowGet = Endpoint{ID: "experimental.workflow.get", Method: "GET", Path: "/api/experimental/workflow/{workflowRunId}", SSE: false, JSON: true}
@@ -183,6 +184,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalSessionRequestReply,
 	EndpointExperimentalSessionTranscript,
 	EndpointExperimentalUsageList,
+	EndpointExperimentalWorkflowList,
 	EndpointExperimentalWorkflowRun,
 	EndpointExperimentalWorkflowSubmit,
 	EndpointExperimentalWorkflowGet,
@@ -307,6 +309,7 @@ var RouteExperimentalSessionLog = Route[ExperimentalSessionLogResponse]{Endpoint
 var RouteExperimentalSessionRequestList = Route[ExperimentalSessionRequestListResponse]{EndpointExperimentalSessionRequestList}
 var RouteExperimentalSessionTranscript = Route[ExperimentalSessionTranscriptResponse]{EndpointExperimentalSessionTranscript}
 var RouteExperimentalUsageList = Route[ExperimentalUsageListResponse]{EndpointExperimentalUsageList}
+var RouteExperimentalWorkflowList = Route[ExperimentalWorkflowListResponse]{EndpointExperimentalWorkflowList}
 var RouteExperimentalWorkflowRun = Route[ExperimentalWorkflowRunResponse]{EndpointExperimentalWorkflowRun}
 var RouteExperimentalWorkflowGet = Route[ExperimentalWorkflowGetResponse]{EndpointExperimentalWorkflowGet}
 var RouteExperimentalWorkflowStop = Route[ExperimentalWorkflowStopResponse]{EndpointExperimentalWorkflowStop}
@@ -458,6 +461,8 @@ func DecodeAnswer(id string, data []byte) (bool, error) {
 		return true, RouteExperimentalSessionTranscript.Decode(data)
 	case "experimental.usage.list":
 		return true, RouteExperimentalUsageList.Decode(data)
+	case "experimental.workflow.list":
+		return true, RouteExperimentalWorkflowList.Decode(data)
 	case "experimental.workflow.run":
 		return true, RouteExperimentalWorkflowRun.Decode(data)
 	case "experimental.workflow.get":
@@ -7334,6 +7339,15 @@ func (v WorkflowRunNotFoundEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type WorkflowRunPage struct {
+	Data   []WorkflowRun `json:"data"`
+	Cursor PageCursor    `json:"cursor"`
+}
+
+func (v WorkflowRunPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type WorkflowStatus string
 
 const WorkflowStatusRunning WorkflowStatus = "running"
@@ -9467,6 +9481,18 @@ func (v ExperimentalSessionTranscriptQuery) MarshalJSON() ([]byte, error) {
 type ExperimentalSessionTranscriptResponse = SessionTranscriptAnswer
 
 type ExperimentalUsageListResponse = UsagePage
+
+type ExperimentalWorkflowListQuery struct {
+	SessionId *string `json:"sessionId,omitzero"`
+	Limit     *string `json:"limit,omitzero"`
+	Cursor    *string `json:"cursor,omitzero"`
+}
+
+func (v ExperimentalWorkflowListQuery) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ExperimentalWorkflowListResponse = WorkflowRunPage
 
 type ExperimentalWorkflowRunRequest = WorkflowRunInput
 
