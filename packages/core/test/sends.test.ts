@@ -10,6 +10,7 @@ import { Secret } from "@vibest/core/secret/secret"
 import { Attachments } from "@vibest/core/session/attachments"
 import { HarnessStates } from "@vibest/core/session/harness-state"
 import { SessionLocks } from "@vibest/core/session/locks"
+import { unwrapped } from "@vibest/core/session/replies"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Session } from "@vibest/schema/session"
@@ -25,7 +26,10 @@ const layer = Sends.layer.pipe(
   Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
   Layer.provide(
     Layer.mergeAll(
-      Layer.mock(Attachments.Service, { shown: (_session, { text }) => Effect.succeed({ text, files: [] }) }),
+      Layer.mock(Attachments.Service, {
+        shown: (_session, { text }) => Effect.succeed({ text: unwrapped(text), files: [] }),
+        remove: () => Effect.void,
+      }),
       Layer.succeed(Secret.Service, inertSecret),
       pathsLayer(new Map()),
     ),
@@ -87,7 +91,7 @@ it.effect("a command of the person waits like a message, is taken alone, and onl
       const steered = yield* inbox.takeInbox(S, undefined, "turn")
       yield* store.closeExecution(S, execution!, "completed")
 
-      return [rows.map(({ text }) => text), rows[0]?.command, steered?.rows.map(({ text }) => text)]
+      return [rows.map(({ text }) => unwrapped(text)), rows[0]?.command, steered?.rows.map(({ text }) => text)]
     })
 
     assert.deepStrictEqual(yield* taken, [["First this"], undefined, undefined], "a command does not go into a turn")

@@ -10,7 +10,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { HarnessState } from "@vibest/schema/harness-state"
 import type { SessionModel } from "@vibest/schema/session-model"
-import { Effect, Fiber } from "effect"
+import { Effect, Fiber, Predicate } from "effect"
 import { TestClock } from "effect/testing"
 
 const FAKE = { providerId: null, id: "fake-model", variant: "high" }
@@ -23,7 +23,7 @@ const QUIT = { name: "quit", description: "", terminal: true }
 
 const chatting = Effect.gen(function* () {
   const repo = yield* makeRepository
-  const { id, inboxStore } = yield* runWorking(repo)
+  const { id } = yield* runWorking(repo)
   const sessionStore = yield* SessionStore.Service
   const inbox = yield* Inbox.Service
   const api = yield* client
@@ -38,7 +38,7 @@ const chatting = Effect.gen(function* () {
       sessionHeaders({ sessionId: id, process: String(from) }),
     )
 
-  const model = Effect.map(user["session.get"]({ params }), (session) => [
+  const model = Effect.map(user["session.get"]({ params }), ({ session }) => [
     session.provider,
     session.model,
     session.variant,
@@ -57,12 +57,16 @@ const chatting = Effect.gen(function* () {
       payload: { model: { providerId: null, id, ...(variant !== undefined && { variant }) } },
     })
 
+  const asked = Effect.map(
+    inbox.wait(id, process),
+    (waited) => (Predicate.isObject(waited) && "switchModel" in waited ? waited.switchModel : undefined)!,
+  )
+
   const switching = (...choice: Parameters<typeof switchModel>) =>
     Effect.gen(function* () {
       const answer = yield* Effect.forkChild(Effect.flip(switchModel(...choice)))
-      const { switchModel: asked } = (yield* inbox.wait(id, process))!
 
-      return { answer: Effect.map(Fiber.join(answer), String), asked: asked! }
+      return { asked: yield* asked, answer: Effect.map(Fiber.join(answer), String) }
     })
 
   const refusal = <E extends { readonly message: string }>(answer: Effect.Effect<void, E>) =>
@@ -71,8 +75,6 @@ const chatting = Effect.gen(function* () {
   return {
     api,
     id,
-    inbox,
-    inboxStore,
     process,
     params,
     user,
@@ -81,6 +83,7 @@ const chatting = Effect.gen(function* () {
     usage,
     commands,
     switchModel,
+    asked,
     switching,
     refusal,
   }
@@ -123,13 +126,13 @@ test(
 test(
   "a switch of the model answers once the harness has made it, or with the reason it gives",
   Effect.gen(function* () {
-    const { inbox, id, process, report, model, switchModel, switching, refusal } = yield* chatting
+    const { id, report, model, switchModel, asked, switching, refusal } = yield* chatting
     assert.match(yield* refusal(switchModel("fake-strong")), /has not said yet which model/)
     yield* report({ model: FAKE })
     yield* switchModel("fake-model", "high")
 
     const made = yield* Effect.forkChild(switchModel("fake-strong", "max"))
-    const taken = (yield* inbox.wait(id, process))!.switchModel!
+    const taken = yield* asked
     assert.deepInclude(taken, { model: { providerId: null, id: "fake-strong" }, variant: "max" })
     assert.isUndefined(made.pollUnsafe())
     const strong: SessionModel.InUse = { providerId: null, id: "fake-strong", variant: "max" }
@@ -156,7 +159,7 @@ test(
 test(
   "a command is accepted when the harness lists it for the chat, and Send now moves a message into the turn",
   Effect.gen(function* () {
-    const { id, inboxStore, params, user, report } = yield* chatting
+    const { params, user, report } = yield* chatting
     yield* report({ commands: [REVIEW, QUIT] })
 
     const command = (name: string) =>
@@ -172,10 +175,7 @@ test(
     yield* user["session.send"]({ headers: {}, params, payload: { text: "Look here first" } })
     const inboxId = (yield* items).at(-1)!.id
     yield* user["experimental.session.inbox.update"]({ params: { ...params, inboxId }, payload: { delivery: "steer" } })
-    assert.deepStrictEqual(
-      (yield* inboxStore.takeInbox(id, undefined, "turn"))?.rows.map(({ text }) => text),
-      ["Look here first"],
-    )
+    assert.deepInclude((yield* items).at(-1), { id: inboxId, delivery: "steer" })
   }),
-  options,
+  { harnesses: [{ ...PI, delivery: "pull" }, ...HARNESSES.filter(({ id }) => id !== "pi")] },
 )

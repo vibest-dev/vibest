@@ -232,7 +232,9 @@ const turnReports = Effect.fn("turnReports")(function* (
   const { bound, initialPending, launchOpen } = interrupts
 
   const headersOf = (ctx: ExtensionContext) =>
-    Effect.flatMap(Ref.get(processId), (current) => piHeaders(sessionId, ctx, current))
+    Effect.gen(function* () {
+      return yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
+    })
 
   const prompt = (ctx: ExtensionContext, event: Schema.Json) =>
     Effect.flatMap(headersOf(ctx), (headers) =>

@@ -68,6 +68,8 @@ export const mount = (path: string, answers = recorded(), options: MountOptions 
         answers.get(`${route}@${environment}`) ??
         answers.get(route)
 
+      if (answer instanceof Response) return Effect.succeed(HttpClientResponse.fromWeb(request, answer.clone()))
+
       if (answer === NO_CONTENT)
         return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 })))
 

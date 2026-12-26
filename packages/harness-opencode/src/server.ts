@@ -450,7 +450,7 @@ const integration = (ctx: Context, sessionId: string) =>
             yield* Effect.forkIn(closed({ reply: "", own: true, ...(failure !== undefined && { failure }) }), scope)
         })
 
-      const closed = (end: Schema.JsonObject) =>
+      const closed = (end: Schema.JsonObject): Effect.Effect<void, unknown, Services> =>
         Effect.gen(function* () {
           if ((yield* Ref.get(asked)) === (yield* Ref.get(bound))) yield* Ref.set(asked, undefined)
           const executionId = yield* Ref.getAndSet(bound, undefined)

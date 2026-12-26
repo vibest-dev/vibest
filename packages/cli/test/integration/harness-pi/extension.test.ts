@@ -828,7 +828,7 @@ describe("pi-vibest", () => {
         ctx,
         usage,
         contextUsage,
-        session: yield* user["session.get"]({ params }),
+        session: (yield* user["session.get"]({ params })).session,
         commands: (yield* caller["server.command"]["experimental.command.list"]({ query: params })).data,
         switchModel: (model: string, variant: string | null = null) =>
           user["experimental.session.switchModel"]({

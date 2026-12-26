@@ -80,7 +80,9 @@ export const make = Effect.gen(function* () {
     if (known === undefined) return yield* new Command.CommandNotFound({ sessionId: id, command: name })
 
     if (known.terminal) return yield* new Command.CommandNeedsTerminal({ sessionId: id, command: name })
-    yield* send(id, `/${name} ${text}`.trim(), undefined, undefined, delivery, undefined, files)
+    yield* send(id, `/${name} ${text}`.trim(), undefined, undefined, delivery, undefined, files).pipe(
+      Effect.catchTag("RequestConflict", Effect.die),
+    )
   })
 
   const admit = Effect.fn("Sends.admit")(function* (

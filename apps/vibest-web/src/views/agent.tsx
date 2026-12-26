@@ -48,6 +48,7 @@ import {
   GitBranchIcon,
   GlobeIcon,
   InfoIcon,
+  PaperclipIcon,
   SparkleIcon,
   SquareIcon,
   WrenchIcon,
@@ -448,6 +449,15 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
           </Text>
         </ChatLine>
       )
+    case "file":
+      return (
+        <ChatLine data-kind="file">
+          <Glyph icon={PaperclipIcon} />
+          <Text mono size="xs" truncate>
+            {part.filename ?? part.mediaType}
+          </Text>
+        </ChatLine>
+      )
   }
 }
 
@@ -460,6 +470,9 @@ function MessageView({
   where: Where
   delegation: Delegation
 }) {
+  const { role } = message
+
+  if (role === "system") return null
   const groups: Part[][] = []
 
   for (const part of message.parts) {
@@ -476,9 +489,9 @@ function MessageView({
     return first.type === "data-vibest-session" ? (
       <Launched delegation={delegation} key={g} launch={first.data} where={where} />
     ) : (
-      <ChatTurn key={g} role={message.role}>
+      <ChatTurn key={g} role={role}>
         {parts.map((part, i) => (
-          <PartView key={i} part={part} role={message.role} />
+          <PartView key={i} part={part} role={role} />
         ))}
       </ChatTurn>
     )

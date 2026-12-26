@@ -3,6 +3,7 @@ import path from "node:path"
 import zlib from "node:zlib"
 
 import type { Entry } from "@vibest/schema/entry"
+import type { InboxItem } from "@vibest/schema/inbox-item"
 import type { Session } from "@vibest/schema/session"
 import type { Transcript } from "@vibest/schema/transcript"
 import type { Schema } from "effect"
@@ -74,8 +75,24 @@ const photo = (side: number) => {
   ])
 }
 
-const namesOf = (message: typeof Transcript.InboxMessage.Encoded | undefined) =>
+const namesOf = (message: Transcript.Delivered | undefined) =>
   (message?.files ?? []).map(({ filename }) => filename).join()
+
+const inboxOf = async (w: World, id: string, at: Parameters<World["json"]>[1]) =>
+  (
+    await w.json<{ readonly data: ReadonlyArray<InboxItem.Info> }>(
+      ["api", "experimental.session.inbox.list", "--session-id", id],
+      at,
+    )
+  ).data
+
+const cancelled = async (w: World, id: string, inboxId: number, at: Parameters<World["json"]>[1]) =>
+  (
+    await w.json<typeof InboxItem.CancelledAnswer.Encoded>(
+      ["api", "experimental.session.inbox.cancel", "--session-id", id, "--inbox-id", String(inboxId)],
+      at,
+    )
+  ).data.payload
 
 const sent = (id: string, harness: StatusHarness, title: string): Check => ({
   id,
@@ -99,14 +116,13 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
         await w.ok(["api", "session.send", "--session-id", agent, "--data", "@" + given], at)
       }
 
-      const page = (id = agent) =>
-        w.json<typeof Transcript.Page.Encoded>(["api", "experimental.session.transcript", "--session-id", id], at)
-
-      const takeBack = (messageId: number) =>
-        w.json<typeof Session.TakenBack.Encoded>(
-          ["api", "experimental.session.takeBack", "--session-id", agent, "--message-id", String(messageId)],
-          at,
-        )
+      const conversationOf = async (id = agent) =>
+        (
+          await w.json<typeof Transcript.MessagePage.Encoded>(
+            ["api", "experimental.session.message.list", "--session-id", id],
+            at,
+          )
+        ).data
 
       const picture = photo(1_500)
       const notes = Buffer.from("NOTES-OF-THE-PERSON")
@@ -123,20 +139,20 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       })
       await send({ text: "TAKE-ME-BACK", files: [{ name: "notes.txt", content: files.notes }] })
 
-      const { waiting = [] } = await page()
+      const waiting = await inboxOf(w, agent, at)
       await keep("waiting", waiting)
       expect(
-        waiting.map((message) => `${message.text} ${message.delivery} ${namesOf(message)}`).join("; ") ===
-          "SEND-ME-NOW queue photo.png,notes.txt; TAKE-ME-BACK queue notes.txt",
+        waiting
+          .map(({ payload, delivery }) => `${payload.text} ${delivery} ${payload.files.map(({ name }) => name).join()}`)
+          .join("; ") === "SEND-ME-NOW queue photo.png,notes.txt; TAKE-ME-BACK queue notes.txt",
         `what waits: ${JSON.stringify(waiting)}`,
       )
 
-      const back = await takeBack(waiting[1]!.messageId)
+      const back = await cancelled(w, agent, waiting[1]!.id, at)
       expect(back.text === "TAKE-ME-BACK" && back.files[0]?.content === files.notes, "the message came back whole")
 
-      const now = await takeBack(waiting[0]!.messageId)
-      expect(now.files[0]?.content === files.photo, "the photo came back whole")
-      await send({ ...now, delivery: "steer" })
+      const now = ["--session-id", agent, "--inbox-id", String(waiting[0]!.id), "--delivery", "steer"]
+      await w.ok(["api", "experimental.session.inbox.update", ...now], at)
 
       await fs.writeFile(path.join(directory, "own.txt"), "OWN-FILE")
       await until(
@@ -168,38 +184,37 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
       expect(/"type": ?"image(_url)?"/.test(model.requests.at(-1)!), "the model got the picture")
       await model.next("READ-THEM")
 
-      const conversation = async (words: string, id = agent) => {
-        const { messages, waiting: left } = await page(id)
-
-        return {
-          left,
-          message: messages.flatMap(({ metadata }) => metadata.delivered ?? []).find(({ text }) => text === words),
-        }
-      }
-
       const inConversation = async (words: string, id = agent) => {
+        let message: typeof Transcript.Message.Encoded | undefined
         await until(
           `${words} in the conversation`,
-          async () => (await conversation(words, id)).message !== undefined,
+          async () => {
+            message = (await conversationOf(id)).find(({ metadata }) =>
+              metadata.delivered?.some(({ text }) => text === words),
+            )
+
+            return message !== undefined
+          },
           60_000,
         )
 
-        return conversation(words, id)
+        return { id: message!.id, sent: message!.metadata.delivered!.find(({ text }) => text === words)! }
       }
 
-      const { message, left } = await inConversation("SEND-ME-NOW")
-      await keep("delivered", { message: message ?? null, left: left ?? [] })
-      expect(namesOf(message) === "photo.png,notes.txt" && left?.length === 0, "the conversation names the files")
+      const { id: messageId, sent } = await inConversation("SEND-ME-NOW")
+      const left = await inboxOf(w, agent, at)
+      await keep("delivered", { sent, left })
+      expect(namesOf(sent) === "photo.png,notes.txt" && left.length === 0, "the conversation names the files")
 
-      const { ref } = message!.files![0]!.providerMetadata.vibest
-
-      const { part: opened } = await w.json<typeof Transcript.PartContent.Encoded>(
-        ["api", "experimental.session.transcript", "--session-id", agent, "--part", ref],
+      const opened = await w.json<typeof Transcript.MessageAnswer.Encoded>(
+        ["api", "experimental.session.message.get", "--session-id", agent, "--message-id", messageId],
         at,
       )
 
       expect(
-        opened.type === "file" && opened.url === "data:image/png;base64," + files.photo,
+        opened.data.metadata.delivered?.some(
+          (one) => one.files?.[0]?.url === "data:image/png;base64," + files.photo,
+        ) === true,
         "the conversation opens the photo",
       )
       expect(!model.requests.some((request) => request.includes("TAKE-ME-BACK")), "what was taken back is not read")
@@ -233,9 +248,9 @@ const sent = (id: string, harness: StatusHarness, title: string): Check => ({
 
       const { session } = await w.json<typeof Session.Result.Encoded>(["result", sessionId], at)
       const first = await inConversation("BEGIN-WITH-A-PHOTO", sessionId)
-      await keep("launched", { title: session.title, first: first.message ?? null })
+      await keep("launched", { title: session.title, first: first.sent })
       expect(session.title === "Login page", "the new session has the name it was given: " + session.title)
-      expect(namesOf(first.message) === "photo.png", "its conversation names the photo")
+      expect(namesOf(first.sent) === "photo.png", "its conversation names the photo")
     }),
 })
 
@@ -320,12 +335,7 @@ const grokSent: Check = {
         w.ok(["api", "session.send", "--session-id", id, "--text", words, "--delivery", delivery], at)
 
       const waits = async () => {
-        const page = await w.json<typeof Transcript.Page.Encoded>(
-          ["api", "experimental.session.transcript", "--session-id", id],
-          at,
-        )
-
-        const waiting = page.waiting ?? []
+        const waiting = await inboxOf(w, id, at)
         seen.push({ at: Date.now(), waiting, screen: await core.screens() })
 
         return waiting
@@ -343,14 +353,9 @@ const grokSent: Check = {
         await model.works(`WORK-LONG-${round}`)
         await Bun.sleep(12_000)
         await send(`AND-THIS-${round}`, "queue")
-        const [next] = (await waits()).filter(({ delivery }) => delivery !== undefined)
-
-        const { text: back } = await w.json<typeof Session.TakenBack.Encoded>(
-          ["api", "experimental.session.takeBack", "--session-id", id, "--message-id", String(next?.messageId)],
-          at,
-        )
-
-        await send(back, "steer")
+        const next = (await waits()).at(-1)!
+        const now = ["--session-id", id, "--inbox-id", String(next.id), "--delivery", "steer"]
+        await w.ok(["api", "experimental.session.inbox.update", ...now], at)
         await settled(`AND-THIS-${round}`)
       }
 
@@ -429,7 +434,7 @@ const claudeControls: Check = {
 
       const first = await chat.until(
         "what Claude runs with",
-        (known) => known.model !== null && known.context !== null && known.commands.length > 0,
+        (known) => known.model !== null && known.usage !== null && known.commands.length > 0,
       )
 
       const listed = await w.json<{ data: ReadonlyArray<{ modelId: string }> }>(
@@ -438,26 +443,19 @@ const claudeControls: Check = {
       )
 
       await w.writeEvidence(path.join(evidence, "S98-chat.json"), JSON.stringify({ first, listed }, null, 2))
-      expect(first.changes === "default", `a change reaches: ${first.changes}`)
-      expect(
-        first.commands.some(({ name }) => name === "again") && first.terminalCommands.includes("model"),
-        "the chat offers the person's command and leaves /model to its menu",
-      )
+      const inChat = (name: string) => first.commands.find((each) => each.name === name)?.terminal === false
+      expect(inChat("again") && !inChat("model"), "the chat offers the person's command and leaves /model to its menu")
 
       const pick = (name: string) =>
-        chat.outcome({
-          type: "model",
-          provider: null,
-          model: listed.data.find(({ modelId }) => modelId.includes(name))?.modelId ?? name,
-        })
+        chat.switchModel(null, listed.data.find(({ modelId }) => modelId.includes(name))?.modelId ?? name)
 
-      const effort = await record("effort", chat.outcome({ type: "effort", effort: "low" }))
-      await chat.until("the new effort", (now) => now.effort === "low")
+      const effort = await record("effort", chat.switchModel(null, first.model!, "low"))
+      await chat.until("the new effort", (now) => now.variant === "low")
       const calmer = await works("Go on with less effort.")
       await model.next("with less effort")
 
       const haiku = await record("haiku", pick("haiku"))
-      await chat.until("the new model", (now) => now.model?.model.includes("haiku") === true)
+      await chat.until("the new model", (now) => now.model?.includes("haiku") === true)
       const sonnet = await record("sonnet", pick("sonnet"))
       const after = await chat.until("the model Claude stays on", (now) => now.model !== null)
       const saved = await record("saved", kept())
@@ -465,21 +463,20 @@ const claudeControls: Check = {
 
       const command = await record(
         "command",
-        chat.afterTurn({ type: "command", name: "again", args: "" }, () => model.next("on the new model")),
+        chat.afterTurn("again", async () => {
+          await model.next("on the new model")
+          await model.next("the command ran")
+        }),
       )
 
-      await model.next("the command ran")
       await record("asked", Promise.resolve({ calmer: { ...calmer.output_config }, model: asked.model ?? null }))
-      expect(effort?.status === "done" && haiku?.status === "done", "the changes are done")
+      expect(effort.refused === null && haiku.refused === null, "the changes are done")
       expect(calmer.output_config?.effort === "low", `the effort asked for: ${JSON.stringify(calmer.output_config)}`)
-      expect(
-        sonnet?.status === "failed" && sonnet.text?.includes("not on this machine") === true,
-        `the refused model: ${JSON.stringify(sonnet)}`,
-      )
-      expect(after.model?.model.includes("haiku") === true, `Claude left its model: ${JSON.stringify(after.model)}`)
+      expect(sonnet.refused?.includes("not on this machine") === true, `the refused model: ${JSON.stringify(sonnet)}`)
+      expect(after.model?.includes("haiku") === true, `Claude left its model: ${after.model}`)
       expect(JSON.stringify(saved.model).includes("haiku"), "Claude did not keep the model as the default")
       expect(asked.model?.includes("haiku") === true, `the next turn: ${asked.model}`)
-      expect(command?.status === "done", `the command after the turn: ${JSON.stringify(command)}`)
+      expect(command.outcome === "completed", `the command after the turn: ${JSON.stringify(command)}`)
     }),
 }
 
@@ -502,12 +499,12 @@ const startScreen = async ({ hc, terminal }: StatusCore, left: RegExp) => {
 const afterNew = async (core: StatusCore, { chat, record, works }: ReturnType<typeof controlled>) => {
   const { model } = core
   await startScreen(core, /Go on|on the new model/)
-  const back = await record("after /new", chat.outcome({ type: "model", provider: "fake", model: "m" }))
-  await chat.until("the model of the new conversation", (known) => known.model?.model === "m")
+  const back = await record("after /new", chat.switchModel("fake", "m"))
+  await chat.until("the model of the new conversation", (known) => known.model === "m")
   const asked = await works("A fresh start.")
   const request = model.requests.at(-1) ?? ""
   await model.next("a new conversation")
-  expect(back?.status === "done", `a change after /new: ${JSON.stringify(back)}`)
+  expect(back.refused === null, `a change after /new: ${back.refused}`)
   expect(
     asked.model === "m" && request.includes("A fresh start.") && !request.includes("Go on."),
     `the turn after /new: ${request.slice(0, 2_000)}`,
@@ -523,8 +520,8 @@ const whileAnotherAnswers = async (
   const { model } = core
   const answering = await works("Keep at it.")
   await startScreen(core, /Keep at it/)
-  const chosen = await record("while another answers", chat.outcome({ type: "model", provider: "fake", model: "m2" }))
-  await chat.until("the model of the conversation on the screen", (known) => known.model?.model === "m2")
+  const chosen = await record("while another answers", chat.switchModel("fake", "m2"))
+  await chat.until("the model of the conversation on the screen", (known) => known.model === "m2")
   await w.ok(["send", agent, "--", "Somewhere else."], at)
   await model.next("kept at it")
   await until("the message in the new conversation", () => model.requests.at(-1)!.includes("Somewhere else."), 60_000)
@@ -538,7 +535,7 @@ const whileAnotherAnswers = async (
     "kept at it",
   )
 
-  expect(answering.model === "m" && chosen?.status === "done", `the choice: ${JSON.stringify(chosen)}`)
+  expect(answering.model === "m" && chosen.refused === null, `the choice: ${chosen.refused}`)
   expect(ended?.outcome === "completed", `the turn that was left: ${JSON.stringify(ended)}`)
   expect(
     requestOf(request).model === "m2" && !request.includes("Keep at it."),
@@ -558,51 +555,41 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
       const control = controlled(w, core, agent, path.join(evidence, `S98-${harness}-changes.json`))
       const { chat, record, works } = control
 
-      const compact = (args: string) => ({ type: "command", name: "compact", args }) as const
       await model.next("ready")
 
       const first = await chat.until(
         "what the agent runs with",
-        (known) => known.model?.model === "m" && known.efforts.includes("high") && known.commands.length > 1,
+        (known) => known.model === "m" && known.commands.length > 1,
       )
 
       await w.writeEvidence(path.join(evidence, `S98-${harness}-chat.json`), JSON.stringify(first, null, 2))
-      expect(first.changes === "session", `a change reaches: ${first.changes}`)
 
-      const refused = await record("refused", chat.outcome(compact(tooShort)))
-      const changed = await record("changed", chat.outcome({ type: "model", provider: "fake", model: "m2" }))
-      await chat.until("the new model", (known) => known.model?.model === "m2")
-      const effort = await record("effort", chat.outcome({ type: "effort", effort: "high" }))
-      await chat.until("the new effort", (known) => known.effort === "high")
+      const refused = await record("refused", chat.command("compact", tooShort))
+      const changed = await record("changed", chat.switchModel("fake", "m2"))
+      await chat.until("the new model", (known) => known.model === "m2")
+      const effort = await record("effort", chat.switchModel("fake", "m2", "high"))
+      await chat.until("the new effort", (known) => known.variant === "high")
       const asked = await works("Go on.")
 
       const command =
-        harness === "opencode"
-          ? compact("")
-          : ({
-              type: "command",
-              name: first.commands.find(({ name }) => name.startsWith("skill:"))!.name,
-              args: "",
-            } as const)
+        harness === "opencode" ? "compact" : first.commands.find(({ name }) => name.startsWith("skill:"))!.name
 
       const ran = await record(
         "command",
         chat.afterTurn(command, async () => {
           await model.next("on the new model")
-
-          if (harness === "opencode") await model.next("## Objective\n- Go on")
+          await model.next(harness === "opencode" ? "## Objective\n- Go on" : "the skill is read")
         }),
       )
 
-      if (harness === "pi") await model.next("the skill is read")
       await record("asked", Promise.resolve({ model: asked.model ?? null, effort: asked.reasoning_effort ?? null }))
-      expect(refused?.status === "failed" && refused.text !== null, `what is refused: ${JSON.stringify(refused)}`)
-      expect(changed?.status === "done" && effort?.status === "done", "the changes are done")
+      expect(refused.outcome === "failed" && refused.failure !== null, `what is refused: ${JSON.stringify(refused)}`)
+      expect(changed.refused === null && effort.refused === null, "the changes are done")
       expect(
         asked.model === "m2" && asked.reasoning_effort === "high",
         `the next turn: ${asked.model} ${asked.reasoning_effort}`,
       )
-      expect(ran?.status === "done", `the command after the turn: ${JSON.stringify(ran)}`)
+      expect(ran.outcome === "completed", `the command after the turn: ${JSON.stringify(ran)}`)
 
       if (harness === "opencode") {
         await afterNew(core, control)
