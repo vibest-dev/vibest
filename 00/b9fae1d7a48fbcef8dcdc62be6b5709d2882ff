@@ -1,0 +1,61 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_d8cf4e104e0cca::t_af357628e25740 25
+  s_d8cf4e104e0cca::t_d03df4530327fa 1,600-601,606,625
+  s_d8cf4e104e0cca::t_a488b23234e35e 151,392-405
+  s_d8cf4e104e0cca::t_fe443d39e2bf6d 26-31,48,65,74,84,137,139,153,213,318,406-411,463-465,475,596,598-599,630-632,908
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.test.ts
+  s_d8cf4e104e0cca::t_bd8f7e1a92533b 1-2,4-36,38-43
+  s_d8cf4e104e0cca::t_404842c7fe917e 3,37
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/agent-questions.ts
+  s_d8cf4e104e0cca::t_46b209d6b13642 83
+  s_d8cf4e104e0cca::t_992e9e1d6f278c 58-62
+packages/state/test/panel-data.test.ts
+  s_d8cf4e104e0cca::t_e9fc9466c77679 6
+packages/state/src/issues.ts
+  s_d8cf4e104e0cca::t_53183cfa8e5412 3,149-155
+  s_d8cf4e104e0cca::t_992e9e1d6f278c 138-142
+  s_d8cf4e104e0cca::t_cd15a5d2645146 156-157
+packages/state/src/project-focus.ts
+  s_d8cf4e104e0cca::t_6836d5e02374e8 4,120,124,150-154
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.ts
+  s_d8cf4e104e0cca::t_992e9e1d6f278c 23-24,36-39
+  s_d8cf4e104e0cca::t_4c757a3e7a267e 18,42
+  s_d8cf4e104e0cca::t_602d15b6694a01 1-17,19-22,25-35,40-41,43
+docs/features/project.md
+  s_d8cf4e104e0cca::t_5347bd9c434c6c 110,114,116
+  s_d8cf4e104e0cca::t_5b2aa7eabb2fe5 62-65,111-113,115,117-121
+apps/vibest-herdr-app-layout/README.md
+  s_d8cf4e104e0cca::t_731a1ce715aad0 196-198
+  s_d8cf4e104e0cca::t_a4222e08146081 186-187
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issues-panel.ts
+  s_d8cf4e104e0cca::t_b6fdd63051585d 67
+packages/state/test/asked.test.ts
+  s_d8cf4e104e0cca::t_d1cdb6105a1ee9 65,81-82,91
+  s_d8cf4e104e0cca::t_26302e4e74b5d0 68-69,79-80
+  s_d8cf4e104e0cca::t_992e9e1d6f278c 70-78
+  s_d8cf4e104e0cca::t_8a03802aab7eb5 66-67
+packages/state/src/asked.ts
+  s_d8cf4e104e0cca::t_b812b5a35be0eb 10,20,39,54,77
+  s_d8cf4e104e0cca::t_992e9e1d6f278c 33-37
+packages/state/test/project-focus.test.ts
+  s_d8cf4e104e0cca::t_c6f5ec1b502cb6 81-86
+  s_d8cf4e104e0cca::t_af2df2b7f2b2b2 151
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issue-state.ts
+  s_d8cf4e104e0cca::t_cdfb72b2413380 1-3,34-35,112-113,118-119,121-126,166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "00b9fae1d7a48fbcef8dcdc62be6b5709d2882ff",
+  "prompts": {},
+  "sessions": {
+    "s_d8cf4e104e0cca": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "86cc2345-eb64-4eaf-bbd7-e9efa0f4adcf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
