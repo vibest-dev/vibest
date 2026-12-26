@@ -9,6 +9,7 @@ declare const VIBEST_VERSION: string
 export const RETRY_MS = 1000
 export const WAIT_TRY_MS = 28_000
 export const QUEUED_START_MS = 5000
+export const LAUNCH_START_MS = 60_000
 export const POLL_FAILURES_SHOWN = 5
 export const GUARD_TRY_MS = 2000
 export const GUARD_BACKOFF_MS = [100, 300, 900] as const
@@ -16,6 +17,7 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 const ANSWERED = "Answered in a Vibest client."
+const LAUNCH_NOT_SENT = "Claude Code did not start its first message within 60 s; it may still stand in its input field"
 
 const ASK_CLIENTS = `exec "\${VIBEST_CLI_PATH:-vibest}" harness hook ${hookRoute("claude", "request")} '${HARNESS_HEADER}: claude' 2>/dev/null`
 
@@ -150,7 +152,7 @@ export function register(on: On) {
   let reports: Promise<void> = Promise.resolve()
   let processId: string | undefined
   let bound: number | undefined
-  let begun: "launch" | "prompted" | "own" | undefined
+  let begun: "prompted" | "own" | undefined
   let woke = false
   let lastSent = ""
   const steers = new WeakSet<Taken>()
@@ -172,22 +174,38 @@ export function register(on: On) {
     return Predicate.isNumber(execution) ? execution : undefined
   }
 
-  const launch = (host: Host, execution: number | undefined) => {
+  const launch = async (host: Host, execution: number | undefined) => {
     if (!launchOpen || execution === undefined || bound !== undefined) return
     launchOpen = false
     bound = execution
-    begun = "launch"
+    begun = "prompted"
     initialPending = execution
 
-    if (running === undefined && !turnSeen) running = LAUNCH_TURN
+    if (running === undefined && !turnSeen) {
+      running = LAUNCH_TURN
+      host.after(LAUNCH_START_MS, () => endUnsentLaunch(host, execution))
+    }
+
+    await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
     void abortInterrupted(host)
   }
 
-  const forgetLaunch = () => {
+  const endUnsentLaunch = (host: Host, executionId: number) => {
+    if (running !== LAUNCH_TURN) return
     running = undefined
-    bound = undefined
-    begun = undefined
     initialPending = undefined
+
+    void inOrder(() => {
+      bound = undefined
+      begun = undefined
+
+      return report(host, hookRoute("claude", "execution-end"), {
+        type: "execution.end",
+        reply: "",
+        failure: LAUNCH_NOT_SENT,
+        executionId,
+      })
+    })
   }
 
   const announce = (host: Host) => {
@@ -206,7 +224,7 @@ export function register(on: On) {
         tried,
       )
 
-      if (answer !== undefined) launch(host, learned(answer.body))
+      if (answer !== undefined) await launch(host, learned(answer.body))
       tried()
     })
 
@@ -324,9 +342,6 @@ export function register(on: On) {
     }
 
     if (member(waited.body, "ready") !== true) return true
-    const vibestdClosedTheLaunch = running === LAUNCH_TURN
-
-    if (vibestdClosedTheLaunch) forgetLaunch()
     const turn = running !== undefined
 
     if (woke || (!turn && !idle()) || draining || queue.length > 0) return false
@@ -420,14 +435,8 @@ export function register(on: On) {
       return report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
     })
 
-  const reportTurn = (host: Host) =>
+  const reportOwnTurn = (host: Host) =>
     inOrder(() => {
-      if (begun === "launch") {
-        begun = "prompted"
-
-        return report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: bound })
-      }
-
       if (begun !== undefined) return Promise.resolve()
       begun = "own"
 
@@ -538,7 +547,7 @@ export function register(on: On) {
 
     for (const q of started)
       void (q.taken === undefined ? reportTyped(host, q.text, q.origin) : reportTaken(host, q.taken))
-    void reportTurn(host)
+    void reportOwnTurn(host)
 
     return next(e)
   })

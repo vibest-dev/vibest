@@ -8,8 +8,9 @@ the clients for the person's answer, and the module runs the same command for a 
   The plugin sends the reply and maps `aborted` to `interrupted` for both Esc and `vibest interrupt`. Refusals and errors
   report failures. Claude subagent loops (`agentId` set) do not report execution ends.
 - The plugin filters `prompt.submit` by origin locally. It reports human input (`composer` or `bridge`) as
-  `{ type: "input", text }` to `/api/hook/claude/prompt`. The launch prompt is acknowledged by execution ID at its
-  `turn.start`, before any compaction in that turn: a prompt Claude leaves in its input box is not accepted.
+  `{ type: "input", text }` to `/api/hook/claude/prompt` and acknowledges the launch prompt by execution ID. When no turn
+  has started 60 s after `ready`, it reports that execution as failed, forgets its ID and takes waiting messages again:
+  Claude can leave the launch prompt in its input box.
 - `session.compact` reports a main-loop compaction's start and end as `{ type: "compaction", running }` to
   `/api/hook/claude/prompt`: a message waiting for it to end is not late.
 - A main-loop `turn.start` that none of these reports came before is a turn Claude starts by itself, such as after a
@@ -35,8 +36,7 @@ the clients for the person's answer, and the module runs the same command for a 
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
   `/api/inbox/take`. Idle comes from the turn lifecycle: no main-loop turn between `turn.start` and `turn.complete` (a
-  subagent's turns carry an `agentId` and do not count), no launch prompt whose execution vibestd still holds open (a
-  wait answers `ready` before that prompt's turn only once vibestd has closed it as `not_started`), and no
+  subagent's turns carry an `agentId` and do not count), and no
   prompt the person typed over a running turn that has not started its own turn yet. Such a prompt is reported when its
   turn starts (matched by its text in `turn.start`), so its execution and reply are its own, also after an Esc
   (`aborted`), when Claude starts the queued prompt at once. A queued prompt whose turn has not started 5 s after the
