@@ -2,7 +2,23 @@
 // the window; how much goes over the line meanwhile (trial/count.mjs).
 import fs from "node:fs"
 
-import { by, enter, has, hasWords, input, nodes, openTab, OUT, pic, sleep, tap, type, until, words } from "./hand.mjs"
+import {
+  by,
+  enter,
+  has,
+  hasWords,
+  input,
+  line,
+  nodes,
+  openTab,
+  OUT,
+  pic,
+  sleep,
+  tap,
+  type,
+  until,
+  words,
+} from "./hand.mjs"
 
 const act = (name, session, text = "") =>
   fetch(`http://127.0.0.1:8931/do?${new URLSearchParams({ act: name, session, text })}`).then((r) => r.json())
@@ -35,34 +51,6 @@ const model = () =>
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line))
-const line = (from, to) => {
-  if (!fs.existsSync(OUT + "/line.jsonl")) return
-  const rows = fs
-    .readFileSync(OUT + "/line.jsonl", "utf8")
-    .trim()
-    .split("\n")
-    .map((row) => JSON.parse(row))
-    .filter(([at]) => at >= from && at <= to)
-  const by = {}
-  for (const [, way, method, url, bytes, status] of rows) {
-    const name =
-      method +
-      " " +
-      url
-        .split("?")[0]
-        .replace(/ses_\w+/g, "ses")
-        .replace(/message\/.+/, "one message")
-    by[name] ??= { requests: 0, up: 0, down: 0 }
-    by[name][way] += bytes
-    if (status) by[name].requests++
-  }
-  const sum = (key) => Object.values(by).reduce((n, each) => n + each[key], 0)
-  console.log(
-    `  the line, ${((to - from) / 1000).toFixed(0)} s: ${sum("requests")} requests, up ${sum("up")}, down ${sum("down")} bytes`,
-  )
-  for (const [name, { requests, up, down }] of Object.entries(by))
-    console.log(`    ${name}: ${requests} requests, up ${up}, down ${down}`)
-}
 const lines = (pattern) =>
   console.log(
     "  lines:",

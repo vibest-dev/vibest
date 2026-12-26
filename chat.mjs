@@ -9,6 +9,7 @@ import {
   hasWords,
   input,
   keyed,
+  line,
   nodes,
   openTab,
   OUT,
@@ -83,6 +84,25 @@ for (const [harness, session] of Object.entries(by)) {
   const understood = (text) => hasWords(new RegExp("Understood: .{0,3}" + text))
   const sees = async (test, seconds, what) => test(await until(test, seconds, what))
   const rests = () => until((all) => !has(all, new RegExp("^chat-now-" + pane)), 60, "that it rests")
+  // How often each text stands in the window and how many messages wait, each time that changes: nothing may stand twice,
+  // go away for a moment, or wait on after the agent has it.
+  const frames = async (texts, seconds, isOver) => {
+    const seen = []
+    let over
+    for (
+      const from = Date.now();
+      Date.now() - from < seconds * 1000 && !(over && Date.now() - over > 4000);
+      await sleep(20)
+    ) {
+      const all = nodes()
+      const now = texts.map((text) => all.filter((n) => said(n).trim().startsWith(text)).length)
+      now.push(all.filter((n) => /^chat-back-\d+$/.test(n.key ?? "")).length)
+      if (seen.at(-1)?.slice(1).join() !== now.join()) seen.push([Date.now() - from, ...now])
+      if (isOver(all)) over ??= Date.now()
+    }
+    console.log("  each time it changes, ms |", texts.join(" | "), "| waiting messages")
+    seen.forEach((row) => console.log("   ", row.join(" | ")))
+  }
   const part = async (name, run) => {
     console.log("\n===== " + name)
     try {
@@ -112,6 +132,20 @@ for (const [harness, session] of Object.entries(by)) {
     await shot("answered")
   })
 
+  // Sent from elsewhere, as in the walk before, so that the numbers can be compared.
+  await part("One message, one step, one answer", async () => {
+    await sleep(5000)
+    const from = Date.now()
+    await act("say", session, "Take one step")
+    await frames(["Take one step", "One step is done"], 40, hasWords(/One step is done/))
+    line(from, Date.now())
+    mark(
+      "One message, one step, one answer",
+      hasWords(/One step is done/)(nodes()),
+      "what went over the line: see the log",
+    )
+  })
+
   await part("Send while it works, then Send now", async () => {
     await ask("Do the work")
     await until(hasWords(/all\.js|Run all tests/), 60, "the command that takes a while")
@@ -138,7 +172,8 @@ for (const [harness, session] of Object.entries(by)) {
     await enter()
     await sleep(1000)
     await shot("queued")
-    mark("Send while it works, taken after the turn", await sees(understood("Then water"), 60, "the answer to it"))
+    await frames(["Then water the pots", "The work is done", 'Understood: "Then water'], 60, understood("Then water"))
+    mark("Send while it works, taken after the turn", understood("Then water")(nodes()))
     await rests()
     await shot("queued-answered")
   })

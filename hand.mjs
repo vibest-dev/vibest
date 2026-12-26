@@ -106,4 +106,33 @@ export const startPage = async () => {
   await tap("start-with-task")
   await until((all) => has(all, /^start-field/), 10, "the start page")
 }
+// What went over the line to vibestd between two moments (trial/count.mjs).
+export const line = (from, to) => {
+  if (!fs.existsSync(OUT + "/line.jsonl")) return
+  const rows = fs
+    .readFileSync(OUT + "/line.jsonl", "utf8")
+    .trim()
+    .split("\n")
+    .map((row) => JSON.parse(row))
+    .filter(([at]) => at >= from && at <= to)
+  const by = {}
+  for (const [, way, method, url, bytes, status] of rows) {
+    const name =
+      method +
+      " " +
+      url
+        .split("?")[0]
+        .replace(/ses_\w+/g, "ses")
+        .replace(/message\/.+/, "one message")
+    by[name] ??= { requests: 0, up: 0, down: 0 }
+    by[name][way] += bytes
+    if (status) by[name].requests++
+  }
+  const sum = (key) => Object.values(by).reduce((n, each) => n + each[key], 0)
+  console.log(
+    `  the line, ${((to - from) / 1000).toFixed(0)} s: ${sum("requests")} requests, up ${sum("up")}, down ${sum("down")} bytes`,
+  )
+  for (const [name, { requests, up, down }] of Object.entries(by))
+    console.log(`    ${name}: ${requests} requests, up ${up}, down ${down}`)
+}
 export const by = Object.fromEntries(data.map((s) => [s.harness, s.sessionId]))
