@@ -1,0 +1,22 @@
+packages/desktop/crates/state/src/handoff.rs
+  s_cac2e2437fe935::t_78bc73dfab692f 20-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "00fcf636184a98718c94c04b87dddf804a8b8cd8",
+  "prompts": {},
+  "sessions": {
+    "s_cac2e2437fe935": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc79454e-7c5b-4299-befd-0ef83ef8ee61",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_78bc73dfab692f": 3
+  }
+}
