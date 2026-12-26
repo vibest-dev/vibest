@@ -1,0 +1,25 @@
+go/cli/endpoints.gen.go
+  s_3de9087974df2f::t_9f8d9ae5b3d3de 6
+packages/protocol/openapi.json
+  s_3de9087974df2f::t_f78fc3f52bbcb1 3412
+packages/protocol/src/groups/session.ts
+  s_3de9087974df2f::t_283d15f4f747b8 149
+skills/delegate/SKILL.md
+  s_3de9087974df2f::t_2d9b4108e2b46f 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "78600796e5cb43bb994a4a16190da75845d1bcef",
+  "prompts": {},
+  "sessions": {
+    "s_3de9087974df2f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "67fe7df2-eca0-491a-8e92-3c55d52a9e5d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
