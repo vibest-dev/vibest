@@ -1,6 +1,6 @@
-import { ByteSize, Effect, FileSystem, Option } from "effect"
+import { ByteSize, Effect, FileSystem, Option, Stream } from "effect"
 
-export const fileInfo = (mtime: number): FileSystem.File.Info => ({
+export const fileInfo = (mtime: number, size = 0): FileSystem.File.Info => ({
   type: "File",
   mtime: Option.some(new Date(mtime)),
   atime: Option.none(),
@@ -12,7 +12,7 @@ export const fileInfo = (mtime: number): FileSystem.File.Info => ({
   uid: Option.none(),
   gid: Option.none(),
   rdev: Option.none(),
-  size: ByteSize.bytes(0),
+  size: ByteSize.bytes(size),
   blksize: Option.none(),
   blocks: Option.none(),
 })
@@ -30,4 +30,33 @@ export const pathsLayer = (paths: ReadonlyMap<string, number>, links: ReadonlyMa
         return mtime === undefined ? noFiles.stat(path) : Effect.succeed(fileInfo(mtime))
       }),
     makeDirectory: () => Effect.void,
+  })
+
+export interface ReadRange {
+  readonly from: number
+  readonly to: number
+}
+
+export const textFilesLayer = (textOf: (path: string) => string | undefined, reads: Array<ReadRange> = []) =>
+  FileSystem.layerNoop({
+    exists: (path) => Effect.sync(() => textOf(path) !== undefined),
+    stat: (path) =>
+      Effect.suspend(() => {
+        const text = textOf(path)
+
+        return text === undefined
+          ? noFiles.stat(path)
+          : Effect.succeed(fileInfo(0, new TextEncoder().encode(text).length))
+      }),
+    stream: (path, options) => {
+      const text = textOf(path)
+
+      if (text === undefined) return noFiles.stream(path)
+      const from = Number(options?.offset) || 0
+      const bytes = new TextEncoder().encode(text).subarray(from)
+      const read = options?.bytesToRead === undefined ? bytes : bytes.subarray(0, Number(options.bytesToRead))
+      reads.push({ from, to: from + read.length })
+
+      return Stream.make(read)
+    },
   })

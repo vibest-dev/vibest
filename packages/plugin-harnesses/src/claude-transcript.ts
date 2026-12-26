@@ -1,8 +1,9 @@
+import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
 
 import { type FileChange, Hunk, replacing } from "./patch.ts"
-import { type Dialect, type Step, transcriptBuilder } from "./transcript.ts"
+import { type Dialect, readOnce, type Step, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -55,6 +56,17 @@ type ClaudeRecord = typeof ClaudeRecord.Type
 const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(ClaudeRecord))
 
 const decodeLink = Schema.decodeUnknownOption(Schema.fromJsonString(Link))
+
+interface Read {
+  readonly link: Link | undefined
+  readonly record: ClaudeRecord | undefined
+}
+
+const recordIn = readOnce((text): Read => {
+  const record = Option.getOrUndefined(decodeRecord(text))
+
+  return { link: record ?? Option.getOrUndefined(decodeLink(text)), record }
+})
 
 const MESSAGE_TYPES = new Set(["user", "assistant"])
 
@@ -131,7 +143,7 @@ const claudeEdit = ({ toolName, input, detail }: Step): FileChange | undefined =
 
 export const CLAUDE: Dialect = { harness: "claude", kinds: KINDS, titleKeys: TITLE_KEYS, editOf: claudeEdit }
 
-const activeBranch = (links: ReadonlyArray<Link | undefined>) => {
+const activeBranch = (links: ReadonlyArray<Link | undefined>, shown: string | undefined) => {
   const known = links.flatMap((link) => (link?.uuid === undefined ? [] : [{ ...link, uuid: link.uuid }]))
 
   const parents = new Map(
@@ -140,7 +152,8 @@ const activeBranch = (links: ReadonlyArray<Link | undefined>) => {
 
   const active = new Set<string>()
 
-  for (let id = known.at(-1)?.uuid; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
+  for (const leaf of [known.at(-1)?.uuid, shown])
+    for (let id = leaf; id !== undefined && !active.has(id); id = parents.get(id)) active.add(id)
 
   return active
 }
@@ -155,8 +168,12 @@ const outputOf = (content: Schema.Json | undefined): string =>
       ? content.flatMap((block) => (Predicate.isString(block) ? block : (T.field(block, ["text"]) ?? []))).join("\n")
       : ""
 
-const activeRecords = (links: ReadonlyArray<Link | undefined>, records: ReadonlyArray<ClaudeRecord | undefined>) => {
-  const active = activeBranch(links)
+const activeRecords = (
+  links: ReadonlyArray<Link | undefined>,
+  records: ReadonlyArray<ClaudeRecord | undefined>,
+  shown: string | undefined,
+) => {
+  const active = activeBranch(links, shown)
 
   const messages = new Set(
     records.flatMap((record) => (active.has(record?.uuid ?? "") ? (record?.message?.id ?? []) : [])),
@@ -187,13 +204,14 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
-export const claudeTranscript: T.Decode = (lines) => {
+export const claudeTranscript: Harness.TranscriptReader["decode"] = (lines, shownRef) => {
   const transcript = transcriptBuilder(CLAUDE)
   let shell = ""
   const shown = lines.filter((line) => line.text.trim() !== "")
-  const links = shown.map((line) => Option.getOrUndefined(decodeLink(line.text)))
-  const records = shown.map((line) => Option.getOrUndefined(decodeRecord(line.text)))
-  const active = activeRecords(links, records)
+  const read = shown.map(recordIn)
+  const links = read.map(({ link }) => link)
+  const records = read.map(({ record }) => record)
+  const active = activeRecords(links, records, links[shown.findIndex(({ ref }) => ref === shownRef)]?.uuid)
 
   const assistantBlock = (ref: string, at: string | undefined, block: Block) => {
     if (block.type === "text")
@@ -325,6 +343,8 @@ export const claudeTranscript: T.Decode = (lines) => {
 
   return transcript.messages
 }
+
+export const CLAUDE_SKIPPED = ['{"type":"file-history-snapshot"']
 
 export const claudeTranscriptPath = (source: {
   readonly userHome: string

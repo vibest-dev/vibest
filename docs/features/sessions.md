@@ -397,8 +397,10 @@ a page of new messages, or a last turn no longer on the active branch (a Claude 
 (Claude's `/clear`) starts a new transcript: `after` then answers its latest page with `replaced: true`. Pages carry no
 reasoning text, tool input beyond its path, tool output or error text (a failed step says only `failed`); `part=<ref>`
 answers one part's full content. Each accepted hook report (a prompt, a tool call, a turn end) emits
-`session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. The
-first page and `before` decode the whole file; `after` and `part` read from their byte offset on.
+`session.transcript.changed` on the event stream once vibestd has taken it in, and so does a new harness session id. A
+read costs what it answers, however long the file: a page is read backwards from the end or from `before` until the turns
+it shows are complete, `after` from its byte offset on, and `part` from its line to its result. Lines that are no part of a
+conversation (Claude's file history snapshots) are passed over unread.
 
 Claude's transcript is `~/.claude/projects/<worktree path, each character other than a letter or digit as ->/<harness session id>.jsonl`,
 or the same file under `CLAUDE_CONFIG_DIR` when the user's login shell sets it and the file is there. It is read along
