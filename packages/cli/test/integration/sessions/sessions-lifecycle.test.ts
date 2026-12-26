@@ -26,7 +26,9 @@ const terminalOfA = (harness: "pi" | "claude") =>
   Effect.gen(function* () {
     const herdr = yield* FakeRuntime
     const working = yield* runWorking(yield* makeRepository, harness)
-    const { id, sessions } = working
+    const { id, sessions, sessionStore } = working
+    yield* writeEnd(id, harness, { type: "execution.end", reply: "done" })
+    yield* sessionStore.startObserved(id, "go on", (yield* Clock.currentTimeMillis) + 2000)
 
     const reads = Effect.all([
       Effect.map(sessions.lastStatus(id), (told) => told?.status),
@@ -220,7 +222,7 @@ describe.concurrent("Session", () => {
 
       yield* says("blocked")
       assert.deepStrictEqual(yield* reads, ["blocked", "answer"])
-      yield* writeEnd(id, "claude", { type: "execution.end", failure: "authentication_failed" })
+      yield* writeEnd(id, "claude", { type: "execution.end", failure: "authentication_failed" }, 3000)
       assert.deepStrictEqual(yield* reads, ["error", "look"])
 
       const asker = { type: "session", environmentId: sessionStore.environmentId, sessionId: id } as const
@@ -235,13 +237,13 @@ describe.concurrent("Session", () => {
       const { id, sessionStore, reads, says } = yield* terminalOfA("pi")
 
       yield* says("idle")
-      yield* writeEnd(id, "pi", { reply: "", failure: "401 refused" })
+      yield* writeEnd(id, "pi", { reply: "", failure: "401 refused" }, 3000)
       assert.deepStrictEqual(yield* reads, ["error", "look"])
       yield* sessionStore.markSeen(id)
       assert.deepStrictEqual(yield* reads, ["error", null])
 
-      yield* sessionStore.startObserved(id, "again", (yield* Clock.currentTimeMillis) + 2000)
-      yield* writeEnd(id, "pi", { reply: "done" }, 3000)
+      yield* sessionStore.startObserved(id, "again", (yield* Clock.currentTimeMillis) + 4000)
+      yield* writeEnd(id, "pi", { reply: "done" }, 5000)
       assert.deepStrictEqual(yield* reads, ["idle", "look"])
     }),
     { hooked: ["pi"], harnesses: [{ ...PI, failureStatus: "idle" }, CLAUDE] },
@@ -253,7 +255,7 @@ describe.concurrent("Session", () => {
       const { id, sessionStore, reads, says } = yield* terminalOfA("pi")
 
       yield* says("error")
-      yield* writeEnd(id, "pi", { reply: "", failure: "401 refused" })
+      yield* writeEnd(id, "pi", { reply: "", failure: "401 refused" }, 3000)
       yield* sessionStore.markSeen(id)
       assert.deepStrictEqual(yield* reads, ["error", null])
       yield* says("blocked")
