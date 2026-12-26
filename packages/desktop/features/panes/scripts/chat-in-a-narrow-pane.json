@@ -1,16 +1,13 @@
 {
   "fixture": "crates/state/fixtures/split.json",
+  "settings": {
+    "zoom": 0.9
+  },
   "events": [
     {
       "t": 0.1,
       "type": "tap",
       "key": "project-github.com/acme/vibest"
-    },
-    {
-      "t": 0.35,
-      "type": "drag",
-      "key": "panel-edge",
-      "dx": 16
     },
     {
       "t": 0.6,
@@ -43,7 +40,7 @@
     }
   ],
   "expect": [
-    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect)[2] < 280",
+    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect)[2] as $width | $width >= 225 and $width < 280",
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")))",
     "any(.elements[]; .key == \"pane-terminal-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") and all(.elements[]; .key != \"pane-view-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
     "first(.elements[] | select(.key == \"session-tabs-github.com/acme/vibest-1\") | .rect) as $row | any(.elements[]; .key == \"pane-terminal-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\" and .rect[0] >= $row[0] + $row[2])"
