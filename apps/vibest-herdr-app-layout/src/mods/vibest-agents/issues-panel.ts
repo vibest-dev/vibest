@@ -304,6 +304,7 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
 }
 
 const newIssue = (t: Theme, { issues }: InspectorUi): void => {
+  issues.title.set_value("")
   window.open_dialog(() =>
     v_flex()
       .w(360)
