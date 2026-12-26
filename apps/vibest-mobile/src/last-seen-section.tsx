@@ -1,9 +1,8 @@
 import { useLive } from "@vibest/app-api/context"
-import { ago } from "@vibest/state/automations"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
 import type { ReactNode } from "react"
 
-import { computerLook } from "./computer-state.ts"
+import { computerLook, seenAgo } from "./computer-state.ts"
 import { useComputers } from "./computers.ts"
 import { MARK_ROW_INSET, Section } from "./ui.tsx"
 
@@ -26,7 +25,7 @@ export function LastSeen({
 
   return (
     <Section
-      footer={seen === null ? text : `${text}. Last seen ${ago(seen, now)}.`}
+      footer={seen === null ? text : `${text}. Last seen ${seenAgo(seen, now)}.`}
       inset={MARK_ROW_INSET}
       title={name}
     >

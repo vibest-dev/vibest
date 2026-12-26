@@ -1,5 +1,4 @@
 import { useLive } from "@vibest/app-api/context"
-import { ago } from "@vibest/state/automations"
 import { useRouter } from "expo-router"
 import { Children, isValidElement, type ReactNode, useEffect, useState } from "react"
 import {
@@ -18,6 +17,7 @@ import {
 import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { seenAgo } from "./computer-state.ts"
 import { useComputers } from "./computers.ts"
 import { press, success, tap } from "./haptics.ts"
 import { Icon, type IconName, ICONS } from "./icon.tsx"
@@ -261,7 +261,7 @@ export function StaleBanner({ environmentId }: { environmentId?: string }) {
   if (down === undefined) return null
 
   const seen = lastAnswer(down.environmentId)
-  const old = seen === null ? "" : `Showing what was last seen ${ago(seen, Date.now())}.`
+  const old = seen === null ? "" : `Showing what was last seen ${seenAgo(seen, Date.now())}.`
 
   if (down.status === "connecting")
     return (

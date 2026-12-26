@@ -1,11 +1,10 @@
 import { useLive } from "@vibest/app-api/context"
 import { useGroups } from "@vibest/app-api/project-data"
-import { ago } from "@vibest/state/automations"
 import { useNavigation, useRouter } from "expo-router"
 import { useEffect } from "react"
 import { Alert, StyleSheet, View } from "react-native"
 
-import { computerIcon, computerLook } from "../computer-state.ts"
+import { computerIcon, computerLook, seenAgo } from "../computer-state.ts"
 import { useComputers } from "../computers.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { ProjectMark, StatusPill } from "../marks.tsx"
@@ -81,7 +80,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
         )}
         {seen === null ? null : (
           <Txt color={theme.mutedForeground} kind="footnote">
-            Last seen {ago(seen, now)}
+            Last seen {seenAgo(seen, now)}
           </Txt>
         )}
         {environment.status === "needs_login" && paired !== undefined ? (
