@@ -1,17 +1,16 @@
 import { useRouter } from "expo-router"
 
-import { waitingIn } from "../home.ts"
+import { needYou, waitingIn } from "../home.ts"
 import { ICONS } from "../icon.tsx"
 import { newAgentHref } from "../routes.ts"
 import { Button, EmptyState, Screen } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
-import { AttentionScreen } from "./attention.tsx"
 
 export function StartScreen() {
   const router = useRouter()
   const { state, home, loading } = useHome()
-
-  if (waitingIn(home) > 0) return <AttentionScreen />
+  const waiting = waitingIn(home)
+  const calm = state.note === "" && !loading && state.sessions.length > 0 ? "Nothing needs you" : "No agent open"
 
   const facts = [
     { count: home.working.length, says: "working" },
@@ -23,9 +22,9 @@ export function StartScreen() {
   return (
     <Screen>
       <EmptyState
-        icon={ICONS.chats}
+        icon={waiting === 0 ? ICONS.chats : ICONS.attention}
         text={facts === "" ? undefined : facts}
-        title={state.note === "" && !loading && state.sessions.length > 0 ? "Nothing needs you" : "No agent open"}
+        title={waiting === 0 ? calm : needYou(waiting)}
       >
         {state.projects.length === 0 ? null : (
           <Button icon={ICONS.add} onPress={() => router.push(newAgentHref())}>

@@ -8,8 +8,8 @@ when it counts as working. How it is built and tried is in its [README](../../ap
 From 720 points wide and 600 high the list stays at the left and the opened page stands at its right. The four lists,
 Agents, Attention, Projects and Automation, are chosen under it; the projects there show their agents, and the computers
 stand above the agents. The row of the open page is marked. Choosing another one replaces the page at the right; a page
-opened from a page lies over it, with a way back. While nothing is open, the right side shows what waits for the person,
-or says that nothing does. A button hides the list and brings it back. The words of a conversation keep a readable width
+opened from a page lies over it, with a way back. While nothing is open, the right side says how many agents need the
+person and how many work. A button hides the list and brings it back. The words of a conversation keep a readable width
 in the middle.
 
 A tablet turns, a phone stays upright. Turning, a split screen and Slide Over change between this form and the one of a

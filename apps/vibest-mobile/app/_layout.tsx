@@ -8,7 +8,6 @@ import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-c
 import { Banner } from "../src/banner.tsx"
 import { Connection } from "../src/connection.tsx"
 import { deviceStore } from "../src/credentials"
-import { waitingIn } from "../src/home.ts"
 import { ICONS } from "../src/icon.tsx"
 import { ListPane } from "../src/list-pane.tsx"
 import { applyAppearance } from "../src/preferences.ts"
@@ -16,7 +15,6 @@ import { chatStack, detailStack, sheetStack } from "../src/stack-options.ts"
 import { ThemeProvider, useTheme } from "../src/theme.ts"
 import { ToastProvider } from "../src/toast.tsx"
 import { IconButton } from "../src/ui.tsx"
-import { useHome } from "../src/use-home.ts"
 import { useWide, WideProvider } from "../src/wide.ts"
 
 export const unstable_settings = { anchor: "(tabs)" }
@@ -30,7 +28,6 @@ const WAY_BACK = new Set(["new", "connect"])
 function Pages() {
   const theme = useTheme()
   const wide = useWide()
-  const { home } = useHome()
   const [start, first] = useRootNavigationState().routes[0]?.state?.routes ?? []
 
   const besideTheList = {
@@ -54,10 +51,7 @@ function Pages() {
               : null),
           })}
         >
-          <Stack.Screen
-            name="(tabs)"
-            options={wide === null ? { headerShown: false } : { title: waitingIn(home) === 0 ? "" : "Attention" }}
-          />
+          <Stack.Screen name="(tabs)" options={wide === null ? { headerShown: false } : { title: "" }} />
           <Stack.Screen name="project/[environmentId]/[projectId]" options={{ title: "" }} />
           <Stack.Screen
             name="agent/[environmentId]/[projectId]/[sessionId]"

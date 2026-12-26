@@ -92,8 +92,10 @@ describe("the list beside a page", () => {
     expect(screen.getByTestId("list-pane").style.display).toBe("none")
   })
 
-  it("has what waits for the person at its right while no page is open", async () => {
+  it("counts at its right who needs the person and who works while no page is open, and does not repeat the list", async () => {
     open().show(<StartScreen />)
-    expect(await screen.findByText("Where should the nightly backups go?")).toBeTruthy()
+    expect(await screen.findByText(/^\d+ need you$/)).toBeTruthy()
+    expect(screen.getByText(/^\d+ working/)).toBeTruthy()
+    expect(screen.queryByText("Where should the nightly backups go?")).toBeNull()
   })
 })

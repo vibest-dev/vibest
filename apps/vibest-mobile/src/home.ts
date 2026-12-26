@@ -41,6 +41,8 @@ export interface Home {
 
 export const waitingIn = ({ asks, waiting }: Home): number => asks.length + waiting.length
 
+export const needYou = (count: number): string => (count === 1 ? "1 needs you" : `${count} need you`)
+
 const MARKS = /[*`]|^#+\s|^[-*]\s/g
 
 export const firstLine = (text: string | null | undefined): string =>
