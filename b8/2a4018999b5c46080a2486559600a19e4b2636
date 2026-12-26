@@ -1,0 +1,64 @@
+packages/core/src/session/store.ts
+  s_b3740ba3016f12::t_582cae3a60854a 73-78,339,348
+docs/features/desktop.md
+  s_b3740ba3016f12::t_d4d32816123374 28
+packages/core/src/environment/link.ts
+  s_b3740ba3016f12::t_8fd9530d120849 45,128
+packages/server/src/listing.ts
+  s_b3740ba3016f12::t_cc3c63bbcb8b58 13,95-96,212
+docs/features/sessions.md
+  s_b3740ba3016f12::t_c5b490391da809 92-94
+go/api/types.gen.go
+  s_b3740ba3016f12::t_119eb1a1c17557 9947-9959,9975
+go/cli/endpoints.gen.go
+  s_b3740ba3016f12::t_119eb1a1c17557 4,69
+packages/desktop/crates/api/src/client/session.rs
+  s_b3740ba3016f12::t_c16e716cf61f30 25-30
+e2e/src/scenarios/sessions.ts
+  s_b3740ba3016f12::t_dedc485f256bf2 52-53,322,324-325
+packages/protocol/openapi.json
+  s_b3740ba3016f12::t_119eb1a1c17557 2459-2469,2703-2705
+  s_b3740ba3016f12::t_29c4fe1481f44f 2458
+packages/core/src/environment/remote.ts
+  s_b3740ba3016f12::t_e917f29be3e388 23,193,227
+packages/core/src/project/archive.ts
+  s_b3740ba3016f12::t_475060d75c396c 43
+packages/desktop/crates/client/tests/live.rs
+  s_b3740ba3016f12::t_bcc86ddd1ad3af 106-109
+packages/server/src/environment/line.ts
+  s_b3740ba3016f12::t_7494401c03a279 293
+packages/protocol/src/groups/session.ts
+  s_b3740ba3016f12::t_68c1880dede489 80,99-100
+  s_cac2e2437fe935::t_937cd30c49885c 101
+packages/server/src/handlers/issue.ts
+  s_b3740ba3016f12::t_a6191a312777bb 56
+packages/server/src/handlers/session.ts
+  s_b3740ba3016f12::t_d3e6772ca0537d 202,210-212
+packages/cli/test/integration/server/machines-remote.test.ts
+  s_b3740ba3016f12::t_14b9e40e17f1b7 818-841,843-846,848-852
+  s_b3740ba3016f12::t_5fdb25d09182ff 842,847
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b82a4018999b5c46080a2486559600a19e4b2636",
+  "prompts": {},
+  "sessions": {
+    "s_b3740ba3016f12": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "8445e98a-9510-44d5-8cdb-90b6172c1636",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_cac2e2437fe935": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc79454e-7c5b-4299-befd-0ef83ef8ee61",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
