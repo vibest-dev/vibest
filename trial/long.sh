@@ -8,7 +8,7 @@ longer() {
   for n in $(seq 30); do
     vibest send "$1" "Plant number $n" > /dev/null || return 1
     sleep 2
-    for _ in $(seq 40); do [ "$(state "$1")" != idle ] || break; sleep 1; done
+    for _ in $(seq 40); do [ "$(state "$1")" = running ] || break; sleep 1; done
   done
 }
 for id in $(jq -r '.data[].sessionId' "$OUT/sessions.json"); do longer "$id" & done
