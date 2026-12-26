@@ -236,11 +236,6 @@ pub fn raised(el: El, p: &Palette) -> El {
     el.radius(RADIUS_MD).border(1.0, p.border).fill(p.card)
 }
 
-/// The one of several that is chosen.
-pub fn picked(el: El, p: &Palette) -> El {
-    raised(el, p).fill(p.selected)
-}
-
 pub fn card(p: &Palette) -> El {
     raised(col(), p).px(CARD_INSET_X).py(CARD_INSET_Y)
 }
