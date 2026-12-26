@@ -22,8 +22,6 @@ type Ids = Record<string, string> & { readonly entry: string; readonly local: st
 
 const ref = (environmentId: string, sessionId: string) => ({ environmentId, sessionId })
 
-const refJson = (environmentId: string, sessionId: string) => JSON.stringify(ref(environmentId, sessionId))
-
 const json = (text: string): Json => (text.trim() === "" ? {} : (JSON.parse(text) as Json))
 
 const listed = (out: Json, key: string, value: string | undefined) =>
@@ -55,11 +53,11 @@ const cases: ReadonlyArray<Case> = [
       "--agent",
       "general",
       "--from",
-      refJson(ids.local, ids.entry),
+      ids.entry,
       "--to",
-      refJson(ids.local, ids.entry),
+      ids.entry,
       "--with",
-      refJson(ids.local, ids.entry),
+      ids.entry,
       "--",
       "build the thing",
     ],
@@ -99,8 +97,8 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "session link of two references links them both ways",
-    argv: (ids) => ["session", "link", refJson(ids.local, ids.entry), refJson(ids.local, ids.child!)],
+    name: "session link of two ids links them both ways",
+    argv: (ids) => ["session", "link", ids.entry, ids.child!],
     check: (ran, out, ids) => {
       ok(ran)
       const entry = ref(ids.local, ids.entry)
@@ -113,24 +111,17 @@ const cases: ReadonlyArray<Case> = [
   },
   {
     name: "session unlink --to removes one direction",
-    argv: (ids) => ["session", "unlink", "--to", refJson(ids.local, ids.child!), refJson(ids.local, ids.entry)],
+    argv: (ids) => ["session", "unlink", "--to", ids.child!, ids.entry],
     check: ok,
   },
   {
     name: "session link --chain links in order",
-    argv: (ids) => ["session", "link", "--chain", refJson(ids.local, ids.entry), refJson(ids.local, ids.child!)],
+    argv: (ids) => ["session", "link", "--chain", ids.entry, ids.child!],
     check: ok,
   },
   {
     name: "session link with --chain and --to is refused before any request",
-    argv: (ids) => [
-      "session",
-      "link",
-      "--chain",
-      "--to",
-      refJson(ids.local, ids.child!),
-      refJson(ids.local, ids.entry),
-    ],
+    argv: (ids) => ["session", "link", "--chain", "--to", ids.child!, ids.entry],
     check: refused(2, "Error: --chain cannot be used with --to"),
   },
   {
@@ -182,7 +173,7 @@ const cases: ReadonlyArray<Case> = [
     },
   },
   {
-    name: "issue create takes one reference per --session across environments",
+    name: "issue create finds the environment of each --session id",
     argv: (ids) => [
       "issue",
       "create",
@@ -190,9 +181,9 @@ const cases: ReadonlyArray<Case> = [
       "--status",
       "in_progress",
       "--session",
-      refJson(ids.local, ids.entry),
+      ids.entry,
       "--session",
-      refJson(ids.peer, ids.away!),
+      ids.away!,
       "--artifact",
       "https://example.com/plan",
     ],
@@ -229,11 +220,11 @@ const cases: ReadonlyArray<Case> = [
       "Shipped",
       "--status=done",
       "--add-session",
-      refJson(ids.local, ids.child!),
+      ids.child!,
       "--remove-session",
-      refJson(ids.local, ids.entry),
+      ids.entry,
       "--remove-session",
-      refJson(ids.peer, ids.away!),
+      ids.away!,
       "--add-artifact",
       "https://example.com/notes",
       "--remove-artifact",

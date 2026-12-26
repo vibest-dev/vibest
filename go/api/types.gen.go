@@ -6010,6 +6010,7 @@ type SessionInfo struct {
 	SessionId       string               `json:"sessionId"`
 	ProjectId       string               `json:"projectId"`
 	ParentSessionId *string              `json:"parentSessionId" vibest:"nullable"`
+	RemoteParent    *SessionRef          `json:"remoteParent,omitzero"`
 	Title           string               `json:"title"`
 	Agent           string               `json:"agent"`
 	Harness         string               `json:"harness"`

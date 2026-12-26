@@ -24,7 +24,7 @@ With many equal parts, a workflow collects for you and brings all findings in on
 When all notes are in, link the agents and send each one the notes to check. In a fixed order, each checks the notes of the next two, wrapping round; in a team of two, each checks the other's. From three agents on, every important finding has two checkers other than its author.
 
 ```
-vibest session link '<ref 1>' '<ref 2>' '<ref 3>'
+vibest session link <id 1> <id 2> <id 3>
 vibest send <id> -- '<the message below, filled in>'
 ```
 

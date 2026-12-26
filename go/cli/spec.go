@@ -52,6 +52,7 @@ type Command struct {
 	Check       func() error
 	Run         Handler
 	Returns     []string
+	Repeat      bool
 	Prints      string
 }
 
