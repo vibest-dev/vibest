@@ -64,7 +64,7 @@ const open = (target: IssueTarget, ui: InspectorUi, cx: Context): void => {
     case "file":
       return ui.openArtifact(target.rel)
     case "pr":
-      if (ui.issues.machine !== undefined) return showPanelPull(target.url, ui.issues.machine)
+      if (ui.issues.pullMachine !== undefined) return showPanelPull(target.url, ui.issues.pullMachine)
 
       return cx.open_url(target.url)
     case "url":
@@ -304,7 +304,6 @@ const board = (t: Theme, groups: readonly IssueGroup[], ui: InspectorUi, active?
 }
 
 const newIssue = (t: Theme, { issues }: InspectorUi): void => {
-  issues.title.set_value("")
   window.open_dialog(() =>
     v_flex()
       .w(360)

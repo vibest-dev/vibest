@@ -2,12 +2,10 @@ import type { Project } from "@vibest/schema/project"
 import { ProjectFolder } from "@vibest/schema/project-folder"
 
 import type { PanelFile } from "./panel-file.ts"
-import type { PanelState } from "./panel-state.ts"
 import {
   type AgentCard,
   agentCards,
   type FocusItem,
-  isClosedIssue,
   mergeIssues,
   type VibestIssue,
   type VibestIssueStatus,
@@ -69,16 +67,6 @@ export const withFeedIssues = (
         bundle,
         updates.filter((issue) => issue.projectId === projectId && issue.environmentId === bundle.environmentId),
       )
-
-export const revealIssue = (panel: PanelState, status: VibestIssueStatus): string[] => {
-  const key = panel.issuesView === "board" ? "column-" + status : status
-  const flipped = new Set(panel.flipped)
-
-  if (isClosedIssue(status)) flipped.add(key)
-  else flipped.delete(key)
-
-  return [...flipped]
-}
 
 export const steadyAgents = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCard[] => {
   const { active, finished } = agentCards(rows, issues)

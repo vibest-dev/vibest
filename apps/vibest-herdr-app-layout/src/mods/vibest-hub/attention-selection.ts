@@ -1,0 +1,43 @@
+import type { AgentQuestion, Waiting } from "@vibest/state/asked"
+import { attentionTarget } from "@vibest/state/attention"
+import type { VibestAttention } from "@vibest/state/project-focus"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { sessionKey } from "@vibest/state/vibest-model"
+
+import type { HubItem } from "../../shared/session-ui.ts"
+
+export const askKey = (item: HubItem | AgentQuestion): string =>
+  "agent" in item ? sessionKey(item.agent.session) : `${item.environmentId}:${item.attentionId}`
+
+export class AttentionSelection {
+  selected: string | null = null
+  last: VibestAttention | null = null
+  closed = false
+
+  leave(): void {
+    if (this.closed) this.last = null
+  }
+
+  follow(items: readonly Waiting[], filled: (key: string) => boolean): Waiting | undefined {
+    const selected = items.find((item) => askKey(item) === this.selected)
+    const kept =
+      !selected && this.last && askKey(this.last) === this.selected && filled(this.selected) ? this.last : null
+    const chosen = kept ?? selected ?? items[0]
+
+    this.closed = kept !== null
+    this.last = chosen && !("agent" in chosen) ? chosen : null
+    this.selected = chosen ? askKey(chosen) : null
+
+    return chosen
+  }
+}
+
+export const answerFor = (group: ProjectGroup | null, item: VibestAttention, disconnected: boolean) => {
+  const context =
+    group?.sessions.find(
+      ({ session }) => session.environmentId === item.environmentId && session.sessionId === item.sessionId,
+    )?.session ?? null
+  const target = group === null || item.sessionId === null ? null : attentionTarget(group, item)
+
+  return { context, canAnswer: !disconnected && item.sessionId !== null, target: target?.session ? target : null }
+}

@@ -1,5 +1,6 @@
-import { artifactHeading, IssueDetails, type IssueFilter } from "@vibest/state/issues"
-import { type ProjectBundle, revealIssue } from "@vibest/state/panel-data"
+import { githubRepositories } from "@vibest/state/github-pull"
+import { artifactHeading, IssueDetails, type IssueFilter, revealIssue } from "@vibest/state/issues"
+import type { ProjectBundle } from "@vibest/state/panel-data"
 import type { PanelState } from "@vibest/state/panel-state"
 import { ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
@@ -30,7 +31,8 @@ export class IssueState {
   reveal = false
   projectId = ""
   environmentId = ""
-  machine: string | null | undefined
+  pullMachine: string | null | undefined
+  creating = false
   pending: string | null = null
   marked: string | null = null
   memberKey = ""
@@ -107,14 +109,21 @@ export class IssueState {
   create(): void {
     const title = this.title.value().trim()
 
-    if (!title) return
-    window.close_dialog()
+    if (!title || this.creating) return
+    this.creating = true
     const { projectId, environmentId } = this
     this.cx.spawn(async (task) => {
       const issue = await createIssue(projectId, environmentId, title).catch((): null => null)
 
+      this.creating = false
+
       if (!issue) notify({ title: "Couldn't create the issue", level: "error" })
-      else this.pending = issue.issueId
+      else {
+        this.pending = issue.issueId
+        this.title.set_value("")
+        window.close_dialog()
+      }
+
       task.notify()
     })
   }
@@ -154,7 +163,7 @@ export class IssueState {
     filter: IssueFilter,
     focused: boolean,
   ): void {
-    this.machine = member.machine
+    this.pullMachine = githubRepositories(member.project.project.repositories).length ? member.machine : undefined
     this.projectId = member.project.project.projectId
 
     if (this.memberKey !== bundle.memberKey) {

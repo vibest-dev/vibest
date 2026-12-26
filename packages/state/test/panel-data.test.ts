@@ -3,6 +3,7 @@ import { ProjectFolder, projectNotesPath } from "@vibest/schema/project-folder"
 import { describe, expect, it } from "vitest"
 
 import { LOCAL, MINI, environmentOf, issueOf, projectOf, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
+import { revealIssue } from "../src/issues.ts"
 import {
   agentRows,
   artifactFile,
@@ -15,7 +16,6 @@ import {
   overviewUnknown,
   type ProjectBundle,
   projectOfflineEnvironments,
-  revealIssue,
   steadyAgents,
   withFeedIssues,
 } from "../src/panel-data.ts"

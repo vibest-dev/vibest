@@ -55,7 +55,11 @@ export class AgentQuestions {
   }
 }
 
-export const agentDetail = (t: Theme, group: ProjectGroup | null, { agent, summary, more }: AgentQuestion): Element => {
+export const agentDetail = (
+  t: Theme,
+  group: ProjectGroup | null,
+  { agent, summary, facts, more }: AgentQuestion,
+): Element => {
   const { session } = agent
   const key = sessionKey(session)
 
@@ -76,6 +80,7 @@ export const agentDetail = (t: Theme, group: ProjectGroup | null, { agent, summa
             .text_color(t.muted)
             .child(harnessTitle(session.title, harnessVisual(session.harness, []))),
         )
+        .children(facts.map((fact) => div().text_size(BODY).text_color(t.foreground).child(fact)))
         .when(more !== null, (el) =>
           el.child(
             div()

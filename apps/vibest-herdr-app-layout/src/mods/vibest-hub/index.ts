@@ -1,4 +1,4 @@
-import type { AgentQuestion, Waiting } from "@vibest/state/asked"
+import type { Waiting } from "@vibest/state/asked"
 import {
   attentionTarget,
   groupByProject,
@@ -22,7 +22,13 @@ import {
 } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { environmentPlace, isDisconnected, sessionKey, type VibestState } from "@vibest/state/vibest-model"
+import {
+  environmentPlace,
+  isDisconnected,
+  sessionKey,
+  type VibestSession,
+  type VibestState,
+} from "@vibest/state/vibest-model"
 import { h_flex, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, notify, run, window } from "herdr"
@@ -39,7 +45,7 @@ import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import { followView, hubPage, openSessionOrStart, type HubItem, takeHubItem } from "../../shared/session-ui.ts"
+import { followView, hubPage, openSessionOrStart, takeHubItem } from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -56,6 +62,7 @@ import {
   attentionUi,
   type AutomationStep,
   issueOf,
+  linkedSession,
   replyAttention,
   resolveAttention,
   SharedVibestState,
@@ -64,6 +71,7 @@ import {
 import { viewState } from "../../shared/view-state.ts"
 import { agentDetail, AgentQuestions } from "./agent-questions.ts"
 import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
+import { answerFor, askKey, AttentionSelection } from "./attention-selection.ts"
 import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
@@ -73,11 +81,7 @@ const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
 const CODE_MAX = 420
 
-interface AskContext {
-  readonly title: string
-  readonly harness: string
-  readonly task: string
-}
+type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
 
 interface AskIssue {
   readonly number: number
@@ -89,9 +93,6 @@ interface AskedIssue {
   readonly key: string
   value: AskIssue | null | "loading"
 }
-
-const askKey = (item: HubItem | AgentQuestion): string =>
-  "agent" in item ? sessionKey(item.agent.session) : `${item.environmentId}:${item.attentionId}`
 
 const autoKey = (automation: HubAutomation): string => `${automation.environmentId}:${automation.automationId}`
 
@@ -133,9 +134,9 @@ export default class Hub extends View {
   cx: AsyncContext
   questions: AgentQuestions
   uis: Map<string, ShownUi>
-  last: VibestAttention | null
+  selection: AttentionSelection
   issue: AskedIssue | null
-  selected: string | null
+  asker: { key: string; session: AskContext | null } | null
   selectedAutomation: string | null
   hovered: string | null
   opened: Set<string>
@@ -147,9 +148,9 @@ export default class Hub extends View {
     this.tiles = new ProjectTiles(cx)
     this.questions = new AgentQuestions()
     this.uis = new Map()
-    this.last = null
+    this.selection = new AttentionSelection()
     this.issue = null
-    this.selected = null
+    this.asker = null
     this.selectedAutomation = null
     this.hovered = null
     this.opened = new Set()
@@ -209,7 +210,7 @@ export default class Hub extends View {
   forgetUis(open: readonly VibestAttention[]): void {
     const kept = new Set(open.map(askKey))
 
-    if (this.last !== null) kept.add(askKey(this.last))
+    if (this.selection.last !== null) kept.add(askKey(this.selection.last))
 
     for (const [key, shown] of this.uis) {
       if (kept.has(key)) continue
@@ -231,7 +232,6 @@ export default class Hub extends View {
         if (message === null) await resolveAttention(item.projectId, item.environmentId, item.attentionId)
         else await replyAttention(item.projectId, item.environmentId, item.attentionId, message)
 
-        if (this.last && askKey(this.last) === key) this.last = null
         const shown = this.uis.get(key)
 
         if (shown) releaseUi(shown)
@@ -315,7 +315,7 @@ export default class Hub extends View {
         cx.notify()
       })
       .on_click((_e, cx) => {
-        this.selected = key
+        this.selection.selected = key
         cx.notify()
       })
       .child(
@@ -389,6 +389,26 @@ export default class Hub extends View {
       .child(body)
   }
 
+  linkedAsker({ environmentId, sessionId }: VibestAttention): AskContext | null {
+    if (sessionId === null || checking()) return null
+    const ref = { environmentId, sessionId }
+    const key = sessionKey(ref)
+
+    if (this.asker?.key === key) return this.asker.session
+
+    this.asker = { key, session: null }
+    this.cx.spawn(async (task) => {
+      const session = await linkedSession(ref).catch((): null => null)
+
+      if (!session || this.asker?.key !== key) return
+
+      this.asker.session = session
+      task.notify()
+    })
+
+    return null
+  }
+
   askerPart(
     t: Theme,
     item: VibestAttention,
@@ -440,12 +460,9 @@ export default class Hub extends View {
 
     const key = askKey(item)
 
-    const context =
-      group?.sessions.find(
-        ({ session }) => session.environmentId === item.environmentId && session.sessionId === item.sessionId,
-      )?.session ?? null
-
-    const shown = kept ? this.uis.get(key) : disconnected || context === null ? null : this.uiOf(item)
+    const { context: live, canAnswer, target } = answerFor(group, item, disconnected)
+    const context = live ?? (canAnswer ? this.linkedAsker(item) : null)
+    const shown = kept ? this.uis.get(key) : canAnswer ? this.uiOf(item) : null
     const tree = shown?.state === "drawn" ? layout(shown.surface, shown.data) : null
     const withForm = hasForm(shown?.state ?? null, tree)
     const sending = this.busy.has(key)
@@ -454,10 +471,8 @@ export default class Hub extends View {
     const prose = (id: string, text: string): Element =>
       div().text_size(BODY).text_color(t.foreground).child(TextView.markdown(id, text).raw_html(false).selectable(true))
 
-    const target = group === null || item.sessionId === null ? null : attentionTarget(group, item)
-
     const open =
-      group === null || target === null || (disconnected && target.session === null)
+      group === null || target === null
         ? null
         : actionPill(
             t,
@@ -513,7 +528,6 @@ export default class Hub extends View {
                         : "No form for this one. Answer in the session, in your own words.",
                   ),
               )
-              .when(open !== null && context === null, (el) => el.child(open!))
 
     const body = v_flex()
       .id("attention-detail-" + key)
@@ -579,25 +593,17 @@ export default class Hub extends View {
   attention(t: Theme, data: HubData, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
     const requested = checking() ? null : takeHubItem()
 
-    if (requested) this.selected = askKey(requested)
+    if (requested) this.selection.selected = askKey(requested)
     const sections = groupByProject(this.questions.rows(state, data.attention, this.cx), groups)
-
-    const items = sections.flatMap((section) => section.items.map((item) => ({ item, group: section.group })))
-    const selected = items.find(({ item }) => askKey(item) === this.selected)
-
-    const kept =
-      !selected && this.last && askKey(this.last) === this.selected && filledIn(this.uis.get(this.selected))
-        ? this.last
-        : null
-
-    const chosen = kept ? { item: kept, group: projectFinder(groups)(kept) } : (selected ?? items[0])
-
-    this.last = chosen && !("agent" in chosen.item) ? chosen.item : null
-    this.selected = chosen ? askKey(chosen.item) : null
+    const chosen = this.selection.follow(
+      sections.flatMap((section) => section.items),
+      (key) => filledIn(this.uis.get(key)),
+    )
 
     if (!checking()) this.forgetUis(data.attention)
 
     if (!chosen) return [this.quiet(t, "Nothing needs you right now.")]
+    const group = projectFinder(groups)(chosen)
 
     return [
       h_flex()
@@ -616,14 +622,14 @@ export default class Hub extends View {
             .pb(PAGE_X)
             .child(
               this.sectionList(t, sections, (item) =>
-                this.listRow(t, state, item, askKey(item) === askKey(chosen.item)),
+                this.listRow(t, state, item, askKey(item) === this.selection.selected),
               ),
             ),
         )
         .child(
-          "agent" in chosen.item
-            ? agentDetail(t, chosen.group, chosen.item)
-            : this.askDetail(t, state, chosen.group, chosen.item, kept !== null),
+          "agent" in chosen
+            ? agentDetail(t, group, chosen)
+            : this.askDetail(t, state, group, chosen, this.selection.closed),
         ),
     ]
   }
@@ -899,7 +905,7 @@ export default class Hub extends View {
     const page = hubPage()
 
     if (page !== "attention") {
-      this.last = null
+      this.selection.leave()
       this.questions.requests.clear()
     }
 

@@ -7,6 +7,7 @@ import { sessionKey, type VibestSession, type VibestState } from "./vibest-model
 
 export interface Asked {
   readonly line: string
+  readonly facts?: readonly string[]
   readonly more: string | null
 }
 
@@ -16,6 +17,7 @@ export interface AgentQuestion {
   readonly projectId: string
   readonly updatedAt: number
   readonly summary: string
+  readonly facts: readonly string[]
   readonly more: string | null
 }
 
@@ -28,9 +30,13 @@ export const waiting = (
 ): Waiting[] => {
   const agents = waitingAgents(state, attention).map((agent): AgentQuestion => {
     const { environmentId, projectId, activeAt } = agent.session
-    const { line, more } = asked(agent, isAsking(agent) ? request(sessionKey(agent.session), agent) : undefined)
+    const {
+      line,
+      more,
+      facts = [],
+    } = asked(agent, isAsking(agent) ? request(sessionKey(agent.session), agent) : undefined)
 
-    return { agent, environmentId, projectId, updatedAt: activeAt, summary: line, more }
+    return { agent, environmentId, projectId, updatedAt: activeAt, summary: line, more, facts }
   })
 
   return [...attention, ...agents].sort((a, b) => b.updatedAt - a.updatedAt)
@@ -45,7 +51,7 @@ export const asked = (agent: VibestSession, request?: Request.Asked): Asked => {
     case "plan": {
       const heading = artifactHeading(request.plan)
 
-      return { line: heading ? `Plan: ${heading}` : "Plan", more: request.plan || null }
+      return { line: heading ? `Plan: ${heading}` : "Plan", facts: request.facts, more: request.plan || null }
     }
 
     case "question": {
@@ -68,7 +74,7 @@ export const asked = (agent: VibestSession, request?: Request.Asked): Asked => {
       const line = !title ? tool : request.kind === "other" ? `${tool} · ${title}` : title
       const detail = request.detail.trimEnd()
 
-      return { line, more: detail ? fenced(detail, request.kind === "edit" ? "diff" : "") : null }
+      return { line, facts: request.facts, more: detail ? fenced(detail, request.kind === "edit" ? "diff" : "") : null }
     }
   }
 }
