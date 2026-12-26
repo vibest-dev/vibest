@@ -23,7 +23,7 @@ import {
   type VibestSession,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import { h_flex, TextView, v_flex } from "gpui-base"
+import { h_flex, Scrollbar, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, notify, run, window } from "herdr"
 
@@ -580,12 +580,14 @@ export default class Hub extends View {
       .when(asker !== null, (el) => el.child(asker!))
       .child(this.part(t, "Your answer", answer))
 
+    const scroll = "attention-detail-" + key
+
     const body = v_flex()
-      .id("attention-detail-" + key)
+      .relative()
       .flex_1()
       .min_h(0)
-      .overflow_y_scroll()
-      .child(content)
+      .child(v_flex().id(scroll).size_full().overflow_y_scroll().child(content))
+      .child(Scrollbar.vertical(scroll).mode("always").absolute().inset_0())
 
     return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
       .p(CARD_INSET_X * 2)
