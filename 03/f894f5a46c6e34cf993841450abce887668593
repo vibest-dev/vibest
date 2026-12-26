@@ -1,0 +1,31 @@
+docs/design/architecture.md
+  s_afa05c03468cab::t_6c34afc8d2e30c 18,45,321
+docs/design/runtime-herdr-core.md
+  s_afa05c03468cab::t_a25979e7e80049 25,36
+docs/design/schema.md
+  s_afa05c03468cab::t_8d0d1eecdfa098 212,214,225,287-288,293,367
+docs/design/runtime-port.md
+  s_afa05c03468cab::t_d6ba3906ef7d30 154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "03f894f5a46c6e34cf993841450abce887668593",
+  "prompts": {},
+  "sessions": {
+    "s_afa05c03468cab": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "3a65f11f-641f-48f4-ad5d-5c1adcfe06f1",
+        "model": "gemini-helium-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_6c34afc8d2e30c": 3,
+    "t_8d0d1eecdfa098": 3,
+    "t_a25979e7e80049": 3,
+    "t_d6ba3906ef7d30": 3
+  }
+}
