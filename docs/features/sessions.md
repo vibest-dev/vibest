@@ -473,7 +473,8 @@ A message names its turn (`executionId`). The end of a turn is a message of its 
 `idle:<executionId>`, of the role `system`, with one part `data-vibest-idle` that says when the turn began and ended, how,
 why it failed, the files its steps edited with their lines, and how many commands ran and failed. A file with one edit
 whose lines are not known has none here, and a client shows no sum over the files then. A turn that runs has
-none. A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
+none. A turn without a message, such as a command the harness refused (S98), has its end after the last message before it.
+A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
 belongs to the turn it was read in; a command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`: each with its `messageId`, its whole text without
