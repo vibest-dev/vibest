@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { TRANSCRIPTS, useApp } from "./context.ts"
 import type { Row } from "./rows.ts"
-import { type Attached, shownActor } from "./turns.ts"
+import { type Attached, noticeLine, shownActor } from "./turns.ts"
 
 type Message = Schema.Message
 
@@ -141,6 +141,9 @@ export const waitsFor = ({ messageId, sender, delivery, failed }: Schema.InboxMe
 
   return messageId < 0 || delivery === "queue" ? "Waiting" : "Waiting for the next step"
 }
+
+export const waitingText = ({ sender, text }: Schema.InboxMessage): string =>
+  shownActor(sender).type === "system" ? noticeLine(text) : text
 
 export type Writing = Schema.Live["parts"]
 

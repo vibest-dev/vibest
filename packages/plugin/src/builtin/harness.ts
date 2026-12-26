@@ -16,10 +16,12 @@ export interface LaunchInput {
   readonly resume: boolean
   readonly pluginDir: string
   readonly env: Readonly<Record<string, string>>
+  readonly logFile?: string | undefined
 }
 
 interface StartupPane {
   readonly screen: Effect.Effect<string>
+  readonly logFile: string
   readonly sendKeys: (keys: ReadonlyArray<string>) => Effect.Effect<void>
 }
 
@@ -78,10 +80,19 @@ export interface TranscriptSource {
   readonly harnessSessionId: string
 }
 
+export interface TranscriptStretch {
+  readonly from: number
+  readonly ended: boolean
+  readonly waits?: boolean
+  readonly messages: ReadonlyArray<Transcript.Read>
+  readonly earlier: (floor: number) => Effect.Effect<TranscriptStretch>
+  readonly later: Effect.Effect<TranscriptStretch>
+}
+
 export interface TranscriptReader {
   readonly configDirEnv?: string
   readonly file: (source: TranscriptSource) => Effect.Effect<string | undefined>
-  readonly read: (file: string, conversation: string, from: number) => Effect.Effect<ReadonlyArray<Transcript.Read>>
+  readonly open: (file: string, conversation: string, at?: number) => Effect.Effect<TranscriptStretch>
   readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
 
@@ -105,6 +116,7 @@ export interface HarnessDefinition {
   readonly clearKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>
   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>
+  readonly takesFirstMessage?: Effect.Effect<(pane: StartupPane) => Effect.Effect<boolean>>
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
   readonly launchEnv?: (input: LaunchInput) => Readonly<Record<string, string>>
