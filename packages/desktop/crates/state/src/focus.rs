@@ -69,9 +69,8 @@ pub fn agent_cards(sessions: &[Session], issues: &[IssueInfo]) -> AgentCards {
             AgentCard {
                 session: session.clone(),
                 started_by: session
-                    .parent
-                    .as_ref()
-                    .and_then(|parent| title_of(session.environment_id(), parent)),
+                    .started_by()
+                    .and_then(|(environment, id)| title_of(environment, id)),
                 role: (!agent.is_empty() && agent.to_lowercase() != session.session.title.to_lowercase())
                     .then(|| agent.clone()),
                 issues: issues

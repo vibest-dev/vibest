@@ -17,7 +17,7 @@ pub enum Handoff {
 
 impl Handoff {
     pub fn new(session: &Session, choice: SessionHandoffInput) -> Self {
-        if session.session.parent_session_id.is_some() {
+        if session.is_helper() {
             return Self::Helper(
                 Target::environment(session.environment_id()),
                 session.id().into(),

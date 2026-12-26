@@ -60,6 +60,9 @@ branch and status.
 
 A helper, an agent that another agent started, has no tab of its own: a click on it in the panel opens a look at its
 terminal over the page. From there it is stopped, or kept as a tab or beside the conversation, and later sent back.
+This is also so for one that an agent on another machine started, where both machines have the project; a machine with an
+older vibestd does not say it, and the helper then has a tab as if you had started it. Stopping an agent stops the
+helpers on its own machine with it, and not those on others.
 
 “Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
 they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all

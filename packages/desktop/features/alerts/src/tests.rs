@@ -28,7 +28,7 @@ async fn listed() -> Snapshot {
 }
 
 fn is_main(session: &Session) -> bool {
-    session.parent.is_none()
+    !session.is_helper()
 }
 
 fn told(before: &Snapshot, after: &Snapshot, looking: &[&str]) -> Vec<News> {

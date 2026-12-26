@@ -520,6 +520,7 @@ impl Store {
             let others = group.sessions.iter().filter(|s| !is_top(s));
             // The main ones come in the order the project keeps them in.
             for session in group.tops.iter().chain(others) {
+                let (parent_environment_id, parent_id) = session.started_by().unzip();
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),
@@ -527,7 +528,8 @@ impl Store {
                     title: session.session.title.clone(),
                     is_top: is_top(session),
                     running: true,
-                    parent_id: session.parent.clone(),
+                    parent_id: parent_id.map(String::from),
+                    parent_environment_id: parent_environment_id.map(String::from),
                 });
             }
         }

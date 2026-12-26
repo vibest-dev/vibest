@@ -166,6 +166,7 @@ export const make = Effect.gen(function* () {
                 environmentId: self.id,
                 projectId: row.projectId,
                 parentSessionId: row.parentSessionId,
+                ...(row.remoteParent !== null && { remoteParent: row.remoteParent }),
                 title: row.title,
                 agent: row.agent,
                 harness: row.choice.harness,
