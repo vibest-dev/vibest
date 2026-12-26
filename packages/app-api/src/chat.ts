@@ -5,7 +5,7 @@ import { type Delivery, type HarnessModel, SEND_FILES_LIMIT, SEND_FILES_LIMIT_MI
 import type { SessionModel } from "@vibest/schema/session-model"
 import type { VibestHarness, VibestSession } from "@vibest/state/vibest-model"
 import { Predicate } from "effect"
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useState } from "react"
 
 import type { Model, ModelsRequest } from "./api.ts"
 import { useApp, useLive } from "./context.ts"
@@ -122,9 +122,6 @@ const draftOf = ({ payload: { text, files } }: InboxItem.Cancelled): Draft => ({
   files: files.map(({ name, mediaType, content }) => ({ name, mediaType, content, url: null })),
 })
 
-const sameAs = (a: Draft, b: Draft): boolean =>
-  a.text === b.text && a.files.length === b.files.length && a.files.every((file, n) => file === b.files[n])
-
 const newRequest = () => `app-${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 const byPerson = ({ sender, failed }: InboxItem.Info): boolean => sender.type === "user" && failed === undefined
@@ -134,9 +131,8 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
   const client = useQueryClient()
   const { sessionId, environmentId, harness } = session
   const place = { sessionId, environmentId }
-  const [draft, setDraft] = useDraft(sessionId, stored)
+  const [draft, setDraft, readDraft] = useDraft(sessionId, stored)
   const [problem, setProblem] = useState<string | null>(null)
-  const failed = useRef<{ readonly said: Draft; readonly requestId: string } | null>(null)
 
   const switches = useLive(
     ({ harnesses }) =>
@@ -175,9 +171,8 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
         requestId,
       }),
     onSuccess: (_, __, id) => conversation.sent(id),
-    onError: (_error, { requestId, ...said }, id) => {
+    onError: (_error, said, id) => {
       if (id !== undefined && !conversation.unsent(id)) return conversation.sent(id)
-      failed.current = { said, requestId }
       putBack(said)
       setProblem("Couldn't send. Your text is still here.")
     },
@@ -187,16 +182,22 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
 
   const give = useCallback(
     (said: Draft) => {
-      const again = failed.current !== null && sameAs(failed.current.said, said) ? failed.current.requestId : null
-
       setProblem(null)
-      failed.current = null
-      mutate({ ...said, requestId: again ?? newRequest() })
+      mutate({ ...said, requestId: said.requestId ?? newRequest() })
     },
     [mutate],
   )
 
-  const say = useCallback((text: string) => give({ text, files: [] }), [give])
+  const say = useCallback(
+    (text: string) => {
+      const unsent = readDraft()
+
+      if (unsent.text !== text) return give({ text, files: [] })
+      setDraft(() => EMPTY)
+      give(unsent)
+    },
+    [give, readDraft, setDraft],
+  )
 
   const take = useMutation({
     mutationFn: (inboxId: number) => api.takeBack({ ...place, inboxId }),
@@ -258,7 +259,7 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
     changing: change.isPending,
     write: (text: string) => {
       setProblem(null)
-      setDraft((now) => ({ ...now, text }))
+      setDraft((now) => (now.text === text ? now : { text, files: now.files }))
     },
     attach: (files: readonly Attachment[]) => {
       const all = [...draft.files, ...files]
@@ -266,9 +267,9 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
 
       setProblem(large)
 
-      if (large === null) setDraft((now) => ({ ...now, files: all }))
+      if (large === null) setDraft(({ text }) => ({ text, files: all }))
     },
-    detach: (at: number) => setDraft((now) => ({ ...now, files: now.files.filter((_, i) => i !== at) })),
+    detach: (at: number) => setDraft(({ text, files }) => ({ text, files: files.filter((_, i) => i !== at) })),
     tell: setProblem,
     say,
     change: (model: ModelChoice) => change.mutate(model),
@@ -276,7 +277,7 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
     sendNow: (inboxId: number) => steer.mutate(inboxId),
     stop: () => stop.mutate(),
     submit: () => {
-      const said = { text: draft.text.trim(), files: draft.files }
+      const said = { ...draft, text: draft.text.trim() }
       const refused = refusalOf(said.text, commands)
 
       if (refused !== null) return setProblem(refused)

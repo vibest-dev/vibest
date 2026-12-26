@@ -10,6 +10,7 @@ export interface Attachment extends Omit<Attached, "place"> {
 export interface Draft {
   readonly text: string
   readonly files: readonly Attachment[]
+  readonly requestId?: string
 }
 
 export interface StoredWords {
@@ -19,10 +20,18 @@ export interface StoredWords {
 
 export const EMPTY: Draft = { text: "", files: [] }
 
-export const joined = (first: Draft, then: Draft): Draft => ({
-  text: [first.text, then.text].filter(Boolean).join("\n\n"),
-  files: [...first.files, ...then.files],
-})
+const isEmpty = ({ text, files }: Draft) => text === "" && files.length === 0
+
+export const joined = (first: Draft, then: Draft): Draft => {
+  if (isEmpty(first)) return then
+
+  if (isEmpty(then)) return first
+
+  return {
+    text: [first.text, then.text].filter(Boolean).join("\n\n"),
+    files: [...first.files, ...then.files],
+  }
+}
 
 const drafts = new Map<string, Draft>()
 
@@ -65,5 +74,5 @@ export const useDraft = (sessionId: string, stored: StoredWords) => {
     [read, sessionId, stored],
   )
 
-  return [useSyncExternalStore(changes.on, read), change] as const
+  return [useSyncExternalStore(changes.on, read), change, read] as const
 }

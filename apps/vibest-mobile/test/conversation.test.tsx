@@ -341,6 +341,42 @@ describe("the conversation of an agent", () => {
     expect(screen.getAllByText("Ask for the test account")).toHaveLength(1)
   })
 
+  it("sends it as the same message also after the person left and came back, and as a new one once its words change", async () => {
+    const user = userEvent.setup()
+    const requests: unknown[] = []
+
+    const openAway = () =>
+      open(DEMO.chats.markdown, {
+        sendToSession: async ({ requestId }) => {
+          requests.push(requestId)
+          throw new Error("offline")
+        },
+      })
+
+    const send = async (words: string) => {
+      const field = await screen.findByLabelText<HTMLTextAreaElement>(/^Message /)
+
+      if (words !== "") await user.type(field, words)
+      await user.click(await button("Send"))
+      await screen.findByText("Couldn't send. Your text is still here.")
+
+      return field
+    }
+
+    openAway()
+    await send("Ask for the test account")
+    cleanup()
+    openAway()
+    await send("")
+    const field = await send(" today")
+
+    expect(field.value).toBe("Ask for the test account today")
+    expect(requests).toHaveLength(3)
+    expect(requests[1]).toBe(requests[0])
+    expect(requests[2]).not.toBe(requests[0])
+    await user.clear(field)
+  })
+
   it("gives the agent a command, and says that one of the terminal does not work here", async () => {
     const user = userEvent.setup()
 
