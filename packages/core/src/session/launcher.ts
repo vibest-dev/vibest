@@ -586,45 +586,38 @@ export const make = Effect.gen(function* () {
   )
 
   const republish = Effect.fn("Launcher.republish")(function* () {
-    const liveRows = yield* sessionStore.listSessions({ archived: false })
-    const liveByProject = new Map<string, number>()
-
-    for (const row of liveRows) liveByProject.set(row.projectId, (liveByProject.get(row.projectId) ?? 0) + 1)
-    const rows = liveRows.filter((row) => terminalOf(row) !== null)
-
-    if (rows.length === 0) return 0
-
-    const storedByProject = new Map<string, string | undefined>()
+    const byProject = Map.groupBy(yield* sessionStore.listSessions({ archived: false }), (row) => row.projectId)
     const nameOf = projectNameCache()
+    let labelled = 0
 
-    const directoryOf = (projectId: string) => {
-      if (storedByProject.has(projectId)) return Effect.succeed(storedByProject.get(projectId))
+    for (const [projectId, projectRows] of byProject) {
+      const live = projectRows.length
+      let stored: string | null | undefined
 
-      return storedDirectory(projectId).pipe(
-        Effect.tap((dir) => Effect.sync(() => void storedByProject.set(projectId, dir))),
-      )
+      for (const session of projectRows) {
+        const terminal = terminalOf(session)
+        const h = terminal === null ? undefined : runtimes.find(terminal.runtime)
+
+        if (terminal === null || h === undefined) continue
+
+        if (h.present === undefined) {
+          labelled++
+          continue
+        }
+
+        const ok = yield* Effect.gen(function* () {
+          if (stored === undefined) stored = (yield* storedDirectory(projectId)) ?? null
+          const root = stored ?? (yield* projectRoot(yield* worktreeOf(session))).root
+          yield* show(h, session, terminal.target, root, { project: yield* nameOf(root), live })
+
+          return true
+        }).pipe(Effect.orElseSucceed(() => false))
+
+        if (ok) labelled++
+      }
     }
 
-    const labelled = yield* Effect.forEach(rows, (session) =>
-      Effect.gen(function* () {
-        const terminal = terminalOf(session)
-
-        if (terminal === null) return 0
-        const h = runtimes.find(terminal.runtime)
-
-        if (h === undefined) return 0
-
-        if (h.present === undefined) return 1
-        const stored = yield* directoryOf(session.projectId)
-        const root = stored ?? (yield* projectRoot(yield* worktreeOf(session))).root
-        const live = liveByProject.get(session.projectId) ?? 0
-        yield* show(h, session, terminal.target, root, { project: yield* nameOf(root), live })
-
-        return 1
-      }).pipe(Effect.orElseSucceed(() => 0)),
-    )
-
-    return labelled.reduce((sum, n) => sum + n, 0)
+    return labelled
   }, provided)
 
   const plainFolder = (directory: string) => provided(outsideGit(directory))

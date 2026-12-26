@@ -29,6 +29,7 @@ import {
   queuedFrom,
   queueSend,
   type Said,
+  sendWhere,
   type Sent,
   tellSenders,
   textOf,
@@ -201,9 +202,7 @@ export const make = Effect.gen(function* () {
       ids !== undefined && ids.length === 0
         ? Effect.succeed(false)
         : sql<{ id: number }>`SELECT m.id FROM inbox m
-            WHERE m.recipient_session_id = ${sessionId} AND m.status = 'pending'
-              ${ids === undefined ? sql`` : sql`AND ${sql.in("m.id", ids)}`}
-              AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)
+            WHERE ${sendWhere(sql, sessionId, "pending")} ${ids === undefined ? sql`` : sql`AND ${sql.in("m.id", ids)}`}
             LIMIT 1`.pipe(
             Effect.map((rows) => rows.length > 0),
             Effect.orDie,

@@ -48,8 +48,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
 export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
-  const gits = new Map<string, Git | null>()
-  const gitEpochs = new Map<string, number>()
+  const gits = new Map<string, { readonly state: Git | null; readonly epoch: number | undefined }>()
   const asking = new Set<string>()
   const handing = new Set<string>()
   const compacting = new Set<string>()
@@ -124,7 +123,6 @@ export const make = Effect.gen(function* () {
     Effect.sync(() => {
       statuses.delete(id)
       gits.delete(id)
-      gitEpochs.delete(id)
       compacting.delete(id)
     }),
   )
@@ -143,23 +141,21 @@ export const make = Effect.gen(function* () {
   )
 
   const git = Effect.fn("SessionLive.git")((id: string): Effect.Effect<Git | null | undefined> =>
-    Effect.sync(() => gits.get(id)),
+    Effect.sync(() => gits.get(id)?.state),
   )
 
   const setGit = Effect.fn("SessionLive.setGit")(
     (id: string, state: Git | null, epoch?: number): Effect.Effect<boolean> =>
       Effect.sync(() => {
-        if (epoch !== undefined) {
-          const latest = gitEpochs.get(id)
+        const current = gits.get(id)
 
-          if (latest !== undefined && epoch < latest) return false
-          gitEpochs.set(id, epoch)
-        }
+        if (epoch !== undefined && current?.epoch !== undefined && epoch < current.epoch) return false
+        const nextEpoch = epoch ?? current?.epoch
+        const changed = current === undefined || !Equal.equals(current.state, state)
 
-        if (Equal.equals(gits.get(id), state)) return false
-        gits.set(id, state)
+        if (changed || nextEpoch !== current.epoch) gits.set(id, { state, epoch: nextEpoch })
 
-        return true
+        return changed
       }),
   )
 

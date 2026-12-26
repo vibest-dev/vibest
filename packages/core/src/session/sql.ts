@@ -347,43 +347,25 @@ export const sessionSql = (
   ) => {
     const processRef = process === undefined ? sql`s.process_id` : sql`${process}`
     const whereClause = where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`
+    const joinProcess = sql`LEFT JOIN process p ON p.session_id = s.id AND p.id = ${processRef}`
 
-    if (filter === undefined && page === undefined) {
-      return sql<SessionColumns>`SELECT ${selectColumns}
-        FROM session s
-          LEFT JOIN process p ON p.session_id = s.id AND p.id = ${processRef}
-          LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
-          LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
-            WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
-        ${whereClause}
-        ORDER BY s.created_at, s.id`
-    }
+    const detailJoins = sql`${joinProcess}
+        LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
+        LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
+          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)`
+
+    if (filter === undefined && page === undefined)
+      return sql<SessionColumns>`SELECT ${selectColumns} FROM session s ${detailJoins} ${whereClause} ORDER BY s.created_at, s.id`
 
     const pageCte =
       filter === undefined
-        ? sql`SELECT s.id FROM session s
-            ${whereClause}
-            ORDER BY s.created_at, s.id
-            ${pageLimit(sql, page)}`
-        : sql`SELECT id FROM (
-              SELECT s.id, s.created_at, s.ended_at, p.id AS p_id, p.ended_at AS p_ended
-              FROM session s
-              LEFT JOIN process p ON p.session_id = s.id AND p.id = ${processRef}
-              ${whereClause}
-            )
-            WHERE ${filter}
-            ORDER BY created_at, id
-            ${pageLimit(sql, page)}`
+        ? sql`SELECT s.id FROM session s ${whereClause} ORDER BY s.created_at, s.id ${pageLimit(sql, page)}`
+        : sql`SELECT id FROM (SELECT s.id, s.created_at, s.ended_at, p.id AS p_id, p.ended_at AS p_ended
+              FROM session s ${joinProcess} ${whereClause})
+            WHERE ${filter} ORDER BY created_at, id ${pageLimit(sql, page)}`
 
     return sql<SessionColumns>`WITH page AS (${pageCte})
-      SELECT ${selectColumns}
-      FROM page
-        JOIN session s ON s.id = page.id
-        LEFT JOIN process p ON p.session_id = s.id AND p.id = ${processRef}
-        LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
-        LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
-          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
-      ORDER BY s.created_at, s.id`
+      SELECT ${selectColumns} FROM page JOIN session s ON s.id = page.id ${detailJoins} ORDER BY s.created_at, s.id`
   }
 
   const briefs = (ids: ReadonlyArray<string>) =>
