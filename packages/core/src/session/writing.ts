@@ -25,7 +25,7 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/Sess
 
 interface Writing extends T.Live {
   readonly before: number
-  after?: string
+  cursor?: string
 }
 
 interface Watcher {
@@ -43,8 +43,9 @@ const RECORD_POLL = Schedule.spaced("100 millis")
 
 const RECORD_WAIT = "2 seconds"
 
-const lastText = (messages: ReadonlyArray<T.Message>) =>
-  messages
+const lastText = (newestFirst: ReadonlyArray<T.Message>) =>
+  newestFirst
+    .toReversed()
     .filter((message) => message.role === "assistant")
     .flatMap((message) => message.parts)
     .findLast((part) => part.type === "text")?.text
@@ -96,15 +97,16 @@ const make = Effect.gen(function* () {
   }
 
   const recorded = (id: Session.Id, last: Writing, text: string) => {
-    let { after } = last
+    let { cursor } = last
 
-    return Effect.suspend(() => transcript.page(id, { after, limit: 50 })).pipe(
-      Effect.map(({ messages, cursor }) => {
-        if (cursor.after === null) return true
-        after = cursor.after
-        const isRecorded = lastText(messages)?.trim().startsWith(text.trim()) === true
+    return Effect.suspend(() => transcript.list(id, { limit: 50, cursor })).pipe(
+      Effect.catchTag("InvalidCursor", () => transcript.list(id, { limit: 50 })),
+      Effect.map(({ data, cursor: { previous } }) => {
+        if (previous === undefined) return true
+        cursor = previous
+        const isRecorded = lastText(data)?.trim().startsWith(text.trim()) === true
 
-        if (isRecorded) last.after = after
+        if (isRecorded) last.cursor = cursor
 
         return isRecorded
       }),

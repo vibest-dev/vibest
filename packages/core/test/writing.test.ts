@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
 import { Transcript } from "@vibest/core/session/transcript"
 import { SessionWriting } from "@vibest/core/session/writing"
+import { InvalidCursor } from "@vibest/schema/page"
 import { Session } from "@vibest/schema/session"
 import { Effect, Layer, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -20,9 +21,11 @@ const writer = Effect.fnUntraced(function* (outgrown = false) {
     Layer.provide([
       Layer.mock(Bus.Service, { subscribe: (() => PubSub.subscribe(ends)) as never }),
       Layer.mock(Transcript.Service, {
-        page: (_id, { after }) =>
-          Effect.sync(() => {
-            const now = `c1:0@${recorded.length}`
+        list: (_id, { cursor }) =>
+          Effect.suspend(() => {
+            const now = `newer:c1:0@${recorded.length}`
+
+            if (outgrown && cursor !== undefined && cursor !== now) return Effect.fail(new InvalidCursor({ cursor }))
 
             const message = {
               id: "c1:0",
@@ -31,11 +34,7 @@ const writer = Effect.fnUntraced(function* (outgrown = false) {
               parts: recorded.map(says),
             }
 
-            return {
-              messages: after === now ? [] : [message],
-              cursor: { before: null, after: now },
-              replaced: outgrown && after !== undefined && after !== now,
-            }
+            return Effect.succeed({ data: cursor === now ? [] : [message], cursor: { previous: now } })
           }),
       }),
     ]),
