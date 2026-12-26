@@ -302,6 +302,10 @@ for (const transport of ["unix", "tcp"] as const)
           const { session } = Schema.decodeUnknownSync(Session.Result)(read.body)
           assert.strictEqual(session.environmentId, dest.id)
           assert.strictEqual(session.projectId, dest.project)
+          assert.deepStrictEqual(
+            session.remoteParent,
+            owner === "peer" ? { environmentId: a.id, sessionId: entryId } : undefined,
+          )
           assert.strictEqual(sent.status, 200, JSON.stringify(sent.body))
           assert.include(sent.body, { environmentId: dest.id, sessionId: entryId })
 

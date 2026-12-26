@@ -182,6 +182,9 @@ check: any process working in the worktree keeps it and is named as the reason.
 `vibest run` in a terminal that is not a session is refused with `NoCallingSession`, which says to run `vibest` to open
 a session; no worktree or pane is made. A session started by `vibest run` records the session that ran it as its creator,
 whether the creator is a root session or another session. For a remote run, `origin` records the creator’s environment, project and session.
+Every answer about such a session then has `remoteParent`, the creator’s `{ environmentId, sessionId }`, while its
+`parentSessionId` is null. The field is left out for every other session, also for one that a person started from another
+environment, and by an older vibestd.
 
 ## S83. Who acted
 

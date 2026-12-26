@@ -185,9 +185,10 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: 
             if is_shown {
                 return;
             }
-            match to.parent {
-                Some(_) => look(app, &to),
-                None => app[&STORE].open_session(to.environment_id(), to.id()),
+            if to.is_helper() {
+                look(app, &to);
+            } else {
+                app[&STORE].open_session(to.environment_id(), to.id());
             }
         });
         back.key("peek-back")
@@ -206,7 +207,7 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: 
             keep("peek-keep-down", &icons::SPLIT_DOWN, Side::Down),
         ]
     });
-    let changes = (runs && session.parent.is_some() && store.has_changes_of(session)).then(|| {
+    let changes = (runs && session.is_helper() && store.has_changes_of(session)).then(|| {
         let of = session.clone();
         let button = icon_button(&icons::GIT_COMPARE, "Changes", false).on_press(move |app: &mut App| {
             close(app);

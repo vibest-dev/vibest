@@ -221,7 +221,7 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
     };
     let copied = session.id().to_string();
     let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
-    let helper = Some(session).filter(|session| session.parent.is_some() && store.has_changes_of(session));
+    let helper = Some(session).filter(|session| session.is_helper() && store.has_changes_of(session));
     let changes = helper.cloned().map(|helper| {
         item("changes", &icons::GIT_COMPARE, "Changes", move |app, _| {
             app[&STORE].show_changes_of(&helper);

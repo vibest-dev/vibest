@@ -146,6 +146,9 @@ pub struct LiveSession {
     pub is_top: bool,
     pub running: bool,
     pub parent_id: Option<String>,
+    /// The machine of the parent, when it is another one.
+    #[serde(default)]
+    pub parent_environment_id: Option<String>,
 }
 
 /// A terminal of a project, as its core lists it.
@@ -272,10 +275,8 @@ impl ProjectTabList {
                     }
                     if *top_level && !now.is_top {
                         if active.as_ref() == Some(&key) {
-                            nested_under = now
-                                .parent_id
-                                .as_ref()
-                                .map(|parent| session_tab_key(environment_id, parent));
+                            let machine = now.parent_environment_id.as_deref().unwrap_or(environment_id);
+                            nested_under = now.parent_id.as_ref().map(|parent| session_tab_key(machine, parent));
                         }
                         return false;
                     }
