@@ -253,7 +253,13 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["hook.guard", c["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" })],
         ["hook.state", c["server.hook"]["hook.state"]({ params: { harness: "pi" }, payload: { usage: null } })],
-        ["hook.live", c["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: { parts: [] } })],
+        [
+          "hook.live",
+          c["server.hook"]["hook.live"]({
+            params: { harness: "pi" },
+            payload: { parts: [{ type: "text", text: "x" }] },
+          }),
+        ],
         ["hook.request", c["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload: "{}" })],
         [
           "remote.hello",

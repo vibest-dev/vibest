@@ -36,7 +36,7 @@ export const make = Effect.gen(function* () {
             ],
           },
           answer: ({ [WORDS]: words }) => (Predicate.isString(words) ? words : ""),
-          cancelled: (message) => message ?? null,
+          cancelled: (message) => (message?.trim() ? message : undefined),
         },
       })
       .pipe(Effect.repeat({ until: written }))

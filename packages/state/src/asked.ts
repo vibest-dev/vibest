@@ -46,8 +46,6 @@ export const waiting = (
   return [...attention, ...agents].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-const KINDS = ["command", "edit", "read", "search", "web", "agent"]
-
 const askedInForm = ({ title, description, metadata, facts, fields }: Form.Info): Asked => {
   if (metadata.kind === "plan") {
     const heading = artifactHeading(description ?? "")
@@ -76,13 +74,7 @@ export const asked = (agent: VibestSession, request?: Request): Asked => {
   const { action, facts } = request
   const folder = agent.session.directory + "/"
   const title = request.title.startsWith(folder) ? request.title.slice(folder.length) : request.title
-
-  const tool = action.replace(/^mcp__(.+?)__(.+)$/, (_, server: string, name: string) =>
-    `${server}: ${name}`.replaceAll("_", " "),
-  )
-
-  const line = !title ? tool : KINDS.includes(action) ? title : `${tool} · ${title}`
   const detail = request.detail.trimEnd()
 
-  return { line, facts, more: detail ? fenced(detail, action === "edit" ? "diff" : "") : null }
+  return { line: title || action, facts, more: detail ? fenced(detail, action === "edit" ? "diff" : "") : null }
 }

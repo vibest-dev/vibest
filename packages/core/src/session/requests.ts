@@ -41,7 +41,7 @@ export interface Interface {
     id: Session.Id,
     formId: string,
     message?: string,
-  ) => Effect.Effect<void, SessionNotFound | Form.FormNotFound>
+  ) => Effect.Effect<void, SessionNotFound | Form.FormNotFound | Form.InvalidFormAnswer>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/SessionRequests") {}
@@ -187,10 +187,17 @@ export const layer = Layer.effect(
       }),
       cancel: Effect.fn("SessionRequests.cancel")(function* (id, formId, message) {
         const request = yield* formOf(id, formId)
+        const answer = request.asks.cancelled(message)
+
+        if (answer === undefined)
+          return yield* new Form.InvalidFormAnswer({
+            sessionId: id,
+            formId,
+            message: "it cannot be declined without words: say what the agent should do instead",
+          })
         const over = bus.publish(Form.Event.Cancelled, { sessionId: id, formId })
 
-        if (!(yield* give(request, request.asks.cancelled(message), over)))
-          return yield* new Form.FormNotFound({ sessionId: id, formId })
+        if (!(yield* give(request, answer, over))) return yield* new Form.FormNotFound({ sessionId: id, formId })
       }),
     })
   }),

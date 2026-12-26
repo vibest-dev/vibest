@@ -57,9 +57,9 @@ const quoted = (what: string, text: string) => {
 
 const askedLine = (asks: Harness.HarnessAsks, redact: (text: string) => string) => {
   if (asks.type === "permission") {
-    const { action, title, detail } = asks.permission
+    const { action, detail } = asks.permission
 
-    return quoted(asks.toolName, redact(action === "command" ? detail : title))
+    return quoted(asks.toolName, redact(action === "command" ? detail : asks.subject))
   }
 
   if (asks.form.metadata.kind === "plan") return "a yes to its plan"
