@@ -103,7 +103,7 @@ describe("Agent view", () => {
     expect(within(header).getByRole("button", { name: "Archive" })).toBeDefined()
     expect(screen.getByText("cleanly").tagName).toBe("STRONG")
     expect(screen.getByText("Reasoning")).toBeDefined()
-    expect(screen.getByText("src/live.ts", { selector: "[data-slot=chat-fold] *" })).toBeDefined()
+    expect(screen.getByText("src/live.ts", { selector: "[data-kind=step] *" })).toBeDefined()
     expect(screen.getByText("done")).toBeDefined()
     expect(document.querySelector("[data-kind=edit]")?.textContent).toBe("src/live.ts+3−1")
     expect(screen.getByText("Context compacted")).toBeDefined()
@@ -184,22 +184,23 @@ describe("Agent view", () => {
     expect(messageTexts()).toEqual(["Fresh start"])
   })
 
-  it("fetches a tool's content with part when it is expanded", async () => {
-    const app = await open([
-      [
-        `${TRANSCRIPT}?part=t1`,
-        {
-          part: tool("t1", "read", "src/live.ts", "export class LiveStore {}"),
-        },
-      ],
-    ])
+  it("shows a step as one line that says how it goes, with nothing to open", async () => {
+    const running = say("m6", "assistant", runningTool("t9", "bash", "pnpm check"))
+    const map = answers([])
 
-    await screen.findByText("Rebase onto main")
-    expect(transcriptReads(app)).toEqual([""])
-    await userEvent.click(screen.getByRole("button", { name: /read/ }))
+    map.set(TRANSCRIPT, transcriptPage([running], { after: "a1" }))
+    map.set(
+      `${TRANSCRIPT}?after=a1`,
+      transcriptPage([say("m6", "assistant", tool("t9", "bash", "pnpm check"))], { after: "a2" }),
+    )
+    const app = await open([], undefined, map)
 
-    await screen.findByText("export class LiveStore {}")
-    expect(transcriptReads(app)).toEqual(["", "?part=t1"])
+    expect((await screen.findByText("running")).closest("[data-kind=step]")?.textContent).toBe("bashpnpm checkrunning")
+    app.push(transcriptChanged(2, RUNNER))
+
+    expect((await screen.findByText("done")).closest("[data-kind=step]")?.textContent).toBe("bashpnpm checkdone")
+    expect(screen.queryByRole("button", { name: /bash/ })).toBeNull()
+    expect(transcriptReads(app)).toEqual(["", "?after=a1"])
   })
 
   it("sends from the composer through session.send and echoes the message until the transcript has it", async () => {
@@ -218,28 +219,6 @@ describe("Agent view", () => {
     app.push(transcriptChanged(2, RUNNER))
     await waitFor(() => expect(screen.queryByText("Sent")).toBeNull())
     expect(screen.getAllByText("Also run the tests")).toHaveLength(1)
-  })
-
-  it("reads a tool's content again once the tool finishes", async () => {
-    const running = say("m6", "assistant", runningTool("t9", "bash", "pnpm check"))
-    const map = answers([])
-
-    map.set(TRANSCRIPT, transcriptPage([running], { after: "a1" }))
-    map.set(`${TRANSCRIPT}?part=t9`, { part: runningTool("t9", "bash", "pnpm check") })
-    map.set(
-      `${TRANSCRIPT}?after=a1`,
-      transcriptPage([say("m6", "assistant", tool("t9", "bash", "pnpm check"))], { after: "a2" }),
-    )
-    const app = await open([], undefined, map)
-
-    await userEvent.click(await screen.findByRole("button", { name: /running/ }))
-    await waitFor(() => expect(transcriptReads(app)).toContain("?part=t9"))
-
-    map.set(`${TRANSCRIPT}?part=t9`, { part: tool("t9", "bash", "pnpm check", "126 successful") })
-    app.push(transcriptChanged(2, RUNNER))
-
-    await screen.findByText("126 successful")
-    expect(transcriptReads(app).filter((search) => search === "?part=t9")).toHaveLength(2)
   })
 
   it("drops the echoes of queued sends the harness delivered as one prompt", async () => {

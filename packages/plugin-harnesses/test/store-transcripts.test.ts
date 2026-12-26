@@ -140,20 +140,20 @@ describe("conversations read from a harness's database", () => {
           [
             "assistant",
             [
-              "reasoning:Run it first.",
-              "tool:shell:output-error:1 failed:pnpm test",
-              "tool:patch:output-available:--- src/sum.ts\n+++ src/sum.ts\n@@ -1,1 +1,2 @@\n-a\n+b\n+c\n--- /dev/null\n+++ README.md\n@@ -0,0 +1,1 @@\n+a:2 files",
+              "reasoning:",
+              "tool:shell:output-error:failed:pnpm test",
+              "tool:patch:output-available::2 files",
               "edit:src/sum.ts:+2-1",
               "edit:README.md:+1-0",
-              "tool:read:output-error:not found:missing.ts",
-              "tool:write:output-available:--- /dev/null\n+++ src/new.ts\n@@ -0,0 +1,2 @@\n+a\n+b:src/new.ts",
+              "tool:read:output-error:failed:missing.ts",
+              "tool:write:output-available::src/new.ts",
               "edit:src/new.ts:+2-0",
-              "tool:write:output-available:--- src/sum.ts\n+++ src/sum.ts\n@@ -0,0 +1,1 @@\n+a:src/sum.ts",
+              "tool:write:output-available::src/sum.ts",
               "edit:src/sum.ts:+1-0",
               "text:Fixed.",
             ],
           ],
-          ["user", ["text:!git status", "tool:shell:output-available:clean:git status"]],
+          ["user", ["text:!git status", "tool:shell:output-available::git status"]],
           ["assistant", ["notice:compacted:The conversation was compacted"]],
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "opencode", time: TIME })
@@ -350,33 +350,8 @@ describe("conversations read from a harness's database", () => {
               ],
             ],
           ),
-          tool("t5", 8, [[1, path]], [[1, [[10, blobId(22)]]]]),
-          tool(
-            "t6",
-            13,
-            [[1, "/work/repo"]],
-            [
-              [
-                1,
-                [
-                  [
-                    1,
-                    [
-                      [1, "/work/repo"],
-                      [
-                        2,
-                        [
-                          [1, "/work/repo/src"],
-                          [3, [[1, "sum.ts"]]],
-                        ],
-                      ],
-                      [3, [[1, "README.md"]]],
-                    ],
-                  ],
-                ],
-              ],
-            ],
-          ),
+          tool("t5", 8, [[1, path]], [[1, [[1, "a file"]]]]),
+          tool("t6", 13, [[1, "/work/repo"]], [[1, []]]),
           tool(
             "t7",
             8,
@@ -428,7 +403,6 @@ describe("conversations read from a harness's database", () => {
 
         yield* Effect.forEach(blobs, (fields, n) => blob(n, encoded(fields)))
         yield* blob(20, new TextEncoder().encode("A long message"))
-        yield* blob(22, new TextEncoder().encode("a long file"))
         yield* blob(23, new TextEncoder().encode("hi"))
         yield* blob(21, linearRoot({ version: 1, turns: [0, 2], lastTurn: Hex.encode(blobId(12)) }))
         yield* sql`INSERT INTO cursorDiskKV VALUES ('agentHost:turns:000000000000', ${blobId(10)}), ('agentHost:turns:000000000001', ${blobId(11)})`
@@ -447,23 +421,23 @@ describe("conversations read from a harness's database", () => {
           [
             "assistant",
             [
-              "reasoning:Run it first.",
+              "reasoning:",
               "text:I'll run the tests.",
-              "tool:Shell:output-error:1 failed:Run the tests",
-              `tool:Edit:output-available:--- ${path}\n+++ ${path}\n@@ -1,1 +1,2 @@\n-a\n+b\n+c:${path}`,
+              "tool:Shell:output-error:failed:Run the tests",
+              `tool:Edit:output-available::${path}`,
               `edit:${path}:+2-1`,
-              "tool:Read:output-error:not found:/work/repo/missing.ts",
+              "tool:Read:output-error:failed:/work/repo/missing.ts",
               "tool:UpdateTodos:output-available:✓ Fix the sum\n→ Run the tests:To-dos · Run the tests · 2 of 2",
               "notice:compacted:The conversation was compacted",
             ],
           ],
-          ["user", ["text:!git status", "tool:Shell:output-available:clean:git status"]],
+          ["user", ["text:!git status", "tool:Shell:output-available::git status"]],
           ["user", ["text:A long message"]],
           [
             "assistant",
             [
-              `tool:Read:output-available:a long file:${path}`,
-              "tool:Ls:output-available:src/\n  sum.ts\nREADME.md:/work/repo",
+              `tool:Read:output-available::${path}`,
+              "tool:Ls:output-available::/work/repo",
               "tool:Read:output-available::/work/repo/logo.png",
               `file:image/png:${picture}`,
               'tool:AskQuestion:output-available:"Which wait?"="40 seconds"\n"Whom do we tell?"="The shop, The warehouse":Question',
