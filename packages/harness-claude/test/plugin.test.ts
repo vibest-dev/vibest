@@ -319,11 +319,13 @@ describe("Claude plugin requests", () => {
     assert.lengthOf(h.paths(), 2, "taken: no more tries")
   })
 
-  it("the launch execution named by the ready answer starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
+  it("the launch execution named by the ready answer is accepted when Turn 1 starts, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
     const h = host(WORKER, 7)
-    const takes = [batch(12, [{ sender: { type: "vibest" }, text: "pulled" }], "pulled")]
+    const takes: Array<Answer> = []
     h.state.answer = (r) => inbox(r, takes)
     await h.start()
+    await h.turnStart("initial launch argv prompt", "t1")
+    takes.push(batch(12, [{ sender: { type: "vibest" }, text: "pulled" }], "pulled"))
     await h.tick()
     assert.deepStrictEqual(idleTakes(h), [], "never polls /inbox/take while Turn 1 is running")
     assert.deepStrictEqual(
@@ -358,6 +360,7 @@ describe("Claude plugin requests", () => {
     const launchArgv = host(WORKER, 9)
     await launchArgv.start()
     await launchArgv.prompt("initial launch argv prompt", { kind: "composer" })
+    await launchArgv.turnStart("initial launch argv prompt", "t1")
     await launchArgv.executionComplete({ reason: "answer", answer: "turn 1 answer" })
     await settle()
     assert.deepStrictEqual(
@@ -378,6 +381,7 @@ describe("Claude plugin requests", () => {
     const userPrompted = host(WORKER, 11)
     await userPrompted.start()
     await userPrompted.prompt("initial launch argv prompt", { kind: "composer" })
+    await userPrompted.turnStart("initial launch argv prompt", "t1")
     await userPrompted.prompt("typed by user", { kind: "composer" })
     await userPrompted.executionComplete({ reason: "answer", answer: "user reply" })
     await settle()
@@ -405,7 +409,7 @@ describe("Claude plugin launch execution", () => {
 
     await h.start()
     const typed = h.prompt("initial launch argv prompt", { kind: "composer" })
-    await settle()
+    await h.turnStart("initial launch argv prompt", "t1")
     const ended = h.executionComplete({ reason: "answer", answer: "turn 1 answer" })
     await settle()
     assert.deepStrictEqual(h.paths(), ["/api/hook/claude/ready"], "nothing is reported before the ready is answered")
@@ -426,6 +430,53 @@ describe("Claude plugin launch execution", () => {
     assert.deepStrictEqual(reported, [
       { type: "accepted", executionId: 7 },
       { type: "execution.end", reply: "turn 1 answer", executionId: 7 },
+    ])
+  })
+
+  const reported = (h: ReturnType<typeof host>) =>
+    h.requests.filter((r) => /\/(prompt|execution-end)$/.test(r.url)).map((r) => r.body)
+
+  it("a launch message Claude never starts is not reported as accepted, and the inbox is taken again once vibestd has closed its execution", async () => {
+    const h = host(WORKER, 7)
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.tick()
+    assert.deepStrictEqual(reported(h), [])
+    assert.deepStrictEqual(idleTakes(h), [])
+    takes.push(batch(12, [{ sender: { type: "vibest" }, text: "later" }], "later"))
+    await h.tick()
+    assert.lengthOf(idleTakes(h), 1)
+    await h.draw()
+    await h.prompt("Message from Vibest\nlater", ownSubmit)
+    await h.turnStart("Message from Vibest\nlater", "t1")
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h), [
+      { type: "accepted", messageIds: [12] },
+      { type: "execution.end", reply: "done", executionId: 12 },
+    ])
+  })
+
+  it("a launch message whose turn first compacts a long conversation is accepted before the compaction ends", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.prompt("initial launch argv prompt", { kind: "composer" })
+    await h.turnStart("initial launch argv prompt", "t1")
+    const summary = Promise.withResolvers<object>()
+    const compacted = h.hooks["session.compact"]!(h.$, { trigger: "auto" }, () => summary.promise)
+    await settle()
+    assert.deepStrictEqual(reported(h), [
+      { type: "accepted", executionId: 7 },
+      { type: "compaction", running: true },
+    ])
+    summary.resolve({ messages: [] })
+    await compacted
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h).slice(2), [
+      { type: "compaction", running: false },
+      { type: "execution.end", reply: "done", executionId: 7 },
     ])
   })
 })

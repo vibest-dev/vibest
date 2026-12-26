@@ -150,7 +150,7 @@ export function register(on: On) {
   let reports: Promise<void> = Promise.resolve()
   let processId: string | undefined
   let bound: number | undefined
-  let begun: "prompted" | "own" | undefined
+  let begun: "launch" | "prompted" | "own" | undefined
   let woke = false
   let lastSent = ""
   const steers = new WeakSet<Taken>()
@@ -172,16 +172,22 @@ export function register(on: On) {
     return Predicate.isNumber(execution) ? execution : undefined
   }
 
-  const launch = async (host: Host, execution: number | undefined) => {
+  const launch = (host: Host, execution: number | undefined) => {
     if (!launchOpen || execution === undefined || bound !== undefined) return
     launchOpen = false
     bound = execution
-    begun = "prompted"
+    begun = "launch"
     initialPending = execution
 
     if (running === undefined && !turnSeen) running = LAUNCH_TURN
-    await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
     void abortInterrupted(host)
+  }
+
+  const forgetLaunch = () => {
+    running = undefined
+    bound = undefined
+    begun = undefined
+    initialPending = undefined
   }
 
   const announce = (host: Host) => {
@@ -200,7 +206,7 @@ export function register(on: On) {
         tried,
       )
 
-      if (answer !== undefined) await launch(host, learned(answer.body))
+      if (answer !== undefined) launch(host, learned(answer.body))
       tried()
     })
 
@@ -318,6 +324,9 @@ export function register(on: On) {
     }
 
     if (member(waited.body, "ready") !== true) return true
+    const vibestdClosedTheLaunch = running === LAUNCH_TURN
+
+    if (vibestdClosedTheLaunch) forgetLaunch()
     const turn = running !== undefined
 
     if (woke || (!turn && !idle()) || draining || queue.length > 0) return false
@@ -411,8 +420,14 @@ export function register(on: On) {
       return report(host, hookRoute("claude", "prompt"), { type: "input", text }, bind(host))
     })
 
-  const reportOwnTurn = (host: Host) =>
+  const reportTurn = (host: Host) =>
     inOrder(() => {
+      if (begun === "launch") {
+        begun = "prompted"
+
+        return report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: bound })
+      }
+
       if (begun !== undefined) return Promise.resolve()
       begun = "own"
 
@@ -523,7 +538,7 @@ export function register(on: On) {
 
     for (const q of started)
       void (q.taken === undefined ? reportTyped(host, q.text, q.origin) : reportTaken(host, q.taken))
-    void reportOwnTurn(host)
+    void reportTurn(host)
 
     return next(e)
   })
