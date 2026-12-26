@@ -2,11 +2,19 @@ import { confirmTitle, nameList } from "@vibest/state/confirm-text"
 import { PANEL_LABELS } from "@vibest/state/panel-tabs"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
-import { runningAgents, sameSession, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
+import {
+  runningAgents,
+  runningInHc,
+  sameSession,
+  type SessionRef,
+  type VibestSession,
+} from "@vibest/state/vibest-model"
 import type { AsyncContext } from "gpui-kit"
-import { exec, notify, openOverlay, run, setShared, shared, spaces, window } from "herdr"
+import { exec, notify, openOverlay, run, setShared, shared, spaces, terminals, window } from "herdr"
 
 import {
+  agentRowContextItems,
+  type AgentRowInput,
   type ContextMenuAction,
   type ContextMenuItem,
   contextMenuHeight,
@@ -61,8 +69,26 @@ export const openProjectContextMenu = (group: ProjectGroup): void => {
   openContextMenu(projectContextItems({ group, closableCount, isMac }), projectName(group))
 }
 
+const sessionTerminal = (sessionId: string): AgentRowInput["terminal"] => {
+  const found = terminals().find((t) => t.labels?.["vibest.session"] === sessionId)
+
+  return found ? { address: found.address, pinned: found.pinned } : null
+}
+
+export const openAgentRowMenu = (session: VibestSession): void => {
+  const { environmentId, sessionId, title } = session.session
+  const terminal = sessionTerminal(sessionId)
+
+  openContextMenu(
+    agentRowContextItems({ environmentId, sessionId, running: runningInHc(session), terminal }),
+    title || sessionId,
+  )
+}
+
 export const openTopbarTabContextMenu = (tab: TopbarContextTab, title: string, spaceTabCount = 0): void => {
-  openContextMenu(topbarTabContextItems({ tab, spaceTabCount }), title)
+  const terminal = tab.kind === "session" ? sessionTerminal(tab.sessionId) : null
+
+  openContextMenu(topbarTabContextItems({ tab, spaceTabCount, terminal }), title)
 }
 
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
@@ -129,6 +155,11 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
     case "park-terminal":
       run("terminal.park", { terminal: action.terminal })
+
+      return
+
+    case "pin-terminal":
+      run("terminal.pin", { terminal: action.terminal, pinned: action.pinned })
 
       return
 
