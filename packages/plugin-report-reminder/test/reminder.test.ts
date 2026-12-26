@@ -57,6 +57,7 @@ const remindersWith = (workflow?: Workflow.Status) =>
       harness: { transform: () => Effect.succeed(registration) },
       subscription: { report: () => Effect.void },
       event: { subscribe },
+      generate: { decisions: () => Effect.die("unused") },
       session: {
         hook: () => Effect.succeed(registration),
         list: () => Effect.succeed([]),

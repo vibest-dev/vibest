@@ -3,6 +3,7 @@ import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
+import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { memorySqlite } from "@vibest/core/fakes/sqlite"
 import { IssueStore } from "@vibest/core/issue/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -27,6 +28,7 @@ const memory = () =>
     Layer.provide(Projectors.layer),
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
+    Layer.provide(harnessesLayer()),
     Layer.provide(testIdentityLayer),
     Layer.provideMerge(memorySqlite),
   )

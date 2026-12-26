@@ -134,11 +134,19 @@ its sessions by their observed status.
 
 ## S6. Archiving
 
-`vibest archive` closes the pane and ends the harness. It removes a clean Vibest-managed worktree once no other live
+`vibest archive` closes the pane and ends the harness. It removes a Vibest-managed worktree once no other live
 session uses it and the process checks in S27 allow removal. After the pane closes, the recorded harness, its children
-and the shell that started it have up to 10 seconds to exit. Uncommitted changes, commits on no branch or
-`--keep-worktree` keep the worktree. A branch preserves its commits even if they have not been pushed. Archive names
-each reason for keeping a worktree and still finishes; the session does not come back.
+and the shell that started it have up to 10 seconds to exit. `--keep-worktree` keeps the directory.
+
+Before removal, Vibest saves changed, deleted and new files in a local commit on top of `HEAD` under
+`refs/vibest/<session id>` in each affected repository. It uses a temporary index, skips ignored files, runs no
+hooks and does not sign. A branch preserves its commits even if they have not been pushed. If only detached commits
+are at risk, Vibest makes an empty commit on top of `HEAD` so the 90 days start at archive time. Each archive clears
+saved refs whose snapshots are older than 90 days. Restore the files with `git worktree add <folder> refs/vibest/<session id>`.
+
+Archive names the ref or the reason it kept the directory, including a nested Git repository or a failed save.
+The session does not come back. Archiving it again retries saving and removing any worktree it kept.
+
 `vibest archive` of a session with queued messages it has not taken (pending messages, or a task it was given and has
 not started) is refused with `SessionArchiveRefused`, which lists each one's sender and first line and says to pass
 `--yes`; nothing is archived. `vibest archive --yes` archives it and ends those messages `dropped` without a notice to
@@ -307,8 +315,16 @@ In the forms below, each of `<a>`, `<b>` and `<c>` is one such ID:
 
 Linking and unlinking are idempotent. Self-loops, archived sessions, and sessions from another project are refused.
 From a git repository that is no Project, `vibest session link` and `unlink` answer `ProjectNotFound` and record nothing (P14).
-A session's system prompt lists the sessions it is linked to (other than its creator) so it knows whom it may message
-directly with `vibest send`.
+A session’s opening instructions list whom it can message directly with `vibest send`, with its creator named separately.
+
+When `vibest session link` or `vibest run` adds outgoing links to a running session, Vibest sends it one notice per
+command. For example, linking a, b and c tells a `You can now message: ses_b (agent Write part 2), ses_c (agent Review)`.
+A one-way link tells only the sender. Each environment tells its own sessions, naming a remote partner as
+`ses_b (on <environment-id>)`. The session that made the link gets no notice, including when it starts a helper.
+Existing links and unlinks send nothing. Waiting and stopped sessions read the list at launch; a notice never starts them.
+
+A busy Claude Code, Pi or OpenCode session gets the notice as a [steer](inbox.md#s85-a-steer-reaches-a-working-session-between-tool-calls).
+Antigravity and Grok Build get it after the turn, without interruption. An idle session takes an ordinary turn.
 
 ## S66. Stopping a session
 

@@ -179,3 +179,11 @@ modules (`@vibest/plugin/builtin`, `@vibest/plugin/host`) only to plugin files u
 file anywhere else is loaded as a user plugin with the public modules (`@vibest/plugin`, `effect`): one in the Effect
 form loads, and one that imports `@vibest/plugin/builtin` fails to load. A listed folder that does not exist is
 skipped.
+
+## G24. A plugin asks a decision model
+
+`context.experimental.generate.decisions(request)` gives a user plugin what `experimental.generate.decisions`
+([PRV3](providers.md#prv3-experimentalgeneratedecisions)) answers over HTTP: the same request, answer and errors, sent
+with the key saved by `vibest auth`, which the plugin does not see. Working means a `session.hook("start.before")`
+callback asks a decision model and picks the harness from its answer, and one that stops waiting for a late answer ends
+the request and leaves the start as it was requested.

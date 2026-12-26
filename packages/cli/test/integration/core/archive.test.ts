@@ -5,6 +5,7 @@ import { services } from "@vibest/cli/vibestd/platform.bun"
 import { liveness } from "@vibest/cli/vibestd/processes.bun"
 import { archived, executionStateOf, exitedAt } from "@vibest/core/database/rows"
 import { tempDirectory, projectOf } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { eventsOf, processEnds, settled, until, untilVirtual, writeEnd, launchDir } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
@@ -185,6 +186,31 @@ describe.concurrent("vibest archive: process proof", () => {
       assert.deepInclude(yield* b.sessions.archive(b.id), { processes: "exited", pane: "closed", worktree: "gone" })
       assert.strictEqual(yield* reportedExecutionEndEvent(b.id), `result of ${b.id}`)
       assert.isFalse(yield* fs.exists(b.launchFiles))
+    }),
+  )
+
+  test(
+    "a failed save keeps the files; archiving the same session again saves them and removes its worktree",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const git = yield* FakeGit
+      const { id, sessions, worktree } = yield* idleSession
+      yield* fs.writeFileString(`${worktree}/notes`, "unfinished")
+      yield* git.checkout(worktree, {
+        state: { branch: "", pushed: false, saved: false, why: "uncommitted changes" },
+        refuseSave: "cannot write ref",
+      })
+      assert.deepInclude(yield* sessions.archive(id), {
+        worktree: "kept",
+        reasons: ["worktree kept: git refused: cannot write ref"],
+      })
+      assert.strictEqual(yield* fs.readFileString(`${worktree}/notes`), "unfinished")
+      yield* git.checkout(worktree, { refuseSave: null })
+      assert.deepInclude(yield* sessions.archive(id), {
+        worktree: "removed",
+        reasons: [`unsaved files are in refs/vibest/${id}, kept for 90 days`],
+      })
+      assert.isFalse(yield* fs.exists(worktree))
     }),
   )
 
