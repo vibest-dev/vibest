@@ -22,7 +22,8 @@ use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::{faded, machine_icon, working_mark};
 use vibest_ui::style::{
-    CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, TEXT_LG_SEMIBOLD, TEXT_XS,
+    BORDER_LINE, BUTTON_ICON_XS_ROUNDED, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP,
+    INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -32,10 +33,6 @@ use crate::{MenuOf, PANES, new_menu, opens};
 
 /// The box for the task.
 pub const TASK: &str = "start-task";
-const WIDTH: f32 = 720.0;
-const INSET: f32 = 16.0;
-const TILE: f32 = 24.0;
-const CARET: f32 = 12.0;
 const ROWS: usize = 3;
 const MAX_ROWS: usize = 12;
 
@@ -168,7 +165,7 @@ fn send(app: &mut App, project: &str) {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) -> El {
-    let page = col().px(INSET).center();
+    let page = col().px(SPACING_4).center();
     let store = &app[&STORE];
     let k = cx.kit();
     let p = k.ext::<Palette>();
@@ -191,8 +188,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         None => None,
     };
     let (says, tone) = match draft.note.clone().or(failed) {
-        Some(problem) => (Some(problem), p.blocked),
-        None => (status, p.dim),
+        Some(problem) => (Some(problem), p.destructive_foreground),
+        None => (status, p.muted_foreground),
     };
     let says = says.map(|says| {
         let says = text(says).font(TEXT_XS).color(tone).wrap().w_full();
@@ -217,17 +214,20 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         .variant(IconButtonVariant::Contrast)
         .skin_with(faded)
         .help("Send")
+        .control_size(ControlSize::Large)
         .disabled(is_starting || chosen.is_none())
         .on_press(move |app: &mut App| send(app, &sent))
-        .build(&k);
+        .build(&k)
+        .radius(BUTTON_ICON_XS_ROUNDED);
     let task = row()
         .w_full()
         .items_end()
         .gap(INLINE_GAP)
-        .px(CARD_INSET_X)
-        .py(CARD_INSET_Y)
-        .radius(RADIUS_MD)
-        .border(1.0, p.border)
+        .min_h(COMPOSER_HEIGHT)
+        .padding(COMPOSER_PADDING)
+        .radius(COMPOSER_ROUNDED)
+        .border(BORDER_LINE, p.input)
+        .fill(p.raised)
         .child(task.key(TASK).grow(1.0).shrink().min_w(0.0))
         .child(arrow.key("start-send"));
     let harness = (!view.harnesses.is_empty()).then(|| harness_picker(app, group, chosen.as_deref(), &k));
@@ -238,7 +238,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     page.child(
         col()
             .w_full()
-            .max_w(WIDTH)
+            .max_w(SIZE_READ)
             .gap(INLINE_GAP)
             .child(heading(app, group, at, &p))
             .child(task)
@@ -254,7 +254,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
     let here = members.find(|member| member.place.environment_id == at.environment_id);
     let home = store.cores().home().unwrap_or_default();
     let folder = here.map(|member| short_path(&member.project.project.directory, &home.to_string_lossy()));
-    let quiet = |words: &str| text(words).font(TEXT_XS).color(p.dim).truncate();
+    let quiet = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground).truncate();
     row()
         .w_full()
         .pb(INLINE_GAP_TIGHT)
@@ -265,7 +265,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
             &group.name,
             store.project_color(group),
             store.favicon(group),
-            TILE,
+            SIZE_TILE,
         ))
         .child(text(group.label.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground))
         .children(group.machine.as_deref().map(quiet))
@@ -277,7 +277,7 @@ fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, 
     let button = button
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
-        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, CARET).color(ink))
+        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
         .build(k);
     opens(
         app,

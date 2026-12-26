@@ -26,8 +26,10 @@ use vibest_state::watch::{List, unread_lines};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, issue_badge, pill};
 use vibest_ui::style::{
-    BADGE_ROUNDED, CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, QUESTION, RADIUS_MD, SECTION, SIZE_ICON,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, reading_look,
+    BADGE_ROUNDED, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, CARD_INSET_X, COMPOSER_HEIGHT,
+    COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INPUT_PADDING, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ,
+    SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_XL_SEMIBOLD, TEXT_XS, TEXT_XS_MEDIUM, reading_look,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -38,25 +40,20 @@ use crate::{LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, note, part, 
 #[cfg(test)]
 mod tests;
 
-const ROW_GAP: f32 = 2.0;
-const ROW_PAD: f32 = 8.0;
-const HEAD_PAD: f32 = 4.0;
+const ROW_GAP: f32 = SPACING_0_5;
+const ROW_PAD: f32 = SPACING_2;
+const HEAD_PAD: f32 = SPACING_1;
 /// Between the list's rows and the edges of its column.
-const LIST_X: f32 = 8.0;
+const LIST_X: f32 = SPACING_2;
 
 /// Between the text of the chosen item and the edges of its column.
-const TEXT_X: f32 = 32.0;
-const TEXT_WIDTH: f32 = 760.0;
+const TEXT_X: f32 = SPACING_6;
+const TEXT_WIDTH: f32 = SIZE_READ;
 /// Between the parts at the head of it.
-const TEXT_GAP: f32 = 12.0;
+const TEXT_GAP: f32 = SPACING_3;
 
-/// The answer over the end of the text: how far it is from the edges of the column, and its insets. The words in it
-/// stand where those of the text do, and with one line it is as high as the field of a conversation.
-const ANSWER_X: f32 = 18.0;
-const ANSWER_BOTTOM: f32 = 18.0;
-const ANSWER_INSET_X: f32 = 6.0;
-const ANSWER_INSET_Y: f32 = 4.0;
-const ANSWER_RADIUS: f32 = 18.0;
+/// From the answer over the end of the text to the edges of the column: the words in it stand where those of the text do.
+const ANSWER_AWAY: f32 = TEXT_X - INPUT_PADDING;
 /// What is written or said in it goes over the buttons rather than getting narrower than this.
 const ANSWER_FIELD: f32 = 230.0;
 
@@ -298,7 +295,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let unread = unread_lines(&store.snapshot().state, &List::Attention);
     let unread = unread.into_iter().map(|line| note(line, &p).wrap().w_full());
     let list = match shown.filter(|_| !open.is_empty()) {
-        None => empty(app, &List::Attention, "Nothing needs you right now.", &p).px(CARD_INSET_X),
+        None => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(CARD_INSET_X),
         Some(shown) => {
             let sections = ask_sections(&open);
             let sections = sections.iter().map(|section| section_of(app, section, shown, &k));
@@ -332,7 +329,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .child(k.scroll_bar(list));
     let list = match shown {
         None => list.grow(1.0).shrink(),
-        Some(_) => list.w(LIST_WIDTH).border_sides([0.0, 1.0, 0.0, 0.0], p.border),
+        Some(_) => list.w(LIST_WIDTH).border_sides([0.0, BORDER_LINE, 0.0, 0.0], p.border),
     };
     row()
         .w_full()
@@ -350,7 +347,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 fn section_of(app: &App, section: &AskSection, shown: &Waiting, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let head = text(section.group.label.as_str())
-        .font(SECTION)
+        .font(TEXT_XS_MEDIUM)
         .color(p.muted_foreground)
         .truncate()
         .max_w_full();
@@ -360,7 +357,14 @@ fn section_of(app: &App, section: &AskSection, shown: &Waiting, k: &Kit) -> El {
         .key(format!("asks-{}", section.group.key))
         .w_full()
         .gap(ROW_GAP)
-        .child(row().w_full().px(CARD_INSET_X).py(HEAD_PAD).child(head))
+        .child(
+            row()
+                .w_full()
+                .h(LIST_ROW_HEIGHT)
+                .px(CARD_INSET_X)
+                .center_y()
+                .child(head),
+        )
         .children(rows)
 }
 
@@ -425,7 +429,7 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
         .child(words)
         .children(button);
     let row = match is_on {
-        true => row.fill(p.accent),
+        true => row.fill(p.selected),
         false => row.hover_fill(p.accent),
     };
     row.focusable(true)
@@ -453,7 +457,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
         .children(issue.map(|issue| issue_line(ask, &issue, k, &p)))
         .child(
             text(info.summary.to_string())
-                .font(QUESTION)
+                .font(TEXT_XL_SEMIBOLD)
                 .color(tone)
                 .wrap()
                 .w_full(),
@@ -490,7 +494,7 @@ fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
     let head = col()
         .w_full()
         .gap(TEXT_GAP)
-        .child(text(line).font(QUESTION).color(p.foreground).wrap().w_full())
+        .child(text(line).font(TEXT_XL_SEMIBOLD).color(p.foreground).wrap().w_full())
         .child(asked_by(
             app,
             Some(session),
@@ -504,7 +508,7 @@ fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
         false => "Go on in the session.",
     };
     let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
-    let words = words.px(CONTROL_INSET_X).py(CONTROL_INSET_X);
+    let words = words.px(INPUT_PADDING).py(INPUT_PADDING);
     let open = open_button(session).control_size(ControlSize::Regular).build(k);
     let open = open.key(format!("attention-answer-open-{id}"));
     let answer = floating(Some(words), vec![open], false, k);
@@ -517,12 +521,12 @@ fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Opti
     let answer_key = answer_key(id);
     // The text goes on under the answer, and its end can be scrolled clear of it.
     let room = cx.layout_size(&answer_key);
-    let room = room.map_or(0.0, |size| size[1] + ANSWER_BOTTOM) + TEXT_X;
+    let room = room.map_or(0.0, |size| size[1] + ANSWER_AWAY) + TEXT_X;
     let answer = answer.map(|answer| {
-        let widest = TEXT_WIDTH + 2.0 * (TEXT_X - ANSWER_X);
+        let widest = TEXT_WIDTH + 2.0 * INPUT_PADDING;
         let answer = col().key(answer_key).w_full().max_w(widest).child(answer);
         row()
-            .pin(Some(ANSWER_X), None, Some(ANSWER_X), Some(ANSWER_BOTTOM))
+            .pin(Some(ANSWER_AWAY), None, Some(ANSWER_AWAY), Some(ANSWER_AWAY))
             .child(answer)
     });
     let words = col()
@@ -637,7 +641,7 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         .font(TEXT_SM)
         .color(k.ext::<Palette>().muted_foreground)
         .wrap();
-    let words = words.w_full().px(CONTROL_INSET_X).py(CONTROL_INSET_X);
+    let words = words.w_full().px(INPUT_PADDING).py(INPUT_PADDING);
     let open = to_session(ask).map(|open| {
         let key = format!("attention-answer-open-{}", info.attention_id.as_str());
         open.control_size(ControlSize::Regular).build(k).key(key)
@@ -659,18 +663,18 @@ pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, k: &
         .justify_end()
         .center_y()
         .gap(INLINE_GAP)
-        .py(ANSWER_INSET_Y)
-        .children(buttons);
+        .py((COMPOSER_HEIGHT - BUTTON_SM_HEIGHT) / 2.0)
+        .children(buttons.into_iter().map(|button| button.radius(BUTTON_ICON_XS_ROUNDED)));
+    // The field of the answer is a composer: its text brings the inset on the left.
     let answer = row()
         .w_full()
         .flex_wrap()
         .items_end()
         .justify_end()
         .gaps(0.0, INLINE_GAP)
-        .px(ANSWER_INSET_X)
-        .py(ANSWER_INSET_Y)
-        .radius(ANSWER_RADIUS)
-        .border(1.0, if is_wrong { p.blocked } else { p.border })
+        .pr(COMPOSER_PADDING)
+        .radius(COMPOSER_ROUNDED)
+        .border(BORDER_LINE, if is_wrong { p.destructive_foreground } else { p.border })
         .fill(p.raised)
         .children(first)
         .child(buttons);
