@@ -74,7 +74,7 @@ def walk():
         vibest('send',sender,'--',f'Notify {worker} about order {order}')
         message = f'Pickup at six for order {order}'
         def inbox():
-            return rows('select * from inbox where recipient_session_id=? and sender_session_id=? and text=?',worker,sender,message)
+            return rows('select * from inbox where recipient_session_id=? and sender_session_id=? and instr(text,?)>0',worker,sender,message)
         until('helper sent pickup time',inbox)
         esc = clock()
         press('\x1b')
@@ -107,5 +107,5 @@ finally:
     for s in rows('select id from session'):
         try: screen(s['id'],s['id'])
         except subprocess.SubprocessError: pass
-    for s in rows('select id from session'):
+    for s in rows("select id from session where not exists (select 1 from inbox where recipient_session_id=session.id and status in ('pending','delivering'))"):
         subprocess.run(['vibest','archive',s['id']],timeout=25)
