@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 
+import type { Hook } from "../src/hook.ts"
 import { liveText, UNWATCHED_MS, WATCHED_MS } from "../src/live-text.ts"
-import type { Transcript } from "../src/transcript.ts"
 
 const settle = async () => {
   for (let i = 0; i < 10; i++) await Promise.resolve()
@@ -12,7 +12,7 @@ const writer = (watched: boolean) => {
   const timers: Array<{ readonly ms: number; readonly wake: () => void }> = []
 
   const live = liveText(
-    async ({ parts }: Transcript.Live) => {
+    async ({ parts }: Hook.LiveInput) => {
       sent.push(parts.map((part) => `${part.type}:${part.text}`).join("|"))
 
       return { watched }

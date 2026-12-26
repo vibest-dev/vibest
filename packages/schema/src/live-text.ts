@@ -1,13 +1,13 @@
-import type { Transcript } from "./transcript.ts"
+import type { Hook } from "./hook.ts"
 
-type Part = Transcript.Live["parts"][number]
+type Part = Hook.LiveInput["parts"][number]
 
 export const WATCHED_MS = 200
 
 export const UNWATCHED_MS = 2000
 
 export const liveText = (
-  send: (live: Transcript.Live) => Promise<{ readonly watched: boolean }>,
+  send: (live: Hook.LiveInput) => Promise<{ readonly watched: boolean }>,
   after: (ms: number, wake: () => void) => void,
 ) => {
   let parts: ReadonlyArray<Part> = []
