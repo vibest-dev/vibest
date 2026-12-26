@@ -93,6 +93,7 @@
   "expect": [
     "any(.elements[]; .key == \"issues-board\")",
     "first(.elements[] | select(.key == \"issues-board\") | .rect) as $room | [.elements[] | select((.key // \"\") | startswith(\"issues-open-\")) | .rect] | length >= 3 and all(.[]; .[0] >= $room[0] and .[0] + .[2] <= $room[0] + $room[2] + 0.5 and .[2] >= 240)",
+    "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"issues-cards-in_review\"][3] >= $at[\"issue-iss_000000000001FixtureFixture\"][3]",
     "any(.elements[]; .key == \"issues-away\")",
     "any(.elements[]; .key == \"issues-column-done\")",
     "all(.elements[]; .key != \"issue-iss_000000000006FixtureFixture\")"

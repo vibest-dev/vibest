@@ -121,9 +121,13 @@ fn pulls(app: &App) -> &[PullRow] {
 
 /// Lets a page scroll in the room that is left, with a bar beside it.
 fn scrolls(app: &App, key: &str, page: El, k: &Kit) -> El {
+    scrolls_beyond(app, key, page.grow(1.0), k)
+}
+
+/// As [`scrolls`], but no higher than what is in it.
+fn scrolls_beyond(app: &App, key: &str, page: El, k: &Kit) -> El {
     let page = page
         .w_full()
-        .grow(1.0)
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false });
