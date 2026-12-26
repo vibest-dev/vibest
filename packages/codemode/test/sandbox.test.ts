@@ -95,6 +95,67 @@ describe("@vibest/codemode psychoscript sandbox", () => {
     }),
   )
 
+  it.effect("leaves nothing in globals, console state, bindings, or prototypes from one run to the next", () =>
+    Effect.gen(function* () {
+      const runtime = yield* CodeModeRuntime.make()
+
+      const first = yield* runtime.execute({
+        code: `
+          var leakedVar = 1;
+          console.count("hits");
+          console.count("hits");
+          console.group("nested");
+          console.log("inside");
+          store("k", "from-first");
+          return { secret: secret, state: load("k") };
+        `,
+        bindings: { secret: "only-first" },
+        state: { k: "initial" },
+      })
+
+      assert.strictEqual(first.outcome, "succeeded")
+
+      const second = yield* runtime.execute({
+        code: `
+          console.count("hits");
+          return {
+            hasLeakedVar: typeof leakedVar !== "undefined",
+            hasSecret: typeof secret !== "undefined",
+            stored: load("k") ?? null,
+          };
+        `,
+      })
+
+      assert.strictEqual(second.outcome, "succeeded")
+
+      if (second.outcome === "succeeded") {
+        assert.deepStrictEqual(second.value, {
+          hasLeakedVar: false,
+          hasSecret: false,
+          stored: null,
+        })
+        assert.deepStrictEqual(second.logs, ["hits: 1"])
+      }
+
+      yield* runtime.execute({
+        code: `
+          Object.prototype.polluted = true;
+          Array.prototype[Symbol.iterator] = function* () { yield 99; };
+        `,
+      })
+
+      const third = yield* runtime.execute({
+        code: `return { polluted: ({}).polluted ?? null, items: [...[1, 2]] };`,
+      })
+
+      assert.strictEqual(third.outcome, "succeeded")
+
+      if (third.outcome === "succeeded") {
+        assert.deepStrictEqual(third.value, { polluted: null, items: [1, 2] })
+      }
+    }),
+  )
+
   it.effect("terminates infinite CPU loops deterministically via timeoutMs", () =>
     Effect.gen(function* () {
       const runtime = yield* CodeModeRuntime.make()
