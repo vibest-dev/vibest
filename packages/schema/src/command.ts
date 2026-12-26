@@ -44,8 +44,8 @@ export class CommandNeedsTerminal extends GuidedError<CommandNeedsTerminal>()(
   { sessionId: Schema.String, command: Schema.String },
   409,
   (e) => ({
-    message: `/${e.command} works only in the terminal of ${e.sessionId}`,
-    action: "Type it in the session's terminal; nothing was sent.",
+    message: `/${e.command} works only in the agent's terminal`,
+    action: "Type it there; nothing was sent.",
     actionBy: "user",
   }),
 ) {}
