@@ -13,8 +13,8 @@ import { Secret } from "@vibest/core/secret/secret"
 import { SessionNotFound, Session } from "@vibest/core/session"
 import { SessionChat } from "@vibest/core/session/chat"
 import { SessionLaunch } from "@vibest/core/session/entry"
-import { SessionMessages } from "@vibest/core/session/messages"
 import { SessionRequests } from "@vibest/core/session/requests"
+import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { VibestApi } from "@vibest/protocol/api"
@@ -29,6 +29,7 @@ import {
   type EdgeSpec,
   FilesTooLarge,
   SEND_FILES_LIMIT,
+  type SendInput,
   SessionLaunchFailed,
   NoCallingSession,
   NoRuntime,
@@ -97,6 +98,15 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 ),
           )
 
+    const checkFiles = (method: "session.launch" | "session.send", files: SendInput["files"]) =>
+      Effect.gen(function* () {
+        if (files === undefined) return
+        yield* userOnly(method, PERSONS_FILES)
+        const size = files.reduce((sum, { content }) => sum + content.length, 0)
+
+        if (size > SEND_FILES_LIMIT) return yield* new FilesTooLarge({ size, limit: SEND_FILES_LIMIT })
+      })
+
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
     const sessionLaunch = yield* SessionLaunch.Service
@@ -112,7 +122,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const remoteStore = yield* RemoteStore.Service
     const transcript = yield* Transcript.Service
     const requests = yield* SessionRequests.Service
-    const messages = yield* SessionMessages.Service
+    const sends = yield* Sends.Service
     const chat = yield* SessionChat.Service
 
     const byId = (scope: RemoteScope | undefined): RemoteScope | undefined =>
@@ -276,6 +286,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.launch", ({ payload: input }) =>
         Effect.gen(function* () {
           const prompt = yield* userPrompt("session.launch", input.prompt)
+          yield* checkFiles("session.launch", input.files)
           const caller = yield* Caller
           const project = yield* scope("session.launch")
 
@@ -300,7 +311,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             focus: Predicate.isTagged(caller, "Tcp") ? false : (input.focus ?? true),
             runtime: input.runtime,
             agent: input.agent,
+            title: input.title,
             prompt,
+            files: input.files,
           })
         }).pipe(
           Effect.catchTag("SessionRunning", (e) =>
@@ -398,17 +411,11 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         const remoteId = headers[ENVIRONMENT_ID_HEADER]
 
-        const checkFiles = Effect.gen(function* () {
-          if (p.files === undefined) return
-          yield* userOnly("session.send", PERSONS_FILES)
-          const size = p.files.reduce((sum, { content }) => sum + content.length, 0)
-
-          if (size > SEND_FILES_LIMIT) return yield* new FilesTooLarge({ size, limit: SEND_FILES_LIMIT })
-        })
+        const checked = checkFiles("session.send", p.files)
 
         if (remoteId !== undefined)
           return Effect.gen(function* () {
-            yield* checkFiles
+            yield* checked
             const caller = yield* Caller
 
             if (!Predicate.isTagged(caller, "Session"))
@@ -505,7 +512,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               })
             : deliver(id, "queue")
 
-        return checkFiles.pipe(
+        return checked.pipe(
           Effect.andThen(sent),
           Effect.map((sent) => ({
             environmentId: "environmentId" in sent ? sent.environmentId : self.id,
@@ -594,7 +601,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("experimental.session.takeBack", ({ params: { sessionId: id, messageId } }) =>
         personSession("experimental.session.takeBack", id, PERSONS_MESSAGES).pipe(
-          Effect.flatMap((resolved) => messages.takeBack(resolved, messageId)),
+          Effect.flatMap((resolved) => sends.takeBack(resolved, messageId)),
         ),
       )
       .handle("experimental.session.transcript", ({ params: { sessionId: id }, query }) =>

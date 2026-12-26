@@ -82,6 +82,8 @@ first-line summary of its reply, or of its error when it failed, and `state`: `q
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
+A command that agy left running in its background does not make it `working`: its terminal goes on saying so, but once its turn has
+ended `session.status` says `idle`, until its next turn starts.
 On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
 then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
@@ -353,6 +355,7 @@ needs no path on the machine that runs the agent. vibestd writes them to a folde
 `<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
 `<attachment><absolute path></attachment>`, which the agent reads. More than 25 MiB answers `FilesTooLarge` with the size
 and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
+`session.launch` takes them with a first prompt ([S90](entry.md#s90-a-first-prompt-vibest----prompt)).
 
 The transcript (S89) shows the files by name in a message's `files`, in `waiting` and in `delivered`, instead of those
 lines; `part` answers a file's content. A text that quotes such a line of another message shows it as text.

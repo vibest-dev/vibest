@@ -5,6 +5,7 @@
 
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -101,14 +102,17 @@ impl Exec {
     /// Plays the programs of a fixture, `{ "words": ["git", "branch"], "in": "/work", "stdout": "main\n" }`: the first
     /// one answers whose words all stand in the command, in their order, and whose folder, if it has one, is where the
     /// command runs. `code` is 0 and `stderr` empty unless it says so; with `afterMs` it answers that much later.
+    /// With `once` the next call goes on to the next matching answer.
     pub fn played(programs: &Value) -> Exec {
         let programs = programs.as_array().cloned().unwrap_or_default();
+        let used: Vec<_> = programs.iter().map(|_| AtomicBool::new(false)).collect();
         Exec(Arc::new(move |command: Command| -> Running {
-            let known = programs.iter().find(|program| {
+            let known = programs.iter().zip(&used).find_map(|(program, used)| {
                 let mut argv = command.argv.iter();
                 let mut words = program["words"].as_array().into_iter().flatten();
-                words.all(|word| argv.any(|arg| *word == *arg))
-                    && (program["in"].is_null() || program["in"].as_str() == command.cwd.as_deref())
+                let matches = words.all(|word| argv.any(|arg| *word == *arg))
+                    && (program["in"].is_null() || program["in"].as_str() == command.cwd.as_deref());
+                (matches && (program["once"] != true || !used.swap(true, Ordering::Relaxed))).then_some(program)
             });
             let text = |program: &Value, field: &str| program[field].as_str().unwrap_or_default().to_string();
             let after = known.and_then(|program| program["afterMs"].as_u64());

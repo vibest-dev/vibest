@@ -21,8 +21,6 @@ const ASK_CLIENTS = `exec "\${VIBEST_CLI_PATH:-vibest}" harness hook ${hookRoute
 
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
-export const shown = (detail: Taken["detail"]) => formatDelivery(detail)
-
 type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
@@ -461,7 +459,7 @@ export function register(on: On) {
     if (member(waited.body, "ready") !== true) return true
     const turn = running !== undefined
 
-    if ((!turn && !idle()) || draining || queue.length > 0) return false
+    if (woke || (!turn && !idle()) || draining || queue.length > 0) return false
     const r = await post(host, TAKE_ROUTE, { turn }, REPORT_TRY_MS)
 
     if (r.status === 409) return false
@@ -726,7 +724,7 @@ export function register(on: On) {
       draining = true
       queue.shift()
       submitted = batch
-      await host.submit(shown(batch.detail), steer ? false : undefined).then(
+      await host.submit(formatDelivery(batch.detail), steer ? false : undefined).then(
         async (r) => {
           draining = false
 

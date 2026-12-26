@@ -58,22 +58,9 @@ const relativeTo = (directory: string) => {
 
 const SENT_FILE = /^file:(\d+)\/(.+)$/
 
-const MEDIA_TYPES = new Map([
-  ["png", "image/png"],
-  ["jpg", "image/jpeg"],
-  ["jpeg", "image/jpeg"],
-  ["gif", "image/gif"],
-  ["webp", "image/webp"],
-  ["svg", "image/svg+xml"],
-  ["pdf", "application/pdf"],
-])
-
-const mediaTypeOf = (name: string) =>
-  MEDIA_TYPES.get(name.slice(name.lastIndexOf(".") + 1).toLowerCase()) ?? "application/octet-stream"
-
 const sentFile = (messageId: number, name: string, size: number, url = ""): typeof T.FilePart.Type => ({
   type: "file",
-  mediaType: mediaTypeOf(name),
+  mediaType: T.mediaTypeOf(name),
   filename: name,
   url,
   providerMetadata: { vibest: { ref: `file:${messageId}/${name}`, size } },
@@ -256,7 +243,7 @@ export const layer = Layer.effect(
             .read(session, messageId, sent[2]!)
             .pipe(Effect.mapError(() => new T.PartNotFound({ part: ref })))
 
-          const url = `data:${mediaTypeOf(name)};base64,${Base64.encode(content)}`
+          const url = `data:${T.mediaTypeOf(name)};base64,${Base64.encode(content)}`
 
           return { part: sentFile(messageId, name, content.length, url) }
         }
