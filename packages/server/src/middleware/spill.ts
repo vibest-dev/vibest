@@ -83,12 +83,13 @@ const make = (callerOf: CallerOf) =>
         }).pipe(Effect.orElseSucceed(() => response))
 
       return (effect) =>
-        Effect.gen(function* () {
-          const request = yield* HttpServerRequest.HttpServerRequest
+        Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+          const prefer = request.headers[PREFER_HEADER]
 
-          if (!preferences(request.headers[PREFER_HEADER]).includes(MINIMAL_ANSWER)) return yield* effect
+          if (prefer === undefined || !prefer.includes(MINIMAL_ANSWER) || !preferences(prefer).includes(MINIMAL_ANSWER))
+            return effect
 
-          return yield* Effect.flatMap(effect, (response) => spill(request, response))
+          return Effect.flatMap(effect, (response) => spill(request, response))
         })
     }),
   )

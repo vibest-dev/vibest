@@ -99,11 +99,20 @@ const unvaultedIn = (line: string) =>
     .map((candidate) => ({ candidate, value: unquoted(candidate) }))
     .filter(({ value }) => looksSecret(value))
 
-export const replaceKnown = (text: string, known: ReadonlyArray<Known>) =>
-  known
-    .filter(({ value }) => value.length >= MIN_LENGTH)
-    .toSorted((a, b) => b.value.length - a.value.length)
-    .reduce((result, { name, value }) => result.split(value).join(`${PREFIX}${name}>`), text)
+export const prepareKnown = (known: ReadonlyArray<Known>): ReadonlyArray<Known> =>
+  known.filter(({ value }) => value.length >= MIN_LENGTH).toSorted((a, b) => b.value.length - a.value.length)
+
+export const replacePrepared = (text: string, prepared: ReadonlyArray<Known>): string => {
+  let result = text
+
+  for (const { name, value } of prepared) {
+    if (result.includes(value)) result = result.split(value).join(`${PREFIX}${name}>`)
+  }
+
+  return result
+}
+
+export const replaceKnown = (text: string, known: ReadonlyArray<Known>) => replacePrepared(text, prepareKnown(known))
 
 export const unvaultedValues = (text: string) =>
   text

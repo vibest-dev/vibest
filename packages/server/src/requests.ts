@@ -29,19 +29,16 @@ const current = Context.Reference<{ route: string } | undefined>("@vibest/server
 })
 
 export const matched = HttpRouter.middleware((effect) =>
-  Effect.gen(function* () {
-    const counter = yield* current
+  Effect.flatMap(current, (counter) =>
+    counter === undefined
+      ? effect
+      : Effect.flatMap(HttpRouter.RouteContext, ({ route }) => {
+          counter.route = route.path
 
-    if (counter !== undefined) counter.route = (yield* HttpRouter.RouteContext).route.path
-
-    return yield* effect
-  }),
+          return effect
+        }),
+  ),
 )
-
-const statusOf = <E>(exit: Exit.Exit<{ readonly status: number }, E>) =>
-  Exit.isSuccess(exit)
-    ? Effect.succeed(exit.value.status)
-    : Effect.map(HttpServerError.causeResponse(exit.cause), ([response]) => response.status)
 
 export const counted = HttpMiddleware.make((app) =>
   Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
@@ -50,9 +47,13 @@ export const counted = HttpMiddleware.make((app) =>
     return app.pipe(
       Effect.provideService(current, counter),
       Effect.onExit((exit) =>
-        statusOf(exit).pipe(
-          Effect.flatMap((status) => Metric.update(answered, `${request.method} ${counter.route} ${status}`)),
-        ),
+        Exit.isSuccess(exit)
+          ? Metric.update(answered, `${request.method} ${counter.route} ${exit.value.status}`)
+          : HttpServerError.causeResponse(exit.cause).pipe(
+              Effect.flatMap(([response]) =>
+                Metric.update(answered, `${request.method} ${counter.route} ${response.status}`),
+              ),
+            ),
       ),
     )
   }),

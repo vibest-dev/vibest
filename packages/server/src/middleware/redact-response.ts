@@ -66,13 +66,10 @@ export const redactResponseLayer = HttpRouter.middleware(
     const secrets = yield* Secret.Service
 
     return (effect) =>
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest
+      Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => {
+        if (request.headers[SESSION_HEADER] === undefined && request.headers[VIA_HEADER] === undefined) return effect
 
-        if (request.headers[SESSION_HEADER] === undefined && request.headers[VIA_HEADER] === undefined)
-          return yield* effect
-
-        return yield* effect.pipe(
+        return effect.pipe(
           Effect.map((response) => redactResponse(response, secrets.redactJson)),
           Effect.catchCause((cause) =>
             HttpServerError.causeResponse(cause).pipe(

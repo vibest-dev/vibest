@@ -157,17 +157,49 @@ export const make = Effect.gen(function* () {
 
   const known = store.read.pipe(Effect.map(knownIn))
 
-  const redact = (text: string) => Redact.replaceKnown(text, knownIn(store.snapshot()).flatMap(withEscaped))
+  let cachedDocument: SecretStore.Document | undefined
+  let cachedPrepared: ReadonlyArray<Redact.Known> = []
 
-  const redactJson = (text: string) =>
-    Option.match(decodeJson(text), {
-      onNone: () => redact(text),
+  const preparedKnown = (): ReadonlyArray<Redact.Known> => {
+    const current = store.snapshot()
+
+    if (current !== cachedDocument) {
+      cachedDocument = current
+      cachedPrepared = Redact.prepareKnown(knownIn(current).flatMap(withEscaped))
+    }
+
+    return cachedPrepared
+  }
+
+  const redact = (text: string) => Redact.replacePrepared(text, preparedKnown())
+
+  const redactJson = (text: string) => {
+    const prepared = preparedKnown()
+
+    if (prepared.length === 0) return text
+
+    if (!text.includes("\\u")) {
+      let hit = false
+
+      for (const entry of prepared) {
+        if (text.includes(entry.value)) {
+          hit = true
+          break
+        }
+      }
+
+      if (!hit) return text
+    }
+
+    return Option.match(decodeJson(text), {
+      onNone: () => Redact.replacePrepared(text, prepared),
       onSome: (value) => {
-        const redacted = redactStrings(value, redact)
+        const redacted = redactStrings(value, (s) => Redact.replacePrepared(s, prepared))
 
         return redacted === value ? text : JSON.stringify(redacted)
       },
     })
+  }
 
   yield* store.read.pipe(Effect.ignore)
 

@@ -38,25 +38,49 @@ import {
 import { SessionId } from "@vibest/schema/id"
 import { LocalPath } from "@vibest/schema/local-path"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Data, Effect, Layer, Option, Predicate, Schema } from "effect"
+import { Data, Effect, Layer, Predicate, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 
 const SETTLEMENTS: ReadonlySet<string> = new Set(["hook.executionEnd", "hook.prompt"])
+const PROTOCOL_STRING = String(PROTOCOL)
+const UTF8 = new TextDecoder("utf-8", { fatal: true })
 
 export type Read = (name: string) => string | undefined
 
-const utf8 = Option.liftThrowable((value: string) =>
-  new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(value, (char) => char.charCodeAt(0))),
-)
+const decodeUtf8 = (value: string): string | undefined => {
+  for (let i = 0; i < value.length; i++) {
+    if (value.charCodeAt(i) >= 128) {
+      const bytes = new Uint8Array(value.length)
+
+      for (let j = 0; j < value.length; j++) bytes[j] = value.charCodeAt(j)
+
+      try {
+        return UTF8.decode(bytes)
+      } catch {
+        return undefined
+      }
+    }
+  }
+
+  return value
+}
 
 export const reader =
   (headers: Headers.Headers): Read =>
-  (name) =>
-    Option.getOrUndefined(Option.flatMap(Headers.get(headers, name), utf8))
+  (name) => {
+    const raw = headers[name] ?? headers[name.toLowerCase()]
 
-const notUtf8 = (headers: Headers.Headers) =>
-  Object.keys(headers).find((name) => name.startsWith("vibest-") && Option.isNone(utf8(headers[name]!)))
+    return raw === undefined ? undefined : decodeUtf8(raw)
+  }
+
+const notUtf8 = (headers: Headers.Headers) => {
+  for (const name in headers) {
+    if (name.startsWith("vibest-") && decodeUtf8(headers[name]!) === undefined) return name
+  }
+
+  return undefined
+}
 
 const itemOf = (read: Read, name: string) => {
   const value = read(name)
@@ -248,11 +272,25 @@ export const resolveCaller = (
   method: string,
 ) =>
   Effect.gen(function* () {
-    const read = reader(headers)
     const bad = (message: string) => new InvalidCaller({ method, message })
     const invalid = notUtf8(headers)
 
     if (invalid !== undefined) return yield* bad(`${method}: the ${invalid} header is not UTF-8`)
+
+    if (
+      headers[SESSION_HEADER] === undefined &&
+      headers[VIA_HEADER] === undefined &&
+      headers[HARNESS_HEADER] === undefined &&
+      headers[APP_HEADER] === undefined &&
+      headers[DIRECTORY_HEADER] === undefined
+    ) {
+      const rawProject = headers[PROJECT_HEADER]
+      const projectId = rawProject === undefined ? undefined : decodeUtf8(rawProject)
+
+      return Callers.Cli(projectId === undefined || projectId === "" ? {} : { projectId })
+    }
+
+    const read = reader(headers)
     const unparsed = malformed(read)
 
     if (unparsed !== undefined) return yield* bad(`${method}: the ${unparsed} header does not parse`)
@@ -332,24 +370,28 @@ export const RemoteCallsLive = Layer.effect(
   Effect.gen(function* () {
     const { version } = yield* App.Service
 
+    const checkRemote = (
+      request: HttpServerRequest.HttpServerRequest,
+      method: string,
+    ): Effect.Effect<void, InvalidCaller | ProtocolRejected> => {
+      if (request.headers[VIA_HEADER] === undefined) return Effect.void
+      const read = reader(request.headers)
+
+      if (read(VIA_HEADER) === undefined) return Effect.void
+      const rejected = generationMismatch(read, version)
+
+      if (rejected) return Effect.fail(protocolRejected(method, rejected))
+
+      if (!REMOTE_CALLS.has(method))
+        return Effect.fail(new InvalidCaller({ method, message: `a remote vibestd may not call ${method}` }))
+
+      return Effect.void
+    }
+
     return RemoteCallsMiddleware.of((effect, { endpoint }) =>
-      Effect.gen(function* () {
-        const read = reader((yield* HttpServerRequest.HttpServerRequest).headers)
-
-        if (read(VIA_HEADER) === undefined) return yield* effect
-
-        const rejected = generationMismatch(read, version)
-
-        if (rejected) return yield* protocolRejected(endpoint.identifier, rejected)
-
-        if (!REMOTE_CALLS.has(endpoint.identifier))
-          return yield* new InvalidCaller({
-            method: endpoint.identifier,
-            message: `a remote vibestd may not call ${endpoint.identifier}`,
-          })
-
-        return yield* effect
-      }),
+      Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => checkRemote(request, endpoint.identifier)).pipe(
+        Effect.andThen(effect),
+      ),
     )
   }),
 )
@@ -360,15 +402,23 @@ export const ProtocolMiddlewareLive = Layer.effect(
     const sessionStore = yield* SessionStore.Service
     const { version } = yield* App.Service
 
+    const checkRequest = (request: HttpServerRequest.HttpServerRequest, method: string) => {
+      if (
+        request.headers[VIA_HEADER] === undefined &&
+        request.headers[SESSION_HEADER] === undefined &&
+        request.headers[PROTOCOL_HEADER] === PROTOCOL_STRING
+      )
+        return Effect.void
+
+      return Effect.flatMap(checkProtocol(sessionStore, reader(request.headers), version), (rejected) =>
+        rejected ? Effect.fail(protocolRejected(method, rejected)) : Effect.void,
+      )
+    }
+
     return ProtocolMiddleware.of((effect, { endpoint }) =>
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest
-        const rejected = yield* checkProtocol(sessionStore, reader(request.headers), version)
-
-        if (rejected) return yield* protocolRejected(endpoint.identifier, rejected)
-
-        return yield* effect
-      }),
+      Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) => checkRequest(request, endpoint.identifier)).pipe(
+        Effect.andThen(effect),
+      ),
     )
   }),
 )
