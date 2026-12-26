@@ -51,11 +51,13 @@ pub fn register(app: &mut Builder) {
 /// The menu of a session's or a terminal's tab.
 pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
     let store = &app[&STORE];
-    let Some(id) = store.row_of(project, key) else {
+    let Some(layout) = store.terminal_layout(project) else {
         return vec![];
     };
-    let row = &store.terminal_layout(project).unwrap().places[id].tabs;
-    let Some(tab) = row.iter().find(|tab| tab.key() == key) else {
+    let Some((row, tab)) = layout.places.values().find_map(|row| {
+        let tab = row.tabs.iter().find(|tab| tab.key() == key)?;
+        Some((&row.tabs, tab))
+    }) else {
         return vec![];
     };
     let of = (project.to_string(), key.to_string());
