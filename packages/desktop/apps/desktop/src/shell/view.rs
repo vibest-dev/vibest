@@ -202,7 +202,7 @@ fn panel_page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
         PanelTab::Files => Some(vibest_feature_files::view(app, cx, item)),
         PanelTab::Library => Some(vibest_feature_files::library::view(app, cx)),
         PanelTab::Prs => Some(vibest_feature_pulls::view(app, cx, item)),
-        tab => vibest_feature_project::page(app, cx, tab),
+        _ => vibest_feature_project::page(app, cx, item),
     }
 }
 

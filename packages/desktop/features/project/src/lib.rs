@@ -5,6 +5,7 @@
 
 mod agents;
 mod issue_card;
+mod issue_page;
 mod issues;
 mod notes;
 mod overview;
@@ -17,7 +18,7 @@ use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState};
-use vibest_state::panel_tabs::PanelTab;
+use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use vibest_ui::stories::Story;
 
 pub use panel::{page, tabs};
@@ -29,13 +30,25 @@ pub const STORIES: &[Story] = &[
         app[&STORE].open(Page::Project("h/cards".into()));
         app[&STORE].open_item(PanelItem::Tab(PanelTab::Agents), false);
     }),
+    ("issues", |app| {
+        app[&STORE].open(Page::Project("h/cards".into()));
+        app[&STORE].show_tab(PanelTab::Issues);
+    }),
+    ("issue", |app| {
+        app[&STORE].open(Page::Project("h/cards".into()));
+        let page = PanelFile {
+            path: "iss_000000000002FixtureFixture".into(),
+            issue: Some(2),
+            ..PanelFile::default()
+        };
+        app[&STORE].open_item(PanelItem::File(page), true);
+    }),
 ];
 
 const PANEL_INSET: f32 = 6.0;
 const SECTION_GAP: f32 = 8.0;
 const CARD_STACK_GAP: f32 = 4.0;
 const CARD_PART_GAP: f32 = 4.0;
-const HEADING_HEIGHT: f32 = 28.0;
 const TAG_HEIGHT: f32 = 20.0;
 const TAG_INSET_X: f32 = 6.0;
 

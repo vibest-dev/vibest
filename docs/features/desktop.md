@@ -125,8 +125,16 @@ Earlier to see the project's last twenty agents that ended. Choose Show more for
 opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages or says why it cannot
 read them. Sending a message resumes the same session.
 
-Issues shows the board or the list, finds an issue by its words, makes a new one from a title, and changes its status
-and title; the chips on a card lead to its sessions, files, pull requests and links. Notes shows the project's `notes.md`.
+Issues shows a list by status in a narrow panel and a board where three whole columns fit; a button changes between them
+from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and a
+click brings one back. In each status an issue whose agent needs you or failed comes first, then the one that changed last.
+A card or row has the whole title up to three lines, the agents that work, need you or failed, how many files and links
+there are, and a pull request with its state. The search finds an issue by its number, its title and what it links to.
+
+A click opens the issue in a tab of its own, a preview as a file is, with every agent, file, pull request and link, each to
+be opened from there; the agents that ended are folded. An issue on an agent and in Attention leads there too, and so does a
+new one, which is made from a title. The status and the title change on the card and on the page, and both start an agent.
+Notes shows the project's `notes.md`.
 
 ## Files, Library and Changes
 

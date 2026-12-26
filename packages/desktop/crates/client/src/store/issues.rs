@@ -16,7 +16,7 @@ pub(super) fn target(data: &ProjectData) -> Target {
 }
 
 impl Store {
-    /// Makes an issue in the project on screen, and leads to it.
+    /// Makes an issue in the project on screen, and opens its page.
     pub fn create_issue(&self, title: String) {
         let Some(target) = self.project().map(target) else {
             return;
@@ -30,7 +30,7 @@ impl Store {
         };
         let answer = async move { client.issue_create(&target, &input).await };
         let show = |store: &mut Self, answer: Result<IssueInfo, Error>| match answer {
-            Ok(issue) => store.show_issue(&issue.issue_id),
+            Ok(issue) => store.show_issue(&issue),
             Err(error) => store.fail("Couldn't create the issue", error.message()),
         };
         self.after(answer, show).detach();

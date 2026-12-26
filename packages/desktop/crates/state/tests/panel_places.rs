@@ -51,6 +51,26 @@ fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
 }
 
 #[test]
+fn the_page_of_an_issue_is_a_tab_that_leads_back_to_issues() {
+    let issue = |number| {
+        PanelItem::File(PanelFile {
+            path: format!("iss_{number}"),
+            issue: Some(number),
+            ..PanelFile::default()
+        })
+    };
+    let mut panel = PanelState::default();
+    panel.open_item(issue(1), false);
+    panel.open_item(issue(2), false);
+    assert_eq!(panel.layout.place_of(&issue(1)), None);
+    assert_eq!(issue(2).page(), PanelTab::Issues);
+    let saved: PanelState = serde_json::from_value(json!(panel)).unwrap();
+    assert_eq!(saved.focused().active(), &issue(2));
+    panel.close_item(&issue(2));
+    assert_eq!(panel.focused().active(), &ISSUES);
+}
+
+#[test]
 fn a_preview_follows_its_tab_and_a_kept_file_stays_beside_it() {
     let mut panel = PanelState::default();
     let files = PanelItem::Tab(PanelTab::Files);

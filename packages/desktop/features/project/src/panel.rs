@@ -12,13 +12,13 @@ use vibest_state::panel_tabs::{ALL_TABS, PANEL_TAB_GAP, PanelFile, PanelTab, Pan
 use vibest_state::pulls::PullState;
 use vibest_state::split_layout::Side;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, tab_mark, themed};
+use vibest_ui::parts::{file_badge, file_glyph, icon_button, raised, status_icon, tab_mark, themed};
 use vibest_ui::split::movable;
 use vibest_ui::style::{BODY, HIT_BOX, INLINE_GAP, INLINE_ICON, META, RADIUS, TAB_HEIGHT};
 use vibest_ui::tab_row::{scrolls, short_tabs, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
-use crate::{agents, change_panel, issues, notes, overview, places};
+use crate::{agents, change_panel, issue_page, issues, notes, overview, places};
 
 const TAB_LEFT: f32 = 6.0;
 const TAB_GAP: f32 = 3.0;
@@ -87,19 +87,25 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     true
 }
 
-pub fn page(app: &App, cx: &mut Cx<App>, tab: PanelTab) -> Option<El> {
-    let page = match tab {
-        PanelTab::Overview => overview::view(app, cx),
-        PanelTab::Agents => agents::view(app, cx),
-        PanelTab::Issues => issues::view(app, cx),
-        PanelTab::Notes => notes::view(app, cx),
-        PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => return None,
+pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
+    let (page, name) = match (item.page(), item.file()) {
+        (PanelTab::Issues, Some(file)) => (issue_page::view(app, cx, &file.path), file.path.as_str()),
+        (tab, _) => {
+            let page = match tab {
+                PanelTab::Overview => overview::view(app, cx),
+                PanelTab::Agents => agents::view(app, cx),
+                PanelTab::Issues => issues::view(app, cx),
+                PanelTab::Notes => notes::view(app, cx),
+                PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => return None,
+            };
+            (page, tab.label())
+        }
     };
     let page = col().w_full().grow(1.0).shrink().min_h(0.0).child(page);
     Some(
         page.mount_whole()
             .transition(Transition::none())
-            .key(format!("page-{}", tab.label())),
+            .key(format!("page-{name}")),
     )
 }
 
@@ -374,12 +380,12 @@ fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &P
         }
         PanelItem::File(file) => {
             let is_preview = panel.preview.as_ref().is_some_and(|each| each.same(file));
-            let (title, glyph) = file_mark(file, size, p);
+            let (title, about, glyph) = file_mark(file, size, store, p);
             Label {
                 title,
                 about: match is_preview {
-                    true => format!("{} · Double-click to keep", file.path),
-                    false => file.path.clone(),
+                    true => format!("{about} · Double-click to keep"),
+                    false => about,
                 },
                 glyph,
                 count: 0,
@@ -390,13 +396,29 @@ fn label(item: &PanelItem, size: PanelTabSize, is_on: bool, store: &Store, p: &P
     }
 }
 
-fn file_mark(file: &PanelFile, size: PanelTabSize, p: &Palette) -> (String, El) {
+/// The name of a file, a pull request or an issue on its tab, what the tab says of it, and its sign.
+fn file_mark(file: &PanelFile, size: PanelTabSize, store: &Store, p: &Palette) -> (String, String, El) {
+    if let Some(number) = file.issue {
+        let name = format!("I-{number}");
+        return match issues::issue(store, &file.path) {
+            Some(issue) => {
+                let about = format!("{name} · {}", issue.title.as_str());
+                (name, about, status_icon(issue.status, INLINE_ICON, p))
+            }
+            None => (
+                name.clone(),
+                name,
+                icon(&icons::CIRCLE_CHECK, INLINE_ICON).color(p.muted),
+            ),
+        };
+    }
+    let about = file.path.clone();
     let Some(pull) = &file.pull else {
         let glyph = match size.compact {
             true => file_glyph(&file.path, p),
             false => file_badge(&file.path, true, p),
         };
-        return (file_name(&file.path).into(), glyph);
+        return (file_name(&file.path).into(), about, glyph);
     };
     let glyph = match pull.state {
         PullState::Open => &icons::PULL_REQUEST,
@@ -405,7 +427,7 @@ fn file_mark(file: &PanelFile, size: PanelTabSize, p: &Palette) -> (String, El) 
         PullState::Closed => &icons::PULL_REQUEST_CLOSED,
     };
     let glyph = icon(glyph, INLINE_ICON).color(themed(pull.state.color(), p));
-    (format!("#{}", pull.number), glyph)
+    (format!("#{}", pull.number), about, glyph)
 }
 
 /// What is written on a tab.
@@ -502,8 +524,8 @@ fn close_slot(count: Option<El>, close: El) -> El {
 
 fn close_button(item: &PanelItem, name: &str, k: &Kit) -> El {
     let hint = match item {
-        PanelItem::Tab(_) => "Close tab",
-        PanelItem::File(_) => "Close file",
+        PanelItem::File(file) if file.issue.is_none() => "Close file",
+        _ => "Close tab",
     };
     let closed = item.clone();
     icon_button(&icons::X, hint, false)
