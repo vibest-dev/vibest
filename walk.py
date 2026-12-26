@@ -275,6 +275,12 @@ def main():
         run = json.loads(slot("vibest", "workflow", "get", runs["running"], "--full"))
         if run["status"] != "stopped":
             FAILED.append("the run is " + run["status"] + " after Stop")
+    if open_run(creator, runs["done"]):
+        steps = keys("workflow-step-")
+        tap(steps[0]) if not keys("workflow-agent-") else None
+        if tap(keys("workflow-agent-")[0]) if keys("workflow-agent-") else FAILED.append("no way to the agent"):
+            idle(4)
+            pic("open-agent-dark")
     if CLIENT:
         CLIENT.kill()
 
