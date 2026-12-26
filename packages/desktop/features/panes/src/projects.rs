@@ -1,7 +1,7 @@
 //! The projects on screen, each in a rounded pane of its own under the row of its tabs: how they stand beside and above
 //! each other, which of them is in use, and what a drag of one does there.
 
-use rune::{Cursor, Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el, row, text};
+use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
@@ -9,18 +9,14 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::split_layout::{Area, Side, SplitLayout};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
-use vibest_ui::split::{MovedProject, divider, movable, place, takes};
-use vibest_ui::style::{BODY, CHROME_ICON, EDGE, GAP, HIT_BOX, INLINE_GAP, INLINE_GAP_TIGHT};
+use vibest_ui::split::{MovedProject, divider, place, takes};
+use vibest_ui::style::{EDGE, GAP, HIT_BOX, INLINE_GAP_TIGHT};
 use vibest_ui::theme::Palette;
-use vibest_ui::tile::project_tile;
 
 use crate::split::TERMINAL_INSET;
-use crate::tabs::SHORT_BAR;
 use crate::{PANES, is_looking, split, start, tabs, without_project};
 
 const ROOM: &str = "projects";
-/// The longest name in the bar of a project.
-const NAME_WIDTH: f32 = 180.0;
 
 pub fn pane_key(project: &str) -> String {
     format!("project-pane-{project}")
@@ -109,7 +105,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
     room.child(parts)
 }
 
-/// The project has no frame of its own. Its name travels with the top left panel.
+/// The project has no frame of its own. Its controls travel with the top left panel.
 fn panels(
     app: &App,
     cx: &mut Cx<App>,
@@ -136,9 +132,6 @@ fn panels(
         let key = layout
             .and_then(|layout| layout.places[id].current())
             .map(|tab| tab.key());
-        if top {
-            line = line.child(name(app, group, projects, wide >= SHORT_BAR, &k));
-        }
         if tree.is_split()
             && let Some(key) = &key
         {
@@ -216,47 +209,6 @@ fn panels(
     }
     let panels = el().absolute(-GAP / 2., -GAP / 2.).size(room.0, room.1).children(parts);
     el().child(panels)
-}
-
-/// The project over its tabs, by which it is moved.
-fn name(app: &App, group: &ProjectGroup, layout: &SplitLayout, in_words: bool, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
-    let store = &app[&STORE];
-    let is_used = layout.focused() == group.key;
-    let tone = if is_used { p.foreground } else { p.muted };
-    let tile = project_tile(
-        app,
-        &group.name,
-        store.project_color(group),
-        store.favicon(group),
-        CHROME_ICON,
-    );
-    let name = row()
-        .key(format!("project-name-{}", group.key))
-        .label(group.full_name())
-        .shrink()
-        .min_w(CHROME_ICON)
-        .max_w(NAME_WIDTH)
-        .h(HIT_BOX)
-        .px(INLINE_GAP_TIGHT)
-        .gap(INLINE_GAP)
-        .center_y()
-        .child(tile)
-        .children(in_words.then(|| {
-            text(group.label.as_str())
-                .font(BODY)
-                .color(tone)
-                .truncate()
-                .shrink()
-                .min_w(0.0)
-        }));
-    match layout.zoomed() {
-        Some(_) => name,
-        None => {
-            let name = name.cursor(Cursor::Grab).help("Drag to move this project");
-            movable(name, MovedProject(group.key.clone()), &group.label)
-        }
-    }
 }
 
 /// What can be done with a project beside others.

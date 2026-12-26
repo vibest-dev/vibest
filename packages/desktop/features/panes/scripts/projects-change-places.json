@@ -19,7 +19,7 @@
     {
       "t": 1.6,
       "type": "drag",
-      "key": "project-name-h/cards",
+      "key": "project-h/cards",
       "to": "project-pane-h/focus",
       "dur": 0.3
     }

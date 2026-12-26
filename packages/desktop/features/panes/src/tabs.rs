@@ -30,8 +30,8 @@ use crate::{MenuOf, PANES, close, opens, switch};
 const USUAL_WIDTH: f32 = 152.0;
 /// A narrower tab has room for its tile alone.
 const TILE_ONLY: f32 = 56.0;
-/// A narrower pane has no room for its project's name, nor to move the window by.
-pub(crate) const SHORT_BAR: f32 = 300.0;
+/// A narrower pane combines its overflow controls.
+const SHORT_BAR: f32 = 300.0;
 const PROGRAM_TILE: f32 = 18.0;
 const CLOSE_BOX: f32 = 18.0;
 const MARK: f32 = 12.0;
