@@ -23,7 +23,6 @@ mod tabs;
 mod terminals;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -42,7 +41,7 @@ use vibest_state::groups::{
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
-use vibest_state::panel_tabs::PanelFile;
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
 use vibest_state::split_layout::Splits;
@@ -137,6 +136,8 @@ pub struct Store {
     last_project: Option<String>,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
+    /// The last conversation shown in each project, for Agents beside a plain terminal.
+    last_agent: BTreeMap<String, String>,
     attention: usize,
     automations: usize,
     /// Answered here, hidden until vibestd's list no longer has them.
@@ -166,7 +167,7 @@ pub struct Store {
     seats: Vec<(String, Beside)>,
     panels: Panels,
     /// The lines to show of a file that was just opened.
-    lines: Option<(PanelFile, RangeInclusive<usize>)>,
+    lines: Option<(PanelFile, FileMark)>,
     /// The branch picked on the Changes page of each project, by `Place.project`.
     picks: HashMap<String, String>,
     /// The folder of a session whose changes were asked for, by project.
@@ -228,6 +229,7 @@ impl Store {
             groups: vec![],
             last_project: None,
             project: None,
+            last_agent: BTreeMap::new(),
             attention: 0,
             automations: 0,
             answered: HashSet::new(),
@@ -447,6 +449,7 @@ impl Store {
             .extend(sessions.map(|session| (session.key(), session.title.clone())));
         self.splits.settle(&mut self.tabs, &mut live);
         self.tabs.prune(&live);
+        self.last_agent.retain(|key, _| self.tabs.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();
         self.statuses
             .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
@@ -470,6 +473,7 @@ impl Store {
                 carry(&mut self.tabs.by_project, &from, to);
                 carry(&mut self.numbers.0, &from, to);
                 carry(&mut self.panels, &from, to);
+                carry(&mut self.last_agent, &from, to);
                 if self.last_project.as_ref() == Some(&from) {
                     self.last_project = Some(to.clone());
                 }
@@ -481,10 +485,14 @@ impl Store {
     }
 
     fn derive_project(&mut self) {
-        self.project = self
-            .group()
-            .zip(self.member())
-            .map(|(group, member)| project::project_data(&self.snapshot, group, member, self.session()));
+        if let Some((group, session)) = self.group().zip(self.session()) {
+            let (key, pane) = (group.key.clone(), pane_of(session));
+            self.last_agent.insert(key, pane);
+        }
+        self.project = self.group().zip(self.member()).map(|(group, member)| {
+            let last = self.tab().and_then(|_| self.last_agent.get(&group.key));
+            project::project_data(&self.snapshot, group, member, self.session(), last.map(String::as_str))
+        });
     }
 
     /// The session the panel follows: the conversation on screen, else the main one. None on the start page, which
@@ -503,7 +511,7 @@ impl Store {
         chosen.or_else(|| active_project_member(group, self.followed()))
     }
 
-    /// What the tabs follow. Every listed session runs until its agent was left.
+    /// What the tabs follow.
     fn live_sessions(&self, numbers: &mut Numbers) -> LiveSessions {
         let state = &self.snapshot.state;
         let mut sessions = vec![];
@@ -511,8 +519,7 @@ impl Store {
             let is_top = |s: &Session| group.tops.iter().any(|top| top.key() == s.key());
             let others = group.sessions.iter().filter(|s| !is_top(s));
             // The main ones come in the order the project keeps them in.
-            let runs = |s: &&Session| !self.has_ended(&pane_of(s));
-            for session in group.tops.iter().chain(others).filter(runs) {
+            for session in group.tops.iter().chain(others) {
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),
