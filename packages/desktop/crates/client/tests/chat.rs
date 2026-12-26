@@ -637,7 +637,7 @@ async fn a_conversation_on_screen_is_read_again_when_its_session_says_so() {
     assert_eq!(vibestd.asked(&read).len(), 1);
     // The agent began another record: what is there goes.
     let gone = json!({ "_tag": "InvalidCursor", "message": "This record is over" });
-    let mut other = page();
+    let mut other: Value = serde_json::from_str(&page().to_string().replace("c41:", "c42:")).unwrap();
     other["data"].as_array_mut().unwrap().truncate(2);
     vibestd.data().answers.insert(since(), gone);
     vibestd.data().answers.insert(read.clone(), other);

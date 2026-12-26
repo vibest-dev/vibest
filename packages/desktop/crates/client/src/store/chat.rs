@@ -488,7 +488,7 @@ impl Store {
             };
             let page = client.session_message_list(&target, &session_id, which.cursor()).await;
             match page {
-                // The agent began another record.
+                // The agent began another record, or its turn is longer than a page.
                 Err(Error::Api { ref tag, .. }) if tag == "InvalidCursor" && matches!(which, Which::Since(_)) => {
                     let page = client.session_message_list(&target, &session_id, None).await;
                     (Which::Newest, inbox, page)
