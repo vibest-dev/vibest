@@ -453,6 +453,20 @@ http
 
       return json({ link: `${http.url}/auth/enter?token=${data[0].environmentId}.${http.token}` })
     }
+    if (url.pathname === "/computer") {
+      // Its vibestd stops, or starts again and an agent gets a message from outside of the phone.
+      const vibest = (...args) => childProcess.execFileSync("vibest", args, { encoding: "utf8", cwd: `${process.env.HOME}/shop` })
+      const at = () => new Date().toISOString()
+      const began = at()
+      if (url.searchParams.get("on") === "0") vibest("server", "stop")
+      else {
+        vibest("server", "start")
+        vibest("send", JSON.parse(vibest("ls")).data[0].sessionId, "--", "Is the computer back?")
+      }
+      fs.appendFileSync(`${LOG}.computer`, `${url.search} ${began} ${at()}\n`)
+
+      return json({})
+    }
     if (request.method !== "POST")
       return json({ object: "list", data: ["local", "local-large"].map((id) => ({ id, object: "model" })) })
     if (url.pathname.endsWith("/count_tokens")) return json({ input_tokens: usage.input })

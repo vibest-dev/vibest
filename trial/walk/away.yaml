@@ -1,0 +1,45 @@
+appId: dev.vibest.mobile
+---
+# A chat that was read, its computer goes away and comes back.
+- runFlow: common/open.yaml
+- extendedWaitUntil:
+    visible: "It is a small shop.*"
+    timeout: 60000
+- takeScreenshot: ${WHO}-away-1-read
+- back
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 20000
+- evalScript: ${http.get('http://127.0.0.1:8931/computer?on=0')}
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-away-2-computer-gone
+- tapOn:
+    id: "agent-.*"
+    index: 0
+- takeScreenshot: ${WHO}-away-3-opened-again
+- extendedWaitUntil:
+    visible: "It is a small shop.*"
+    timeout: 5000
+- takeScreenshot: ${WHO}-away-4-its-text
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${WHO}-away-5-later
+- evalScript: ${http.get('http://127.0.0.1:8931/computer?on=1')}
+- repeat:
+    times: 6
+    commands:
+      - evalScript: ${output.n = (output.n || 0) + 1}
+      - takeScreenshot: ${WHO}-away-6-back-${output.n}
+- extendedWaitUntil:
+    visible: "Understood: .Is the computer back.*"
+    timeout: 30000
+- takeScreenshot: ${WHO}-away-7-goes-on
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Go on please
+- extendedWaitUntil:
+    visible: "Understood: .Go on please.*"
+    timeout: 60000
+- takeScreenshot: ${WHO}-away-8-answered

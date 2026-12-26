@@ -58,7 +58,7 @@ order+=(pages)
 } > "$flows/config.yaml"
 
 # What the programs show in their terminals meanwhile, with the state vibest gives them.
-( cd "${PROJECT:-$HOME/shop}" && while sleep 20; do
+( cd "${PROJECT:-$HOME/shop}" && while [ -z "${ACTS:-}" ] && sleep 20; do
     date -u +"== %T"
     vibest ls | jq -c '.data[] | [.harness, .state, .needs, .execution.outcome]'
     vibest ls | jq -r '.data[].sessionId' | while read -r id; do vibest read "$id" | tail -30; done
