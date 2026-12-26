@@ -168,6 +168,29 @@
             "cursor": {}
           }
         }
+      },
+      {
+        "type": "session.inbox.enqueued",
+        "durable": {
+          "aggregateId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "seq": 1,
+          "version": 4
+        },
+        "data": {
+          "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "messageId": 11,
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
+          },
+          "text": "The test for zero is on my branch.",
+          "delivery": "steer",
+          "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001"
+        },
+        "eventId": "evt_000000000002FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
       }
     ]
   }
