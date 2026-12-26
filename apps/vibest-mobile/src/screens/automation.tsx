@@ -34,6 +34,8 @@ import { Button, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBann
 
 const FEW = 3
 
+const SENDS_TO = "Sends to "
+
 const toneOf = (automation: HubAutomation, now: number): ToneName => {
   if (hasFailed(automation, now)) return "error"
 
@@ -167,7 +169,8 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   }
 
   const group = projectFinder(groups)(item)
-  const target = targetText(item, creatorOf(item, group))
+  const target = targetText(item, creatorOf(item, group), group)
+  const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
 
   return (
     <Screen onRefresh={refresh}>
@@ -184,7 +187,9 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
         {item.lastRunAt === undefined ? null : (
           <ListRow subtitle={`${ago(item.lastRunAt, now)} · ${runCounts(item)}`} title="Last run" />
         )}
-        {target === null ? null : <ListRow subtitle={target} title="Sends" />}
+        {target === null ? null : (
+          <ListRow subtitle={receiver ?? target} title={receiver === null ? "Sends" : SENDS_TO.trim()} />
+        )}
         {group === null ? null : <ListRow subtitle={group.label} title="Project" />}
       </Section>
       <Section title={item.action.type === "prompt" ? "Prompt" : "Code"}>

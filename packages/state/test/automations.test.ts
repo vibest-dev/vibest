@@ -149,27 +149,34 @@ describe("automation detail text", () => {
     )
   })
 
+  const session = (address: string | null): VibestSession => ({
+    session: {
+      sessionId: "ses_1",
+      environmentId: "env_local",
+      projectId: "prj_1",
+      title: "Triage bugs",
+    } as VibestSession["session"],
+    local: true,
+    parent: null,
+    address,
+    status: "idle",
+    branch: "",
+  })
+
+  const web = (address: string | null): ProjectGroup => ({
+    ...group("web", "Web", "env_local", "prj_1"),
+    sessions: [session(address)],
+  })
+
+  it("names the session it sends to by its title while the project lists it", () => {
+    const sends = automation({ target: { type: "send", sessionId: "ses_1" } })
+
+    expect(targetText(sends, null, web(null))).toBe("Sends to Triage bugs")
+    expect(targetText(sends, null, group("web", "Web", "env_local", "prj_1"))).toBe("Sends to session ses_1")
+  })
+
   it("opens the creator only while it has a terminal, and still names it after", () => {
     const made = automation({ actor: { type: "session", environmentId: "env_local", sessionId: "ses_1" } })
-
-    const session = (address: string | null): VibestSession => ({
-      session: {
-        sessionId: "ses_1",
-        environmentId: "env_local",
-        projectId: "prj_1",
-        title: "Triage bugs",
-      } as VibestSession["session"],
-      local: true,
-      parent: null,
-      address,
-      status: "idle",
-      branch: "",
-    })
-
-    const web = (address: string | null): ProjectGroup => ({
-      ...group("web", "Web", "env_local", "prj_1"),
-      sessions: [session(address)],
-    })
 
     expect(creatorOf(made, web("term_1"))?.opens?.session?.address).toBe("term_1")
     expect(creatorOf(made, web(null))).toEqual({ name: "Triage bugs", opens: null })

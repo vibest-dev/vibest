@@ -578,6 +578,8 @@ describe("phone app", () => {
 
     const detail = app.show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
 
+    expect(await screen.findByText("Ship 1.4, the session that created it")).toBeTruthy()
+    expect(screen.getByText("Sends to")).toBeTruthy()
     await user.click(await button("Pause"))
     expect(await button("Resume")).toBeTruthy()
     detail.unmount()
