@@ -200,6 +200,13 @@ describe("conversations read from a harness's database", () => {
           ],
         ]
 
+        const option = (id: string, label: string): Fields => [
+          [1, id],
+          [2, label],
+        ]
+
+        const answer = (id: string, ...given: Fields): Fields => [[1, id], ...given]
+
         const path = "/work/repo/src/sum.ts"
 
         const blobs: ReadonlyArray<Fields> = [
@@ -292,6 +299,7 @@ describe("conversations read from a harness's database", () => {
                 [2, blobId(15)],
                 [2, blobId(16)],
                 [2, blobId(17)],
+                [2, blobId(18)],
                 [2, blobId(9)],
               ],
             ],
@@ -368,6 +376,39 @@ describe("conversations read from a harness's database", () => {
               ],
             ],
           ),
+          tool(
+            "t8",
+            23,
+            [
+              [
+                2,
+                [
+                  [1, "wait"],
+                  [2, "Which wait?"],
+                  [3, option("w0", "10 seconds")],
+                  [3, option("w1", "25 seconds")],
+                ],
+              ],
+              [
+                2,
+                [
+                  [1, "tell"],
+                  [2, "Whom do we tell?"],
+                  [3, option("t0", "The shop")],
+                  [3, option("t1", "The warehouse")],
+                ],
+              ],
+            ],
+            [
+              [
+                1,
+                [
+                  [1, answer("wait", [3, "40 seconds"])],
+                  [1, answer("tell", [2, "t0"], [2, "t1"])],
+                ],
+              ],
+            ],
+          ),
         ]
 
         yield* Effect.forEach(blobs, (fields, n) => blob(n, encoded(fields)))
@@ -409,11 +450,34 @@ describe("conversations read from a harness's database", () => {
               "tool:Ls:output-available:src/\n  sum.ts\nREADME.md:/work/repo",
               "tool:Read:output-available::/work/repo/logo.png",
               "file:image/png:data:image/png;base64,aGk=",
+              'tool:AskQuestion:output-available:"Which wait?"="40 seconds"\n"Whom do we tell?"="The shop, The warehouse":Question',
               "text:Done.",
             ],
           ],
         ])
         assert.deepStrictEqual(messages[0]!.metadata, { harness: "grok", time: TIME })
+        assert.deepInclude(messages.at(-1)!.parts.at(-2), {
+          input: {
+            questions: [
+              {
+                id: "wait",
+                question: "Which wait?",
+                options: [
+                  { id: "w0", label: "10 seconds" },
+                  { id: "w1", label: "25 seconds" },
+                ],
+              },
+              {
+                id: "tell",
+                question: "Whom do we tell?",
+                options: [
+                  { id: "t0", label: "The shop" },
+                  { id: "t1", label: "The warehouse" },
+                ],
+              },
+            ],
+          },
+        })
         assert.deepStrictEqual(yield* read(2_000_001), messages.slice(-1))
 
         yield* manifest(1, 13)
