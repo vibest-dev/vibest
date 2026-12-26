@@ -95,9 +95,14 @@ describe("Transcript", () => {
     "pages from the end, before reads older messages, after reads the last message again and what was written since (more than a page starts over), a partial last line is left out",
     () =>
       Effect.gen(function* () {
-        files.set(FILE, "one\nthink why\nthree\npart")
+        files.set(FILE, "one\n")
         state.conversation = "c1"
         state.harness = "fake"
+
+        const only = yield* page()
+        assert.deepStrictEqual(yield* page({ after: only.cursor.after! }), only, "the first message read again")
+
+        files.set(FILE, "one\nthink why\nthree\npart")
 
         const first = yield* page()
         assert.deepStrictEqual(texts(first), ["", "three"])

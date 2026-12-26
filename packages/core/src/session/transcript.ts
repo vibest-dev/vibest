@@ -141,28 +141,28 @@ export const layer = Layer.effect(
       sessionId: string,
       file: File,
       reader: PluginHarness.TranscriptReader,
-      { before, after = 0, limit }: { before?: number; after?: number; limit: number },
+      { before, after, limit }: { before?: number; after?: number; limit: number },
     ) {
       let stretch =
         before === undefined ? yield* endOf(fs, file) : yield* later(fs, file, stretchAt(before), FIRST_READ)
 
       const middle = before ?? stretch.to
-      let floor = after < middle ? after : 0
+      let isRefresh = after !== undefined && after < middle
       let goes: "earlier" | "later" = "earlier"
 
       while (true) {
         stretch =
           goes === "earlier"
-            ? yield* earlier(fs, file, stretch, nextRead(middle - stretch.from), floor)
+            ? yield* earlier(fs, file, stretch, nextRead(middle - stretch.from), (isRefresh && after) || 0)
             : yield* later(fs, file, stretch, nextRead(stretch.to - middle))
 
         const read = readIn(file, reader, stretch)
 
-        if (floor > 0 && stretch.from === floor) {
-          if (read[0] !== undefined && offsetOf(read[0].id) === floor && read.length <= limit)
+        if (isRefresh && stretch.from === after) {
+          if (read[0] !== undefined && offsetOf(read[0].id) === after && read.length <= limit)
             return { ...(yield* inTheirTurns(sessionId, read)), start: 0, end: read.length, replaced: false }
 
-          floor = 0
+          isRefresh = false
         }
 
         const begun = read.findIndex(({ role }) => role === "user")

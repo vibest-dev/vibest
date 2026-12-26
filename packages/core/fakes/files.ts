@@ -1,6 +1,6 @@
 import { ByteSize, Effect, FileSystem, Option, Stream } from "effect"
 
-export const fileInfo = (mtime: number): FileSystem.File.Info => ({
+export const fileInfo = (mtime: number, size = 0): FileSystem.File.Info => ({
   type: "File",
   mtime: Option.some(new Date(mtime)),
   atime: Option.none(),
@@ -12,7 +12,7 @@ export const fileInfo = (mtime: number): FileSystem.File.Info => ({
   uid: Option.none(),
   gid: Option.none(),
   rdev: Option.none(),
-  size: ByteSize.bytes(0),
+  size: ByteSize.bytes(size),
   blksize: Option.none(),
   blocks: Option.none(),
 })
@@ -46,7 +46,7 @@ export const textFilesLayer = (textOf: (path: string) => string | undefined, rea
 
         return text === undefined
           ? noFiles.stat(path)
-          : Effect.succeed({ ...fileInfo(0), size: ByteSize.bytes(new TextEncoder().encode(text).length) })
+          : Effect.succeed(fileInfo(0, new TextEncoder().encode(text).length))
       }),
     stream: (path, options) => {
       const text = textOf(path)
