@@ -366,7 +366,7 @@ impl Drawing<'_> {
         [words].into_iter().chain(more).collect()
     }
 
-    /// What a turn came to: "1 file +1 −1 · 5 commands, 1 failed". What copies its answer shows while the pointer is over
+    /// What a turn came to: "1 file +1 −1 · 1 command failed". What copies its answer shows while the pointer is over
     /// them, and takes no room of its own.
     fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
@@ -377,14 +377,11 @@ impl Drawing<'_> {
                 .child(say(count(result.files, "file", "files")))
                 .children(line_counts(result.added, result.removed, p))
         });
-        let commands = (result.commands > 0).then(|| {
-            let commands = count(result.commands, "command", "commands");
-            say(match result.failed {
-                0 => commands,
-                failed => format!("{commands}, {failed} failed"),
-            })
+        let failed = (result.failed > 0).then(|| {
+            let failed = count(result.failed, "command", "commands");
+            say(format!("{failed} failed"))
         });
-        let parts = took.map(|took| say(took.into())).into_iter().chain(files).chain(commands);
+        let parts = took.map(|took| say(took.into())).into_iter().chain(files).chain(failed);
         let parts = parts.enumerate().flat_map(|(at, part)| {
             let dot = (at > 0).then(|| say("·".into()));
             dot.into_iter().chain([part])
@@ -394,7 +391,7 @@ impl Drawing<'_> {
             let copy = copy_button(self.app, &name, "Copy answer", answer.clone(), self.k);
             row().group_opacity(0.0, 1.0).child(copy)
         });
-        let has_words = took.is_some() || result.files > 0 || result.commands > 0;
+        let has_words = took.is_some() || result.files > 0 || result.failed > 0;
         let line = row()
             .w_full()
             .h(if has_words { ROW_HEIGHT } else { CARD_INSET_X })
