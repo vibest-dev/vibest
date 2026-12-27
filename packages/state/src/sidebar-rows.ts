@@ -13,6 +13,7 @@ import {
   environmentDown,
   environmentPlace,
   loudest,
+  sameSession,
   type SessionRef,
   type VibestSession,
   type VibestState,
@@ -22,6 +23,7 @@ export interface SessionRow extends SessionRef {
   readonly kind: "session"
   readonly key: string
   readonly projectKey: string
+  readonly projectLabel: string
   readonly title: string
   readonly label: string | null
   readonly harness: string | null
@@ -44,13 +46,19 @@ export interface ProjectRow {
   readonly loneAgent: SessionRow | null
 }
 
-export type SidebarRow = ProjectRow | (SessionRow & { readonly last: boolean })
+export type SidebarRow = ProjectRow | SessionRow
+
+export interface SidebarRows {
+  readonly pinned: readonly SidebarRow[]
+  readonly projects: readonly SidebarRow[]
+}
 
 export interface SidebarRowsInput {
   readonly state: VibestState
   readonly groups: readonly ProjectGroup[]
   readonly tabs: ProjectTabsState
   readonly openProjects: readonly string[]
+  readonly pinnedTerminals: ReadonlySet<string>
   readonly selected: { readonly group: ProjectGroup; readonly top: VibestSession | null } | null
 }
 
@@ -58,6 +66,12 @@ const withHelpers = (group: ProjectGroup, session: VibestSession): VibestSession
   session,
   ...agentTree(group.sessions, session.session).map((row) => row.session),
 ]
+
+const isPinned = ({ pinnedTerminals }: SidebarRowsInput, group: ProjectGroup, row: SessionRow): boolean => {
+  const address = group.sessions.find((s) => sameSession(s.session, row))?.address ?? null
+
+  return address !== null && pinnedTerminals.has(address)
+}
 
 const sessionRows = ({ state, tabs, selected }: SidebarRowsInput, group: ProjectGroup): SessionRow[] => {
   const liveByKey = new Map(group.sessions.map((s) => [sessionTabKey(s.session), s]))
@@ -75,6 +89,7 @@ const sessionRows = ({ state, tabs, selected }: SidebarRowsInput, group: Project
         kind: "session",
         key,
         projectKey: group.key,
+        projectLabel: group.label,
         environmentId: entry.environmentId,
         sessionId: entry.sessionId,
         title: live?.session.title || entry.title || entry.sessionId,
@@ -90,40 +105,52 @@ const sessionRows = ({ state, tabs, selected }: SidebarRowsInput, group: Project
   })
 }
 
-const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number): SidebarRow[] => {
+const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number): SidebarRows => {
   const rows = sessionRows(input, group)
   const selected = input.selected?.group.key === group.key
   const project = { kind: "project", key: `project:${group.key}`, group, index } as const
 
   if (rows.length < 2) {
-    return [
-      {
-        ...project,
-        fold: null,
-        framed: false,
-        status: projectStatus(group.sessions, 0),
-        active: selected,
-        loneAgent: rows[0] ?? null,
-      },
-    ]
+    const loneAgent = rows[0] ?? null
+
+    const line: ProjectRow = {
+      ...project,
+      fold: null,
+      framed: false,
+      status: projectStatus(group.sessions, 0),
+      active: selected,
+      loneAgent,
+    }
+
+    return loneAgent !== null && isPinned(input, group, loneAgent)
+      ? { pinned: [line], projects: [] }
+      : { pinned: [], projects: [line] }
   }
 
+  const pinned = rows.filter((row) => isPinned(input, group, row))
+  const own = rows.filter((row) => !pinned.includes(row))
   const open = input.openProjects.includes(group.key)
-  const below = open ? rows : rows.filter((row) => row.active)
-  const hidden = rows.filter((row) => !below.includes(row))
+  const below = open ? own : own.filter((row) => row.active)
+  const hidden = own.filter((row) => !below.includes(row))
 
-  return [
-    {
-      ...project,
-      fold: open ? "open" : "folded",
-      framed: below.length > 0,
-      status: loudest(hidden.map((row) => row.status)),
-      active: selected && !rows.some((row) => row.active),
-      loneAgent: null,
-    },
-    ...below.map((row, at) => ({ ...row, last: at === below.length - 1 })),
-  ]
+  return {
+    pinned,
+    projects: [
+      {
+        ...project,
+        fold: own.length === 0 ? null : open ? "open" : "folded",
+        framed: below.length > 0,
+        status: loudest(hidden.map((row) => row.status)),
+        active: selected && !rows.some((row) => row.active),
+        loneAgent: null,
+      },
+      ...below,
+    ],
+  }
 }
 
-export const sidebarRows = (input: SidebarRowsInput): SidebarRow[] =>
-  input.groups.flatMap((group, index) => projectRows(input, group, index))
+export const sidebarRows = (input: SidebarRowsInput): SidebarRows => {
+  const groups = input.groups.map((group, index) => projectRows(input, group, index))
+
+  return { pinned: groups.flatMap((g) => g.pinned), projects: groups.flatMap((g) => g.projects) }
+}

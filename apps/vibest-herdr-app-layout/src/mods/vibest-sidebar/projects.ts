@@ -6,7 +6,7 @@ import { type SessionRow, sidebarRows } from "@vibest/state/sidebar-rows"
 import { downEnvironments, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { type AsyncContext, type Context } from "gpui-kit"
-import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
+import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
 
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -282,6 +282,7 @@ export class Projects implements ProjectsUi {
         downEnvironments: downEnvironments(state),
       }),
       openProjects: viewState.openProjects.get(),
+      pinnedTerminals: new Set(terminals().flatMap((terminal) => (terminal.pinned ? [terminal.address] : []))),
       selected: this.selected,
     })
 

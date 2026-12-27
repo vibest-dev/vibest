@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { environmentOf, LOCAL, MINI, projectOf, type SessionFields, sessionOf } from "../fakes/vibest-mock.ts"
 import { projectGroups } from "../src/project-groups.ts"
 import { activateProjectTab, EMPTY_PROJECT_TABS } from "../src/project-tabs.ts"
-import { sidebarRows, type SidebarRowsInput } from "../src/sidebar-rows.ts"
+import { type SidebarRow, sidebarRows, type SidebarRowsInput } from "../src/sidebar-rows.ts"
 import type { VibestSession, VibestState } from "../src/vibest-model.ts"
 
 const KEY = "github.com/acme/shop"
@@ -27,7 +27,7 @@ const stateOf = (sessions: readonly VibestSession[], fields: Partial<VibestState
 
 const inputOf = (
   state: VibestState,
-  fields: { readonly open?: readonly string[]; readonly shown?: string } = {},
+  fields: { readonly open?: readonly string[]; readonly shown?: string; readonly pinned?: readonly string[] } = {},
 ): SidebarRowsInput => {
   const groups = projectGroups(state)
   const group = groups.find((g) => g.sessions.some((s) => s.session.sessionId === fields.shown))
@@ -52,12 +52,13 @@ const inputOf = (
     groups,
     tabs,
     openProjects: fields.open ?? [],
+    pinnedTerminals: new Set(fields.pinned?.map((sessionId) => `t-${sessionId}`)),
     selected: group ? { group, top: group.tops.find((s) => s.session.sessionId === fields.shown) ?? null } : null,
   }
 }
 
-const drawn = (input: SidebarRowsInput): string[] =>
-  sidebarRows(input).map((row) =>
+const words = (rows: readonly SidebarRow[]): string[] =>
+  rows.map((row) =>
     [
       row.kind === "project" ? row.group.label : `- ${row.title}`,
       row.kind === "project" ? row.fold : null,
@@ -68,6 +69,8 @@ const drawn = (input: SidebarRowsInput): string[] =>
       .join(", "),
   )
 
+const drawn = (input: SidebarRowsInput): string[] => words(sidebarRows(input).projects)
+
 const PLAN = agent("a", "Plan", { status: "working" })
 const REVIEW = agent("b", "Review", { status: "blocked", harness: "grok" })
 const DOCS = agent("c", "Docs")
@@ -77,7 +80,7 @@ describe("sidebarRows", () => {
     const input = inputOf(stateOf([agent("s", "Home page", { projectId: "site", status: "done" })]), { shown: "s" })
 
     expect(drawn(input)).toEqual(["shop", "site, done, in use"])
-    expect(sidebarRows(input)[1]).toMatchObject({ loneAgent: { title: "Home page", harness: "pi" } })
+    expect(sidebarRows(input).projects[1]).toMatchObject({ loneAgent: { title: "Home page", harness: "pi" } })
   })
 
   it("lists every agent of an open project in tab order, and leaves the words to the rows", () => {
@@ -124,15 +127,38 @@ describe("sidebarRows", () => {
     ])
   })
 
+  it("moves a pinned agent out of its project, which then speaks only for the rows it still has", () => {
+    const state = stateOf([PLAN, REVIEW, DOCS])
+    const rows = sidebarRows(inputOf(state, { pinned: ["b"], shown: "b" }))
+
+    expect(words(rows.pinned)).toEqual(["- Review, blocked, in use"])
+    expect(words(rows.projects)).toEqual(["shop, folded, working", "site"])
+    expect(rows.pinned).toMatchObject([{ projectLabel: "shop" }])
+  })
+
+  it("moves the whole line of a project whose only agent is pinned", () => {
+    const rows = sidebarRows(inputOf(stateOf([PLAN]), { pinned: ["a"], shown: "a" }))
+
+    expect(words(rows.pinned)).toEqual(["shop, working, in use"])
+    expect(words(rows.projects)).toEqual(["site"])
+  })
+
+  it("leaves a plain line for a project whose agents are all pinned", () => {
+    const rows = sidebarRows(inputOf(stateOf([PLAN, DOCS]), { open: [KEY], pinned: ["a", "c"] }))
+
+    expect(words(rows.pinned)).toEqual(["- Plan, working", "- Docs"])
+    expect(words(rows.projects)).toEqual(["shop", "site"])
+  })
+
   it("keeps the agent of a machine that is away, with the reason, and lets it close", () => {
     const state = stateOf([PLAN, agent("m", "Relay", { environmentId: MINI })], {
       projects: [project("shop", KEY), project("shop", KEY, MINI)],
       environments: [environmentOf(MINI, "mini", "unreachable", "mini did not answer")],
     })
 
-    expect(sidebarRows(inputOf(state, { open: [KEY] })).slice(1)).toMatchObject([
-      { title: "Plan", label: null, down: null, closable: false, last: false },
-      { title: "Relay", label: "mini", down: "mini did not answer", closable: true, last: true },
+    expect(sidebarRows(inputOf(state, { open: [KEY] })).projects.slice(1)).toMatchObject([
+      { title: "Plan", label: null, down: null, closable: false },
+      { title: "Relay", label: "mini", down: "mini did not answer", closable: true },
     ])
   })
 })

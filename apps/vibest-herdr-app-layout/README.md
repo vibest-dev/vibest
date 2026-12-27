@@ -12,6 +12,9 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
   stays, dimmed.
+- **Pinned** above the projects, once something is pinned: Pin and Unpin are in the row's menu, and the pin is herdr's own,
+  so every herdr window shows it and it ends with the terminal. A pinned conversation leaves its project; a project whose
+  only conversation is pinned moves there as a whole. Pinned helpers stay in the Agents panel only.
 - **Spaces** under them: plain herdr spaces for quick terminals.
 - **The name** at the top: the program and the name of the conversation you see. The start page says "New session" there,
   with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation

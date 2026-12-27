@@ -1,5 +1,5 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import type { SidebarRow } from "@vibest/state/sidebar-rows"
+import type { SidebarRows } from "@vibest/state/sidebar-rows"
 import { type ScrollHandle, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 import { spaces } from "herdr"
@@ -57,13 +57,14 @@ export interface Reveal {
   readonly index: number
 }
 
-export const listReveal = (rows: readonly SidebarRow[], linkCount: number, spaceActiveAt: number): Reveal => {
+export const listReveal = ({ pinned, projects }: SidebarRows, linkCount: number, spaceActiveAt: number): Reveal => {
+  const rows = [...pinned, ...projects]
   const active = rows.findIndex((row) => row.active)
   const space = viewMode() === "space" ? spaceActiveAt : -1
 
   return {
     key: rows[active]?.key ?? (space < 0 ? null : `space:${space}`),
-    index: sidebarRevealIndex(rows.length, linkCount, active, space),
+    index: sidebarRevealIndex(pinned.length, projects.length, linkCount, active, space),
   }
 }
 
@@ -78,9 +79,7 @@ export class SidebarView {
 
   render(
     hubRows: readonly Element[],
-    header: Element,
-    projectRows: readonly Element[],
-    links: readonly Element[],
+    projectList: readonly Element[],
     spaceList: SpaceList,
     scroll: ScrollHandle,
     onResize: (height: number, cx: Context) => void,
@@ -98,9 +97,7 @@ export class SidebarView {
       .on_size_change((size, cx) => onResize(size.height, cx))
       .on_mouse_up("left", (_e, cx) => spaceList.clearPress(cx))
       .on_window_mouse_move((e, cx) => watchCtrl(e.modifiers.control, cx))
-      .child(header)
-      .children(projectRows)
-      .children(links)
+      .children(projectList)
       .child(spaceList.header)
       .children(spaceList.items)
       .child(div().flex_none().h(BOTTOM))

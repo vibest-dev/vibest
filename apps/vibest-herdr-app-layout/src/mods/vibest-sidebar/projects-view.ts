@@ -2,7 +2,7 @@ import type { MachineLinkRow } from "@vibest/state/machine-links"
 import { projectCard } from "@vibest/state/project-card"
 import { type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
-import type { ProjectRow, SessionRow, SidebarRow } from "@vibest/state/sidebar-rows"
+import type { ProjectRow, SessionRow, SidebarRow, SidebarRows } from "@vibest/state/sidebar-rows"
 import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
@@ -235,17 +235,19 @@ export class ProjectsView {
     )
   }
 
-  session(row: Named<SessionRow>): Element {
+  session(row: Named<SessionRow>, framed: boolean): Element {
     const t = this.t
     const label = statusText(t, row.status)
+    const name = framed ? row.controlName : `${row.projectLabel} · ${row.controlName}`
+    const open = (cx: Context): void => this.ui.openSession(row, cx)
 
-    return this.row(`row-${row.key}`, row.controlName, ROW, row.active, (cx) => this.ui.openSession(row, cx), t.border)
-      .mx(0)
+    return this.row(`row-${row.key}`, row.controlName, ROW, row.active, open, framed ? t.border : t.hover)
+      .when(framed, (el) => el.mx(0))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openTopbarTabContextMenu(row, row.controlName)
       })
-      .tooltip(row.down === null ? row.controlName : `${row.controlName}: ${row.down}`)
+      .tooltip(row.down === null ? name : `${name}: ${row.down}`)
       .child(toolTile(harnessVisual(row.harness ?? "", []).icon, HARNESS_TILE))
       .child(this.title(row.title, row.active))
       .when(label !== null, (el) => el.child(label!))
@@ -267,7 +269,7 @@ export class ProjectsView {
       .border_color(t.border)
       .bg(t.hover)
       .when(last, (el) => el.pb(CARD_STACK_GAP).border_b(FRAME_BORDER).rounded_b(RADIUS))
-      .child(this.session(row))
+      .child(this.session(row, true))
   }
 
   hubRow(page: HubPage, label: string, on: boolean, count: number, loud: boolean): Element {
@@ -344,33 +346,51 @@ export class ProjectsView {
       )
   }
 
-  section(rows: readonly SidebarRow[], links: readonly MachineLinkRow[], note: string) {
-    const t = this.t
+  heading(text: string): Element {
+    return h_flex()
+      .h(HEADER)
+      .pl(12)
+      .pr(8)
+      .flex_none()
+      .items_center()
+      .text_size(META)
+      .text_color(this.t.dim)
+      .gap(8)
+      .child(div().flex_none().text_size(SECTION).font_semibold().text_color(this.t.muted).child(text))
+  }
+
+  list({ pinned, projects }: SidebarRows, links: readonly MachineLinkRow[], note: string): Element[] {
+    const named = withControlNames([...pinned, ...projects], rowName)
+
+    const rows = named.map((row, at) => {
+      if (row.kind === "project") return this.project(row)
+
+      if (at < pinned.length) return this.session(row, false)
+
+      return this.member(row, named[at + 1]?.kind !== "session")
+    })
 
     const empty =
-      note === ""
-        ? [readable("projects-empty", "No vibest projects yet.").mx(4).px(8).pt(8).text_size(BODY).text_color(t.muted)]
+      rows.length === 0 && note === ""
+        ? [
+            readable("projects-empty", "No vibest projects yet.")
+              .mx(4)
+              .px(8)
+              .pt(8)
+              .text_size(BODY)
+              .text_color(this.t.muted),
+          ]
         : []
 
-    const projectRows = withControlNames(rows, rowName).map((row) =>
-      row.kind === "project" ? this.project(row) : this.member(row, row.last),
-    )
-
-    return {
-      header: h_flex()
-        .h(HEADER)
-        .pl(12)
-        .pr(8)
-        .flex_none()
-        .items_center()
-        .text_size(META)
-        .text_color(t.dim)
-        .gap(8)
-        .child(div().flex_none().text_size(SECTION).font_semibold().text_color(t.muted).child("Projects"))
+    return [
+      ...(pinned.length === 0 ? [] : [this.heading("Pinned")]),
+      ...rows.slice(0, pinned.length),
+      this.heading("Projects")
         .child(readable("project-note", note).flex_1().min_w(0).truncate().text_right().justify_end())
-        .child(iconButton(t, "project-new", "plus", "Add project", () => this.ui.addProject())),
-      projectRows: rows.length === 0 ? empty : projectRows,
-      links: links.map((row) => this.link(row)),
-    }
+        .child(iconButton(this.t, "project-new", "plus", "Add project", () => this.ui.addProject())),
+      ...empty,
+      ...rows.slice(pinned.length),
+      ...links.map((row) => this.link(row)),
+    ]
   }
 }

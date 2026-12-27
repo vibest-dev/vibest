@@ -73,7 +73,6 @@ export default class Sidebar extends View {
 
     const theme = themeColors()
     const projectsView = new ProjectsView(theme, this.projects)
-    const parts = projectsView.section(frame.rows, frame.linkRows, frame.note)
 
     const counts = viewState.hubCounts.get()
     const page = hubPage()
@@ -85,9 +84,7 @@ export default class Sidebar extends View {
 
     return new SidebarView(theme).render(
       hubRows,
-      parts.header,
-      parts.projectRows,
-      parts.links,
+      projectsView.list(frame.rows, frame.linkRows, frame.note),
       spaceList,
       this.scroll,
       (height, cx) => this.resized(height, reveal, cx),
