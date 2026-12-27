@@ -24,11 +24,13 @@ release. Each release lists what broke, who is affected and how to migrate under
 - In Claude's auto mode you are asked about a blocked command instead of it being refused (#1794)
 - Idle agents open again by themselves after a restart or an upgrade (#1806)
 - A session you open starts as coordinator, and the Herdr layout lets you pick its role (#1809)
+- The first time you open Vibest in the Herdr app, a window asks for a folder and a coding agent (#1818)
 
 **Fixed**
 
 - Put the cursor in the field each time "Start with a task…" opens in the Herdr layout (#1799)
 - The Library tab opens at once in a project with tens of thousands of files (#1808)
+- Files and Changes stay quick with thousands of changed files in the Herdr layout (#1814)
 
 Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.9...v0.0.10
 
