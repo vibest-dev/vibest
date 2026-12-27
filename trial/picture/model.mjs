@@ -101,8 +101,8 @@ const ANSWER = `Eight agents, one for each part:
 2. Payment: keep the session
 3. Checkout page: show the progress
 4. Delivery day: show it earlier
-5. Order emails: send them afterwards
-6. Speed test: fail above one second
+5. Order emails: send them later
+6. Speed test: fail above a second
 7. Catalog: keep it in memory
 8. Load test: ten orders at once
 

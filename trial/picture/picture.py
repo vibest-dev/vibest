@@ -55,15 +55,11 @@ def resize(part, px):
     sh("herdr-app", "do", "layout.resize", "--id", part, "--px", px)
 
 
-# Herdr says things in the lower right corner; a click on the x takes them away.
-def no_toast():
-    for _ in range(6):
-        low = [r for r in ax() if r["x"] - win["x"] > win["w"] * 0.5 and r["y"] - win["y"] > win["h"] - 110]
-        print("   lower right", [(r["role"], r["name"][:60]) for r in low])
-        close = next((r for r in low if re.fullmatch(r"(?i)close|dismiss|×|x|close notification", r["name"].strip())), None)
-        if close is None:
-            return
-        click(close)
+# Herdr says in the lower right corner that it was updated; the x there has no name that can be read.
+def close_the_note():
+    go(win["x"] + win["w"] - 36, win["y"] + win["h"] - 33, hold=600)
+    pt("path", "down", "up")
+    time.sleep(1)
 
 
 @step("1 install")
@@ -92,6 +88,12 @@ def _():
     shell("herdr-app do layout.switch --name vibest")
     time.sleep(3)
     place()
+    close_the_note()
+    for _ in range(5):
+        if show("first look"):
+            break
+        print("   nothing has a name yet:", ax.said)
+        time.sleep(3)
 
 
 @step("3 the conversations")
@@ -108,15 +110,18 @@ def _():
 
 @step("4 the window")
 def _():
+    resize("sidebar", 245)
+    resize("right-panel", 420)
     for project, member in (("api", "Price list"), ("shop", "Plant photos")):
         for _ in range(3):
             if any(member in r["name"] for r in side_rows()):
                 break
             click(row(f"Project {project}"), dx=60)
             away()
-    resize("right-panel", 398)
     click(side("Faster checkout"))
     time.sleep(2)
+    click(at("Agents"))
+    time.sleep(1)
     show("unfolded")
     shot("2-unfolded")
 
@@ -128,17 +133,15 @@ def _():
     typed(QUESTION)
     key(ENTER)
     time.sleep(8)
-    no_toast()
     shot("3-answer")
 
 
 @step("6 the picture")
 def _():
-    for side_px, right_px in ((256, 398), (240, 414), (256, 390)):
+    for side_px, right_px in ((245, 420), (240, 425), (250, 415)):
         resize("sidebar", side_px)
         resize("right-panel", right_px)
         time.sleep(3)
-        no_toast()
         shot(f"picture-{side_px}-{right_px}")
     print("   ", sh("herdr-app", "status")[:600])
     print("   names", [r["name"][:80] for r in ax()])
