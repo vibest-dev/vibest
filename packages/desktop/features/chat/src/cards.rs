@@ -268,13 +268,15 @@ mod tests {
 
     use super::*;
 
-    /// The card of the example that the readers of vibestd are held to.
-    fn example(harness: &str, tool: &str) -> Card {
+    /// The cards of the examples that the readers of vibestd are held to.
+    fn examples(harness: &str, tool: &str) -> Vec<Card> {
         let examples = include_str!("../../../../plugin-harnesses/test/fixtures/harness-tools.json");
         let examples: Vec<Value> = serde_json::from_str(examples).unwrap();
-        let of_tool = |each: &&Value| each["harness"] == harness && each["toolName"] == tool;
-        let each = examples.iter().find(of_tool).unwrap();
-        card(harness, tool, &each["input"], &each["output"]).unwrap()
+        let of_tool = examples
+            .iter()
+            .filter(|each| each["harness"] == harness && each["toolName"] == tool);
+        let cards = of_tool.map(|each| card(harness, tool, &each["input"], &each["output"]).unwrap());
+        cards.collect()
     }
 
     #[test]
@@ -318,17 +320,28 @@ mod tests {
                 ),
                 asks("Whom do we tell?", ["The shop", "The warehouse"], &second),
             ];
-            let card = example(harness, tool);
+            let cards = examples(harness, tool);
+            let [card, own] = cards.as_slice() else {
+                panic!("{harness}")
+            };
             assert_eq!(card.title(), "Question");
             assert_eq!(card.answer(), Some([first, second].concat().join(", ")), "{harness}");
-            assert_eq!(card, Card::Questions { asked, response: None }, "{harness}");
+            assert_eq!(card, &Card::Questions { asked, response: None }, "{harness}");
+            let words = "In the cart, as \"about Friday\"";
+            let Card::Questions { asked, .. } = own else {
+                panic!("{own:?}")
+            };
+            assert_eq!(asked[0].chosen, Some(vec![words.to_owned()]), "{harness}");
+            assert_eq!(asked[1].chosen, Some(vec![]), "{harness}: it was skipped");
+            assert_eq!(own.answer().as_deref(), Some(words), "{harness}");
         }
     }
 
     #[test]
     fn a_plan_of_every_program_has_its_text_once_the_whole_message_is_there() {
         for (harness, tool) in [("claude", "ExitPlanMode"), ("grok", "CreatePlan")] {
-            let Card::Plan(Some(plan)) = example(harness, tool) else {
+            let cards = examples(harness, tool);
+            let [Card::Plan(Some(plan))] = cards.as_slice() else {
                 panic!("{harness}")
             };
             assert!(plan.starts_with("# Show the delivery day"), "{harness}");
@@ -349,7 +362,8 @@ mod tests {
             ("agy", "update_steps", "→"),
             ("pi", "todo", "○"),
         ] {
-            let card = example(harness, tool);
+            let cards = examples(harness, tool);
+            let [card] = cards.as_slice() else { panic!("{harness}") };
             assert_eq!(card.title(), "To-dos · Measure the checkout · 2 of 3", "{harness}");
             let Card::Todos(todos) = card else { panic!("{harness}") };
             let lines: Vec<String> = todos.iter().map(Todo::line).collect();
@@ -363,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn a_question_that_was_not_answered_says_so_and_a_response_stands_for_all() {
+    fn what_the_person_wrote_in_place_of_answering_is_the_answer() {
         let asked = json!({ "questions": [{ "question": "Where?", "options": [{ "label": "Here" }] }] });
         let of_claude = |output: Value| card("claude", "AskUserQuestion", &asked, &output).unwrap();
         let chosen = |card: &Card| match card {
@@ -374,9 +388,6 @@ mod tests {
         let wrote = of_claude(json!({ "questions": [], "answers": {}, "response": "Neither.\nAsk the shop." }));
         assert_eq!(chosen(&wrote), Some(vec![]));
         assert_eq!(wrote.answer().as_deref(), Some("Neither. Ask the shop."));
-        let asked = json!({ "questions": [{ "question": "Where?", "options": ["Here"] }] });
-        let skipped = card("agy", "ask_question", &asked, &json!({ "answers": [null] })).unwrap();
-        assert_eq!((chosen(&skipped), skipped.answer()), (Some(vec![]), None));
     }
 
     #[test]
