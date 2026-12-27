@@ -187,7 +187,11 @@ export const make = Effect.gen(function* () {
           return `${id} did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its execution is unchanged and it may still be working`
         const last = yield* sessionStore.latestReply(id)
 
-        if (last?.executionId !== execution || last.outcome !== "interrupted")
+        if (
+          last?.executionId !== execution ||
+          last.outcome !== "interrupted" ||
+          (question !== undefined && (yield* sessionStore.openExecution(id)) !== undefined)
+        )
           return `${id} finished its execution before the interrupt took effect; its reply is recorded`
 
         if (Predicate.isString(reply))
