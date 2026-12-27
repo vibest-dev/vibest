@@ -31,6 +31,9 @@ release. Each release lists what broke, who is affected and how to migrate under
 - Put the cursor in the field each time "Start with a task…" opens in the Herdr layout (#1799)
 - The Library tab opens at once in a project with tens of thousands of files (#1808)
 - Files and Changes stay quick with thousands of changed files in the Herdr layout (#1814)
+- The idle-stop plugin also cleans up agents without an issue and agents started from another computer (#1827)
+- Files opens your changes from one place, and Library names recent files only when there are some (#1828)
+- Escape closes Welcome to Vibest when a project exists (#1829)
 
 Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.9...v0.0.10
 
