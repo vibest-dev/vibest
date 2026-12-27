@@ -32,7 +32,6 @@ export type ContextMenuAction =
   | { readonly kind: "rename-tab"; readonly tabId: string }
   | { readonly kind: "close-space-tab"; readonly tabId: string }
   | { readonly kind: "close-other-space-tabs"; readonly spaceId: string; readonly keepTabId: string }
-  | { readonly kind: "close-start-tab" }
   | { readonly kind: "close-panel-tab"; readonly tab: PanelTab }
   | { readonly kind: "close-other-panel-tabs"; readonly keepTab: PanelTab }
   | { readonly kind: "close-panel-file"; readonly file: PanelFile }
@@ -98,10 +97,13 @@ export interface ProjectContextInput {
   readonly group: ProjectGroup
   readonly closableCount: number
   readonly isMac: boolean
+  readonly agent?: readonly ContextMenuItem[]
 }
 
 export const projectContextItems = (input: ProjectContextInput): ContextMenuItem[] => {
-  const { group, closableCount, isMac } = input
+  const { group, closableCount, isMac, agent = [] } = input
+  const agentEnd = agent.map((item) => item.kind).lastIndexOf("separator")
+  const agentTop = agent.slice(0, Math.max(0, agentEnd))
   const primary = group.members[0] ?? null
   const localDir = group.members.find((m) => m.machine === null)?.project.project.directory || null
 
@@ -165,9 +167,13 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     action: { kind: "archive-project", projectKey: group.key },
   }
 
-  return bottom.length > 0
-    ? [...top, { kind: "separator" }, ...bottom, { kind: "separator" }, archiveItem]
-    : [...top, { kind: "separator" }, archiveItem]
+  return [
+    ...[top, agentTop, bottom].flatMap((part): ContextMenuItem[] =>
+      part.length > 0 ? [...part, { kind: "separator" }] : [],
+    ),
+    ...agent.slice(agentEnd + 1),
+    archiveItem,
+  ]
 }
 
 export interface AgentRowInput extends SessionRef {
@@ -213,6 +219,7 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
       icon: "square",
       action: { kind: "stop-session", session: { environmentId, sessionId } },
     })
+    items.push({ kind: "separator" })
   }
 
   items.push({
@@ -241,9 +248,6 @@ export type TopbarContextTab =
       readonly tabId: string
       readonly spaceId: string
     }
-  | {
-      readonly kind: "start"
-    }
 
 export interface TopbarTabContextInput {
   readonly tab: TopbarContextTab
@@ -253,18 +257,6 @@ export interface TopbarTabContextInput {
 
 export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenuItem[] => {
   const { tab, spaceTabCount, terminal = null } = input
-
-  if (tab.kind === "start") {
-    return [
-      {
-        kind: "action",
-        id: "start-close-tab",
-        label: "Close tab",
-        icon: "x",
-        action: { kind: "close-start-tab" },
-      },
-    ]
-  }
 
   if (tab.kind === "space-tab") {
     const items: ContextMenuItem[] = [

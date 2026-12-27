@@ -82,11 +82,16 @@ export interface ProjectRef {
   readonly key: string
 }
 
+const leaveFullPanel = (): void => {
+  if (panelMode(liveLayout()) === "panel") setPanelMode("chat")
+}
+
 export const showSession = (s: VibestSession, project?: ProjectRef | null): boolean => {
   const terminal = s.address
 
   if (terminal === null) return false
 
+  leaveFullPanel()
   showStart(null)
 
   if (project?.key) {
@@ -360,10 +365,13 @@ export const followSpace = (): void => {
 export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): void => {
   remember(group.key)
 
-  if (top.address) showMain(top.address, group, top, cx)
+  if (top.address === null) return
+
+  leaveFullPanel()
+  showMain(top.address, group, top, cx)
 }
 
-export const newTop = (
+const newTop = (
   group: ProjectGroup,
   fresh: boolean,
   environmentId: string = group.members[0]!.environmentId,
@@ -383,8 +391,7 @@ export const newTop = (
 }
 
 export const startWithTask = (group: ProjectGroup, task: StartTask, environmentId?: string): void => {
-  if (panelMode(liveLayout()) === "panel") setPanelMode("chat")
-
+  leaveFullPanel()
   newTop(group, true, environmentId, task)
 }
 
@@ -490,6 +497,7 @@ export const followPendingLaunch = (groups: readonly ProjectGroup[], cx: Context
 
   if (group && wanted?.address) {
     setShared(PENDING_LAUNCH_KEY, null)
+    leaveFullPanel()
     showMain(wanted.address, group, wanted, cx)
   }
 }
@@ -537,8 +545,10 @@ export const openSessionOrStart = (
 ): void => {
   clearPanelFocus()
 
-  if (session === null) newTop(group, fresh, environmentId)
-  else if (session.parent === null && group.tops.includes(session)) openTop(group, session, cx)
+  if (session === null) {
+    leaveFullPanel()
+    newTop(group, fresh, environmentId)
+  } else if (session.parent === null && group.tops.includes(session)) openTop(group, session, cx)
   else showSession(session, group)
 }
 

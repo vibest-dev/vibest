@@ -2,13 +2,11 @@ import type { ProjectMark } from "@vibest/state/project-mark"
 import { h_flex } from "gpui-base"
 import { type Color, div, type Element, image } from "gpui-kit"
 
-import { META } from "./text-size.ts"
 import { tile, tileRadius } from "./tool-tile.ts"
 
-const TILE = 22
+const TILE = 18
+const LETTERS = TILE * 0.46
 const BADGE = 10
-const DOT = 9
-const DOT_BOX = 14
 
 export const badged = (size: number, body: Element, badge: Color | null, ring: Color, name?: string): Element =>
   div()
@@ -41,7 +39,7 @@ export const appTile = (
   badged(
     TILE,
     picture === null
-      ? tile(TILE, mark.color, div().text_size(META).font_bold().text_color("#ffffff").child(mark.text))
+      ? tile(TILE, mark.color, div().text_size(LETTERS).font_semibold().text_color("#ffffff").child(mark.text))
       : tile(
           TILE,
           "#ffffff",
@@ -62,16 +60,7 @@ export const spaceTile = (color: Color, text: string): Element =>
     .justify_center()
     .rounded(tileRadius(TILE))
     .bg(`${color}29`)
-    .text_size(META)
-    .font_bold()
+    .text_size(LETTERS)
+    .font_semibold()
     .text_color(color)
     .child(text)
-
-export const markDot = (color: Color, badge: Color | null, ring: Color, name?: string): Element =>
-  badged(
-    DOT_BOX,
-    h_flex().size_full().items_center().justify_center().child(div().size(DOT).rounded(3).bg(color)),
-    badge,
-    ring,
-    name,
-  )
