@@ -22,7 +22,7 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::pulls::{OFFLINE, PullRow};
+use vibest_state::pulls::{PullRow, is_no_failure};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
@@ -133,11 +133,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         .transition(Transition::none())
 }
 
-/// The colour of why GitHub gave no answer. That this computer is offline is no failure.
+/// The colour of why GitHub gave no answer.
 fn notice_tone(app: &App, notice: &str, p: &Palette) -> Color {
     let place = app[&STORE].project_place();
     let on = place.as_ref().and_then(|place| place.place.on.as_deref());
-    unread_tone(notice == OFFLINE || app[&STORE].is_away(on), p)
+    unread_tone(is_no_failure(notice, on) || app[&STORE].is_away(on), p)
 }
 
 /// Says what there is instead of pull requests.
