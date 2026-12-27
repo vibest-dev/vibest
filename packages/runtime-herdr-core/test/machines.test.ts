@@ -4,6 +4,7 @@ import { type EnvironmentNote, Plugin } from "@vibest/plugin/builtin"
 import { environmentHooks } from "@vibest/plugin/testing"
 import { Environment } from "@vibest/schema/environment"
 import { Data, Deferred, Effect, Fiber, FileSystem, Layer, Path, Queue, Stream } from "effect"
+import { TestClock } from "effect/testing"
 
 import { locator, mirror } from "../src/machines.ts"
 import { HcConnector, make } from "../src/terminal-runtime.ts"
@@ -32,7 +33,13 @@ const row = (name: string, id: string, extra: Partial<Row> = {}): Row => ({
 
 const fake = (
   rows: Array<Row>,
-  options: { offline?: boolean; addFails?: string; rmFails?: string; beforeList?: Effect.Effect<void> } = {},
+  options: {
+    offline?: boolean
+    addFails?: string
+    rmFails?: string
+    beforeList?: Effect.Effect<void>
+    afterList?: Effect.Effect<void>
+  } = {},
 ) => {
   const calls: Array<[string, unknown]> = []
 
@@ -79,8 +86,8 @@ const fake = (
           case "terminal.get":
             return Effect.never
           case "terminal.list":
-            return Effect.succeed({
-              machines: [],
+            return Effect.as(options.afterList ?? Effect.void, {
+              machines: [...rows],
               hidden_finished: 0,
               terminals: [...terminals],
             })
@@ -593,7 +600,7 @@ describe("hc mirrors vibest's environments", () => {
         const shown = yield* project
         assert.lengthOf(shown.flat(), 100)
         assert.isTrue(shown.flat().every((terminal) => terminal?.["address"] === "mb/t7"))
-        assert.deepStrictEqual(questions(), ["machine.list", "terminal.list"])
+        assert.deepStrictEqual(questions(), ["terminal.list"])
 
         yield* tell("status", "mb/t7")
         yield* tell("labels", "t3")
@@ -616,25 +623,60 @@ describe("hc mirrors vibest's environments", () => {
           questions()
           const now = yield* project
           assert.isTrue(now.flat().every((terminal) => terminal?.["address"] === address))
-          assert.deepStrictEqual(questions(), ["machine.list", "terminal.list"])
+          assert.deepStrictEqual(questions(), ["terminal.list"])
         }
       }).pipe(Effect.scoped),
   )
 
-  it.effect("a machine that hc does not reach is asked for again, and so is everything while hc is not followed", () =>
+  it.effect("an answer is kept for one second, and not at all while hc is not followed", () =>
     Effect.gen(function* () {
       const f = fake([row("mb", "core-new", { state: "connecting" })])
       const peer = { environmentName: "mb", target: "b-host", link: linked }
-      const found = yield* locator(f.hc, START)
-      yield* found.mirrorsChanged(true)
-      assert.include((yield* found.locate(peer, asked(["s1"]))).note, "connecting")
+      const { locate: find, mirrorsChanged } = yield* locator(f.hc, START)
+      yield* mirrorsChanged(true)
+      yield* find(peer, asked(["s1"]))
       f.rows.splice(0, 1, row("mb", "core-new"))
-      assert.deepStrictEqual((yield* found.locate(peer, asked(["s1"]))).terminals.get("s1"), { address: "mb/t7" })
-      yield* found.mirrorsChanged(false)
-      f.terminals.length = 0
-      assert.isEmpty((yield* found.locate(peer, asked(["s1"]))).terminals)
-      f.terminals.push({ address: "mb/t9", labels: { "vibest.session": "s1" } })
-      assert.deepStrictEqual((yield* found.locate(peer, asked(["s1"]))).terminals.get("s1"), { address: "mb/t9" })
+      yield* TestClock.adjust("999 millis")
+      assert.include((yield* find(peer, asked(["s1"]))).note, "connecting")
+      assert.lengthOf(f.calls.splice(0), 1)
+      yield* TestClock.adjust("1 millis")
+      assert.deepStrictEqual((yield* find(peer, asked(["s1"]))).terminals.get("s1"), { address: "mb/t7" })
+      assert.lengthOf(f.calls.splice(0), 1)
+      yield* mirrorsChanged(false)
+      yield* find(peer, asked(["s1"]))
+      yield* find(peer, asked(["s1"]))
+      assert.lengthOf(f.calls, 2)
+    }),
+  )
+
+  it.effect("a terminal that moves or closes while hc answers is shown as it is afterwards", () =>
+    Effect.gen(function* () {
+      const peer = { environmentName: "mb", target: "b-host", link: linked }
+
+      for (const address of ["mb/t9", undefined]) {
+        const answer = yield* Deferred.make<void>()
+        const f = fake([row("mb", "core-new")], { afterList: Deferred.await(answer) })
+        const { locate: find, mirrorsChanged } = yield* locator(f.hc, START)
+        yield* mirrorsChanged(true)
+
+        const waiting = yield* Effect.forkChild(
+          Effect.forEach([1, 2, 3], () => find(peer, asked(["s1"])), { concurrency: "unbounded" }),
+          { startImmediately: true },
+        )
+
+        assert.lengthOf(f.calls, 1)
+        f.terminals.splice(
+          0,
+          f.terminals.length,
+          ...(address === undefined ? [] : [{ address, labels: { "vibest.session": "s1" } }]),
+        )
+        yield* mirrorsChanged(true)
+        yield* Deferred.succeed(answer, undefined)
+
+        for (const found of yield* Fiber.join(waiting))
+          assert.strictEqual(found.terminals.get("s1")?.["address"], address)
+        assert.lengthOf(f.calls, 2)
+      }
     }),
   )
 })
