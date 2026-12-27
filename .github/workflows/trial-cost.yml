@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev fonts-noto-core lsof linux-tools-common "linux-tools-$(uname -r)"
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev fonts-noto-core lsof weston linux-tools-common "linux-tools-$(uname -r)"
           sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
           perf --version; nproc; lscpu | grep 'Model name'; df -h /
       - uses: ./.github/actions/setup
