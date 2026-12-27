@@ -1,0 +1,31 @@
+README.md
+  s_7d6fbf9a473991::t_09173d2c07f119 11
+docs/design/runtime-rex.md
+  s_7d6fbf9a473991::t_b46a35fadf66f5 26,33
+docs/features/desktop.md
+  s_7d6fbf9a473991::t_9cce4f87960e10 206
+README.zh-CN.md
+  s_7d6fbf9a473991::t_9bfe10c7ee14ad 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9256c07da63d439dace6801be1fc01d9f0b4243a",
+  "prompts": {},
+  "sessions": {
+    "s_7d6fbf9a473991": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "7a8fe276-3c41-4578-8f31-866a5c957dc2",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_09173d2c07f119": 3,
+    "t_9bfe10c7ee14ad": 3,
+    "t_9cce4f87960e10": 3,
+    "t_b46a35fadf66f5": 3
+  }
+}
