@@ -27,13 +27,15 @@ export const judged = async (
   reasonFor: (command: string) => Promise<string | undefined>,
   classify: () => Promise<Verdict>,
 ): Promise<Verdict> => {
+  const verdict = await classify()
+
+  if (verdict.decision === "deny" && verdict.plugin !== undefined) return verdict
+
   const parts = PARTS.exec(reason ?? "")?.[1]?.split(", ") ?? []
   const reasons = [reason, ...(await Promise.all(parts.map(reasonFor)))]
   const removal = reasons.find((each) => each !== undefined && DANGEROUS_REMOVAL.test(each))
 
   if (removal !== undefined) return { decision: "ask", reason: removal }
 
-  const verdict = await classify()
-
-  return verdict.decision === "deny" && verdict.plugin === undefined ? { ...verdict, decision: "ask" } : verdict
+  return verdict.decision === "deny" ? { ...verdict, decision: "ask" } : verdict
 }

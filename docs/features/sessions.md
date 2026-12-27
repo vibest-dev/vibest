@@ -597,7 +597,9 @@ answers `PermissionNotFound` or `FormNotFound`, and one that does not fit the fo
 waits. After a restart of vibestd a waiting integration asks again; the choice questions of Grok and agy stay in the
 terminal alone. What may run without asking stays the harness's own setting. In Claude's auto mode that is what its
 classifier allows; what the classifier blocks, and what Claude Code itself calls a possible dangerous removal, is asked
-instead of refused. Such a question waits without a time limit, in bypass mode too, and a yes holds for that call alone.
+instead of refused. Such a question waits for up to three weeks, in bypass mode too, and a yes holds for that call alone.
+For this Vibest sets a variable when it starts Claude, also where its module then does not load: there Claude's classifier
+decides about a dangerous removal, and the session is reported as one that did not start ([S5](#s5-reading-sessions)).
 
 agy ends its turn when it leaves a plan to review. The plan is then listed as a question without choices, and its answer is
 sent as the person's message ([H10](harnesses.md#h10-an-agy-session-runs-on-its-reports)). It leaves the list when the

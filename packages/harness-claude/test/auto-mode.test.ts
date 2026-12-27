@@ -13,15 +13,18 @@ describe("Claude plugin in auto mode", () => {
     assert.deepStrictEqual(await h.judge(byMod), { ...byMod, classified: 1 })
   })
 
-  it("asks the person, not the classifier, about a removal Claude Code 2.1.358 calls dangerous", async () => {
+  it("asks the person about a removal Claude Code 2.1.358 calls dangerous, whatever the classifier says, unless another mod blocks it", async () => {
     const h = host()
     await h.start()
+    const byMod = { decision: "deny", reason: "Not here", plugin: "another" }
 
     for (const reason of [
       "Dangerous rm operation detected: '/work/box/*/*'",
       "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal.",
-    ])
-      assert.deepStrictEqual(await h.judge({ decision: "allow" }, reason), { decision: "ask", reason, classified: 0 })
+    ]) {
+      assert.deepStrictEqual(await h.judge({ decision: "allow" }, reason), { decision: "ask", reason, classified: 1 })
+      assert.deepStrictEqual(await h.judge(byMod, reason), { ...byMod, classified: 1 })
+    }
   })
 
   it("finds a dangerous removal among the parts Claude Code 2.1.358 lists, and leaves other parts to the classifier", async () => {
@@ -33,7 +36,7 @@ describe("Claude plugin in auto mode", () => {
     assert.deepStrictEqual(await h.judge({ decision: "allow" }, parts + "touch /out/a, rm -rf box/*/*"), {
       decision: "ask",
       reason,
-      classified: 0,
+      classified: 1,
     })
     assert.deepStrictEqual(await h.judge({ decision: "allow" }, parts + "touch /out/a, rm -rf /out/b"), {
       decision: "allow",
