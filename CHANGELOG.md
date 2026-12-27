@@ -8,10 +8,14 @@ release. Each release lists what broke, who is affected and how to migrate under
 ### Highlights
 
 - **The Herdr layout is organized by project.** The sidebar keeps the agents and terminals of a project together. Pin the ones you use most. A folded project still shows the one you have open.
-- **Answer your agents in one place.** When an agent asks for permission, has a question or wants a plan approved, answer it in Attention. You don’t have to open its terminal.
+- **Answer your agents in one place.** When an agent asks for permission, has a question or wants a plan approved, answer it in Attention. You rarely have to open its terminal.
 - **Do more without leaving the Herdr layout.** Archive an agent, hand it to another program, or start one from a task, an issue or a branch.
 - **See every agent on your connected computers.** Agents started from another computer are listed too, and a computer that restarted no longer stays offline.
 - **New agents get useful names.** An agent is named after the first words of its task instead of `Vibest/<folder>`.
+
+### Breaking changes
+
+- Scripts that read or answer a conversation over the experimental API: `experimental.session.transcript` is now `experimental.session.message.list`. `experimental.session.requestList` and `requestReply` are now `experimental.session.permission.list` and `.reply`, and `experimental.session.form.list` and `.reply`.
 
 ### Changelog
 
@@ -26,7 +30,7 @@ release. Each release lists what broke, who is affected and how to migrate under
 - Answer Grok Build and Antigravity choice questions in Attention and chat (#1780)
 - Answer permissions, questions and plans in Herdr Attention (#1776)
 - Vibest needs less memory after heavy use (#1768)
-- List the conversations of a project in the sidebar instead of in tabs (#1788)
+- List a project's agents and terminals in the sidebar of the Herdr layout (#1788)
 - Show cards for the rows of the sidebar and list the terminals of a project (#1790)
 
 **Fixed**
