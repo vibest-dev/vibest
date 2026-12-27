@@ -85,6 +85,29 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
 }
 
 #[tokio::test]
+async fn archiving_from_attention_keeps_the_other_projects_then_falls_back_to_home() {
+    let mut store = store(&vibestd()).await.0;
+    let cards = ProjectKey::repository("h/cards");
+    let focus = ProjectKey::repository("h/focus");
+    let idle = ProjectKey::repository("h/idle");
+    store.open(Page::Project(cards));
+    let left = store.focused_row().unwrap().clone();
+    store.put_project(&focus, &left, Some(Side::Right));
+    let kept = store.focused_row().unwrap().clone();
+    store.put_project(&idle, &kept, Some(Side::Down));
+    store.open(Page::Attention);
+    store.project_archived(&idle);
+    assert!(store.leave_page());
+    assert_eq!(store.shown_terminals(), [left, kept.clone()]);
+    store.separate(store.active_split().unwrap().id);
+    store.focus_row(&kept);
+    store.open(Page::Attention);
+    store.project_archived(&focus);
+    assert!(store.leave_page());
+    assert_eq!(store.page(), &Page::Home);
+}
+
+#[tokio::test]
 async fn leaving_attention_returns_to_the_survivor_even_after_put_away() {
     let mut store = store(&vibestd()).await.0;
     let cards = ProjectKey::repository("h/cards");

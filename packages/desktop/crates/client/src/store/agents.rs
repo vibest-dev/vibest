@@ -10,7 +10,7 @@ use vibest_state::session_archive::is_archived;
 use vibest_state::split_layout::Side;
 use vibest_terminal::place::Place;
 
-use super::{Event, Store, session_of};
+use super::{Store, projects::Leave, session_of};
 
 impl Store {
     /// Where the terminal of a pane is; None when it is out of this window's reach.
@@ -86,14 +86,7 @@ impl Store {
                 }
             }
         }
-        let shown = self.focused_row().cloned();
-        for (project, key) in removed {
-            self.inventory.remove(&project, &key);
-            self.track(vec![vibest_state::project_tabs::Change::Gone(project, key.clone())]);
-            if shown.as_ref() == Some(&key) {
-                self.events.push(Event::TerminalChosen);
-            }
-        }
+        self.leave(removed, Leave::Remove);
     }
 
     /// The session of a pane, in whichever project it is.
@@ -146,12 +139,9 @@ impl Store {
         let Some(parent) = self.parent_of(pane).cloned() else {
             return;
         };
-        self.detach(pane);
-        self.presenting.retain(|(_, helper)| helper != pane);
-        for group in &self.groups {
-            self.inventory.close(&group.key, pane);
+        if let Some((project, _)) = self.inventory.find(pane) {
+            self.leave([(project.clone(), pane.clone())], Leave::Remove);
         }
-        self.derive();
         self.open_session(parent.environment_id(), parent.id());
     }
 }

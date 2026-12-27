@@ -6,7 +6,12 @@ use vibest_state::project_tabs::Change;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_state::splits::{Item, Split};
 
-use super::{Page, PanelMode, Store};
+use super::{Event, Page, PanelMode, Store};
+
+pub(super) enum Leave {
+    Away,
+    Remove,
+}
 
 impl Store {
     pub(super) fn sort_groups(&mut self) {
@@ -226,6 +231,45 @@ impl Store {
         }
     }
 
+    /// Change membership before choosing a survivor, so a batch cannot select another departing row.
+    pub(super) fn leave(&mut self, rows: impl IntoIterator<Item = (ProjectKey, RowId)>, how: Leave) {
+        let mut changes = vec![];
+        for (project, row) in rows {
+            match how {
+                Leave::Away => self.inventory.put_away(&project, &row),
+                Leave::Remove => {
+                    self.inventory.remove(&project, &row);
+                }
+            }
+            changes.push(Change::Gone(project, row));
+        }
+        self.track(changes);
+    }
+
+    pub fn put_away(&mut self, project: &ProjectKey, row: &RowId) {
+        self.leave([(project.clone(), row.clone())], Leave::Away);
+        self.refresh_project();
+    }
+
+    /// Only an acknowledged archive retires a project, never a missing machine.
+    pub fn project_archived(&mut self, project: &ProjectKey) {
+        let rows: Vec<_> = self
+            .entries(project)
+            .iter()
+            .map(|entry| (project.clone(), entry.key()))
+            .collect();
+        self.leave(rows, Leave::Remove);
+        let retired = Page::Project(project.clone());
+        if self.last_work.as_ref() == Some(&retired) {
+            self.last_work = Some(Page::Home);
+        }
+        if self.page == retired {
+            self.open(Page::Home);
+        } else {
+            self.refresh_project();
+        }
+    }
+
     pub fn detach(&mut self, row: &RowId) {
         let old = self.item_of(row);
         if let Some(next) = self.splits.detach(row) {
@@ -248,6 +292,9 @@ impl Store {
                     (from, old, Page::Item(self.item_of(&to)))
                 }
                 Change::Gone(project, row) => {
+                    if self.focused_row() == Some(&row) {
+                        self.events.push(Event::TerminalChosen);
+                    }
                     let old = self.item_of(&row);
                     let next = self
                         .splits

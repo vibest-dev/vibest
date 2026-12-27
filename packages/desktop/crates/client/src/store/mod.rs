@@ -520,6 +520,10 @@ impl Store {
         {
             self.page = Page::Item(self.item_of(&row));
         }
+        self.refresh_project();
+    }
+
+    fn refresh_project(&mut self) {
         self.offer_start();
         self.derive_project();
     }
@@ -720,8 +724,9 @@ impl Store {
     /// Shows a page. What a project shows then has the keyboard.
     pub fn open(&mut self, page: Page) {
         if let Page::Project(project) = &page {
-            self.close_page_in_use(project);
-            if let Some(row) = self.home_row(project).cloned() {
+            let row = self.home_row(project).cloned();
+            self.close_page_in_use(project, row.as_ref());
+            if let Some(row) = row {
                 self.focus_row(&row);
                 return;
             }
@@ -742,8 +747,7 @@ impl Store {
         self.leave_starts();
         self.opening = false;
         self.in_panel = false;
-        self.offer_start();
-        self.derive_project();
+        self.refresh_project();
         if self.group().is_some() {
             self.events.push(Event::TerminalChosen);
         }

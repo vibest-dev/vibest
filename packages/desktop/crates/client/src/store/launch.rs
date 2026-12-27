@@ -110,10 +110,9 @@ impl Store {
     }
 
     /// The panel in use of a project shows its conversation again. A page in another panel stays.
-    pub(super) fn close_page_in_use(&mut self, project: &ProjectKey) {
-        let used = self.home_row(project).cloned();
+    pub(super) fn close_page_in_use(&mut self, project: &ProjectKey, used: Option<&RowId>) {
         self.starts
-            .retain(|start| &start.request.key != project || start.open && !start.covers(used.as_ref()));
+            .retain(|start| &start.request.key != project || start.open && !start.covers(used));
     }
 
     /// Closes the start pages of the projects that are no longer on screen.
@@ -166,8 +165,7 @@ impl Store {
         let is_awaited = |start: &Start| Some(&start.request.key) == project.as_ref() && start.starting.is_some();
         if self.starts.iter().any(is_awaited) {
             self.starts.retain(|start| !is_awaited(start));
-            self.offer_start();
-            self.derive_project();
+            self.refresh_project();
         }
         self.events.push(Event::TerminalChosen);
     }

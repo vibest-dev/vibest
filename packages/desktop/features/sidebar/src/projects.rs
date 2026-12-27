@@ -191,9 +191,7 @@ fn archive(app: &mut App, project: &ProjectKey, force: bool) {
 
 fn archived(app: &mut App, mut archiving: Archiving, tx: &mut Tx) {
     let Some((machine, error)) = archiving.job.take().flatten() else {
-        if app[&STORE].group().is_some_and(|g| g.key == archiving.project) {
-            app[&STORE].open(Page::Home);
-        }
+        app[&STORE].project_archived(&archiving.project);
         return;
     };
     let asks = matches!(

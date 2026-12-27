@@ -3,14 +3,14 @@
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
-use vibest_state::project_tabs::{Change, TabEntry};
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, Event, PanelMode, Store, pane_of, session_of};
+use super::{Beside, PanelMode, Store, pane_of, session_of};
 
 impl Store {
-    fn entries(&self, project: &ProjectKey) -> &[TabEntry] {
+    pub(super) fn entries(&self, project: &ProjectKey) -> &[TabEntry] {
         self.inventory
             .by_project
             .get(project)
@@ -187,9 +187,8 @@ impl Store {
         if root != key {
             self.presenting.push((root.clone(), key));
         }
+        self.close_page_in_use(&project, Some(&root));
         self.focus_row(&root);
-        self.close_page_in_use(&project);
-        self.derive_project();
     }
 
     /// Makes room for the conversation beside a panel in full screen.
@@ -226,19 +225,6 @@ impl Store {
         if let Some(at) = keys.iter().position(|k| k == &key) {
             let to = (at as isize + by).rem_euclid(keys.len() as isize) as usize;
             self.place_group_row(&project, &key, &keys[to], to > at);
-        }
-    }
-
-    /// Takes a tab out of the row until the person chooses it again, or something in it waits for them. What is in it
-    /// runs on.
-    pub fn put_away(&mut self, project: &ProjectKey, key: &RowId) {
-        let shown = self.focused_row() == Some(key);
-        self.inventory.put_away(project, key);
-        self.track(vec![Change::Gone(project.clone(), key.clone())]);
-        self.offer_start();
-        self.derive_project();
-        if shown {
-            self.events.push(Event::TerminalChosen);
         }
     }
 
