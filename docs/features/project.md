@@ -185,7 +185,7 @@ The CLI sends the folder it runs in, and vibestd finds that folder’s Project w
 takes no Project from the folder, which is on this machine. Some operations identify the Project directly, such as
 `project.archive` by id in the path and `project.move` by location. A read about no Project answers across every Project, the global view: `vibest ls`,
 `vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository and any Project, and `issue.get` by issue
-id. An id of one attention item or issue names its Project too: without a Project the user answers, dismisses and updates it by that id, also with
+id. An id of an attention item names its Project too: without a Project the user answers and dismisses the item by that id, also with
 `--environment`; an agent does so only in its own Project, and a Project that the call names must be the item's. Any other call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an
 automation, …) is refused without one. Every list (sessions, issues, attention items, projects, automations) answers a
 page at a time, `{data, cursor}`, with `--limit` (default 50, at most 500) and `--cursor` set to the previous page's
