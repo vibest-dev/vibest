@@ -64,21 +64,17 @@ draft stays with its project, and a refusal says why. "Start an agent" on an iss
 with the task written, and the session takes that name; a session started from an issue is linked to it.
 
 Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
-terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it in the panel last used,
-or goes to the panel that shows it already. Drag a row to an edge of a panel to make another panel there, or to its middle
-to show it in that panel. Drag the name above a panel to move the panel, or to the middle of another to swap the two.
-Closing a panel ends nothing: what it showed stays in the sidebar. Drag a divider to resize. “Open to the right” and “Open
-below” in the menu of a row put it beside the panel in use, or open a terminal there if that panel shows it already.
+terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it alone, or everything it
+stands together with as it was left. Closing a panel ends nothing: what it showed stays in the sidebar. Drag a divider to
+resize. “Open to the right” and “Open below” in the menu of a row put it beside the panel in use, or open a terminal there
+if that panel shows it already.
 
 With several panels in view, all but the last one used look fainter, including their names and conversations.
 Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
 The right side never fades. Set `paneFade` to change the strength (0.3 by default, 0 to turn it off).
 
-A session stays in its project. Drag a project from the sidebar to an edge to show the two projects together, or one of
-its rows, which then shows there. Drag the same project again to move it, or drop it in the middle of another to swap
-them. The × above the only panel of a project removes the project from this view without ending anything. Selecting a
-project changes the right side to match. Returning to a project brings back the others shown with it. After an update,
-each terminal of an old split tab gets a panel in the same position.
+A session stays in its project, also while it stands beside one of another project. Using a panel changes the right side to
+the project of what it shows.
 
 A helper has no row of its own. Click it in Agents to show it in the panel last used, or where it is shown already; the
 row of the session that started it stays marked, and the name of that session above the panel leads back to it. To see
@@ -99,6 +95,29 @@ When the service reports a usage limit during a turn, the failure in the convers
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
 Beside it, "Go on at the reset" makes a one-time automation that sends the agent one message a minute after that time.
 The line then says when the agent goes on, and "Don't go on" removes the automation.
+
+### Dragging rows
+
+While something is dragged, the area it will take is shaded, or a line shows between which rows or projects it goes. Where
+it does not fit, or would change nothing, the window says "Can't drop here".
+
+- **A row onto a row.** The upper and lower nine points change the order, among the sessions or among the terminals of a
+  project. The middle puts the two side by side: they become one row and one view. What comes opens beside the panel last
+  used there, to the right when each of its panels gets at least 200 points, else below. Rows of two projects that stand
+  together have a row of their own above the project of the one that was dropped on.
+- **A row onto the middle of the window.** With one panel it goes to the nearest side. With several, the outer third of a
+  panel opens it on that side and the centre shows it in place of that panel, whose row goes back to the sidebar. At a side
+  that was chosen a panel may be as small as 100 by 80 points. A row that is in view already cannot be dropped there again.
+- **A joined row** moves whole, with the proportions of its panels.
+- **A project.** With one session it is that session, as what is dragged and as what is dropped on; its outer nine points
+  change the order of the projects. The header of a project with several rows changes that order in the sidebar, and in the
+  middle brings its last used row that stands alone.
+- **A panel**, by the name above it, moves alone: to a side of another panel, into its centre to change places, or out of
+  the middle to take it out.
+
+"Take out" in the menu of a joined row's card and the × of a panel take one out too. The one left alone is an ordinary row
+again. "Separate" puts every row back in its place. None of this stops a session or a terminal, and what stands together is
+still there after a restart.
 
 ## Conversation
 
