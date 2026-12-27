@@ -5,7 +5,6 @@
 set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
-bash scripts/rune.sh
 
 cargo build --locked --quiet
 desktop=${CARGO_TARGET_DIR:-target}/debug/vibest-desktop
