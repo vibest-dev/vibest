@@ -16,8 +16,8 @@ use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::changed::pull_icon;
 use vibest_ui::parts::{pill, raised, status_icon, tone, working_mark};
 use vibest_ui::style::{
-    BUTTON_XS_ROUNDED, CARD_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    RADIUS_SM, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS,
+    BUTTON_XS_ROUNDED, CARD_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, RADIUS_SM,
+    SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -295,8 +295,6 @@ pub(crate) fn changed(issue: &IssueInfo) -> String {
 pub(crate) fn title_field(edited: &Rename, k: &Kit) -> El {
     TextInput::new(&edited.title)
         .label("Title")
-        .text_style(TEXT_SM)
-        .height(LIST_ROW_HEIGHT)
         .width(None)
         .on_edit_opt(|app: &mut App| app[&ISSUES].rename.as_mut().map(|edited| &mut edited.title))
         .on_submit(|app: &mut App, _: &mut Tx| save_title(app))

@@ -234,7 +234,7 @@ fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, k: &Kit, p: &Palette) -> 
     badge(status_icon(issue.status, SIZE_ICON_XS, p), &name, p.muted_foreground, k)
         .key(format!("agent-issue-{agent}-{}", issue.issue_id.as_str()))
         .label(name)
-        .hover(p.selected)
+        .hover(p.accent)
         .focusable(true)
         .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
