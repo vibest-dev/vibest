@@ -149,8 +149,6 @@ fn every_fixture_has_a_module() {
                 .unwrap()
                 .replace('-', "_")
         })
-        // The layout has another page of issues.
-        .filter(|module| !["issues", "space_tabs", "space_tree", "switcher"].contains(&module.as_str()))
         .collect();
     files.sort();
     assert_eq!(files, MODULES);
