@@ -43,7 +43,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
         }
         "steadyAgents" => steady_agents(&group(input).sessions, &[])
             .iter()
-            .map(|card| card.session.key())
+            .map(|card| card.session.widget())
             .collect(),
         "focusCardTarget" => {
             let item = FocusItem {
@@ -61,7 +61,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
                 }),
             };
             json!(focus_card_target(&item).map(|target| match target {
-                FocusTarget::Session(session) => session.key(),
+                FocusTarget::Session(session) => session.widget(),
                 FocusTarget::Issues => "issues".into(),
             }))
         }

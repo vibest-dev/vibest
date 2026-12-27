@@ -5,10 +5,10 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, M
 use vibest_client::store::{STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, environment_down, environment_place};
 use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
-use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
 use vibest_ui::parts::{icon_button, status_word};
 use vibest_ui::split::{between, movable};
@@ -28,7 +28,7 @@ const BACK_WIDTH: f32 = 180.;
 /// A narrower header has room for its name and buttons only. The row in the sidebar leads back to the starter as well.
 const BACK_ROOM: f32 = 225.;
 
-fn root<'a>(store: &'a Store, pane: &str) -> Option<&'a Session> {
+fn root<'a>(store: &'a Store, pane: &RowId) -> Option<&'a Session> {
     store.snapshot().state.root_of(store.session_at(pane)?)
 }
 
@@ -117,14 +117,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
         .children(ends)
 }
 
-fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+fn switch(app: &App, pane: &RowId, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let is_chat = store.is_chat(pane);
     let (glyph, label, name) = match is_chat {
         true => (&icons::TERMINAL, "Show terminal", "pane-terminal"),
         false => (&icons::MESSAGE_SQUARE, "Show chat", "pane-chat"),
     };
-    let shown = pane.to_string();
+    let shown = pane.clone();
     let button =
         icon_button(glyph, label, false).on_press(move |app: &mut App| app[&STORE].switch_chat(&shown, !is_chat));
     store
@@ -295,12 +295,12 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
     between(
         app,
         movable(card, moved, tab.label()),
-        to.clone(),
+        to.to_string(),
         &p,
         move |moved: &Moved| {
             moved.project == accepts
                 && matches!(&moved.part, Part::Tab(row)
-            if row != &target && std::mem::discriminant(row) == std::mem::discriminant(&target))
+            if row != &target && std::mem::discriminant(&row.row) == std::mem::discriminant(&target.row))
         },
         move |app, moved, after| {
             if let Part::Tab(row) = &moved.part {
@@ -311,29 +311,29 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
 }
 
 /// Asks for the name of a tab.
-pub fn rename(app: &mut App, project: &str, tab: &str) {
+pub fn rename(app: &mut App, project: &ProjectKey, tab: &RowId) {
     let renaming = app[&STORE].renaming_tab(project, tab);
     crate::rename(app, renaming);
 }
 
 /// What runs in a pane.
-pub fn app_of(store: &Store, group: &ProjectGroup, pane: &str) -> &'static Row {
-    if terminal_of(pane).is_some() {
+pub fn app_of(store: &Store, group: &ProjectGroup, pane: &RowId) -> &'static Row {
+    if pane.address().is_some() {
         return terminal_app(store, pane);
     }
     row_of(session_of(group, pane).map_or("", |session| session.session.harness.as_str()))
 }
 
 /// What runs in the pane of a terminal without a session.
-pub fn terminal_app(store: &Store, pane: &str) -> &'static Row {
-    let argv = store.terminals().zip(terminal_of(pane));
+pub fn terminal_app(store: &Store, pane: &RowId) -> &'static Row {
+    let argv = store.terminals().zip(pane.address());
     program(
         argv.and_then(|(terminals, address)| terminals.argv(address))
             .unwrap_or_default(),
     )
 }
 
-pub fn new_entries(app: &App, project: &str, k: &Kit) -> Vec<MenuEntry> {
+pub fn new_entries(app: &App, project: &ProjectKey, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let mut entries = new_menu::entries(app, project, None, k);
     if let Some(group) = store.group_of(project).filter(|_| !store.away(project).is_empty()) {

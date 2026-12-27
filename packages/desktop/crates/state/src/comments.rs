@@ -267,7 +267,8 @@ pub struct Review {
     pub writing: Option<Comment>,
     pub seen: Vec<Seen>,
     /// The session the person chose to get the comments, by its key.
-    pub agent: Option<String>,
+    #[serde(rename = "recipient")]
+    pub agent: Option<crate::identity::RowId>,
 }
 
 impl Review {

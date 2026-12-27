@@ -189,7 +189,7 @@ impl Cards<'_> {
         let title = s.session.title.as_str();
         let name = text(title).font(TEXT_XS).color(ink).group_color(p.foreground);
         let line = row()
-            .key(format!("issue-agent-{issue_id}-{}", s.key()))
+            .key(format!("issue-agent-{issue_id}-{}", s.widget()))
             .h(TEXT_SM.line_height)
             .max_w_full()
             .min_w(0.0)

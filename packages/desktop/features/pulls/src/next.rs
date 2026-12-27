@@ -32,7 +32,7 @@ fn go_on(app: &mut App, id: PageId) {
 
 fn ask(app: &mut App, id: PageId, errand: Errand) {
     let agent = app[&PULLS][id].page.worker(&app[&STORE], &errand).map(pane_of);
-    app[&STORE].send_errand(agent.as_deref(), errand);
+    app[&STORE].send_errand(agent.as_ref(), errand);
 }
 
 /// Has an agent follow the pull request, or says that one does.

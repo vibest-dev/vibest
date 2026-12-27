@@ -27,7 +27,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
             let session_id = ask.session_id.as_ref().map(|id| id.as_str());
             let target = attention_target(&group, &environment_id, &ask.project_id, session_id);
             json!({
-                "session": target.session.map(|s| s.key()),
+                "session": target.session.map(|s| s.widget()),
                 "environmentId": target.environment_id,
                 "fresh": target.fresh,
             })

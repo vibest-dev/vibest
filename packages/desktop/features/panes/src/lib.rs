@@ -17,6 +17,7 @@ use rune::{Cx, El, Tx, col, el};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
 use vibest_client::store::{AskKey, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::identity::{Field, ProjectKey, RowId};
 use vibest_state::model::Session;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
@@ -38,10 +39,10 @@ pub use tabs::group_items;
 pub struct Terminals {
     /// What a pane shows in a place of this size: its terminal, or the last screen and what helps. Nothing while the
     /// pane shows a conversation; its terminal is only attached then.
-    pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
+    pub view: fn(&App, &mut Cx<App>, &RowId, (f32, f32)) -> El,
     /// Gives the keyboard to the terminal of a pane, as soon as it is drawn. It asks at once: a button that is pressed
     /// in the same frame asks for its field after it, and the last one gets it.
-    pub choose: fn(&mut App, &str, &mut Tx),
+    pub choose: fn(&mut App, &RowId, &mut Tx),
     /// Takes the keyboard for a terminal or an agent that the person asked for, until it is there.
     pub wait: fn(&mut App, &mut Tx),
     /// Whether it still waits for one.
@@ -52,23 +53,23 @@ pub struct Terminals {
 #[derive(Clone, Copy)]
 pub struct Chats {
     /// The conversation of the session in a pane, in a place of this size.
-    pub view: fn(&App, &mut Cx<App>, &str, (f32, f32)) -> El,
+    pub view: fn(&App, &mut Cx<App>, &RowId, (f32, f32)) -> El,
     /// Gives the keyboard to its field, as soon as that is drawn.
-    pub choose: fn(&str, &mut Tx),
+    pub choose: fn(&Field, &mut Tx),
     /// The same field for the task of an agent that is still to start, by the key of the start page.
-    pub task: fn(&App, &mut Cx<App>, &str) -> El,
+    pub task: fn(&App, &mut Cx<App>, &Field) -> El,
     /// Takes the files that are dropped on a page into its field.
-    pub drops: fn(El, &str) -> El,
+    pub drops: fn(El, &Field) -> El,
 }
 
 /// What the open menu is of.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum MenuOf {
-    New(String),
-    Tab(String, String, f32, f32),
+    New(ProjectKey),
+    Tab(ProjectKey, RowId, f32, f32),
     StartTab(f32, f32),
     /// A right-click on the card of the agent with this pane.
-    Agent(String, f32, f32),
+    Agent(RowId, f32, f32),
     /// The start page's choices.
     Harness,
     Role,
@@ -79,21 +80,21 @@ pub(crate) enum MenuOf {
 pub(crate) struct Panes {
     menu: MenuState,
     menu_of: Option<MenuOf>,
-    hovered: Option<String>,
+    hovered: Option<RowId>,
     /// The project in use while its start page is on screen.
-    start: Option<String>,
+    start: Option<ProjectKey>,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
     chats: Option<Chats>,
     /// The panes on screen that show a conversation.
-    chatting: Vec<String>,
+    chatting: Vec<RowId>,
     /// Shows an item on the page Attention.
     show_ask: Option<fn(&mut App, AskKey)>,
     /// The room of the projects, as it was last laid out.
     room: (f32, f32),
     peek: Option<Looked>,
     /// The pane that the keyboard was last meant for.
-    typed_into: Option<String>,
+    typed_into: Option<RowId>,
 }
 
 pub(crate) static PANES: Slot<Panes> = Slot::new();
@@ -158,13 +159,13 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
         (terminals.wait)(app, tx);
-    } else if let Some(start) = app[&STORE].start_key().filter(|_| app[&PANES].peek.is_none()) {
+    } else if let Some(start) = app[&STORE].start_field().filter(|_| app[&PANES].peek.is_none()) {
         if let Some(chats) = app[&PANES].chats {
             (chats.choose)(&start, tx);
         }
     } else if let Some(pane) = typed_into(app) {
         match app[&PANES].chats.filter(|_| app[&STORE].is_chat(&pane)) {
-            Some(chats) => (chats.choose)(&pane, tx),
+            Some(chats) => (chats.choose)(&Field::Message { row: pane }, tx),
             None => {
                 if let Some(terminals) = terminals {
                     (terminals.choose)(app, &pane, tx);
@@ -175,14 +176,14 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
 }
 
 /// The pane whose terminal or conversation takes the keyboard on this page.
-pub(crate) fn typed_into(app: &App) -> Option<String> {
+pub(crate) fn typed_into(app: &App) -> Option<RowId> {
     let of_tab = || app[&STORE].shown_key();
     peek::pane(app).or_else(of_tab)
 }
 
 /// What a pane shows in a place of this size: its terminal, or the conversation of its session. The terminal stays
 /// attached behind that, in its size, so that it is there at once.
-fn contents(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El {
+fn contents(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> El {
     let Panes { terminals, chats, .. } = &app[&PANES];
     let chats = chats.filter(|_| app[&STORE].is_chat(pane));
     let terminal = terminals.map(|terminals| (terminals.view)(app, cx, pane, size));
@@ -194,7 +195,7 @@ fn contents(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El {
 fn follow_chats(app: &mut App) -> bool {
     let store = &app[&STORE];
     let panes = store.shown_terminals().into_iter();
-    let mut shown: Vec<String> = panes
+    let mut shown: Vec<RowId> = panes
         .chain(peek::pane(app))
         .filter(|pane| store.visible() && store.is_chat(pane))
         .collect();
@@ -253,7 +254,7 @@ impl Panes {
 }
 
 /// A menu and the button that opens it have the same name, in each of the projects on screen.
-fn menu(project: &str, id: &str, of: &MenuOf) -> Menu {
+fn menu(project: &ProjectKey, id: &str, of: &MenuOf) -> Menu {
     let named = |name: &str| Menu::new(format!("{name}-menu-{project}-{id}"));
     match of {
         MenuOf::New(owner) => Menu::new(format!("new-session-menu-{owner}")),
@@ -266,8 +267,8 @@ fn menu(project: &str, id: &str, of: &MenuOf) -> Menu {
 }
 
 /// Makes a button in a project open a menu. The press makes that project the one in use, which the menu is about.
-pub(crate) fn opens(app: &App, project: &str, id: &str, of: MenuOf, button: El, k: &Kit) -> El {
-    let is_used = matches!(of, MenuOf::New(_)) || app[&STORE].group().is_some_and(|used| used.key == project);
+pub(crate) fn opens(app: &App, project: &ProjectKey, id: &str, of: MenuOf, button: El, k: &Kit) -> El {
+    let is_used = matches!(of, MenuOf::New(_)) || app[&STORE].group().is_some_and(|used| &used.key == project);
     menu(project, id, &of)
         .trigger(button)
         .open(is_used && app[&STORE].focused_row(project) == id && app[&PANES].is_open(&of))
@@ -285,7 +286,9 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         return;
     };
     let k = cx.kit();
-    let project = app[&STORE].group().map(|group| group.key.as_str()).unwrap_or_default();
+    let Some(project) = app[&STORE].group().map(|group| &group.key) else {
+        return;
+    };
     let entries = match of {
         MenuOf::New(owner) => tabs::new_entries(app, owner, &k),
         MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab),

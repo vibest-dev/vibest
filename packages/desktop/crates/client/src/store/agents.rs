@@ -4,18 +4,18 @@
 //! that started it.
 
 use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
+use vibest_state::identity::RowId;
 use vibest_state::model::{AgentStatus, Session};
-use vibest_state::project_tabs::session_tab_key;
-use vibest_state::session_archive::{is_archived, session_of_pane};
-use vibest_state::split_layout::{Side, terminal_of};
+use vibest_state::session_archive::is_archived;
+use vibest_state::split_layout::Side;
 use vibest_terminal::place::Place;
 
 use super::{Event, Store, session_of};
 
 impl Store {
     /// Where the terminal of a pane is; None when it is out of this window's reach.
-    pub fn place_of(&self, pane: &str) -> Option<Place> {
-        if let Some(address) = terminal_of(pane) {
+    pub fn place_of(&self, pane: &RowId) -> Option<Place> {
+        if let Some(address) = pane.address() {
             return Some(self.cores.at(address));
         }
         self.cores.place(&self.session_at(pane)?.session)?.ok()
@@ -29,18 +29,18 @@ impl Store {
     }
 
     /// The address of a pane's terminal in the herdr-core of this computer; None when it is in another one.
-    pub fn address_of(&self, pane: &str) -> Option<String> {
+    pub fn address_of(&self, pane: &RowId) -> Option<String> {
         let place = self.place_of(pane)?;
         (place == self.cores.at(&place.address)).then_some(place.address)
     }
 
     /// The terminals in the core of this one, of the sessions and of the projects, each with its address there and the
     /// key of its pane.
-    pub fn neighbours(&self, place: &Place) -> Vec<(String, String)> {
+    pub fn neighbours(&self, place: &Place) -> Vec<(String, RowId)> {
         let sessions = self.groups.iter().flat_map(|group| &group.sessions);
         let sessions = sessions.filter_map(|session| {
             let there = self.cores.place(&session.session)?.ok()?;
-            let pane = session_tab_key(session.environment_id(), session.id());
+            let pane = session.key();
             (there.socket == place.socket).then_some((there.address, pane))
         });
         let is_here = self.cores.at(&place.address) == *place;
@@ -53,17 +53,17 @@ impl Store {
     }
 
     /// Whether the person pinned what runs in a pane. None when that cannot be pinned here.
-    pub fn pinned(&self, pane: &str) -> Option<bool> {
+    pub fn pinned(&self, pane: &RowId) -> Option<bool> {
         self.terminals.as_ref()?.terminal_pinned(&self.address_of(pane)?)
     }
 
     /// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
-    pub fn status_of(&self, pane: &str) -> Option<AgentStatus> {
+    pub fn status_of(&self, pane: &RowId) -> Option<AgentStatus> {
         pane_status(&self.groups, self.terminals.as_ref(), pane)
     }
 
     /// Whether the session in a pane has ended.
-    pub fn has_ended(&self, pane: &str) -> bool {
+    pub fn has_ended(&self, pane: &RowId) -> bool {
         has_ended(&self.snapshot.state, pane)
     }
 
@@ -78,7 +78,10 @@ impl Store {
         for (project, list) in &self.tabs.by_project {
             for entry in list.entries().chain(&list.away) {
                 let key = entry.key();
-                if session_of_pane(&key).is_some_and(|(machine, id)| self.is_archived(machine, id)) {
+                if key
+                    .session_ids()
+                    .is_some_and(|(machine, id)| self.is_archived(machine, id))
+                {
                     removed.push((project.clone(), key));
                 }
             }
@@ -93,18 +96,18 @@ impl Store {
     }
 
     /// The session of a pane, in whichever project it is.
-    pub fn session_at(&self, pane: &str) -> Option<&Session> {
+    pub fn session_at(&self, pane: &RowId) -> Option<&Session> {
         self.groups.iter().find_map(|group| session_of(group, pane))
     }
 
     /// Whether a session has a tab or a pane.
-    pub fn has_place(&self, pane: &str) -> bool {
+    pub fn has_place(&self, pane: &RowId) -> bool {
         let mut lists = self.tabs.by_project.values();
         lists.any(|list| list.entry(pane).is_some())
     }
 
     fn agents(&self) -> Vec<&Session> {
-        let pinned = |pane: &str| self.pinned(pane) == Some(true);
+        let pinned = |pane: &RowId| self.pinned(pane) == Some(true);
         agent_order(&self.groups, &self.tabs, pinned)
     }
 
@@ -118,13 +121,13 @@ impl Store {
     }
 
     /// Whether a helper of the project on screen can be kept beside the pane with the keyboard: it has no place yet.
-    pub fn can_keep(&self, pane: &str) -> bool {
+    pub fn can_keep(&self, pane: &RowId) -> bool {
         let listed = self.group().is_some_and(|group| session_of(group, pane).is_some());
         listed && self.tab().is_some() && !self.has_place(pane)
     }
 
     /// Shows a session that has no place yet beside the pane with the keyboard.
-    pub fn keep_beside(&mut self, pane: &str, side: Side) {
+    pub fn keep_beside(&mut self, pane: &RowId, side: Side) {
         if let Some(to) = self.beside(side) {
             self.show_conversation();
             self.seat(pane, &to);
@@ -132,13 +135,13 @@ impl Store {
     }
 
     /// The session that started the one in a pane.
-    pub fn parent_of(&self, pane: &str) -> Option<&Session> {
+    pub fn parent_of(&self, pane: &RowId) -> Option<&Session> {
         let helper = self.session_at(pane)?;
         self.snapshot().state.starter(helper)
     }
 
     /// Takes the tab or the pane of a helper away and shows the session that started it. The helper runs on.
-    pub fn send_back(&mut self, pane: &str) {
+    pub fn send_back(&mut self, pane: &RowId) {
         let Some(parent) = self.parent_of(pane).cloned() else {
             return;
         };

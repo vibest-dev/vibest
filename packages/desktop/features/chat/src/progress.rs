@@ -6,6 +6,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::agent_tree::helpers_at_work;
 use vibest_state::agents::session_in;
+use vibest_state::identity::RowId;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::icons;
 use vibest_ui::motion::fade;
@@ -63,7 +64,7 @@ pub fn todo(turns: &[Turn]) -> Option<Todo> {
 }
 
 /// None while there is nothing to say, while the agent asks something itself, and for a helper.
-pub fn view(app: &App, pane: &str, k: &Kit) -> Option<El> {
+pub fn view(app: &App, pane: &RowId, k: &Kit) -> Option<El> {
     let (p, store) = (&k.ext::<Palette>(), &app[&STORE]);
     let mut groups = store.groups().iter();
     let (group, main) = groups.find_map(|group| Some((group, session_in(&group.tops, pane)?)))?;

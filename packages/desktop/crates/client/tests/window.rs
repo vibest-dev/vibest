@@ -8,9 +8,12 @@
 )]
 
 mod playing;
+#[path = "window/sidebar.rs"]
+mod sidebar;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use vibest_state::identity::ProjectKey;
 
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -56,7 +59,7 @@ async fn store_over(vibestd: &FakeVibestd, programs: &Value) -> (Store, Arc<Noti
 #[tokio::test]
 async fn the_key_that_closes_a_tab_closes_the_panels_after_a_click_there() {
     let mut store = store().await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.show_tab(PanelTab::Issues);
     assert!(!store.close_panel_tab());
     store.set_in_panel(true);
@@ -69,7 +72,7 @@ async fn the_key_that_closes_a_tab_closes_the_panels_after_a_click_there() {
             .is_none()
     );
     // Another tab of the conversation takes the keyboard.
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     assert!(!store.close_panel_tab());
 }
 
@@ -77,11 +80,11 @@ async fn the_key_that_closes_a_tab_closes_the_panels_after_a_click_there() {
 async fn a_pull_request_has_a_page_in_a_project_on_github() {
     const PULL: &str = "https://github.com/acme/vibest/pull/31";
     let mut elsewhere = store().await;
-    elsewhere.open(Page::Project("h/cards".into()));
+    elsewhere.open(Page::Project(ProjectKey::repository("h/cards")));
     assert!(!elsewhere.open_pull(PULL));
     let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
     let (mut store, _) = store_over(&vibestd, &json!([])).await;
-    store.open(Page::Project("github.com/acme/vibest".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
     assert!(store.open_pull(PULL));
     let page = store.panel().focused().active().file().unwrap();
     assert_eq!((page.path.as_str(), page.pull.as_ref().unwrap().number), (PULL, 31));
@@ -92,7 +95,7 @@ async fn a_link_in_a_terminal_opens_its_file_at_the_line() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let found = json!([{ "words": ["README.md"], "in": "/work", "stdout": "2\0text\0/work/README.md" }]);
     let (mut store, woken) = store_over(&vibestd, &found).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.open_link(None, Some("/work".into()), "README.md:3".into());
     until(&woken, || {
         store.poll();
@@ -194,7 +197,7 @@ async fn a_page_works_for_another_tab_that_shows_what_it_knows() {
     }]);
     app.put(&STORE, store().await);
     let sync = |app: &mut App| Pages::sync_for(app, &LISTS, PanelTab::Prs, |_, item| item.page() == PanelTab::Issues);
-    app[&STORE].open(Page::Project("h/cards".into()));
+    app[&STORE].open(Page::Project(ProjectKey::repository("h/cards")));
     app[&STORE].change_panel(|panel| panel.close_item(&LIST));
     app[&STORE].show_tab(PanelTab::Issues);
     let list = sync(&mut app)[0];
@@ -251,7 +254,7 @@ async fn a_hidden_window_reads_nothing() {
         }
     });
     let (mut store, woken) = store_running(&vibestd, exec).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.open_item(PanelItem::Tab(PanelTab::Overview), true);
     store.set_visible(false);
     let mut checkout = Checkout::default();
@@ -265,109 +268,6 @@ async fn a_hidden_window_reads_nothing() {
     })
     .await;
     assert_eq!(asked.load(Ordering::Relaxed), 1);
-}
-
-#[tokio::test]
-async fn row_commands_follow_the_sidebar_order_across_panels() {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
-    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
-    let project = "h/cards";
-    store.open(Page::Project(project.into()));
-    until(&woken, || {
-        store.poll();
-        store.group_rows(project).len() == 3
-    })
-    .await;
-    let order = |store: &Store| {
-        store
-            .group_rows(project)
-            .into_iter()
-            .map(|tab| tab.key())
-            .collect::<Vec<_>>()
-    };
-    let [a, b, c]: [String; 3] = order(&store).try_into().unwrap();
-    store.select_tab(project, &a);
-    let right = store.group_rows(project)[2].clone();
-    store.drop_terminal(
-        project,
-        &vibest_state::places::Moved::Tab(right),
-        FIRST,
-        Some(vibest_state::split_layout::Side::Right),
-    );
-    store.place_group_row(project, &b, &a, false);
-    store.step_group_row(1);
-    assert_eq!(store.shown_key().as_ref(), Some(&b));
-    store.step_group_row(-1);
-    assert_eq!(store.shown_key().as_ref(), Some(&c));
-    store.move_group_row(-1);
-    assert_eq!(order(&store), [b, c, a]);
-    assert_eq!(store.focused_row(project), "1");
-}
-
-#[tokio::test]
-async fn a_project_that_got_a_remote_keeps_its_page_and_its_tabs() {
-    let mut before = store().await;
-    before.open(Page::Project("h/cards".into()));
-    before.show_tab(PanelTab::Issues);
-    before.move_group_row(1);
-    let saved = json!(before.saved()).to_string();
-    let folder = "environment:00000000-0000-4000-8000-000000000001:/work/cards";
-    let earlier = saved.replace("\"h/cards\"", &format!("\"{folder}\""));
-    assert_ne!(earlier, saved);
-    let mut after = store().await;
-    after.restore(serde_json::from_str(&earlier).unwrap());
-    assert_eq!(after.saved(), before.saved());
-}
-
-#[tokio::test]
-async fn a_page_without_a_project_leads_back_to_the_one_before() {
-    let mut store = store().await;
-    let last = Page::Project(store.groups().last().unwrap().key.clone());
-    store.open(last.clone());
-    assert!(!store.leave_page());
-    store.open(Page::Settings);
-    store.open(Page::Attention);
-    assert!(store.leave_page());
-    assert_eq!(store.page(), &last);
-}
-
-#[tokio::test]
-async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
-    let mut store = store().await;
-    let first = store.groups()[0].key.clone();
-    let file = json!({
-        "page": { "project": first },
-        "arrangements": store.saved()["arrangements"],
-        "tabs": store.saved()["tabs"],
-        "terminalNumbers": store.saved()["terminalNumbers"],
-        "chats": store.saved()["chats"],
-        "start": store.saved()["start"],
-        "panels": store.saved()["panels"],
-        "panelMode": "hidden",
-        "mainShare": 0.5,
-        "sidebarOpen": false,
-        "sidebarWidth": 300.0,
-        "agentFolds": { "a": true },
-        "of a later version": [1],
-    });
-    store.restore(file.as_object().unwrap().clone());
-    assert_eq!(store.page(), &Page::Project(first));
-    assert!(!store.sidebar_open());
-    assert_eq!(Value::Object(store.saved()), file);
-}
-
-#[tokio::test]
-async fn the_panel_starts_as_wide_as_the_conversation_and_stays_where_it_was_dragged() {
-    let mut store = store().await;
-    assert_eq!(store.main_share().0, 0.5);
-    let mut restored = |share: f32| {
-        let saved = json!({ "mainShare": share });
-        store.restore(saved.as_object().unwrap().clone());
-        store.main_share().0
-    };
-    assert_eq!(restored(0.6), 0.6);
-    // Nobody dragged it in a version that began with another width.
-    assert_eq!(restored(1. / 2.4), 0.5);
 }
 
 #[tokio::test]
@@ -418,7 +318,7 @@ async fn a_remote_edit_with_the_same_listing_refreshes_hits_without_blanking_the
         }
     });
     let (mut store, woken) = store_running(&vibestd, exec).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.open_file(
         PanelFile {
             on: Some("mini".into()),
@@ -523,7 +423,7 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
         }
     });
     let (mut store, woken) = store_running(&vibestd, exec).await;
-    store.open(Page::Project("github.com/acme/vibest".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
     let pull = PanelFile {
         path: "https://github.com/acme/vibest/pull/25".into(),
         pull: Some(FilePull {
@@ -616,7 +516,7 @@ fn git(repo: &Repo, command: &Command) -> String {
 
 /// The Changes page on that repository, once the diff of its file is there.
 async fn changes_of(store: &mut Store, woken: &Notify) -> ChangesPage {
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.show_tab(PanelTab::Changes);
     let mut changes = ChangesPage::default();
     follow(&mut changes, store, woken, |changes| !changes.patch().is_empty()).await;
@@ -698,7 +598,7 @@ async fn the_changes_of_a_helper_are_those_of_its_folder_until_others_are_shown(
     helper.unwrap()["directory"] = json!("/trees/film");
     let vibestd = FakeVibestd::from_state_fixture(&focus);
     let (mut store, _) = store_running(&vibestd, repository().1).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     let folder = |store: &Store| store.changes_target().unwrap().place.wanted;
     let own = folder(&store);
     let mut sessions = store.group().unwrap().sessions.iter();
@@ -719,7 +619,7 @@ async fn a_file_that_is_not_kept_goes_with_the_folder_of_its_agent() {
     helper.unwrap()["directory"] = json!("/work/trees/film");
     let vibestd = FakeVibestd::from_state_fixture(&focus);
     let (mut store, _) = store_over(&vibestd, &json!([])).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     let titled = |store: &Store, title: &str| {
         let mut sessions = store.group().unwrap().sessions.iter();
         let session = sessions.find(|session| session.session.title.as_str() == title);
@@ -752,11 +652,14 @@ async fn a_project_without_a_repository_has_no_pages_of_git() {
     focus["steps"][2]["lists"]["projects"][0]["repositories"] = json!([]);
     let vibestd = FakeVibestd::from_state_fixture(&focus);
     let (mut store, _) = store_over(&vibestd, &json!([])).await;
-    store.open(Page::Project("h/focus".into()));
+    store.open(Page::Project(ProjectKey::repository("h/focus")));
     assert!(store.offers(PanelTab::Changes));
     assert!(store.has_changes_of(&store.group().unwrap().sessions[0]));
-    let folder = "environment:00000000-0000-4000-8000-000000000001:/work/cards";
-    store.open(Page::Project(folder.into()));
+    let folder = ProjectKey::Folder {
+        environment_id: "00000000-0000-4000-8000-000000000001".into(),
+        directory: "/work/cards".into(),
+    };
+    store.open(Page::Project(folder));
     assert!(!store.offers(PanelTab::Changes));
     assert!(!store.offers(PanelTab::Prs));
     assert!(store.offers(PanelTab::Files));

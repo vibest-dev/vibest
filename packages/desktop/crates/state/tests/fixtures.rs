@@ -8,18 +8,18 @@ mod scenario;
 use std::collections::HashMap;
 use std::path::Path;
 
-use scenario::run;
+use scenario::{project_label, run};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use vibest_api::types::{AttentionInfo, IssueInfo};
 use vibest_state::focus::{
     AgentCard, Attention, FocusItem, FocusKind, agent_cards, focus_of, merge_issues, open_attention,
 };
-use vibest_state::groups::project_groups;
+use vibest_state::groups::{group_key, project_groups};
 use vibest_state::harness::harness_view;
 use vibest_state::mark::project_mark;
 use vibest_state::model::{HERE_WITHIN, environment_place, hidden_terminal_note, out_of_core};
-use vibest_state::{Watched, is_disconnected, project_status, session_key, status_label_of};
+use vibest_state::{Watched, is_disconnected, project_status, status_label_of};
 
 #[derive(Deserialize)]
 struct Fixture {
@@ -31,7 +31,7 @@ struct Fixture {
 
 fn card_out(card: &AgentCard) -> Value {
     json!({
-        "session": card.session.key(),
+        "session": card.session.widget(),
         "status": card.session.status,
         "role": card.role,
         "startedBy": card.started_by,
@@ -50,7 +50,7 @@ fn item_out(item: &FocusItem) -> Value {
         "id": item.id,
         "title": item.title,
         "detail": item.detail,
-        "session": item.session.as_ref().map(|s| s.key()),
+        "session": item.session.as_ref().map(|s| s.widget()),
     })
 }
 
@@ -76,12 +76,12 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
                 })
                 .collect();
             json!({
-                "key": group.key,
+                "key": project_label(&group.key),
                 "label": group.label,
                 "mark": { "text": mark.text, "color": mark.color },
                 "members": members,
-                "tops": group.tops.iter().map(|s| s.key()).collect::<Vec<_>>(),
-                "sessions": group.sessions.iter().map(|s| s.key()).collect::<Vec<_>>(),
+                "tops": group.tops.iter().map(|s| s.widget()).collect::<Vec<_>>(),
+                "sessions": group.sessions.iter().map(|s| s.widget()).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -162,7 +162,7 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
     .iter()
     .map(|open| {
         json!({
-            "group": open.group.key,
+            "group": project_label(&open.group.key),
             "environmentId": open.ask.environment_id,
             "projectId": open.ask.info.project_id,
             "attentionId": open.ask.info.attention_id,
@@ -191,7 +191,7 @@ fn projections(fixture: &Fixture, state: &Watched) -> Value {
     let replies: Vec<Value> = state
         .replies
         .iter()
-        .map(|r| json!({ "session": session_key(&r.environment_id, &r.session_id), "id": r.reply.id, "reply": r.reply.reply }))
+        .map(|r| json!({ "session": format!("{}:{}", r.environment_id, r.session_id), "id": r.reply.id, "reply": r.reply.reply }))
         .collect();
     json!({ "note": state.note, "sidebar": sidebar, "projects": projects, "attention": attention, "harnesses": harnesses, "replies": replies })
 }
@@ -219,6 +219,31 @@ fn rust_port_computes_what_the_typescript_code_computed() {
             );
         }
     }
+}
+
+#[test]
+fn all_repositories_identify_a_project_or_it_belongs_to_its_folder() {
+    let fixture: Fixture =
+        serde_json::from_str(include_str!("../../../../../packages/state/fixtures/machines.json")).unwrap();
+    let state = run(&fixture.steps);
+    let mut shop = state
+        .projects
+        .into_iter()
+        .find(|p| p.project.directory == "/Users/me/work/shop")
+        .unwrap();
+    let key = group_key(&shop);
+    assert_eq!(
+        json!(key),
+        json!({"repositories": ["git.example.com/shop/api", "git.example.com/shop/web"]})
+    );
+    shop.project.repositories.reverse();
+    shop.project.repositories.push(shop.project.repositories[0].clone());
+    assert_eq!(group_key(&shop), key);
+    shop.project.repositories[0].identity = None;
+    assert_eq!(
+        json!(group_key(&shop)),
+        json!({"environmentId": shop.environment_id, "directory": shop.project.directory})
+    );
 }
 
 #[test]

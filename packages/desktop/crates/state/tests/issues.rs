@@ -5,11 +5,12 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use vibest_api::types::{IssueInfo, SessionState};
+use vibest_state::identity::RowId;
 use vibest_state::issue_search::IssueSearch;
 use vibest_state::issues::{
     FoundIn, IssueLinks, IssueResults, IssueText, PastSession, heading_key, issue_parts, issue_results, whole_columns,
 };
-use vibest_state::model::{AgentStatus, Session, session_key};
+use vibest_state::model::{AgentStatus, Session};
 use vibest_state::panel_state::{IssuesView, PanelState};
 use vibest_state::pulls::{PullRow, PullState};
 
@@ -75,8 +76,8 @@ fn marked(text: &IssueText) -> Vec<&str> {
 struct Page {
     issues: Vec<IssueInfo>,
     sessions: Vec<Session>,
-    earlier: HashMap<String, Arc<Session>>,
-    past: HashMap<String, PastSession>,
+    earlier: HashMap<RowId, Arc<Session>>,
+    past: HashMap<RowId, PastSession>,
     headings: HashMap<String, String>,
     pulls: Vec<PullRow>,
     search: IssueSearch,
@@ -209,7 +210,7 @@ fn the_page_of_an_issue_has_all_it_links_to() {
         state: SessionState::Archived,
         active_at: 85,
     };
-    page.past.insert(session_key(HERE, &session_id(3)), past);
+    page.past.insert(RowId::session(HERE, &session_id(3)), past);
     page.headings.insert(heading_key(PROJECT, "plan.md"), "The plan".into());
     let parts = issue_parts(&page.issues[0], &page.links());
     assert_eq!(parts.agents.len(), 1);
@@ -266,7 +267,7 @@ fn a_search_finds_an_issue_by_its_number_its_title_and_what_the_list_knows_of_it
         state: SessionState::Archived,
         active_at: 85,
     };
-    page.past.insert(session_key(HERE, &session_id(3)), past);
+    page.past.insert(RowId::session(HERE, &session_id(3)), past);
     page.headings
         .insert(heading_key(PROJECT, "login.md"), "How people sign in".into());
     page.pulls = vec![pull(1634, "Count the discounts", "merged")];

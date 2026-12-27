@@ -19,6 +19,7 @@ use rune::{Color, El, ScrollSpec};
 use rune_kit::Kit;
 use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::identity::ProjectKey;
 use vibest_state::model::{Session, is_disconnected};
 use vibest_state::panel_state::{PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
@@ -35,17 +36,17 @@ pub use workflow_stories::STORIES as WORKFLOW_STORIES;
 pub const STORIES: &[Story] = &[
     places::SPLIT_CONTENT,
     ("agents", |app| {
-        app[&STORE].open(Page::Project("h/cards".into()));
+        app[&STORE].open(Page::Project(ProjectKey::repository("h/cards")));
         app[&STORE].open_item(PanelItem::Tab(PanelTab::Agents), false);
     }),
     ("issues", |app| {
-        app[&STORE].open(Page::Project("h/cards".into()));
-        app[&STORE].update_panel("h/cards", |panel| {
+        app[&STORE].open(Page::Project(ProjectKey::repository("h/cards")));
+        app[&STORE].update_panel(&ProjectKey::repository("h/cards"), |panel| {
             panel.open_item(PanelItem::Tab(PanelTab::Issues), true)
         });
     }),
     ("issue", |app| {
-        app[&STORE].open(Page::Project("h/cards".into()));
+        app[&STORE].open(Page::Project(ProjectKey::repository("h/cards")));
         let at = IssueRef {
             environment_id: "00000000-0000-4000-8000-000000000001".into(),
             project_id: "prj_00000000000bFixtureFixture".into(),
@@ -57,7 +58,9 @@ pub const STORIES: &[Story] = &[
             issue: Some(at.into()),
             ..PanelFile::default()
         };
-        app[&STORE].update_panel("h/cards", |panel| panel.open_item(PanelItem::File(page), false));
+        app[&STORE].update_panel(&ProjectKey::repository("h/cards"), |panel| {
+            panel.open_item(PanelItem::File(page), false)
+        });
     }),
 ];
 
@@ -139,6 +142,6 @@ fn scrolls_beyond(app: &App, key: &str, page: El, k: &Kit) -> El {
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false });
-    let owner = app[&STORE].group().map_or("", |group| group.key.as_str());
+    let owner = app[&STORE].group().map(|group| group.key.clone());
     k.scroll_bar(vibest_ui::reading::remember(page, owner, key))
 }

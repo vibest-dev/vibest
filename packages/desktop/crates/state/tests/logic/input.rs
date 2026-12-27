@@ -7,7 +7,7 @@ use serde_json::Value;
 use vibest_state::Watched;
 use vibest_state::groups::{ProjectGroup, project_groups};
 
-use crate::scenario::run;
+use crate::scenario::{project_label, run};
 
 pub fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/state/fixtures")
@@ -67,5 +67,8 @@ pub fn groups(input: &Value) -> Vec<ProjectGroup> {
 /// The group of the `project`.
 pub fn group(input: &Value) -> ProjectGroup {
     let key = text(input, "project");
-    groups(input).into_iter().find(|group| group.key == key).unwrap()
+    groups(input)
+        .into_iter()
+        .find(|group| project_label(&group.key) == key)
+        .unwrap()
 }

@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::identity::ProjectKey;
 use crate::split_layout::{Side, SplitLayout};
 
 /// Each project beside others has at least this much until the person drags the edge of the panel: 400 and a gap.
@@ -11,7 +12,7 @@ const LEAST: f32 = 406.;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Arrangement {
-    layout: SplitLayout,
+    layout: SplitLayout<ProjectKey>,
     /// The projects' part of the room that they and the panel have.
     share: f32,
     /// More came to stand beside each other since the person dragged that edge: they get what they need over the share.
@@ -19,13 +20,13 @@ struct Arrangement {
 }
 
 impl Arrangement {
-    fn holds(&self, project: &str) -> bool {
+    fn holds(&self, project: &ProjectKey) -> bool {
         self.layout.recent().any(|each| each == project)
     }
 
     /// Lets the projects behind the one that fills the room show again.
     fn show_all(&mut self) {
-        if let Some(project) = self.layout.zoomed().map(String::from) {
+        if let Some(project) = self.layout.zoomed().cloned() {
             self.layout.toggle_zoom(&project);
         }
     }
@@ -36,21 +37,21 @@ impl Arrangement {
 pub struct Arrangements(Vec<Arrangement>);
 
 impl Arrangements {
-    fn of(&self, project: &str) -> Option<&Arrangement> {
+    fn of(&self, project: &ProjectKey) -> Option<&Arrangement> {
         self.0.iter().find(|each| each.holds(project))
     }
 
-    fn at(&mut self, project: &str) -> Option<&mut Arrangement> {
+    fn at(&mut self, project: &ProjectKey) -> Option<&mut Arrangement> {
         self.0.iter_mut().find(|each| each.holds(project))
     }
 
     /// The projects that show with this one, which is in use then. One that is not listed now is left out: its machine
     /// may be away.
-    pub fn layout(&self, project: &str, is_listed: impl Fn(&str) -> bool) -> SplitLayout {
+    pub fn layout(&self, project: &ProjectKey, is_listed: impl Fn(&ProjectKey) -> bool) -> SplitLayout<ProjectKey> {
         let Some(mut layout) = self.of(project).map(|each| each.layout.clone()) else {
             return SplitLayout::new(project);
         };
-        let all: Vec<String> = layout.recent().map(String::from).collect();
+        let all: Vec<_> = layout.recent().cloned().collect();
         for other in all.iter().filter(|other| *other != project && !is_listed(other)) {
             layout.close(other);
         }
@@ -59,7 +60,12 @@ impl Arrangements {
     }
 
     /// Changes the arrangement of a project, as `layout` answers it.
-    pub fn change(&mut self, project: &str, is_listed: impl Fn(&str) -> bool, change: impl FnOnce(&mut SplitLayout)) {
+    pub fn change(
+        &mut self,
+        project: &ProjectKey,
+        is_listed: impl Fn(&ProjectKey) -> bool,
+        change: impl FnOnce(&mut SplitLayout<ProjectKey>),
+    ) {
         let mut layout = self.layout(project, is_listed);
         change(&mut layout);
         if let Some(at) = self.0.iter().position(|each| each.holds(project)) {
@@ -71,7 +77,7 @@ impl Arrangements {
     }
 
     /// Shows a project and those beside it, also when another one filled the room.
-    pub fn reveal(&mut self, project: &str) {
+    pub fn reveal(&mut self, project: &ProjectKey) {
         if let Some(each) = self.at(project) {
             if each.layout.zoomed().is_some_and(|zoomed| zoomed != project) {
                 each.show_all();
@@ -82,7 +88,7 @@ impl Arrangements {
 
     /// Puts a project on a side of another one, or with None in its place; two of one arrangement change places then. It
     /// leaves the arrangement it was in. `share` is the edge of the panel beside a project that showed alone.
-    pub fn put(&mut self, project: &str, target: &str, side: Option<Side>, share: f32) {
+    pub fn put(&mut self, project: &ProjectKey, target: &ProjectKey, side: Option<Side>, share: f32) {
         if project == target {
             return;
         }
@@ -111,7 +117,7 @@ impl Arrangements {
     }
 
     /// Takes a project from those beside it. The last one that is left shows alone again.
-    pub fn take_out(&mut self, project: &str) {
+    pub fn take_out(&mut self, project: &ProjectKey) {
         self.change(
             project,
             |_| true,
@@ -122,7 +128,7 @@ impl Arrangements {
     }
 
     /// A project goes on under another key.
-    pub fn rename(&mut self, project: &str, to: &str) {
+    pub fn rename(&mut self, project: &ProjectKey, to: &ProjectKey) {
         if self.of(to).is_some() {
             self.take_out(project);
         } else if let Some(each) = self.at(project) {
@@ -132,7 +138,7 @@ impl Arrangements {
 
     /// The edge of the panel beside these projects: their share of the room, and how wide they are at least while the
     /// room allows it. None for a project that shows alone.
-    pub fn edge(&self, project: &str) -> Option<(f32, f32)> {
+    pub fn edge(&self, project: &ProjectKey) -> Option<(f32, f32)> {
         let each = self.of(project)?;
         let least = if each.makes_room {
             LEAST * columns(&each.layout) as f32
@@ -143,7 +149,7 @@ impl Arrangements {
     }
 
     /// Puts that edge where the person drags it. False for a project that shows alone.
-    pub fn set_share(&mut self, project: &str, share: f32) -> bool {
+    pub fn set_share(&mut self, project: &ProjectKey, share: f32) -> bool {
         let Some(each) = self.at(project) else { return false };
         each.share = share;
         each.makes_room = false;
@@ -152,7 +158,7 @@ impl Arrangements {
 }
 
 /// How many projects stand beside each other where they are most.
-fn columns(layout: &SplitLayout) -> usize {
+fn columns(layout: &SplitLayout<ProjectKey>) -> usize {
     let areas = layout.panes();
     let beside = |y: f32| {
         areas

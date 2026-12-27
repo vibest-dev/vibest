@@ -16,7 +16,8 @@ use vibest_api::types::SessionArchiveInput;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Event, Page};
-use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::project_tabs::TabEntry;
 
 use playing::{store_running, until};
 
@@ -54,20 +55,20 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     let focus = fixture("focus");
     let vibestd = FakeVibestd::from_state_fixture(&focus);
     let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     until(&woken, || {
         store.poll();
-        store.tabs("h/cards").len() == 3
+        store.tabs(&ProjectKey::repository("h/cards")).len() == 3
     })
     .await;
 
-    let helper_b_tab = session_tab_key(LOCAL, HELPER_B);
-    let helper_a_tab = session_tab_key(LOCAL, HELPER_A);
-    let helper_d_tab = session_tab_key(LOCAL, HELPER_D);
-    store.select_tab("h/cards", &helper_b_tab);
-    store.put_away("h/cards", &helper_a_tab);
+    let helper_b_tab = RowId::session(LOCAL, HELPER_B);
+    let helper_a_tab = RowId::session(LOCAL, HELPER_A);
+    let helper_d_tab = RowId::session(LOCAL, HELPER_D);
+    store.select_tab(&ProjectKey::repository("h/cards"), &helper_b_tab);
+    store.put_away(&ProjectKey::repository("h/cards"), &helper_a_tab);
     assert_eq!(store.tab().map(TabEntry::key), Some(helper_b_tab.clone()));
-    assert_eq!(store.away("h/cards").len(), 1);
+    assert_eq!(store.away(&ProjectKey::repository("h/cards")).len(), 1);
     store.take_events();
 
     let archive_b = format!("POST /api/session/{HELPER_B}/archive");
@@ -136,7 +137,12 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     .await;
 
     assert!(store.session_at(&helper_b_tab).is_none());
-    assert!(store.tabs("h/cards").iter().all(|tab| tab.key() != helper_b_tab));
+    assert!(
+        store
+            .tabs(&ProjectKey::repository("h/cards"))
+            .iter()
+            .all(|tab| tab.key() != helper_b_tab)
+    );
     assert!(
         store
             .take_events()
@@ -144,9 +150,14 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
             .any(|event| matches!(event, Event::TerminalChosen))
     );
     // Reviewer was started by Helper B and keeps running on its own.
-    let reviewer_tab = session_tab_key(LOCAL, REVIEWER);
+    let reviewer_tab = RowId::session(LOCAL, REVIEWER);
     assert!(store.session_at(&reviewer_tab).is_some());
-    assert!(store.group_rows("h/cards").iter().any(|row| row.key() == reviewer_tab));
+    assert!(
+        store
+            .group_rows(&ProjectKey::repository("h/cards"))
+            .iter()
+            .any(|row| row.key() == reviewer_tab)
+    );
 
     // Archiving a tab that was put away removes it from away too.
     let force_input = SessionArchiveInput {
@@ -163,7 +174,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
         store.is_archived(LOCAL, HELPER_A)
     })
     .await;
-    assert!(store.away("h/cards").is_empty());
+    assert!(store.away(&ProjectKey::repository("h/cards")).is_empty());
     assert_eq!(vibestd.asked(&archive_b)[0].body, Some(json!({})));
     assert_eq!(vibestd.asked(&archive_a)[0].body, Some(json!({ "yes": true })));
 
@@ -180,14 +191,19 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     .await;
     assert!(!store.is_archived(LOCAL, HELPER_D));
     assert!(store.session_at(&helper_d_tab).is_some());
-    assert!(store.tabs("h/cards").iter().any(|tab| tab.key() == helper_d_tab));
+    assert!(
+        store
+            .tabs(&ProjectKey::repository("h/cards"))
+            .iter()
+            .any(|tab| tab.key() == helper_d_tab)
+    );
 }
 
 #[tokio::test]
 async fn archiving_a_remote_session_targets_its_environment() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
     let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
-    store.open(Page::Project("github.com/acme/vibest".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
     until(&woken, || {
         store.poll();
         store
@@ -241,7 +257,12 @@ async fn archiving_a_remote_session_targets_its_environment() {
     let asked = vibestd.asked(&route);
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].target, Target::environment(&remote_env));
-    let pane = session_tab_key(&remote_env, &remote_id);
+    let pane = RowId::session(&remote_env, &remote_id);
     assert!(store.session_at(&pane).is_none());
-    assert!(store.tabs("github.com/acme/vibest").iter().all(|tab| tab.key() != pane));
+    assert!(
+        store
+            .tabs(&ProjectKey::repository("github.com/acme/vibest"))
+            .iter()
+            .all(|tab| tab.key() != pane)
+    );
 }

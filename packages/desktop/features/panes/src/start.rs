@@ -9,8 +9,9 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
+use vibest_state::identity::{Field, ProjectKey};
 use vibest_state::project_page::StartPlace;
-use vibest_state::start::{short_path, start_key};
+use vibest_state::start::short_path;
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
@@ -47,7 +48,12 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) -> El {
-    let (store, key) = (&app[&STORE], start_key(&group.key));
+    let (store, key) = (
+        &app[&STORE],
+        Field::Start {
+            project: group.key.clone(),
+        },
+    );
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let view = harness_view(&store.snapshot().state, &at.environment_id);
@@ -152,7 +158,7 @@ fn harness_picker(app: &App, group: &ProjectGroup, chosen: Option<&str>, k: &Kit
 }
 
 /// The harnesses of the machine of a start page, to pick one.
-pub fn harnesses(app: &App, project: &str, k: &Kit) -> Vec<MenuEntry> {
+pub fn harnesses(app: &App, project: &ProjectKey, k: &Kit) -> Vec<MenuEntry> {
     let Some(at) = app[&STORE].start_in(project) else {
         return vec![];
     };
@@ -183,11 +189,11 @@ fn role_picker(app: &App, group: &ProjectGroup, k: &Kit) -> Option<El> {
 }
 
 /// The roles an agent can start in, each with what it is for, and none.
-pub fn roles(app: &App, project: &str) -> Vec<MenuEntry> {
+pub fn roles(app: &App, project: &ProjectKey) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let chosen = store.start_role(project).map(|role| role.agent_id.as_str());
     let item = |name: &str, role: Option<&str>| {
-        let (project, picked) = (project.to_string(), role.map(String::from));
+        let (project, picked) = (project.clone(), role.map(String::from));
         MenuItem::new(name)
             .key(format!("role-{}", role.unwrap_or("none")))
             .radio(role == chosen)

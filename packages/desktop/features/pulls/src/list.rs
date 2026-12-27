@@ -184,7 +184,7 @@ fn scrolled(id: PageId, rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    bars.scroll_bar(vibest_ui::reading::remember(list, &id.key("prs"), "prs-list"))
+    bars.scroll_bar(vibest_ui::reading::remember(list, id.key("prs").as_str(), "prs-list"))
 }
 
 fn draw(id: PageId, drawn: &Row, many: bool, p: &Palette) -> El {

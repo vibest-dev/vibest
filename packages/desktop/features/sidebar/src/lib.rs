@@ -15,6 +15,7 @@ use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::ProjectKey;
 use vibest_state::machine_links::machine_link_rows;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
@@ -46,7 +47,7 @@ struct Sidebar {
     added: Option<String>,
     archiving: Vec<projects::Archiving>,
     /// The project that the list was last scrolled to.
-    shown: Option<String>,
+    shown: Option<ProjectKey>,
 }
 
 static SIDEBAR: Slot<Sidebar> = Slot::new();

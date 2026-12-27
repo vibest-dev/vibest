@@ -220,7 +220,7 @@ fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
     let sign = apps::tile(apps::row_of(&s.session.harness), SIZE_TILE_SM, None, k);
     let title = s.session.title.as_str();
     let line = line(
-        format!("page-agent-{}", s.key()),
+        format!("page-agent-{}", s.widget()),
         sign,
         title,
         failure(s),

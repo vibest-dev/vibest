@@ -11,9 +11,9 @@ use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::focus::rank_of;
 use vibest_state::groups::{ProjectGroup, earlier_agents};
+use vibest_state::identity::RowId;
 use vibest_state::model::{HERE, Session, relative_time, shown_status, status_label_of};
-use vibest_state::project_tabs::{TabEntry, session_tab_key};
-use vibest_state::split_layout::terminal_of;
+use vibest_state::project_tabs::TabEntry;
 use vibest_ui::apps::{self, Badge, program, row_of};
 use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::icons;
@@ -80,15 +80,15 @@ fn place(name: &str, p: &Palette) -> El {
 }
 
 /// Whether the window shows this tab, or this project without one.
-fn is_here(store: &Store, group: &ProjectGroup, tab: Option<&str>) -> bool {
+fn is_here(store: &Store, group: &ProjectGroup, tab: Option<&RowId>) -> bool {
     let shown = store.group().is_some_and(|shown| shown.key == group.key);
-    shown && store.tab().map(TabEntry::key).as_deref() == tab
+    shown && store.tab().map(|tab| &tab.row) == tab
 }
 
 fn project(store: &Store, group: &ProjectGroup) -> Choice {
     let (project, key) = (group.clone(), group.key.clone());
     let pick = move |app: &mut App, _: &mut Tx| app[&STORE].open(Page::Project(key));
-    let choice = Choice::new(&group.key, &group.label, pick)
+    let choice = Choice::new(group.key.to_string(), &group.label, pick)
         .here(is_here(store, group, None))
         .lead(move |app, _| {
             let store = &app[&STORE];
@@ -105,9 +105,9 @@ fn project(store: &Store, group: &ProjectGroup) -> Choice {
 
 fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
     let (at, on) = (of.environment_id().to_string(), of.id().to_string());
-    let tab = session_tab_key(&at, &on);
+    let tab = of.key();
     let harness = row_of(&of.session.harness);
-    let choice = Choice::new(&tab, &of.session.title, move |app, _| {
+    let choice = Choice::new(tab.to_string(), &of.session.title, move |app, _| {
         app[&STORE].open_session(&at, &on)
     })
     .here(is_here(store, group, Some(&tab)));
@@ -142,15 +142,14 @@ fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
 
 fn terminal(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Option<Choice> {
     let pane = tab.key();
-    let address = terminal_of(&pane)?;
+    let address = pane.address()?;
     let is_shown = is_here(store, group, Some(&pane));
     let label = tab.label();
     let argv = store.terminals().and_then(|terminals| terminals.argv(address));
     let runs = program(argv.unwrap_or_default());
     let (project, key, name) = (group.key.clone(), pane.to_string(), group.full_name());
     let choice = Choice::new(&key, label, {
-        let key = key.clone();
-        move |app, _| app[&STORE].open_terminal(&project, &key)
+        move |app, _| app[&STORE].open_terminal(&project, &pane)
     });
     let choice = choice
         .words(&name)

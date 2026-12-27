@@ -13,6 +13,7 @@ use vibest_api::types::{
 pub use vibest_api::types::SessionStatusStatus as AgentStatus;
 
 use crate::harness::HarnessList;
+use crate::identity::RowId;
 use crate::machine_links::away;
 use crate::watch::List;
 
@@ -40,10 +41,6 @@ pub(crate) fn local_time(at: Timestamp) -> String {
 
 pub fn cannot_watch(note: &str) -> bool {
     [NOT_CONNECTED, MODS_OUTDATED, REFUSED].contains(&note)
-}
-
-pub fn session_key(environment_id: &str, session_id: &str) -> String {
-    format!("{environment_id}:{session_id}")
 }
 
 /// A timestamp in milliseconds; Effect encodes a non-finite number as "Infinity", "-Infinity" or "NaN".
@@ -90,8 +87,12 @@ impl Session {
         &self.session.session_id
     }
 
-    pub fn key(&self) -> String {
-        session_key(self.environment_id(), self.id())
+    pub fn key(&self) -> RowId {
+        RowId::session(self.environment_id(), self.id())
+    }
+
+    pub fn widget(&self) -> String {
+        format!("{}:{}", self.environment_id(), self.id())
     }
 
     pub fn is(&self, environment_id: &str, session_id: &str) -> bool {
@@ -197,7 +198,7 @@ pub struct IssueUpdate {
 pub struct Watched {
     pub projects: Vec<Project>,
     pub sessions: Vec<Session>,
-    pub earlier: HashMap<String, Arc<Session>>,
+    pub earlier: HashMap<RowId, Arc<Session>>,
     pub local_environment_id: Option<String>,
     pub environments: Vec<EnvironmentInfo>,
     pub local_kind: Option<EnvironmentInfoKind>,

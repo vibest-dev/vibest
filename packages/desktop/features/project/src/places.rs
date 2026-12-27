@@ -4,6 +4,7 @@ use rune::{Cx, El, PointerButton, PointerEvent, Tx, col, el, spacer};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::App;
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::{FIRST, Moved, PanelItem, TabDrop};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::split_layout::Side;
@@ -19,9 +20,9 @@ const ROOM: &str = "panel-places";
 
 pub const SPLIT_CONTENT: Story = ("split-content", |app| {
     let store = &mut app[&STORE];
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.set_main_share(0.36);
-    store.update_panel("h/cards", |panel| {
+    store.update_panel(&ProjectKey::repository("h/cards"), |panel| {
         panel
             .layout
             .move_tab(&PanelItem::Tab(PanelTab::Issues), FIRST, TabDrop::Edge(Side::Down));
@@ -57,7 +58,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
         let active = layout.places[id].active();
         let place = id.to_owned();
         let body = page(app, cx, active).map(|page| {
-            let project = app[&STORE].group().map_or("", |group| group.key.as_str());
+            let project = app[&STORE]
+                .group()
+                .map(|group| group.key.to_string())
+                .unwrap_or_default();
             col()
                 .key(format!("content-{project}"))
                 .w_full()

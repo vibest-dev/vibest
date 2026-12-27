@@ -4,40 +4,34 @@
 use rune::{Cx, El, Tx, col};
 use rune_kit::{KitCx as _, TextArea};
 use vibest_kernel::App;
+use vibest_state::identity::{Field, RowId};
 use vibest_ui::style::{BORDER_LINE, COMPOSER_PADDING, COMPOSER_ROUNDED, SPACING_1};
 use vibest_ui::theme::Palette;
 
 use crate::field::{self, DRAFTS, MAX_ROWS};
 use crate::request::{self, CARDS};
 
-const PLACE: &str = "attention:";
-
-fn place(pane: &str) -> String {
-    format!("{PLACE}{pane}")
-}
-
-/// The pane of a place on the page Attention; None for a pane itself.
-pub fn pane_at(place: &str) -> Option<&str> {
-    place.strip_prefix(PLACE)
+fn place(pane: &RowId) -> Field {
+    Field::Answer { row: pane.clone() }
 }
 
 /// Keeps the card of what the agent in a pane asks, as the page Attention read it.
-pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
+pub fn follow(app: &mut App, pane: &RowId, tx: &mut Tx) -> bool {
     request::follow(app, &place(pane), tx)
 }
 
 /// The words that were not sent, since what they answer was answered elsewhere.
-pub fn lost<'a>(app: &'a App, pane: &str) -> Option<&'a str> {
+pub fn lost<'a>(app: &'a App, pane: &RowId) -> Option<&'a str> {
     app[&CARDS].lost.get(&place(pane)).map(String::as_str)
 }
 
 /// Forgets them.
-pub fn leave(app: &mut App, pane: &str) {
+pub fn leave(app: &mut App, pane: &RowId) {
     app[&CARDS].lost.remove(&place(pane));
 }
 
 /// The card, with a field over its buttons where its answer takes words; None when nothing is read that the agent asks.
-pub fn view(app: &App, cx: &Cx<App>, pane: &str) -> Option<El> {
+pub fn view(app: &App, cx: &Cx<App>, pane: &RowId) -> Option<El> {
     let place = place(pane);
     let k = cx.kit();
     let p = k.ext::<Palette>();

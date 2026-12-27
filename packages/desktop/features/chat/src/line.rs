@@ -4,6 +4,7 @@
 //! One line of the conversation: a message, the agent's words, what the agent does, or what a turn came to.
 
 use std::rc::Rc;
+use vibest_state::identity::RowId;
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
@@ -24,7 +25,6 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
 
-use crate::asking;
 use crate::commands::REFUSED;
 use crate::conversation::{Page, head_key, toggle};
 use crate::rows::{Line, Row, count, notice_title};
@@ -49,7 +49,7 @@ const REVEAL: f32 = 0.18;
 /// What the lines of a page are drawn with.
 pub struct Drawing<'a> {
     pub app: &'a App,
-    pub pane: &'a str,
+    pub pane: &'a RowId,
     pub page: &'a Page,
     /// The width of the column. A line has its inset more on each side, where that of a line that opens shows under the
     /// pointer: its icon begins where the words of the others do.
@@ -440,7 +440,7 @@ pub fn framed(el: El, p: &Palette) -> El {
 }
 
 /// Leads from the chat of an agent to its terminal, and takes away what said that a command works only there.
-pub fn to_terminal(pane: &str, k: &Kit) -> El {
+pub fn to_terminal(pane: &RowId, k: &Kit) -> El {
     let of = pane.to_owned();
     let button = pill("Open terminal", false).on_press(move |app: &mut App, tx: &mut Tx| {
         app[&STORE].switch_chat(&of, false);
@@ -452,10 +452,8 @@ pub fn to_terminal(pane: &str, k: &Kit) -> El {
 /// The agent's words. A link leads to its page or its file, and code has a button that copies it. Words that are being
 /// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
 /// what it becomes.
-pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
-    // A card of the page Attention stands for its pane.
-    let of = asking::pane_at(pane).unwrap_or(pane);
-    let (kit, pane, name) = (k.clone(), of.to_owned(), format!("chat-code-{key}"));
+pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
+    let (kit, pane, name) = (k.clone(), pane.clone(), format!("chat-code-{key}"));
     let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
     // Always there under code that is wider than the page: nothing else says that its lines go on.
     let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
@@ -496,7 +494,7 @@ fn is_long(message: &str, lines: usize) -> bool {
 }
 
 /// A page opens in the browser, and a path is a file of the session's folder.
-fn open_link(app: &mut App, pane: &str, link: &str, tx: &mut Tx) {
+fn open_link(app: &mut App, pane: &RowId, link: &str, tx: &mut Tx) {
     if link.contains("://") || link.starts_with("mailto:") {
         return drop(tx.open_url(link));
     }

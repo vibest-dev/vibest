@@ -8,8 +8,9 @@ use serde_json::{Value, json};
 
 use crate::confirm_text::{TitledPane, TitledTab, thread_title};
 use crate::groups::{ProjectGroup, ProjectMember};
+use crate::identity::{ProjectKey, RowId};
 use crate::model::AgentStatus;
-use crate::project_tabs::{LiveTerminal, terminal_tab_key};
+use crate::project_tabs::LiveTerminal;
 
 const RUNTIME: (&str, &str) = ("vibest.runtime", "hc");
 const PROJECT: &str = "vibest.project";
@@ -178,13 +179,13 @@ impl CoreTerminals {
     }
 
     /// The terminals of these projects without a session: the address of each and the key of its pane.
-    pub fn without_session(&self, groups: &[ProjectGroup]) -> impl Iterator<Item = (String, String)> {
+    pub fn without_session(&self, groups: &[ProjectGroup]) -> impl Iterator<Item = (String, RowId)> {
         self.records
             .values()
             .filter(|record| record.is_plain())
             .filter_map(|record| {
                 let (_, member) = member_on(groups, record.machine(), record.project()?)?;
-                let pane = terminal_tab_key(&member.place.environment_id, &record.address);
+                let pane = RowId::terminal(&member.place.environment_id, &record.address);
                 Some((record.address.clone(), pane))
             })
     }
@@ -227,28 +228,44 @@ impl CoreTerminals {
 /// The numbers of the terminals of each project, by the key of a pane. A terminal gets the lowest one that is free when it
 /// opens, and keeps it until its pane is gone.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Numbers(pub BTreeMap<String, BTreeMap<String, usize>>);
+pub struct Numbers(Vec<Number>);
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Number {
+    project: ProjectKey,
+    row: RowId,
+    number: usize,
+}
 
 impl Numbers {
-    fn of(&mut self, project: &str, pane: String) -> usize {
-        let given = self.0.entry(project.into()).or_default();
-        if let Some(number) = given.get(&pane) {
-            return *number;
+    fn of(&mut self, project: &ProjectKey, row: RowId) -> usize {
+        if let Some(given) = self.0.iter().find(|given| given.row == row) {
+            return given.number;
         }
         let mut number = 1;
-        while given.values().any(|other| *other == number) {
+        while self
+            .0
+            .iter()
+            .any(|given| &given.project == project && given.number == number)
+        {
             number += 1;
         }
-        given.insert(pane, number);
+        self.0.push(Number {
+            project: project.clone(),
+            row,
+            number,
+        });
         number
     }
 
-    /// Frees the numbers of the panes that are gone.
-    pub fn retain(&mut self, stays: impl Fn(&str) -> bool) {
-        self.0.retain(|_, given| {
-            given.retain(|pane, _| stays(pane));
-            !given.is_empty()
-        });
+    pub fn follow(&mut self, from: &ProjectKey, to: &ProjectKey) {
+        for given in self.0.iter_mut().filter(|given| &given.project == from) {
+            given.project.clone_from(to);
+        }
+    }
+
+    pub fn retain(&mut self, stays: impl Fn(&RowId) -> bool) {
+        self.0.retain(|given| stays(&given.row));
     }
 }
 

@@ -11,7 +11,7 @@ use vibest_client::start::start;
 use vibest_client::store::STORE;
 use vibest_feature_terminal::{TERMINALS, panes, register};
 use vibest_kernel::{App, Builder, Slot};
-use vibest_state::project_tabs::session_tab_key;
+use vibest_state::identity::RowId;
 
 const SIZE: (f32, f32) = (400.0, 300.0);
 const COMPUTER: &str = "00000000-0000-4000-8000-000000000001";
@@ -30,7 +30,7 @@ fn window(app: &mut Builder) {
 }
 
 fn page(app: &App, cx: &mut Cx<App>) -> El {
-    let shown = app[&SHOWN].map(|session| panes::pane(app, cx, &session_tab_key(COMPUTER, session), SIZE));
+    let shown = app[&SHOWN].map(|session| panes::pane(app, cx, &RowId::session(COMPUTER, session), SIZE));
     app.listen(el().size(SIZE.0, SIZE.1))
         .children(shown)
         .children(app.layers(cx))
@@ -75,7 +75,7 @@ fn a_pane_has_the_terminal_of_its_session_while_it_is_drawn_or_has_a_tab() {
     window.state[&SHOWN] = None;
     window.invalidate();
     until(&mut window, |app| {
-        let has_tab = app[&STORE].has_place(&session_tab_key(COMPUTER, "ses_000000000015FixtureFixture"));
+        let has_tab = app[&STORE].has_place(&RowId::session(COMPUTER, "ses_000000000015FixtureFixture"));
         app[&TERMINALS].title("t21").is_some() == has_tab
     });
 }

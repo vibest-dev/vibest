@@ -152,7 +152,7 @@ fn agent_item(card: &AgentCard, title: String) -> FocusItem {
         Some(why) => format!("{why} · {issues}"),
     };
     FocusItem {
-        id: card.session.key(),
+        id: card.session.widget(),
         kind: FocusKind::Session,
         title,
         detail,

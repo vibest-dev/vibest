@@ -85,6 +85,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let folder = saved::folder().filter(|_| !played);
     let state = folder.as_ref().map(|folder| folder.join("state.json"));
     let mut saved = state.as_deref().map_or_else(Saved::new, saved::read);
+    let back_up = !saved.is_empty() && !saved.contains_key("sidebar");
     let place = saved::take_place(&mut saved);
     let mut files = Files::new(folder, &work);
     if let Some(settings) = settings {
@@ -101,7 +102,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     Ok(Started {
         store,
         place,
-        keeper: state.map(saved::Keeper::new),
+        keeper: state.map(|file| saved::Keeper::new(file, back_up)),
         files,
         start_vibest: Arc::new(move |store: &Store| {
             if played {

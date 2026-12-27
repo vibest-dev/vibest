@@ -10,6 +10,7 @@ mod playing;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use vibest_state::identity::{ProjectKey, RowId};
 
 use serde_json::{Value, json};
 use vibest_client::changes_page::ChangesPage;
@@ -81,7 +82,7 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
     });
     let vibestd = vibestd();
     let (mut store, woken) = store_running(&vibestd, exec).await;
-    store.open(Page::Project("github.com/me/shop".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
     store.show_tab(PanelTab::Changes);
     let mut changes = ChangesPage::default();
     until(&woken, || {
@@ -93,7 +94,7 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
         panic!("nothing is asked");
     };
     let agent = changes.worker(&store).map(pane_of);
-    assert_eq!(agent.as_deref(), Some(format!("session:{LOCAL}:{ID}").as_str()));
+    assert_eq!(agent, Some(RowId::session(LOCAL, ID)));
 
     let send = format!("POST /api/session/{ID}/send");
     let rests = json!({ "type": "session.status", "eventId": "evt_000000000099FixtureFixture", "createdAt": 99,
@@ -101,7 +102,7 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
             "git": null } } });
     vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
     vibestd.data().after.insert(send.clone(), vec![rests]);
-    store.send_errand(agent.as_deref(), errand.clone());
+    store.send_errand(agent.as_ref(), errand.clone());
     assert!(store.is_under_way(&errand));
     is_open.store(true, Ordering::Relaxed);
     until(&woken, || {
@@ -163,7 +164,7 @@ async fn a_pull_request_is_merged_or_says_why_not() {
         }
     });
     let (mut store, woken) = store_running(&vibestd(), exec).await;
-    store.open(Page::Project("github.com/me/shop".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
     assert!(store.open_pull(PULL));
     let mut pulls = PullsPage::default();
     let item = Some(store.panel().focused().active());

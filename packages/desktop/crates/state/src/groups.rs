@@ -4,7 +4,8 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare, session_key};
+use crate::identity::{ProjectKey, RowId};
+use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare};
 use crate::project_card::folder_end;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -26,7 +27,7 @@ impl ProjectMember {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGroup {
-    pub key: String,
+    pub key: ProjectKey,
     pub label: String,
     /// The label, or the folder's name where the label is a path: what its mark is made from.
     pub name: String,
@@ -58,20 +59,25 @@ impl ProjectGroup {
     }
 }
 
-pub fn group_key(p: &Project) -> String {
+pub fn group_key(p: &Project) -> ProjectKey {
     let repositories = &p.project.repositories;
-    let mut identities: Vec<&str> = repositories.iter().filter_map(|r| r.identity.as_deref()).collect();
+    let mut identities: Vec<_> = repositories.iter().filter_map(|r| r.identity.clone()).collect();
     if identities.is_empty() || identities.len() < repositories.len() {
         return folder_key(p);
     }
     identities.sort();
     identities.dedup();
-    identities.join("+")
+    ProjectKey::Repositories {
+        repositories: identities,
+    }
 }
 
 /// The key of a project while its repository has no remote.
-pub fn folder_key(p: &Project) -> String {
-    format!("environment:{}:{}", p.environment_id, p.project.directory)
+pub fn folder_key(p: &Project) -> ProjectKey {
+    ProjectKey::Folder {
+        environment_id: p.environment_id.clone(),
+        directory: p.project.directory.to_string(),
+    }
 }
 
 /// The agents a session started, each followed by those it started itself (groupAgents).
@@ -86,16 +92,16 @@ fn last_segment(path: &str) -> &str {
     path.split('/').rfind(|s| !s.is_empty()).unwrap_or(path)
 }
 
-fn single_identity<'a>(key: &str, p: &'a Project) -> Option<&'a str> {
+fn single_identity(p: &Project) -> Option<&str> {
     match p.project.repositories.as_slice() {
-        [only] => only.identity.as_deref().filter(|identity| *identity == key),
+        [only] => only.identity.as_deref(),
         _ => None,
     }
 }
 
-fn label_of(key: &str, p: &Project) -> String {
+fn label_of(p: &Project) -> String {
     let folder = last_segment(&p.project.directory);
-    let Some(single) = single_identity(key, p) else {
+    let Some(single) = single_identity(p) else {
         return folder.into();
     };
     let name = last_segment(single);
@@ -160,13 +166,13 @@ pub fn active_project_member<'a>(group: &'a ProjectGroup, selected: Option<&Sess
 
 pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
     let local = state.local_environment_id.as_deref();
-    let listed: HashSet<String> = state.sessions.iter().map(Session::key).collect();
+    let listed: HashSet<_> = state.sessions.iter().map(Session::key).collect();
     let started_by_listed = |s: &&Session| {
         s.parent
             .as_ref()
-            .is_some_and(|parent| listed.contains(&session_key(s.environment_id(), parent)))
+            .is_some_and(|parent| listed.contains(&RowId::session(s.environment_id(), parent)))
     };
-    let mut gathered: Vec<(String, Vec<ProjectMember>, Vec<Session>)> = vec![];
+    let mut gathered: Vec<(ProjectKey, Vec<ProjectMember>, Vec<Session>)> = vec![];
     for project in &state.projects {
         let key = group_key(project);
         let index = gathered.iter().position(|(k, ..)| *k == key).unwrap_or_else(|| {
@@ -202,7 +208,7 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                 .cloned()
                 .collect();
             earlier.sort_by(|a, b| by_recent(a, b));
-            let label = label_of(&key, &members[0].project);
+            let label = label_of(&members[0].project);
             ProjectGroup {
                 key,
                 name: label.clone(),
@@ -227,7 +233,7 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
             g.machine = place.label.clone();
         }
         if near {
-            match single_identity(&g.key, project) {
+            match single_identity(project) {
                 Some(identity) => {
                     g.label = owner_and_name(identity);
                     g.name = g.label.clone();

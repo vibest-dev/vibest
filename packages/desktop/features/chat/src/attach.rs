@@ -2,6 +2,7 @@
 //! field, and shown over its words until it is sent.
 
 use std::path::PathBuf;
+use vibest_state::identity::Field;
 
 use rune::{ClipboardContent, El, FileDialogOptions, PointerEvent, Tx, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
@@ -24,8 +25,8 @@ const CHIP: f32 = 32.0;
 const NAME_MAX: f32 = 180.0;
 
 /// Asks for files on this computer.
-pub fn button(pane: &str, k: &Kit) -> El {
-    let to = pane.to_string();
+pub fn button(pane: &Field, k: &Kit) -> El {
+    let to = pane.clone();
     let press = move |_: &mut App, tx: &mut Tx| {
         let to = to.clone();
         let options = FileDialogOptions {
@@ -52,8 +53,8 @@ pub fn button(pane: &str, k: &Kit) -> El {
 
 /// Takes the files that are dropped on a conversation. One from the Files page is where the agent works, so that its path
 /// is enough.
-pub fn drops(page: El, pane: &str) -> El {
-    let [drops, over, takes] = std::array::from_fn(|_| pane.to_string());
+pub fn drops(page: El, pane: &Field) -> El {
+    let [drops, over, takes] = std::array::from_fn(|_| pane.clone());
     page.on_drop_files(move |app: &mut App, files: &[PathBuf], tx: &mut Tx| {
         add(app, &drops, files.to_vec());
         choose(&drops, tx);
@@ -66,7 +67,7 @@ pub fn drops(page: El, pane: &str) -> El {
 }
 
 /// Takes files and a picture from the clipboard; false for words, which the field takes itself.
-pub fn paste(app: &mut App, pane: &str, content: &ClipboardContent) -> bool {
+pub fn paste(app: &mut App, pane: &Field, content: &ClipboardContent) -> bool {
     if !content.files().is_empty() {
         add(app, pane, content.files().to_vec());
         return true;
@@ -84,7 +85,7 @@ pub fn paste(app: &mut App, pane: &str, content: &ClipboardContent) -> bool {
     true
 }
 
-fn add(app: &mut App, pane: &str, files: Vec<PathBuf>) {
+fn add(app: &mut App, pane: &Field, files: Vec<PathBuf>) {
     let job = read(&app[&STORE], files);
     app[&DRAFTS].of(pane).reading.push(job);
 }
@@ -118,7 +119,7 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
 }
 
 /// The files over the words of a message, each with a way to leave it out. A click on a picture shows it over the window.
-pub fn files(app: &App, pane: &str, files: &[Attached], k: &Kit, p: &Palette) -> Option<El> {
+pub fn files(app: &App, pane: &Field, files: &[Attached], k: &Kit, p: &Palette) -> Option<El> {
     let chips = files
         .iter()
         .enumerate()
@@ -127,7 +128,7 @@ pub fn files(app: &App, pane: &str, files: &[Attached], k: &Kit, p: &Palette) ->
     (!files.is_empty()).then(|| row.children(chips))
 }
 
-fn chip(app: &App, pane: &str, at: usize, file: &Attached, k: &Kit, p: &Palette) -> El {
+fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palette) -> El {
     let picture = file.picture().and_then(|_| tile::picture(app, file.bytes.clone()));
     let mark = match picture {
         Some(picture) => {
@@ -136,7 +137,7 @@ fn chip(app: &App, pane: &str, at: usize, file: &Attached, k: &Kit, p: &Palette)
         }
         None => file_glyph(&file.name, p),
     };
-    let from = pane.to_string();
+    let from = pane.clone();
     let remove = IconButton::new(&icons::X)
         .variant(IconButtonVariant::GhostMuted)
         .side(TAB_CLOSE_SIZE)

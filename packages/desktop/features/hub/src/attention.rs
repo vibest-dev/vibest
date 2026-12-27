@@ -6,6 +6,7 @@
 //! right the selected one, with its issue, the session that asks and its text, over whose end the answer floats.
 
 use std::collections::HashMap;
+use vibest_state::identity::ProjectKey;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ControlSize, Kit, KitCx as _};
@@ -67,14 +68,14 @@ pub(crate) struct Attention {
     /// The item or the session last shown, picked or not.
     selected: Option<AskKey>,
     /// It as it was when it was last open, and the key of its project.
-    last: Option<(String, AttentionInfo)>,
+    last: Option<(ProjectKey, AttentionInfo)>,
     /// The shown agent, when it is one that is shown.
     agent: Option<agent::Shown>,
     pub asking: Option<Asking>,
     /// Whether the page says that it was closed elsewhere.
     is_told: bool,
     /// The project the person comes from, until an item is chosen on the page.
-    from: Option<String>,
+    from: Option<ProjectKey>,
     sent: Vec<Sent>,
     pub forms: HashMap<AskKey, Form>,
     /// The version of the store that what is read was last chosen by.

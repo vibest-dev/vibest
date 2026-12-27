@@ -10,6 +10,7 @@
 mod playing;
 
 use std::time::Duration;
+use vibest_state::identity::ProjectKey;
 
 use serde_json::{Value, json};
 use vibest_api::types::Event;
@@ -84,7 +85,7 @@ async fn a_run_is_read_when_it_changes_and_never_once_it_ended() {
         .insert("GET /api/experimental/workflow".into(), listed);
     vibestd.data().answers.insert(GET.into(), run("running"));
     let (mut store, _woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     let at = WorkflowRef {
         environment_id: HERE.into(),
         run_id: "wfr_1".into(),
@@ -110,7 +111,7 @@ async fn a_run_is_read_when_it_changes_and_never_once_it_ended() {
     settle(&mut store, &mut workflows).await;
     assert_eq!(vibestd.asked(GET).len(), 1);
     // Nothing of it is kept or read once its tab is closed.
-    store.update_panel("h/cards", |panel| panel.close_item(&item));
+    store.update_panel(&ProjectKey::repository("h/cards"), |panel| panel.close_item(&item));
     settle(&mut store, &mut workflows).await;
     vibestd.say(std::slice::from_ref(&agent));
     settle(&mut store, &mut workflows).await;

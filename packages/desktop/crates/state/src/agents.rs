@@ -3,32 +3,33 @@
 use std::collections::HashMap;
 
 use crate::groups::{ProjectGroup, group_agents};
+use crate::identity::RowId;
 use crate::model::{AgentStatus, Session, Watched, environment_down, live_status, shown_status};
-use crate::project_tabs::{ProjectTabs, TabEntry, session_tab_key};
-use crate::split_layout::{environment_of, terminal_of};
+use crate::project_tabs::{ProjectTabs, TabEntry};
 use crate::terminal_tabs::CoreTerminals;
 use crate::watch::pending_environments;
 
 /// The key of the pane that shows a session.
-pub fn pane_of(session: &Session) -> String {
-    session_tab_key(session.environment_id(), session.id())
+pub fn pane_of(session: &Session) -> RowId {
+    session.key()
 }
 
 /// The session in a pane; None for a terminal, and for a session that is not among these.
-pub fn session_in<'a>(sessions: impl IntoIterator<Item = &'a Session>, pane: &str) -> Option<&'a Session> {
-    sessions.into_iter().find(|session| pane_of(session) == pane)
+pub fn session_in<'a>(sessions: impl IntoIterator<Item = &'a Session>, pane: &RowId) -> Option<&'a Session> {
+    let (environment, id) = pane.session_ids()?;
+    sessions.into_iter().find(|session| session.is(environment, id))
 }
 
 /// The main sessions in the order of the projects, the pinned ones first. Those that were put away are left out.
 pub fn agent_order<'a>(
     groups: &'a [ProjectGroup],
     tabs: &ProjectTabs,
-    pinned: impl Fn(&str) -> bool,
+    pinned: impl Fn(&RowId) -> bool,
 ) -> Vec<&'a Session> {
     let is_away = |group: &ProjectGroup, session: &Session| {
         let pane = pane_of(session);
         let list = tabs.by_project.get(&group.key);
-        list.is_some_and(|list| list.away.iter().any(|away| away.key() == pane))
+        list.is_some_and(|list| list.away.iter().any(|away| away.row == pane))
     };
     let is_pinned = |session: &Session| pinned(&pane_of(session));
     let mut agents: Vec<&Session> = groups
@@ -45,7 +46,7 @@ pub fn agent_order<'a>(
 /// helper counts as the main session it is under.
 pub fn agent_after(agents: &[&Session], shown: Option<(&ProjectGroup, &Session)>, by: isize) -> usize {
     let on_screen = shown.and_then(|(group, session)| {
-        let is_it = |other: &Session| other.key() == session.key();
+        let is_it = |other: &Session| other.is(session.environment_id(), session.id());
         let mut agents = agents.iter();
         agents.position(|top| is_it(top) || group_agents(group, top).iter().any(is_it))
     });
@@ -57,8 +58,8 @@ pub fn agent_after(agents: &[&Session], shown: Option<(&ProjectGroup, &Session)>
 }
 
 /// Whether the session in a pane has ended. A machine that is away or still being read may have it.
-pub fn has_ended(state: &Watched, pane: &str) -> bool {
-    let (None, Some(environment_id)) = (terminal_of(pane), environment_of(pane)) else {
+pub fn has_ended(state: &Watched, pane: &RowId) -> bool {
+    let Some((environment_id, _)) = pane.session_ids() else {
         return false;
     };
     let read = pending_environments(state).is_some_and(|pending| !pending.contains(environment_id));
@@ -67,32 +68,32 @@ pub fn has_ended(state: &Watched, pane: &str) -> bool {
 }
 
 /// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
-pub fn pane_status(groups: &[ProjectGroup], terminals: Option<&CoreTerminals>, pane: &str) -> Option<AgentStatus> {
-    match terminal_of(pane) {
+pub fn pane_status(groups: &[ProjectGroup], terminals: Option<&CoreTerminals>, pane: &RowId) -> Option<AgentStatus> {
+    match pane.address() {
         Some(address) => terminals?.status(address),
         None => agent_in(groups, pane).map(shown_status),
     }
 }
 
 /// What the agent in a pane does, for its conversation, where nothing depends on whether somebody has looked at it.
-pub fn agent_status(groups: &[ProjectGroup], pane: &str) -> Option<AgentStatus> {
+pub fn agent_status(groups: &[ProjectGroup], pane: &RowId) -> Option<AgentStatus> {
     agent_in(groups, pane).map(live_status)
 }
 
 /// The session in a pane whose agent was not left.
-fn agent_in<'a>(groups: &'a [ProjectGroup], pane: &str) -> Option<&'a Session> {
+fn agent_in<'a>(groups: &'a [ProjectGroup], pane: &RowId) -> Option<&'a Session> {
     session_in(groups.iter().flat_map(|group| &group.sessions), pane)
 }
 
 /// What the panes of all tabs were doing when they were last gone through.
 #[derive(Debug, Default)]
-pub struct Statuses(HashMap<String, AgentStatus>);
+pub struct Statuses(HashMap<RowId, AgentStatus>);
 
 impl Statuses {
     /// Puts the tabs back that were put away and in which something calls for the person since the last time. What was
     /// so before the first time is no news, and a helper calls for the session that started it.
     pub fn follow(&mut self, tabs: &mut ProjectTabs, groups: &[ProjectGroup], terminals: Option<&CoreTerminals>) {
-        let status = |pane: &str| match terminal_of(pane) {
+        let status = |pane: &RowId| match pane.address() {
             Some(address) => terminals?.status(address),
             // Until vibest has read what a session is doing, it is as before.
             None => session_in(groups.iter().flat_map(|group| &group.tops), pane)

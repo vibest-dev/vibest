@@ -61,7 +61,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         list = list.children(empty).children(rows.iter().map(|row| {
             let indent = row.depth as f32 * SPACING_4;
             let place = col()
-                .key(format!("under-{}", row.card.session.key()))
+                .key(format!("under-{}", row.card.session.widget()))
                 .w_full()
                 .pl(indent);
             place
@@ -142,7 +142,7 @@ fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
 fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
     let item = &row_of.card;
     let s = &item.session;
-    let key = s.key();
+    let key = s.widget();
     let status = if s.is_live() {
         shown_status(s)
     } else {
@@ -246,7 +246,7 @@ fn fold_button(row: &AgentRow, k: &Kit, p: &Palette) -> El {
         true => "Show the agents under it",
         false => "Hide the agents under it",
     };
-    let name = format!("agent-fold-{key}");
+    let name = format!("agent-fold-{}", row.card.session.widget());
     let fold = move |app: &mut App| {
         let store = &mut app[&STORE];
         let mut folds: AgentFolds = store.kept(FOLDS).unwrap_or_default();

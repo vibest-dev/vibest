@@ -2,6 +2,7 @@ use serde_json::json;
 use vibest_state::agent_tree::{AgentFolds, Earlier, agent_tree, helpers_at_work};
 use vibest_state::focus::AgentCard;
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::ProjectKey;
 use vibest_state::model::{AgentStatus, Session};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
@@ -9,14 +10,14 @@ const HERE: &str = "00000000-0000-4000-8000-000000000001";
 #[test]
 fn earlier_opens_twenty_at_a_time_in_one_project() {
     let mut earlier = Earlier::default();
-    assert_eq!(earlier.shown("shop"), 0);
-    earlier.toggle("shop".into());
-    assert_eq!(earlier.shown("shop"), 20);
+    assert_eq!(earlier.shown(&ProjectKey::repository("shop")), 0);
+    earlier.toggle(ProjectKey::repository("shop"));
+    assert_eq!(earlier.shown(&ProjectKey::repository("shop")), 20);
     earlier.more();
-    assert_eq!(earlier.shown("shop"), 40);
-    assert_eq!(earlier.shown("docs"), 0);
-    earlier.toggle("shop".into());
-    assert_eq!(earlier.shown("shop"), 0);
+    assert_eq!(earlier.shown(&ProjectKey::repository("shop")), 40);
+    assert_eq!(earlier.shown(&ProjectKey::repository("docs")), 0);
+    earlier.toggle(ProjectKey::repository("shop"));
+    assert_eq!(earlier.shown(&ProjectKey::repository("shop")), 0);
 }
 
 fn id(number: u8) -> String {
@@ -108,7 +109,7 @@ fn the_helpers_of_a_main_agent_are_told_while_one_works_or_waits() {
         let [main, helpers @ ..] = agents();
         let helpers = helpers.iter().zip(statuses);
         let group = ProjectGroup {
-            key: "shop".into(),
+            key: ProjectKey::repository("shop"),
             label: "shop".into(),
             name: "shop".into(),
             machine: None,
@@ -137,7 +138,7 @@ fn an_agent_is_folded_as_the_person_left_it_and_else_as_the_settings_say() {
     assert!(!folds.is_folded(&first, true));
     assert!(folds.is_folded(&second, true));
     let kept = serde_json::to_value(&folds).unwrap();
-    assert_eq!(kept, json!({ first.key(): false }));
+    assert_eq!(kept, json!([{ "row": first.key(), "folded": false }]));
 }
 
 #[test]

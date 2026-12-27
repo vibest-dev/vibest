@@ -5,6 +5,7 @@
 
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Command};
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::split_layout::Side;
 
 use crate::{close, is_awaited, new_menu, split, tabs, typed_into};
@@ -135,12 +136,12 @@ fn panes(app: &mut Builder) {
 }
 
 /// The pane with the keyboard, when it shows a session.
-fn session_pane(app: &App) -> Option<String> {
+fn session_pane(app: &App) -> Option<RowId> {
     typed_into(app).filter(|pane| !is_awaited(app) && app[&STORE].has_chat(pane))
 }
 
 /// The pane with the keyboard, when it shows an agent that a listed session started.
-fn shown_helper(app: &App) -> Option<String> {
+fn shown_helper(app: &App) -> Option<RowId> {
     let pane = app[&STORE].shown_key().filter(|_| !is_awaited(app))?;
     app[&STORE].parent_of(&pane).map(|_| pane)
 }
@@ -159,10 +160,10 @@ fn move_by(name: &str, label: &str, by: isize) -> Command {
     })
 }
 
-fn shown_project(app: &App) -> Option<String> {
+fn shown_project(app: &App) -> Option<ProjectKey> {
     Some(app[&STORE].group()?.key.clone())
 }
 
-fn shown_tab(app: &App) -> Option<String> {
+fn shown_tab(app: &App) -> Option<RowId> {
     Some(app[&STORE].tab()?.key())
 }

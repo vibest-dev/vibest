@@ -3,6 +3,7 @@ use crate::{contents, focus, peek, projects};
 use rune::{Cx, El, Tx, el};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout};
@@ -11,7 +12,7 @@ use vibest_ui::style::SPACING_1_5;
 use vibest_ui::theme::Palette;
 
 pub struct Moved {
-    pub project: String,
+    pub project: ProjectKey,
     pub part: Part<TabEntry>,
 }
 /// The terminal itself adds another four points around the text.
@@ -59,20 +60,20 @@ pub fn zoom(app: &mut App, pane: &str, tx: &mut Tx) {
     arrange(app, tx, |shown| shown.toggle_zoom(pane));
 }
 
-pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &str, size: (f32, f32)) -> El {
-    let body = (peek::pane(app).as_deref() != Some(pane)).then(|| contents(app, cx, pane, size));
-    let selected = pane.to_string();
+pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> El {
+    let body = (peek::pane(app).as_ref() != Some(pane)).then(|| contents(app, cx, pane, size));
+    let selected = pane.clone();
     el().key(format!("pane-{pane}")).children(body).on_focus_within_change(
         move |app: &mut App, within: bool, _: &mut Tx| {
-            if within && app[&STORE].shown_key().as_deref() != Some(&selected) {
+            if within && app[&STORE].shown_key().as_ref() != Some(&selected) {
                 app[&STORE].focus_terminal(&selected);
             }
         },
     )
 }
 
-pub fn target(app: &App, frame: El, project: &str, id: &str, p: &Palette) -> El {
-    let (project, over, onto) = (project.to_string(), id.to_string(), id.to_string());
+pub fn target(app: &App, frame: El, project: &ProjectKey, id: &str, p: &Palette) -> El {
+    let (project, over, onto) = (project.clone(), id.to_string(), id.to_string());
     let owner = project.clone();
     takes(
         app,

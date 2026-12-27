@@ -3,8 +3,9 @@ use vibest_api::types::{ProjectInfo, SessionHandoffInput, SessionNeeds};
 use vibest_state::agents::{Statuses, agent_after, agent_order, agent_status, pane_status};
 use vibest_state::groups::{ProjectGroup, group_agents, main_session, project_groups};
 use vibest_state::handoff::Handoff;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, running_agents};
-use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key};
+use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry};
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 use vibest_state::watch::{empty_state, projects_read, sessions_read};
 
@@ -14,8 +15,8 @@ fn id(number: u8) -> String {
     format!("ses_{number:012}FixtureFixture")
 }
 
-fn pane(number: u8) -> String {
-    session_tab_key(HERE, &id(number))
+fn pane(number: u8) -> RowId {
+    RowId::session(HERE, &id(number))
 }
 
 fn session(number: u8, started_by: Option<u8>) -> Session {
@@ -40,7 +41,7 @@ fn group(key: &str, tops: &[u8], helpers: &[(u8, u8)]) -> ProjectGroup {
     let tops: Vec<Session> = tops.iter().map(|top| session(*top, None)).collect();
     let helpers = helpers.iter().map(|(helper, by)| session(*helper, Some(*by)));
     ProjectGroup {
-        key: key.into(),
+        key: ProjectKey::repository(key),
         label: key.into(),
         name: key.into(),
         machine: None,
@@ -59,7 +60,7 @@ fn groups() -> [ProjectGroup; 2] {
 /// A main session of the shop, as the tabs follow it.
 fn live(number: u8) -> LiveSession {
     LiveSession {
-        project_key: "shop".into(),
+        project_key: ProjectKey::repository("shop"),
         environment_id: HERE.into(),
         session_id: id(number),
         title: "Agent".into(),
@@ -75,7 +76,7 @@ fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
     let groups = groups();
     let mut tabs = ProjectTabs::default();
     let order = |tabs: &ProjectTabs| {
-        let agents = agent_order(&groups, tabs, |of| of == pane(4));
+        let agents = agent_order(&groups, tabs, |of| *of == pane(4));
         agents.iter().map(|agent| agent.id().to_string()).collect::<Vec<_>>()
     };
     assert_eq!(order(&tabs), [id(4), id(1), id(2)]);
@@ -83,7 +84,7 @@ fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
         sessions: vec![live(1)],
         ..LiveSessions::default()
     });
-    tabs.put_away("shop", &pane(1));
+    tabs.put_away(&ProjectKey::repository("shop"), &pane(1));
     assert_eq!(order(&tabs), [id(4), id(2)]);
 }
 
@@ -112,7 +113,7 @@ fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person(
     let shell = LiveTerminal {
         environment_id: HERE.into(),
         terminal_id: "t9".into(),
-        project_key: "shop".into(),
+        project_key: ProjectKey::repository("shop"),
         title: "Terminal 1".into(),
         session_id: None,
     };
@@ -123,14 +124,14 @@ fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person(
         ..LiveSessions::default()
     });
     let away = |tabs: &ProjectTabs| {
-        let away = tabs.by_project["shop"].away.iter();
+        let away = tabs.by_project[&ProjectKey::repository("shop")].away.iter();
         away.map(TabEntry::key).collect::<Vec<_>>()
     };
 
     groups[0].tops[0].status = AgentStatus::Working;
     says(&mut terminals, Value::Null);
-    tabs.put_away("shop", &pane(1));
-    tabs.put_away("shop", &shell.key());
+    tabs.put_away(&ProjectKey::repository("shop"), &pane(1));
+    tabs.put_away(&ProjectKey::repository("shop"), &shell.key());
     let mut statuses = Statuses::default();
     statuses.follow(&mut tabs, &groups, Some(&terminals));
     assert_eq!(away(&tabs), [pane(1), shell.key()]);
@@ -143,7 +144,7 @@ fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person(
     statuses.follow(&mut tabs, &groups, Some(&terminals));
     assert!(away(&tabs).is_empty(), "the agent is through");
 
-    tabs.put_away("shop", &shell.key());
+    tabs.put_away(&ProjectKey::repository("shop"), &shell.key());
     Statuses::default().follow(&mut tabs, &groups, Some(&terminals));
     assert_eq!(away(&tabs), [shell.key()], "what was so before the start is no news");
 }

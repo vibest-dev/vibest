@@ -33,7 +33,7 @@ fn go_on(app: &mut App) {
     match page.next(store) {
         Some(ChangesNext::Ask(errand)) => {
             let agent = page.worker(store).map(pane_of);
-            app[&STORE].send_errand(agent.as_deref(), errand);
+            app[&STORE].send_errand(agent.as_ref(), errand);
         }
         Some(ChangesNext::Show(pull)) => {
             app[&STORE].open_pull(&pull.url);

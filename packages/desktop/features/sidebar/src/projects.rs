@@ -9,12 +9,13 @@ use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, conte
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
-use vibest_client::store::{Page, STORE, Store};
+use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::mark::COLORS;
 use vibest_state::model::{AgentStatus, project_status, status_label_of};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
@@ -38,14 +39,14 @@ pub type Added = Result<String, String>;
 
 /// A project's menu.
 pub struct Open {
-    project: String,
+    project: ProjectKey,
     at: PointerPress,
     shows_colors: bool,
 }
 
 /// A project that is being archived. The job ends with the first machine that refuses, and why.
 pub struct Archiving {
-    project: String,
+    project: ProjectKey,
     name: String,
     force: bool,
     job: Job<Option<(Option<String>, Error)>>,
@@ -71,8 +72,8 @@ pub fn register(app: &mut Builder) {
 fn step(app: &mut App, by: isize) {
     let store = &app[&STORE];
     let groups = store.groups();
-    let shown = store.group().map(|group| group.key.as_str());
-    let next = match groups.iter().position(|group| Some(group.key.as_str()) == shown) {
+    let shown = store.group().map(|group| &group.key);
+    let next = match groups.iter().position(|group| Some(&group.key) == shown) {
         // After the last one comes the first.
         Some(at) => (at as isize + by).rem_euclid(groups.len() as isize) as usize,
         None => 0,
@@ -99,13 +100,10 @@ pub fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         has_changed = true;
     }
     has_changed |= open_added(app);
-    let shown = app[&STORE].group().map(|group| group.key.as_str());
-    if app[&SIDEBAR].shown.as_deref() != shown {
-        let shown = shown.map(String::from);
+    let shown = app[&STORE].group().map(|group| &group.key);
+    if app[&SIDEBAR].shown.as_ref() != shown {
+        let shown = shown.cloned();
         if let Some(project) = &shown {
-            if app[&STORE].kept::<Vec<String>>(OPEN_GROUPS).is_none() {
-                app[&STORE].keep(OPEN_GROUPS, [project]);
-            }
             tx.scroll_into_view(row_key(project));
         }
         app[&SIDEBAR].shown = shown;
@@ -163,10 +161,10 @@ fn open_added(app: &mut App) -> bool {
 }
 
 /// Archives a project on each of its machines. Its live sessions, on any of them, are asked about before the first one.
-fn archive(app: &mut App, project: &str, force: bool) {
+fn archive(app: &mut App, project: &ProjectKey, force: bool) {
     let store = &app[&STORE];
     let Some(group) = store.group_of(project) else { return };
-    let (project, name) = (project.to_string(), group.full_name());
+    let (project, name) = (project.clone(), group.full_name());
     if !force && !group.sessions.is_empty() {
         return ask_archive(app, project, &name);
     }
@@ -210,7 +208,7 @@ fn archived(app: &mut App, mut archiving: Archiving, tx: &mut Tx) {
     }
 }
 
-fn ask_archive(app: &mut App, project: String, name: &str) {
+fn ask_archive(app: &mut App, project: ProjectKey, name: &str) {
     confirm(
         app,
         confirm_title("Archive", name),
@@ -221,7 +219,7 @@ fn ask_archive(app: &mut App, project: String, name: &str) {
 }
 
 /// An item of a project's menu, which closes the menu and then does this with the project.
-fn item(name: &str, label: &str, act: impl Fn(&mut App, &str, &mut Tx) + 'static) -> MenuItem {
+fn item(name: &str, label: &str, act: impl Fn(&mut App, &ProjectKey, &mut Tx) + 'static) -> MenuItem {
     let item = MenuItem::new(label).key(format!("project-menu-{name}"));
     item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
         if let Some(menu) = app[&SIDEBAR].menu.take() {
@@ -287,9 +285,9 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .build_overlay(&cx.kit(), over);
 }
 
-fn close_extra(app: &mut App, project: &str) {
+fn close_extra(app: &mut App, project: &ProjectKey) {
     let extra = app[&STORE].all_tabs(project).filter(|tab| tab.closable());
-    let extra: Vec<String> = extra.map(TabEntry::key).collect();
+    let extra: Vec<RowId> = extra.map(TabEntry::key).collect();
     if let Some(closing) = app[&STORE].close_tabs(project, &extra) {
         let (title, words) = (closing.title.clone(), closing.text.clone());
         confirm(app, title, words, "Close", move |app, _| app[&STORE].close(closing));
@@ -323,7 +321,8 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let sidebar = &app[&SIDEBAR];
     let store = &app[&STORE];
     let project = hover::open(app).filter(|_| sidebar.menu.is_none());
-    let Some(group) = project.and_then(|project| store.group_of(project)) else {
+    let Some(group) = project.and_then(|anchor| store.groups().iter().find(|group| row_key(&group.key) == anchor))
+    else {
         return;
     };
     let k = cx.kit();
@@ -365,7 +364,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .children(places)
         .child(el().w_full().h(BORDER_LINE).fill(p.border))
         .child(agents);
-    let body = if expanded(store, &group.key) {
+    let body = if store.expanded(&group.key) {
         body
     } else {
         col()
@@ -403,29 +402,17 @@ fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
     project_tile(app, &group.name, chose, favicon, size)
 }
 
-fn row_key(project: &str) -> String {
+fn row_key(project: &ProjectKey) -> String {
     format!("project-{project}")
 }
 
-const OPEN_GROUPS: &str = "openProjectGroups";
-
-fn expanded(store: &Store, project: &str) -> bool {
-    store.kept::<Vec<String>>(OPEN_GROUPS).map_or_else(
-        || store.group().is_some_and(|shown| shown.key == project),
-        |open| open.iter().any(|key| key == project),
-    )
-}
-
-fn toggle(app: &mut App, project: &str) {
+fn toggle(app: &mut App, project: &ProjectKey) {
     let store = &mut app[&STORE];
-    let mut open = store.kept::<Vec<String>>(OPEN_GROUPS).unwrap_or_default();
-    if expanded(store, project) {
-        open.retain(|key| key != project);
-    } else {
-        open.push(project.to_owned());
-        store.open(Page::Project(project.to_owned()));
+    let open = !store.expanded(project);
+    store.set_expanded(project, open);
+    if open {
+        store.open(Page::Project(project.clone()));
     }
-    store.keep(OPEN_GROUPS, open);
 }
 
 fn items(app: &App, group: &ProjectGroup, k: &Kit, expanded: bool) -> Vec<El> {
@@ -438,7 +425,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let on = store.group().is_some_and(|shown| shown.key == group.key);
-    let open = expanded(store, &group.key);
+    let open = store.expanded(&group.key);
     let (opened, asked) = (group.key.clone(), group.key.clone());
     let title = row()
         .center_y()
@@ -501,7 +488,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
                 shows_colors: false,
             });
         });
-    let head = hover::trigger(head, group.key.clone(), 0.4, 0.3);
+    let head = hover::trigger(head, row_key(&group.key), 0.4, 0.3);
     let project = group.key.clone();
     let accepts = project.clone();
     let card = col()

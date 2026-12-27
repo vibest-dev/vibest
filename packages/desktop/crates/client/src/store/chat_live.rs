@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use std::time::Duration;
+use vibest_state::identity::RowId;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -17,13 +18,13 @@ const AGAIN: Duration = Duration::from_secs(2);
 
 impl Store {
     /// What the agent in a pane is writing that its conversation does not have yet.
-    pub fn chat_live(&self, pane: &str) -> impl Iterator<Item = &Writing> {
+    pub fn chat_live(&self, pane: &RowId) -> impl Iterator<Item = &Writing> {
         self.reading(pane).into_iter().flat_map(|reading| reading.live.parts())
     }
 
     /// Follows the stream of the session in a pane, as long as its conversation is on screen: vibestd looks for what
     /// comes into a conversation only while somebody does.
-    pub(super) fn follow_live(&mut self, pane: &str) {
+    pub(super) fn follow_live(&mut self, pane: &RowId) {
         let is_done = |reading: &super::chat::Reading| {
             reading.hears.is_none() || reading.writes.is_some() || reading.too_old.is_some()
         };
@@ -33,7 +34,7 @@ impl Store {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return;
         };
-        let (change, wake, of) = (self.change.clone(), self.work.wake(), pane.to_string());
+        let (change, wake, of) = (self.change.clone(), self.work.wake(), pane.clone());
         let writes = self.work.start(async move {
             loop {
                 let mut stream = match client.event_subscribe_session(&target, &session_id).await {
@@ -73,7 +74,7 @@ impl Store {
     }
 
     /// Reads the conversation again when `take` says that it has more.
-    fn take_live(&mut self, pane: &str, take: impl FnOnce(&mut Live) -> bool) {
+    fn take_live(&mut self, pane: &RowId, take: impl FnOnce(&mut Live) -> bool) {
         if self.reading_mut(pane).is_some_and(|reading| take(&mut reading.live)) {
             self.read_newer_chat(pane);
         }

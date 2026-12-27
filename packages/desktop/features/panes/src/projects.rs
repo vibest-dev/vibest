@@ -7,6 +7,7 @@ use vibest_client::settings::files::FILES;
 use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::ProjectKey;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, place, takes};
@@ -19,7 +20,7 @@ use crate::{PANES, is_looking, split, start, tabs, without_project};
 
 const ROOM: &str = "projects";
 
-fn pane_key(project: &str) -> String {
+fn pane_key(project: &ProjectKey) -> String {
     format!("project-pane-{project}")
 }
 
@@ -77,7 +78,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
             parts.push(whole.key(key));
             continue;
         }
-        let (over, onto) = (project.to_string(), project.to_string());
+        let (over, onto) = (project.clone(), project.clone());
         parts.push(takes(
             app,
             whole,
@@ -101,7 +102,7 @@ fn panels(
     app: &App,
     cx: &mut Cx<App>,
     group: &ProjectGroup,
-    projects: &SplitLayout,
+    projects: &SplitLayout<ProjectKey>,
     first: El,
     room: (f32, f32),
     at_end: bool,
@@ -184,7 +185,7 @@ fn panels(
             .grow(1.)
             .shrink()
             .min_h(0.);
-        let active = projects.focused() == group.key && tree.focused() == id;
+        let active = projects.focused() == &group.key && tree.focused() == id;
         let fade = app[&FILES].settings().pane_fade as f32;
         let veil = (!active && fade > 0.).then(|| {
             el().key(format!("pane-faded-{}-{id}", group.key))
@@ -224,14 +225,14 @@ fn panels(
     el().children(parts)
 }
 
-fn use_panel(app: &mut App, project: &str, id: &str) {
+fn use_panel(app: &mut App, project: &ProjectKey, id: &str) {
     app[&STORE].use_project(project);
     if app[&STORE].focused_row(project) != id {
         app[&STORE].arrange_panes(|layout| layout.focus(id));
     }
 }
 
-fn project_zoom(group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> El {
+fn project_zoom(group: &ProjectGroup, layout: &SplitLayout<ProjectKey>, k: &Kit) -> El {
     let (glyph, label) = match layout.zoomed() {
         Some(_) => (&icons::MINIMIZE, "Restore the whole project"),
         None => (&icons::MAXIMIZE, "Maximize the whole project"),
@@ -244,7 +245,7 @@ fn project_zoom(group: &ProjectGroup, layout: &SplitLayout, k: &Kit) -> El {
 }
 
 /// What a drop of a project does on this side of another one, or in its middle.
-fn offered(app: &App, moved: &str, onto: &str, side: Option<Side>) -> Option<&'static str> {
+fn offered(app: &App, moved: &ProjectKey, onto: &ProjectKey, side: Option<Side>) -> Option<&'static str> {
     let layout = app[&STORE].shown_projects()?;
     let is_here = layout.panes().iter().any(|(project, _)| *project == moved);
     let words = match (is_here, side) {

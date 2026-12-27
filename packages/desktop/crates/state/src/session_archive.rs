@@ -6,7 +6,8 @@ use vibest_api::types::{
 };
 
 use crate::confirm_text::{confirm_title, name_list};
-use crate::model::{Session, Watched, environment_down, session_key};
+use crate::identity::RowId;
+use crate::model::{Session, Watched, environment_down};
 use crate::watch::List;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,12 +126,7 @@ pub fn is_archived(state: &Watched, environment_id: &str, session_id: &str) -> b
         return false;
     }
     !state.sessions.iter().any(|s| s.is(environment_id, session_id))
-        && !state.earlier.contains_key(&session_key(environment_id, session_id))
-}
-
-/// The environment id and session id of a session pane key; None for a plain terminal pane.
-pub fn session_of_pane(pane: &str) -> Option<(&str, &str)> {
-    pane.strip_prefix("session:")?.split_once(':')
+        && !state.earlier.contains_key(&RowId::session(environment_id, session_id))
 }
 
 #[cfg(test)]
@@ -335,7 +331,7 @@ mod tests {
         assert!(apply_event(&mut state, &removed, 2));
         assert!(is_archived(&state, ENV, ID));
         assert!(!is_archived(&state, ENV, "ses_000000000015FixtureFixture"));
-        assert_eq!(session_of_pane(&format!("session:{ENV}:{ID}")), Some((ENV, ID)));
-        assert_eq!(session_of_pane(&format!("terminal:{ENV}/t22")), None);
+        assert_eq!(RowId::session(ENV, ID).session_ids(), Some((ENV, ID)));
+        assert_eq!(RowId::terminal(ENV, "t22").session_ids(), None);
     }
 }

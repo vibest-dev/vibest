@@ -144,7 +144,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         // Another page of the panel is there at once.
         .mount_whole()
         .transition(Transition::none());
-    let project = app[&STORE].group().map_or("", |group| group.key.as_str());
+    let project = app[&STORE].group().map(|group| group.key.clone());
     k.scroll_bar(vibest_ui::reading::remember(page, project, "library"))
 }
 

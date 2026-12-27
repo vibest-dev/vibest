@@ -4,6 +4,7 @@
 //! and the favicons.
 
 use std::path::{Path, PathBuf};
+use vibest_state::identity::RowId;
 
 use vibest_api::types::{AttentionInfo, EnvironmentInfoStatus, IssueInfo};
 use vibest_state::agents::session_in;
@@ -25,7 +26,7 @@ pub fn ask_key(environment_id: &str, info: &AttentionInfo) -> AskKey {
 }
 
 /// The session of a pane; None for a terminal, and until the machine of the pane was read.
-pub fn session_of<'g>(group: &'g ProjectGroup, pane: &str) -> Option<&'g Session> {
+pub fn session_of<'g>(group: &'g ProjectGroup, pane: &RowId) -> Option<&'g Session> {
     session_in(group.listed(), pane)
 }
 
@@ -80,7 +81,7 @@ pub fn project_data(
     group: &ProjectGroup,
     member: &ProjectMember,
     session: Option<&Session>,
-    last_agent: Option<&str>,
+    last_agent: Option<&RowId>,
 ) -> ProjectData {
     let at = key(member);
     let listed = snapshot.issues.get(&at);

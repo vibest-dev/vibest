@@ -7,6 +7,7 @@ use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
+use vibest_state::identity::{Field, RowId};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, pill};
 use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_2, TEXT_SM, TEXT_XS};
@@ -30,13 +31,13 @@ const IN_SIGHT: f32 = 5.0;
 /// The name of their line among those the person opened.
 const OTHERS: &str = "waiting";
 
-pub fn view(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
+pub fn view(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
     let page = app[&CHATS].pages.get(pane);
     let is_open = page.is_some_and(|page| page.open.contains(OTHERS));
     list(pane, &app[&STORE].chat(pane)?.waiting, is_open, k, p)
 }
 
-pub fn list(pane: &str, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p: &Palette) -> Option<El> {
+pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p: &Palette) -> Option<El> {
     let (own, others) = split(waiting);
     let rows = |name: &str, messages: &[&SessionInboxItem]| {
         let rows = messages.iter().map(|each| message(pane, each, k, p));
@@ -88,7 +89,7 @@ fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionI
 }
 
 /// One of somebody else says whose it is. One that was not delivered says why.
-fn message(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
+fn message(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
     let words = text(summary(message))
         .font(TEXT_SM)
         .color(p.muted_foreground)
@@ -113,13 +114,13 @@ fn message(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
 }
 
 /// What the person can do with a message of theirs.
-fn own(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> {
+fn own(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> {
     let id = message.id;
-    let button = |name: &str, words: &str, press: fn(&mut Store, &str, i64)| {
-        let pane = pane.to_string();
+    let button = |name: &str, words: &str, press: fn(&mut Store, &RowId, i64)| {
+        let pane = pane.clone();
         let press = move |app: &mut App, tx: &mut Tx| {
             press(&mut app[&STORE], &pane, id);
-            choose(&pane, tx);
+            choose(&Field::Message { row: pane.clone() }, tx);
         };
         pill(words, false)
             .on_press(press)

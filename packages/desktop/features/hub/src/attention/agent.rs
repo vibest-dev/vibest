@@ -8,6 +8,7 @@ use vibest_kernel::App;
 use vibest_state::agents::pane_of;
 use vibest_state::asked::{Asked, asked};
 use vibest_state::focus::{self, Waiting};
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
 use vibest_ui::style::{INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD};
 use vibest_ui::theme::Palette;
@@ -18,8 +19,8 @@ use crate::prose;
 /// The agent that is shown, kept while the page shows it.
 pub(super) struct Shown {
     pub key: AskKey,
-    pub group: String,
-    pub pane: String,
+    pub group: ProjectKey,
+    pub pane: RowId,
     /// What it asked, in one line: the headline once it waits no more.
     pub line: String,
 }

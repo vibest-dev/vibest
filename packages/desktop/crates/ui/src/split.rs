@@ -41,7 +41,7 @@ pub(crate) enum Over {
 pub(crate) static OVER: Slot<Option<Over>> = Slot::new();
 
 /// A project dragged from the sidebar.
-pub struct MovedProject(pub String);
+pub struct MovedProject(pub vibest_state::identity::ProjectKey);
 
 /// Lets the person drag this to another place, with these words beside the pointer. A click stays a click, and Escape ends
 /// the drag without a change.

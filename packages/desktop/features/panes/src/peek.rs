@@ -10,8 +10,8 @@ use rune_kit::{Kit, KitCx as _, popover};
 use vibest_client::store::{STORE, Store, ask_key};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, shown_status, status_label_of};
-use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::Side;
 use vibest_ui::apps::{self, Badge, Row, row_of};
 use vibest_ui::parts::{icon_button, pill, status_word, tone};
@@ -34,7 +34,7 @@ pub enum Looked {
     /// A session, as it was when that began.
     Session(Box<Session>),
     /// The pane of a terminal without one.
-    Terminal(String),
+    Terminal(RowId),
 }
 
 /// Looks into a session, in place of what is looked into already.
@@ -43,10 +43,10 @@ pub fn look(app: &mut App, session: &Session) {
 }
 
 /// Looks into the terminal of a pane, in place of what is looked into already.
-pub fn look_into(app: &mut App, pane: &str) {
+pub fn look_into(app: &mut App, pane: &RowId) {
     let looked = match app[&STORE].session_at(pane) {
         Some(session) => Looked::Session(session.clone().into()),
-        None => Looked::Terminal(pane.into()),
+        None => Looked::Terminal(pane.clone()),
     };
     begin(app, looked);
 }
@@ -63,12 +63,12 @@ pub fn close(app: &mut App) {
     app[&PANES].typed_into = None;
 }
 
-pub fn pane_of(session: &Session) -> String {
-    session_tab_key(session.environment_id(), session.id())
+pub fn pane_of(session: &Session) -> RowId {
+    session.key()
 }
 
 /// The pane that is looked into.
-pub fn pane(app: &App) -> Option<String> {
+pub fn pane(app: &App) -> Option<RowId> {
     app[&PANES].peek.as_ref().map(|looked| match looked {
         Looked::Session(session) => pane_of(session),
         Looked::Terminal(pane) => pane.clone(),
@@ -249,8 +249,8 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: 
 }
 
 /// The bar over a terminal without a session, which has a tab or a pane.
-fn of_terminal(store: &Store, project: &str, pane: &str, title: &str, k: &Kit) -> El {
-    let (to, key) = (project.to_string(), pane.to_string());
+fn of_terminal(store: &Store, project: &ProjectKey, pane: &RowId, title: &str, k: &Kit) -> El {
+    let (to, key) = (project.clone(), pane.clone());
     let open = pill(open_label(true), false).on_press(move |app: &mut App| {
         close(app);
         app[&STORE].open_terminal(&to, &key);
@@ -260,9 +260,9 @@ fn of_terminal(store: &Store, project: &str, pane: &str, title: &str, k: &Kit) -
     bar(runs, title, store.status_of(pane), None, buttons, k)
 }
 
-fn pin(store: &Store, pane: &str, k: &Kit) -> Option<El> {
+fn pin(store: &Store, pane: &RowId, k: &Kit) -> Option<El> {
     let is_pinned = store.pinned(pane)?;
-    let pane = pane.to_string();
+    let pane = pane.clone();
     let (glyph, label) = match is_pinned {
         true => (&icons::PIN_OFF, "Unpin"),
         false => (&icons::PIN, "Pin"),

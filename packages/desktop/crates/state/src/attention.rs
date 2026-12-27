@@ -21,7 +21,6 @@ pub fn project_of<'g>(groups: &'g [ProjectGroup], environment_id: &str, project_
 /// The items of one project; without a group the project is not known here.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectSection<'g, T> {
-    pub key: String,
     pub group: Option<&'g ProjectGroup>,
     pub items: Vec<T>,
 }
@@ -36,11 +35,13 @@ pub fn group_by_project<'g, T>(
     for item in items {
         let (environment_id, project_id) = place(&item);
         let group = project_of(groups, environment_id, project_id);
-        let key = group.map_or_else(|| format!("{environment_id}:{project_id}"), |group| group.key.clone());
-        match sections.iter_mut().find(|section| section.key == key) {
+        match sections.iter_mut().find(|section| match (section.group, group) {
+            (Some(a), Some(b)) => a.key == b.key,
+            (None, None) => place(&section.items[0]) == (environment_id, project_id),
+            _ => false,
+        }) {
             Some(section) => section.items.push(item),
             None => sections.push(ProjectSection {
-                key,
                 group,
                 items: vec![item],
             }),

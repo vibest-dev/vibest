@@ -3,6 +3,7 @@
 //! The panels of a project and their tabs.
 
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
 use vibest_state::places::Moved;
 use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, TerminalLayout};
@@ -12,18 +13,18 @@ use vibest_state::terminal_tabs::CoreTerminals;
 use super::{Beside, Event, Page, PanelMode, Store, pane_of, session_of};
 
 impl Store {
-    pub fn terminal_layout(&self, project: &str) -> Option<&TerminalLayout> {
+    pub fn terminal_layout(&self, project: &ProjectKey) -> Option<&TerminalLayout> {
         Some(&self.tabs.by_project.get(project)?.layout)
     }
-    pub fn focused_row(&self, project: &str) -> &str {
+    pub fn focused_row(&self, project: &ProjectKey) -> &str {
         self.terminal_layout(project)
             .map_or(vibest_state::places::FIRST, |layout| layout.tree.focused())
     }
-    pub fn tabs(&self, project: &str) -> &[TabEntry] {
+    pub fn tabs(&self, project: &ProjectKey) -> &[TabEntry] {
         self.terminal_layout(project)
             .map_or(&[], |layout| layout.focused().tabs.as_slice())
     }
-    pub fn all_tabs(&self, project: &str) -> impl Iterator<Item = &TabEntry> {
+    pub fn all_tabs(&self, project: &ProjectKey) -> impl Iterator<Item = &TabEntry> {
         self.tabs
             .by_project
             .get(project)
@@ -31,18 +32,16 @@ impl Store {
             .flat_map(|list| list.entries())
     }
     /// The project's sidebar is independent of how its panels happen to be split.
-    pub fn group_rows(&self, project: &str) -> Vec<&TabEntry> {
-        let order = self
-            .kept::<Vec<String>>(&format!("groupOrder-{project}"))
-            .unwrap_or_default();
+    pub fn group_rows(&self, project: &ProjectKey) -> Vec<&TabEntry> {
+        let order = self.sidebar.home(project).map_or(&[][..], |home| home.rows.as_slice());
         let mut rows: Vec<_> = self
             .all_tabs(project)
-            .filter(|tab| !matches!(tab, TabEntry::Session { top_level: false, .. }))
+            .filter(|tab| tab.top_level || tab.row.address().is_some())
             .collect();
         rows.sort_by_cached_key(|tab| {
             let key = tab.key();
             (
-                matches!(tab, TabEntry::Terminal { .. }),
+                tab.row.address().is_some(),
                 order.iter().position(|used| used == &key).unwrap_or(usize::MAX),
             )
         });
@@ -50,27 +49,27 @@ impl Store {
     }
 
     /// A helper is represented by the row of the conversation that started it.
-    pub fn group_row_key(&self, pane: String) -> String {
+    pub fn group_row_key(&self, pane: RowId) -> RowId {
         self.session_at(&pane)
             .and_then(|session| self.snapshot().state.root_of(session))
             .map_or(pane, pane_of)
     }
 
-    pub fn place_group_row(&mut self, project: &str, key: &str, target: &str, after: bool) {
+    pub fn place_group_row(&mut self, project: &ProjectKey, key: &RowId, target: &RowId, after: bool) {
         let mut order: Vec<_> = self.group_rows(project).into_iter().map(TabEntry::key).collect();
         order.retain(|entry| entry != key);
         if let Some(at) = order.iter().position(|entry| entry == target) {
             order.insert(at + usize::from(after), key.to_owned());
-            self.keep(&format!("groupOrder-{project}"), order);
+            self.sidebar.ensure(project).rows = order;
         }
     }
 
-    pub fn row_of(&self, project: &str, key: &str) -> Option<&str> {
+    pub fn row_of(&self, project: &ProjectKey, key: &RowId) -> Option<&str> {
         self.tabs.by_project.get(project)?.place(key)
     }
 
     /// The tabs of a project that the person put away.
-    pub fn away(&self, project: &str) -> &[TabEntry] {
+    pub fn away(&self, project: &ProjectKey) -> &[TabEntry] {
         self.tabs
             .by_project
             .get(project)
@@ -83,7 +82,7 @@ impl Store {
     }
 
     /// The tab that this project shows; None while its start page is there, and without tabs.
-    pub fn tab_in(&self, project: &str) -> Option<&TabEntry> {
+    pub fn tab_in(&self, project: &ProjectKey) -> Option<&TabEntry> {
         let tab = self.tabs.last_active(project);
         tab.filter(|_| self.start_in(project).is_none())
     }
@@ -96,16 +95,16 @@ impl Store {
         self.tab().filter(|_| self.panel_mode != PanelMode::Panel)?;
         Some(&self.terminal_layout(&self.group()?.key)?.tree)
     }
-    pub fn shown_key(&self) -> Option<String> {
+    pub fn shown_key(&self) -> Option<RowId> {
         self.tab()
             .filter(|_| self.panel_mode != PanelMode::Panel)
             .map(TabEntry::key)
     }
-    pub fn terminal_at(&self, pane: &str) -> Option<(&str, String)> {
+    pub fn terminal_at(&self, pane: &RowId) -> Option<(&ProjectKey, String)> {
         self.tabs
             .by_project
             .iter()
-            .find_map(|(project, list)| Some((project.as_str(), list.entry(pane)?.label().to_string())))
+            .find_map(|(project, list)| Some((project, list.entry(pane)?.label().to_string())))
     }
     pub fn beside(&self, side: Side) -> Option<Beside> {
         Some(Beside {
@@ -132,14 +131,13 @@ impl Store {
     }
 
     /// The project of a session and its tab there, which may be a new one.
-    pub(super) fn reveal_session(&mut self, environment_id: &str, session_id: &str) -> Option<(String, TabEntry)> {
+    pub(super) fn reveal_session(&mut self, environment_id: &str, session_id: &str) -> Option<(ProjectKey, TabEntry)> {
         let (group, session) = self.groups.iter().find_map(|group| {
             let session = group.listed().find(|s| s.is(environment_id, session_id))?;
             Some((group, session))
         })?;
-        let entry = TabEntry::Session {
-            environment_id: environment_id.into(),
-            session_id: session_id.into(),
+        let entry = TabEntry {
+            row: session.key(),
             title: session.session.title.clone(),
             name: None,
             top_level: group.tops.iter().any(|top| top.is(environment_id, session_id)),
@@ -151,11 +149,11 @@ impl Store {
         }
         Some((project, entry))
     }
-    pub fn open_terminal(&mut self, project: &str, key: &str) {
+    pub fn open_terminal(&mut self, project: &ProjectKey, key: &RowId) {
         self.select_tab(project, key);
     }
 
-    pub fn focus_terminal(&mut self, key: &str) {
+    pub fn focus_terminal(&mut self, key: &RowId) {
         if let Some(project) = self.group().map(|g| g.key.clone())
             && let Some(id) = self.row_of(&project, key).map(str::to_owned)
         {
@@ -176,7 +174,7 @@ impl Store {
     pub fn show_place(&mut self, to: &Beside) {
         self.select_tab(&to.project, &to.pane);
     }
-    pub fn seat(&mut self, pane: &str, to: &Beside) {
+    pub fn seat(&mut self, pane: &RowId, to: &Beside) {
         let Some(target) = self.row_of(&to.project, &to.pane).map(str::to_owned) else {
             return;
         };
@@ -196,18 +194,18 @@ impl Store {
             self.drop_terminal(&to.project, &Moved::Tab(tab), &target, Some(to.side));
         }
     }
-    pub fn close_terminal_panel(&mut self, project: &str, id: &str) {
+    pub fn close_terminal_panel(&mut self, project: &ProjectKey, id: &str) {
         if let Some(list) = self.tabs.by_project.get_mut(project)
             && list.layout.tree.is_split()
         {
             list.close_panel(id);
-            self.show(Page::Project(project.into()));
+            self.show(Page::Project(project.clone()));
         } else {
             self.take_out_project(project);
         }
     }
 
-    pub fn drop_terminal(&mut self, project: &str, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
+    pub fn drop_terminal(&mut self, project: &ProjectKey, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
         if let Some(list) = self.tabs.by_project.get_mut(project) {
             if let (Moved::Tab(tab), None) = (moved, side) {
                 list.select(tab.key(), Some(target));
@@ -215,7 +213,7 @@ impl Store {
                 list.layout.drop_on(moved, target, side);
             }
             list.layout.focused_mut().options.arranged = true;
-            let page = Page::Project(project.into());
+            let page = Page::Project(project.clone());
             match moved {
                 Moved::Tab(_) => self.open(page),
                 Moved::Place(_) => self.show(page),
@@ -223,7 +221,7 @@ impl Store {
         }
     }
 
-    pub(super) fn activate(&mut self, project: String, entry: TabEntry) {
+    pub(super) fn activate(&mut self, project: ProjectKey, entry: TabEntry) {
         self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
         self.show_conversation();
         self.open(Page::Project(project));
@@ -237,10 +235,10 @@ impl Store {
     }
 
     /// Shows an open tab, by its key.
-    pub fn select_tab(&mut self, project: &str, key: &str) {
+    pub fn select_tab(&mut self, project: &ProjectKey, key: &RowId) {
         let list = self.tabs.by_project.get(project);
         if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
-            self.activate(project.into(), entry);
+            self.activate(project.clone(), entry);
         }
     }
 
@@ -254,7 +252,7 @@ impl Store {
         let keys: Vec<_> = self
             .group_rows(&project)
             .into_iter()
-            .filter(|other| std::mem::discriminant(*other) == std::mem::discriminant(tab))
+            .filter(|other| std::mem::discriminant(&other.row) == std::mem::discriminant(&tab.row))
             .map(TabEntry::key)
             .collect();
         if let Some(at) = keys.iter().position(|k| k == &key) {
@@ -265,8 +263,8 @@ impl Store {
 
     /// Takes a tab out of the row until the person chooses it again, or something in it waits for them. What is in it
     /// runs on.
-    pub fn put_away(&mut self, project: &str, key: &str) {
-        let shown = self.tab().is_some_and(|tab| tab.key() == key);
+    pub fn put_away(&mut self, project: &ProjectKey, key: &RowId) {
+        let shown = self.tab().is_some_and(|tab| &tab.row == key);
         self.tabs.put_away(project, key);
         self.offer_start();
         self.derive_project();
@@ -292,7 +290,7 @@ impl Store {
     }
 
     /// Closes the tab of a session, which runs on. The tab of a running main session stays.
-    pub fn close_tab(&mut self, project: &str, key: &str) {
+    pub fn close_tab(&mut self, project: &ProjectKey, key: &RowId) {
         if self.tabs.close(project, key).is_some() {
             self.events.push(Event::TerminalChosen);
         }
@@ -301,7 +299,7 @@ impl Store {
     }
 
     /// Gives a tab the person's name for it; None takes it back.
-    pub fn rename_tab(&mut self, project: &str, key: &str, name: Option<String>) {
+    pub fn rename_tab(&mut self, project: &ProjectKey, key: &RowId, name: Option<String>) {
         self.tabs.rename(project, key, name);
     }
 }

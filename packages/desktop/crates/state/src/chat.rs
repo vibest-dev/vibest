@@ -2,6 +2,7 @@
 //! it goes into what is there. What a message, a step and the end of a turn are, vibestd says. What is decided here: where
 //! a message shows that was sent just now, what the line of work says, and which sessions show their conversation.
 
+use crate::identity::RowId;
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::ops::Range;
 use std::sync::Arc;
@@ -28,17 +29,17 @@ pub const SENT: &str = "sent:";
 /// terminal.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Views(Vec<String>);
+pub struct Views(Vec<RowId>);
 
 impl Views {
-    pub fn is_chat(&self, pane: &str) -> bool {
+    pub fn is_chat(&self, pane: &RowId) -> bool {
         self.0.iter().any(|each| each == pane)
     }
 
-    pub fn show(&mut self, pane: &str, is_chat: bool) {
+    pub fn show(&mut self, pane: &RowId, is_chat: bool) {
         self.0.retain(|each| each != pane);
         if is_chat {
-            self.0.push(pane.into());
+            self.0.push(pane.clone());
         }
         self.0.drain(..self.0.len().saturating_sub(VIEWS));
     }
@@ -767,11 +768,12 @@ mod tests {
     #[test]
     fn a_session_shows_its_terminal_until_the_person_switches() {
         let mut views = Views::default();
-        assert!(!views.is_chat("session:e:a"));
-        views.show("session:e:a", true);
+        let a = RowId::session("e", "a");
+        assert!(!views.is_chat(&a));
+        views.show(&a, true);
         let kept: Views = serde_json::from_str(&serde_json::to_string(&views).unwrap()).unwrap();
-        assert!(kept.is_chat("session:e:a") && !kept.is_chat("session:e:b"));
-        views.show("session:e:a", false);
+        assert!(kept.is_chat(&a) && !kept.is_chat(&RowId::session("e", "b")));
+        views.show(&a, false);
         assert_eq!(views, Views::default());
     }
 }

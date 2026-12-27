@@ -34,6 +34,7 @@ pub mod git_refs;
 pub mod groups;
 pub mod handoff;
 pub mod harness;
+pub mod identity;
 pub mod issue_search;
 pub mod issues;
 pub mod library;

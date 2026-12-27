@@ -4,6 +4,7 @@
 //! What a right-click on a tab or an agent's card offers, including stopping and archiving sessions.
 
 use std::collections::HashMap;
+use vibest_state::identity::{ProjectKey, RowId};
 
 use rune::{Icon, Tx};
 use rune_kit::{MenuEntry, MenuItem};
@@ -15,7 +16,7 @@ use vibest_kernel::{App, Builder, Slot};
 use vibest_state::confirm_text::{confirm_title, name_list};
 use vibest_state::groups::{ProjectMember, group_agents};
 use vibest_state::model::{Session, running_agents};
-use vibest_state::project_tabs::{TabEntry, session_tab_key};
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::session_archive::{
     archive_note, archive_prompt, archive_refused_asks, archive_refused_prompt, has_own_worktree,
 };
@@ -49,15 +50,15 @@ pub fn register(app: &mut Builder) {
 }
 
 /// The menu of a session's or a terminal's tab.
-pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
+pub fn entries(app: &App, project: &ProjectKey, key: &RowId) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(layout) = store.terminal_layout(project) else {
         return vec![];
     };
-    let Some(tab) = store.all_tabs(project).find(|tab| tab.key() == key) else {
+    let Some(tab) = store.all_tabs(project).find(|tab| &tab.row == key) else {
         return vec![];
     };
-    let of = (project.to_string(), key.to_string());
+    let of = (project.clone(), key.clone());
     let (renamed, put_away) = (of.clone(), of);
     let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
         tabs::rename(app, &renamed.0, &renamed.1);
@@ -81,7 +82,7 @@ pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
 }
 
 /// The menu of an agent's card.
-pub fn of_agent(app: &App, project: &str, pane: &str) -> Vec<MenuEntry> {
+pub fn of_agent(app: &App, project: &ProjectKey, pane: &RowId) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(session) = store.session_at(pane) else {
         return vec![];
@@ -140,7 +141,7 @@ pub fn close_start() -> MenuEntry {
     item("close", &icons::X, "Close tab", |app, _| app[&STORE].close_start())
 }
 
-fn splits(project: &str, tab: &TabEntry, shown: Option<&TabEntry>) -> [MenuEntry; 2] {
+fn splits(project: &ProjectKey, tab: &TabEntry, shown: Option<&TabEntry>) -> [MenuEntry; 2] {
     [
         ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
         ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),
@@ -148,7 +149,7 @@ fn splits(project: &str, tab: &TabEntry, shown: Option<&TabEntry>) -> [MenuEntry
     .map(|(name, glyph, label, side)| {
         let key = tab.key();
         let to = Beside {
-            project: project.into(),
+            project: project.clone(),
             pane: shown.unwrap_or(tab).key(),
             side,
         };
@@ -164,9 +165,9 @@ fn splits(project: &str, tab: &TabEntry, shown: Option<&TabEntry>) -> [MenuEntry
 }
 
 /// The pin, and for a helper that has a tab or a pane the way back under the session that started it.
-fn of_pane(store: &Store, pane: &str) -> Vec<MenuEntry> {
+fn of_pane(store: &Store, pane: &RowId) -> Vec<MenuEntry> {
     let pin = store.pinned(pane).map(|is_pinned| {
-        let pane = pane.to_string();
+        let pane = pane.clone();
         let (glyph, label) = match is_pinned {
             true => (&icons::PIN_OFF, "Unpin"),
             false => (&icons::PIN, "Pin"),
@@ -175,7 +176,7 @@ fn of_pane(store: &Store, pane: &str) -> Vec<MenuEntry> {
     });
     let parent = store.parent_of(pane).filter(|_| store.has_place(pane));
     let back = parent.map(|parent| {
-        let pane = pane.to_string();
+        let pane = pane.clone();
         let label = format!("Send back to {}", name_of(parent));
         item("send-back", &icons::LAYERS, &label, move |app, _| {
             app[&STORE].send_back(&pane);
@@ -185,7 +186,7 @@ fn of_pane(store: &Store, pane: &str) -> Vec<MenuEntry> {
 }
 
 /// What a session has and a terminal has not: the changes a helper made, its id, and an end that vibest knows of.
-fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
+fn of_session(store: &Store, project: &ProjectKey, pane: &RowId) -> Vec<MenuEntry> {
     let group = store.group_of(project);
     let Some(session) = group.and_then(|group| session_of(group, pane)) else {
         return vec![];
@@ -277,7 +278,7 @@ fn end(app: &mut App, to: Target, sessions: Vec<String>) {
 /// Asks before archiving a session, describing what happens to its worktree and any helpers it started.
 pub fn archive(app: &mut App, environment_id: &str, id: &str) {
     let store = &app[&STORE];
-    let pane = session_tab_key(environment_id, id);
+    let pane = RowId::session(environment_id, id);
     let Some(session) = store.session_at(&pane).cloned() else {
         return;
     };

@@ -25,6 +25,7 @@ mod project;
 mod project_colors;
 mod projects;
 mod seen;
+mod sidebar;
 mod start_page;
 mod tabs;
 mod terminals;
@@ -32,6 +33,7 @@ mod terminals;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use vibest_state::identity::{Field, ProjectKey, RowId};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -81,7 +83,7 @@ pub enum Page {
     Automation,
     Settings,
     /// The project with this key.
-    Project(String),
+    Project(ProjectKey),
 }
 
 /// How a project page shares its room (layout-tree.ts panelMode).
@@ -111,7 +113,7 @@ pub enum Event {
     TerminalChosen,
     /// A terminal or an agent was opened in the pane with this key: a form that offered to run something in it would
     /// cover it, and closes.
-    TerminalOpened(String),
+    TerminalOpened(RowId),
     /// herdr-core on this computer answers: what was said to help with it goes.
     CoreAnswers,
     /// A link led to a file in the panel: a look into a terminal would cover it, and closes.
@@ -144,19 +146,19 @@ pub struct Store {
     page: Page,
     groups: Vec<ProjectGroup>,
     /// The project that was opened last.
-    last_project: Option<String>,
+    last_project: Option<ProjectKey>,
     /// The projects that show beside each other.
     arrangements: Arrangements,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
     /// The last conversation shown in each project, for Agents beside a plain terminal.
-    last_agent: BTreeMap<String, String>,
+    last_agent: BTreeMap<ProjectKey, RowId>,
     attention: usize,
     automations: usize,
     /// Answered here, hidden until vibestd's list no longer has them.
     answered: HashSet<AskKey>,
     /// Looked up once for each project.
-    favicons: HashMap<String, Option<PathBuf>>,
+    favicons: HashMap<ProjectKey, Option<PathBuf>>,
     tabs: ProjectTabs,
     heard: Arc<terminals::Heard>,
     /// What herdr-core says about its terminals; None until it did.
@@ -172,35 +174,35 @@ pub struct Store {
     /// What the agents that the person starts run with, as they chose it last.
     chosen: Chosen,
     /// The issue, the pull request or the branch that the field of a start page was begun for, by project.
-    begun: HashMap<String, Task>,
+    begun: HashMap<ProjectKey, Task>,
     /// The roles that agents can have, by machine.
     roles: HashMap<String, Vec<AgentPageDataItem>>,
     /// The machines and the harnesses whose choices the start pages on screen have asked for.
     choices_read: BTreeSet<(String, Option<String>)>,
     /// The files beside the agent of a pane, by its key: of the one where a message named a file last.
-    files_beside: (String, Vec<String>),
+    files_beside: (Option<Field>, Vec<String>),
     /// A terminal or an agent that the person asked for is still to come.
     opening: bool,
     /// The person closed what was still to come. Until they ask for the next one.
     given_up: bool,
     /// The sessions that were started for a place beside a pane, until vibestd lists them, by the key of a pane.
-    seats: Vec<(String, Beside)>,
+    seats: Vec<(RowId, Beside)>,
     panels: Panels,
     /// The machine and the folder that the person worked in last, by project.
-    worked_in: HashMap<String, (Option<String>, Option<String>)>,
+    worked_in: HashMap<ProjectKey, (Option<String>, Option<String>)>,
     /// The lines to show of a file that was just opened.
     lines: Option<(PanelFile, FileMark)>,
     /// The branch picked on the Changes page of each project, by `Place.project`.
     picks: HashMap<String, String>,
     /// The folder of a session whose changes were asked for, by project.
-    changes_of: HashMap<String, (StartPlace, String)>,
+    changes_of: HashMap<ProjectKey, (StartPlace, String)>,
     panel_mode: PanelMode,
     /// The person's last click was in the panel.
     in_panel: bool,
     /// The conversation's share of the room that it and the panel have beside the open sidebar.
     main_share: f32,
-    sidebar_open: bool,
-    sidebar_width: f32,
+    sidebar: sidebar::Sidebar,
+    colors: BTreeMap<ProjectKey, String>,
     /// Whether the person can see the window.
     visible: bool,
     /// Whether this computer has the vibest command; looked up when the person starts vibest.
@@ -208,21 +210,22 @@ pub struct Store {
     /// What the programs of the terminals of a played fixture wrote, by address.
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
-    pictures: HashMap<PaneId, String>,
+    pictures: HashMap<PaneId, RowId>,
     /// The panes over all others, the last one in front.
     covers: Vec<PaneId>,
     /// The answers to agents that were sent, by pane and request: true for those that got through.
-    replies: HashMap<(String, String), bool>,
+    replies: HashMap<(RowId, String), bool>,
     /// What the views keep in state.json, by name.
     kept: Saved,
+    recovery: saved::Recovery,
     /// The conversations that were shown, the last one at the end.
-    chats: Vec<chat::Reading>,
+    chats: Vec<(RowId, chat::Reading)>,
     /// The models that the harness of a conversation or of a start page has.
     models: HashMap<chat_controls::ModelsOf, Vec<HarnessModel>>,
     /// The messages that came back and are not in their fields yet, each with its pane.
-    returned: Vec<(String, Letter)>,
+    returned: Vec<(Field, Letter)>,
     /// What the agents ask that wait in their terminals, by the key of a pane.
-    asked: HashMap<String, asked::Asked>,
+    asked: HashMap<RowId, asked::Asked>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,
     /// Takes the machines whose projects are to be read once more.
@@ -233,7 +236,7 @@ pub struct Store {
     errands: Vec<errands::Under>,
     errands_over: usize,
     /// The agents whose going on after a usage limit is being changed, by session key, and to what.
-    going_on: HashMap<String, bool>,
+    going_on: HashMap<RowId, bool>,
 }
 
 impl Store {
@@ -278,7 +281,7 @@ impl Store {
             begun: HashMap::new(),
             roles: HashMap::new(),
             choices_read: BTreeSet::new(),
-            files_beside: (String::new(), vec![]),
+            files_beside: (None, vec![]),
             opening: false,
             given_up: false,
             seats: vec![],
@@ -290,14 +293,15 @@ impl Store {
             panel_mode: PanelMode::Split,
             in_panel: false,
             main_share: MAIN_SHARE,
-            sidebar_open: true,
-            sidebar_width: SIDEBAR_WIDTH,
+            sidebar: sidebar::Sidebar::default(),
+            colors: BTreeMap::new(),
             visible: true,
             is_installed: true,
             recorded: None,
             pictures: HashMap::new(),
             covers: vec![],
             kept: Saved::new(),
+            recovery: saved::Recovery::default(),
             replies: HashMap::new(),
             chats: vec![],
             models: HashMap::new(),
@@ -391,29 +395,32 @@ impl Store {
                 *into = value;
             }
         }
+        self.recovery = saved::Recovery::take(&mut saved);
         read(&mut saved, "page", &mut self.page);
         if let Page::Project(key) = &self.page {
             self.last_project = Some(key.clone());
         }
         read(&mut saved, "arrangements", &mut self.arrangements);
-        read(&mut saved, "panels", &mut self.panels);
+        self.panels = saved::by_project(&mut saved, "panels");
+        self.colors = saved::by_project(&mut saved, "projectColors");
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);
         // Where the edge stood at first in earlier versions, which wrote it down also when nobody had dragged it.
         if (self.main_share - 1. / 2.4).abs() < 1e-6 {
             self.main_share = MAIN_SHARE;
         }
-        read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
-        read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
-        let mut splits = Default::default();
-        read(&mut saved, "splits", &mut splits);
+        read(&mut saved, "sidebar", &mut self.sidebar);
+        self.set_sidebar_width(self.sidebar.width);
         read(&mut saved, "terminalNumbers", &mut self.numbers);
         read(&mut saved, "chats", &mut self.views);
         read(&mut saved, "start", &mut self.chosen);
-        if let Some(tabs) = saved.remove("tabs") {
-            self.tabs = ProjectTabs::parse(&tabs.to_string());
-            self.tabs.restore_splits(splits);
-        }
+        read(&mut saved, "tabs", &mut self.tabs);
+        saved.retain(|name, _| {
+            !matches!(
+                name.as_str(),
+                "sidebarOpen" | "sidebarWidth" | "projectOrder" | "openProjectGroups" | "splits"
+            ) && !name.starts_with("groupOrder-")
+        });
         self.kept = saved;
         self.starts.clear();
         self.derive();
@@ -429,11 +436,11 @@ impl Store {
             "terminalNumbers": self.numbers,
             "chats": self.views,
             "start": self.chosen,
-            "panels": self.panels,
+            "panels": saved::records(&self.panels),
+            "projectColors": saved::records(&self.colors),
             "panelMode": self.panel_mode,
             "mainShare": self.main_share,
-            "sidebarOpen": self.sidebar_open,
-            "sidebarWidth": self.sidebar_width,
+            "sidebar": self.sidebar,
         });
         if let Value::Object(own) = own {
             saved.extend(own);
@@ -467,9 +474,12 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
-        self.sort_groups();
         self.follow_remotes();
+        self.sort_groups();
         for group in &self.groups {
+            self.sidebar.ensure(&group.key);
+            self.recovery
+                .recover(group, &mut self.panels, &mut self.colors, &mut self.returned);
             if !self.favicons.contains_key(&group.key) {
                 self.favicons.insert(group.key.clone(), project::favicon_of(group));
             }
@@ -500,9 +510,9 @@ impl Store {
 
     /// What was kept for a project goes on under its new key, once its repository has a remote.
     fn follow_remotes(&mut self) {
-        fn carry<T>(kept: &mut BTreeMap<String, T>, from: &str, to: &str) {
+        fn carry<T>(kept: &mut BTreeMap<ProjectKey, T>, from: &ProjectKey, to: &ProjectKey) {
             if let Some(value) = kept.remove(from) {
-                kept.entry(to.into()).or_insert(value);
+                kept.entry(to.clone()).or_insert(value);
             }
         }
         for group in &self.groups {
@@ -512,7 +522,9 @@ impl Store {
                     continue;
                 }
                 carry(&mut self.tabs.by_project, &from, to);
-                carry(&mut self.numbers.0, &from, to);
+                self.numbers.follow(&from, to);
+                self.sidebar.follow(&from, to);
+                carry(&mut self.colors, &from, to);
                 carry(&mut self.panels, &from, to);
                 self.arrangements.rename(&from, to);
                 carry(&mut self.last_agent, &from, to);
@@ -533,7 +545,7 @@ impl Store {
         }
         self.project = self.group().zip(self.member()).map(|(group, member)| {
             let last = self.tab().and_then(|_| self.last_agent.get(&group.key));
-            project::project_data(&self.snapshot, group, member, self.session(), last.map(String::as_str))
+            project::project_data(&self.snapshot, group, member, self.session(), last)
         });
         self.follow_work_place();
     }
@@ -628,8 +640,8 @@ impl Store {
         &self.groups
     }
 
-    pub fn group_of(&self, project: &str) -> Option<&ProjectGroup> {
-        self.groups.iter().find(|group| group.key == project)
+    pub fn group_of(&self, project: &ProjectKey) -> Option<&ProjectGroup> {
+        self.groups.iter().find(|group| &group.key == project)
     }
 
     /// The project on screen.

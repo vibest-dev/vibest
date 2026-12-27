@@ -6,10 +6,11 @@ use serde_json::json;
 use vibest_api::types::{EntryHarnessSession, EntryLaunchInput, EntryLaunched};
 use vibest_api::{Error, Target};
 use vibest_state::groups::ProjectMember;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::places::FIRST;
 use vibest_state::project_page::{StartPlace, StartRequest, followed_top};
-use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, session_tab_key};
+use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry};
 use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, reading};
 
@@ -50,8 +51,8 @@ pub(super) struct Task {
 /// A place for a new pane: on a side of another one, in a tab of a project.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Beside {
-    pub project: String,
-    pub pane: String,
+    pub project: ProjectKey,
+    pub pane: RowId,
     pub side: Side,
 }
 
@@ -63,9 +64,9 @@ pub(super) fn place_of(member: &ProjectMember) -> StartPlace {
 }
 
 impl Start {
-    fn new(project: &str, place: StartPlace, panel: &str, fresh: bool) -> Self {
+    fn new(project: &ProjectKey, place: StartPlace, panel: &str, fresh: bool) -> Self {
         let request = StartRequest {
-            key: project.into(),
+            key: project.clone(),
             fresh,
             launched: None,
         };
@@ -84,16 +85,16 @@ impl Start {
 
 impl Store {
     /// The start page of a project, in whichever of its panels.
-    pub(super) fn start_page(&self, project: &str) -> Option<&Start> {
+    pub(super) fn start_page(&self, project: &ProjectKey) -> Option<&Start> {
         self.starts
             .iter()
-            .find(|start| start.request.key == project && start.open)
+            .find(|start| &start.request.key == project && start.open)
     }
 
-    pub(super) fn start_mut(&mut self, project: &str) -> Option<&mut Start> {
+    pub(super) fn start_mut(&mut self, project: &ProjectKey) -> Option<&mut Start> {
         self.starts
             .iter_mut()
-            .find(|start| start.request.key == project && start.open)
+            .find(|start| &start.request.key == project && start.open)
     }
 
     /// The start page of a project takes the place of the one it had. A session that is started without it leaves the page
@@ -107,10 +108,10 @@ impl Store {
     }
 
     /// The panel in use of a project shows its conversation again. A page in another panel stays.
-    pub(super) fn close_page_in_use(&mut self, project: &str) {
+    pub(super) fn close_page_in_use(&mut self, project: &ProjectKey) {
         let used = self.focused_row(project).to_string();
         self.starts
-            .retain(|start| start.request.key != project || start.open && start.panel != used);
+            .retain(|start| &start.request.key != project || start.open && start.panel != used);
     }
 
     /// Closes the start pages of the projects that are no longer on screen.
@@ -125,18 +126,18 @@ impl Store {
     }
 
     /// Where the start page in the panel in use of a project starts a session; None while that shows something else.
-    pub fn start_in(&self, project: &str) -> Option<&StartPlace> {
+    pub fn start_in(&self, project: &ProjectKey) -> Option<&StartPlace> {
         self.start_at(project, self.focused_row(project))
     }
 
     /// The same for any panel of a project.
-    pub fn start_at(&self, project: &str, panel: &str) -> Option<&StartPlace> {
+    pub fn start_at(&self, project: &ProjectKey, panel: &str) -> Option<&StartPlace> {
         let start = self.start_page(project).filter(|start| start.panel == panel)?;
         Some(&start.place)
     }
 
     /// The harness the start page of a project waits for.
-    pub fn starting_in(&self, project: &str) -> Option<&str> {
+    pub fn starting_in(&self, project: &ProjectKey) -> Option<&str> {
         self.start_page(project)?.starting.as_deref()
     }
 
@@ -170,7 +171,7 @@ impl Store {
     }
 
     /// Where the project can start a session: on this machine, else on that of its last tab, else on its first one.
-    pub fn start_place(&self, project: &str, environment_id: Option<&str>) -> Option<StartPlace> {
+    pub fn start_place(&self, project: &ProjectKey, environment_id: Option<&str>) -> Option<StartPlace> {
         let group = self.group_of(project)?;
         let on = |id: Option<&str>| {
             let mut members = group.members.iter();
@@ -182,11 +183,11 @@ impl Store {
     }
 
     /// Opens the start page of a project, on this machine if it is given.
-    pub fn open_start(&mut self, project: &str, environment_id: Option<&str>) {
+    pub fn open_start(&mut self, project: &ProjectKey, environment_id: Option<&str>) {
         let Some(place) = self.start_place(project, environment_id) else {
             return;
         };
-        self.open(Page::Project(project.into()));
+        self.open(Page::Project(project.clone()));
         self.set_start(Some(Start::new(project, place, self.focused_row(project), true)));
         self.show_conversation();
         self.derive_project();
@@ -253,14 +254,14 @@ impl Store {
     /// The session starts also when nobody waits for the answer.
     pub(super) fn launch_then<A: Send + 'static>(
         &mut self,
-        project: &str,
+        project: &ProjectKey,
         environment_id: &str,
         input: EntryLaunchInput,
         then: impl FnOnce(&mut Self, Result<EntryLaunched, Error>) -> A + Send + 'static,
     ) -> Option<Job<A>> {
         let place = self.start_place(project, Some(environment_id))?;
-        if self.group().is_none_or(|group| group.key != project) {
-            self.open(Page::Project(project.into()));
+        if self.group().is_none_or(|group| &group.key != project) {
+            self.open(Page::Project(project.clone()));
         }
         let to = Target::project(&place.environment_id, &place.project_id);
         let open = self.start().is_some();
@@ -281,7 +282,7 @@ impl Store {
     /// it is once vibestd lists it. `failed` is the title under which the store says why it could not.
     pub fn launch_from_menu(
         &mut self,
-        project: &str,
+        project: &ProjectKey,
         environment_id: &str,
         harness: &str,
         to: Option<Beside>,
@@ -314,7 +315,7 @@ impl Store {
         let seat = move |store: &mut Self, answer: Result<EntryLaunched, Error>| {
             let answer = answer.map(|launched| {
                 if !std::mem::take(&mut store.given_up) {
-                    let pane = session_tab_key(&place.environment_id, &launched.session_id);
+                    let pane = RowId::session(&place.environment_id, &launched.session_id);
                     store.seats.push((pane, to));
                     store.take_seats();
                 }
@@ -342,7 +343,7 @@ impl Store {
 
     /// Gives the sessions that were started for a place theirs, once they are listed.
     pub(super) fn take_seats(&mut self) {
-        let listed = |(pane, _): &(String, Beside)| self.groups.iter().any(|group| session_of(group, pane).is_some());
+        let listed = |(pane, _): &(RowId, Beside)| self.groups.iter().any(|group| session_of(group, pane).is_some());
         let (here, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.seats).into_iter().partition(listed);
         self.seats = waiting;
         for (pane, to) in here {
@@ -352,7 +353,7 @@ impl Store {
         }
     }
 
-    fn focus_panel(&mut self, project: &str, panel: &str) {
+    fn focus_panel(&mut self, project: &ProjectKey, panel: &str) {
         if let Some(list) = self.tabs.by_project.get_mut(project) {
             list.layout.tree.focus(panel);
         }
@@ -385,7 +386,7 @@ impl Store {
             Some((start.name.clone(), panel, environment_id, id))
         });
         for (name, panel, environment_id, session_id) in followed.collect::<Vec<_>>() {
-            let key = session_tab_key(&environment_id, &session_id);
+            let key = RowId::session(&environment_id, &session_id);
             let Some((project, entry)) = self.reveal_session(&environment_id, &session_id) else {
                 continue;
             };
