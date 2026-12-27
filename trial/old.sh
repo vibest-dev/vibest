@@ -27,6 +27,8 @@ wait_for b new '.guests[0].connected and .phones == [] and (.name | type) == "st
 on b new environment add a --invite "$(on a old environment invite 2> /dev/null | code)" 2>&1 | quiet | tail -3
 wait_for b new '.data[0] | .name == "a" and .status == "connected"' "this one came in with a code of 0.0.8"
 wait_for a old '.guests[0].connected' "0.0.8 lists this one as a guest"
+[ -n "$(on a new environment invite 2> /dev/null | code)" ] || { echo "FAIL  the new command gets no invite from a vibestd 0.0.8"; exit 1; }
+echo "ok    the new command gets its invite from a vibestd 0.0.8"
 before=$(on a old environment ls | jq -c '[.guests[] | {environmentId, name}]')
 on a old server stop --yes || on a old server stop
 on a new server start
