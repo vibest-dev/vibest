@@ -228,6 +228,7 @@ fn session() -> RowId {
 #[test]
 fn only_a_running_main_session_keeps_its_own_pane() {
     let tab = |top_level, running| TabEntry {
+        away: false,
         row: session(),
         title: String::new(),
         name: None,

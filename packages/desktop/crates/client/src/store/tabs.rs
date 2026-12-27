@@ -10,7 +10,7 @@ use vibest_state::terminal_tabs::CoreTerminals;
 use super::{Beside, Event, PanelMode, Store, pane_of, session_of};
 
 impl Store {
-    pub fn tabs(&self, project: &ProjectKey) -> &[TabEntry] {
+    fn entries(&self, project: &ProjectKey) -> &[TabEntry] {
         self.inventory
             .by_project
             .get(project)
@@ -18,18 +18,11 @@ impl Store {
     }
 
     pub fn all_tabs(&self, project: &ProjectKey) -> impl Iterator<Item = &TabEntry> {
-        self.tabs(project).iter()
+        self.entries(project).iter().filter(|tab| !tab.away)
     }
 
     pub fn group_rows(&self, project: &ProjectKey) -> Vec<&TabEntry> {
-        let Some(home) = self.sidebar.home(project) else {
-            return vec![];
-        };
-        let tabs = self.tabs(project);
-        home.rows
-            .iter()
-            .filter_map(|row| tabs.iter().find(|entry| &entry.row == row))
-            .collect()
+        self.entries(project).iter().filter(|tab| tab.in_sidebar()).collect()
     }
 
     /// A helper is represented by the row of the conversation that started it.
@@ -40,11 +33,14 @@ impl Store {
     }
 
     pub fn place_group_row(&mut self, project: &ProjectKey, key: &RowId, target: &RowId, after: bool) {
-        let order = &mut self.sidebar.ensure(project).rows;
-        let Some(from) = order.iter().position(|entry| entry == key) else {
+        let Some(list) = self.inventory.by_project.get_mut(project) else {
             return;
         };
-        let Some(at) = order.iter().position(|entry| entry == target) else {
+        let order = &mut list.rows;
+        let Some(from) = order.iter().position(|entry| &entry.row == key) else {
+            return;
+        };
+        let Some(at) = order.iter().position(|entry| &entry.row == target) else {
             return;
         };
         if from != at && key.address().is_some() == target.address().is_some() {
@@ -53,11 +49,8 @@ impl Store {
         }
     }
 
-    pub fn away(&self, project: &ProjectKey) -> &[TabEntry] {
-        self.inventory
-            .by_project
-            .get(project)
-            .map_or(&[], |list| list.away.as_slice())
+    pub fn away(&self, project: &ProjectKey) -> Vec<&TabEntry> {
+        self.entries(project).iter().filter(|entry| entry.away).collect()
     }
 
     pub fn displayed(&self, row: &RowId) -> Option<(&ProjectKey, &TabEntry)> {
@@ -87,17 +80,11 @@ impl Store {
     }
 
     pub fn tab_in(&self, project: &ProjectKey) -> Option<&TabEntry> {
-        let row = self.row_in(project)?;
+        let row = self.home_row(project)?;
         if self.start_at(project, Some(row)).is_some() {
             return None;
         }
         Some(self.displayed(row)?.1)
-    }
-
-    pub(super) fn row_in(&self, project: &ProjectKey) -> Option<&RowId> {
-        self.focused_row()
-            .filter(|row| self.inventory.find(row).is_some_and(|(owner, _)| owner == project))
-            .or_else(|| self.inventory.last_active(project).map(|entry| &entry.row))
     }
 
     pub fn terminals(&self) -> Option<&CoreTerminals> {
@@ -146,6 +133,7 @@ impl Store {
             Some((group, session))
         })?;
         let entry = TabEntry {
+            away: false,
             row: session.key(),
             title: session.session.title.clone(),
             name: None,

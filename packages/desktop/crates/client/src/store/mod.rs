@@ -511,7 +511,6 @@ impl Store {
         self.drop_archived();
         let changes = self.inventory.prune(&live);
         self.track(changes);
-        self.sidebar.follow_rows(&self.inventory);
         self.last_agent
             .retain(|key, _| self.inventory.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();

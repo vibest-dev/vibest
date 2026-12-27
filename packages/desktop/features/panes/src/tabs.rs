@@ -275,7 +275,7 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
         movable(card, moved, tab.label()),
         to.to_string(),
         &p,
-        move |app, moved: &Moved| matches!(moved,Moved::Item(Item::Row(row)) if row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].tabs(&accepts).iter().any(|tab|&tab.row==row)),
+        move |app, moved: &Moved| matches!(moved,Moved::Item(Item::Row(row)) if row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].all_tabs(&accepts).any(|tab|&tab.row==row)),
         move |app, moved, after| {
             if let Moved::Item(Item::Row(row)) = moved {
                 app[&STORE].place_group_row(&project, row, &to, after);

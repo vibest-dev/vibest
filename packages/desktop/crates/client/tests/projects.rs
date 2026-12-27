@@ -119,6 +119,17 @@ async fn putting_away_a_starter_also_leaves_the_helper_it_was_showing() {
     assert_ne!(next, starter);
     assert_ne!(next, helper);
     assert!(store.group_rows(&cards).iter().any(|row| row.row == next));
+    for row in store
+        .group_rows(&cards)
+        .into_iter()
+        .map(TabEntry::key)
+        .collect::<Vec<_>>()
+    {
+        store.put_away(&cards, &row);
+    }
+    assert!(store.start().is_some());
+    store.close_start();
+    assert!(store.start().is_none(), "a helper has no row to return to");
 }
 
 #[tokio::test]
@@ -137,7 +148,7 @@ async fn putting_away_the_last_session_and_restoring_it_reveals_the_conversation
     let (mut store, woken) = store(&service).await;
     until(&woken, || {
         store.poll();
-        !store.tabs(&idle).is_empty()
+        store.all_tabs(&idle).next().is_some()
     })
     .await;
     store.open(Page::Project(idle.clone()));

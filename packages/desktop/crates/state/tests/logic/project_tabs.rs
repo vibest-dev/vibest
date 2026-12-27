@@ -13,6 +13,7 @@ fn shop() -> ProjectKey {
 // Adapt the shared layout cases at the test boundary. A fixture has only session tabs.
 fn session(tab: &Value) -> TabEntry {
     TabEntry {
+        away: false,
         row: RowId::session(text(tab, "environmentId"), text(tab, "sessionId")),
         title: arg(tab, "title"),
         name: None,
@@ -281,7 +282,7 @@ fn a_tab_that_was_put_away_runs_on_and_comes_back() {
     tabs = serde_json::from_value(json!(tabs)).unwrap();
     follow(&mut tabs);
     assert_eq!(row(&tabs), ["a", "h"]);
-    assert_eq!(tabs.by_project[&shop()].away[0].key(), b);
+    assert!(tabs.by_project[&shop()].entry(&b).unwrap().away);
     tabs.bring_back(&shop(), &b);
     assert_eq!(row(&tabs), ["a", "b", "h"]);
 
@@ -289,5 +290,5 @@ fn a_tab_that_was_put_away_runs_on_and_comes_back() {
     let entry = tabs.by_project[&shop()].entry(&a).unwrap().clone();
     tabs.activate(&shop(), entry);
     assert_eq!(tabs.last_active(&shop()).map(TabEntry::key), Some(a));
-    assert!(tabs.by_project[&shop()].away.is_empty());
+    assert!(tabs.by_project[&shop()].rows.iter().all(|entry| !entry.away));
 }

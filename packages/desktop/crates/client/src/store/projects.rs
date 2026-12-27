@@ -41,16 +41,18 @@ impl Store {
     }
 
     pub(super) fn home_row(&self, project: &ProjectKey) -> Option<&RowId> {
+        self.preferred_row(project, |_| true)
+    }
+
+    fn preferred_row(&self, project: &ProjectKey, accept: impl Fn(&RowId) -> bool) -> Option<&RowId> {
         let list = self.inventory.by_project.get(project)?;
-        let visible = |row: &&RowId| {
-            list.rows
-                .iter()
-                .any(|entry| &entry.row == *row && (entry.top_level || row.address().is_some()))
-        };
+        let usable = |tab: &&vibest_state::project_tabs::TabEntry| tab.in_sidebar() && accept(&tab.row);
         list.recent
             .iter()
-            .find(visible)
-            .or_else(|| self.sidebar.home(project)?.rows.iter().find(visible))
+            .filter_map(|row| list.entry(row))
+            .find(usable)
+            .or_else(|| list.rows.iter().find(usable))
+            .map(|entry| &entry.row)
     }
 
     pub fn focused_row(&self) -> Option<&RowId> {
@@ -119,18 +121,8 @@ impl Store {
 
     /// A project header can offer a free row, not the other projects it may already stand beside.
     pub fn free_row(&self, project: &ProjectKey) -> Option<RowId> {
-        let list = self.inventory.by_project.get(project)?;
         let shown = self.focused_row();
-        list.recent
-            .iter()
-            .chain(list.rows.iter().map(|entry| &entry.row))
-            .find(|row| {
-                Some(*row) != shown
-                    && self.split_of(row).is_none()
-                    && list
-                        .entry(row)
-                        .is_some_and(|entry| entry.top_level || entry.row.address().is_some())
-            })
+        self.preferred_row(project, |row| Some(row) != shown && self.split_of(row).is_none())
             .cloned()
     }
 
@@ -253,7 +245,6 @@ impl Store {
                 Change::HandOver(from, to) => {
                     let old = self.item_of(&from);
                     self.splits.hand_over(&from, &to);
-                    self.sidebar.hand_over(&from, &to);
                     (from, old, Page::Item(self.item_of(&to)))
                 }
                 Change::Gone(project, row) => {

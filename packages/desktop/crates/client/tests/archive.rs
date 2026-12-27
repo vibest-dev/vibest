@@ -58,7 +58,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     store.open(Page::Project(ProjectKey::repository("h/cards")));
     until(&woken, || {
         store.poll();
-        store.tabs(&ProjectKey::repository("h/cards")).len() == 3
+        store.all_tabs(&ProjectKey::repository("h/cards")).count() == 3
     })
     .await;
 
@@ -139,8 +139,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     assert!(store.session_at(&helper_b_tab).is_none());
     assert!(
         store
-            .tabs(&ProjectKey::repository("h/cards"))
-            .iter()
+            .all_tabs(&ProjectKey::repository("h/cards"))
             .all(|tab| tab.key() != helper_b_tab)
     );
     assert!(
@@ -193,8 +192,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     assert!(store.session_at(&helper_d_tab).is_some());
     assert!(
         store
-            .tabs(&ProjectKey::repository("h/cards"))
-            .iter()
+            .all_tabs(&ProjectKey::repository("h/cards"))
             .any(|tab| tab.key() == helper_d_tab)
     );
 
@@ -282,8 +280,7 @@ async fn archiving_a_remote_session_targets_its_environment() {
     assert!(store.session_at(&pane).is_none());
     assert!(
         store
-            .tabs(&ProjectKey::repository("github.com/acme/vibest"))
-            .iter()
+            .all_tabs(&ProjectKey::repository("github.com/acme/vibest"))
             .all(|tab| tab.key() != pane)
     );
 }

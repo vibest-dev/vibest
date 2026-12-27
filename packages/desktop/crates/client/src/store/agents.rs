@@ -76,7 +76,7 @@ impl Store {
     pub(super) fn drop_archived(&mut self) {
         let mut removed = vec![];
         for (project, list) in &self.inventory.by_project {
-            for entry in list.entries().chain(&list.away) {
+            for entry in &list.rows {
                 let key = entry.key();
                 if key
                     .session_ids()

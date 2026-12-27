@@ -29,7 +29,7 @@ pub fn agent_order<'a>(
     let is_away = |group: &ProjectGroup, session: &Session| {
         let pane = pane_of(session);
         let list = tabs.by_project.get(&group.key);
-        list.is_some_and(|list| list.away.iter().any(|away| away.row == pane))
+        list.is_some_and(|list| list.entry(&pane).is_some_and(|entry| entry.away))
     };
     let is_pinned = |session: &Session| pinned(&pane_of(session));
     let mut agents: Vec<&Session> = groups
@@ -102,7 +102,7 @@ impl Statuses {
         };
         let (mut seen, mut back) = (HashMap::new(), vec![]);
         for (project, list) in &tabs.by_project {
-            for tab in list.entries().chain(&list.away).map(TabEntry::key) {
+            for tab in list.rows.iter().map(TabEntry::key) {
                 let before = self.0.get(&tab).copied();
                 let Some(now) = status(&tab).or(before) else { continue };
                 if before.is_some_and(|before| calls(before, now)) {
