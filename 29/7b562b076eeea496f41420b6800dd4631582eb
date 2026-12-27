@@ -1,0 +1,40 @@
+packages/schema/src/harness-tools.ts
+  s_60f648a4173b05::t_273ac6174f63f9 1,29,55,70,87,111,143,171,176,183,207,221
+packages/plugin-harnesses/src/transcript.ts
+  s_60f648a4173b05::t_4c24be632e46a1 100-102
+  s_60f648a4173b05::t_bf3dc2777eebbc 235,238
+  s_60f648a4173b05::t_d705bc717ef9f0 226-229
+packages/plugin-harnesses/test/harness-tools.test.ts
+  s_60f648a4173b05::t_acc32c919741cc 127-135
+docs/features/sessions.md
+  s_60f648a4173b05::t_f9de9518e624a6 470
+packages/protocol/src/openapi.ts
+  s_60f648a4173b05::t_d77d0100fd312a 16,165
+packages/protocol/openapi.json
+  s_60f648a4173b05::t_07d46e264e870e 36304,36362,36402,36448-36449,36460-36461,36468,36513-36514,36521,36589-36590,36598-36599,36606,36654,36683-36684,36691,36752-36753,36760,36808-36809,36816,36836,36894-36895,36923-36924,36934-36935
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "297b562b076eeea496f41420b6800dd4631582eb",
+  "prompts": {},
+  "sessions": {
+    "s_60f648a4173b05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e20ad3ba-323d-46ae-b89a-64a3e81aa0f9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_273ac6174f63f9": 9,
+    "t_4c24be632e46a1": 9,
+    "t_acc32c919741cc": 9,
+    "t_bf3dc2777eebbc": 9,
+    "t_d705bc717ef9f0": 9,
+    "t_d77d0100fd312a": 9,
+    "t_f9de9518e624a6": 9
+  }
+}
