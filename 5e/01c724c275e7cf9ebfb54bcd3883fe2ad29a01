@@ -1,0 +1,24 @@
+walk/walk_ask_once.py
+  s_15a93171e0ad52::t_ae21a863833c69 433
+  s_15a93171e0ad52::t_11ef175dae9684 445
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5e01c724c275e7cf9ebfb54bcd3883fe2ad29a01",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_11ef175dae9684": 42,
+    "t_ae21a863833c69": 42
+  }
+}
