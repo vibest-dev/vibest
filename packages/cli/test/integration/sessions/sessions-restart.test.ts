@@ -8,7 +8,7 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import type { SessionId } from "@vibest/schema/id"
-import { Deferred, Effect } from "effect"
+import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
 const counts = (id: SessionId) =>
