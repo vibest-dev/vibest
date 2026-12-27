@@ -16,7 +16,8 @@
         },
         "eventId": "evt_0000000000f1FixtureFixture",
         "createdAt": 1799999999000,
-        "environmentId": "00000000-0000-4000-8000-000000000001"
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "durable": { "aggregateId": "00000000-0000-4000-8000-000000000002", "seq": 1, "version": 1 }
       }
     ]
   },
