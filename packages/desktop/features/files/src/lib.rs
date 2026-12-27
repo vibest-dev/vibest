@@ -14,7 +14,7 @@ mod path;
 mod preview;
 mod tree;
 
-use rune::{Color, Cx, El, Transition, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
@@ -26,6 +26,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
 use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TOOLBAR, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
@@ -130,7 +131,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .child(tree::view(app, id, &k, &p))
     } else {
         let shown = match is_open {
-            true => preview::view(app, id, cx, &k, &p),
+            true => at_once(preview::view(app, id, cx, &k, &p)),
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
@@ -138,17 +139,17 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             &mut app[&PAGE][id].tree_width
         })
     };
-    col()
-        .key(id.key("files"))
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .child(toolbar(app, id, has_tree, narrow, &k, &p))
-        .child(page)
-        // Another page of the panel is there at once.
-        .mount_whole()
-        .transition(Transition::none())
+    // Another page of the panel is there at once.
+    at_once(
+        col()
+            .key(id.key("files"))
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(toolbar(app, id, has_tree, narrow, &k, &p))
+            .child(page),
+    )
 }
 
 fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Palette) -> El {

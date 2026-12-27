@@ -17,6 +17,7 @@ use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
 use vibest_ui::changed::{code_font, diff_view, status_color};
 use vibest_ui::icons;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::icon_button;
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
@@ -70,7 +71,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         let hint = text("Select a file to see its changes")
             .font(TEXT_XS)
             .color(p.muted_foreground);
-        return part().child(note(hint).key("diff-hint"));
+        return part().child(at_once(note(hint).key("diff-hint")));
     };
     let state = match file.status {
         FileStatus::Added => "Added",
@@ -143,7 +144,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     part()
         .child(header)
         .children(instead)
-        .child(part().key(LINES).child(lines))
+        .child(part().key(LINES).child(at_once(lines)))
         .children(after)
 }
 

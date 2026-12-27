@@ -101,6 +101,8 @@ fn list(
                     ),
             );
         }
+        let (found, rest) = hit.snippet.split_at(hit.end);
+        let words = |words: &str| text(words).color(p.foreground).font(TEXT_XS);
         let item = row()
             .key(key(at))
             .role("option")
@@ -114,13 +116,13 @@ fn list(
             .hover_fill(p.accent)
             .focus_selected(at == chosen)
             .child(text(hit.line.to_string()).color(p.muted_foreground).font(TEXT_XS))
+            // The words after the match take what is left, so the start is cut only when the match would be out of sight.
             .child(
-                text(hit.snippet.as_str())
-                    .color(p.foreground)
-                    .font(TEXT_XS)
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(words(found).truncate_head())
+                    .children((!rest.is_empty()).then(|| words(rest).truncate().grow(1.0))),
             )
             .help(hit.snippet.as_str())
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, at, tx));
