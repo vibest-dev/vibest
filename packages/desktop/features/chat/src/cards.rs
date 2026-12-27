@@ -1,6 +1,5 @@
 //! What an agent's question, plan and list of to-dos say, read from what each program itself records of them.
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use vibest_api::types::{
