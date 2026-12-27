@@ -1,0 +1,24 @@
+docs/features/entry.md
+  s_a59b7ce4168991::t_b93cfe07fefaf6 99-117
+apps/vibest-herdr-app-layout/README.md
+  s_a59b7ce4168991::t_1abfe5df8af724 144-148
+  s_a59b7ce4168991::t_c1787a67422a65 8-10
+  s_a59b7ce4168991::t_f5be6c533f80aa 121-122
+  s_a59b7ce4168991::t_bc9a32bdc7ad19 149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5e0a7e49bc6975902d6609d9523eb605404ee75d",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "unknown"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
