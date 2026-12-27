@@ -234,7 +234,7 @@ impl Drawing<'_> {
             .chain(line_counts(step.lines.0, step.lines.1, p))
             .collect();
         let ended_at = match step.state {
-            StepState::Running => Some(now()),
+            StepState::Running => (!self.page.is_cut_off).then(now),
             _ => step.ended_at,
         };
         let took = step.started_at.zip(ended_at).map(|(from, to)| to - from);

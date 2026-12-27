@@ -79,6 +79,7 @@ pub struct Page {
     version: u64,
     /// It follows the store. A story has pages of its own.
     is_read: bool,
+    pub is_cut_off: bool,
     sight: Range<usize>,
     /// The width of its column.
     column: f32,
@@ -170,6 +171,7 @@ fn follow(app: &mut App, pane: &RowId) -> bool {
     let store = &app[&STORE];
     let Some(chat) = store.chat(pane) else { return false };
     page.is_read = true;
+    page.is_cut_off = store.is_cut_off(pane);
     let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane));
     let wants_older = page.wants_older(chat);
     let unread = page.unread_parts();
@@ -229,10 +231,10 @@ impl Page {
         let was_last = last(&self.rows);
         let was = self.rows.split_off(self.told);
         let mut is_new = false;
-        let laid = Some((chat.version(), doing.is_some()));
+        let laid = Some((chat.version(), doing.is_some() || self.is_cut_off));
         if self.laid != laid {
             let todo = self.todo.take();
-            let rows = self.told_rows(chat, doing.is_some(), &was);
+            let rows = self.told_rows(chat, laid.is_some_and(|laid| laid.1), &was);
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }

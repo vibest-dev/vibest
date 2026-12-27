@@ -18,6 +18,7 @@ use vibest_api::types::{
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
+use vibest_state::model::mark_away;
 use vibest_state::watch::{
     List, News, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, news_of, projects_read,
     read_ended, runs_news_of, sessions_read, with_inventory,
@@ -253,6 +254,7 @@ impl Live {
         for session in &mut snapshot.state.sessions {
             session.address = terminal_address(&session.session);
         }
+        mark_away(&mut snapshot.state);
         self.publish.send_replace(Arc::new(snapshot));
     }
 

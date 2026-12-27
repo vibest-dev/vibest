@@ -63,7 +63,10 @@ fn agents_text(group: &ProjectGroup) -> String {
     let running = count(&[AgentStatus::Working]);
     let waiting = count(&[AgentStatus::Blocked, AgentStatus::Error]);
     if running == 0 && waiting == 0 {
-        return plural(open, "agent idle", "agents idle");
+        return match group.sessions.iter().any(|s| s.away) {
+            true => plural(open, "agent", "agents"),
+            false => plural(open, "agent idle", "agents idle"),
+        };
     }
     let mut parts = Vec::new();
     if running > 0 {

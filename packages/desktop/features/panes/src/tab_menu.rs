@@ -264,7 +264,7 @@ fn of_session(store: &Store, session: &Session) -> Vec<MenuEntry> {
         tx.copy(copied.as_str());
     });
     let mut entries: Vec<_> = changes.into_iter().chain([copy]).collect();
-    if session.is_live() {
+    if session.is_live() && !session.away {
         let handed = session.clone();
         let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
         entries.push(MenuEntry::Separator);

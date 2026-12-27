@@ -225,9 +225,25 @@ impl Store {
         }
     }
 
+    /// A start page whose machine the project is no longer on goes to its first one.
+    fn move_starts(&mut self) {
+        for start in &mut self.starts {
+            let Some(group) = self.groups.iter().find(|group| group.key == start.request.key) else {
+                continue;
+            };
+            let is_on = |member: &ProjectMember| member.place.environment_id == start.place.environment_id;
+            if !group.members.iter().any(is_on)
+                && let Some(first) = group.members.first()
+            {
+                start.place = place_of(first);
+            }
+        }
+    }
+
     /// Opens the start page of each project on screen without a tab. It gives way to the first session, unless the tabs
     /// were put away, and stays closed once the person closed it. A page whose panel is closed goes with it.
     pub(super) fn offer_start(&mut self) {
+        self.move_starts();
         self.starts.retain(|start| {
             if !start.request.fresh
                 && self
