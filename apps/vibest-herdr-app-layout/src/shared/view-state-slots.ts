@@ -3,7 +3,7 @@ import type { MarkChoice } from "@vibest/state/project-mark"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "@vibest/state/project-tabs"
 import type { MachineKinds } from "@vibest/state/watch-state"
 
-import type { HubCounts, HubData } from "./hub-data.ts"
+import type { HubCounts, HubData, HubView } from "./hub-data.ts"
 
 export type Stored = string | readonly string[] | null
 
@@ -68,7 +68,7 @@ export const VIEW = {
   machineIcons: jsonSlot("vibest.machine-icons", noKinds),
   hubCounts: jsonSlot("vibest.hub-counts", noCounts),
   attention: jsonSlot("vibest.attention", noAttention),
-  hub: jsonSlot<Pick<HubData, "automations"> | null>("vibest.hub", null),
+  hub: jsonSlot<Pick<HubView, "automations" | "revision"> | null>("vibest.hub", null),
   vibestdVersion: {
     key: "vibest.vibestd-version",
     parse: text,

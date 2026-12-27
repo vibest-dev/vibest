@@ -87,7 +87,7 @@ export const releaseUi = (shown: ShownUi): void => {
     for (const field of shown.fields.values()) ("area" in field ? field.area : field.input).release()
 }
 
-const mark = (t: Theme, round: boolean, on: boolean): Box =>
+export const mark = (t: Theme, round: boolean, on: boolean): Box =>
   h_flex()
     .size(MARK)
     .flex_none()
