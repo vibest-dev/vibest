@@ -1,0 +1,45 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: Try the demo
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn: Try the demo
+- extendedWaitUntil:
+    visible: Projects
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: demo
+- evalScript: ${output.n = 0}
+- repeat:
+    times: 15
+    commands:
+      - evalScript: ${output.n = output.n + 1}
+      - extendedWaitUntil:
+          visible: "nothing says this"
+          timeout: 4000
+          optional: true
+      - runFlow:
+          file: tap-new.yaml
+          env:
+            N: ${'idle-' + output.n}
+- evalScript: ${output.n = 0}
+- repeat:
+    times: 15
+    commands:
+      - evalScript: ${output.n = output.n + 1}
+      - pressKey: Home
+      - waitForAnimationToEnd
+      - launchApp:
+          stopApp: false
+      - extendedWaitUntil:
+          visible: "nothing says this"
+          timeout: 4000
+          optional: true
+      - runFlow:
+          file: tap-new.yaml
+          env:
+            N: ${'back-' + output.n}

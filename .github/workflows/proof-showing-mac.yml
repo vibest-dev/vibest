@@ -1,5 +1,6 @@
-# The folder a person tries the phone with (trial/showing), tried on a Mac before it is handed over. vibest is built here,
-# the other programs come from the runs that built them, checked against SHA256SUMS. The pictures show codes, so they are sealed for trial/seal.pem.
+# The folder a person tries the phone with (trial/showing), tried on a Mac before it is handed over. The programs come from the
+# runs that built them, all files are checked against SHA256SUMS. The pictures show codes, so they are sealed for trial/seal.pem.
+# Beside it: whether the first tap on the app is ever lost, and whether it is lost on another app too.
 # Never merged into main.
 name: Proof showing phone, Mac
 on:
@@ -15,45 +16,8 @@ env:
   MAESTRO_CLI_NO_ANALYTICS: "1"
   MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
 jobs:
-  # The Xcode of macos-15 is too old for the app, and the Macs with a newer one and Apple silicon are never free.
-  app:
-    name: The phone app for the simulator
-    runs-on: macos-26-intel
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - id: app
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: iphone-app.tar.gz
-          key: showing-iphone-app-205663332
-      - if: steps.app.outputs.cache-hit != 'true'
-        run: |
-          ls -d /Applications/Xcode*.app
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          xcodebuild -version
-      - if: steps.app.outputs.cache-hit != 'true'
-        uses: ./.github/actions/setup
-      - if: steps.app.outputs.cache-hit != 'true'
-        run: |
-          ARCHS=arm64 bash trial/app.sh iphone
-          tar -czf iphone-app.tar.gz app
-      - if: steps.app.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: iphone-app.tar.gz
-          key: showing-iphone-app-205663332
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: iphone-app
-          path: iphone-app.tar.gz
-          if-no-files-found: error
-          retention-days: 7
   tried:
     name: The folder on a Mac
-    needs: app
     runs-on: macos-15
     timeout-minutes: 100
     steps:
@@ -73,28 +37,16 @@ jobs:
           cd "$RUNNER_TEMP/files"
           gh run download 52005770963 -R "$GITHUB_REPOSITORY" -n Vibest.app -D ../b
           gh run download 52048967406 -R "$GITHUB_REPOSITORY" -n android -D ../c
-          cp ../b/vibest-desktop-macos-aarch64.app.zip ../c/vibest.apk .
-          grep -v vibest-darwin-arm64 SHA256SUMS | shasum -a 256 -c -
+          gh run download 52082829944 -R "$GITHUB_REPOSITORY" -n vibest-darwin-arm64 -D ../a
+          cp ../a/vibest-darwin-arm64.tar.gz ../b/vibest-desktop-macos-aarch64.app.zip ../c/vibest.apk .
+          shasum -a 256 -c SHA256SUMS
       - run: sudo xcode-select -s /Applications/Xcode_26.3.app
       - uses: ./.github/actions/setup
-      - name: vibest
+      - env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target darwin-arm64 --no-wrapper --archives dist/github
-          cp packages/cli/dist/github/vibest-darwin-arm64.tar.gz "$RUNNER_TEMP/files/"
-          cd "$RUNNER_TEMP/files"
-          shasum -a 256 vibest.apk vibest-darwin-arm64.tar.gz vibest-desktop-macos-aarch64.app.zip | tee SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: vibest-darwin-arm64
-          path: |
-            ${{ runner.temp }}/files/vibest-darwin-arm64.tar.gz
-            ${{ runner.temp }}/files/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: iphone-app
-      - run: tar -xzf iphone-app.tar.gz
+          gh run download 52082829944 -R "$GITHUB_REPOSITORY" -n iphone-app
+          tar -xzf iphone-app.tar.gz
       - name: A simulator and Maestro
         run: |
           echo '{"devices":["iphone"]}' > "$RUNNER_TEMP/request.json"
@@ -111,5 +63,34 @@ jobs:
         with:
           name: tried
           path: ${{ runner.temp }}/tried.sealed
+          if-no-files-found: ignore
+          retention-days: 14
+  taps:
+    name: Taps that do nothing
+    runs-on: macos-15
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: trial/pictures
+          path: .kit
+          persist-credentials: false
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52082829944 -R "$GITHUB_REPOSITORY" -n iphone-app
+          tar -xzf iphone-app.tar.gz
+          echo '{"devices":["iphone"]}' > "$RUNNER_TEMP/request.json"
+          REQUEST="$RUNNER_TEMP/request.json" bash .kit/prepare.sh
+      - run: bash trial/taps.sh "$RUNNER_TEMP/taps"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: taps
+          path: ${{ runner.temp }}/taps
           if-no-files-found: ignore
           retention-days: 14

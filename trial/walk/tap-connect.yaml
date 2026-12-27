@@ -1,0 +1,27 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    visible: "Connect to this environment.*"
+    timeout: 60000
+- tapOn:
+    id: connect-go
+- extendedWaitUntil:
+    notVisible: "Connect to this environment.*"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: "Connect to this environment.*"
+    commands:
+      - takeScreenshot: lost-${N}
+      - tapOn:
+          id: connect-go
+      - extendedWaitUntil:
+          notVisible: "Connect to this environment.*"
+          timeout: 10000
+          optional: true
+      - runFlow:
+          when:
+            visible: "Connect to this environment.*"
+          commands:
+            - takeScreenshot: twice-${N}

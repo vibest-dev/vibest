@@ -1,0 +1,29 @@
+appId: com.apple.Preferences
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "General"
+    timeout: 60000
+- tapOn:
+    text: "General"
+- extendedWaitUntil:
+    visible: "About"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "About"
+    commands:
+      - takeScreenshot: lost-${N}
+      - tapOn:
+          text: "General"
+      - extendedWaitUntil:
+          visible: "About"
+          timeout: 10000
+          optional: true
+      - runFlow:
+          when:
+            notVisible: "About"
+          commands:
+            - takeScreenshot: twice-${N}

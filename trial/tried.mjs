@@ -138,6 +138,12 @@ const maestro = async (flow, env = {}) => {
   return done.ok
 }
 
+const tappedAgain = () =>
+  fs
+    .readdirSync(`${OUT}/maestro`, { recursive: true })
+    .map(String)
+    .filter((name) => /-did-not-\w+\.png$/.test(name))
+
 const client = async () => {
   const pid = (await sh("pgrep", ["-f", "Vibest Phone.app/Contents/MacOS/vibest-desktop"])).stdout.trim().split("\n")[0]
   const all = (await sh(MAC, ["windows"])).stdout.trim().split("\n").map(JSON.parse)
@@ -246,10 +252,12 @@ await step("place.sh", async () => {
 })
 
 await step("Connect my phone", async () => {
-  const link = await invited("01-connect-my-phone")
   note("the app opens on its first page", (await maestro("connect")) || (await maestro("connect")))
+  const link = await invited("01-connect-my-phone")
   await enter(link)
-  note("the phone comes in and shop stands under Projects", await maestro("tried-in", { PICTURE: "02-phone-in" }))
+  note("the phone comes in and shop stands under Projects", await maestro("tried-in", { PICTURE: "02-phone-in" }), {
+    tappedAgain: tappedAgain(),
+  })
   await wait(isConnected, 20_000)
   const list = await phones()
   note("the phone stands in vibest environment ls", list.length === 1 && list[0].connected, { name: list[0]?.name })
@@ -282,10 +290,7 @@ const asksTrust = async () => (await terminals()).find(({ screen }) => /trust/i.
 
 await step("an agent from the phone", async () => {
   const started = await maestro("tried-new")
-  const walked = fs.readdirSync(`${OUT}/maestro`, { recursive: true }).map(String)
-  note("the phone starts an agent with a task", started, {
-    tapsOnNewAgent: walked.some((name) => name.endsWith("new-agent-did-not-open.png")) ? 2 : 1,
-  })
+  note("the phone starts an agent with a task", started, { tappedAgain: tappedAgain() })
   const asks = await wait(asksTrust, 40_000)
 
   if (asks === undefined) {
