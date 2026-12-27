@@ -14,7 +14,7 @@ new iroh endpoint from opening, and an invalid `maxMessagesPerTurn` restores the
 | `maxMessagesPerTurn`   | Maximum waiting messages from sessions, plugins and Vibest per turn. Positive integer, default 3 ([S70](inbox.md#s70-waiting-messages-per-turn)). |
 | `defaultVibestHarness` | Fallback for a new root session after flags, the agent definition and plugins ([H7](harnesses.md#h7-there-is-no-built-in-default-harness))        |
 | `defaultVibestRuntime` | The terminal runtime bare `vibest` uses when none is given and none is detected                                                                   |
-| `defaultVibestAgent`   | Agent for a new root session. When unset, an interactive terminal asks each time ([S69](entry.md#s69-the-first-run-asks-only-what-it-needs)).     |
+| `defaultVibestAgent`   | Agent for a new root session. Unset, a terminal asks each time, else `coordinator` ([S69](entry.md#s69-the-first-run-asks-only-what-it-needs)).   |
 | `providers`            | Model providers, keyed by provider id ([providers.md](providers.md))                                                                              |
 | `codemode`             | CodeMode settings: `vibest` lists the vibest operations it offers ([codemode.md](codemode.md))                                                    |
 | `worktree`             | Where vibest makes new worktrees (CFG2) and the command it runs in each (CFG4)                                                                    |

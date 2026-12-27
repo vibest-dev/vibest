@@ -10,6 +10,7 @@ import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, MENU_PAD, MENU_ROW_H, RA
 type Box = ReturnType<typeof div>
 
 const HINT_MAX = 128
+const POPOVER_MAX_H = 420
 
 export const menuSurface = (t: Theme, el: Box): Box => el.role("menu").bg(t.popover).p(MENU_PAD).text_size(BODY)
 
@@ -38,6 +39,16 @@ export const menuLabel = (text: string): Element => div().flex_1().min_w(0).trun
 
 export const menuHint = (t: Theme, text: string): Element =>
   div().flex_none().max_w(HINT_MAX).truncate().text_size(META).text_color(t.dim).child(text)
+
+export const describedMenuRow = (t: Theme, row: Element, label: string, description: string): Element =>
+  row
+    .v_flex()
+    .items_stretch()
+    .h_auto()
+    .py(INLINE_GAP_TIGHT)
+    .gap(0)
+    .child(div().child(label))
+    .child(div().whitespace_normal().text_size(META).text_color(t.dim).child(description))
 
 export const menuHeading = (t: Theme, text: string): Element =>
   div().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).text_size(META).text_color(t.dim).child(text)
@@ -76,6 +87,17 @@ export const menuPopover = (
     .trigger(trigger)
     .when(open, (el) =>
       el.content(
-        menuSurface(t, v_flex().w(width).rounded(RADIUS).border(1).border_color(t.border).shadow_md()).children(items),
+        menuSurface(
+          t,
+          v_flex()
+            .id(`${id}-menu`)
+            .w(width)
+            .max_h(POPOVER_MAX_H)
+            .overflow_y_scroll()
+            .rounded(RADIUS)
+            .border(1)
+            .border_color(t.border)
+            .shadow_md(),
+        ).children(items),
       ),
     )

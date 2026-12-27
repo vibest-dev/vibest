@@ -131,6 +131,38 @@ describe("focusOf", () => {
   })
 })
 
+it("finds the issues of hundreds of agents by looking at each link of an issue once or twice", () => {
+  let looks = 0
+
+  const linked = (n: number): VibestIssue => ({
+    issueId: Issue.ID.make(`iss_${String(n).padStart(12, "0")}IssueIssueIssu`),
+    projectId: "prj_1",
+    number: n,
+    title: `Issue ${n}`,
+    status: "todo",
+    artifacts: [],
+    sessions: [
+      {
+        environmentId: LOCAL,
+        get sessionId() {
+          looks++
+
+          return `ses_${n}`
+        },
+      },
+    ],
+    createdAt: n,
+    updatedAt: n,
+  })
+
+  const numbers = Array.from({ length: 300 }, (_, n) => n)
+  const rows = numbers.map((n) => ({ session: makeSession({ sessionId: `ses_${n}` }), depth: 0 }))
+  const { active } = agentCards(rows, numbers.map(linked))
+
+  expect(looks).toBeLessThanOrEqual(600)
+  expect(active.every((card) => card.issues.length === 1)).toBe(true)
+})
+
 describe("a failed agent in the Overview", () => {
   it.each([
     ["usage limit reached", "usage limit reached"],

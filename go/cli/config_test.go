@@ -84,7 +84,7 @@ func TestConfigSetSavesEachKeyKeepsTheOthersAndRefusesUnknownValues(t *testing.T
 		t.Fatalf("shown %q", got)
 	}
 	for _, refused := range [][3]string{
-		{"defaultVibestAgent", "nosuch", "unknown defaultVibestAgent nosuch; one of: reviewer, general, coordinator"},
+		{"defaultVibestAgent", "nosuch", "unknown defaultVibestAgent nosuch; one of: coordinator, general, reviewer"},
 		{"defaultVibestHarness", "nosuch", "unknown defaultVibestHarness nosuch; one of: claude, pi"},
 		{"defaultVibestRuntime", "nosuch", "unknown defaultVibestRuntime nosuch; one of: hc, rex"},
 	} {

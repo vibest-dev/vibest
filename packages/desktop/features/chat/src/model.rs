@@ -176,9 +176,13 @@ fn choose_model(app: &mut App, pane: &Field) {
     choose::choose_over(app, name("runs", pane), name("frame", pane), choices);
 }
 
-/// How full the context of the agent is, as a ring that says it in words under the pointer.
-pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
-    let used = app[&STORE].used(pane)?;
+/// How full the context of the agent is, as a ring that says it in words under the pointer. Its line is there before the
+/// ring, so that the field over it does not move when the ring comes.
+pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
+    let line = row().w_full().h(SIZE_ICON).px(CONTROL_INSET_X).justify_end();
+    let Some(used) = app[&STORE].used(pane) else {
+        return line;
+    };
     let ring = ProgressCircle::new(used.share)
         .size(SIZE_ICON)
         .color(p.muted_foreground)
@@ -187,6 +191,5 @@ pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
         .build(k);
     // Beside it nothing is covered: over it are the model and the button that stops the agent.
     let ring = ring.key(format!("chat-context-{pane}")).help(used.words);
-    let ring = ring.help_side(Side::Left);
-    Some(row().w_full().px(CONTROL_INSET_X).justify_end().child(ring))
+    line.child(ring.help_side(Side::Left))
 }
