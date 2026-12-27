@@ -25,6 +25,7 @@ pub fn markdown_look(k: &Kit) -> MarkdownStyle {
         .strong_weight(weight)
         .body_font(TEXT_SM_PROSE)
         .code_block_font(TEXT_SM_MONO)
+        .inline_code_font(TEXT_SM_MONO.size / TEXT_SM_PROSE.size, TEXT_SM_MONO.weight)
         .heading_font(1, TEXT_LG_SEMIBOLD)
         .heading_font(2, TEXT_BASE_SEMIBOLD);
     let small = TextStyle {
