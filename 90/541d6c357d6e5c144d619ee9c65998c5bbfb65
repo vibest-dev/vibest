@@ -1,0 +1,67 @@
+apps/vibest-herdr-app-layout/src/shared/diff-view.ts
+  s_fb409922849ace::t_eed35cd50ad882 38,47
+  s_fb409922849ace::t_3055adc5d2295b 5
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/agents-panel.ts
+  s_fb409922849ace::t_6810b8ff1d59be 123
+  s_fb409922849ace::t_a6995feada4d94 200
+  s_fb409922849ace::t_f32674170b8c51 21
+  s_fb409922849ace::t_b4567dbb56417b 17
+  s_fb409922849ace::t_26a78b141feb05 115
+  s_fb409922849ace::t_ea80ac8c85d394 122
+apps/vibest-herdr-app-layout/src/shared/controls.ts
+  s_fb409922849ace::t_456c183fffeba5 19-23
+  s_fb409922849ace::t_6e8390b2610af3 2
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/view.ts
+  s_fb409922849ace::t_7ae68b39ffcbe3 5
+  s_fb409922849ace::t_f9f638f26d5b9b 47
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects-view.ts
+  s_fb409922849ace::t_e6ba789e43766f 518-519,521
+  s_fb409922849ace::t_c855b9a6fc5a43 21
+apps/vibest-herdr-app-layout/src/shared/away-line.ts
+  s_fb409922849ace::t_e12f32b59f0b1a 4-6,10
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_fb409922849ace::t_75dfd7959c8819 73
+  s_fb409922849ace::t_4bf1cb18f25022 21
+  s_fb409922849ace::t_43cb58528ec466 143
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issues-panel.ts
+  s_fb409922849ace::t_d6d5ae737a78c9 12
+  s_fb409922849ace::t_665545a3f8125f 142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "90541d6c357d6e5c144d619ee9c65998c5bbfb65",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_26a78b141feb05": 30,
+    "t_3055adc5d2295b": 30,
+    "t_43cb58528ec466": 30,
+    "t_456c183fffeba5": 30,
+    "t_4bf1cb18f25022": 30,
+    "t_665545a3f8125f": 30,
+    "t_6810b8ff1d59be": 30,
+    "t_6e8390b2610af3": 30,
+    "t_714643b087ded1": 30,
+    "t_75dfd7959c8819": 30,
+    "t_7ae68b39ffcbe3": 30,
+    "t_a6995feada4d94": 30,
+    "t_b4567dbb56417b": 30,
+    "t_c855b9a6fc5a43": 30,
+    "t_d6d5ae737a78c9": 30,
+    "t_e12f32b59f0b1a": 30,
+    "t_e6ba789e43766f": 30,
+    "t_ea80ac8c85d394": 30,
+    "t_eed35cd50ad882": 30,
+    "t_f32674170b8c51": 30
+  }
+}
