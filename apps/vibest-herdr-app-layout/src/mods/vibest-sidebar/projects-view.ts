@@ -18,7 +18,7 @@ import {
   sessionName,
   withControlNames,
 } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { button, readableLine, oneLine } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -515,10 +515,10 @@ export class ProjectsView {
           .cursor_pointer()
           .hover((s) => s.text_color(this.t.foreground))
           .on_click(() => this.ui.showPage())
-          .child(note)
-      : readable("project-note", note)
+          .child(oneLine(note))
+      : readableLine("project-note", note)
 
-    return words.flex_1().min_w(0).truncate().text_right().justify_end()
+    return words.flex_1().min_w(0).text_right().justify_end()
   }
 
   list(

@@ -18,7 +18,7 @@ import { type Color, div, type Element, svg } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
 import { controlName, sessionName } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { button, readable, readableLine, oneLine } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelIssue, showPanelTab } from "../../shared/panel-tabs.ts"
@@ -70,7 +70,7 @@ const focusCard = (t: Theme, item: FocusItem, environmentId: string, disconnecte
   return card(t, `focus-${item.id}`, name, open)
     .gap(CARD_PART_GAP)
     .child(
-      (open === null || item.kind === "session" ? readable("title", title) : div().child(title))
+      (open === null || item.kind === "session" ? readableLine("title", title) : oneLine(title))
         .text_size(BODY)
         .text_color(unanswerable ? t.dim : t.foreground),
     )
@@ -140,7 +140,7 @@ const detailRow = (
     .gap(INLINE_GAP)
     .items_center()
     .child(svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.dim))
-    .child(readable(`context-${id}-value`, value).flex_1().min_w(0).truncate().text_size(BODY).text_color(t.foreground))
+    .child(readableLine(`context-${id}-value`, value).flex_1().text_size(BODY).text_color(t.foreground))
     .child(detail)
 }
 
