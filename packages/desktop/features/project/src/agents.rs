@@ -78,11 +78,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             row().px(LIST_ROW_PADDING).child(note)
         }));
     }
-    let note = (!state.note.is_empty()).then(|| {
-        let note = text(state.note.as_str())
-            .font(TEXT_XS)
-            .color(p.muted_foreground)
-            .truncate();
+    let note = store.snapshot().note();
+    let note = (!note.is_empty()).then(|| {
+        let note = text(note).font(TEXT_XS).color(p.muted_foreground).truncate();
         row()
             .h(LIST_ROW_HEIGHT)
             .px(EDGE + LIST_ROW_PADDING)

@@ -143,7 +143,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             }
         })
         .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| app[&SIDEBAR].list_menu = Some(at))
-        .child(heading(&state.note, &k))
+        .child(heading(store.snapshot().note(), &k))
         .children(empty)
         .child(rows);
     let rule = |at: usize| {
