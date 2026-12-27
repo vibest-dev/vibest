@@ -22,7 +22,7 @@ mod waiting;
 
 use vibest_kernel::Builder;
 
-pub use asking::{follow as follow_asked, leave as leave_asked, lost as lost_words, view as asked_card};
+pub use asking::{follow as follow_asked, view as asked_card};
 pub use attach::drops;
 pub use conversation::view;
 pub use field::{choose, keep_unsent, task};
