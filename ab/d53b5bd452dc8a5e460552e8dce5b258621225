@@ -1,0 +1,59 @@
+docs/features/entry.md
+  s_fb409922849ace::t_24b80d20ffad9b 126-127
+apps/vibest-herdr-app-layout/src/shared/first-start-now.ts
+  s_fb409922849ace::t_cfc23dd52783bb 3
+  s_fb409922849ace::t_d46a507d61bf75 31,34
+  s_fb409922849ace::t_865d641531e54a 7
+apps/vibest-herdr-app-layout/src/shared/first-start.test.ts
+  s_fb409922849ace::t_aa5fe3521e54bd 79-81,83-85,91-93
+  s_fb409922849ace::t_72d228f3fb5528 14
+  s_fb409922849ace::t_97cf1b18de2ff3 94
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects.ts
+  s_fb409922849ace::t_bd3bc6b9ff0df9 12,19,86
+apps/vibest-herdr-app-layout/src/shared/view-state-slots.ts
+  s_fb409922849ace::t_1b430b2dbda3b3 116
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_fb409922849ace::t_819af96af44425 545
+  s_fb409922849ace::t_c83a06c47a241f 21
+apps/vibest-herdr-app-layout/src/shared/first-start.ts
+  s_fb409922849ace::t_23bbd788661654 36-38
+  s_fb409922849ace::t_cd16be7eef2aab 13
+apps/vibest-herdr-app-layout/src/shared/session-ui.ts
+  s_fb409922849ace::t_22f0edc2e6d987 52
+  s_fb409922849ace::t_49e67fb668f98b 53-60,174-175,186-187,220,232-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "abd53b5bd452dc8a5e460552e8dce5b258621225",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_069286c809edb6": 22,
+    "t_1b430b2dbda3b3": 22,
+    "t_22f0edc2e6d987": 22,
+    "t_23bbd788661654": 22,
+    "t_24b80d20ffad9b": 22,
+    "t_6d493628915262": 22,
+    "t_72d228f3fb5528": 22,
+    "t_819af96af44425": 22,
+    "t_865d641531e54a": 22,
+    "t_aa5fe3521e54bd": 22,
+    "t_b0c7457639796d": 22,
+    "t_bd3bc6b9ff0df9": 22,
+    "t_c5e3c275bc52bd": 22,
+    "t_c83a06c47a241f": 22,
+    "t_cd16be7eef2aab": 22,
+    "t_cfc23dd52783bb": 22,
+    "t_d46a507d61bf75": 22
+  }
+}
