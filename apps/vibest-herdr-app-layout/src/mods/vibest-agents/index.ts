@@ -10,7 +10,7 @@ import {
 } from "@vibest/state/panel-data"
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
-import { projectRows } from "@vibest/state/project-focus"
+import { openIssueCount, projectRows } from "@vibest/state/project-focus"
 import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
 import { checking, nextCommand, panes, terminals } from "herdr"
@@ -34,7 +34,7 @@ import { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
-import { inspectorBadges, inspectorView } from "./view.ts"
+import { inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000
 const WORK_MS = 10_000
@@ -136,7 +136,7 @@ export default class Agents extends View {
   close(): void {
     setPanelFocus("agents", false)
     this.issues.close()
-    this.library.close()
+    this.library.list.close()
     this.handle.release()
   }
 
@@ -210,17 +210,16 @@ export default class Agents extends View {
     )
 
     if (!checking()) {
-      const focused = this.handle.is_focused() || this.library.handle.is_focused() || this.issues.inputFocused
+      const focused = this.handle.is_focused() || this.library.list.focused || this.issues.inputFocused
 
       if (showing && bundle && member) {
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
       }
 
       setPanelFocus("agents", focused)
-      const badges = inspectorBadges(agents, bundle)
+      const issues = bundle ? openIssueCount(bundle.issues) : 0
 
-      if (panel.badges.agents !== badges.agents || panel.badges.issues !== badges.issues)
-        updatePanel({ badges }, nextKey)
+      if (panel.badges.issues !== issues) updatePanel({ badges: { ...panel.badges, issues } }, nextKey)
     }
 
     if (this.tab === "overview" && panelShows("agents")) {

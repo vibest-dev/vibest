@@ -145,7 +145,9 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
 - In a mod, `index.ts` reads herdr or vibest and keeps the view's state, the data modules turn what was read into
   plain values and import nothing from gpui (their tests sit beside them), and `view.ts` draws.
 - herdr-app stops a render that takes too long and shows an error in place of the view. Read, sort and group when data
-  arrives or a control changes, not in render, and draw a list without a bound with `v_virtual_list`.
+  arrives or a control changes, not in render, and draw a list without a bound with `RowList` (`src/shared/row-list.ts`).
+  It draws the rows on screen and is one Tab stop: up and down move the selection, enter does what a click does. Give it
+  the same array until the rows change. Library, Files and Changes use it.
 - `src/mods/vibest-sidebar/spaces.js` is a plain JavaScript fork of herdr-app 0.1.17's shipped `spaces` mod and is not
   linted; porting it to TypeScript is open work. In that mod, projects live in `projects.ts` and `projects-view.ts`,
   spaces in `spaces.js`, and `sidebar.ts` composes the two into the one scrolling list.
@@ -241,7 +243,6 @@ request on an issue opens in the panel for a GitHub project or in the browser ot
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
 memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.
 A folder is read when it is first opened, and the shell on that machine picks the five.
-The table is one Tab stop: up and down move the selection, enter opens the file or folds the folder.
 Markdown previews omit YAML front matter. Source shows the original text. Library excludes session storage and scratch files.
 Files browses the workspace instead. The same viewer opens files from either source, with sibling menus in the
 breadcrumb and a Preview/Source switch for Markdown. The first time this layout loads, each project starts with the
