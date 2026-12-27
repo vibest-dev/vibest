@@ -1,0 +1,18 @@
+.github/workflows/walk-r26.yml
+  h_66d22fd53e2972 19,72
+walk/walk_desktop.py
+  h_66d22fd53e2972 191-192,196,337-340,343-349,501-511,528-534,536-537,542-543
+walk/walk_herdr.py
+  h_66d22fd53e2972 2,9,13,50-105,112,144,191,203,209,212-213,235-244,270,274-280,282,297-303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "fbbb655be2290f84c8086b2c21dcb58d001856d3",
+  "prompts": {},
+  "humans": {
+    "h_66d22fd53e2972": {
+      "author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
