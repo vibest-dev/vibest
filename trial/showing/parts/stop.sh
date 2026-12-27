@@ -16,5 +16,5 @@ else
   echo "Its terminals were not running."
 fi
 
-echo "Your own Vibest was not touched. What you did in the trial is still there at the next start."
+echo "Your own Vibest was not touched. The project and your phone stay for the next start; the agents have ended."
 echo "To be rid of the trial, put $trial into the Bin."

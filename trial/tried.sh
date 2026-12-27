@@ -19,6 +19,7 @@ tar -xzf "$FILES/vibest-darwin-arm64.tar.gz" -C "$HOME/own"
 ln -sf "$HOME/own/bin/vibest" "$HOME/.local/bin/vibest"
 env -u CI -u GITHUB_ACTIONS sh -c 'hc server start && vibest server start' > /dev/null
 
+brew install --quiet zbar || true
 swiftc -O trial/mac.swift -o "$RUNNER_TEMP/mac"
 export MAC=$RUNNER_TEMP/mac
 export DEVICE=$(xcrun simctl list devices -j | jq -r '[.devices[][] | select(.name == "iphone")][-1].udid')

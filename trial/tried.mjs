@@ -169,7 +169,20 @@ const running = async () => {
   return [...named.map((line) => line.trim()), ...inside.map(([, pid, name, at]) => `${pid} ${name} in ${at}`)]
 }
 
-const invited = async (picture) => {
+const readings = async (file) => {
+  const ask = async (...args) => (await sh(MAC, ["qr", file, ...args])).stdout.trim()
+
+  return {
+    asItIs: await ask("1"),
+    twice: await ask("2"),
+    threeTimes: await ask("3"),
+    zbar: (await sh("zbarimg", ["-q", "--raw", file])).stdout.trim(),
+    moreWhite: await ask("1", "margin"),
+    moreWhiteTwice: await ask("2", "margin"),
+  }
+}
+
+const invited = async (picture, colours = "Basic") => {
   const begun = Date.now()
   const id = await doubleClick("Connect my phone")
   const text = await until(id, /This window can be closed/, 120_000)
@@ -179,17 +192,18 @@ const invited = async (picture) => {
 
   for (const secret of [link, link?.split("link=")[1], /--invite (\S+)/.exec(text)?.[1]])
     if (secret) secrets.add(secret)
+
   await sleep(1000)
   const file = await snap(id, picture)
-  note("Connect my phone.command shows a code and its link", link !== undefined, { ms, says: readable(text) })
-  const read = (await sh(MAC, ["qr", file])).stdout.trim()
-  note("the QR code of the picture is the printed link", link !== undefined && read === link, {
-    read: read.length,
-    printed: link?.length,
-    pixels: (await sh(MAC, ["size", file])).stdout.trim(),
-  })
+  note("Connect my phone.command shows a code and its link", link !== undefined, { colours, ms })
+  const read = Object.entries(await readings(file)).map(([way, found]) => [way, link !== undefined && found === link])
+  note(
+    "the QR code of the picture is the printed link",
+    read.some(([way, same]) => same && !way.startsWith("more")),
+    { colours, ...Object.fromEntries(read), pixels: (await sh(MAC, ["size", file])).stdout.trim() },
+  )
 
-  return link ?? read
+  return link
 }
 
 const enter = (link) => sh("xcrun", ["simctl", "openurl", DEVICE, link])
@@ -361,16 +375,9 @@ await step("Stop", async () => {
 
 await step("Connect my phone once more", async () => {
   await osa('tell application "Terminal" to set default settings to settings set "Pro"')
-  const link = await invited("13-connect-again-dark")
+  const link = await invited("13-connect-again-dark", "Pro")
   await enter(link)
   note("a new code lets the phone in again", await maestro("tried-in", { PICTURE: "14-phone-in-again" }))
-  note(
-    "the agent of before is still there",
-    await maestro("tried-open", { SEEN: "What does this project do.*", PICTURE: "15-still-there" }),
-    {
-      listed: (await folder("vibest", "ls", "--all")).out.includes(TASK),
-    },
-  )
 })
 
 await step("Stop and Start", async () => {
@@ -386,7 +393,22 @@ await step("Stop and Start", async () => {
   const window = await wait(client, 30_000)
   await sleep(4000)
 
-  if (window) await snap(window.id, "17-client-again")
+  const { width } = window
+  await sh(MAC, ["click", String(window.x + width - 402), String(window.y + 26)])
+  await sleep(3000)
+  const shown = await see(await snap(window.id, "17-client-again"))
+  note(
+    "the conversation of before can still be read in the client",
+    shown.some(({ text }) => /Understood/.test(text)),
+    { sees: shown.map(({ text }) => text) },
+  )
+  note("shop is still there", (await folder("vibest", "project", "ls", "--all")).out.includes("shop"))
+
+  for (const colours of ["Homebrew", "Ocean", "Novel"]) {
+    await osa(`tell application "Terminal" to set default settings to settings set "${colours}"`)
+    await invited(`19-${colours}`, colours)
+  }
+
   await stopped("18-stop-at-the-end")
 })
 
