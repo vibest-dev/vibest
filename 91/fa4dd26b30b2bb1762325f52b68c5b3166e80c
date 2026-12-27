@@ -1,0 +1,42 @@
+packages/state/src/sidebar-rows.ts
+  s_68a889615ba304::t_2351091ad99dc9 170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "91fa4dd26b30b2bb1762325f52b68c5b3166e80c",
+  "prompts": {},
+  "sessions": {
+    "s_68a889615ba304": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd4dd8ab-06a1-40e0-a109-1f6e588b7eaf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1157dfd628d11f": 4,
+    "t_1ad88c5e572498": 4,
+    "t_202cec744d13e1": 4,
+    "t_2351091ad99dc9": 4,
+    "t_39b9fa5425c70e": 4,
+    "t_3b0d1d295e1640": 4,
+    "t_4b516745f7d630": 4,
+    "t_51bfb22691eaf2": 4,
+    "t_561b170a4a5324": 4,
+    "t_5eb85e109d6531": 4,
+    "t_781c79e2758e30": 4,
+    "t_89808cd6b4b029": 4,
+    "t_8b110579e591a1": 4,
+    "t_94a36e798e7ae4": 4,
+    "t_94dbba674ad0df": 4,
+    "t_99dd0d479f2432": 4,
+    "t_a25006c1611277": 4,
+    "t_b16752e1f4436b": 4,
+    "t_d154dd5a320960": 4,
+    "t_d4cc2db6085bda": 4,
+    "t_d7638f3ec2bc52": 4
+  }
+}
