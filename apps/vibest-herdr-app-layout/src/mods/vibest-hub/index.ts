@@ -18,6 +18,7 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import {
   environmentPlace,
+  cannotWatch,
   isDisconnected,
   sessionKey,
   type VibestSession,
@@ -541,7 +542,7 @@ export default class Hub extends View {
                   .text_color(t.muted)
                   .child(
                     disconnected
-                      ? `${machine === null ? state.note : `${machine} is disconnected`}. Answer when it is back.`
+                      ? `${cannotWatch(state.note) ? state.note : `${machine} is disconnected`}. Answer when it is back.`
                       : item.sessionId === null
                         ? "No session asked this, so there is no one to answer. Resolve it when it is done."
                         : "No form for this one. Answer in the session, in your own words.",

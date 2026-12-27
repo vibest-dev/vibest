@@ -10,6 +10,7 @@ export interface FirstStartFacts {
   readonly projects: number
   readonly middle: InTheMiddle
   readonly hub: boolean
+  readonly asked: boolean
 }
 
 export type VibestIs = "waiting" | "looking" | "stopped" | "missing" | "mismatched" | "ready"
@@ -32,7 +33,9 @@ const vibestIs = ({ note, installed }: FirstStartFacts): VibestIs => {
   return installed === null ? "looking" : installed ? "stopped" : "missing"
 }
 
-const pageFor = (vibest: VibestIs, { middle, projects }: FirstStartFacts): FirstPage | null => {
+const pageFor = (vibest: VibestIs, { middle, projects, asked }: FirstStartFacts): FirstPage | null => {
+  if (asked && vibest !== "ready") return vibest
+
   if (middle === "terminal") return null
 
   if (middle === "loading") return "waiting"

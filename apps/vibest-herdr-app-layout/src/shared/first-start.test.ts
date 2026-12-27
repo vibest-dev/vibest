@@ -11,6 +11,7 @@ const fresh: FirstStartFacts = {
   projects: 0,
   middle: "nothing",
   hub: false,
+  asked: false,
 }
 
 const stopped: FirstStartFacts = { ...fresh, note: NOT_CONNECTED, installed: true, talked: null }
@@ -75,16 +76,20 @@ describe("the first start", () => {
     expect(pageSaysNote(firstStart({ ...fresh, note: "Connecting…" }))).toBe(false)
   })
 
-  it("leads from the note to the page wherever the page is not shown, over a terminal or under Attention", () => {
-    for (const over of [{ middle: "terminal" }, { hub: true }] as const) {
-      const start = firstStart({ ...stopped, installed: null, usedBefore: true, ...over })
+  it("leads from the note to Start Vibest over a terminal, under Attention, and with no project", () => {
+    for (const over of [{ middle: "terminal" }, { hub: true }, { middle: "terminal", projects: 1 }] as const) {
+      const facts = { ...stopped, usedBefore: true, ...over }
 
-      expect(start).toMatchObject({ popup: false, page: null })
-      expect(pageSaysNote(start)).toBe(false)
-      expect(noteLeadsToPage(start)).toBe(true)
+      expect(pageSaysNote(firstStart(facts))).toBe(false)
+      expect(noteLeadsToPage(firstStart(facts))).toBe(true)
+      expect(firstStart({ ...facts, hub: false, asked: true }).page).toBe("stopped")
     }
 
     expect(noteLeadsToPage(firstStart(stopped))).toBe(false)
     expect(noteLeadsToPage(firstStart({ ...fresh, projects: 1, hub: true }))).toBe(false)
+  })
+
+  it("leaves the middle to what was chosen once Vibest answers", () => {
+    expect(firstStart({ ...fresh, projects: 1, middle: "terminal", asked: true }).page).toBeNull()
   })
 })

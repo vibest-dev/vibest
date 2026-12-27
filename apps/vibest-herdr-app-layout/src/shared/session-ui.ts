@@ -49,7 +49,15 @@ import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
 import type { MainChild, ProjectPage } from "./project-page.ts"
-import { hubPage, memberKeyOf, projectHomeKey, projectPageKey, selected, startRequest } from "./project-selection.ts"
+import {
+  feed,
+  hubPage,
+  memberKeyOf,
+  projectHomeKey,
+  projectPageKey,
+  selected,
+  startRequest,
+} from "./project-selection.ts"
 import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewBelowHub } from "./project-space.ts"
 import {
   activeFocus,
@@ -163,6 +171,8 @@ const VIEW_CHILD = new Map<ViewMode, string>([
 ])
 
 const leaveHub = (): void => {
+  if (shared(SIGNAL.startAsked)) setShared(SIGNAL.startAsked, null)
+
   if (hubPage() !== null) setShared(SIGNAL.hubPage, null)
 }
 
@@ -173,6 +183,8 @@ export const viewMode = (): ViewMode => {
 }
 
 export const followView = (): boolean => {
+  if (shared(SIGNAL.startAsked) && feed.listed.note === "") setShared(SIGNAL.startAsked, null)
+
   const child = VIEW_CHILD.get(viewMode())!
 
   if (findNode(liveLayout(), WORKSPACE)?.active === child) return false
@@ -205,6 +217,7 @@ const showStart = (request: StartRequest | null): void => {
 }
 
 export const showHub = (page: HubPage): void => {
+  setShared(SIGNAL.startAsked, null)
   setShared(SIGNAL.hubPage, page)
   followView()
 }
@@ -215,6 +228,12 @@ export const showBelowHub = (): void => {
 }
 
 export const showTabs = (): void => showStart(null)
+
+export const askStartVibest = (): void => {
+  leaveHub()
+  setShared(SIGNAL.startAsked, "asked")
+  followView()
+}
 
 export interface HubItem {
   readonly environmentId: string
