@@ -217,21 +217,25 @@ pub(crate) struct Editing {
     name: TextEdit,
 }
 
+pub(crate) fn reveal(store: &Store, project: &ProjectKey, item: &Item, tx: &mut Tx) {
+    let line = match item {
+        Item::Split { split_id } => format!("split-row-{split_id}"),
+        Item::Row(_) if store.group_rows(project).len() == 1 => format!("project-{project}"),
+        Item::Row(row) => format!("session-row-{row}"),
+    };
+    tx.scroll_into_view(format!("line-{line}"));
+}
+
 pub fn edit_row(app: &mut App, project: &ProjectKey, tab: &RowId, tx: &mut Tx) {
     let Some(target) = app[&STORE].renaming_tab(project, tab) else {
         return;
     };
     let store = &mut app[&STORE];
     let item = store.item_of(tab);
-    if store.sidebar_item().as_ref() != Some(&item) && !store.expanded(project) {
+    if store.sidebar_item().as_ref() != Some(&item) && !store.is_pinned(&item) && !store.expanded(project) {
         store.show_item(item.clone());
     }
-    let line = match item {
-        Item::Split { split_id } => format!("split-row-{split_id}"),
-        Item::Row(_) if store.group_rows(project).len() == 1 => format!("project-{project}"),
-        Item::Row(_) => format!("session-row-{tab}"),
-    };
-    tx.scroll_into_view(format!("line-{line}"));
+    reveal(store, project, &item, tx);
     app[&PANES].editing = Some(Editing {
         name: TextEdit::new(target.now.clone()),
         target,

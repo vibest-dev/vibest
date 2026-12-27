@@ -1,14 +1,14 @@
 //! The order includes every item; only the viewport builds icons, text, handlers and animation.
 
 use super::{
-    ROW, ROW_GAP, SIDE, SIDEBAR, name,
+    ROW, ROW_GAP, SIDE, SIDEBAR, name, pins,
     projects::{open_menu, row_key, tile, toggle},
 };
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 use std::rc::Rc;
 use vibest_client::store::sidebar::Section;
-use vibest_client::store::{STORE, Store};
+use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::machine_links::MachineLinkRow;
@@ -48,6 +48,7 @@ pub fn selected(store: &Store) -> Option<String> {
 enum Line {
     Project(Section, bool),
     Mixed(Item),
+    Pinned(Item),
     Member(Item, bool),
     Preview(Item),
     Pane(RowId),
@@ -61,7 +62,7 @@ impl Line {
     fn id(&self) -> String {
         match self {
             Self::Project(section, _) => row_key(&section.project),
-            Self::Mixed(item) | Self::Member(item, _) => key(item),
+            Self::Mixed(item) | Self::Pinned(item) | Self::Member(item, _) => key(item),
             Self::Preview(item) => format!("preview-{}", key(item)),
             Self::Pane(row) => format!("preview-pane-{row}"),
             Self::Machine(link) => format!("machine-{}", link.environment_id),
@@ -105,6 +106,21 @@ pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &
     lines.extend(links.into_iter().map(Line::Machine));
     lines.extend(unread.into_iter().enumerate().map(|(i, line)| Line::Unread(i, line)));
     list("project-rows", lines, k)
+}
+
+pub fn pinned(store: &Store, items: Vec<Item>, k: &Rc<Kit>) -> El {
+    let mut sections = store.sidebar_rows();
+    let lines = items.into_iter().map(|item| {
+        let alone = sections
+            .iter()
+            .position(|section| section.single && section.local.contains(&item));
+        match alone {
+            Some(at) => Line::Project(sections.swap_remove(at), false),
+            None if store.item_projects(&item).len() > 1 => Line::Mixed(item),
+            None => Line::Pinned(item),
+        }
+    });
+    list("pinned-rows", lines.collect(), k)
 }
 
 pub fn preview(section: &Section, related: Vec<Item>, k: &Rc<Kit>) -> El {
@@ -164,7 +180,7 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
             );
         }
         Line::Project(section, framed) => (header(app, section, *framed, k)?, *framed, true, false),
-        Line::Mixed(item) => (item_row(app, item, line, k)?, false, false, false),
+        Line::Mixed(item) | Line::Pinned(item) => (item_row(app, item, line, k)?, false, false, false),
         Line::Member(item, last) => (item_row(app, item, line, k)?, true, false, *last),
         Line::Preview(item) => return Some(col().pb(ROW_GAP).child(item_row(app, item, line, k)?)),
         Line::Pane(row) => {
@@ -243,7 +259,13 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
         line = line
             .child(name(&group.label, &p).grow(1.))
             .child(add)
-            .on_press(move |app: &mut App| app[&STORE].open_start(&clicked, None));
+            .on_press(move |app: &mut App| {
+                if app[&STORE].group_rows(&clicked).is_empty() {
+                    app[&STORE].open_start(&clicked, None);
+                } else {
+                    app[&STORE].open(Page::Project(clicked.clone()));
+                }
+            });
         Moved::Project(project.clone())
     } else {
         let arrow = if store.expanded(&project) {
@@ -273,10 +295,16 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
             .on_press(move |app: &mut App| toggle(app, &clicked));
         Moved::Project(project.clone())
     };
-    if active && (section.single || empty || (!framed && store.start().is_some())) {
+    let without_row = empty && store.sidebar_item().is_none();
+    if active && (section.single || without_row || (!framed && store.start().is_some())) {
         line = sidebar_selected(line, k).a11y_selected(true).focus_selected(true);
     }
     let line = movable(hover::trigger(line, id.clone(), 0.4, 0.3), source, &group.label);
+    if let [item] = section.local.as_slice()
+        && store.is_pinned(item)
+    {
+        return Some(pins::sortable(app, line, id, item, &p));
+    }
     let accepts = project.clone();
     Some(between(
         app,
@@ -476,6 +504,9 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         line = line.on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &renamed.0, &renamed.1, tx));
     }
     let line = movable(line, Moved::Item(item.clone()), &title);
+    if store.is_pinned(item) {
+        return Some(pins::sortable(app, line, key(item), item, &p));
+    }
     let (target, accepts) = (row.clone(), project.clone());
     let (to, project) = (row.clone(), project.clone());
     Some(between(
@@ -483,7 +514,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         line,
         key(item),
         &p,
-        move |app, moved: &Moved| matches!(moved,Moved::Item(Item::Row(row)) if row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].all_tabs(&accepts).any(|tab|&tab.row==row)),
+        move |app, moved: &Moved| matches!(moved,Moved::Item(item @ Item::Row(row)) if !app[&STORE].is_pinned(item) && row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].all_tabs(&accepts).any(|tab|&tab.row==row)),
         move |app, moved, after| {
             if let Moved::Item(Item::Row(row)) = moved {
                 app[&STORE].place_group_row(&project, row, &to, after)

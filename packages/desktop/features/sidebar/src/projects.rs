@@ -31,7 +31,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{hover, messages};
 
-use super::{SIDEBAR, name, rows};
+use super::{SIDEBAR, name, pins, rows};
 
 const CARD_WIDTH: f32 = 280.;
 const ROW_WIDTH: f32 = 240.;
@@ -346,9 +346,11 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let p = k.ext::<Palette>();
     let sections = store.sidebar_rows();
     let heading = sections.iter().find(|section| row_key(&section.project) == anchor);
+    let pinned = store.pinned_items();
     let item = sections
         .iter()
         .flat_map(|s| s.mixed.iter().chain(&s.local))
+        .chain(&pinned)
         .find(|item| rows::key(item) == anchor)
         .or_else(|| heading.filter(|s| s.single)?.local.first());
     let room = (cx.window_size().1 - SPACING_1_5 * 2.).min(CARD_LIMIT);
@@ -359,6 +361,8 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let Some((group, rows)) = store.group_of(project).zip(sidebar.rows) else {
             return;
         };
+        let names_project = heading.is_none() && store.is_pinned(item) && store.item_projects(item).len() == 1;
+        let owner = names_project.then(|| pins::owner(app, group, &p));
         if let Item::Row(row) = item {
             let program = (rows.program)(store, group, row);
             let machine = group
@@ -372,6 +376,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .padding(SPACING_1_5)
                 .gap(INLINE_GAP_TIGHT)
                 .child(text(tab.label()).font(TEXT_SM_MEDIUM).color(p.foreground).wrap())
+                .children(owner)
                 .child(
                     text(format!("{} · {machine}", program.name))
                         .font(TEXT_XS)
@@ -386,6 +391,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .max_h(room)
                 .padding(INLINE_GAP_TIGHT)
                 .scroll(ScrollSpec::default())
+                .children(owner.map(|owner| owner.px(SPACING_1_5).py(INLINE_GAP_TIGHT)))
                 .child(rows::panes(store, item, &k));
             (CARD_WIDTH, body)
         }
@@ -399,7 +405,11 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let related = sections
                 .iter()
                 .flat_map(|s| s.mixed.iter())
-                .filter(|item| store.item_projects(item).iter().any(|g| g.key == section.project))
+                .chain(&pinned)
+                .filter(|item| {
+                    let projects = store.item_projects(item);
+                    projects.len() > 1 && projects.iter().any(|g| g.key == section.project)
+                })
                 .cloned()
                 .collect::<Vec<_>>();
             col()

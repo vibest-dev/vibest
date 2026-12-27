@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod machines;
+mod pins;
 mod projects;
 mod rows;
 
@@ -149,6 +150,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .gap(ROW_GAP)
                 .children(hubs),
         )
+        .children(pins::view(app, &k))
         .child(rule(0))
         .child(list)
         .child(rule(1))
