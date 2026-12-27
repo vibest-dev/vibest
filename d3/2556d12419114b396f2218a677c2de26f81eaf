@@ -1,0 +1,35 @@
+docs/features/mcp.md
+  s_4e5a1fd5782d95::t_5da182449dc01e 37,39-40
+packages/mcp/test/client-handshake.test.ts
+  s_4e5a1fd5782d95::t_5da182449dc01e 4
+packages/mcp/test/support.ts
+  s_4e5a1fd5782d95::t_5da182449dc01e 115,118-121,124,140,152
+packages/mcp/src/stdio.ts
+  s_4e5a1fd5782d95::t_5da182449dc01e 110
+  s_4e5a1fd5782d95::t_255add6a932f6d 4
+packages/mcp/test/stdio-process-group.test.ts
+  s_4e5a1fd5782d95::t_5da182449dc01e 1-232
+packages/mcp/test/cache-shape-skill.test.ts
+  s_4e5a1fd5782d95::t_5da182449dc01e 1-422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d32556d12419114b396f2218a677c2de26f81eaf",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0f06af6c090cfa": 8,
+    "t_255add6a932f6d": 8,
+    "t_5da182449dc01e": 8
+  }
+}
