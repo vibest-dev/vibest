@@ -40,6 +40,7 @@ const input = (over: Partial<TopbarStateInput> = {}): TopbarStateInput => ({
   projectTabs: EMPTY_PROJECT_TABS,
   activeProjectKey: "proj-vibest",
   focused: makeSession(),
+  terminal: null,
   ...over,
 })
 
@@ -68,6 +69,13 @@ describe("topbarState", () => {
     })
 
     expect(topbarState(input({ projectTabs, focused: null })).title).toMatchObject({ text: "Relay", harness: null })
+  })
+
+  it("names a terminal of the project", () => {
+    expect(topbarState(input({ focused: null, terminal: "Terminal 2" })).title).toMatchObject({
+      text: "Terminal 2",
+      harness: { icon: "icons/shell.svg" },
+    })
   })
 
   it("shows New session, which closes, on the start page", () => {

@@ -2,7 +2,7 @@ import { archiveFailure, archiveOffer } from "@vibest/state/archive-failure"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import { machineLinkRows, upgradeSpace } from "@vibest/state/machine-links"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { type SessionRow, sidebarRows } from "@vibest/state/sidebar-rows"
+import { type MemberRow, sidebarRows } from "@vibest/state/sidebar-rows"
 import { downEnvironments, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { type AsyncContext, type Context } from "gpui-kit"
@@ -10,12 +10,15 @@ import { checking, focused, notify, openOverlay, pickFolder, run, spaces, termin
 
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
+import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   closeActiveTab,
   focusProjectTab,
   openProject,
+  openTerminal,
+  openTerminals,
   type Selected,
   selected,
   selectTabIndex,
@@ -96,7 +99,9 @@ export class Projects implements ProjectsUi {
     viewState.openProjects.set(folded ? others : [...others, projectKey])
   }
 
-  openSession(row: SessionRow, cx: Context): void {
+  openRow(row: MemberRow, cx: Context): void {
+    if (row.kind === "terminal") return openTerminal(row.shell)
+
     const state = this.feed.state
 
     if (focusProjectTab(row.projectKey, row.entry, projectGroups(state), state.sessions, cx)) return
@@ -227,6 +232,11 @@ export class Projects implements ProjectsUi {
     }
   }
 
+  closeCard(cx: Context): void {
+    this.lastHovered = null
+    cx.notify()
+  }
+
   watchCtrl(held: boolean, cx: Context): void {
     if (!held) {
       this.ctrlAt = null
@@ -280,7 +290,8 @@ export class Projects implements ProjectsUi {
         downEnvironments: downEnvironments(state),
       }),
       openProjects: viewState.openProjects.get(),
-      pinnedTerminals: new Set(terminals().flatMap((terminal) => (terminal.pinned ? [terminal.address] : []))),
+      terminals: checking() ? [] : openTerminals(groups),
+      pinnedTerminals: pinnedTerminals(terminals()),
       selected: this.selected,
     })
 

@@ -5,7 +5,7 @@ import { type Color, div, type Element, image } from "gpui-kit"
 import { tile, tileRadius } from "./tool-tile.ts"
 
 const TILE = 18
-const LETTERS = TILE * 0.46
+const LETTERS = 0.46
 const BADGE = 10
 
 export const badged = (size: number, body: Element, badge: Color | null, ring: Color, name?: string): Element =>
@@ -35,17 +35,26 @@ export const appTile = (
   badge: Color | null,
   ring: Color,
   name?: string,
+  size = TILE,
 ): Element =>
   badged(
-    TILE,
+    size,
     picture === null
-      ? tile(TILE, mark.color, div().text_size(LETTERS).font_semibold().text_color("#ffffff").child(mark.text))
+      ? tile(
+          size,
+          mark.color,
+          div()
+            .text_size(size * LETTERS)
+            .font_semibold()
+            .text_color("#ffffff")
+            .child(mark.text),
+        )
       : tile(
-          TILE,
+          size,
           "#ffffff",
           image(picture)
-            .size(TILE - 2)
-            .rounded(tileRadius(TILE) - 1),
+            .size(size - 2)
+            .rounded(tileRadius(size) - 1),
         ),
     badge,
     ring,
@@ -60,7 +69,7 @@ export const spaceTile = (color: Color, text: string): Element =>
     .justify_center()
     .rounded(tileRadius(TILE))
     .bg(`${color}29`)
-    .text_size(LETTERS)
+    .text_size(TILE * LETTERS)
     .font_semibold()
     .text_color(color)
     .child(text)

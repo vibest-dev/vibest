@@ -10,6 +10,7 @@ export const SIDEBAR_INSET = 6
 export const SIDEBAR_PAD = 9
 export const SIDEBAR_GAP = 4
 export const SIDEBAR_HEADER = 24
+export const SIDEBAR_CARD_RADIUS = 12
 
 export const sidebarRow = (t: Theme, el: Box, on: boolean, hover = t.hover): Box =>
   el

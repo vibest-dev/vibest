@@ -4,6 +4,7 @@ import { environmentOf, LOCAL, MINI, projectOf, type SessionFields, sessionOf } 
 import { projectGroups } from "../src/project-groups.ts"
 import { activateProjectTab, EMPTY_PROJECT_TABS } from "../src/project-tabs.ts"
 import { type SidebarRow, sidebarRows, type SidebarRowsInput } from "../src/sidebar-rows.ts"
+import type { ProjectTerminal } from "../src/space-tabs.ts"
 import type { VibestSession, VibestState } from "../src/vibest-model.ts"
 
 const KEY = "github.com/acme/shop"
@@ -27,7 +28,12 @@ const stateOf = (sessions: readonly VibestSession[], fields: Partial<VibestState
 
 const inputOf = (
   state: VibestState,
-  fields: { readonly open?: readonly string[]; readonly shown?: string; readonly pinned?: readonly string[] } = {},
+  fields: {
+    readonly open?: readonly string[]
+    readonly shown?: string
+    readonly pinned?: readonly string[]
+    readonly terminals?: readonly ProjectTerminal[]
+  } = {},
 ): SidebarRowsInput => {
   const groups = projectGroups(state)
   const group = groups.find((g) => g.sessions.some((s) => s.session.sessionId === fields.shown))
@@ -52,7 +58,8 @@ const inputOf = (
     groups,
     tabs,
     openProjects: fields.open ?? [],
-    pinnedTerminals: new Set(fields.pinned?.map((sessionId) => `t-${sessionId}`)),
+    terminals: fields.terminals ?? [],
+    pinnedTerminals: new Set(fields.pinned?.map((id) => `t-${id}`)),
     selected: group ? { group, top: group.tops.find((s) => s.session.sessionId === fields.shown) ?? null } : null,
   }
 }
@@ -74,6 +81,19 @@ const drawn = (input: SidebarRowsInput): string[] => words(sidebarRows(input).pr
 const PLAN = agent("a", "Plan", { status: "working" })
 const REVIEW = agent("b", "Review", { status: "blocked", harness: "grok" })
 const DOCS = agent("c", "Docs")
+
+const shell = (id: string, title: string, fields: Partial<ProjectTerminal> = {}): ProjectTerminal => ({
+  tabId: `tb-${id}`,
+  spaceId: "vibest-shop",
+  projectKey: KEY,
+  member: { environmentId: LOCAL, label: null, machine: null, project: project("shop", KEY) },
+  terminal: `t-${id}`,
+  title,
+  program: "Terminal",
+  status: "idle",
+  active: false,
+  ...fields,
+})
 
 describe("sidebarRows", () => {
   it("draws a project with no agent or one agent as one line, with nothing to fold", () => {
@@ -103,6 +123,9 @@ describe("sidebarRows", () => {
       "site",
     ])
     expect(drawn(inputOf(state))).toEqual(["shop, folded, blocked", "site"])
+    expect(sidebarRows(inputOf(state)).projects[0]).toMatchObject({
+      folded: [{ title: "Plan" }, { title: "Review" }, { title: "Docs" }],
+    })
   })
 
   it("raises the project while it shows no agent of its own, as on its start page", () => {
@@ -148,6 +171,29 @@ describe("sidebarRows", () => {
 
     expect(words(rows.pinned)).toEqual(["- Plan, working", "- Docs"])
     expect(words(rows.projects)).toEqual(["shop", "site"])
+  })
+
+  it("lists the terminals of a project after its agents, and folds, pins and raises them alike", () => {
+    const state = stateOf([PLAN])
+    const terminals = [shell("x", "Terminal 1"), shell("y", "server", { active: true })]
+
+    expect(drawn(inputOf(state, { open: [KEY], terminals }))).toEqual([
+      "shop, open",
+      "- Plan, working",
+      "- Terminal 1",
+      "- server, in use",
+      "site",
+    ])
+    expect(drawn(inputOf(state, { terminals }))).toEqual(["shop, folded, working", "- server, in use", "site"])
+    expect(words(sidebarRows(inputOf(state, { terminals, pinned: ["x"] })).pinned)).toEqual(["- Terminal 1"])
+  })
+
+  it("gives a project with only a terminal a row for it", () => {
+    expect(drawn(inputOf(stateOf([]), { open: [KEY], terminals: [shell("x", "Terminal 1")] }))).toEqual([
+      "shop, open",
+      "- Terminal 1",
+      "site",
+    ])
   })
 
   it("keeps the agent of a machine that is away, with the reason, and lets it close", () => {

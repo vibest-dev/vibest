@@ -8,6 +8,7 @@ import {
   type SessionTabEntry,
   sessionTabKey,
 } from "./project-tabs.ts"
+import type { ProjectTerminal } from "./space-tabs.ts"
 import {
   type Activity,
   environmentDown,
@@ -18,21 +19,32 @@ import {
   type VibestState,
 } from "./vibest-model.ts"
 
-export interface SessionRow extends SessionRef {
-  readonly kind: "session"
+interface RowBase {
   readonly key: string
   readonly projectKey: string
   readonly projectLabel: string
+  readonly environmentId: string
   readonly title: string
   readonly label: string | null
-  readonly harness: string | null
   readonly status: Activity
   readonly active: boolean
   readonly pinned: boolean
-  readonly closable: boolean
   readonly down: string | null
+}
+
+export interface SessionRow extends RowBase, SessionRef {
+  readonly kind: "session"
+  readonly harness: string | null
+  readonly closable: boolean
   readonly entry: SessionTabEntry
 }
+
+export interface TerminalRow extends RowBase {
+  readonly kind: "terminal"
+  readonly shell: ProjectTerminal
+}
+
+export type MemberRow = SessionRow | TerminalRow
 
 export interface ProjectRow {
   readonly kind: "project"
@@ -44,9 +56,10 @@ export interface ProjectRow {
   readonly status: Activity
   readonly active: boolean
   readonly loneAgent: SessionRow | null
+  readonly folded: readonly MemberRow[]
 }
 
-export type SidebarRow = ProjectRow | SessionRow
+export type SidebarRow = ProjectRow | MemberRow
 
 export interface SidebarRows {
   readonly pinned: readonly SidebarRow[]
@@ -58,6 +71,7 @@ export interface SidebarRowsInput {
   readonly groups: readonly ProjectGroup[]
   readonly tabs: ProjectTabsState
   readonly openProjects: readonly string[]
+  readonly terminals: readonly ProjectTerminal[]
   readonly pinnedTerminals: ReadonlySet<string>
   readonly selected: { readonly group: ProjectGroup; readonly top: VibestSession | null } | null
 }
@@ -103,13 +117,37 @@ const sessionRows = (
   })
 }
 
+const terminalRows = ({ terminals, pinnedTerminals }: SidebarRowsInput, group: ProjectGroup): TerminalRow[] =>
+  terminals.flatMap((shell): TerminalRow[] =>
+    shell.projectKey === group.key
+      ? [
+          {
+            kind: "terminal",
+            key: `terminal:${shell.tabId}`,
+            projectKey: group.key,
+            projectLabel: group.label,
+            environmentId: shell.member.environmentId,
+            title: shell.title,
+            label: shell.member.label,
+            status: shell.status,
+            active: shell.active,
+            pinned: pinnedTerminals.has(shell.terminal),
+            down: null,
+            shell,
+          },
+        ]
+      : [],
+  )
+
 const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number): SidebarRows => {
-  const rows = sessionRows(input, group)
+  const agents = sessionRows(input, group)
+  const shells = terminalRows(input, group)
+  const rows = [...agents, ...shells]
   const selected = input.selected?.group.key === group.key
   const project = { kind: "project", key: `project:${group.key}`, group, index } as const
 
-  if (rows.length < 2) {
-    const loneAgent = rows[0] ?? null
+  if (agents.length < 2 && shells.length === 0) {
+    const loneAgent = agents[0] ?? null
 
     const line: ProjectRow = {
       ...project,
@@ -118,6 +156,7 @@ const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number
       status: projectStatus(group.sessions, 0),
       active: selected,
       loneAgent,
+      folded: [],
     }
 
     return loneAgent?.pinned ? { pinned: [line], projects: [] } : { pinned: [], projects: [line] }
@@ -139,6 +178,7 @@ const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number
         status: loudest(hidden.map((row) => row.status)),
         active: selected && !rows.some((row) => row.active),
         loneAgent: null,
+        folded: open ? [] : own,
       },
       ...below,
     ],

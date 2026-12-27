@@ -11,7 +11,7 @@ import {
   type StartRequest,
   type StartTask,
 } from "@vibest/state/project-page"
-import { isProjectSpace, local, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
+import { isProjectSpace, local, newWorkMember, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
 import {
   entryTabKey,
   findProjectForSession,
@@ -21,12 +21,13 @@ import {
   type ProjectTabEntry,
   projectTabList,
 } from "@vibest/state/project-tabs"
+import { type ProjectTerminal, projectTerminals } from "@vibest/state/space-tabs"
 import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element } from "gpui-kit"
 import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
 import { readable } from "./controls.ts"
-import type { Selected } from "./focus-target.ts"
+import { type Selected, tabInFront } from "./focus-target.ts"
 import { HUB_PAGES, type HubPage } from "./hub-data.ts"
 import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE, panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
@@ -232,6 +233,20 @@ export const showProjectHome = (group: ProjectGroup, environmentId = group.membe
   if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
 }
 
+export const openTerminals = (groups: readonly ProjectGroup[]): ProjectTerminal[] => {
+  const shown = viewMode() === "project" && projectPageKey() === null
+
+  return projectTerminals(groups, spaces(), panes()).map((t) => ({ ...t, active: t.active && shown }))
+}
+
+export const openTerminal = ({ projectKey, spaceId, tabId }: ProjectTerminal): void => {
+  remember(projectKey)
+  leaveFullPanel()
+  showTabs()
+  run("space.select", { id: spaceId })
+  run("tab.select", { id: tabId })
+}
+
 export const selectSpace = (id: string): void => {
   showTabs()
   run("space.select", { id })
@@ -317,10 +332,10 @@ const moveIntoProject = (
   if (tries > 0) cx.timer.after(FOCUS_MS, (next) => moveIntoProject(terminal, s, next, tries - 1, command))
 }
 
-const focusWhenShown = (terminal: string, s: VibestSession, cx: Context, tries = FOCUS_TRIES): void => {
+const focusWhenShown = (terminal: string, s: VibestSession | null, cx: Context, tries = FOCUS_TRIES): void => {
   const pane = paneOf(terminal)
 
-  if (pane && placed(pane, s)) {
+  if (pane && (s === null || placed(pane, s))) {
     run("pane.focus", { terminal })
 
     return
@@ -371,7 +386,7 @@ export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): v
   showMain(top.address, group, top, cx)
 }
 
-const newTop = (
+export const newTop = (
   group: ProjectGroup,
   fresh: boolean,
   environmentId: string = group.members[0]!.environmentId,
@@ -402,10 +417,7 @@ export const openProjectNewMenu = (
   defaultEnvironmentId?: string | null,
   at: MenuAnchor = "pointer",
 ): void => {
-  const places = startPlaces(group)
-
-  const environmentId =
-    places.find((p) => p.environmentId === defaultEnvironmentId)?.environmentId ?? places[0]!.environmentId
+  const shown = projectPageKey() === null ? spaces().find((s) => s.active) : undefined
 
   openMenu({
     mod: "vibest-new-menu",
@@ -416,8 +428,8 @@ export const openProjectNewMenu = (
     props: {
       projectKey: group.key,
       label: group.label,
-      places,
-      environmentId,
+      places: startPlaces(group),
+      environmentId: newWorkMember(group, shown, defaultEnvironmentId).environmentId,
     },
   })
 }
@@ -476,6 +488,45 @@ export const requestNewAgent = (cx: AsyncContext, projectKey: string, place: Sta
       await launchProjectAgent(projectKey, place, harness).catch(() => {
         notify({ title: `Couldn't start ${harness}`, level: "error" })
       })
+    },
+    { owner: null },
+  )
+}
+
+export const requestNewTerminal = (cx: AsyncContext, projectKey: string, place: StartPlace): void => {
+  const { machine, directory, projectId } = place
+
+  const labels = ["vibest.runtime=hc", `vibest.project=${projectId}`, `herdr.space=${projectSpace(projectId)}`]
+
+  const open = async (): Promise<void> => {
+    if (machine === undefined) throw new Error("no herdr-core machine")
+
+    const opened = await hc([
+      "run",
+      "--bg",
+      "--keep",
+      "--no-parent",
+      "--no-notify",
+      "--json",
+      ...(machine === null ? [] : ["--on", machine]),
+      "--cwd",
+      directory,
+      ...labels.flatMap((label) => ["--label", label]),
+    ])
+
+    if (opened.code !== 0) throw new Error(opened.stderr)
+
+    const { address }: { readonly address: string } = JSON.parse(opened.stdout)
+
+    remember(projectKey)
+    leaveFullPanel()
+    showTabs()
+    focusWhenShown(address, null, cx)
+  }
+
+  cx.spawn(
+    async () => {
+      await open().catch(() => notify({ title: "Couldn't open a terminal", level: "error" }))
     },
     { owner: null },
   )
@@ -600,7 +651,7 @@ const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly Vi
 
   const tab = activeFocus()?.tab
 
-  return findProjectForSession(tabs, tabSessionRef(tab ?? "", groups))
+  return findProjectForSession(tabs, tabSessionRef(tab ?? "", groups)) ?? selected(groups)?.group.key ?? null
 }
 
 export const switchRecentTab = (
@@ -672,7 +723,11 @@ export const closeActiveTab = (
     return
   }
 
-  if (projectPageKey() !== null) return closeStartTab(groups, cx)
+  const mode = panelMode(liveLayout())
+
+  if (projectPageKey() !== null && mode !== "panel") return closeStartTab(groups, cx)
+
+  if (!tabInFront(activeFocus(), mode)) return
 
   const tabs = readProjectTabs()
   const target = focusedVibestSession(groups, sessions, panes())
@@ -688,6 +743,14 @@ export const closeActiveTab = (
     if (list.entries.some((item) => entryTabKey(item) === key)) {
       closeCurrentProjectTab(target.group.key, key, groups, sessions, cx)
     }
+
+    return
+  }
+
+  const terminal = openTerminals(groups).find((t) => t.active)
+
+  if (terminal) {
+    run("tab.close", { id: terminal.tabId })
 
     return
   }

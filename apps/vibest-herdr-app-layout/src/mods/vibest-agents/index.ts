@@ -24,6 +24,7 @@ import {
   updatePanel,
   showPanelFile,
 } from "../../shared/panel-tabs.ts"
+import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
@@ -198,7 +199,7 @@ export default class Agents extends View {
     const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
     const flipped = query ? this.issues.searchFolds : new Set(folds)
     const issueFilter = { query, flipped, view: panel.issuesView, statuses: this.issues.statuses }
-    const pinned = new Set<string>(terminals().flatMap((terminal) => (terminal.pinned ? [terminal.address] : [])))
+    const pinned = pinnedTerminals(terminals())
 
     const agents = agentRows(
       chosen?.top ?? null,
