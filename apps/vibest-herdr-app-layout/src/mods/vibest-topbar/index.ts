@@ -228,7 +228,7 @@ export default class Topbar extends View {
       state: live,
       projectTabs: synced.tabs,
       activeProjectKey,
-      focused: front,
+      focused: synced.focused?.session ?? null,
       terminal: terminal?.title ?? null,
     })
 
