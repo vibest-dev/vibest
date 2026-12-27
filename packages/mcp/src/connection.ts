@@ -15,7 +15,7 @@ export * as McpConnection from "./connection.ts"
 
 export type Failure = Extract<Mcp.Status, { readonly type: "failed" | "needs_auth" }>
 
-export type Kind = "tools" | "prompts" | "resources"
+export type Kind = "tools" | "resources"
 
 export interface Events {
   readonly connecting: Effect.Effect<void>
@@ -54,24 +54,16 @@ export interface Input {
   readonly events: Events
 }
 
-export interface Catalog {
-  readonly resources: ReadonlyArray<McpClient.Resource>
-  readonly templates: ReadonlyArray<McpClient.ResourceTemplate>
-}
-
 export interface Connection {
   readonly client: McpClient.Connection | undefined
   readonly tools: ReadonlyArray<McpClient.Tool> | undefined
   readonly toolsMeta: McpClient.ToolListMeta | undefined
-  readonly prompts: ReadonlyArray<McpClient.Prompt> | undefined
   readonly start: Effect.Effect<void>
   readonly stop: Effect.Effect<void>
-  readonly refreshTools: () => Effect.Effect<void, Error>
   readonly recovering: <A, E extends Error>(
     client: McpClient.Connection,
     run: (client: McpClient.Connection) => Effect.Effect<A, E>,
   ) => Effect.Effect<A, E>
-  readonly catalog: (client: McpClient.Connection) => Effect.Effect<Catalog, Error>
 }
 
 interface ConnectionState {
@@ -79,7 +71,6 @@ interface ConnectionState {
   client: McpClient.Connection | undefined
   tools: ReadonlyArray<McpClient.Tool> | undefined
   toolsMeta: McpClient.ToolListMeta | undefined
-  prompts: ReadonlyArray<McpClient.Prompt> | undefined
 }
 
 export const make = (input: Input): Connection => {
@@ -90,7 +81,6 @@ export const make = (input: Input): Connection => {
     client: undefined,
     tools: undefined,
     toolsMeta: undefined,
-    prompts: undefined,
   }
 
   const whenLive =
@@ -111,14 +101,6 @@ export const make = (input: Input): Connection => {
       }),
     )
 
-  const refreshPrompts = (client: McpClient.Connection) =>
-    client.prompts().pipe(
-      Effect.map((prompts) => {
-        state.prompts = prompts
-      }),
-      Effect.andThen(input.events.changed("prompts")),
-    )
-
   const stop: Effect.Effect<void> = Effect.gen(function* () {
     const scope = state.scope
 
@@ -127,11 +109,9 @@ export const make = (input: Input): Connection => {
     state.client = undefined
     state.tools = undefined
     state.toolsMeta = undefined
-    state.prompts = undefined
     yield* Scope.close(scope, Exit.void)
     yield* input.events.changed("tools")
     yield* input.events.changed("resources")
-    yield* input.events.changed("prompts")
   })
 
   const recover = (client: McpClient.Connection) =>
@@ -158,7 +138,6 @@ export const make = (input: Input): Connection => {
     client.onClose((reason) => live(input.events.closed(reason)))
     client.onSessionExpired(() => input.fork(recover(client)))
     client.onToolsChanged(() => live(refreshToolsFor(client).pipe(Effect.andThen(input.events.changed("tools")))))
-    client.onPromptsChanged(() => live(refreshPrompts(client)))
     client.onResourcesChanged(() => live(input.events.changed("resources")))
   }
 
@@ -227,10 +206,8 @@ export const make = (input: Input): Connection => {
               ...(result.value.listed.ttlMs !== undefined && { ttlMs: result.value.listed.ttlMs }),
             }
           : undefined
-        state.prompts = []
         watch(result.value.client)
         yield* input.events.connected
-        whenLive(result.value.client)(refreshPrompts(result.value.client))
 
         return
       }
@@ -265,29 +242,8 @@ export const make = (input: Input): Connection => {
     get toolsMeta() {
       return state.toolsMeta
     },
-    get prompts() {
-      return state.prompts
-    },
     start,
     stop,
-    refreshTools: () =>
-      Effect.suspend(() => {
-        const client = state.client
-
-        if (!client) return Effect.void
-
-        return refreshToolsFor(client)
-      }),
     recovering,
-    catalog: (client) =>
-      recovering(client, (c) =>
-        Effect.all(
-          {
-            resources: c.resources(),
-            templates: c.resourceTemplates().pipe(Effect.orElseSucceed(() => [])),
-          },
-          { concurrency: "unbounded" },
-        ),
-      ),
   }
 }

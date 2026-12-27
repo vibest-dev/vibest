@@ -25,7 +25,6 @@ export interface ServerEntry {
   readonly config: McpSchema.ServerConfig
   readonly directory: string
   status: McpSchema.Status
-  readonly startup: Latch.Latch
   attempt: { readonly started: number; readonly settled: Latch.Latch } | undefined
   readonly connection: McpPool.PooledConnection
   tagged:
@@ -51,8 +50,6 @@ export interface EntryContext {
   readonly lastStatus: Map<string, McpSchema.Status>
   readonly clientInfo?: { readonly name: string; readonly version: string } | undefined
 }
-
-export { readConfigFile } from "./helpers.ts"
 
 export const loadConfiguredServers = (
   ctx: Pick<EntryContext, "fs" | "configPath">,
@@ -229,7 +226,6 @@ export const createServerEntry = (
     config,
     directory,
     status: config.disabled ? { type: "disabled" } : { type: "idle" },
-    startup: Latch.makeUnsafe(),
     attempt: undefined,
     tagged: undefined,
     connection: ctx.pool.connection({
@@ -295,7 +291,7 @@ export const createServerEntry = (
           const attempt = entry.attempt
           entry.attempt = undefined
 
-          return (attempt ? attempt.settled.open : Effect.void).pipe(Effect.ensuring(entry.startup.open))
+          return attempt ? attempt.settled.open : Effect.void
         }),
         closed: (reason) =>
           Effect.gen(function* () {
