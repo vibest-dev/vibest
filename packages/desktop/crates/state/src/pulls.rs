@@ -715,7 +715,8 @@ pub fn pull_detail(json: &str) -> Result<PullDetail, String> {
     })
 }
 
-pub(crate) const OFFLINE: &str = "Offline";
+/// What is said when GitHub cannot be reached.
+pub const OFFLINE: &str = "Offline";
 
 fn install(machine: Option<&str>) -> String {
     format!("Install the GitHub CLI on {}", machine.unwrap_or(HERE_WITHIN))

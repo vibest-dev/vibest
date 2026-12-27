@@ -23,7 +23,7 @@ use vibest_state::automations::ago;
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time};
 use vibest_state::panel_tabs::IssueRef;
-use vibest_state::watch::{List, unread_lines};
+use vibest_state::watch::List;
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, issue_badge, pill};
 use vibest_ui::style::{
@@ -36,7 +36,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
 use crate::form::{self, Form};
-use crate::{LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, note, part, prose};
+use crate::{LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, part, prose, unread};
 
 #[cfg(test)]
 mod tests;
@@ -293,8 +293,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         false => bar,
     };
     let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
-    let unread = unread_lines(&store.snapshot().state, &List::Attention);
-    let unread = unread.into_iter().map(|line| note(line, &p).wrap().w_full());
+    let unread = unread(app, &List::Attention, &p);
     let list = match shown.filter(|_| !open.is_empty()) {
         None => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(SPACING_3),
         Some(shown) => {
@@ -319,7 +318,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .min_h(0.0)
         .px(LIST_X)
         .pb(PAGE_X)
-        .children(unread.map(|line| line.px(SPACING_3)))
+        .children(unread.into_iter().map(|line| line.px(SPACING_3)))
         .child(list)
         .scroll(ScrollSpec::default());
     let list = col()

@@ -71,7 +71,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let mut menu = Menu::new(MENU).min_width(SIZE_POPOVER).max_width(SIZE_POPOVER);
     let options = changes.page.options();
     if options.is_empty() {
-        menu = menu.item(menu_note(&note(app)));
+        menu = menu.item(menu_note(&note(app).0));
     }
     for option in options {
         let (project, key) = (target.place.project.clone(), option.key.clone());

@@ -17,7 +17,7 @@ use vibest_state::library::{
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, file_badge, icon_button};
+use vibest_ui::parts::{chevron, file_badge, icon_button, unread_tone};
 use vibest_ui::style::{
     BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
     SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -87,10 +87,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(text("Recent files").font(TEXT_SM_MEDIUM).color(p.foreground))
         .child(refresh.build(&k).key("library-refresh"));
     let message = library.page.message();
+    let tone = match library.page.has_failed() {
+        true => unread_tone(app[&STORE].project_is_away(), &p),
+        false => p.muted_foreground,
+    };
     let message = (!message.is_empty()).then(|| {
         text(message)
             .font(TEXT_SM)
-            .color(p.muted_foreground)
+            .color(tone)
             .wrap()
             .w_full()
             .key("library-message")

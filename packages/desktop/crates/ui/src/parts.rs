@@ -377,6 +377,15 @@ fn letters(visual: &FileVisual) -> Option<&'static str> {
     (visual.kind != FileVisualKind::File).then(|| visual.badge.unwrap_or("IMG"))
 }
 
+/// The colour of why something could not be read. That its machine is away is no failure.
+pub fn unread_tone(is_away: bool, p: &Palette) -> Color {
+    if is_away {
+        p.muted_foreground
+    } else {
+        p.destructive_foreground
+    }
+}
+
 /// What a page of the panel says when it has nothing to show.
 pub fn pane_text(words: &str, tone: Color) -> El {
     col()

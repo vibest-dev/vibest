@@ -46,7 +46,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w_full()
         .child(col().px(CONTROL_INSET_X).py(SPACING_1_5).child(title))
         .child(files)
-        .children(more.map(|more| cut(&more, &p)));
+        .children(more.map(|more| cut(&more, p.muted_foreground)));
     HoverCard::new("pull-changed-files")
         .anchor_key(anchor.to_owned())
         .placement(Placement::BottomStart)

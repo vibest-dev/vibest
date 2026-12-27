@@ -26,7 +26,7 @@ use vibest_state::changes::GroupKind;
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
-use vibest_ui::parts::{icon_button, pill};
+use vibest_ui::parts::{icon_button, pill, unread_tone};
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM, TEXT_XS,
 };
@@ -131,14 +131,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .shrink()
         .min_h(0.0)
         .child(header(app, &k, &p))
-        .children(stale(&changes.page, &p))
+        .children(stale(app, &p))
         // Another page of the panel is there at once.
         .mount_whole()
         .transition(Transition::none());
     let foot = col().key(FOOT).w_full().children(comments::bar(app, &k, &p));
     let rows = list::rows(changes);
     if rows.is_empty() {
-        let note = text(note(app)).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
+        let (words, has_failed) = note(app);
+        let tone = match has_failed {
+            true => unread_tone(app[&STORE].project_is_away(), &p),
+            false => p.muted_foreground,
+        };
+        let note = text(words).font(TEXT_SM).color(tone).wrap().w_full();
         let start = branches::without_worktree(changes).map(|branch| {
             let branch = branch.to_string();
             let start = pill("Start an agent", false);
@@ -207,24 +212,28 @@ fn header(app: &App, k: &Kit, p: &Palette) -> El {
         .children(controls)
 }
 
-/// Why there are no files.
-fn note(app: &App) -> String {
+/// Why there are no files, and whether that is because they could not be read.
+fn note(app: &App) -> (String, bool) {
     let page = &app[&CHANGES].page;
-    match (page.target(), page.problem(), page.read()) {
+    let words = match (page.target(), page.problem(), page.read()) {
         (None, ..) => no_folder(&app[&STORE]).unwrap_or_else(|| "Open a project to see its changes".into()),
         (_, Some(NO_REPOSITORY), None) => NO_REPOSITORY.into(),
-        (_, Some(problem), None) => unreadable("this branch's changes", problem),
+        (_, Some(problem), None) => return (unreadable("this branch's changes", problem), true),
         (_, _, None) => "Loading changes…".into(),
         (_, _, Some(read)) if read.base.is_none() => list::NO_BASE.into(),
         _ => "No changes on this branch".into(),
-    }
+    };
+    (words, false)
 }
 
 /// Says that the files below are those of the last time git answered.
-fn stale(page: &ChangesPage, p: &Palette) -> Option<El> {
+fn stale(app: &App, p: &Palette) -> Option<El> {
+    let page = &app[&CHANGES].page;
     let problem = page.problem().filter(|_| page.read().is_some())?;
     let words = format!("These changes may be out of date. {}", problem.trim());
-    let words = text(words).font(TEXT_XS).color(p.muted_foreground);
+    let words = text(words)
+        .font(TEXT_XS)
+        .color(unread_tone(app[&STORE].project_is_away(), p));
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
     Some(line.key("changes-stale").child(words.wrap().w_full()))
 }
