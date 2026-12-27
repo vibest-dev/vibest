@@ -13,10 +13,10 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
   stays, dimmed.
 - **Spaces** under them: plain herdr spaces for quick terminals.
-- **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
-  project's last conversation shows its start page. A tab's menu pins, hands off, stops and archives its agent. A
-  conversation handed to another program stays selected, and the middle says "Starting…" until that program's terminal
-  opens. A helper started from another computer counts under its starter.
+- **The name** at the top: the program and the name of the conversation you see. The start page says "New session" there,
+  with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation
+  shows its start page. A conversation handed to another program stays selected, and the middle says "Starting…" until
+  that program's terminal opens. A helper started from another computer counts under its starter.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness. "Start with a task…"
   in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
@@ -51,7 +51,7 @@ vibest's raw error text.
 
 - `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session. On Attention and
   Automation it opens the menu of the project or space you came from.
-- `cmd-1` through `cmd-9` select a tab by position. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
+- `cmd-1` through `cmd-9` open a conversation of the project by its position, folded or not, or a tab of a plain space. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
 - `cmd-w` closes New session, a closable panel tab or a tab in a plain space. It closes the panel tab when your last
   click was in the right panel. Closing New session returns to the project's previous conversation or, if none is
   running, its Overview. It does not close a running top-level session.
@@ -103,16 +103,16 @@ See the [layout tree](src/layouts/vibest.json). Zero-height copies of the sideba
 `topbar-keys`) keep their commands available even when the corresponding view is hidden.
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
-third, `hub-view`, over either): `project-view` has the project's conversations as
-tabs (vibest sessions only: a plain terminal belongs to a space), the start page and the right panel;
-`space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
-pills and cards), and share no top bar code. Which one shows follows
+third, `hub-view`, over either): `project-view` has the name of the
+conversation (vibest sessions only: a plain terminal belongs to a space), the start page and the right panel;
+`space-view` has the space's own tabs and its terminals, and nothing of a project. They have the
+same cards, and share no top bar code. Which one shows follows
 the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
 start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
 the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
 Projects list also takes the queued project actions.
 
-Closing a tab does not delete the session. To reopen a stopped local root conversation, run
+Stopping an agent does not delete its session. To reopen a stopped local root conversation, run
 `vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. With
 `--harness <harness>` another harness goes on with its task, messages and replies so far. To read its latest
 reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.

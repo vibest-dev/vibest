@@ -32,7 +32,6 @@ export type ContextMenuAction =
   | { readonly kind: "rename-tab"; readonly tabId: string }
   | { readonly kind: "close-space-tab"; readonly tabId: string }
   | { readonly kind: "close-other-space-tabs"; readonly spaceId: string; readonly keepTabId: string }
-  | { readonly kind: "close-start-tab" }
   | { readonly kind: "close-panel-tab"; readonly tab: PanelTab }
   | { readonly kind: "close-other-panel-tabs"; readonly keepTab: PanelTab }
   | { readonly kind: "close-panel-file"; readonly file: PanelFile }
@@ -241,9 +240,6 @@ export type TopbarContextTab =
       readonly tabId: string
       readonly spaceId: string
     }
-  | {
-      readonly kind: "start"
-    }
 
 export interface TopbarTabContextInput {
   readonly tab: TopbarContextTab
@@ -253,18 +249,6 @@ export interface TopbarTabContextInput {
 
 export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenuItem[] => {
   const { tab, spaceTabCount, terminal = null } = input
-
-  if (tab.kind === "start") {
-    return [
-      {
-        kind: "action",
-        id: "start-close-tab",
-        label: "Close tab",
-        icon: "x",
-        action: { kind: "close-start-tab" },
-      },
-    ]
-  }
 
   if (tab.kind === "space-tab") {
     const items: ContextMenuItem[] = [

@@ -43,7 +43,6 @@ import {
 import { readProjectTabs } from "./project-tabs-store.ts"
 import {
   closeCurrentProjectTab,
-  closeStartTab,
   newTop,
   openHandoff,
   openProjectNewMenu,
@@ -163,7 +162,6 @@ export const executeContextAction = (action: ContextMenuAction): void => {
     case "archive-session":
     case "copy-text":
     case "open-finder":
-    case "close-start-tab":
     case "close-project-tab":
     case "close-other-project-tabs":
       queueContextAction(action)
@@ -447,9 +445,6 @@ export const processContextAction = (
 
       return
     }
-
-    case "close-start-tab":
-      return closeStartTab(groups, cx)
 
     case "close-project-tab":
       closeCurrentProjectTab(action.projectKey, action.tabKey, groups, sessions, cx)
