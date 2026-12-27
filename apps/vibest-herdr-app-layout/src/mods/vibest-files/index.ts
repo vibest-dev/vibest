@@ -328,7 +328,7 @@ export default class Files extends View {
   }
 
   openHit(hit: ContentHit, cx: Context, keep = false): void {
-    const file = this.folder.file(this.fullPath(hit.path))
+    const file = this.folder.standing(this.fullPath(hit.path))
 
     this.goTo = { ...hit, path: file.path }
 

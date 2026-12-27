@@ -23,18 +23,17 @@ const contentHit = (row: string, query: string): ContentHit | null => {
 
   if (path === undefined || number === undefined || rest === undefined) return null
 
-  const text = rest.trim()
-  const at = Math.max(0, text.toLowerCase().indexOf(query))
+  const at = Math.max(0, rest.toLowerCase().indexOf(query))
   const end = at + query.length
 
   return {
     path: path.replace(/^\.\//, ""),
     line: Number(number),
-    before: Text.cap(Array.from(text.slice(0, at)).reverse(), BEFORE)
+    before: Text.cap(Array.from(rest.slice(0, at).trimStart()).reverse(), BEFORE)
       .shown.reverse()
       .join(""),
-    match: text.slice(at, end),
-    after: Text.cap(Array.from(text.slice(end)), AFTER).shown.join(""),
+    match: rest.slice(at, end),
+    after: Text.cap(Array.from(rest.slice(end).trimEnd()), AFTER).shown.join(""),
   }
 }
 

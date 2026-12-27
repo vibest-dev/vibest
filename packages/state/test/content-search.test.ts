@@ -48,4 +48,8 @@ test("hitRange is where the found words stand in the text", () => {
 
   expect(hitRange("one\n  Pickup after 18:00\n", hit!)).toEqual({ start: 19, end: 24 })
   expect(hitRange("one\nchanged since", hit!)).toEqual({ start: 4, end: 17 })
+
+  const [spaced] = contentMatches("sign\x001\x00  if (ready) {\n", "  if").hits
+
+  expect(hitRange("  if (ready) {", spaced!)).toEqual({ start: 0, end: 4 })
 })

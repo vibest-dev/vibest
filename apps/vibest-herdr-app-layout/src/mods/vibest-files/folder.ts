@@ -1,6 +1,6 @@
 import { dirtyFolderMarks, type FolderMarks, libraryRoots, treeRoot, type TreeRoot } from "@vibest/state/file-meta"
 import { type Entry, type Marks, PER_FOLDER, TOTAL } from "@vibest/state/file-tree"
-import type { PanelFile } from "@vibest/state/panel-file"
+import { type PanelFile, sameFile } from "@vibest/state/panel-file"
 import { visibleFile } from "@vibest/state/panel-state"
 import type { Context } from "gpui-kit"
 import { exec, focused, panes, spaces, watchFolder } from "herdr"
@@ -52,6 +52,13 @@ export class Folder {
     const { on, project } = this.where
 
     return project ? { path, on, project } : { path, on }
+  }
+
+  standing(path: string): PanelFile {
+    const shown = visibleFile(readPanel())
+    const file = this.file(path)
+
+    return shown && sameFile(shown, file) ? shown : file
   }
 
   private locateRepo(): Where {
