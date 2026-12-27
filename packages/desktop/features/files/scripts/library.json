@@ -75,7 +75,7 @@
     "any(.elements[]; .key == \"recent-notes.md\")",
     "any(.elements[]; (.text // \"\") | contains(\"Plan\"))",
     "any(.elements[]; (.text // \"\") | contains(\"30 MB\"))",
-    "any(.elements[]; .key == \"library:notes.md\")",
+    "any(.elements[]; .key == \"library:notes.md\" and .rect[3] == 28)",
     "[.elements[].key | select(. == \"library:artifacts/first.md\" or . == \"library:artifacts/second.md\")] == [\"library:artifacts/first.md\", \"library:artifacts/second.md\"]"
   ]
 }

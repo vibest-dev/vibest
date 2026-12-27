@@ -84,6 +84,7 @@
     "any(.elements[]; .key == \"file-code\")",
     "any(.elements[]; .key == \"src\" and .expanded)",
     "any(.elements[]; .key == \"src/main.rs\" and .itemSelected)",
+    "all(.elements[] | select(.key == \"src/main.rs\"); .rect[3] == 28)",
     "any(.elements[]; (.text // \"\") | contains(\"Deck::shuffled()\"))"
   ]
 }

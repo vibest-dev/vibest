@@ -17,19 +17,22 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::panel_data::LOADING;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::messages;
-use vibest_ui::parts::raised;
+use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::stories::Story;
-use vibest_ui::style::{CARD_INSET_X, INLINE_GAP, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, markdown_look};
+use vibest_ui::style::{
+    CARD_ROUNDED, INLINE_GAP, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4, TEXT_LG_SEMIBOLD,
+    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, markdown_look,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
 pub use attention::show_ask;
 
-const PAGE_X: f32 = 16.0;
-const LIST_WIDTH: f32 = 320.0;
-const SECTION_GAP: f32 = 8.0;
-const PART_GAP: f32 = 16.0;
-const TILE: f32 = 22.0;
+const PAGE_X: f32 = SPACING_4;
+const LIST_WIDTH: f32 = SIZE_LIST;
+const SECTION_GAP: f32 = SPACING_2;
+const PART_GAP: f32 = SPACING_4;
+const TILE: f32 = SIZE_TILE;
 
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
@@ -74,9 +77,15 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
         .shrink()
         .min_h(0.0)
         .px(PAGE_X)
-        .pt(2.0)
+        .pt(SPACING_0_5)
         .gap(PART_GAP)
-        .child(text(description).font(TEXT_SM).color(p.dim).wrap().w_full())
+        .child(
+            text(description)
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .w_full(),
+        )
         .children(unread.into_iter().map(|line| note(line, &p).wrap().w_full()))
         .child(body);
     col()
@@ -89,14 +98,14 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
 }
 
 /// What stands in place of a list without items. The page says which machines could not say theirs.
-fn empty(app: &App, list: &List, nothing: &str, p: &Palette) -> El {
+fn empty(app: &App, list: &List, (title, description): (&str, &str), p: &Palette) -> El {
     let state = &app[&STORE].snapshot().state;
     let words = match (is_reading(state, list), unread_lines(state, list).is_empty()) {
         (true, _) => LOADING,
-        (false, true) => nothing,
+        (false, true) => return empty_state(title, description, p),
         (false, false) => "",
     };
-    text(words).font(TEXT_SM).color(p.dim).wrap().w_full().py(24.0)
+    text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full()
 }
 
 /// A list beside the item chosen from it; the list has the whole page while none is.
@@ -126,13 +135,19 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
 
 /// The surface of the chosen item.
 fn sheet(p: &Palette) -> El {
-    raised(col(), p).w_full().padding(CARD_INSET_X * 2.0).gap(PART_GAP)
+    raised(col(), p)
+        .radius(CARD_ROUNDED)
+        .w_full()
+        .padding(SPACING_3)
+        .gap(PART_GAP)
 }
 
 /// The first line of a sheet: the project of the item, and what else places it.
 fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) -> El {
     let project = group.map_or("Unknown project", |group| &group.label);
-    let facts = text(format!("{project} · {facts}")).font(TEXT_XS).color(p.dim);
+    let facts = text(format!("{project} · {facts}"))
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
     row()
         .w_full()
         .gap(INLINE_GAP)
@@ -151,7 +166,7 @@ fn part(label: &str, body: El, p: &Palette) -> El {
         .key(label)
         .w_full()
         .gap(INLINE_GAP)
-        .child(text(label).font(TEXT_XS_MEDIUM).color(p.dim))
+        .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(body)
 }
 

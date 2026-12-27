@@ -18,11 +18,12 @@ use vibest_state::comments::{Line, shown_lines};
 use vibest_ui::changed::{code_font, diff_view, status_color};
 use vibest_ui::icons;
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, TEXT_XS, TEXT_XS_MEDIUM};
+use vibest_ui::style::{
+    BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_XS, TEXT_XS_MEDIUM,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
-use crate::list::ROW;
 use crate::{CHANGES, comments, unreadable, with_page};
 
 /// The lines of the open file.
@@ -65,7 +66,9 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let (page, shown) = (&app[&CHANGES].page, &app[&CHANGES].diff);
     let open = page.open();
     let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
-        let hint = text("Select a file to see its changes").font(TEXT_XS).color(p.dim);
+        let hint = text("Select a file to see its changes")
+            .font(TEXT_XS)
+            .color(p.muted_foreground);
         return part().child(note(hint).key("diff-hint"));
     };
     let state = match file.status {
@@ -95,11 +98,11 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let header = row()
         .key("diff-header")
         .w_full()
-        .h(ROW)
+        .h(LIST_ROW_HEIGHT)
         .px(EDGE + CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(text(state).font(TEXT_XS).color(status_color(file.status, p)))
         .child(path.truncate_head().grow(1.0).shrink().min_w(0.0))
         .child(seen.build(k).key("changes-seen"));
@@ -125,7 +128,8 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
             },
         ),
     };
-    let words = words.map(|words| note(text(words).font(TEXT_XS).color(p.dim).wrap().w_full()).key("diff-note"));
+    let words =
+        words.map(|words| note(text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full()).key("diff-note"));
     // It ends the lines, or stands in their place.
     let (instead, after) = match shown.diff.files().is_empty() {
         true => (words, None),

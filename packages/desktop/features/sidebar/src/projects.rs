@@ -9,15 +9,13 @@ use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, conte
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
-use vibest_client::settings::Marks;
-use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
-use vibest_state::mark::{COLORS, project_mark};
+use vibest_state::mark::COLORS;
 use vibest_state::model::{AgentStatus, project_status, status_label_of};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
@@ -25,19 +23,15 @@ use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{machine_icon, status_word, written};
 use vibest_ui::split::{MovedProject, between, movable};
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, SIZE_ICON_SM, TEXT_SM_MEDIUM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, SIZE_DOT, SIZE_ICON_SM, SIZE_POPOVER, SIZE_TILE, SPACING_2,
+    TEXT_SM_MEDIUM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{hover, icons, messages};
 
 use super::{SIDEBAR, line, name};
-
-const TILE: f32 = 22.0;
-/// The dot that marks a project by its colour, and its room.
-const DOT: f32 = 9.0;
-const DOT_ROOM: f32 = 14.0;
-const CARD_WIDTH: f32 = 280.0;
-const CARD_PAD: f32 = 6.0;
 
 /// The id of the project that a folder has become, or why it did not.
 pub type Added = Result<String, String>;
@@ -343,12 +337,12 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
-            .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.dim))
+            .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.muted_foreground))
             .child(text(place.machine).font(TEXT_XS).color(p.foreground))
             .child(
                 text(place.folder)
                     .font(TEXT_XS)
-                    .color(p.dim)
+                    .color(p.muted_foreground)
                     .truncate()
                     .shrink()
                     .min_w(0.0),
@@ -358,18 +352,18 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(tile(app, group, TILE))
+        .child(tile(app, group, SIZE_TILE))
         .child(name(&group.label, &p).grow(1.0))
         .children(status_word(project_status(&group.sessions, 0), &p));
     let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
-    let agents = text(agents.join(" · ")).font(TEXT_XS).color(p.dim).wrap();
+    let agents = text(agents.join(" · ")).font(TEXT_XS).color(p.muted_foreground).wrap();
     let body = col()
         .w_full()
-        .padding(CARD_PAD)
+        .padding(SPACING_2)
         .gap(INLINE_GAP)
         .child(title)
         .children(places)
-        .child(el().w_full().h(1.0).fill(p.border))
+        .child(el().w_full().h(BORDER_LINE).fill(p.border))
         .child(agents);
     let body = if expanded(store, &group.key) {
         body
@@ -386,7 +380,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     HoverCard::new("project-card")
         .anchor_key(row_key(&group.key))
         .placement(Placement::Right)
-        .width(CARD_WIDTH)
+        .width(SIZE_POPOVER)
         .open(true)
         .on_hover_tx(hover::content)
         .child(body)
@@ -399,13 +393,7 @@ fn hex(color: &str) -> rune::Color {
 }
 
 fn dot(color: &str) -> El {
-    el().size(DOT, DOT).radius(DOT / 2.0).fill(hex(color))
-}
-
-fn color_of<'s>(store: &'s Store, group: &ProjectGroup) -> &'s str {
-    store
-        .project_color(group)
-        .unwrap_or_else(|| project_mark(&group.name).color)
+    el().size(SIZE_DOT, SIZE_DOT).radius(SIZE_DOT / 2.0).fill(hex(color))
 }
 
 /// A project's app icon.
@@ -413,17 +401,6 @@ fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
     let store = &app[&STORE];
     let (chose, favicon) = (store.project_color(group), store.favicon(group));
     project_tile(app, &group.name, chose, favicon, size)
-}
-
-/// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
-fn mark(app: &App, group: &ProjectGroup) -> El {
-    match app[&FILES].settings().project_marks {
-        Marks::Letter => tile(app, group, TILE),
-        Marks::Color => row()
-            .size(DOT_ROOM, DOT_ROOM)
-            .center()
-            .child(dot(color_of(&app[&STORE], group))),
-    }
 }
 
 fn row_key(project: &str) -> String {
@@ -474,7 +451,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
             group
                 .machine
                 .as_ref()
-                .map(|machine| name(machine, &p).font(TEXT_XS).color(p.dim)),
+                .map(|machine| name(machine, &p).font(TEXT_XS).color(p.muted_foreground)),
         );
     let state = project_status(&group.sessions, 0);
     let (summary, rows) = if open {
@@ -486,7 +463,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         } else {
             0.
         };
-        let fixed = 2. * (super::SIDE + INLINE_GAP_TIGHT + super::PAD) + TILE + SIZE_ICON_SM + 3. * INLINE_GAP;
+        let fixed = 2. * (super::SIDE + INLINE_GAP_TIGHT + super::PAD) + SIZE_TILE + SIZE_ICON_SM + 3. * INLINE_GAP;
         let title = written(&group.label, TEXT_SM_MEDIUM)
             + group
                 .machine
@@ -511,8 +488,8 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .label(group.full_name())
         .mx(0.)
         .key(row_key(&group.key))
-        .child(mark(app, group))
-        .child(title.child(icon(arrow, SIZE_ICON_SM).color(p.dim)))
+        .child(tile(app, group, SIZE_TILE))
+        .child(title.child(icon(arrow, SIZE_ICON_SM).color(p.muted_foreground)))
         .children(summary)
         .on_press(move |app: &mut App, _: &mut Tx| toggle(app, &opened))
         .on_secondary_press(move |app: &mut App, at, tx| {
@@ -533,7 +510,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .gap(INLINE_GAP_TIGHT)
         .radius(RADIUS_LG)
         .fill(p.card)
-        .border(1., p.border)
+        .border(BORDER_LINE, p.border)
         .child(movable(head, MovedProject(group.key.clone()), &group.label))
         .children(rows);
     between(

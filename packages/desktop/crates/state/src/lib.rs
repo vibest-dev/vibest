@@ -56,6 +56,7 @@ pub mod split_layout;
 pub mod start;
 pub mod terminal_tabs;
 pub mod watch;
+pub mod workflow;
 pub mod worktrees;
 pub mod zoom;
 

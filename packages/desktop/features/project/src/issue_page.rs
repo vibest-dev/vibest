@@ -60,7 +60,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
             agents.extend(parts.ended.iter().map(|agent| ended(agent, &k, &p)));
         }
     }
-    let files = parts.files.iter().map(|each| file(at, each, &p)).collect();
+    let files = parts.files.iter().map(|each| file(at, each, &k, &p)).collect();
     let pulls = parts.pulls.iter().map(|each| pull(each, &p)).collect();
     let links = parts.links.iter().map(|each| link(each, &p)).collect();
     let sections = [
@@ -282,12 +282,12 @@ fn ended(agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
     }
 }
 
-fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
+fn file(at: &IssueRef, file: &IssueFile, k: &Kit, p: &Palette) -> El {
     let (at, path, below) = (at.clone(), file.path.to_string(), format!("artifacts/{}", file.path));
     let name = format!("page-file-{path}");
     line(
         name,
-        file_badge(file.path, true, p),
+        file_badge(file.path, k),
         file.title,
         Some(&below),
         p.foreground,

@@ -12,14 +12,14 @@ use vibest_state::start::branch_task;
 use vibest_ui::icons;
 use vibest_ui::parts::menu_note;
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER,
+    TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
 use crate::{CHANGES, Changes, note, with_page};
 
 const MENU: &str = "changes-branches";
-const WIDTH: f32 = 320.0;
 
 /// Says which branch is on screen, and opens the menu.
 pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
@@ -28,7 +28,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
     let shown = options.iter().find(|option| Some(option.key.as_str()) == key);
     let title = shown.map_or("Branch", |option| option.title.as_deref().unwrap_or(&option.name));
     let name = shown.filter(|option| option.title.is_some()).map(|option| {
-        let name = text(option.name.as_str()).font(TEXT_XS).color(p.dim);
+        let name = text(option.name.as_str()).font(TEXT_XS).color(p.muted_foreground);
         name.truncate().shrink().min_w(0.0)
     });
     let title_text = text(title).font(TEXT_SM_MEDIUM).color(p.foreground);
@@ -36,13 +36,13 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
         .key("changes-branch")
         .label(format!("Choose branch: {title}"))
         .focusable(true)
-        .h(ROW_HEIGHT)
+        .h(BUTTON_XS_HEIGHT)
         .shrink()
         .min_w(0.0)
-        .px(CONTROL_INSET_X)
+        .px(BUTTON_XS_PADDING)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS_MD)
+        .radius(BUTTON_XS_ROUNDED)
         .hover_fill(p.accent)
         .child(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground))
         .child(title_text.truncate().shrink().min_w(0.0))
@@ -68,7 +68,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         return;
     };
     let shown = changes.page.read().map(|read| &read.branch.key);
-    let mut menu = Menu::new(MENU).min_width(WIDTH).max_width(WIDTH);
+    let mut menu = Menu::new(MENU).min_width(SIZE_POPOVER).max_width(SIZE_POPOVER);
     let options = changes.page.options();
     if options.is_empty() {
         menu = menu.item(menu_note(&note(app)));

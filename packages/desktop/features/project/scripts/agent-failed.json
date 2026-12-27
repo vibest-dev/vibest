@@ -92,10 +92,10 @@
       "key": "tab-agents"
     },
     { "t": 1.1, "type": "tap", "key": "recover-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture" },
-    { "t": 1.6, "type": "tap", "key": "handoff-cancel" }
+    { "t": 1.6, "type": "tap", "key": "handoff-no" }
   ],
   "expect": [
-    "all(.elements[]; .key != \"peek-back\" and .key != \"handoff-cancel\")",
+    "all(.elements[]; .key != \"peek-back\" and .key != \"handoff-no\")",
     "any(.elements[]; .text // \"\" | startswith(\"Usage limit · Resets \"))",
     "any(.elements[]; .key == \"recover-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
     "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",

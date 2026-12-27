@@ -89,9 +89,9 @@ fn an_agent_that_failed_waits_and_a_helper_that_failed_does_not() {
     assert_eq!(names.collect::<Vec<_>>(), ["Agent 3", "Agent 1"]);
 }
 
-fn words(session: &Session, ask: &Ask) -> (String, Option<String>) {
+fn words(session: &Session, ask: &Ask) -> (String, Option<String>, Option<String>) {
     let asked = asked(session, Some(ask));
-    (asked.line, asked.more)
+    (asked.line, asked.why, asked.more)
 }
 
 fn permission(action: &str, title: &str, detail: &str) -> Ask {
@@ -113,22 +113,38 @@ fn an_agent_says_what_it_asks() {
     let mut state = state(&[(json!("answer"), 1)]);
     let session = &mut state.sessions[0];
     let run = words(session, &permission("command", "Run the tests", "pnpm test"));
-    assert_eq!(run, ("Run the tests".into(), Some("```\npnpm test\n```".into())));
+    let block = Some("```\npnpm test\n```".into());
+    let wants = "Agent 1 wants to run a command".to_string();
+    assert_eq!(run, (wants.clone(), Some("Run the tests".into()), block.clone()));
+    // Without a reason of its own the title is the command, cut short where it is long: it stands once.
+    for title in ["pnpm test", "pnpm…"] {
+        let bare = words(session, &permission("command", title, "pnpm test"));
+        assert_eq!(bare, (wants.clone(), None, block.clone()));
+    }
+    let change = "Agent 1 wants to change a file".to_string();
     let patch = "--- /work/src/a.md\n+++ /work/src/a.md\n@@ -0,0 +1,1 @@\n+```";
     let edit = words(session, &permission("edit", "/work/src/a.md", patch));
     let shown = format!("````diff\n{patch}\n````");
-    assert_eq!(edit, ("src/a.md".into(), Some(shown)));
-    let (_, write) = words(session, &permission("edit", "/work/src/a.md", "- one\n+ two"));
+    assert_eq!(edit, (change.clone(), None, Some(shown)), "the patch names its file");
+    let write = words(session, &permission("edit", "/work/src/a.md", "- one\n+ two"));
+    let shown = "```\n- one\n+ two\n```".into();
     assert_eq!(
-        write.as_deref(),
-        Some("```\n- one\n+ two\n```"),
+        write,
+        (change, Some("src/a.md".into()), Some(shown)),
         "what was there is not known"
     );
-    let other = words(
-        session,
-        &permission("mcp__github__create_issue", "github: create issue", ""),
-    );
-    assert_eq!(other, ("github: create issue".into(), None));
+    // The server's title of such a tool is its name, and what it is about when its input says that.
+    let input = "{\n  \"title\": \"Retry\"\n}";
+    let shown = format!("```\n{input}\n```");
+    for (title, why) in [
+        ("github: create issue", None),
+        ("github: create issue · Retry", None),
+        ("github: create issue · Ask again later", Some("Ask again later".into())),
+    ] {
+        let other = words(session, &permission("mcp__github__create_issue", title, input));
+        let wants = "Agent 1 wants to use github: create issue".into();
+        assert_eq!(other, (wants, why, Some(shown.clone())));
+    }
 
     let options = ["Yes", "No"].map(|label| json!({ "value": label, "label": label }));
     let question =
@@ -139,12 +155,31 @@ fn an_agent_says_what_it_asks() {
         json!([question("q0", "Tonight?"), question("q1", "To all?")]),
     );
     let more = "- Yes\n- No\n\nTo all?\n\n- Yes\n- No";
-    assert_eq!(words(session, &asks), ("Tonight?".into(), Some(more.into())));
+    assert_eq!(words(session, &asks), ("Tonight?".into(), None, Some(more.into())));
     let plan = form("plan", Some("# Wait\n\nLess."), json!([]));
     assert_eq!(
         words(session, &plan),
-        ("Plan: Wait".into(), Some("# Wait\n\nLess.".into()))
+        ("Plan: Wait".into(), None, Some("# Wait\n\nLess.".into()))
     );
+    // Under the plan's own heading the headline does not say it again.
+    assert_eq!(asked(session, Some(&plan)).head, Some("Plan"));
+
+    for (kind, wants) in [
+        ("read", "read a file"),
+        ("search", "search the files"),
+        ("web", "use the web"),
+        ("agent", "start a helper"),
+    ] {
+        let read = asked(session, Some(&permission(kind, "", "")));
+        assert_eq!(read.line, format!("Agent 1 wants to {wants}"));
+    }
+    let outside = json!({ "id": "r", "action": "command", "title": "", "detail": "ls",
+        "facts": ["Runs outside the sandbox"], "always": null, "subagent": "Explore" });
+    let outside = Ask::Permission(serde_json::from_value(outside).unwrap());
+    let helped = asked(session, Some(&outside));
+    assert_eq!(helped.line, "A helper of Agent 1 (Explore) wants to run a command");
+    assert_eq!(helped.facts, ["Runs outside the sandbox"]);
+    assert!(helped.names_agent);
 
     assert_eq!(asked(session, None).line, "Waits for your answer");
     session.session.needs = Some(serde_json::from_value(json!("look")).unwrap());

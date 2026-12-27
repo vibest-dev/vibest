@@ -120,6 +120,23 @@ pub fn is_tight(wide: f32, lists: usize, tabs: usize) -> bool {
     wide - LIST * lists as f32 + 0.1 < NAMED
 }
 
+/// How wide a tab is with nothing cut, and what its note takes of that.
+#[derive(Clone, Copy)]
+struct Whole {
+    width: f32,
+    note: f32,
+}
+
+impl Whole {
+    /// How wide the tab is where it may be no wider than this: its note goes before its name is cut.
+    fn within(self, most: f32) -> f32 {
+        if self.width <= most {
+            return self.width;
+        }
+        (self.width - self.note).min(most)
+    }
+}
+
 /// Where the tabs of a row stand, one after the other.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Places {
@@ -131,7 +148,11 @@ pub struct Places {
 
 impl Places {
     pub fn new(room: f32, is_tight: bool, tabs: &[Tab]) -> Self {
-        let whole: Vec<f32> = tabs.iter().map(|tab| tab.whole(room)).collect();
+        let whole = |tab: &Tab| Whole {
+            width: tab.whole(room),
+            note: tab.note.as_ref().map_or(0.0, |(width, _)| width + INSIDE),
+        };
+        let whole: Vec<Whole> = tabs.iter().map(whole).collect();
         Self {
             keys: tabs.iter().map(|tab| tab.key.clone()).collect(),
             ..Self::fit(room, is_tight, &whole, tabs.iter().position(|tab| tab.is_on))
@@ -140,8 +161,8 @@ impl Places {
 
     /// Each tab is as wide as it is whole. Where the row has no room for that the widest ones are cut first, down to the
     /// least width of a tab, and then the row scrolls. The chosen one, `on`, is whole again in a row that scrolls.
-    fn fit(room: f32, is_tight: bool, whole: &[f32], on: Option<usize>) -> Self {
-        let cut = |most: f32| whole.iter().map(move |width| width.min(most));
+    fn fit(room: f32, is_tight: bool, whole: &[Whole], on: Option<usize>) -> Self {
+        let cut = |most: f32| whole.iter().map(move |tab| tab.within(most));
         let fits = |most: &f32| cut(*most).map(|width| width + GAP).sum::<f32>() - GAP <= room;
         let narrower = |most: &f32| (*most > TAB_MIN_WIDTH).then_some(most - 1.0);
         let (most, chosen) = match successors(Some(TAB_MAX_WIDTH), narrower).find(fits) {
@@ -149,7 +170,7 @@ impl Places {
             Some(most) => (most, most),
             None => (TAB_MIN_WIDTH.min(room), TAB_MAX_WIDTH.min(room)),
         };
-        let width = |(at, whole): (usize, &f32)| whole.min(if on == Some(at) { chosen } else { most });
+        let width = |(at, tab): (usize, &Whole)| tab.within(if on == Some(at) { chosen } else { most });
         Self {
             keys: vec![],
             widths: whole.iter().enumerate().map(width).collect(),
@@ -477,7 +498,33 @@ mod tests {
 
     /// These tabs where so much is left for them and no list can come.
     fn fit(room: f32, whole: &[f32], on: Option<usize>) -> Places {
-        Places::fit(room, is_tight(room, 0, whole.len()), whole, on)
+        let whole: Vec<Whole> = whole
+            .iter()
+            .map(|width| Whole {
+                width: *width,
+                note: 0.0,
+            })
+            .collect();
+        Places::fit(room, is_tight(room, 0, whole.len()), &whole, on)
+    }
+
+    #[test]
+    fn the_note_of_a_tab_goes_before_its_name_is_cut() {
+        let widths = |room, preview| {
+            let preview = Whole {
+                width: preview,
+                note: 50.0,
+            };
+            let other = Whole {
+                width: 160.0,
+                note: 0.0,
+            };
+            Places::fit(room, false, &[preview, other], None).widths
+        };
+        assert_eq!(widths(f32::INFINITY, 196.0), [196.0, 160.0]);
+        assert_eq!(widths(f32::INFINITY, 204.0), [154.0, 160.0]);
+        // The room of the note is there for the others.
+        assert_eq!(widths(300.0, 190.0), [140.0, 156.0]);
     }
 
     #[test]
