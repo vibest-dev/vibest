@@ -1,4 +1,4 @@
-import { Schema, SchemaAST } from "effect"
+import { Predicate, Schema, SchemaAST } from "effect"
 
 export * as HarnessTools from "./harness-tools.ts"
 
@@ -266,10 +266,12 @@ export const toolOf = (harness: string, toolName: string) => byName.get(`${harne
 
 export const PLANS = new Set(every.flatMap(({ toolName, tool }) => (tool.kind === "plan" ? [toolName] : [])))
 
-export const SCHEMAS = [...new Set(every.flatMap(({ tool }) => [tool.input ?? [], tool.output ?? []].flat()))]
+export const SCHEMAS = [
+  ...new Set(every.flatMap(({ tool }) => [tool.input, tool.output].filter(Predicate.isNotUndefined))),
+]
 
 export const OPEN = new Set(
-  [ClaudeQuestion, ClaudeTodo, ...every.flatMap(({ tool }) => tool.input ?? [])].map(({ ast }) =>
-    SchemaAST.resolveIdentifier(ast),
+  [ClaudeQuestion, ClaudeTodo, ...every.flatMap(({ tool }) => (tool.input === undefined ? [] : [tool.input]))].map(
+    ({ ast }) => SchemaAST.resolveIdentifier(ast),
   ),
 )
