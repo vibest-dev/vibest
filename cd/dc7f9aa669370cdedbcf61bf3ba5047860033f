@@ -1,0 +1,35 @@
+walk/swarm-load.ts
+  s_3dda705fa74e8f::t_fb0130cb933c89 612
+  s_3dda705fa74e8f::t_65a4b6f2e0409e 285
+  s_3dda705fa74e8f::t_6f582ef875506a 613-614
+  s_3dda705fa74e8f::t_fb72df0e7d5653 293
+  s_3dda705fa74e8f::t_605641b300b93a 300
+  s_3dda705fa74e8f::t_0166bf8f8b6c0c 321-325
+.github/workflows/swarm-load.yml
+  s_3dda705fa74e8f::t_d8b8bb96d82816 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "cddc7f9aa669370cdedbcf61bf3ba5047860033f",
+  "prompts": {},
+  "sessions": {
+    "s_3dda705fa74e8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16f38a36-f3d3-4386-a064-a7c90eb53345",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0166bf8f8b6c0c": 3,
+    "t_605641b300b93a": 3,
+    "t_65a4b6f2e0409e": 3,
+    "t_6f582ef875506a": 3,
+    "t_d8b8bb96d82816": 3,
+    "t_fb0130cb933c89": 3,
+    "t_fb72df0e7d5653": 3
+  }
+}
