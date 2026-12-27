@@ -154,7 +154,18 @@ impl FileMark {
     }
 }
 
-/// A file, a pull request or an issue that is open in the panel. For a pull request `path` is its link, for an issue its id.
+/// A run of a workflow, and the session that started it on its machine.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkflowRef {
+    pub environment_id: String,
+    pub run_id: String,
+    pub creator_session_id: String,
+    pub title: String,
+}
+
+/// A file, a pull request, an issue or a workflow run that is open in the panel. For a pull request `path` is its link,
+/// for an issue and a run its id.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PanelFile {
@@ -173,6 +184,8 @@ pub struct PanelFile {
     pub pull: Option<FilePull>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issue: Option<Box<IssueRef>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<Box<WorkflowRef>>,
 }
 
 impl PanelFile {
