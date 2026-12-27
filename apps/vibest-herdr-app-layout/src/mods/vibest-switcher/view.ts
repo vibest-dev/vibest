@@ -86,7 +86,7 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
           .max_h(REPLY_LINE * REPLY_LINES)
           .overflow_hidden()
           .text_size(META)
-          .line_height(REPLY_LINE)
+          .line_height(`${REPLY_LINE}px`)
           .text_color(t.dim)
           .child(card.reply ?? ""),
       ),
