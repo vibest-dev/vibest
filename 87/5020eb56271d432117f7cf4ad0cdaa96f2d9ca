@@ -1,0 +1,46 @@
+packages/plugin/src/builtin/runtime.ts
+  s_e0d2d2ce623301::t_8317ffaf3d5c70 3,107-115,143,146-150
+  s_e0d2d2ce623301::t_33cc0c04321c97 116,124-142,144-145
+  s_e0d2d2ce623301::t_6e931bf331a5d2 117-123
+  s_e0d2d2ce623301::t_102c8c1ba95d38 151
+packages/runtime-rex/src/terminal-runtime.ts
+  s_e0d2d2ce623301::t_1d41ffebffaf71 3,58,199,232,246
+  s_e0d2d2ce623301::t_e32ee57221279d 6
+  s_e0d2d2ce623301::t_4f5d64a03d0836 630-640,642
+  s_e0d2d2ce623301::t_9f90949876581d 626-628
+packages/runtime-herdr/src/terminal-runtime.ts
+  s_e0d2d2ce623301::t_3c6c2787c82416 4,520
+packages/plugin/src/builtin/launch.ts
+  s_e0d2d2ce623301::t_c371fd6b248e5d 90-107
+packages/runtime-herdr-core/src/terminal-runtime.ts
+  s_e0d2d2ce623301::t_a8ada9406828f4 620-631
+  s_e0d2d2ce623301::t_5b8d20a0cc918a 4,100-101,187,246-248,296,353,408
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "875020eb56271d432117f7cf4ad0cdaa96f2d9ca",
+  "prompts": {},
+  "sessions": {
+    "s_e0d2d2ce623301": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "02f1815a-525d-48e1-933c-b1b52d4ac46b",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1d41ffebffaf71": 1,
+    "t_33cc0c04321c97": 1,
+    "t_3c6c2787c82416": 1,
+    "t_4f5d64a03d0836": 1,
+    "t_5b8d20a0cc918a": 1,
+    "t_6e931bf331a5d2": 1,
+    "t_8317ffaf3d5c70": 1,
+    "t_a8ada9406828f4": 1,
+    "t_c371fd6b248e5d": 1,
+    "t_e32ee57221279d": 1
+  }
+}
