@@ -19,6 +19,7 @@ use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_no
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, empty_state, ringed};
+use vibest_ui::prose::selectable;
 use vibest_ui::style::{
     CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
     LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST, SIZE_TOOLBAR, SPACING_1_5, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -108,7 +109,7 @@ pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         };
     };
     let small = |words: &str, tone| {
-        let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
+        let words = selectable(text(words).font(TEXT_XS).color(tone).wrap().w_full());
         col().w_full().px(CONTROL_INSET_X).child(words)
     };
     let rows = rows(list, pulls);
