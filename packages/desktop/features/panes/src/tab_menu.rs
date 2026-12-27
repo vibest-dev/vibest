@@ -210,8 +210,7 @@ fn pin_row(store: &Store, source: &Item) -> MenuEntry {
     let is_pinned = store.is_pinned(source);
     let source = source.clone();
     pin(is_pinned, move |app, tx| {
-        app[&STORE].pin_item(&source, !is_pinned);
-        tabs::reveal(&app[&STORE], &source, tx);
+        tabs::pin(app, &source, !is_pinned, tx);
     })
 }
 

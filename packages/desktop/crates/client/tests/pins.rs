@@ -99,15 +99,22 @@ async fn rows_change_places_around_a_pinned_one_which_comes_back_between_them() 
 
 #[tokio::test]
 async fn a_row_moved_past_a_joined_one_leaves_its_members_where_they_were() {
-    let mut store = store(&fixture()).await;
     let cards = ProjectKey::repository("h/cards");
-    let [a, b, c]: [Item; 3] = rows(&store, &cards).try_into().unwrap();
-    store.put(b.clone(), row(&a), Some(Side::Right));
-    let pair = store.item_of(row(&a));
-    store.place_group_row(&cards, row(&c), row(&a), false);
-    assert_eq!(rows(&store, &cards), [c.clone(), pair.clone()]);
-    store.separate(store.item_split(&pair).unwrap().id);
-    assert_eq!(rows(&store, &cards), [c, b, a]);
+    for by_keyboard in [false, true] {
+        let mut store = store(&fixture()).await;
+        let [a, b, c]: [Item; 3] = rows(&store, &cards).try_into().unwrap();
+        store.put(b.clone(), row(&a), Some(Side::Right));
+        let pair = store.item_of(row(&a));
+        if by_keyboard {
+            store.show_item(c.clone());
+            store.move_group_row(-1);
+        } else {
+            store.place_group_row(&cards, row(&c), row(&a), false);
+        }
+        assert_eq!(rows(&store, &cards), [c.clone(), pair.clone()]);
+        store.separate(store.item_split(&pair).unwrap().id);
+        assert_eq!(rows(&store, &cards), [c, b, a]);
+    }
 }
 
 #[tokio::test]

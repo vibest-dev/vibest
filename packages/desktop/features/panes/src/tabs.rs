@@ -217,7 +217,13 @@ pub(crate) struct Editing {
     name: TextEdit,
 }
 
-pub(crate) fn reveal(store: &Store, item: &Item, tx: &mut Tx) {
+/// Pins a row of the sidebar or takes the pin away, and shows where it is then.
+pub(crate) fn pin(app: &mut App, item: &Item, pinned: bool, tx: &mut Tx) {
+    app[&STORE].pin_item(item, pinned);
+    reveal(&app[&STORE], item, tx);
+}
+
+fn reveal(store: &Store, item: &Item, tx: &mut Tx) {
     if let Some(line) = store.sidebar_line(item) {
         tx.scroll_into_view(format!("line-{line}"));
     }

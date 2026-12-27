@@ -172,7 +172,7 @@ impl Store {
                 }
                 let row = match self.item_of(&tab.row) {
                     item @ Item::Row(_) if rows.len() == 1 => Row::Project(group.key.clone(), item),
-                    item if self.item_projects(&item).len() > 1 => Row::Mixed(item),
+                    item @ Item::Split { .. } if self.item_projects(&item).len() > 1 => Row::Mixed(item),
                     item => Row::Item(item),
                 };
                 let pin = self.sidebar.pinned.iter().position(|pin| *pin == tab.row);

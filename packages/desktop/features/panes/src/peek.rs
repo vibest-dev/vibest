@@ -273,9 +273,9 @@ fn pin(store: &Store, pane: &RowId, k: &Kit) -> Option<El> {
         false => (&icons::PIN, "Pin"),
     };
     let button = icon_button(glyph, label, is_pinned);
-    let button = button.on_press(move |app: &mut App| match is_helper {
+    let button = button.on_press(move |app: &mut App, tx: &mut Tx| match is_helper {
         true => app[&STORE].pin(&pane, !is_pinned),
-        false => app[&STORE].pin_item(&item, !is_pinned),
+        false => tabs::pin(app, &item, !is_pinned, tx),
     });
     Some(button.build(k).key("peek-pin"))
 }
