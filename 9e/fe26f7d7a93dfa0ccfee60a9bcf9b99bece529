@@ -1,0 +1,47 @@
+docs/design/schema.md
+  s_496e594eadb9dd::t_20bd7cffaa4182 234-235
+packages/core/src/session/archive.ts
+  s_496e594eadb9dd::t_d0beec0bd1d090 146
+packages/core/src/session/live.ts
+  s_496e594eadb9dd::t_c6f80fb23260cd 71-72
+  s_496e594eadb9dd::t_ed94883cf7e5c0 31
+  s_496e594eadb9dd::t_fb473a03e7b0d2 184-189
+  s_496e594eadb9dd::t_7d963fd46008c0 231
+  s_496e594eadb9dd::t_2d0084bd72104f 103
+  s_496e594eadb9dd::t_9865a5604ee7b3 65
+  s_496e594eadb9dd::t_6e9e07332e9815 42
+  s_496e594eadb9dd::t_200dcc3d56c816 190-193
+packages/core/src/inbox/sql.ts
+  s_496e594eadb9dd::t_6a386f8b2e0070 513
+  s_496e594eadb9dd::t_bdbc35d8e5beb6 556
+  s_496e594eadb9dd::t_5c7a289e62f29c 563
+packages/cli/test/integration/sessions/sessions-take.test.ts
+  s_496e594eadb9dd::t_a77ef573caf4fe 317
+  s_496e594eadb9dd::t_60f6e95db8ca7f 6
+  s_496e594eadb9dd::t_5ea94afb5ff696 328,331
+  s_496e594eadb9dd::t_5635944110a967 312-315,318-319,329,332-343
+  s_496e594eadb9dd::t_6a9e3a6c959663 344
+  s_496e594eadb9dd::t_3230a5148737ec 320
+  s_496e594eadb9dd::t_2647b6b4f93b89 321
+  s_496e594eadb9dd::t_a7c8cb949b0df7 3,316,322-327,330
+  s_496e594eadb9dd::t_a88a9bb3829b26 345-347
+packages/core/src/session/sql.ts
+  s_496e594eadb9dd::t_a40eb72ca6b5c9 478
+  s_496e594eadb9dd::t_5394bf6eb5af44 759
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9efe26f7d7a93dfa0ccfee60a9bcf9b99bece529",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
