@@ -19,12 +19,15 @@ use vibest_feature_hub as hub;
 use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
-use vibest_ui::parts::LIGHTS_GAP;
 use vibest_ui::style::{BAR_PAD, EDGE, PANE_FRAME, SIZE_BAR};
 use vibest_ui::{look, stories};
 
 const TITLEBAR: f32 = PANE_FRAME * 2. + BAR_PAD + SIZE_BAR;
-const TRAFFIC_LIGHTS: (f32, f32) = (EDGE + LIGHTS_GAP, (TITLEBAR - Chrome::TRAFFIC_LIGHT) / 2.);
+// Chrome specifies a corner in Rune's reference geometry. The host centres the actual AppKit frames there.
+const TRAFFIC_LIGHTS: (f32, f32) = (
+    EDGE + Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT,
+    (TITLEBAR - Chrome::TRAFFIC_LIGHT) / 2.,
+);
 
 /// Every part of the app, in the order in which a list shows their commands.
 const PARTS: &[fn(&mut Builder)] = &[

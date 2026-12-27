@@ -64,9 +64,9 @@ vibest-feature-settings = { path = "features/settings" }
 vibest-feature-sidebar = { path = "features/sidebar" }
 vibest-feature-terminal = { path = "features/terminal" }
 
-# scripts/rune.sh makes this folder: one crate of the revision above with vendor/rune.patch, which draws the Mac's Chinese
-# font as heavy as macOS does. It goes when Rune does so itself.
+# scripts/rune.sh applies vendor/rune.patch to the pinned Rune crates for Mac text and window controls.
 [patch."https://github.com/anomalyco/rune"]
+rune-host = { path = "vendor/rune/crates/rune-host" }
 rune-text-raster = { path = "vendor/rune/crates/rune-text-raster" }
 
 [workspace.lints.rust]

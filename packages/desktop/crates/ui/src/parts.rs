@@ -27,9 +27,6 @@ use crate::style::{
 };
 use crate::theme::Palette;
 
-/// Between the last traffic light and what stands beside it, as between two of them.
-pub const LIGHTS_GAP: f32 = Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT;
-
 /// A rounded pane on the chrome.
 pub fn pane(k: &Kit, contents: El) -> El {
     let p = k.ext::<Palette>();
@@ -70,9 +67,13 @@ pub fn divider(key: &'static str) -> El {
 
 /// How far from its pane's edge the button that hides the sidebar stands, clear of the traffic lights.
 pub fn beside_lights(cx: &Cx<App>) -> f32 {
-    // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
-    // screen.
-    (cx.titlebar_inset() + LIGHTS_GAP - PANE_FRAME).max(EDGE)
+    // The Mac host includes one measured gap after Zoom. Rune's simulated lights stop at the button edge.
+    let gap = if rune::is_headless() {
+        Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT
+    } else {
+        0.
+    };
+    (cx.titlebar_inset() + gap - PANE_FRAME).max(EDGE)
 }
 
 /// The skin of a button of Rune's kit, which fades each kind that is off in its own way, with the one that ours have. A

@@ -1,6 +1,6 @@
-A change to Rune (https://github.com/anomalyco/rune) at 591bc516d500b169855c176a50eab40f38c11dec: a font with only an hvgl
-table (PingFang) is thickened by the brightness of its text, like every other font. The lines below are Rune's and stay
-under its licence:
+Changes to Rune (https://github.com/anomalyco/rune) at 591bc516d500b169855c176a50eab40f38c11dec: a font with only an
+hvgl table (PingFang) is thickened by the brightness of its text, like every other font. On macOS, position and reserve
+room for the window buttons by their AppKit frames. The lines below are Rune's and stay under its licence:
 
 MIT License
 
@@ -132,3 +132,50 @@ index 8db3bf1..1289f45 100644
              },
          ) {
              HvglRaster::Bitmap(data, placement) => (data, placement),
+diff --git a/crates/rune-host/src/platform/macos/traffic_lights.rs b/crates/rune-host/src/platform/macos/traffic_lights.rs
+--- a/crates/rune-host/src/platform/macos/traffic_lights.rs
++++ b/crates/rune-host/src/platform/macos/traffic_lights.rs
+@@ -110,8 +110,13 @@
+     // them, as it does the spot.
+     let rtl = crate::labels::rtl();
+     let pitch = (mini.frame().origin.x - close.frame().origin.x).abs();
++    // The requested corner uses Chrome's reference button. Keep its centre line and one
++    // native button gap on the outside, even when AppKit supplies different frames.
++    use crate::app::Chrome;
++    let gap = pitch - close.frame().size.width;
++    let x = x + gap - f64::from(Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT);
+     let mut frame = container.frame();
+-    frame.size.height = close.frame().size.height + 2.0 * y;
++    frame.size.height = f64::from(Chrome::TRAFFIC_LIGHT) + 2.0 * y;
+     frame.origin.y = win.frame().size.height - frame.size.height;
+     let width = parent.frame().size.width;
+     container.set_frame(frame);
+@@ -118,7 +123,8 @@
+     for (i, b) in [close, mini, zoom].iter().enumerate() {
+         let at = x + i as f64 * pitch;
+         let at = if rtl { width - at - b.frame().size.width } else { at };
+-        b.set_frame_origin(NSPoint::new(at, y));
++        let y = (frame.size.height - b.frame().size.height) / 2.0;
++        b.set_frame_origin(NSPoint::new(at, y));
+     }
+     PLACING.with(|p| p.set(false));
+ }
+diff --git a/crates/rune-host/src/window/chrome/mac.rs b/crates/rune-host/src/window/chrome/mac.rs
+--- a/crates/rune-host/src/window/chrome/mac.rs
++++ b/crates/rune-host/src/window/chrome/mac.rs
+@@ -589,9 +589,13 @@
+     ) {
+         return 0.0;
+     }
+     let r = zoom.convert_rect_to_view(zoom.bounds(), None);
++    // Leave the same space after Zoom as between the last two native buttons.
++    let gap = win.standard_window_button(NSWindowButton::MiniaturizeButton).map_or(0.0, |mini| {
++        (zoom.frame().origin.x - mini.frame().origin.x).abs() - r.size.width
++    });
+     if traffic_lights_right(window) {
+-        return (win.frame().size.width - r.origin.x) as f32;
++        return (win.frame().size.width - r.origin.x + gap) as f32;
+     }
+-    (r.origin.x + r.size.width) as f32
++    (r.origin.x + r.size.width + gap) as f32
+ }
