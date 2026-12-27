@@ -116,6 +116,7 @@ export const make = Effect.gen(function* () {
       items.list(projectId, all, page),
     ),
     get: Effect.fn("AttentionStore.get")((projectId: string, ref: string) => items.resolve(projectId, ref)),
+    anywhere: Effect.fn("AttentionStore.anywhere")((ref: string) => items.resolve(undefined, ref)),
   }
 })
 

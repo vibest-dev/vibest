@@ -7,7 +7,7 @@ import { newSessionId } from "@vibest/core/fakes/ids"
 import { until } from "@vibest/core/fakes/observe"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
+import { DIRECTORY_HEADER, ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
 import { Clock, Effect } from "effect"
 
@@ -107,6 +107,59 @@ describe("the user on A and sessions created on B", () => {
         )
 
         assert.strictEqual(got.session.sessionId, localOnB)
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect(
+    "the user on A, in a project's folder, answers and dismisses the attention items of B and updates its issue by id",
+    () =>
+      Effect.gen(function* () {
+        const { a, b } = yield* twoMachines()
+        const { entryId: asker, asEntry } = yield* entryOn(b)
+        const attention = a.raw["server.attention"]
+        const onB = { ...cliHeaders(), [DIRECTORY_HEADER]: a.directory, [ENVIRONMENT_ID_HEADER]: b.id }
+
+        const open = (summary: string) =>
+          asEntry(b.raw["server.attention"]["attention.open"]({ headers: {}, payload: { summary } }))
+
+        const answered = yield* open("a or b?")
+        const dismissed = yield* open("look at this")
+
+        const plain = yield* Effect.flip(
+          withHeaders(
+            attention["experimental.attention.ui"]({ headers: {}, params: { attentionId: answered.attentionId } }),
+            onB,
+          ),
+        )
+
+        assert.include(plain.message, "has no ui")
+
+        for (const payload of [
+          { attentionId: answered.attentionId, message: "take b" },
+          { attentionId: dismissed.attentionId },
+        ]) {
+          const { data } = yield* withHeaders(attention["attention.resolve"]({ headers: {}, payload }), onB)
+          assert.strictEqual(data[0]?.attentionId, payload.attentionId)
+          assert.isNotNull(data[0]?.resolvedAt)
+        }
+
+        assert.isTrue((yield* b.run(inboxOf(asker))).some((row) => row.content.includes("take b")))
+
+        const issue = yield* withHeaders(
+          b.raw["server.issue"]["issue.create"]({ headers: {}, payload: { title: "Fix it" } }),
+          cliHeaders(b.project),
+        )
+
+        const done = yield* withHeaders(
+          a.raw["server.issue"]["issue.update"]({
+            headers: {},
+            params: { issueId: issue.issueId },
+            payload: { status: "done" },
+          }),
+          onB,
+        )
+
+        assert.strictEqual(done.status, "done")
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })
