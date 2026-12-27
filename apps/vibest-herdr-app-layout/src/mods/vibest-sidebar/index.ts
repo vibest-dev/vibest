@@ -1,6 +1,6 @@
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { nextCommand } from "herdr"
+import { checking, nextCommand, openOverlay } from "herdr"
 
 import { processContextAction } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -47,6 +47,9 @@ export default class Sidebar extends View {
     }
 
     switcherClosed(null)
+
+    if (!checking()) openOverlay({ mod: "vibest-trial", kind: "dialog", modal: true, width: 480 })
+
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
     })
