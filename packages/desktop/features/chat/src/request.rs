@@ -22,8 +22,8 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::asked::{Ask, Offer, Question, Reply, fill, kind_of};
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::style::{
-    CARD_INSET_X, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON_SM, TEXT_BASE_SEMIBOLD, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_XS_PADDING, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2,
+    SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -34,7 +34,6 @@ use crate::step::{DIFF_MAX, output};
 
 /// The lines of a plan the card shows after its title.
 const PLAN_LINES: usize = 3;
-const PLAN_WIDTH: f32 = 720.0;
 const PLAN_HEIGHT: f32 = 560.0;
 
 static CARDS: Slot<Cards> = Slot::new();
@@ -451,8 +450,8 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec::default())
-        .px(CARD_INSET_X)
-        .py(INLINE_GAP)
+        .px(SPACING_3)
+        .py(SPACING_2)
         .gap(INLINE_GAP)
         .children(top)
         .children(body)
@@ -493,7 +492,7 @@ impl Drawn<'_> {
             title => title,
         };
         // The title is whole, also a long path: it wraps.
-        let sign = icon(glyph(kind_of(asked)), SIZE_ICON_SM).color(self.p.blocked);
+        let sign = icon(glyph(kind_of(asked)), SIZE_ICON).color(self.p.blocked);
         let head = row()
             .w_full()
             .items_start()
@@ -538,7 +537,8 @@ impl Drawn<'_> {
             .control_size(ControlSize::Small)
             .on_press(move |app: &mut App| app[&CARDS].plan = Some(pane.clone()))
             .build(self.k)
-            .key(self.name("read-plan"));
+            .key(self.name("read-plan"))
+            .ml(-BUTTON_XS_PADDING);
         [self.title(title), col().w_full().children(first)]
             .into_iter()
             .chain(self.facts(&form.facts))
@@ -548,9 +548,12 @@ impl Drawn<'_> {
 
     /// What else a yes allows, a line each.
     fn facts(&self, facts: &[String]) -> Option<El> {
-        let lines = facts
-            .iter()
-            .map(|fact| text(fact.as_str()).font(TEXT_XS).color(self.p.dim).wrap_anywhere());
+        let lines = facts.iter().map(|fact| {
+            text(fact.as_str())
+                .font(TEXT_XS)
+                .color(self.p.muted_foreground)
+                .wrap_anywhere()
+        });
         (!facts.is_empty()).then(|| col().w_full().children(lines))
     }
 
@@ -629,7 +632,7 @@ impl Drawn<'_> {
             .build(k)
             .key(self.name("next"));
         let place = (many > 1).then(|| format!("Question {} of {many}", at + 1));
-        let place = place.map(|place| text(place).font(TEXT_XS).color(self.p.dim));
+        let place = place.map(|place| text(place).font(TEXT_XS).color(self.p.muted_foreground));
         let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place).key("foot");
         let question = self.title(question.words).key("question");
@@ -652,11 +655,12 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let window = cx.window_size();
-    let (width, height) = (PLAN_WIDTH.min(window.0 * 0.9), PLAN_HEIGHT.min(window.1 * 0.8));
+    let (width, height) = (SIZE_READ.min(window.0 * 0.9), PLAN_HEIGHT.min(window.1 * 0.8));
     let head = row()
         .w_full()
-        .px(CARD_INSET_X)
-        .py(INLINE_GAP)
+        .pl(SPACING_4)
+        .pr(SPACING_3)
+        .py(SPACING_3)
         .center_y()
         .child(text("Plan").font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .child(spacer())
@@ -667,11 +671,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .key("chat-plan-close"),
         );
     let words = markdown(app, pane, "plan", plan, p.foreground, false, &k).build(&k);
-    let words = col()
-        .w_full()
-        .px(2.0 * CARD_INSET_X)
-        .pb(2.0 * CARD_INSET_X)
-        .child(words);
+    let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")
         .w_full()

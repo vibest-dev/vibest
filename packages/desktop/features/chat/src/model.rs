@@ -75,7 +75,7 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .label(format!("Model and effort: {}", said(&runs)))
         .focusable(true)
         .hover_fill(p.accent)
-        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.dim));
+        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
     let of = pane.to_string();
     let toggle = move |app: &mut App| {
         let is_open = is_open(app, &of);
