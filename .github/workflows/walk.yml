@@ -1,7 +1,7 @@
-name: Round 11 station phone
+name: Round 18 station phone
 on:
   push:
-    branches: ["walk/round-11-station"]
+    branches: ["walk/round-18-train"]
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    name: Android · ses_d4b3ae25bffegJgBuRDsgMBsrH
+    name: Android · ses_d477c6397ffeJVh337OitRaC4O
     runs-on: ubuntu-latest
     timeout-minutes: 19
     steps:
@@ -24,7 +24,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends zsh fonts-noto-core ffmpeg socat lsof
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          run-id: 52028000434
+          run-id: 52128112523
           github-token: ${{ github.token }}
           name: cli
           path: kit
@@ -32,7 +32,7 @@ jobs:
       - id: phone
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          run-id: 52028000434
+          run-id: 52128112523
           github-token: ${{ github.token }}
           name: app
           path: kit
