@@ -1,0 +1,28 @@
+walk/swarm-load.ts
+  s_3dda705fa74e8f::t_3667317a49de3d 638
+walk/count-calls.py
+  s_3dda705fa74e8f::t_488d7ef0ebc5f7 1-9
+.github/workflows/swarm-load.yml
+  s_3dda705fa74e8f::t_cde190fe30a314 16-20,30-35,37-44,55,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5eff092093624868e4301796e7f153908d934532",
+  "prompts": {},
+  "sessions": {
+    "s_3dda705fa74e8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16f38a36-f3d3-4386-a064-a7c90eb53345",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_3667317a49de3d": 7,
+    "t_488d7ef0ebc5f7": 7,
+    "t_cde190fe30a314": 7
+  }
+}
