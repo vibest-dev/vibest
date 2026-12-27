@@ -112,7 +112,8 @@ project used last, and the first coding agent that is ready. **Start** adds the 
 opens its first conversation, empty, with that coding agent. Nothing is added or started before that. A line under the
 folder recommends a Git repository while no folder is chosen or the chosen one is none; Start works with it. A coding
 agent that needs an update or a setup has a button for it. The × and Escape close the window, and it comes again at the next start
-of the app until there was a conversation. Nothing is stored about it.
+of the app until there was a conversation. It also closes by itself once a conversation is running, also one
+started in a terminal. Nothing is stored about it.
 
 When vibestd does not run, the window first offers **Start Vibest**; when `vibest` is not installed, it shows the line
 to give to a coding agent. Both go on by themselves once vibestd answers. When it does not answer in 15 seconds after its
