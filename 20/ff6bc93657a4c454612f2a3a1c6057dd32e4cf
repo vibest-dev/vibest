@@ -1,0 +1,66 @@
+packages/desktop/features/changes/src/lib.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 17,29,136-138
+README.zh-CN.md
+  s_d832c306d0989a::t_9c72ffc86dd3c5 72
+packages/desktop/features/pulls/src/list.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 21,24-25,199,261
+packages/desktop/features/settings/src/lib.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 17,22,132,134-139
+packages/desktop/crates/ui/src/parts.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 19,28-30,279-309
+  s_d832c306d0989a::t_de7e1ddaa901d1 310
+packages/desktop/features/changes/src/list.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 17,19,113,115,135-136,186,197
+packages/desktop/features/files/src/library.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 8,20-21,23-24,140,142-143,220,225
+packages/state/test/space-tabs.test.ts
+  s_d832c306d0989a::t_9c72ffc86dd3c5 47-75,78-81
+packages/desktop/features/files/src/empty.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 14-15,43,48
+packages/desktop/features/files/src/tree.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 17,21,463,469
+packages/desktop/crates/client/src/lib.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 42
+packages/state/test/switcher.test.ts
+  s_d832c306d0989a::t_9c72ffc86dd3c5 5-13,106,109-140
+packages/desktop/features/files/src/contents.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 10,12,84-92,97
+docs/testing/client-state-fixtures.md
+  s_d832c306d0989a::t_9c72ffc86dd3c5 27
+packages/desktop/features/pulls/src/page.rs
+  s_d832c306d0989a::t_ee9aee53d86613 25
+  s_d832c306d0989a::t_9c72ffc86dd3c5 21,24,331-332,341-342,355-356
+packages/desktop/features/settings/src/rows.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 17,19,179,184
+packages/state/test/issues.test.ts
+  s_d832c306d0989a::t_9c72ffc86dd3c5 59-113
+packages/desktop/features/chat/src/attach.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 10,68,75-76,81-82,85,87,90-91
+README.md
+  s_d832c306d0989a::t_9c72ffc86dd3c5 72
+packages/desktop/crates/client/src/attached.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 1,3,5,7,9,11-14,16-66,88-108
+  s_d832c306d0989a::t_f7face2b360603 109
+packages/desktop/features/chat/src/field.rs
+  s_d832c306d0989a::t_9c72ffc86dd3c5 10,39-40,135,199,269-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "20ff6bc93657a4c454612f2a3a1c6057dd32e4cf",
+  "prompts": {},
+  "sessions": {
+    "s_d832c306d0989a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be10960b-0199-400d-a238-47254dc0932c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_9c72ffc86dd3c5": 8,
+    "t_ee9aee53d86613": 8
+  }
+}
