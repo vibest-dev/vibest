@@ -386,7 +386,7 @@ export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): v
   showMain(top.address, group, top, cx)
 }
 
-export const newTop = (
+const newTop = (
   group: ProjectGroup,
   fresh: boolean,
   environmentId: string = group.members[0]!.environmentId,
