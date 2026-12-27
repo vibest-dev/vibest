@@ -71,11 +71,11 @@ const decodeAnswers = Schema.decodeUnknownOption(
         Schema.Struct({
           questionId: Schema.String,
           selectedOptionIds: Schema.Array(Schema.String),
-          freeformText: Schema.optional(Schema.String),
         }),
       ),
     }),
   }),
+  { onExcessProperty: "error" },
 )
 
 const RECORDED_AS = new Map([
@@ -133,25 +133,14 @@ const questionsIn = (args: Fields) =>
 
 const questionsGiven = (args: Fields) => ({ questions: questionsIn(args) })
 
-const answered = (
-  {
-    prompt,
-    options,
-  }: { readonly prompt: string; readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }> },
-  ids: ReadonlyArray<string>,
-  freeformText: string,
-) => ({
-  question: prompt,
-  chosen: options.filter((option) => ids.includes(option.id)).map(({ label }) => label),
-  ...(freeformText !== "" && { freeformText }),
-})
-
 const answers = (success: Fields, args: Fields) => ({
-  answers: questionsIn(args).map((asked) => {
-    const answer = success.inners(1).find((each) => each.text(1) === asked.id)
+  answers: questionsIn(args).map(({ id, prompt, options }) => {
+    const answer = success.inners(1).find((each) => each.text(1) === id)
     const ids = answer?.bytes(2).map((chosen) => decoder.decode(chosen)) ?? []
+    const labels = options.filter((option) => ids.includes(option.id)).map(({ label }) => label)
+    const freeformText = answer?.text(3) ?? ""
 
-    return answered(asked, ids, answer?.text(3) ?? "")
+    return { question: prompt, chosen: labels, ...(freeformText !== "" && { freeformText }) }
   }),
 })
 
@@ -249,9 +238,10 @@ const sizesOf = Effect.fnUntraced(function* (keys: ReadonlyArray<string>) {
 })
 
 const questionsAtRoot = Effect.fnUntraced(function* (ids: ReadonlyArray<Uint8Array>) {
+  if (ids.length === 0) return []
   const values = yield* valuesOf(ids.map(keyOf))
   const messages = ids.flatMap((id) => Option.toArray(decodePending(decoder.decode(values.get(keyOf(id))))))
-  const asked = new Map<string, { readonly request: string | undefined; readonly input: Schema.Json }>()
+  const asked = new Map<string, { readonly request: string; readonly input: Schema.Json }>()
   let request: string | undefined
 
   return messages.flatMap(({ content, providerOptions }) => {
@@ -260,7 +250,7 @@ const questionsAtRoot = Effect.fnUntraced(function* (ids: ReadonlyArray<Uint8Arr
     return content.flatMap(({ type, toolCallId, toolName, args, result }) => {
       if (toolName !== "AskQuestion" || toolCallId === undefined) return []
 
-      if (type === "tool-call") asked.set(toolCallId, { request, input: args ?? {} })
+      if (type === "tool-call" && request !== undefined) asked.set(toolCallId, { request, input: args ?? {} })
       const call = asked.get(toolCallId)
       const ended = providerOptions?.cursor?.highLevelToolCallResult
 
@@ -279,9 +269,10 @@ const answersAtRoot = (input: Schema.Json, digest: Schema.Json | undefined) => {
 
   return {
     answers: given.questions.map((asked) => {
-      const answer = got.success.answers.find((each) => each.questionId === asked.id)
+      const ids = got.success.answers.find((each) => each.questionId === asked.id)?.selectedOptionIds ?? []
+      const chosen = asked.options.filter((option) => ids.includes(option.id)).map(({ label }) => label)
 
-      return answered(asked, answer?.selectedOptionIds ?? [], answer?.freeformText ?? "")
+      return { question: asked.prompt, chosen }
     }),
   }
 }
@@ -514,12 +505,16 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
 
     const compactions = new Set(said?.numbers(1001))
     const steps = [...(said?.bytes(2) ?? []), undefined]
+    const stepped = new Set<string>()
 
     steps.forEach((id, n) => {
       const stepAt = at + 1 + n
+      const step = blob(id)
+      const callId = step?.inner(2)?.text(57)
+
+      if (callId) stepped.add(callId)
 
       if (stepAt < from) return
-      const step = blob(id)
 
       if (compactions.has(n))
         transcript.add(
@@ -531,7 +526,6 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
       if (step !== undefined) show(T.refAt(conversation, stepAt), step, pictures)
     })
 
-    const stepped = new Set(steps.map((id) => blob(id)?.inner(2)?.text(57)))
     const request = said?.text(3)
     const aside = questions.filter((asked) => asked.request === request && !stepped.has(asked.toolCallId))
     next = at + steps.length + aside.length

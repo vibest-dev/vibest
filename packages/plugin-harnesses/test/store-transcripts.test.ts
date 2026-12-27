@@ -197,58 +197,92 @@ describe("conversations read from a harness's database", () => {
       yield* sql`CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)`
       yield* sql`CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB)`
 
-      const args = {
-        questions: [{ id: "color", prompt: "Which color?", options: [{ id: "red", label: "Red", description: "" }] }],
-      }
+      const options = [
+        { id: "red", label: "Red" },
+        { id: "blue", label: "Blue" },
+      ]
 
-      const ofTool = { toolCallId: "call-1", toolName: "AskQuestion" }
+      const args = { questions: [{ id: "color", prompt: "Which color?", options }] }
+      const ofTool = { toolName: "AskQuestion" }
 
-      const result = (isError: boolean, outputDigest?: Schema.Json) => ({
-        cursor: { highLevelToolCallResult: { isError, ...(outputDigest !== undefined && { outputDigest }) } },
+      const user = (requestId?: string) => ({
+        content: [{ type: "text", text: "Ask me" }],
+        providerOptions: { cursor: { ...(requestId !== undefined && { requestId }) } },
       })
 
-      const asked = (request: string, id: string) => [
-        { content: [{ type: "text", text: "Ask me" }], providerOptions: { cursor: { requestId: request } } },
-        { content: [{ type: "tool-call", ...ofTool, toolCallId: id, args }] },
+      const asked = (toolCallId: string, result: string, outputDigest?: Schema.Json) => [
+        { content: [{ type: "tool-call", ...ofTool, toolCallId, args }] },
+        {
+          content: [{ type: "tool-result", ...ofTool, toolCallId, result }],
+          providerOptions: {
+            cursor: {
+              highLevelToolCallResult: {
+                isError: outputDigest === undefined,
+                ...(outputDigest !== undefined && { outputDigest }),
+              },
+            },
+          },
+        },
       ]
 
+      const chose = (answer: Schema.JsonObject) => ({ success: { answers: [{ questionId: "color", ...answer }] } })
+
       const records = [
-        ...asked("r1", "call-1"),
-        {
-          content: [{ type: "tool-result", ...ofTool, result: "Selected red" }],
-          providerOptions: result(false, {
-            success: { answers: [{ questionId: "color", selectedOptionIds: ["red"] }] },
-          }),
-        },
-        ...asked("r2", "call-2"),
-        {
-          content: [{ type: "tool-result", ...ofTool, toolCallId: "call-2", result: "Interrupted" }],
-          providerOptions: result(true),
-        },
+        user(),
+        ...asked("unlinked", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        user("r1"),
+        ...asked("stepped", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        ...asked("beside", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        user("r2"),
+        ...asked("unseen", "Wrote green", chose({ selectedOptionIds: [], words: "green" })),
+        ...asked("cut", "Interrupted"),
       ]
+
+      const option = (id: string, label: string): Fields => [
+        [1, id],
+        [2, label],
+      ]
+
+      const question: Fields = [
+        [1, "color"],
+        [2, "Which color?"],
+        [3, option("red", "Red")],
+        [3, option("blue", "Blue")],
+      ]
+
+      const answer: Fields = [
+        [1, "color"],
+        [2, "blue"],
+      ]
+
+      const call: Fields = [
+        [
+          23,
+          [
+            [1, [[2, question]]],
+            [2, [[1, [[1, answer]]]]],
+          ],
+        ],
+        [57, "stepped"],
+      ]
+
+      const first = records.length
+      const turn = (...fields: Fields): Fields => [[1, [[1, blobId(first)], ...fields]]]
 
       const blobs: ReadonlyArray<Exclude<Value, number>> = [
         ...records.map((record) => JSON.stringify(record)),
         [[1, "Ask me"]],
+        [[1, [[1, "Looking."]]]],
+        [[2, call]],
+        turn(),
+        turn([2, blobId(first + 1)], [2, blobId(first + 2)], [3, "r1"]),
+        turn([3, "r2"]),
         [
-          [
-            1,
-            [
-              [1, blobId(6)],
-              [3, "r1"],
-            ],
-          ],
+          ...records.map((_, n): readonly [number, Value] => [1, blobId(n)]),
+          [8, blobId(first + 3)],
+          [8, blobId(first + 4)],
+          [8, blobId(first + 5)],
         ],
-        [
-          [
-            1,
-            [
-              [1, blobId(6)],
-              [3, "r2"],
-            ],
-          ],
-        ],
-        [...records.map((_, n): readonly [number, Value] => [1, blobId(n)]), [8, blobId(7)], [8, blobId(8)]],
       ]
 
       yield* Effect.forEach(
@@ -256,18 +290,23 @@ describe("conversations read from a harness's database", () => {
         (value, n) =>
           sql`INSERT INTO cursorDiskKV VALUES (${`agentKv:blob:${Hex.encode(blobId(n))}`}, ${bytesOf(value)})`,
       )
-      yield* sql`INSERT INTO ItemTable VALUES ('agentHost:sessionManifest', ${JSON.stringify({ manifestVersion: 1, latestRootBlobIdHex: Hex.encode(blobId(9)) })})`
+      yield* sql`INSERT INTO ItemTable VALUES ('agentHost:sessionManifest', ${JSON.stringify({ manifestVersion: 1, latestRootBlobIdHex: Hex.encode(blobId(blobs.length - 1)) })})`
+
+      const shown = (chosen: string) =>
+        `tool:AskQuestion:output-available:${JSON.stringify({ answers: [{ question: "Which color?", chosen: [chosen] }] })}:Question`
 
       assert.deepStrictEqual(conversation(yield* readFrom(grokReader(opened(sql)), "", "c1", 0)), [
+        ["user", ["text:Ask me"]],
+        ["user", ["text:Ask me"]],
+        ["assistant", ["text:Looking.", shown("Blue"), shown("Red")]],
         ["user", ["text:Ask me"]],
         [
           "assistant",
           [
-            `tool:AskQuestion:output-available:${JSON.stringify({ answers: [{ question: "Which color?", chosen: ["Red"] }] })}:Question`,
+            `tool:AskQuestion:output-available:${JSON.stringify("Wrote green")}:Question`,
+            "tool:AskQuestion:output-error:Interrupted:Question",
           ],
         ],
-        ["user", ["text:Ask me"]],
-        ["assistant", ["tool:AskQuestion:output-error:Interrupted:Question"]],
       ])
     }).pipe(Effect.provide(memorySqlOnly)),
   )
