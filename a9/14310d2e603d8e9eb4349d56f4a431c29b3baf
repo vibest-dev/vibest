@@ -1,0 +1,21 @@
+packages/desktop/features/sidebar/scripts/drop-divider-after-a-restart.json
+  s_e55e4f434d4d97::t_fe182b6e4baeb9 18-25,29-45,56-60
+docs/features/desktop.md
+  s_e55e4f434d4d97::t_de5d2f7e4908fb 110-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a914310d2e603d8e9eb4349d56f4a431c29b3baf",
+  "prompts": {},
+  "sessions": {
+    "s_e55e4f434d4d97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "573b9908-48c4-4d2a-a965-2e25c38b554e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
