@@ -85,7 +85,7 @@ export const make = Effect.gen(function* () {
   const git = yield* Git.Service
   const location = yield* WorktreeLocation.Service
   const vibest = yield* VibestCommand
-  const { launched } = yield* Executions.Service
+  const { launched, awaitCandidate } = yield* Executions.Service
   const { openFirst } = yield* Typed.Service
   const locks = yield* SessionLocks.Service
   const self = yield* Identity.Service
@@ -327,12 +327,22 @@ export const make = Effect.gen(function* () {
         ? Effect.void
         : Effect.flatMap(openFirst(session.id, first.onHandover), (opened) => Ref.set(execution, opened))
 
+    const ready = (h: Runtime, row: SessionRow, terminal: Terminal) =>
+      Effect.gen(function* () {
+        const process = row.process?.id
+
+        if (process !== undefined)
+          yield* awaitCandidate(h, terminal, yield* harnesses.get(harnessIdOf(row)), row, process)
+
+        return Pickup.Taken()
+      })
+
     const deliver = (h: Runtime, row: SessionRow, terminal: Terminal) =>
-      Effect.flatMap(Ref.get(execution), (opened) =>
-        opened === undefined || first === undefined
-          ? Effect.succeed(Pickup.Taken())
-          : launched(h, row, terminal, opened, first.text),
-      )
+      first === undefined
+        ? ready(h, row, terminal)
+        : Effect.flatMap(Ref.get(execution), (opened) =>
+            opened === undefined ? Effect.succeed(Pickup.Taken()) : launched(h, row, terminal, opened, first.text),
+          )
 
     const abandoned = (cause: Cause.Cause<unknown>): Effect.Effect<void> =>
       Effect.gen(function* () {
@@ -533,7 +543,7 @@ export const make = Effect.gen(function* () {
   }, provided)
 
   const start = Effect.fn("Launcher.start")(
-    function* (h: Runtime, session: SessionRow, first: FirstInput, now: StartNow = {}) {
+    function* (h: Runtime, session: SessionRow, first: FirstInput | undefined, now: StartNow = {}) {
       const { root, cwd } = yield* locate(session)
       const beside = now.splitFrom === undefined ? undefined : yield* splitRow(now.splitFrom)
       const near = beside === undefined ? undefined : terminalOf(beside)?.target

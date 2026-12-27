@@ -28,7 +28,7 @@ import {
 import { installers, packageRegistry, runnerDir } from "../world/package-managers.ts"
 import { NEWER_VERSION, OLDER_VERSION, olderRelease, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
-import { idle, idleStoppedThenWoken, RESTARTING } from "./restart.ts"
+import { idle, idleReopenedThenAsked, RESTARTING } from "./restart.ts"
 
 export const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
 
@@ -380,7 +380,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
     expect(vibestd?.version === buildVersion, `vibest status after the update: ${out(status)}`)
 
     for (const { id, pid } of [before.sub, before.entry])
-      await idleStoppedThenWoken(w, id, pid!, async (args) => {
+      await idleReopenedThenAsked(w, id, pid!, async (args) => {
         const sent = await run(args)
         expect(sent.code === 0, `vibest send to ${id} after the update: ${out(sent)}`)
 
@@ -509,7 +509,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart asks the older vibestd to stop with server.stop, vibestd answers with this version, the idle agents stop and their next message resumes them in new panes on the same sessions and conversations, sessions are still listed, and so are the issues the older release made",
+      "an older release installed with install.sh, running vibestd and Pi agents, moves onto this build by install.sh and then vibest server restart: the restart asks the older vibestd to stop with server.stop, vibestd answers with this version, the idle agents are opened again in new panes on the same sessions and conversations and take their next message, sessions are still listed, and so are the issues the older release made",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -550,7 +550,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U12",
     title:
-      "vibest upgrade run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and stops its idle agents, whose next message resumes them in new panes on the same sessions and conversations",
+      "vibest upgrade run by this build replaces the vibestd of an older release installed with install.sh, once its link runs this build as an update leaves it, and opens its idle agents again in new panes on the same sessions and conversations, where they take their next message",
     run: async (w) => {
       needs("pi", "herdr")
       const model = holdsSlowMessageModel()
@@ -925,7 +925,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U20",
     title:
-      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest upgrade: vibestd answers with this version, the idle agents stop and their next message resumes them in new panes on the same sessions and conversations",
+      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest upgrade: vibestd answers with this version, the idle agents are opened again in new panes on the same sessions and conversations and take their next message",
     run: async (w) => {
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")

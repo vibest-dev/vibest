@@ -16,7 +16,7 @@ import {
 } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
+import { Cause, Clock, Context, Effect, Fiber, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import {
@@ -139,6 +139,8 @@ export const make = Effect.gen(function* () {
   const reactor = yield* Reactor.make
   const lock = yield* Semaphore.make(1)
   const { worktreeOf } = launcher
+  const reopening = new Set<Session.Id>()
+  const launches = new Map<Session.Id, Fiber.Fiber<void>>()
 
   const start = yield* Start.make
   const { startOf, provided, chosenRuntime, attach, allocating, prepare } = start
@@ -194,7 +196,15 @@ export const make = Effect.gen(function* () {
       yield* setup.run({ sessionId: id, projectId: session.projectId, checkout: root, directory: cwd })
     })
 
-  const launch = (id: Session.Id, process: number, now: StartNow | undefined) =>
+  const creatorPlaced = (id: Session.Id) =>
+    Effect.gen(function* () {
+      const creator = yield* sessionStore.creatorOf(id)
+      const starting = creator !== undefined && "local" in creator ? launches.get(creator.local) : undefined
+
+      if (starting !== undefined) yield* Fiber.await(starting)
+    })
+
+  const launch = (id: Session.Id, process: number, now: StartNow | undefined, withoutInput: boolean) =>
     Effect.suspend(() => {
       const leave = drain.track(`start ${id}`)
 
@@ -204,14 +214,18 @@ export const make = Effect.gen(function* () {
         if (session === undefined || archived(session) || session.process?.id !== process) return
         const h = yield* runtimes.route(session.choice.runtime)
         yield* runtimes.online(h)
-        yield* delivery.deliverQueued(h, session, undefined, (text, onHandover) =>
-          launcher.start(h, session, { text, onHandover }, now),
-        )
+
+        if (withoutInput) yield* launcher.start(h, session, undefined, now)
+        else
+          yield* delivery.deliverQueued(h, session, undefined, (text, onHandover) =>
+            launcher.start(h, session, { text, onHandover }, now),
+          )
       })
 
       const failed = (cause: Cause.Cause<unknown>) => failStart(id, process, cause)
 
-      return setUp(id).pipe(
+      return creatorPlaced(id).pipe(
+        Effect.andThen(setUp(id)),
         Effect.onError(failed),
         Effect.andThen(locks.withLock(id)(start.pipe(Effect.onError(failed)))),
         Effect.ensuring(endUnplaced(id, process)),
@@ -230,14 +244,19 @@ export const make = Effect.gen(function* () {
   const admitWaiting = (now?: { readonly id: Session.Id; readonly routing: Routing; readonly start: StartNow }) =>
     Effect.gen(function* () {
       const max = yield* admission.limit
+      const asked = [...reopening]
+      const queue = yield* sessionStore.waitQueue(undefined, asked)
 
-      for (const id of yield* sessionStore.waitQueue()) {
+      for (const id of asked) if (!queue.includes(id)) reopening.delete(id)
+
+      for (const id of queue) {
         const session = yield* sessionStore.getSession(id)
 
         if (session === undefined) continue
         const start = yield* startOf(session, now?.id === id ? now.routing : undefined)
 
         if (unresumable(session, start.resume)) {
+          reopening.delete(id)
           yield* failStart(
             id,
             undefined,
@@ -255,18 +274,35 @@ export const make = Effect.gen(function* () {
 
         if (admitted === "full") return
 
-        if (admitted !== "gone")
-          yield* Effect.forkIn(launch(id, admitted, now?.id === id ? now.start : undefined), scope)
+        const withoutInput = reopening.delete(id)
+
+        if (admitted === "gone") continue
+
+        const launching = yield* Effect.forkIn(
+          launch(id, admitted, now?.id === id ? now.start : undefined, withoutInput),
+          scope,
+        )
+
+        launches.set(id, launching)
+        launching.addObserver(() => {
+          if (launches.get(id) === launching) launches.delete(id)
+        })
       }
     })
 
   const roomNow = Effect.gen(function* () {
-    if ((yield* sessionStore.waitQueue()).length > 0) return false
+    if ((yield* sessionStore.waitQueue(undefined, [...reopening])).length > 0) return false
 
     return yield* sessionStore.hasRoom(yield* admission.limit)
   })
 
   const walk = lock.withPermits(1)(admitWaiting())
+
+  const reopen = Effect.fn("Dispatch.reopen")(function* (id: Session.Id) {
+    yield* plugins.settled
+    reopening.add(id)
+    yield* walk.pipe(Reactor.logFailure(`reopen ${id}`))
+  })
 
   const directoryOf = (input: RunInput, id: string) =>
     Effect.gen(function* () {
@@ -612,7 +648,7 @@ export const make = Effect.gen(function* () {
     scope,
   )
 
-  return { run, handoff }
+  return { run, handoff, reopen }
 })
 
 export type Interface = Effect.Success<typeof make>

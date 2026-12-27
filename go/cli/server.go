@@ -584,9 +584,9 @@ func restartQuestion(working, idle int) string {
 		clauses = append(clauses, strconv.Itoa(working)+" working are interrupted and continue")
 	}
 	if idle == 1 {
-		clauses = append(clauses, "1 idle resumes on its next message")
+		clauses = append(clauses, "1 idle reopens")
 	} else if idle > 1 {
-		clauses = append(clauses, strconv.Itoa(idle)+" idle resume on their next message")
+		clauses = append(clauses, strconv.Itoa(idle)+" idle reopen")
 	}
 	return "Restart " + agentCount(working+idle) + "? " + strings.Join(clauses, "; ") + "."
 }

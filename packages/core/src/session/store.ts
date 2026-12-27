@@ -793,9 +793,10 @@ export const make = Effect.gen(function* () {
 
     hasRoom: Effect.fn("SessionStore.hasRoom")(roomFor, Effect.orDie),
 
-    waitQueue: Effect.fn("SessionStore.waitQueue")((id?: string) =>
+    waitQueue: Effect.fn("SessionStore.waitQueue")((id?: string, reopening: ReadonlyArray<string> = []) =>
       sql<{ id: string }>`SELECT s.id FROM session s
-        WHERE ${id === undefined ? sql`1` : sql`s.id = ${id}`} AND ${startable} AND ${pendingInput}
+        WHERE ${id === undefined ? sql`1` : sql`s.id = ${id}`} AND ${startable}
+          AND (${pendingInput} OR ${reopening.length === 0 ? sql`0` : sql.in("s.id", reopening)})
         ORDER BY s.created_at, s.id`.pipe(
         Effect.map((rows) => rows.map((row) => Session.Id.make(row.id))),
         Effect.orDie,
