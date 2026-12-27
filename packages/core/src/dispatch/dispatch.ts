@@ -16,7 +16,20 @@ import {
 } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Clock, Context, Effect, Fiber, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
+import {
+  Cause,
+  Clock,
+  Context,
+  Deferred,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Ref,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect"
 
 import { Bus } from "../bus.ts"
 import {
@@ -139,8 +152,7 @@ export const make = Effect.gen(function* () {
   const reactor = yield* Reactor.make
   const lock = yield* Semaphore.make(1)
   const { worktreeOf } = launcher
-  const reopening = new Set<Session.Id>()
-  const launches = new Map<Session.Id, Fiber.Fiber<void>>()
+  const placing = new Map<Session.Id, Deferred.Deferred<void>>()
 
   const start = yield* Start.make
   const { startOf, provided, chosenRuntime, attach, allocating, prepare } = start
@@ -199,12 +211,12 @@ export const make = Effect.gen(function* () {
   const creatorPlaced = (id: Session.Id) =>
     Effect.gen(function* () {
       const creator = yield* sessionStore.creatorOf(id)
-      const starting = creator !== undefined && "local" in creator ? launches.get(creator.local) : undefined
+      const placed = creator !== undefined && "local" in creator ? placing.get(creator.local) : undefined
 
-      if (starting !== undefined) yield* Fiber.await(starting)
+      if (placed !== undefined) yield* Deferred.await(placed)
     })
 
-  const launch = (id: Session.Id, process: number, now: StartNow | undefined, withoutInput: boolean) =>
+  const launch = (id: Session.Id, process: number, now: StartNow, withoutInput: boolean) =>
     Effect.suspend(() => {
       const leave = drain.track(`start ${id}`)
 
@@ -241,57 +253,61 @@ export const make = Effect.gen(function* () {
     session.process.harness === session.choice.harness &&
     harnesses.find(session.choice.harness)?.ownHarnessSessionId !== true
 
-  const admitWaiting = (now?: { readonly id: Session.Id; readonly routing: Routing; readonly start: StartNow }) =>
+  type Now = { readonly id: Session.Id; readonly routing: Routing; readonly start: StartNow }
+
+  const admit = (id: Session.Id, max: number | undefined, now: Now | undefined, withoutInput: boolean) =>
     Effect.gen(function* () {
-      const max = yield* admission.limit
-      const asked = [...reopening]
-      const queue = yield* sessionStore.waitQueue(undefined, asked)
+      const session = yield* sessionStore.getSession(id)
 
-      for (const id of asked) if (!queue.includes(id)) reopening.delete(id)
+      if (session === undefined) return "gone" as const
+      const start = yield* startOf(session, now?.id === id ? now.routing : undefined)
 
-      for (const id of queue) {
-        const session = yield* sessionStore.getSession(id)
-
-        if (session === undefined) continue
-        const start = yield* startOf(session, now?.id === id ? now.routing : undefined)
-
-        if (unresumable(session, start.resume)) {
-          reopening.delete(id)
-          yield* failStart(
-            id,
-            undefined,
-            Cause.fail(
-              new SessionNotFound({
-                sessionId: id,
-                message: `${id} exited before the runtime reported its session id; run a new session`,
-              }),
-            ),
-          )
-          continue
-        }
-
-        const admitted = yield* sessionStore.admitProcess(id, start, max)
-
-        if (admitted === "full") return
-
-        const withoutInput = reopening.delete(id)
-
-        if (admitted === "gone") continue
-
-        const launching = yield* Effect.forkIn(
-          launch(id, admitted, now?.id === id ? now.start : undefined, withoutInput),
-          scope,
+      if (unresumable(session, start.resume)) {
+        yield* failStart(
+          id,
+          undefined,
+          Cause.fail(
+            new SessionNotFound({
+              sessionId: id,
+              message: `${id} exited before the runtime reported its session id; run a new session`,
+            }),
+          ),
         )
 
-        launches.set(id, launching)
-        launching.addObserver(() => {
-          if (launches.get(id) === launching) launches.delete(id)
-        })
+        return "gone" as const
       }
+
+      const admitted = yield* sessionStore.admitProcess(id, start, max)
+
+      if (admitted === "full" || admitted === "gone") return admitted
+
+      const placed = yield* Deferred.make<void>()
+      const onPlaced = Effect.asVoid(Deferred.succeed(placed, undefined))
+      placing.set(id, placed)
+
+      yield* launch(id, admitted, { ...(now?.id === id && now.start), onPlaced }, withoutInput).pipe(
+        Effect.ensuring(
+          Effect.suspend(() => {
+            if (placing.get(id) === placed) placing.delete(id)
+
+            return onPlaced
+          }),
+        ),
+        Effect.forkIn(scope),
+      )
+
+      return "started" as const
+    })
+
+  const admitWaiting = (now?: Now) =>
+    Effect.gen(function* () {
+      const max = yield* admission.limit
+
+      for (const id of yield* sessionStore.waitQueue()) if ((yield* admit(id, max, now, false)) === "full") return
     })
 
   const roomNow = Effect.gen(function* () {
-    if ((yield* sessionStore.waitQueue(undefined, [...reopening])).length > 0) return false
+    if ((yield* sessionStore.waitQueue()).length > 0) return false
 
     return yield* sessionStore.hasRoom(yield* admission.limit)
   })
@@ -300,8 +316,11 @@ export const make = Effect.gen(function* () {
 
   const reopen = Effect.fn("Dispatch.reopen")(function* (id: Session.Id) {
     yield* plugins.settled
-    reopening.add(id)
-    yield* walk.pipe(Reactor.logFailure(`reopen ${id}`))
+    yield* Effect.gen(function* () {
+      yield* admitWaiting()
+
+      if (yield* roomNow) yield* admit(id, yield* admission.limit, undefined, true)
+    }).pipe(lock.withPermits(1), Reactor.logFailure(`reopen ${id}`))
   })
 
   const directoryOf = (input: RunInput, id: string) =>

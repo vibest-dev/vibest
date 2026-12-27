@@ -118,18 +118,40 @@ describe.concurrent("Session.restart", () => {
     { harnesses: [PULLING_PI] },
   )
 
-  test(
-    "an idle agent waits for room under the limit on running agents",
-    Effect.gen(function* () {
-      const { child, sessions, sessionStore } = yield* threeAgents
-      yield* (yield* Admission.Service).configure([{ max: 1 }])
-      yield* sessions.restart([child], undefined)
-      yield* until(processEnds(child), (ends) => ends.length === 1)
-      yield* settled
-      assert.strictEqual((yield* sessionStore.getSession(child))!.process!.id, 1)
-      yield* (yield* Admission.Service).configure([{ max: 10 }])
-      yield* running(child, 2)
-    }),
-    { harnesses: [PULLING_PI] },
-  )
+  for (const older of ["idle", "working"] as const)
+    test(
+      `under a limit of 1 the interrupted work goes on and the idle agent stays closed until its next message, with the ${older} one older`,
+      Effect.gen(function* () {
+        const repo = yield* makeRepository
+        const { id: first, sessions, sessionStore, entryId } = yield* runWorking(repo, PULLING_PI.id)
+        const { sessionId: second } = yield* sessions.run(yield* runInput(repo, PULLING_PI.id))
+        yield* until(sessionStore.executionTaken(second), Boolean)
+        const [idle, working] = older === "idle" ? [first, second] : [second, first]
+        yield* sessionStore.noteConversation(idle, "conversation-idle")
+        yield* sessionStore.noteConversation(working, "conversation-working")
+        yield* writeEnd(idle, PULLING_PI.id, {
+          reply: "done",
+          executionId: (yield* sessionStore.openExecution(idle))!,
+        })
+        yield* settled
+        yield* sessionStore.endProcess(entryId, "exited")
+        yield* (yield* Admission.Service).configure([{ max: 1 }])
+
+        yield* sessions.restart([first, second], undefined)
+        yield* running(working, 2)
+        yield* until(processEnds(idle), (ends) => ends.length === 1)
+        yield* settled
+
+        assert.isDefined(yield* sessionStore.openExecution(working))
+        assert.deepStrictEqual(yield* processEnds(idle), ["restart"])
+        assert.strictEqual((yield* sessions.get(idle)).state, "open")
+
+        yield* (yield* Admission.Service).configure([{ max: 2 }])
+        yield* settled
+        assert.strictEqual((yield* sessionStore.getSession(idle))!.process!.id, 1)
+        yield* sessions.send(idle, "go on")
+        yield* running(idle, 2)
+      }),
+      { harnesses: [PULLING_PI] },
+    )
 })
