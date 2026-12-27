@@ -1,14 +1,21 @@
 packages/core/test/retry.test.ts
   s_d3c2e3734b81bb::t_850a1861c7e529 19
   s_d3c2e3734b81bb::t_da29667c0629f0 1-18,20-125
+  s_d3c2e3734b81bb::t_897bf18f9edc8f 1-18,20-123
+  s_d3c2e3734b81bb::t_a939c0edf08d07 124-125
 packages/core/src/project/store.ts
   s_d3c2e3734b81bb::t_d1440fe166d018 13,124,149,155
+  s_d3c2e3734b81bb::t_75ded79cb159c0 13,124,149,155
 packages/core/src/provider/retry.ts
   s_d3c2e3734b81bb::t_3e64a6ef9a0f9b 2,7-8,10-12,17,19,47
+  s_d3c2e3734b81bb::t_aa6b23a303cd38 2,7-8,10-12,17,19,47
 packages/core/src/worktree/git.ts
   s_d3c2e3734b81bb::t_cea387431732a4 78-83,122
+  s_d3c2e3734b81bb::t_24c15cfa4d31c3 78-83,122
 packages/core/src/worktree/service.ts
   s_d3c2e3734b81bb::t_d6fc1e870051a0 3,29-30
+  s_d3c2e3734b81bb::t_94f91a6ea137e1 3,29
+  s_d3c2e3734b81bb::t_174472cce4dd46 30
 ---
 {
   "schema_version": "authorship/3.0.0",
