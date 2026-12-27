@@ -404,7 +404,7 @@ await step("Stop and Start", async () => {
   )
   note("shop is still there", (await folder("vibest", "project", "ls", "--all")).out.includes("shop"))
 
-  for (const colours of ["Homebrew", "Ocean", "Novel"]) {
+  for (const colours of ["Basic", "Homebrew", "Ocean", "Novel", "Grass"]) {
     await osa(`tell application "Terminal" to set default settings to settings set "${colours}"`)
     await invited(`19-${colours}`, colours)
   }
