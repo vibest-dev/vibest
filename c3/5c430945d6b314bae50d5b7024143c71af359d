@@ -1,0 +1,28 @@
+packages/desktop/features/panes/src/tab_menu.rs
+  s_15a93171e0ad52::t_ca57de140daa3b 267
+packages/desktop/features/panes/src/peek.rs
+  s_15a93171e0ad52::t_c52c91d9d1dd42 224
+packages/desktop/features/project/scripts/agents-away.json
+  s_15a93171e0ad52::t_777724deb6ce46 32-36,41-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c35c430945d6b314bae50d5b7024143c71af359d",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_777724deb6ce46": 17,
+    "t_c52c91d9d1dd42": 17,
+    "t_ca57de140daa3b": 17
+  }
+}
