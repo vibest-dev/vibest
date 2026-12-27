@@ -14,10 +14,9 @@ use vibest_state::changes::{ChangedFile, FileGroup, GroupKind, Selection};
 use vibest_ui::changed::{line_counts, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, ringed};
+use vibest_ui::parts::{chevron, file_words, list_line, list_row, ringed};
 use vibest_ui::style::{
-    EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIZE_ICON_SM, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM,
+    EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, SIZE_ICON_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -111,19 +110,9 @@ fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
             let drawn = read.and_then(|read| read.file(selection));
             drawn.map(|drawn| file(selection, drawn, &changes.page, alone, &p))
         }
-        Row::NoBase => Some(line(&p).child(text(NO_BASE).font(TEXT_XS).color(p.muted_foreground).truncate())),
+        Row::NoBase => Some(list_line().child(text(NO_BASE).font(TEXT_XS).color(p.muted_foreground).truncate())),
     };
-    drawn.unwrap_or_else(|| line(&p))
-}
-
-fn line(p: &Palette) -> El {
-    ringed(row(), p)
-        .w_full()
-        .h(LIST_ROW_HEIGHT)
-        .px(LIST_ROW_PADDING)
-        .gap(INLINE_GAP)
-        .center_y()
-        .radius(LIST_ROW_ROUNDED)
+    drawn.unwrap_or_else(list_line)
 }
 
 fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
@@ -143,7 +132,8 @@ fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
         Some(_) => title.help(whole),
         None => title.help_when_truncated(whole),
     };
-    line(p)
+    ringed(list_line(), p)
+        .radius(LIST_ROW_ROUNDED)
         .label(whole)
         .focusable(true)
         .focus_on_press()
@@ -169,7 +159,6 @@ fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
 }
 
 fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bool, p: &Palette) -> El {
-    let (folder, name) = file.path.rsplit_once('/').unwrap_or(("", &file.path));
     let is_open = page.open() == Some(selection);
     let toggles = |selection: &Selection| {
         let selection = selection.clone();
@@ -181,17 +170,6 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
                 with_page(app, |page, store| page.toggle(store, selection.clone()));
             }
         }
-    };
-    // The folder has what the name leaves.
-    let folder = text(folder)
-        .font(TEXT_XS)
-        .color(p.muted_foreground)
-        .truncate()
-        .grow(1.0)
-        .min_w(0.0);
-    let line = match is_open {
-        true => line(p).fill(p.selected),
-        false => line(p).hover_fill(p.accent),
     };
     let count = page.comments_on(selection);
     let comments = (count > 0).then(|| {
@@ -205,6 +183,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         let seen = icon(&icons::CHECK, SIZE_ICON_SM).color(p.muted_foreground);
         seen.key(format!("seen-{:?}-{}", selection.group, selection.path))
     });
+    let line = list_row(is_open, p);
     let line = match page.on_disk(file) {
         Some(there) => draggable(line, there),
         None => line,
@@ -215,8 +194,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         .focus_on_press()
         .focus_selected(is_open)
         .child(row().w(SIZE_ICON_SM).child(status_letter(file.status, p)))
-        .child(text(name).font(TEXT_SM).color(p.foreground).truncate())
-        .child(folder)
+        .children(file_words(&file.path, p))
         .children(comments)
         .children(seen)
         .children(line_counts(file.stat.add, file.stat.del, p))

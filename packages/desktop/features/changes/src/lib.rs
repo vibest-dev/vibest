@@ -14,7 +14,7 @@ mod list;
 
 use std::collections::HashSet;
 
-use rune::{Color, Cx, El, Image, TextEdit, Transition, Tx, col, row, text};
+use rune::{Color, Cx, El, Image, TextEdit, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, MenuState};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::changes_page::{ChangesPage, News};
@@ -26,6 +26,7 @@ use vibest_state::changes::GroupKind;
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{self, icon_button, pill};
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
@@ -132,10 +133,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .shrink()
         .min_h(0.0)
         .child(header(app, &k, &p))
-        .children(stale(app, &p))
-        // Another page of the panel is there at once.
-        .mount_whole()
-        .transition(Transition::none());
+        .children(stale(app, &p));
+    // Another page of the panel is there at once.
+    let page = at_once(page);
     let foot = col().key(FOOT).w_full().children(comments::bar(app, &k, &p));
     let rows = list::rows(changes);
     if rows.is_empty() {

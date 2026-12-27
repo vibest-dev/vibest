@@ -39,7 +39,7 @@
 //!   [`library_page::LibraryPage`] for the Library, [`files_page::FilesPage`] for Files, [`changes_page::ChangesPage`] for Changes, [`pulls_page::PullsPage`] for PRs, and
 //!   [`watch_files`] tells when to read again.
 //! - [`alerts::Alerts`] tells what needs the person or has finished, and plays its sound.
-//! - [`attached::read`] reads the files that go with a message.
+//! - [`attached::Adding`] reads the files that go with a message, and keeps the order in which they were added.
 //! - [`saved::Keeper`] keeps state.json. [`a2ui`]: the forms of Attention.
 #![allow(
     clippy::disallowed_methods,

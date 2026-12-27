@@ -18,11 +18,11 @@ use vibest_state::panel_tabs::{FilePull, PanelFile};
 use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_note};
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, empty_state, ringed};
+use vibest_ui::parts::{chevron, empty_state, list_row};
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST, SIZE_TOOLBAR, SPACING_1_5, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST,
+    SIZE_TOOLBAR, SPACING_1_5, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -196,14 +196,7 @@ fn draw(id: PageId, drawn: &Row, many: bool, p: &Palette) -> El {
 }
 
 fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette) -> El {
-    ringed(row(), p)
-        .w_full()
-        .h(LIST_ROW_HEIGHT)
-        .px(LIST_ROW_PADDING)
-        .gap(INLINE_GAP)
-        .center_y()
-        .radius(LIST_ROW_ROUNDED)
-        .hover_fill(p.accent)
+    list_row(false, p)
         .label(state.label())
         .focusable(true)
         .focus_on_press()
@@ -265,15 +258,9 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         let pull = pull.clone();
         move |app: &mut App, tx: &mut Tx| open(app, id, &pull, keep, tx)
     };
-    ringed(row(), p)
-        .w_full()
+    list_row(false, p)
         .h(LIST_ROW_TWO_LINES)
-        .px(LIST_ROW_PADDING)
         .py(SPACING_1_5)
-        .gap(INLINE_GAP)
-        .center_y()
-        .radius(LIST_ROW_ROUNDED)
-        .hover_fill(p.accent)
         .label(pull.title.as_str())
         .focusable(true)
         .focus_on_press()

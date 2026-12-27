@@ -56,6 +56,61 @@ it("groups issues by vibest status order, each by number, and counts open ones",
   expect(openIssueCount(issues)).toBe(6)
 })
 
+it("unfolds a closed group in the list when clicked", () => {
+  const issues = [issueOf(1, "done"), issueOf(2, "todo")]
+  const { groups } = issueResults(issues, links, { ...filter, flipped: new Set(["done"]) })
+
+  expect(groups.map((g) => [g.status, g.folded, g.rows.map((row) => row.issue.number)])).toEqual([
+    ["todo", false, [2]],
+    ["done", false, [1]],
+  ])
+})
+
+it("shows a non-PR URL artifact as a link chip without making it the row target", () => {
+  const url = "https://example.com/notes"
+  const row = issueResults([issueOf(1, "in_review", { artifacts: [url] })], links, filter).groups[0]!.rows[0]!
+
+  expect(row.chips).toEqual([
+    {
+      name: `Open link ${url}`,
+      label: { value: url, matches: [] },
+      target: { type: "url", url },
+    },
+  ])
+  expect(row.target).toBeUndefined()
+})
+
+it("says Not started on an unstarted todo and names the past state when sessions are over", () => {
+  const stopped = makeSession({ sessionId: "ses_stopped", title: "Reviewer", state: "stopped", address: null }).session
+
+  const archived = makeSession({
+    sessionId: "ses_archived",
+    title: "Planner",
+    state: "archived",
+    address: null,
+  }).session
+
+  const pastLinks: IssueLinks = {
+    live: new Map(),
+    past: new Map([
+      [sessionKey(stopped), stopped],
+      [sessionKey(archived), archived],
+    ]),
+    headings: new Map(),
+  }
+
+  const rowOf = (item: ReturnType<typeof issueOf>) => issueResults([item], pastLinks, filter).groups[0]!.rows[0]!
+  const stoppedRow = rowOf(issueOf(3, "in_review", { sessions: [stopped] }))
+  const archivedRow = rowOf(issueOf(4, "in_review", { sessions: [archived] }))
+
+  expect(rowOf(issueOf(1, "todo")).subtitle).toBe("Not started")
+  expect(rowOf(issueOf(2, "backlog")).subtitle).toBe("")
+  expect(stoppedRow.subtitle).toBe("Stopped")
+  expect(stoppedRow.target).toBeUndefined()
+  expect(archivedRow.subtitle).toBe("Archived")
+  expect(archivedRow.target).toBeUndefined()
+})
+
 it("shows a chip per link, uses the live state independently of the issue and opens file, PR, then live session", () => {
   const live = makeSession({ title: "Builder" })
   const stopped = makeSession({ environmentId: MINI, title: "Reviewer", state: "stopped", address: null })
