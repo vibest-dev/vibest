@@ -20,6 +20,7 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::model::Session;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::dialog::{self, confirm};
+use vibest_ui::hover;
 use vibest_ui::parts::{empty_state, pill};
 use vibest_ui::style::INLINE_GAP;
 use vibest_ui::theme::Palette;
@@ -220,8 +221,9 @@ pub(crate) fn rename(app: &mut App, renaming: Option<Renaming>) {
     }
 }
 
-fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let polled = [
+        !app[&PANES].menu.is_open() && hover::release(app, now, tx),
         start::poll(app, tx),
         tab_menu::poll(app, tx),
         peek::poll(app),
@@ -269,7 +271,10 @@ pub(crate) fn opens(app: &App, project: &str, id: &str, of: MenuOf, button: El, 
     menu(project, id, &of)
         .trigger(button)
         .open(is_used && app[&STORE].focused_row(project) == id && app[&PANES].is_open(&of))
-        .on_toggle(move |app: &mut App| app[&PANES].open_menu(of.clone()))
+        .on_toggle(move |app: &mut App| {
+            hover::hold(app);
+            app[&PANES].open_menu(of.clone());
+        })
         .build_trigger(k)
 }
 
