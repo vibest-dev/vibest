@@ -203,9 +203,18 @@ pub fn turns(messages: &[VibestUiMessage], works: bool) -> Vec<Turn> {
             step.state = StepState::Stopped;
         }
     }
-    // vibestd says when a turn is over that it knows; any other goes on as long as the agent works.
-    let goes_on = execution.map_or(works, |id| !ends.contains_key(&id));
-    if let Some(last) = turns.last_mut().filter(|_| goes_on) {
+    // vibestd says when a turn is over that it knows; any other goes on as long as the agent works. What was sent from
+    // here stands below the turn that goes on, and does not end it.
+    let is_told = |id: &str| !id.starts_with(SENT);
+    let last = messages.iter().rfind(|message| is_told(&message.id));
+    let (last, goes_on) = match last.and_then(|message| message.metadata.execution_id) {
+        Some(id) => (
+            turns.iter_mut().rfind(|turn| is_told(&turn.id)),
+            !ends.contains_key(&id),
+        ),
+        None => (turns.last_mut(), works),
+    };
+    if let Some(last) = last.filter(|_| goes_on) {
         last.ended_at = None;
         for item in &mut last.items {
             if let Item::Step(Step { state, .. }) = item

@@ -421,6 +421,23 @@ mod tests {
     }
 
     #[test]
+    fn a_message_on_its_way_does_not_fold_the_turn_that_goes_on_above_it() {
+        let metadata = json!({ "harness": "agy", "time": 5, "executionId": 1 });
+        let step = tool("s1", "command", "node wait.mjs", "input-available");
+        let works = json!({ "id": "a", "role": "assistant", "metadata": metadata, "parts": [step] });
+        let sent = json!({ "id": "sent:1", "role": "user", "metadata": { "harness": "", "time": 9 },
+            "parts": [{ "type": "text", "text": "Go on" }] });
+        let shown = |messages: &[Value]| -> Vec<Row> {
+            let turns = of(messages, true);
+            turns.iter().flat_map(|turn| turn_rows(turn, |_| false)).collect()
+        };
+        assert_eq!(keys(&shown(&[works.clone(), sent.clone()])), ["s1", "sent:1"]);
+        let over = shown(&[works, end(20_000, "interrupted"), sent]);
+        assert_eq!(keys(&over), ["turn-1/worked", "sent:1"]);
+        assert_eq!(over[0].line, Line::Worked("Stopped after 20s · 1 step".into()));
+    }
+
+    #[test]
     fn steps_that_only_look_are_one_line_and_a_failed_one_is_not_among_them() {
         let done = "output-available";
         let parts = [
