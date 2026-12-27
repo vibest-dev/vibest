@@ -4,13 +4,14 @@ A session keeps its identity across harness runs. By default a child starts in a
 
 vibest sets these variables in the agent's environment. A runtime may set its own caller variables beside them.
 
-| Variable             | Value                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------- |
-| `VIBEST_SESSION_ID`  | This session's id                                                                        |
-| `VIBEST_HOME`        | The vibest home                                                                          |
-| `VIBEST_PROCESS_ID`  | The process id vibestd recorded for this launch, once it has one                         |
-| `VIBEST_CLI_PATH`    | The vibest binary that started the session, so the harness and its hooks run that binary |
-| `VIBEST_SECRETS_KEY` | Set empty, so a secrets key in the parent environment is not inherited                   |
+| Variable              | Value                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VIBEST_SESSION_ID`   | This session's id                                                                                                                                |
+| `VIBEST_HOME`         | The vibest home                                                                                                                                  |
+| `VIBEST_PROCESS_ID`   | The process id vibestd recorded for this launch, once it has one                                                                                 |
+| `VIBEST_CLI_PATH`     | The vibest binary that started the session, so the harness and its hooks run that binary                                                         |
+| `VIBEST_SECRETS_KEY`  | Set empty, so a secrets key in the parent environment is not inherited                                                                           |
+| `DISABLE_AUTO_UPDATE` | `true`, so oh-my-zsh by default does not ask to update itself before the agent starts; `zstyle ':omz:update' mode prompt` in `.zshrc` still asks |
 
 ## S1. Running a session
 
