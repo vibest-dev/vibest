@@ -1,0 +1,37 @@
+tools/oxlint/source/no-dependency-bags.mjs
+  s_9828eb3d269b60::t_fdd44591ffd2e5 28
+packages/mcp/src/pool.ts
+  s_9828eb3d269b60::t_fdd44591ffd2e5 18,21,31-32,40-52,58-63,65-78,81,99,102-114,126-157,161,164,183,187,193,195,202,204,215,221-393,399,426-476,519-530,532,535,550,590,593,596,603-605,609-615,620-624
+  s_9828eb3d269b60::t_5c6cd1f9817771 30
+tools/oxlint/README.md
+  s_9828eb3d269b60::t_fdd44591ffd2e5 25
+packages/mcp/test/npx-cache-shape-skill.test.ts
+  s_9828eb3d269b60::t_fdd44591ffd2e5 127-142
+packages/mcp/src/metadata-cache.ts
+  s_9828eb3d269b60::t_fdd44591ffd2e5 41-59
+packages/mcp/test/stdio-pool-events.test.ts
+  s_9828eb3d269b60::t_fdd44591ffd2e5 4,6,11,703-893
+packages/mcp/src/index.ts
+  s_9828eb3d269b60::t_8b9128d1d28ce7 1,10,18,28,31-39,44,73-84,131-145,155,158,165-379,386,415,454,501,509,541,586,600,618,628,635,643,821
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3e798dff58f339b87813a315f00245f786986deb",
+  "prompts": {},
+  "sessions": {
+    "s_9828eb3d269b60": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f537dc04-a553-4523-8afa-fd3701489af9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_5c6cd1f9817771": 2,
+    "t_8b9128d1d28ce7": 2,
+    "t_fdd44591ffd2e5": 2
+  }
+}
