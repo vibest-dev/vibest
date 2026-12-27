@@ -1,0 +1,25 @@
+go/cli/server.go
+  s_87a55205ce0d0d::t_b63faf4cf95564 65
+go/cli/upgrade.go
+  s_87a55205ce0d0d::t_4c0ad49653ed5b 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3694c9655ac3ee9a4f4f4253c531c0e7e4b0648c",
+  "prompts": {},
+  "sessions": {
+    "s_87a55205ce0d0d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7b999f80-8ca3-4117-a8a3-560a70c0fcea",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_4c0ad49653ed5b": 2,
+    "t_b63faf4cf95564": 2
+  }
+}
