@@ -22,8 +22,8 @@ use crate::look::tint;
 use crate::motion;
 use crate::style::{
     BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT,
-    OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR,
-    SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    OPACITY_DISABLED, PANE_FRAME, PANE_ROUNDED, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
+    SIZE_BAR, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -39,10 +39,10 @@ pub fn pane(k: &Kit, contents: El) -> El {
         .h_full()
         .min_w(0.0)
         .fill(p.background)
-        .radius(RADIUS_LG)
+        .radius(PANE_ROUNDED)
         .outline(BORDER_PANE, 0., p.pane_border)
         .shadow(shadow.y, shadow.blur, shadow.color)
-        .child(contents.w_full().h_full().min_w(0.).clip_rounded(RADIUS_LG))
+        .child(contents.w_full().h_full().min_w(0.).clip_rounded(PANE_ROUNDED))
 }
 
 /// The row at the top of a pane. It moves the window, and a double press on it zooms the window.
@@ -72,7 +72,7 @@ pub fn divider(key: &'static str) -> El {
 pub fn beside_lights(cx: &Cx<App>) -> f32 {
     // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
     // screen.
-    (cx.titlebar_inset() + LIGHTS_GAP - EDGE).max(EDGE)
+    (cx.titlebar_inset() + LIGHTS_GAP - PANE_FRAME).max(EDGE)
 }
 
 /// The skin of a button of Rune's kit, which fades each kind that is off in its own way, with the one that ours have. A

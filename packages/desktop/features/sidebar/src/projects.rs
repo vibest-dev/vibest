@@ -509,9 +509,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
             });
         });
     let card = if tabs.len() < 2 {
-        let line = line
-            .mx(super::SIDE + INLINE_GAP_TIGHT)
-            .child(name(&group.label, &p).font(TEXT_SM_MEDIUM).grow(1.));
+        let line = line.child(name(&group.label, &p).font(TEXT_SM_MEDIUM).grow(1.));
         let line = match app[&SIDEBAR].rows {
             Some(rows) => (rows.single)(app, group, tabs.first().copied(), line, k),
             None => line,
@@ -564,7 +562,7 @@ fn group_card(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], line: El, k: 
         } else {
             0.
         };
-        let fixed = 2. * (super::SIDE + INLINE_GAP_TIGHT + super::PAD) + TILE + SIZE_ICON_SM + 3. * INLINE_GAP;
+        let fixed = 2. * (super::SIDE + super::PAD) + TILE + SIZE_ICON_SM + 3. * INLINE_GAP;
         let title = written(&group.label, TEXT_SM_MEDIUM)
             + group
                 .machine
@@ -586,6 +584,7 @@ fn group_card(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], line: El, k: 
     };
     let head = line
         .mx(0.)
+        .px(super::PAD - INLINE_GAP_TIGHT)
         .focus_selected(on)
         .child(title.child(icon(arrow, SIZE_ICON_SM).color(p.dim)))
         .children(summary)

@@ -255,9 +255,12 @@ pub fn single(app: &App, group: &ProjectGroup, tab: Option<&TabEntry>, line: El,
         }
     };
     let adding = app[&PANES].is_open(&MenuOf::New(group.key.clone()));
-    line.children(
-        (adding || hover::current(app) == Some(group.key.as_str())).then(|| add_session(app, &group.key, true, k)),
-    )
+    if adding || hover::current(app) == Some(group.key.as_str()) {
+        line.pr(INLINE_GAP - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.)
+            .child(add_session(app, &group.key, true, k))
+    } else {
+        line
+    }
 }
 
 fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, project_line: Option<El>, k: &Kit) -> El {

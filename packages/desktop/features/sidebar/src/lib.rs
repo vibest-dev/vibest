@@ -21,14 +21,15 @@ use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP, RADIUS_MD, SECTION_MEDIUM, SIDEBAR_FOOTER, SIZE_ICON, TEXT_SM, TEXT_XS,
+    BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, RADIUS_MD, SECTION_MEDIUM, SIDEBAR_FOOTER, SIZE_ICON, SPACING_1_5,
+    TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
 const ROW: f32 = 32.0;
 const ROW_GAP: f32 = 4.0;
 /// Beside a row, and in it.
-const SIDE: f32 = 4.0;
+const SIDE: f32 = SPACING_1_5 - PANE_FRAME;
 const PAD: f32 = 8.0;
 const BOTTOM: f32 = 16.0;
 
@@ -125,7 +126,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         // The button that hides it stands over it, in the window.
-        .child(col().w_full().pt(EDGE).window_drag().child(bar()))
+        .child(col().w_full().pt(PANE_FRAME).window_drag().child(bar()))
         .child(col().w_full().pt(PAD).pb(ROW_GAP).gap(ROW_GAP).children(hubs))
         .child(list)
         .child(footer(&k))
@@ -192,7 +193,7 @@ fn heading(note: &str, k: &Kit) -> El {
         .w_full()
         .h(ROW)
         .pl(SIDE + PAD)
-        .pr(PAD)
+        .pr(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.)
         .gap(INLINE_GAP)
         .center_y()
         .child(text("Projects").font(SECTION_MEDIUM).color(p.muted_foreground))

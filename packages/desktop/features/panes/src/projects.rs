@@ -10,7 +10,7 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{MovedProject, divider, place, takes};
-use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, GAP, INLINE_GAP_TIGHT};
+use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP_TIGHT, PANE_FRAME};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -31,7 +31,7 @@ pub fn room(app: &App) -> Option<(f32, f32)> {
         .into_iter()
         .find(|(project, _)| *project == layout.focused())?;
     let (_, _, width, height) = place(area, app[&PANES].room);
-    Some((width + GAP, height + GAP))
+    Some((width + PANE_FRAME, height + PANE_FRAME))
 }
 
 /// Every project on screen. `first` is the bar at the top on the left, which leaves room for what stands over it.
