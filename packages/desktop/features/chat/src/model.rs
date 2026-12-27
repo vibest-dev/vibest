@@ -14,6 +14,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{choose, icons};
 
 use crate::field::{self, name};
+use crate::line::keeps_first;
 
 /// More models than these are chosen from a list that is searched by typing.
 const FEW: usize = 8;
@@ -47,17 +48,8 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .effort
         .as_deref()
         .map(|effort| text(effort).font(TEXT_SM).color(p.muted_foreground));
-    // Where both have no room, the effort goes out of sight before the model is cut. It stays beside the arrow.
-    let says = row()
-        .h(TEXT_SM.line_height)
-        .flex_wrap()
-        .justify_end()
-        .gap(INLINE_GAP_TIGHT)
-        .clip_y()
-        .shrink()
-        .min_w(0.0)
-        .child(model)
-        .children(effort);
+    // The effort stays beside the arrow.
+    let says = keeps_first(model, effort).justify_end().gap(INLINE_GAP_TIGHT);
     let words = row()
         .h(BUTTON_SM_HEIGHT)
         .shrink()
@@ -65,6 +57,8 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
+        // The arrow stays on the button where that has no room for more.
+        .justify_end()
         .radius(RADIUS_MD)
         .child(says);
     if !runs.can_change {
