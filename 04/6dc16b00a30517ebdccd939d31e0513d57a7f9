@@ -1,0 +1,59 @@
+packages/cli/test/integration/sessions/sessions-restart.test.ts
+  s_496e594eadb9dd::t_bfec6e8dd68acb 29
+  s_496e594eadb9dd::t_d842656de99069 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "046dc16b00a30517ebdccd939d31e0513d57a7f9",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_072c76fd83656e": 19,
+    "t_20bd7cffaa4182": 19,
+    "t_2647b6b4f93b89": 19,
+    "t_2880afc955b9fc": 19,
+    "t_2d0084bd72104f": 19,
+    "t_3230a5148737ec": 19,
+    "t_4409e29da47f7e": 19,
+    "t_5394bf6eb5af44": 19,
+    "t_5635944110a967": 19,
+    "t_5be798213cf385": 19,
+    "t_5c7a289e62f29c": 19,
+    "t_5ea94afb5ff696": 19,
+    "t_60f6e95db8ca7f": 19,
+    "t_6a386f8b2e0070": 19,
+    "t_6a9e3a6c959663": 19,
+    "t_6e9e07332e9815": 19,
+    "t_7d963fd46008c0": 19,
+    "t_96a9eaf025851e": 19,
+    "t_9865a5604ee7b3": 19,
+    "t_a40eb72ca6b5c9": 19,
+    "t_a77ef573caf4fe": 19,
+    "t_a7c8cb949b0df7": 19,
+    "t_b234c3b715700e": 19,
+    "t_bdbc35d8e5beb6": 19,
+    "t_bfec6e8dd68acb": 19,
+    "t_c6f80fb23260cd": 19,
+    "t_d01ece04aa7e0c": 19,
+    "t_d0beec0bd1d090": 19,
+    "t_d46fd6ac523781": 19,
+    "t_d70fa2e2444043": 19,
+    "t_d842656de99069": 19,
+    "t_dcb272f3804929": 19,
+    "t_e001191ec9bee5": 19,
+    "t_e3dd32ec388541": 19,
+    "t_ed94883cf7e5c0": 19,
+    "t_ef75cc5cbe29cd": 19,
+    "t_fb473a03e7b0d2": 19
+  }
+}
