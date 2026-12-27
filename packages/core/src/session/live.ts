@@ -11,6 +11,9 @@ export * as SessionLive from "./live.ts"
 
 const TURN_ENDS: ReadonlySet<string> = new Set(["completed", "interrupted", "failed"])
 
+export const blockedByFailure = (definition: HarnessDefinition | undefined, session: SessionRow) =>
+  executionStateOf(session) === "failed" ? definition?.blockedByFailure : undefined
+
 export const afterTurn = <Seen extends AgentSeen>(
   definition: HarnessDefinition | undefined,
   session: SessionRow,

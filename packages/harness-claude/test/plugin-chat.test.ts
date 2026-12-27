@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import type { HarnessState } from "@vibest/schema/harness-state"
 import type { Taken } from "@vibest/schema/session"
 
-import { accepted, type HookEvent, host, ownSubmit, settle } from "./host.ts"
+import { accepted, type HookEvent, host, ownSubmit, plugin, settle } from "./host.ts"
 
 describe("Claude plugin chat", () => {
   const chatting = async (run: (command: string, args: string) => Promise<{ readonly text?: string }>) => {
@@ -293,5 +293,70 @@ describe("Claude plugin chat", () => {
     await h.hooks["session.measure"]!(h.$, { changed: ["context"] }, async (e: HookEvent) => e)
     await settle()
     assert.deepStrictEqual(reports().slice(before), [{ usage: null }])
+  })
+})
+
+describe("Claude plugin started with /compact", () => {
+  const refusal = "Error during compaction: the request is too long"
+
+  const compacting = async () => {
+    const h = host(undefined, 7)
+    let finish = (_result: Promise<object>) => {}
+    const compaction = new Promise<object>((resolve) => (finish = resolve))
+    await h.start()
+
+    const ran = h.hooks["command.run"]!(
+      h.$,
+      { command: "compact", args: "", origin: { kind: "composer" } },
+      async () => {
+        await h.hooks["session.compact"]!(h.$, { trigger: "manual" }, () => compaction).catch(() => undefined)
+
+        return {}
+      },
+    )
+
+    await settle()
+
+    return {
+      h,
+      end: async (result: Promise<object>) => {
+        finish(result)
+        await ran
+        await settle()
+      },
+      ends: () => h.requests.filter((r) => r.url.endsWith("/execution-end")).map((r) => r.body),
+    }
+  }
+
+  it("a compaction that takes longer than 60 s ends the launch when it ends, done or with its reason", async () => {
+    const launch = { type: "execution.end", reply: "", executionId: 7 }
+    const long = await compacting()
+    await long.h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(long.ends(), [])
+    await long.end(Promise.resolve({}))
+    assert.deepStrictEqual(long.ends(), [launch])
+
+    const failing = await compacting()
+    await failing.h.fire(plugin.LAUNCH_START_MS)
+    await failing.end(Promise.reject(new Error(refusal)))
+    assert.deepStrictEqual(failing.ends(), [{ ...launch, failure: refusal }])
+  })
+
+  it("a compaction that fails at once ends the launch with its reason, and the next prompt is a turn of its own", async () => {
+    const { h, end, ends } = await compacting()
+    await end(Promise.reject(new Error(refusal)))
+    await h.prompt("go on", { kind: "composer" })
+    await h.turnStart("go on", "t1")
+    await h.fire(plugin.LAUNCH_START_MS)
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(ends(), [
+      { type: "execution.end", reply: "", failure: refusal, executionId: 7 },
+      { type: "execution.end", reply: "done" },
+    ])
+    assert.deepInclude(
+      h.requests.map((r) => r.body),
+      { type: "input", text: "go on" },
+    )
   })
 })

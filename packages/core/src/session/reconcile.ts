@@ -40,7 +40,7 @@ import { SessionRequests } from "./requests.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
-import { CONFIRM_TIMEOUT, confirmLeft, showsPlan } from "./typed.ts"
+import { CONFIRM_TIMEOUT, confirmLeft, shows } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
 
@@ -165,7 +165,7 @@ export const make = Effect.gen(function* () {
       id,
       state !== "blocked" || open || terminal === undefined || planWaits === undefined
         ? undefined
-        : showsPlan(h, terminal, planWaits),
+        : shows(h, terminal, planWaits),
     )
 
     const exited =
