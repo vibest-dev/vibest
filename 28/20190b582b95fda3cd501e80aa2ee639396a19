@@ -1,0 +1,23 @@
+packages/desktop/features/panes/scripts/start-machine-removed.json
+  s_15a93171e0ad52::t_eb6b275036c2d0 19-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2820190b582b95fda3cd501e80aa2ee639396a19",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_5258b2421cc6f4": 22,
+    "t_eb6b275036c2d0": 22
+  }
+}
