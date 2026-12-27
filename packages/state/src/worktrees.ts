@@ -10,6 +10,7 @@ export interface Worktree {
 }
 
 export interface OwnerSession {
+  readonly sessionId: string
   readonly directory: string
   readonly title: string
 }
@@ -24,10 +25,9 @@ export const ownsWorktree = (directory: string, worktree: string): boolean =>
   samePath(directory, worktree) || samePath(directory, parentOf(worktree))
 
 export const soleTitle = (owners: readonly OwnerSession[], worktree: string): string | null => {
-  const titles = new Set(owners.flatMap((s) => (ownsWorktree(s.directory, worktree) ? [s.title] : [])))
-  const [title] = titles.size === 1 ? titles : []
+  const [first, ...rest] = owners.filter((s) => ownsWorktree(s.directory, worktree))
 
-  return title || null
+  return rest.every((s) => s.sessionId === first?.sessionId) ? first?.title || null : null
 }
 
 export const parseWorktrees = (porcelain: string): Worktree[] =>
@@ -86,7 +86,7 @@ export const placeIn = (
       (s) =>
         s.session.environmentId === member.environmentId && s.session.projectId === member.project.project.projectId,
     )
-    .map((s) => ({ directory: s.session.directory, title: s.session.title }))
+    .map((s) => ({ sessionId: s.session.sessionId, directory: s.session.directory, title: s.session.title }))
 
   const project = JSON.stringify([member.environmentId, root, member.machine])
 

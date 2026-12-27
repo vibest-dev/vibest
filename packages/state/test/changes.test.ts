@@ -41,8 +41,8 @@ describe("branch picker", () => {
   const options = branchOptions(
     parseWorktrees(PORCELAIN),
     [
-      { directory: "/home/.vibest/worktrees/repo/ab12/", title: "Write the CLI" },
-      { directory: "/repo", title: "Vibest/repo" },
+      { sessionId: "ses_cli", directory: "/home/.vibest/worktrees/repo/ab12/", title: "Write the CLI" },
+      { sessionId: "ses_repo", directory: "/repo", title: "Vibest/repo" },
     ],
     null,
   )
@@ -54,10 +54,10 @@ describe("branch picker", () => {
     ]
 
     const owners = [
-      { directory: "/repo", title: "workshop paint" },
-      { directory: "/repo", title: "workshop latch" },
-      { directory: "/trees/ab12", title: "Fix the latch" },
-      { directory: "/trees/ab12", title: "Fix the latch" },
+      { sessionId: "ses_a", directory: "/repo", title: "Vibest/repo" },
+      { sessionId: "ses_b", directory: "/repo", title: "Vibest/repo" },
+      { sessionId: "ses_c", directory: "/trees/ab12", title: "Fix the latch" },
+      { sessionId: "ses_c", directory: "/trees/ab12", title: "Fix the latch" },
     ]
 
     expect(branchOptions(worktrees, owners, null).map((o) => o.title)).toEqual([null, "Fix the latch"])
@@ -85,7 +85,7 @@ describe("branch picker", () => {
 
   it("distinguishes detached worktrees at the same commit by session or folder", () => {
     const paths = ["/trees/ab12/api", "/trees/cd34/api", "/trees/ef56/api"]
-    const owners = [{ directory: "/trees/ab12", title: "Review login" }]
+    const owners = [{ sessionId: "ses_login", directory: "/trees/ab12", title: "Review login" }]
 
     const options = branchOptions(
       paths.map((path): Worktree => ({ path, branch: null, head: "a112f16" })),
@@ -235,7 +235,7 @@ describe("diff rows", () => {
 describe("a project of several repositories", () => {
   it("lists each repository's worktrees, named by repository and branch, owned by the session folder holding them", () => {
     const repositories = repositoriesOf(["/proj/api", "/proj/web"])
-    const owners = [{ directory: "/home/.vibest/worktrees/proj/ab12", title: "Wire the API" }]
+    const owners = [{ sessionId: "ses_api", directory: "/home/.vibest/worktrees/proj/ab12", title: "Wire the API" }]
 
     const options = [
       ...branchOptions(

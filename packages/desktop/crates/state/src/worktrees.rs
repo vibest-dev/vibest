@@ -20,7 +20,9 @@ pub struct Worktree {
 
 /// A session and the folder it works in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct OwnerSession {
+    pub session_id: String,
     pub directory: String,
     pub title: String,
 }
@@ -42,13 +44,10 @@ pub fn owns_worktree(directory: &str, worktree: &str) -> bool {
 }
 
 pub fn sole_title<'a>(owners: &'a [OwnerSession], worktree: &str) -> Option<&'a str> {
-    let mut titles = owners
-        .iter()
-        .filter(|owner| owns_worktree(&owner.directory, worktree))
-        .map(|owner| owner.title.as_str());
-    titles
-        .next()
-        .filter(|first| !first.is_empty() && titles.all(|title| title == *first))
+    let mut owners = owners.iter().filter(|owner| owns_worktree(&owner.directory, worktree));
+    let first = owners.next()?;
+    (!first.title.is_empty() && owners.all(|owner| owner.session_id == first.session_id))
+        .then_some(first.title.as_str())
 }
 
 /// The one of these folders that another is in; the innermost, as one may be in another.
@@ -161,6 +160,7 @@ pub fn place_in<'a>(
         .iter()
         .filter(|s| s.environment_id() == environment_id && s.session.project_id.as_str() == member.project.id())
         .map(|s| OwnerSession {
+            session_id: s.session.session_id.as_str().into(),
             directory: s.session.directory.clone(),
             title: s.session.title.clone(),
         });

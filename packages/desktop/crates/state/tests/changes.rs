@@ -12,7 +12,8 @@ fn a_worktree_is_named_after_a_conversation_only_when_it_has_one() {
         branch: Some(branch.into()),
         head: "1111111aaaa".into(),
     };
-    let owner = |directory: &str, title: &str| OwnerSession {
+    let owner = |session_id: &str, directory: &str, title: &str| OwnerSession {
+        session_id: session_id.into(),
         directory: directory.into(),
         title: title.into(),
     };
@@ -23,10 +24,10 @@ fn a_worktree_is_named_after_a_conversation_only_when_it_has_one() {
         branches: vec![],
     };
     let owners = [
-        owner("/repo", "workshop paint"),
-        owner("/repo", "workshop latch"),
-        owner("/trees/ab12", "Fix the latch"),
-        owner("/trees/ab12", "Fix the latch"),
+        owner("ses_a", "/repo", "Vibest/repo"),
+        owner("ses_b", "/repo", "Vibest/repo"),
+        owner("ses_c", "/trees/ab12", "Fix the latch"),
+        owner("ses_c", "/trees/ab12", "Fix the latch"),
     ];
     let titles: Vec<_> = repository_options(&list, &owners)
         .into_iter()

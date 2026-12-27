@@ -60,14 +60,15 @@ fn a_branch_that_several_work_on_names_no_agent() {
             head: "1111111".into(),
         }],
     };
-    let owner = |title: &str| OwnerSession {
+    let owner = |session_id: &str| OwnerSession {
+        session_id: session_id.into(),
         directory: "/repo".into(),
-        title: title.into(),
+        title: "Fix the cart".into(),
     };
     let agent = |owners: &[OwnerSession]| {
         let list = pull_rows(&reply.to_string(), std::slice::from_ref(&repository), owners).unwrap();
         list.rows[0].agent.clone()
     };
-    assert_eq!(agent(&[owner("Fix the cart")]), Some("Fix the cart".into()));
-    assert_eq!(agent(&[owner("Fix the cart"), owner("Review the cart")]), None);
+    assert_eq!(agent(&[owner("ses_a"), owner("ses_a")]), Some("Fix the cart".into()));
+    assert_eq!(agent(&[owner("ses_a"), owner("ses_b")]), None);
 }
