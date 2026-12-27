@@ -138,8 +138,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         let name = format!("terminal-panel-{}-{id}", group.key);
         let frame = frame.key(name);
         let frame = if !is_full && !zoomed {
-            let row = leaf.filter(|row| store.start_at(&group.key, Some(row)).is_none());
-            split::target(frame, row, cx.window_size())
+            split::target(frame, leaf, cx.window_size())
         } else {
             frame
         };

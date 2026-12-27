@@ -209,9 +209,13 @@ impl Store {
     }
 
     pub fn put(&mut self, source: Item, target: &RowId, side: Option<Side>) {
-        let Some(next) = self.proposed(&source, target, side) else {
-            return;
-        };
+        if let Some(next) = self.proposed(&source, target, side) {
+            self.settle(source, next);
+        }
+    }
+
+    /// Shows this in the arrangement that `proposed` made for it.
+    pub(super) fn settle(&mut self, source: Item, next: Split) {
         let item = self.splits.put(source, next);
         if self.panel_mode.is_full() {
             self.panel_mode = PanelMode::Split;

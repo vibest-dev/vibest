@@ -107,7 +107,8 @@ pub fn takes<T: Any + Send + Sync>(
         })
 }
 
-/// Lets a row, a project or a pane be dropped here. `over` says what is seen meanwhile, and `drop` does it.
+/// Lets a row, a project or a pane be dropped here. `over` says what is seen meanwhile, and `drop` does it. Anything else
+/// is refused.
 pub fn lands(
     target: El,
     over: impl Fn(&App, &Moved, PointerEvent) -> Over + 'static,
@@ -117,9 +118,13 @@ pub fn lands(
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
             let moved = hover.point().zip(hover.downcast_ref::<Moved>());
             let over = moved.map(|(at, moved)| over(app, moved, at));
-            feedback(app, hover, over, tx);
+            feedback(app, hover, over.or_else(|| refused(hover)), tx);
         })
-        .on_payload_drop_as(drop)
+        .on_payload_drop(move |app: &mut App, payload, at, tx| {
+            if let Some(moved) = payload.downcast_ref::<Moved>() {
+                drop(app, moved, at, tx);
+            }
+        })
 }
 
 /// Shows on the line of the sidebar with this key what a drop does there.
@@ -139,14 +144,8 @@ pub fn mark(app: &App, line: El, key: &str, p: &Palette) -> El {
     line.child(mark.inert())
 }
 
-/// A drag that no child takes still gets an answer, including over gaps and the sidebar.
-pub fn fallback(
-    app: &App,
-    window: El,
-    width: f32,
-    p: &Palette,
-    take_out: impl Fn(&mut App, &vibest_state::identity::RowId) + 'static,
-) -> El {
+/// Shows over the window what a drop does.
+pub fn hint(app: &App, window: El, width: f32, p: &Palette) -> El {
     let hint = match &app[&OVER] {
         Some(Over::Landing(bounds, words)) => Some(highlight(*bounds, words, p).inert()),
         Some(over @ (Over::Refused(x, y) | Over::TakeOut(x, y) | Over::Join(_, x, y))) => {
@@ -161,20 +160,7 @@ pub fn fallback(
         }
         _ => None,
     };
-    window
-        .children(hint)
-        .on_payload_hover(|app: &mut App, hover, tx| {
-            let offered = hover
-                .point()
-                .filter(|_| matches!(hover.downcast_ref::<Moved>(), Some(Moved::Pane(_))))
-                .map(|at| Over::TakeOut(at.window_x, at.window_y));
-            feedback(app, hover, offered.or_else(|| refused(hover)), tx);
-        })
-        .on_payload_drop(move |app: &mut App, payload, _, _| {
-            if let Some(Moved::Pane(row)) = payload.downcast_ref::<Moved>() {
-                take_out(app, row);
-            }
-        })
+    window.children(hint)
 }
 
 fn refused(hover: &PayloadHover) -> Option<Over> {

@@ -131,7 +131,7 @@ fn list(id: &str, lines: Vec<Line>, window: Option<(f32, f32)>, k: &Rc<Kit>) -> 
     let k = k.clone();
     let rows = Rc::new(lines);
     let keys = rows.clone();
-    col()
+    let list = col()
         .key(id)
         .w_full()
         .growth(GrowthSpec::default())
@@ -148,7 +148,14 @@ fn list(id: &str, lines: Vec<Line>, window: Option<(f32, f32)>, k: &Rc<Kit>) -> 
             },
         )
         .virtual_overscan(0., 0.)
-        .whole_rows()
+        .whole_rows();
+    match window {
+        Some(_) => list.on_fully_visible_rows(|app: &mut App, seen| {
+            app[&SIDEBAR].seen = seen;
+            false
+        }),
+        None => list,
+    }
 }
 
 fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {

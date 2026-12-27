@@ -2,7 +2,7 @@
 
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::split_layout::Side;
-use vibest_state::splits::Item;
+use vibest_state::splits::{Item, Split};
 use vibest_ui::split::Moved;
 
 use super::Store;
@@ -24,15 +24,17 @@ pub enum Spot<'a> {
         /// How far the pointer is from its upper and its lower end.
         ends: (f32, f32),
         /// Whether the pointer is in the lower half of all lines of the project.
-        below: bool,
+        below: &'a dyn Fn() -> bool,
     },
     /// A pane in the middle.
     Pane {
-        /// None for a start page.
+        /// None in a project without a session.
         row: Option<&'a RowId>,
         at: (f32, f32),
         size: (f32, f32),
     },
+    /// Neither of them.
+    Outside,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,22 +55,30 @@ pub enum Landing {
         beside: ProjectKey,
         after: bool,
     },
-    /// In place of a start page.
-    Shown(Item),
+    /// Alone in the whole middle, in this part of the window.
+    Shown {
+        item: Item,
+        /// The row whose start page it was dropped on.
+        page: Option<RowId>,
+        area: [f32; 4],
+    },
     /// On a side of a pane, or with None instead of it, in this part of the window.
     Pane {
         item: Item,
-        onto: RowId,
         side: Option<Side>,
+        next: Split,
         area: [f32; 4],
     },
+    TakeOut(RowId),
 }
 
 impl Store {
     pub fn landing_of(&self, moved: &Moved, spot: &Spot, window: (f32, f32)) -> Landing {
-        let landing = match *spot {
-            Spot::Line { item, ends, .. } => self.over_line(moved, item, ends, self.order(moved, spot), window),
-            Spot::Pane { row, at, size } => self.over_pane(moved, row, at, size, window),
+        let landing = match (moved, spot) {
+            (_, &Spot::Pane { row, at, size }) => self.over_pane(moved, row, at, size, window),
+            (Moved::Pane(row), _) => self.split_of(row).map(|_| Landing::TakeOut(row.clone())),
+            (_, &Spot::Line { item, ends, .. }) => self.over_line(moved, item, ends, self.order(moved, spot), window),
+            (_, Spot::Outside) => None,
         };
         landing.unwrap_or(Landing::Refused)
     }
@@ -83,8 +93,16 @@ impl Store {
                 after,
             } => self.place_group_row(&project, &row, &beside, after),
             Landing::Project { project, beside, after } => self.place_group(&project, &beside, after),
-            Landing::Shown(item) => self.show_item(item),
-            Landing::Pane { item, onto, side, .. } => self.put(item, &onto, side),
+            Landing::Shown { item, page, .. } => {
+                if let Some(row) = page.filter(|row| self.item_rows(&item).contains(&row))
+                    && let Some(project) = self.inventory.find(&row).map(|(project, _)| project.clone())
+                {
+                    self.close_page_in_use(&project, Some(&row));
+                }
+                self.show_item(item);
+            }
+            Landing::Pane { item, next, .. } => self.settle(item, next),
+            Landing::TakeOut(row) => self.detach(&row),
         }
     }
 
@@ -132,7 +150,7 @@ impl Store {
                 false => Landing::Project {
                     project: whole.clone(),
                     beside: project.clone(),
-                    after: below,
+                    after: below(),
                 },
             });
         }
@@ -173,8 +191,16 @@ impl Store {
             Moved::Project(project) => Item::Row(self.free_row(project)?),
             Moved::Item(item) => item.clone(),
         };
-        let Some(row) = row else {
-            return (!matches!(moved, Moved::Pane(_))).then_some(Landing::Shown(item));
+        let has_page = |row: &RowId| {
+            let project = self.inventory.find(row).map(|(project, _)| project);
+            project.is_some_and(|project| self.start_at(project, Some(row)).is_some())
+        };
+        let Some(row) = row.filter(|row| !has_page(row)) else {
+            return (!matches!(moved, Moved::Pane(_))).then(|| Landing::Shown {
+                area: self.middle(self.item_split(&item), window),
+                page: row.cloned(),
+                item,
+            });
         };
         if item == self.item_of(row) {
             return None;
@@ -184,11 +210,12 @@ impl Store {
     }
 
     fn placed(&self, item: &Item, onto: &RowId, side: Option<Side>, window: (f32, f32), least: f32) -> Option<Landing> {
+        let (next, area) = self.landing(item, onto, side, window, least)?;
         Some(Landing::Pane {
             item: item.clone(),
-            onto: onto.clone(),
             side,
-            area: self.landing(item, onto, side, window, least)?,
+            next,
+            area,
         })
     }
 }

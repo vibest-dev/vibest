@@ -321,7 +321,9 @@ async fn dragging_the_current_project_uses_a_free_row_and_a_move_previews_the_wh
     assert_eq!(store.free_row(&project), Some(b.clone()));
     store.put_project(&project, &a, Some(Side::Right));
     assert_eq!(
-        store.landing(&Item::Row(a), &b, Some(Side::Up), (1280., 800.), 100.),
+        store
+            .landing(&Item::Row(a), &b, Some(Side::Up), (1280., 800.), 100.)
+            .map(|(_, area)| area),
         Some([264., 4., 1012., 394.])
     );
 }

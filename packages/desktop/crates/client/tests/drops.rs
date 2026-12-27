@@ -12,7 +12,7 @@ use serde_json::json;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::drops::{Landing, Spot};
-use vibest_client::store::{PanelMode, Store};
+use vibest_client::store::{Page, PanelMode, Store};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
@@ -50,7 +50,7 @@ fn line<'a>(project: &'a ProjectKey, item: Option<&'a Item>, ends: (f32, f32)) -
         project,
         item,
         ends,
-        below: ends.1 < ends.0,
+        below: if ends.1 < ends.0 { &|| true } else { &|| false },
     }
 }
 
@@ -177,5 +177,74 @@ async fn the_middle_takes_a_side_or_the_place_of_a_pane_and_refuses_what_it_show
     assert_eq!(side(&centre), None);
     store.land(centre);
     assert_eq!(store.item_rows(&store.item_of(&a)), [&a, &c]);
+    assert_eq!(store.item_of(&b), item(&b));
+}
+
+#[tokio::test]
+async fn a_row_dropped_on_a_start_page_opens_alone_and_closes_only_the_page_over_itself() {
+    let mut store = store().await;
+    let cards = project("h/cards");
+    let [a, b, c]: [RowId; 3] = rows(&store, "h/cards").try_into().unwrap();
+    let whole = |row: &RowId| Landing::Shown {
+        item: item(row),
+        page: Some(a.clone()),
+        area: [264., 4., 932., 752.],
+    };
+    store.select_tab(&cards, &a);
+    store.open_start(&cards, None);
+    let covered = store.landing_of(&Moved::Item(item(&a)), &pane(&a, (450., 300.)), WINDOW);
+    assert_eq!(covered, whole(&a));
+    store.land(covered);
+    assert_eq!(store.page(), &Page::Item(item(&a)));
+    assert_eq!(store.start_at(&cards, Some(&a)), None);
+    store.put(item(&b), &a, Some(Side::Right));
+    store.select_tab(&cards, &a);
+    store.open_start(&cards, None);
+    let other = store.landing_of(&Moved::Item(item(&c)), &pane(&a, (100., 300.)), WINDOW);
+    assert_eq!(other, whole(&c));
+    store.land(other);
+    assert_eq!(store.page(), &Page::Item(item(&c)));
+    assert_eq!(store.start_at(&cards, Some(&c)), None);
+    assert!(store.start_at(&cards, Some(&a)).is_some());
+}
+
+#[tokio::test]
+async fn rows_that_were_ordered_around_a_joined_row_stay_so_when_it_is_separated() {
+    let mut store = store().await;
+    let cards = project("h/cards");
+    let [a, b, c]: [RowId; 3] = rows(&store, "h/cards").try_into().unwrap();
+    store.select_tab(&cards, &a);
+    let (first, second) = (item(&a), Moved::Item(item(&b)));
+    let joined = store.landing_of(&second, &line(&cards, Some(&first), MIDDLE), WINDOW);
+    store.land(joined);
+    let pair = store.item_of(&a);
+    let above = store.landing_of(&Moved::Item(item(&c)), &line(&cards, Some(&pair), TOP), WINDOW);
+    store.land(above);
+    let Item::Split { split_id } = pair else {
+        panic!("{pair:?}")
+    };
+    store.separate(split_id);
+    assert_eq!(rows(&store, "h/cards"), [c, b, a]);
+}
+
+#[tokio::test]
+async fn panes_change_places_however_narrow_they_are_and_one_is_taken_out_outside_the_middle() {
+    let mut store = store().await;
+    let cards = project("h/cards");
+    let [a, b, _]: [RowId; 3] = rows(&store, "h/cards").try_into().unwrap();
+    store.select_tab(&cards, &a);
+    store.put(item(&b), &a, Some(Side::Right));
+    let narrow = (90. * 2. + 4. + 256. + 12., 760.);
+    let moved = Moved::Pane(b.clone());
+    let beside = store.landing_of(&moved, &pane(&a, (100., 300.)), narrow);
+    assert_eq!(beside, Landing::Refused);
+    let swapped = store.landing_of(&moved, &pane(&a, (450., 300.)), narrow);
+    assert_eq!(side(&swapped), None);
+    store.land(swapped);
+    assert_eq!(store.item_rows(&store.item_of(&a)), [&b, &a]);
+    let outside = store.landing_of(&moved, &Spot::Outside, WINDOW);
+    assert_eq!(outside, Landing::TakeOut(b.clone()));
+    assert_eq!(outside, store.landing_of(&moved, &line(&cards, None, MIDDLE), WINDOW));
+    store.land(outside);
     assert_eq!(store.item_of(&b), item(&b));
 }

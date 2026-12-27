@@ -11,6 +11,8 @@ mod machines;
 mod projects;
 mod rows;
 
+use std::ops::Range;
+
 use rune::{Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, MenuEntry, MenuItem, context_menu};
 use vibest_client::store::{Page, STORE, Store};
@@ -49,6 +51,8 @@ pub struct Rows {
 struct Sidebar {
     rows: Option<Rows>,
     edges: [bool; 2],
+    /// The lines of the projects that are wholly in sight.
+    seen: Range<usize>,
     /// The project whose menu is open.
     menu: Option<projects::Open>,
     /// Where the menu of the list itself is open.

@@ -87,7 +87,7 @@ fn words(app: &App, moved: &Moved, landing: &Landing) -> String {
     }
 }
 
-/// Lets this pane take what is dragged. It shows this row, or a start page.
+/// Lets this pane take what is dragged. It shows this row or the start page over it.
 pub fn target(frame: El, row: Option<&RowId>, window: (f32, f32)) -> El {
     let row = row.cloned();
     let landing = move |app: &App, moved: &Moved, at: PointerEvent| {
@@ -105,15 +105,14 @@ pub fn target(frame: El, row: Option<&RowId>, window: (f32, f32)) -> El {
             let landing = landing(app, moved, at);
             let area = match &landing {
                 Landing::Refused => return Over::Refused(at.window_x, at.window_y),
-                Landing::Pane { area, .. } => *area,
-                Landing::Shown(_) => [at.window_x - at.x, at.window_y - at.y, at.w, at.h],
+                Landing::Pane { area, .. } | Landing::Shown { area, .. } => *area,
                 _ => return Over::Nothing,
             };
             Over::Landing(area, words(app, moved, &landing))
         },
         move |app, moved, at, tx| {
             let landing = dropped(app, moved, at);
-            if matches!(landing, Landing::Pane { .. } | Landing::Shown(_)) {
+            if matches!(landing, Landing::Pane { .. } | Landing::Shown { .. }) {
                 // A terminal that stays mounted must not reclaim focus before the incoming one is drawn.
                 tx.blur();
                 app[&STORE].land(landing);

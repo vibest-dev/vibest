@@ -10,6 +10,7 @@
 
 use rune::{Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Tx, col, el, row};
 use rune_kit::KitCx as _;
+use vibest_client::store::drops::{Landing, Spot};
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::panel_state::PanelItem;
@@ -17,6 +18,7 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
+use vibest_ui::split::{Over, hint, lands};
 use vibest_ui::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, PANE_FRAME, PANE_HANDLE, SIZE_BAR};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -82,7 +84,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
         .child(page);
-    vibest_ui::split::fallback(app, shell, window, &p, |app, row| app[&STORE].detach(row))
+    let size = cx.window_size();
+    // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
+    lands(
+        hint(app, shell, window, &p),
+        move |app, moved, at| match app[&STORE].landing_of(moved, &Spot::Outside, size) {
+            Landing::TakeOut(_) => Over::TakeOut(at.window_x, at.window_y),
+            _ => Over::Refused(at.window_x, at.window_y),
+        },
+        move |app, moved, _, _| {
+            let landing = app[&STORE].landing_of(moved, &Spot::Outside, size);
+            app[&STORE].land(landing);
+        },
+    )
 }
 
 /// The button beside the traffic lights that hides and shows the sidebar. The sidebar and the page pass under it.

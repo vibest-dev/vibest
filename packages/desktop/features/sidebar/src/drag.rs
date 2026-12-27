@@ -11,7 +11,7 @@ use vibest_state::splits::Item;
 use vibest_ui::split::{Moved, Over, lands};
 
 use super::rows::Line;
-use super::{ROW, ROW_GAP};
+use super::{ROW, ROW_GAP, SIDEBAR};
 
 /// The project whose lines this is one of.
 fn owner<'a>(store: &'a Store, line: &'a Line) -> Option<&'a ProjectKey> {
@@ -44,32 +44,44 @@ fn answer(
     let Some(project) = owner(store, &lines[at]) else {
         return (Landing::Refused, refused);
     };
-    let is_other = |line: &Line| owner(store, line) != Some(project);
-    let first = lines[..at].iter().rposition(is_other).map_or(0, |before| before + 1);
-    let last = lines[at..]
-        .iter()
-        .position(is_other)
-        .map_or(lines.len(), |after| at + after)
-        - 1;
-    let from_top = (at - first) as f32 * (ROW + ROW_GAP) + point.y;
+    let ends = || {
+        let is_other = |line: &Line| owner(store, line) != Some(project);
+        let first = lines[..at].iter().rposition(is_other).map_or(0, |before| before + 1);
+        let after = lines[at..].iter().position(is_other);
+        (first, after.map_or(lines.len(), |after| at + after) - 1)
+    };
+    let below = || {
+        let (first, last) = ends();
+        let from_top = (at - first) as f32 * (ROW + ROW_GAP) + point.y;
+        from_top > (last + 1 - first) as f32 * (ROW + ROW_GAP) / 2.
+    };
     let spot = Spot::Line {
         project,
         item: item(&lines[at]),
         ends: (point.y, ROW - point.y),
-        below: from_top > (last + 1 - first) as f32 * (ROW + ROW_GAP) / 2.,
+        below: &below,
     };
     let landing = store.landing_of(moved, &spot, window);
     let over = match &landing {
         Landing::Row { after, .. } => Over::Insert(lines[at].id(), *after),
-        Landing::Project { after, .. } => Over::Insert(lines[if *after { last } else { first }].id(), *after),
+        Landing::Project { after, .. } => {
+            let (first, last) = ends();
+            let seen = &app[&SIDEBAR].seen;
+            let edge = match after {
+                true => last.min(seen.end.saturating_sub(1)).max(at),
+                false => first.max(seen.start).min(at),
+            };
+            Over::Insert(lines[edge].id(), *after)
+        }
         Landing::Pane { .. } => Over::Join(lines[at].id(), point.window_x, point.window_y),
         Landing::Refused => refused,
-        Landing::Stay | Landing::Shown(_) => Over::Nothing,
+        Landing::TakeOut(_) => Over::TakeOut(point.window_x, point.window_y),
+        Landing::Stay | Landing::Shown { .. } => Over::Nothing,
     };
     (landing, over)
 }
 
-/// Lets a line take what is dragged. A pane passes through it: outside the middle it is taken out.
+/// Lets a line take what is dragged.
 pub fn target(line: El, lines: &Rc<Vec<Line>>, at: usize, window: (f32, f32)) -> El {
     if !matches!(lines[at], Line::Project(..) | Line::Mixed(_) | Line::Member(..)) {
         return line;
@@ -86,5 +98,4 @@ pub fn target(line: El, lines: &Rc<Vec<Line>>, at: usize, window: (f32, f32)) ->
             app[&STORE].land(landing);
         },
     )
-    .accepts_payload(|_: &App, payload| !matches!(payload.downcast_ref::<Moved>(), Some(Moved::Pane(_))))
 }
