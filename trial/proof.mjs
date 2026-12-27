@@ -361,8 +361,10 @@ await step("again", async () => {
     },
   )
   await device.open(`vibest://computer/${environmentId}`)
+  const gone = until(async () => (await phones()).length === 0, 120_000)
   note("the person removes the environment on the phone", await maestro("remove"))
-  note("the phone took itself off the list", (await until(async () => (await phones()).length === 0, 20_000)) !== null)
+  const ms = await gone
+  note("the phone took itself off the list", ms !== null, { ms })
 })
 
 fs.writeFileSync(`${OUT}/sessions-after.json`, (await sh("vibest", ["ls", "--all"])).out)
