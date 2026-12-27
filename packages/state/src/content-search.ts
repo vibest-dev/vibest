@@ -61,3 +61,13 @@ export const lineRange = (text: string, line: number) => {
 
   return { start: Math.min(start, text.length), end: Math.min(start + (lines[line - 1]?.length ?? 0), text.length) }
 }
+
+export const hitRange = (text: string, { line, before, match }: ContentHit) => {
+  const whole = lineRange(text, line)
+  const at = text.slice(whole.start, whole.end).indexOf(before + match)
+
+  if (at === -1) return whole
+  const start = whole.start + at + before.length
+
+  return { start, end: start + match.length }
+}

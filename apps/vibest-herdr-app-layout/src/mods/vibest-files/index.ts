@@ -1,5 +1,5 @@
 import { Text } from "@vibest/schema/text"
-import { CONTENT_LIMIT, type ContentHit, lineRange } from "@vibest/state/content-search"
+import { CONTENT_LIMIT, type ContentHit, hitRange } from "@vibest/state/content-search"
 import { filterRepoFiles, isImageFile, isMutedTreeEntry, libraryRoots, relativeFilePath } from "@vibest/state/file-meta"
 import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "@vibest/state/file-tree"
 import { markdownDocument } from "@vibest/state/markdown"
@@ -92,7 +92,7 @@ export default class Files extends View {
   searching = false
   contents = false
   search: ContentSearch
-  goTo: { path: string; line: number } | null = null
+  goTo: ContentHit | null = null
   path = ""
   crumbs = new Breadcrumbs()
   mdSource = false
@@ -327,10 +327,10 @@ export default class Files extends View {
     })
   }
 
-  openHit({ path, line }: ContentHit, cx: Context, keep = false): void {
-    const file = this.folder.file(this.fullPath(path))
+  openHit(hit: ContentHit, cx: Context, keep = false): void {
+    const file = this.folder.file(this.fullPath(hit.path))
 
-    this.goTo = { path: file.path, line }
+    this.goTo = { ...hit, path: file.path }
 
     if (isMarkdown(file.path) && !this.mdSource) this.toggleMarkdownMode(file, cx)
 
@@ -344,7 +344,8 @@ export default class Files extends View {
 
     if (!this.goTo || this.path !== this.goTo.path || state === null || rawText === null) return
 
-    state.set_selected_range(lineRange(rawText, this.goTo.line))
+    state.set_selected_range(hitRange(rawText, this.goTo))
+    state.focus()
     this.goTo = null
   }
 
