@@ -1,5 +1,5 @@
 import type { ChangedFile } from "@vibest/state/changed-files"
-import type { BranchOption, Diff, FileGroup, GroupKind, Selection } from "@vibest/state/changes"
+import type { BranchOption, Diff, GroupKind } from "@vibest/state/changes"
 import {
   Checkbox,
   h_flex,
@@ -44,12 +44,11 @@ export interface ChangesUi {
   readonly hasProject: boolean
   readonly options: readonly BranchOption[]
   readonly shown: BranchOption | null
-  readonly groups: readonly FileGroup[]
   readonly rows: readonly ChangeRow[]
   readonly rowList: RowList<ChangeRow>
   readonly folded: ReadonlySet<GroupKind>
   readonly noBase: boolean
-  readonly open: Selection | null
+  readonly open: FileRow | null
   readonly diff: Diff
   readonly listShown: boolean
   readonly list: { readonly size: number; readonly max: number }
@@ -67,7 +66,7 @@ export interface ChangesUi {
   readonly setPickerOpen: (open: boolean, cx: Context) => void
   readonly pickBranch: (key: string, cx: Context) => void
   readonly startAgent: (branch: string, cx: Context) => void
-  readonly pickFile: (open: Selection, cx: Context) => void
+  readonly pickFile: (open: FileRow, cx: Context) => void
   readonly toggleGroup: (kind: GroupKind, cx: Context) => void
   readonly showList: (shown: boolean, cx: Context) => void
   readonly refresh: (cx: Context) => void
@@ -217,7 +216,7 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow, sel
 const fileRow = (t: Theme, ui: ChangesUi, { kind, file: f }: FileRow, selected: boolean): Element => {
   const parts = f.path.split("/")
   const name = parts.pop() ?? f.path
-  const open = ui.open?.group === kind && ui.open.path === f.path
+  const open = ui.open?.kind === kind && ui.open.file.path === f.path
 
   const row = listRow(t, `change-${kind}-${f.path}`, controlName("Show diff for", f.path), selected, open)
     .tooltip(f.path)
@@ -266,10 +265,7 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
         rows: ui.rows,
         height: FILE_ROW_H,
         draw: (row, selected) => ("group" in row ? groupHeader(t, ui, row, selected) : fileRow(t, ui, row, selected)),
-        activate: (row, cx) =>
-          "group" in row
-            ? ui.toggleGroup(row.group.kind, cx)
-            : ui.pickFile({ group: row.kind, path: row.file.path }, cx),
+        activate: (row, cx) => ("group" in row ? ui.toggleGroup(row.group.kind, cx) : ui.pickFile(row, cx)),
       }),
     )
     .when(ui.noBase, (el) =>
@@ -277,13 +273,13 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
     )
 
 const openDiff = (t: Theme, ui: ChangesUi): Element => {
-  const file = ui.groups.find((g) => g.kind === ui.open?.group)?.files.find((f) => f.path === ui.open?.path)
+  const file = ui.open?.file
 
   return v_flex()
     .size_full()
     .min_w(0)
     .when(file !== undefined, (el) => el.child(fileHeader(t, file!)))
-    .child(diffView(t, `changes-diff-${ui.open?.group}-${ui.open?.path}`, ui.diff))
+    .child(diffView(t, `changes-diff-${ui.open?.kind}-${file?.path}`, ui.diff))
 }
 
 const commitLabel = (ui: ChangesUi): string => {
@@ -365,7 +361,7 @@ const foot = (t: Theme, ui: ChangesUi): Element =>
     })
 
 export const changesView = (t: Theme, ui: ChangesUi): Element => {
-  const hasFiles = ui.groups.length > 0
+  const hasFiles = ui.rows.length > 0
 
   return v_flex()
     .id("changes")

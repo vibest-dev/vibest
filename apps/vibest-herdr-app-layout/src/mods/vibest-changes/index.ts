@@ -7,12 +7,10 @@ import {
   filesToCommit,
   type GroupKind,
   hunkLines,
-  keptSelection,
   newFileLines,
   nextTarget,
   type RepositoryBranches,
   repositoryOptions,
-  type Selection,
   shownBranch,
   shownLines,
   type Target,
@@ -39,7 +37,7 @@ import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { commitRefusal } from "./commit.ts"
 import { ListFold, listRoom } from "./list-room.ts"
-import { type ChangeRow, changeRowKey, changeRows } from "./rows.ts"
+import { type ChangeRow, changeRowKey, changeRows, type FileRow, keptFile } from "./rows.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
@@ -87,7 +85,7 @@ export default class Changes extends View {
   rows: readonly ChangeRow[] = []
   rowList: RowList<ChangeRow>
   writing = false
-  open: Selection | null = null
+  open: FileRow | null = null
   base: string | null = null
   diff: Diff = diffOf([])
   folded = new Set<GroupKind>()
@@ -233,7 +231,7 @@ export default class Changes extends View {
         )
         this.base = base
         this.findPull()
-        this.open = keptSelection(this.groups, this.open)
+        this.open = keptFile(this.groups, this.open)
 
         if (this.open === null) this.setLines([])
         else await this.load(this.open, target)
@@ -270,18 +268,18 @@ export default class Changes extends View {
     return group === "commits" ? (this.shown?.commits ?? []) : []
   }
 
-  async load(open: Selection, target: Target): Promise<void> {
+  async load(open: FileRow, target: Target): Promise<void> {
     const shown = this.shown
-    const file = this.groups.find((g) => g.kind === open.group)?.files.find((f) => f.path === open.path)
+    const { file } = open
 
-    if (shown === null || file === undefined) return
+    if (shown === null) return
 
     const lines = file.fresh
       ? newFileLines(await readTextFile(`${shown.path}/${file.path}`, { on: shown.on }).catch((): null => null))
       : hunkLines(
           await git(shown.path, shown.on, [
             "diff",
-            ...this.against(open.group),
+            ...this.against(open.kind),
             "--no-ext-diff",
             "--no-textconv",
             "--no-color",
@@ -364,10 +362,10 @@ export default class Changes extends View {
     cx.notify()
   }
 
-  pickFile(open: Selection, cx: Context): void {
+  pickFile(open: FileRow, cx: Context): void {
     const target = this.target
 
-    if (target === null || (this.open?.group === open.group && this.open.path === open.path)) return
+    if (target === null || (this.open !== null && changeRowKey(this.open) === changeRowKey(open))) return
 
     this.open = open
     this.setLines([])
@@ -565,7 +563,6 @@ export default class Changes extends View {
       hasProject: this.target !== null,
       options,
       shown: options.find((o) => o.key === this.shown?.key) ?? null,
-      groups: this.groups,
       rows: this.rows,
       rowList: this.rowList,
       noBase: this.shown !== null && this.base === null,

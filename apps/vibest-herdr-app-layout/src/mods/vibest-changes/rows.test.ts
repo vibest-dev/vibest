@@ -2,7 +2,7 @@ import type { ChangedFile } from "@vibest/state/changed-files"
 import type { FileGroup } from "@vibest/state/changes"
 import { expect, it } from "vitest"
 
-import { changeRowKey, changeRows } from "./rows.ts"
+import { changeRowKey, changeRows, keptFile } from "./rows.ts"
 
 const changed = (path: string, add: number, del: number): ChangedFile => ({
   path,
@@ -30,4 +30,13 @@ it("lists each group with its totals and, unless it is folded, its files", () =>
     "unstaged",
     "unstaged:a.ts",
   ])
+})
+
+it("keeps the open file through a refresh, with what was read anew", () => {
+  const open = { kind: "unstaged", file: changed("a.ts", 0, 0) } as const
+
+  expect(keptFile(groups, open)).toEqual({ kind: "unstaged", file: changed("a.ts", 5, 5) })
+  expect(keptFile(groups.slice(0, 1), open)).toEqual({ kind: "staged", file: changed("a.ts", 1, 2) })
+  expect(keptFile(groups, null)).toEqual({ kind: "staged", file: changed("a.ts", 1, 2) })
+  expect(keptFile([], open)).toBeNull()
 })
