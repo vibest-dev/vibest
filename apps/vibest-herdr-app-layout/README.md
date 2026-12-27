@@ -27,7 +27,9 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation
   shows its start page. A conversation handed to another program stays selected, and the middle says "Starting…" until
   that program's terminal opens. A helper started from another computer counts under its starter.
-- **The middle**: the conversation's terminal, or the project start page where you pick a harness. "Start with a task…"
+- **The middle**: the conversation's terminal, or the project start page where you pick a harness and a
+  role. The role button shows the role the session will get and lists every role with its description; a pick holds for
+  that session only. "Start with a task…"
   in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
   Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.

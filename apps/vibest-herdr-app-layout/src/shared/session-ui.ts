@@ -266,7 +266,7 @@ export const takeStartTask = (request: StartRequest): void => setStart({ ...requ
 
 export const startTop = async (
   request: StartRequest,
-  harness: string,
+  chosen: { readonly harness: string; readonly agent?: string },
   prompt: string,
   issue?: StartIssue,
 ): Promise<void> => {
@@ -280,7 +280,7 @@ export const startTop = async (
 
   const launched = await launch(
     place.projectId,
-    { harness, runtime: "hc", focus: false, harnessSession: "new", ...(prompt !== "" && { prompt }) },
+    { ...chosen, runtime: "hc", focus: false, harnessSession: "new", ...(prompt !== "" && { prompt }) },
     place.environmentId,
   )
 
