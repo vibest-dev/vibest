@@ -134,7 +134,10 @@ describe("transcript decoders", () => {
       record(7, "PLANNER_RESPONSE", call("update_steps", { steps })),
       record(8, "GENERIC", { status: "DONE", content: `${times}OK` }),
       record(9, "PLANNER_RESPONSE", call("ask_question", { questions: [] })),
-      record(10, "GENERIC", { status: "DONE", content: `${times}A1: 10 seconds` }),
+      record(10, "GENERIC", {
+        status: "DONE",
+        content: `${times}Q1: Which wait?\nA1: 10 seconds\nQ2: Tell the shop?\nA2: User Skipped`,
+      }),
     ])
 
     assert.deepStrictEqual(conversation(messages), [
@@ -145,14 +148,14 @@ describe("transcript decoders", () => {
           "edit:a.ts:+2-1",
           "tool:run_command:output-error:failed:Wait",
           "tool:run_command:output-error:failed:Watch",
-          "tool:update_steps:output-available:✓ Read\n→ Change\n○ Tell:To-dos · Change · 2 of 3",
-          "tool:ask_question:output-available:A1: 10 seconds:Question",
+          "tool:update_steps:output-available::To-dos · Change · 2 of 3",
+          'tool:ask_question:output-available:{"answers":["10 seconds",null]}:Question',
         ],
       ],
     ])
   })
 
-  it("to-dos: the title names the current one and its place in the list while one is open, and its part has the list", () => {
+  it("to-dos: the title names the current one and its place in the list while one is open", () => {
     const transcript = transcriptBuilder({ harness: "claude", kinds: {}, titleKeys: TITLE_KEYS, editsOf: () => [] })
     const long = "Ask the warehouse for the stock of every plant in the cart at once"
 
@@ -181,8 +184,8 @@ describe("transcript decoders", () => {
       [
         "assistant",
         [
-          `tool:TodoWrite:output-available:✓ Read\n✕ Ask\n○ ${long}\n○ Tell:To-dos · ${long.slice(0, 59)}… · 3 of 4`,
-          "tool:TodoWrite:output-available:✓ Read\n✕ Ask:To-dos",
+          `tool:TodoWrite:output-available::To-dos · ${long.slice(0, 59)}… · 3 of 4`,
+          "tool:TodoWrite:output-available::To-dos",
           "tool:TodoWrite:input-available::To-dos",
         ],
       ],
@@ -248,7 +251,7 @@ describe("transcript decoders", () => {
     }),
   )
 
-  it("a step has its name, title, times and exit code but not its input and output; a question, a plan and a to-do list keep theirs, which a page leaves out", () => {
+  it("a step has its name, title, times and exit code but not its input and output; a plan keeps its own, which a page leaves out", () => {
     const transcript = transcriptBuilder({
       harness: "claude",
       kinds: { Bash: "command" },
@@ -256,13 +259,20 @@ describe("transcript decoders", () => {
       editsOf: () => [],
     })
 
-    const ran = (ref: string, toolName: string, input: Schema.Json, output: string, exitCode = 0) => {
+    const ran = (
+      ref: string,
+      toolName: string,
+      input: Schema.Json,
+      output: string,
+      exitCode = 0,
+      detail?: Schema.Json,
+    ) => {
       transcript.call(ref, 1000, { ref, toolCallId: ref, toolName, input })
-      transcript.resolve(ref, { at: 2000, output: () => output, exitCode })
+      transcript.resolve(ref, { at: 2000, output: () => output, exitCode, detail })
     }
 
     ran("k:1", "Bash", { command: "cat /etc/secret" }, "permission denied", 1)
-    ran("k:2", "ExitPlanMode", { plan: "# Do it" }, "Approved")
+    ran("k:2", "ExitPlanMode", { plan: "# Do it" }, "Approved", 0, { plan: "# Do it" })
     const [step, plan] = transcript.messages[0]!.parts
 
     assert.deepStrictEqual(step, {
@@ -284,8 +294,8 @@ describe("transcript decoders", () => {
         },
       },
     })
-    assert.deepInclude(plan, { input: { plan: "# Do it" }, output: "Approved" })
-    assert.deepInclude(plan?.type === "dynamic-tool" ? plan.callProviderMetadata.vibest : undefined, { size: 26 })
+    assert.deepInclude(plan, { input: { plan: "# Do it" }, output: { plan: "# Do it" } })
+    assert.deepInclude(plan?.type === "dynamic-tool" ? plan.callProviderMetadata.vibest : undefined, { size: 36 })
     assert.deepInclude(T.summary(plan!), { input: null, output: null })
     assert.isDefined(assignable)
     assert.isDefined(assignableToAny)
