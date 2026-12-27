@@ -23,7 +23,7 @@ HOME = Path("/tmp/walk-home-" + OUT.name)
 SOCKET = "/tmp/walk.sock"
 SCALE = 2
 CLIENT = next(Path(sys.argv[1], "Contents/MacOS").iterdir())
-EARLIER = list(HERE.parent.glob("earlier/out/Vibest.app/Contents/MacOS/*"))
+EARLIER = list(HERE.parent.glob(f"earlier/out/{os.environ.get('EARLIER', '')}/Vibest.app/Contents/MacOS/*"))
 KEYS = {name: code for code, name in enumerate(
     "a s d f h g z x c v § b q w e r y t 1 2 3 4 6 5 = 9 7 - 8 0 ] o u [ i p Enter l j ' k ; \\ , / n m . Tab Space ` Backspace".split())}
 KEYS |= {"Escape": 53, "Delete": 117, "Left": 123, "Right": 124, "Down": 125, "Up": 126}
@@ -54,7 +54,7 @@ def is_meant(key, wanted):
 class Window:
     def __init__(self, name, args, env, client=CLIENT):
         self.client = client
-        self.name, self.leaves = name, 0
+        self.name, self.leaves, self.before = name, 0, {}
         self.log = (OUT / f"{name}.log").open("w")
         self.args, self.env = args, env
         self.open()
@@ -76,7 +76,7 @@ class Window:
         hand("front", str(self.process.pid))
         time.sleep(1)
 
-    def reopen(self, theme=None):
+    def reopen(self, theme=None, is_away=False):
         """Quits as a person does, and opens the client again; after an earlier one that of today."""
         if theme:
             self.args = ["--theme", theme]
@@ -86,7 +86,12 @@ class Window:
         if self.client != CLIENT:
             sp.run(["cp", self.env["VIBEST_HOME"] + "/desktop/state.json", OUT / "state-earlier.json"], check=True)
         self.client = CLIENT
+        if is_away:
+            away(Path(self.world()["late"]))
         self.open()
+
+    def world(self):
+        return json.loads(Path(sys.argv[2]).read_text())
 
     def ask(self, method, **params):
         with socket.socket(socket.AF_UNIX) as line:
@@ -141,12 +146,13 @@ class Window:
 
     def play(self, event):
         kind = event["type"]
-        if "unless" in event and any(is_meant(one.get("key") or "", event["unless"]) for one in self.tree()["elements"]):
+        is_there = lambda wanted: any(is_meant(one.get("key") or "", wanted) for one in self.tree()["elements"])
+        if "unless" in event and is_there(event["unless"]) or "if" in event and not is_there(event["if"]):
             return
         if kind == "wait":
             self.act("wait", event["s"])
         elif kind == "reopen":
-            self.reopen(event.get("theme"))
+            self.reopen(event.get("theme"), event.get("away", False))
         elif kind == "type":
             self.act("type", event["text"])
         elif kind == "key":
@@ -164,9 +170,25 @@ class Window:
         elif kind == "leave":
             self.leave_often(event)
         elif kind == "connects":
-            Path(json.loads(Path(sys.argv[2]).read_text())["late"]).unlink()
+            Path(self.world()["late"]).unlink()
         elif kind == "rows":
             self.rows(event.get("may_differ", False))
+        elif kind == "show":
+            self.show(event["key"])
+        elif kind == "unfold":
+            for project in event["projects"]:
+                if not self.listed()[1].get(project):
+                    self.show(f"project-{project}")
+                    self.play({"type": "tap", "key": f"project-{project}"})
+                    self.act("wait", 0.8)
+        elif kind == "kept-rows":
+            self.kept_rows(event)
+        elif kind == "kept-copy":
+            file = Path(self.env["VIBEST_HOME"]) / "desktop/state.before-sidebar.json"
+            if file.exists() != event["is"]:
+                raise ValueError(f"{file.name} is{'' if file.exists() else ' not'} there")
+            if event["is"] and file.read_bytes() != (OUT / "state-earlier.json").read_bytes():
+                raise ValueError(f"{file.name} is not what the earlier client left")
         elif kind == "moves":
             self.moves(event["key"])
         elif kind == "drag":
@@ -198,18 +220,65 @@ class Window:
             elif kind != "move":
                 raise ValueError(f"unknown: {event}")
 
+    def sidebar(self, wheel=None):
+        """The rows in view that are pinned, and those of the list below them: the key of each, and the words in it."""
+        x, y, w, h = self.rect("sidebar-lists")
+        if wheel is not None:
+            self.act("move", self.place[0] + x + w / 2, self.place[1] + y + h / 2, 0.1)
+            self.act("wheel", wheel)
+            time.sleep(0.25)  # Not rest(): with a mark that turns it would wait each time.
+        elements = sorted(self.tree()["elements"], key=lambda one: one["rect"][1])
+        pinned, listed = [], []
+        for one in elements:
+            left, top, width, height = one["rect"]
+            if left > x + w or not re.match("(project-github|session-row-|split-row-)", one.get("key") or ""):
+                continue
+            is_in = lambda it: left <= it[0] and top <= it[1] and it[0] + it[2] <= left + width + 1 and it[1] + it[3] <= top + height + 1
+            words = [it["text"] for it in elements if it.get("text") and it.get("role") == "text" and is_in(it["rect"])]
+            (pinned if top + height <= y + 1 else listed).append((one["key"], words))
+        return pinned, listed
+
+    def listed(self):
+        """The pinned rows, and those of each project, also of what has to be scrolled to."""
+        pinned, found = self.sidebar(9000)
+        for _ in range(40):
+            now = self.sidebar(-240)[1]
+            keys = [[key for key, _ in some] for some in (found, now)]
+            both = next((many for many in range(min(map(len, keys)), 0, -1) if keys[0][-many:] == keys[1][:many]), 0)
+            if not both:
+                raise ValueError(f"nothing in common after scrolling: {keys}")
+            if both == len(now):
+                break
+            found += now[both:]
+        self.sidebar(9000)
+        self.act("move", self.place[0] + 700, self.place[1] + 420, 0.2)
+        self.act("wait", 0.8)
+        project = []
+        projects = {"": project}
+        for key, words in found:
+            if key.startswith("project-"):
+                # Seen twice, a project keeps both parts: what is in them is then seen twice too.
+                project = projects.setdefault(key.removeprefix("project-"), [])
+            else:
+                project.append((key.removeprefix("session-row-"), words))
+        return [(key.removeprefix("session-row-"), words) for key, words in pinned], {name: some for name, some in projects.items() if name or some}
+
+    def show(self, key):
+        """Scrolls the list of the sidebar until the whole element is in view."""
+        x, y, w, h = self.rect("sidebar-lists")
+        self.sidebar(9000)
+        for _ in range(60):
+            found = [one["rect"] for one in self.tree()["elements"] if one.get("key") == key]
+            if found and found[0][1] + found[0][3] <= y + h:
+                return
+            self.sidebar(-120)
+        raise LookupError(f"{key} is not in the sidebar")
+
     def rows(self, may_differ):
         """The rows of the sidebar against those that vibest ls gives, by project and in order."""
-        world = json.loads(Path(sys.argv[2]).read_text())
-        for _ in range(20):
-            elements = [one for one in self.tree()["elements"] if re.match("(project-github|session-row-|split-row-)", one.get("key") or "")]
-            seen, project = {}, None
-            for one in sorted(elements, key=lambda one: one["rect"][1]):
-                if one["key"].startswith("project-"):
-                    project = one["key"].removeprefix("project-")
-                    seen[project] = []
-                else:
-                    seen[project].append(one["key"].removeprefix("session-row-"))
+        world = self.world()
+        for _ in range(5):
+            seen = {name: [key for key, _ in some] for name, some in self.listed()[1].items()}
             # A project with one row is that row.
             seen = {name: rows or world["rows"].get(name, [])[:1] for name, rows in seen.items()}
             if seen == world["rows"]:
@@ -220,6 +289,60 @@ class Window:
         print(f"       vibest ls gives {count(world['rows'])} rows, the sidebar shows {count(seen)}: {json.dumps(named(seen), ensure_ascii=False)}")
         if seen != world["rows"] and not may_differ:
             raise ValueError(f"the sidebar shows {named(seen)}, vibest ls gives {named(world['rows'])}")
+
+    def kept_rows(self, event):
+        """The rows of a client that has read what an earlier one saved. "order": by "age", as "before", or the "same" rows as
+        before. With "all" each row that vibest ls gives is there. With "earlier" they are only told and kept to compare with."""
+        world = self.world()
+        sessions, faults = world["sessions"], []
+        pinned, projects = self.listed()
+        by_title = {one["title"]: key for key, one in sessions.items()}
+        # What stands together is told by the names in its row.
+        parts = lambda key, words: [by_title[one] for one in words if one in by_title] if key.startswith("split-row-") else [key]
+        now = {"pinned": pinned} | projects
+        rows = {name: [one for row in some for one in parts(*row)] for name, some in now.items()}
+        every = [one for some in rows.values() for one in some]
+        title = lambda key: sessions[key]["title"] if key in sessions else key
+        for name, some in rows.items():
+            told_of = [title(one) + (" (ended)" if sessions.get(one, {}).get("state") == "stopped" else "") for one in some]
+            print(f"       {name.split('/')[-1]}: {len(some)} rows: {json.dumps(told_of, ensure_ascii=False)}")
+        if event.get("earlier"):
+            self.before = rows
+            return
+        for one in {one for one in every if every.count(one) > 1}:
+            faults.append(f"{title(one)} stands there {every.count(one)} times")
+        for some in now.values():
+            for key, words in some:
+                known = sessions.get(key)
+                if key.startswith(("split-row-", "terminal:")):
+                    continue
+                if not known:
+                    faults.append(f"the row {key} {words} is of no conversation that there is")
+                elif known["title"] not in words:
+                    faults.append(f"the row of {known['title']} says {words}")
+        for one in every:
+            state = sessions.get(one, {})
+            if state.get("state") == "archived" or state.get("state") == "stopped" and state["isAgent"]:
+                faults.append(f"{title(one)} is {state['state']} and has a row")
+        for name, some in world["rows"].items():
+            # A project with one row is that row.
+            missing = [one for one in some if one not in every][0 if rows.get(name) else 1:]
+            if event.get("all") and missing:
+                faults.append(f"no row in {name}: {[title(one) for one in missing]}")
+        for name, some in rows.items():
+            order = [one for one in some if one in sessions]
+            if event["order"] == "age":
+                wanted = sorted(order, key=lambda one: sessions[one]["createdAt"])
+            else:
+                had = self.before.get(name, [])
+                wanted, order = [one for one in had if one in order], [one for one in order if one in had]
+            if order != wanted:
+                faults.append(f"{name} stands in the order {[title(one) for one in order]}, not {[title(one) for one in wanted]}")
+        if event["order"] == "same" and rows != self.before:
+            faults.append("the rows are not those of before")
+        self.before = rows
+        if faults:
+            raise ValueError("; ".join(faults))
 
     def moves(self, key):
         """Whether something moves in a row, with three pictures of it."""
@@ -415,11 +538,18 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         world = json.loads(Path(sys.argv[2]).read_text())
         if "late" in world:
+            desktop = Path(world["env"]["VIBEST_HOME"]) / "desktop"
             for theme in os.environ.get("THEMES", "light dark").split():
                 # As at the first start of the client: it finds nothing that an earlier one saved.
-                (Path(world["env"]["VIBEST_HOME"]) / "desktop/state.json").unlink(missing_ok=True)
-                away(Path(world["late"]))
-                walk(theme, steps(file, world["names"]), ["--theme", theme], world["env"])
+                for one in desktop.glob("state*"):
+                    one.unlink()
+                if EARLIER:
+                    Path(world["late"]).unlink(missing_ok=True)
+                else:
+                    away(Path(world["late"]))
+                walk(theme, steps(file, world["names"]), ["--theme", theme], world["env"], *EARLIER)
+                for one in desktop.glob("state*.json"):
+                    shutil.copy(one, OUT / f"{theme}-left-{one.name}")
         else:
             walk("restart", steps(file or "steps-restart.json", world["names"]), ["--theme", "light"], world["env"], EARLIER[0] if EARLIER and not os.environ.get("FRESH") else CLIENT)
     else:

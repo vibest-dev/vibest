@@ -1,0 +1,629 @@
+[
+  {
+    "name": "earlier-client",
+    "events": [
+      {
+        "type": "wait",
+        "s": 6
+      },
+      {
+        "type": "unfold",
+        "projects": [
+          "github.com/me/shop",
+          "github.com/me/docs"
+        ]
+      },
+      {
+        "type": "kept-rows",
+        "earlier": true
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/shop\")"
+    ]
+  },
+  {
+    "name": "earlier-client-order",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{What does the coupon do?}"
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{Order more bags}",
+        "to": "session-row-{What does the coupon do?}",
+        "to_at": [
+          0.5,
+          0.08
+        ],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "earlier-client-pinned",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; (.text // \"\") | contains(\"Pinned\"))"
+    ]
+  },
+  {
+    "name": "earlier-client-joined",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Rewrite the first page}"
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{Find dead links}",
+        "to": "session-row-{Rewrite the first page}",
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1.2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; (.key // \"\") | startswith(\"split-row-\"))"
+    ]
+  },
+  {
+    "name": "earlier-client-words-for-the-mini",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "pane-chat-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 3
+      },
+      {
+        "type": "tap",
+        "key": "chat-field-{Try it on the mini}"
+      },
+      {
+        "type": "type",
+        "text": "For the mini"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; (.text // \"\") | contains(\"For the mini\"))"
+    ]
+  },
+  {
+    "name": "earlier-client-ended-agent",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "Sum up the costs"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "earlier-client-ended-agent-of-an-ended-one",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "Try a cart with a coupon"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "earlier-client-left",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Order more bags}"
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Order more bags}"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "kept-rows",
+        "earlier": true
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "first-start-other-computer-away",
+    "events": [
+      {
+        "type": "reopen",
+        "away": true
+      },
+      {
+        "type": "wait",
+        "s": 4
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/shop\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Pinned\"))",
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)"
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ]
+  },
+  {
+    "name": "its-rows",
+    "events": [
+      {
+        "type": "unfold",
+        "projects": [
+          "github.com/me/shop",
+          "github.com/me/docs"
+        ]
+      },
+      {
+        "type": "kept-rows",
+        "order": "before"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)"
+    ]
+  },
+  {
+    "name": "the-other-computer-answers",
+    "events": [
+      {
+        "type": "connects"
+      },
+      {
+        "type": "wait",
+        "s": 8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      },
+      {
+        "type": "kept-rows",
+        "order": "before",
+        "all": true
+      },
+      {
+        "type": "kept-copy",
+        "is": false
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")",
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)"
+    ]
+  },
+  {
+    "name": "scrolled",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": -300
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "scrolled-to-the-end",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": -9000
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "dragged-near-the-lower-end",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Write about refunds}"
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{Write about refunds}",
+        "to": "session-row-{Translate the start page}",
+        "to_at": [
+          0.5,
+          0.08
+        ],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1.2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Write about refunds}\"][1] < $at[\"session-row-{Translate the start page}\"][1]"
+    ]
+  },
+  {
+    "name": "ended-one-by-its-row",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Order more bags}"
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Order more bags}"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Order more bags}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "joined-one-by-its-row",
+    "events": [
+      {
+        "type": "show",
+        "key": "project-github.com/me/docs"
+      },
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": -9000
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")",
+      "any(.elements[]; .key == \"pane-{Find dead links}\")"
+    ]
+  },
+  {
+    "name": "words-for-the-mini-are-still-there",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "pane-chat-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 1.5
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; (.text // \"\") | contains(\"For the mini\"))",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "rows-before-quitting",
+    "events": [
+      {
+        "type": "kept-rows",
+        "order": "before",
+        "all": true
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "opened-again",
+    "events": [
+      {
+        "type": "reopen"
+      },
+      {
+        "type": "wait",
+        "s": 4
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "unfold",
+        "projects": [
+          "github.com/me/shop",
+          "github.com/me/docs"
+        ]
+      },
+      {
+        "type": "kept-rows",
+        "order": "same",
+        "all": true
+      }
+    ],
+    "expect": [
+      "any(.elements[]; (.text // \"\") | contains(\"Pinned\"))",
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)"
+    ]
+  },
+  {
+    "name": "shop-folded",
+    "events": [
+      {
+        "type": "show",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"session-row-{Order more bags}\")",
+      "all(.elements[]; .key != \"session-row-{Sort out the checkout}\")",
+      "any(.elements[]; .key == \"pane-{Try it on the mini}\")"
+    ]
+  },
+  {
+    "name": "shop-unfolded",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "kept-rows",
+        "order": "same",
+        "all": true
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Try it on the mini}\")"
+    ]
+  }
+]

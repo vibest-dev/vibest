@@ -24,6 +24,7 @@ type Listed = {
   execution: { outcome: string | null } | null
 }
 
+const PROJECTS = ["shop", "docs", "notes", "shelf"]
 const LONG = "Write the release notes for the shop and everything that came with it"
 const ANSWER =
   "Check the cart once more first.\n\nThen mark it and send the mark.\n\n```sh\ngit tag v1.2.3\ngit push origin v1.2.3\n```\n\nThat is all."
@@ -132,7 +133,7 @@ try {
   for (const slot of [here, mini]) {
     await slot.make()
     await piShadow(slot.pi, "first-run", { fake: { baseUrl: `http://127.0.0.1:${model.port}/v1` } })
-    for (const name of slot === here ? ["shop", "docs", "notes"] : ["shop"]) {
+    for (const name of slot === here ? PROJECTS : ["shop"]) {
       const dir = slot === here ? await slot.fixtureRepository(name, `# ${name}\n`) : slot.repo(name)
       // An agent there starts at the commit that is here.
       if (slot === mini) await Bun.$`git clone -q ${here.repo(name)} ${dir} && git -C ${dir} remote remove origin`
@@ -141,8 +142,7 @@ try {
     }
     await slot.start()
     await Bun.$`echo "PS1='%1~ %# '" >> ${slot.home}/.zshrc`
-    for (const name of slot === here ? ["shop", "docs", "notes"] : ["shop"])
-      await slot.vibest(slot.repo(name), ["project", "add"])
+    for (const name of slot === here ? PROJECTS : ["shop"]) await slot.vibest(slot.repo(name), ["project", "add"])
   }
   // Beside vibest itself, which comes first on the PATH of the slot.
   const ssh = `${here.env().PATH.split(":")[0]}/ssh`
@@ -242,7 +242,21 @@ exec env -i ${there.join(" ")} bash -c "$*"
     "Name the new colours",
     "Fix the retry test",
     "How do I publish the shop?",
+    "Paint the door",
+    "Write the sign",
+    "Sweep the yard",
+    "Change the lamp",
+    "Call the printer",
+    "Book the van",
+    "Sort the receipts",
+    "Fold the leaflets",
+    "Water the plants",
+    "Pick the music",
   ])
+  // A project where everything has ended.
+  const shelf = await open(here, "shelf", "Label the shelf")
+  await helpers("shelf", shelf, ["Count the jars", "Measure the boards"])
+  await here.vibest(here.work, ["stop", shelf])
   const notes = await open(here, "shop", LONG)
   await helpers("shop", notes, [
     "Read the commits of May",
@@ -313,14 +327,22 @@ exec env -i ${there.join(" ")} bash -c "$*"
       late,
       names,
       titles: Object.fromEntries(sessions.map((one) => [key(one), one.title])),
-      rows: Object.fromEntries(Object.entries(inOrder).map(([project, some]) => [project, some!.map(key)])),
+      rows: Object.fromEntries(
+        PROJECTS.map((name) => [`github.com/me/${name}`, (inOrder[`github.com/me/${name}`] ?? []).map(key)]),
+      ),
+      sessions: Object.fromEntries(
+        sessions.map((one) => [
+          key(one),
+          { title: one.title, state: one.state, isAgent: parentOf(one) !== "", createdAt: one.createdAt },
+        ]),
+      ),
     }),
   )
   await Bun.$`mkdir -p ${out} && cp ${world} ${out}/world.json`
   await Bun.write(`${out}/ls.json`, JSON.stringify(sessions, null, 1))
 
   if (process.argv[2]) {
-    const walk = Bun.spawn(["python3", `${import.meta.dir}/walk.py`, process.argv[2], world], {
+    const walk = Bun.spawn(["bash", `${import.meta.dir}/walks.sh`, process.argv[2], world], {
       stdio: ["ignore", "inherit", "inherit"],
     })
     process.exitCode = await walk.exited

@@ -1,0 +1,355 @@
+[
+  {
+    "name": "as-it-opens",
+    "events": [
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": []
+  },
+  {
+    "name": "forty-rows",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop",
+        "if": "session-row-{Fix the retry test}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/docs",
+        "if": "session-row-{Check every link}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/market",
+        "unless": "session-row-{Stall 001}"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 001}\")",
+      "all(.elements[]; .key != \"session-row-{Fix the retry test}\")"
+    ]
+  },
+  {
+    "name": "dragged-among-forty",
+    "events": [
+      {
+        "type": "drag",
+        "key": "session-row-{Stall 001}",
+        "to": "session-row-{Stall 005}",
+        "to_at": [
+          0.5,
+          0.92
+        ],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 001}\"][1] > $at[\"session-row-{Stall 005}\"][1]"
+    ]
+  },
+  {
+    "name": "scrolled",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": -800
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 020}\")",
+      "all(.elements[]; .key != \"session-row-{Stall 001}\")"
+    ]
+  },
+  {
+    "name": "scrolled-to-the-end",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": -3000
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 040}\")"
+    ]
+  },
+  {
+    "name": "dragged-at-the-lower-end",
+    "events": [
+      {
+        "type": "drag",
+        "key": "session-row-{Stall 034}",
+        "to": "session-row-{Stall 040}",
+        "to_at": [
+          0.5,
+          0.92
+        ],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 034}\"][1] > $at[\"session-row-{Stall 040}\"][1]"
+    ]
+  },
+  {
+    "name": "held-over-the-last-row",
+    "events": [
+      {
+        "type": "down",
+        "key": "session-row-{Stall 032}"
+      },
+      {
+        "type": "move",
+        "x": 120,
+        "y": 600
+      },
+      {
+        "type": "move",
+        "key": "session-row-{Stall 040}",
+        "at": [
+          0.5,
+          0.92
+        ]
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ]
+  },
+  {
+    "name": "let-go-by-escape",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "up"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 033}\"][1] > $at[\"session-row-{Stall 032}\"][1]",
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 034}\"][1] > $at[\"session-row-{Stall 040}\"][1]"
+    ]
+  },
+  {
+    "name": "opened-at-the-lower-end",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Stall 038}"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Stall 038}\")",
+      "any(.elements[]; .key == \"session-row-{Stall 038}\")"
+    ]
+  },
+  {
+    "name": "folded",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": 4000
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/market"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/market\")",
+      "all(.elements[]; .key != \"session-row-{Stall 002}\")"
+    ]
+  },
+  {
+    "name": "unfolded",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/market"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 001}\"][1] > $at[\"session-row-{Stall 005}\"][1]"
+    ]
+  },
+  {
+    "name": "old-ones-are-put-away",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/market"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/attic"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 800,
+        "y": 400
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{What is still open}\")",
+      "all(.elements[]; (.text // \"\") | startswith(\"Old talk\") | not)"
+    ]
+  },
+  {
+    "name": "menu-with-the-old-ones",
+    "events": [
+      {
+        "type": "move",
+        "key": "project-github.com/me/attic"
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      },
+      {
+        "type": "tap",
+        "key": "new-session-github.com/me/attic"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .text == \"Put away\")",
+      "any(.elements[]; .key // \"\" | startswith(\"listed-session:\"))"
+    ]
+  },
+  {
+    "name": "old-one-opened-from-it",
+    "events": [
+      {
+        "type": "tap",
+        "key": "listed-session:*"
+      },
+      {
+        "type": "wait",
+        "s": 1.5
+      },
+      {
+        "type": "move",
+        "x": 800,
+        "y": 400
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "[.elements[] | select(.key // \"\" | test(\"^session-row-session:.*ses_0000000000(c8|c9|d.|e.|f.|ca|cb|cc|cd|ce|cf)|^session-row-session:.*ses_00000000010\"))] | length == 2"
+    ]
+  }
+]

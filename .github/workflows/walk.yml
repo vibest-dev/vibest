@@ -13,9 +13,22 @@ concurrency:
 env:
   GH_TOKEN: ${{ github.token }}
 jobs:
+  # Waits until the package of walk/ref is there, on a machine that nobody else needs.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          run=$(cat walk/run)
+          [ "$(gh run view "$run" --json headSha -q .headSha)" = "$(cat walk/ref)" ]
+          gh run watch "$run" --exit-status --interval 30 > /dev/null
   walk-1:
     runs-on: macos-26
-    timeout-minutes: 90
+    needs: [package]
+    timeout-minutes: 100
     outputs:
       began: ${{ steps.began.outputs.began }}
     steps:
@@ -24,16 +37,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # Both packages are of walk/ref.
-      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      # The package of walk/ref, and those of the clients that a person had before.
+      - run: |
+          gh run download "$(cat walk/run)" -n Vibest.app -D app
+          gh run download 52077666929 -n Vibest.app -D earlier/19507fed5
+          gh run download 52138705033 -n Vibest.app -D earlier/cae2ac41f
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
-      # Quit and open.
-      - if: "!cancelled()"
-        run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
       # An account as a person has it.
       - if: "!cancelled()"
-        run: THEMES="dark light" STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+        run: bash walk/walk.sh "bun owner.ts"
+      # Forty rows, made up.
+      - if: "!cancelled()"
+        run: STEPS=steps-forty.json OUT=out/forty bash walk/walk.sh "python3 -u walk.py"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -41,40 +57,10 @@ jobs:
           path: walk/out
           retention-days: 7
   walk-2:
-    runs-on: macos-26-intel
-    needs: [walk-1]
-    if: always() && !cancelled() && !needs.walk-1.outputs.began
-    timeout-minutes: 90
-    outputs:
-      began: ${{ steps.began.outputs.began }}
-    steps:
-      - id: began
-        run: echo began=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      # Both packages are of walk/ref.
-      - run: until gh run download "$(cat walk/run-x64)" -n Vibest.app-x64 -D app; do sleep 20; done
-        timeout-minutes: 30
-      - uses: ./.github/actions/setup
-      - run: bash walk/tools.sh
-      # Quit and open.
-      - if: "!cancelled()"
-        run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
-      # An account as a person has it.
-      - if: "!cancelled()"
-        run: THEMES="dark light" STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: walk
-          path: walk/out
-          retention-days: 7
-  walk-3:
     runs-on: macos-15
-    needs: [walk-1, walk-2]
-    if: always() && !cancelled() && !needs.walk-1.outputs.began && !needs.walk-2.outputs.began
-    timeout-minutes: 90
+    needs: [package, walk-1]
+    if: always() && !cancelled() && needs.package.result == 'success' && !needs.walk-1.outputs.began
+    timeout-minutes: 100
     outputs:
       began: ${{ steps.began.outputs.began }}
     steps:
@@ -83,16 +69,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # Both packages are of walk/ref.
-      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      # The package of walk/ref, and those of the clients that a person had before.
+      - run: |
+          gh run download "$(cat walk/run)" -n Vibest.app -D app
+          gh run download 52077666929 -n Vibest.app -D earlier/19507fed5
+          gh run download 52138705033 -n Vibest.app -D earlier/cae2ac41f
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
-      # Quit and open.
-      - if: "!cancelled()"
-        run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
       # An account as a person has it.
       - if: "!cancelled()"
-        run: THEMES="dark light" STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+        run: bash walk/walk.sh "bun owner.ts"
+      # Forty rows, made up.
+      - if: "!cancelled()"
+        run: STEPS=steps-forty.json OUT=out/forty bash walk/walk.sh "python3 -u walk.py"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

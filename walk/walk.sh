@@ -4,7 +4,7 @@ set -euo pipefail
 sw_vers; uname -m
 ditto -x -k app/*.zip app/out
 xattr -dr com.apple.quarantine app/out 2> /dev/null || true
-[ ! -d earlier ] || ditto -x -k earlier/*.zip earlier/out
+[ ! -d earlier ] || for one in 19507fed5 cae2ac41f; do ditto -x -k earlier/$one/*.zip earlier/out/$one; done
 cd walk
 mkdir -p out
 # The film of macOS 15 is made of pictures.

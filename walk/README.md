@@ -33,6 +33,9 @@ A step:
 - `leave`, an event: rests on `row` until its card stands, then goes in one quick move `to` a key, or `out` of the window at the `left` or
   the `right`. Half a second later the card and the light of the row must be gone in the picture and in the tree.
 - `rows`, an event: the rows of the sidebar, in their order, are those that `vibest ls` gives (`rows` in `world.json`); with `may_differ` they are only counted.
+- `kept-rows`, an event: the rows after the start with the state of an earlier client (`walk.py` says which kinds); `kept-copy`: whether `state.before-sidebar.json` is there. `show` scrolls
+  the sidebar to a key, `unfold` unfolds projects. An event with `if` is left out when that key is not there. `reopen` with `away` cuts the second computer off first.
+- `walks.sh` is what is walked in the account of `owner.ts`: the clients 19507fed5 and cae2ac41f and then this one with their state, and this one alone. `check.py` checks these parts.
 - `connects`, an event: the second computer, which `walk.py` cuts off before each first start, answers again.
 - `moves`, an event: in three pictures of a row something small differs, as the mark of an agent at work does.
 - `owner.ts` makes an account as a person has it after some weeks: 60 conversations of Pi with a made-up model in three projects on two

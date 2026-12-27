@@ -1,0 +1,323 @@
+[
+  {
+    "name": "both-computers",
+    "events": [
+      {
+        "type": "wait",
+        "s": 3
+      },
+      {
+        "type": "connects"
+      },
+      {
+        "type": "wait",
+        "s": 8
+      },
+      {
+        "type": "unfold",
+        "projects": [
+          "github.com/me/shop",
+          "github.com/me/docs"
+        ]
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      },
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)"
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ]
+  },
+  {
+    "name": "ended-agent-of-one-never-opened",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "Count the jars"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Count the jars}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "no-row-for-it",
+    "events": [
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"session-row-{Count the jars}\")",
+      "all(.elements[]; .key != \"session-row-{Label the shelf}\")"
+    ]
+  },
+  {
+    "name": "ended-one-in-a-project-where-all-has-ended",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "Label the shelf"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Label the shelf}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "its-other-agent",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "Measure the boards"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Measure the boards}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "ended-agent-in-shop",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "Try a cart with a coupon"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Try a cart with a coupon}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "held-near-the-top",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Check the prices again}"
+      },
+      {
+        "type": "down",
+        "key": "session-row-{Check the prices again}"
+      },
+      {
+        "type": "move",
+        "x": 130,
+        "y": 100
+      },
+      {
+        "type": "move",
+        "x": 113,
+        "y": 60
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      }
+    ],
+    "expect": [
+      "(first(.elements[] | select(.key == \"cannot-drop\") | .rect)) as $at | $at[1] > 60 and $at[1] >= 44"
+    ]
+  },
+  {
+    "name": "held-over-the-buttons",
+    "events": [
+      {
+        "type": "move",
+        "x": 50,
+        "y": 24
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      }
+    ],
+    "expect": [
+      "(first(.elements[] | select(.key == \"cannot-drop\") | .rect)) as $at | $at[1] >= 44 and $at[0] >= 0"
+    ]
+  },
+  {
+    "name": "held-a-little-lower",
+    "events": [
+      {
+        "type": "move",
+        "x": 120,
+        "y": 100
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      }
+    ],
+    "expect": [
+      "(first(.elements[] | select(.key == \"cannot-drop\") | .rect)) as $at | $at[1] >= 44 and $at[1] < 100"
+    ]
+  },
+  {
+    "name": "let-go-by-escape",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "up"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"cannot-drop\")"
+    ]
+  }
+]
