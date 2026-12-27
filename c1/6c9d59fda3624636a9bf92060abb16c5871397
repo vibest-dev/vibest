@@ -1,0 +1,28 @@
+walk/walk_head.py
+  s_fb409922849ace::t_cffdfcbd6eab82 1,21-29,99-100,102,107,110-111,114-115
+.github/workflows/walk-changes-head.yml
+  s_fb409922849ace::t_ea3c0baec6d5cc 14,17-22
+  s_fb409922849ace::t_1363d91514c998 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c16c9d59fda3624636a9bf92060abb16c5871397",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1363d91514c998": 53,
+    "t_1e680162d3846c": 53,
+    "t_cffdfcbd6eab82": 53,
+    "t_ea3c0baec6d5cc": 53
+  }
+}
