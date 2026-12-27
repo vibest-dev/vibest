@@ -1,0 +1,22 @@
+.github/workflows/swarm-load.yml
+  s_3dda705fa74e8f::t_f66b08cf0623b3 15-16,20,27,30-39,41,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e26bb7f7e28951117eac5de1fa5018c47a9c0a9b",
+  "prompts": {},
+  "sessions": {
+    "s_3dda705fa74e8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16f38a36-f3d3-4386-a064-a7c90eb53345",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_f66b08cf0623b3": 3
+  }
+}
