@@ -32,25 +32,14 @@
       "y": 400
     },
     {
-      "t": 3.1,
-      "type": "tap",
-      "x": 2,
-      "y": 640
-    },
-    {
-      "t": 3.5,
+      "t": 3.3,
       "type": "tap",
       "x": 150,
       "y": 640
-    },
-    {
-      "t": 3.9,
-      "type": "tap",
-      "key": "toggle-sidebar"
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"sidebar\" and .rect[2] > 0)",
-    "[.elements[] | select((.key // \"\") | startswith(\"pane-faded-\")) | .rect[0]] | length == 1 and .[0] < 300"
+    "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 4 and .rect[1] == 4)",
+    "[.elements[] | select((.key // \"\") | startswith(\"pane-faded-\")) | .rect[0]] | length == 1 and .[0] < 100"
   ]
 }
