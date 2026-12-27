@@ -303,9 +303,10 @@ pub fn terminal_app(store: &Store, pane: &RowId) -> &'static Row {
 pub fn new_entries(app: &App, project: &ProjectKey, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let mut entries = new_menu::entries(app, project, None, k);
-    if let Some(group) = store.group_of(project).filter(|_| !store.away(project).is_empty()) {
+    let away = store.away(project);
+    if let Some(group) = store.group_of(project).filter(|_| !away.is_empty()) {
         entries.push(MenuEntry::Label("Put away".into()));
-        for tab in store.away(project) {
+        for tab in &away {
             let (project, key) = (project.to_owned(), tab.key());
             let row = MenuItem::new(about(store, group, tab))
                 .key(format!("listed-{key}"))

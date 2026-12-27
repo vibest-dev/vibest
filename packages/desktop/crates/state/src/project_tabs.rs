@@ -101,10 +101,9 @@ impl LiveSession {
         RowId::session(&self.environment_id, &self.session_id)
     }
 
-    /// The row that a session starts with: put away when it had ended before it got one, and nothing runs below it.
     pub fn entry(&self) -> TabEntry {
         TabEntry {
-            away: !self.running && !self.has_agents,
+            away: false,
             row: self.key(),
             title: self.title.clone(),
             name: None,
@@ -182,6 +181,14 @@ impl Entries {
             false => self.rows.len(),
         };
         self.rows.insert(at, entry);
+    }
+
+    /// Puts a new row before the first one that began later.
+    fn place(&mut self, entry: TabEntry, is_later: impl Fn(&TabEntry) -> bool) {
+        match self.rows.iter().position(is_later) {
+            Some(before) => self.rows.insert(before, entry),
+            None => self.add(entry),
+        }
     }
 
     fn take(&mut self, key: &RowId) {
@@ -264,23 +271,18 @@ impl Entries {
             false
         };
         self.rows.retain_mut(keep);
-        // An agent below one that has ended may run on a machine that is still being read.
-        let pending = live.pending_environments.as_ref();
-        let is_read = pending.is_some_and(|pending| pending.is_subset(&live.down_environments));
         let tops = live.sessions.iter().filter(|s| s.is_top && &s.project_key == project);
         let order: HashMap<RowId, usize> = tops.clone().map(LiveSession::key).zip(0..).collect();
         for (at, top) in tops.enumerate() {
             let entry = top.entry();
-            let may_come = !live.down_environments.contains(&top.environment_id) && (is_read || !entry.away);
+            // One that had ended gets a row once an agent below it runs, whenever the machine of that one is read.
+            let may_come = !live.down_environments.contains(&top.environment_id) && (top.running || top.has_agents);
             if !may_come || self.entry(&entry.row).is_some() {
                 continue;
             }
             // One that began earlier can be read later.
             let is_later = |tab: &TabEntry| order.get(&tab.row).is_some_and(|other| *other > at);
-            match self.rows.iter().position(is_later) {
-                Some(before) => self.rows.insert(before, entry),
-                None => self.add(entry),
-            }
+            self.place(entry, is_later);
         }
         for terminal in live.terminals.iter().flatten().filter(|t| &t.project_key == project) {
             let key = terminal.key();
@@ -314,6 +316,11 @@ pub enum Change {
 }
 
 impl Inventory {
+    pub fn place(&mut self, project: &ProjectKey, entry: TabEntry, is_later: impl Fn(&TabEntry) -> bool) {
+        let list = self.by_project.entry(project.clone()).or_default();
+        list.place(entry, is_later);
+    }
+
     pub fn activate(&mut self, project: &ProjectKey, mut entry: TabEntry) {
         let list = self.by_project.entry(project.clone()).or_default();
         let key = entry.key();
