@@ -4,7 +4,7 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 
-import { projectMark } from "@vibest/state/project-mark"
+import { chosenText, projectMark } from "@vibest/state/project-mark"
 import { isProjectSpace } from "@vibest/state/project-space"
 import { spaceTree } from "@vibest/state/space-tree"
 import { v_flex, h_flex } from "gpui-base"
@@ -74,6 +74,7 @@ function place(s, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder
 }
 const RAIL_CELL = 32
+const HAS_LETTER = /[\p{L}\p{N}]/u
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48
@@ -813,7 +814,9 @@ export default class Spaces {
           .when(Boolean(tree), (el) =>
             el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(INLINE_ICON).flex_none().text_color(t.dim)),
           )
-          .when(!tree, (el) => el.child(spaceTile(fill, projectMark(w.name).text)))
+          .when(!tree, (el) =>
+            el.child(spaceTile(fill, HAS_LETTER.test(w.name) ? projectMark(w.name).text : chosenText(w.name))),
+          )
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_size(BODY).text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )
