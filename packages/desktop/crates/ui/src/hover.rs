@@ -41,7 +41,8 @@ pub fn press(app: &mut App, tx: &mut Tx) {
 pub fn trigger(el: El, key: String, delay: f64, grace: f64) -> El {
     el.on_hover_change(move |app: &mut App, over, tx| {
         let now = tx.clock();
-        if over {
+        // What is dragged passes over the rows to be dropped on one of them.
+        if over && !tx.is_app_dragging() {
             if current(app) != Some(&key) {
                 app[&CARD] = Some(Card {
                     key: key.clone(),
