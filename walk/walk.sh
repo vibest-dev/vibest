@@ -62,7 +62,7 @@ case "$kind" in
 esac
 
 echo "== fetch $head"
-git -C "$root" fetch --no-tags origin fix/library-many-files perf/herdr-files-changes fix/herdr-attention-copy || exit 1
+git -C "$root" fetch --no-tags origin "$head" || exit 1
 git -C "$root" checkout -f "$head" || exit 1
 git -C "$root" log -1 --oneline
 (cd "$root" && pnpm install --frozen-lockfile --prefer-offline && pnpm build) || exit 1
