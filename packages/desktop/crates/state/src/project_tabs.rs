@@ -166,14 +166,14 @@ impl Entries {
         self.recent.insert(0, key);
     }
 
+    /// A conversation comes after the last one, before the terminals. Agents of others can stand between them.
     fn add(&mut self, entry: TabEntry) {
-        if entry.top_level
-            && let Some(at) = self.rows.iter().position(|tab| !tab.top_level)
-        {
-            self.rows.insert(at, entry);
-        } else {
-            self.rows.push(entry);
-        }
+        let last = self.rows.iter().rposition(|tab| tab.top_level);
+        let at = match entry.top_level {
+            true => last.map_or(0, |last| last + 1),
+            false => self.rows.len(),
+        };
+        self.rows.insert(at, entry);
     }
 
     fn take(&mut self, key: &RowId) {

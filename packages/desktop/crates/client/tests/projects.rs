@@ -363,6 +363,7 @@ async fn putting_away_the_last_session_and_restoring_it_reveals_the_conversation
         !store.group_of(&idle).unwrap().earlier.is_empty()
     })
     .await;
+    store.open(Page::Project(idle.clone()));
     assert_eq!(store.shown_key().as_ref(), Some(&row));
     assert!(store.is_chat(&row));
     store.put_away(&idle, &row);
