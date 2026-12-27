@@ -54,27 +54,69 @@ def install_layout():
     time.sleep(3)
 
 
+def ocr_words(picture):
+    path = f"{OUT}/{picture}.png"
+    if not os.path.exists(path):
+        return []
+    said = sh("tesseract", path, "stdout", "tsv")
+    rows = []
+    for line in said.splitlines()[1:]:
+        parts = line.split("\t")
+        if len(parts) < 12:
+            continue
+        text = parts[11].strip()
+        if text:
+            rows.append({"text": text, "x": int(parts[6]), "y": int(parts[7]), "w": int(parts[8]), "h": int(parts[9])})
+    return rows
+
+
+def ocr_at(picture, needle):
+    words = ocr_words(picture)
+    want = needle.lower()
+    for word in words:
+        if want == word["text"].lower():
+            return {
+                "name": needle,
+                "x": win["x"] + word["x"],
+                "y": win["y"] + word["y"],
+                "w": max(24, word["w"]),
+                "h": max(18, word["h"]),
+                "role": "button",
+                "on": False,
+            }
+    return None
+
+
 def open_tab(name):
     shot(f"{PHASE}-look-{name}", keep=True)
-    found = None
     try:
-        found = see(name, wait=4)
-    except LookupError:
-        found = None
-    if found:
-        click(found)
+        click(see(name, wait=4))
         return
+    except LookupError:
+        pass
     try:
         add = see("Add panel tab", wait=4)
     except LookupError:
         add = {"name": "Add panel tab", "x": win["x"] + win["w"] - 62, "y": win["y"] + 27, "w": 24, "h": 24, "role": "button", "on": False}
+        issues = ocr_at(f"{PHASE}-look-{name}", "Issues")
+        if issues:
+            add = {"name": "Add panel tab", "x": issues["x"] + issues["w"] + 18, "y": issues["y"], "w": 24, "h": 24, "role": "button", "on": False}
     click(add)
     time.sleep(0.6)
     shot(f"{PHASE}-add-{name}", keep=True)
-    try:
-        click(see(name, wait=6))
-    except LookupError:
-        click_name(name)
+    item = ocr_at(f"{PHASE}-add-{name}", name)
+    if not item:
+        issues = ocr_at(f"{PHASE}-look-{name}", "Issues")
+        if issues:
+            click({"name": "Add panel tab", "x": issues["x"] + issues["w"] + 18, "y": issues["y"], "w": 24, "h": 24, "role": "button", "on": False})
+            time.sleep(0.6)
+            shot(f"{PHASE}-add-{name}-again", keep=True)
+            item = ocr_at(f"{PHASE}-add-{name}-again", name)
+    if item:
+        click(item)
+        time.sleep(0.8)
+        return
+    click_name(name)
 
 
 def fill_files():
