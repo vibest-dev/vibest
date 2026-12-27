@@ -3,5 +3,5 @@
   <rect x="16" y="16" width="928" height="208" fill="none" stroke="#fde68a" stroke-width="8" />
   <circle cx="96" cy="120" r="40" fill="#f87171" />
   <circle cx="864" cy="120" r="40" fill="#60a5fa" />
-  <text x="480" y="152" text-anchor="middle" font-family="sans-serif" font-size="88" font-weight="700" fill="#ffffff">DOORS AT 6 PM</text>
+  <text x="480" y="146" text-anchor="middle" font-family="sans-serif" font-size="76" font-weight="700" fill="#ffffff">DOORS AT 6 PM</text>
 </svg>

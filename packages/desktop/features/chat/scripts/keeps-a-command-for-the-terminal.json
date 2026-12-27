@@ -219,17 +219,17 @@
       "text": "/etc/hosts is wrong"
     },
     {
-      "t": 2.1,
+      "t": 2.8,
       "type": "key",
       "name": "Enter"
     },
     {
-      "t": 2.6,
+      "t": 3.3,
       "type": "type",
       "text": "/model"
     },
     {
-      "t": 3.1,
+      "t": 3.8,
       "type": "key",
       "name": "Enter"
     }
