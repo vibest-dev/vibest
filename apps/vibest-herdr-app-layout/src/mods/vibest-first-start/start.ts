@@ -50,6 +50,10 @@ export class Awaited<Found> {
   constructor(readonly after: (ms: number, then: () => void) => void) {}
 
   wait(find: () => Found | undefined): Promise<Found> {
+    const listed = find()
+
+    if (listed !== undefined) return Promise.resolve(listed)
+
     return new Promise((found, fail) => {
       const waiting = { find, found, fail }
 
@@ -57,7 +61,6 @@ export class Awaited<Found> {
       this.after(APPEAR_MS, () => {
         if (this.waiting === waiting) this.fail()
       })
-      this.follow(true)
     })
   }
 

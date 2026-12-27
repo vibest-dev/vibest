@@ -6,7 +6,7 @@ import type { VibestHarness } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element, type FocusHandle, View } from "gpui-kit"
 import { checking, closeOverlay, exec, pickFolder, props, run } from "herdr"
 
-import { firstStartNow, lastUsedProject } from "../../shared/first-start-now.ts"
+import { firstStartNow, inTheMiddle, lastUsedProject } from "../../shared/first-start-now.ts"
 import { type FirstStart } from "../../shared/first-start.ts"
 import { runFix, runFixAbovePopup } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
@@ -161,7 +161,7 @@ export default class FirstStartView extends View {
       else followView()
     }
 
-    const { vibest, page } = firstStartNow(state, { installed: vibestProgram.installed })
+    const { vibest, page } = firstStartNow(state, inTheMiddle(), { installed: vibestProgram.installed })
 
     if (vibest !== "waiting" && vibest !== "looking") this.known = vibest
 

@@ -90,6 +90,13 @@ describe("waiting for the added project", () => {
     return { listed, late, awaited, project: awaited.wait(() => listed[0]) }
   }
 
+  it("does not wait for a project that is listed", async () => {
+    const { late, awaited } = waiting()
+
+    await expect(awaited.wait(() => "shop")).resolves.toBe("shop")
+    expect(late).toHaveLength(1)
+  })
+
   it("goes on when the project appears", async () => {
     const { listed, late, awaited, project } = waiting()
 

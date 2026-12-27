@@ -3,7 +3,7 @@ import type { VibestState } from "@vibest/state/vibest-model"
 import type { AsyncContext } from "gpui-kit"
 import { closeOverlay, openOverlay } from "herdr"
 
-import { firstStartNow, lastUsedProject, terminalInTheMiddle } from "../../shared/first-start-now.ts"
+import { firstStartNow, inTheMiddle, lastUsedProject } from "../../shared/first-start-now.ts"
 import { openProject } from "../../shared/session-ui.ts"
 import { everTalked } from "../../shared/vibest-source.ts"
 import { FirstPopup } from "./first-popup.ts"
@@ -28,13 +28,15 @@ export class FirstStartFollower {
   }
 
   follow(groups: readonly ProjectGroup[], state: VibestState): void {
-    if (this.popup.over && terminalInTheMiddle()) {
+    const middle = inTheMiddle()
+
+    if (this.popup.over && middle === "terminal") {
       this.opened = false
 
       return
     }
 
-    const start = firstStartNow(state, { talked: this.popup.talked })
+    const start = firstStartNow(state, middle, { talked: this.popup.talked })
 
     this.popup.follow(start)
 

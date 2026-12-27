@@ -6,7 +6,7 @@ import { type FirstPage, type FirstStart, firstStart, type InTheMiddle } from ".
 import { feed, hubPage, projectPageKey } from "./project-selection.ts"
 import { viewState } from "./view-state.ts"
 
-const inTheMiddle = (): InTheMiddle => {
+export const inTheMiddle = (): InTheMiddle => {
   if (projectPageKey() !== null) return "page"
 
   if (spaces().some((space) => space.active)) return "terminal"
@@ -14,10 +14,9 @@ const inTheMiddle = (): InTheMiddle => {
   return machines().some((machine) => machine.name === null && machine.layout === "loading") ? "loading" : "nothing"
 }
 
-export const terminalInTheMiddle = (): boolean => inTheMiddle() === "terminal"
-
 export const firstStartNow = (
   { note, projects }: VibestState,
+  middle: InTheMiddle,
   known: { readonly installed?: boolean | null; readonly talked?: boolean | null } = {},
 ): FirstStart =>
   firstStart({
@@ -26,11 +25,15 @@ export const firstStartNow = (
     talked: known.talked ?? null,
     usedBefore: viewState.recentProjects.get().length > 0,
     projects: projects.length,
-    middle: inTheMiddle(),
+    middle,
     hub: hubPage() !== null,
   })
 
-export const firstPageNow = (): FirstPage | null => (terminalInTheMiddle() ? null : firstStartNow(feed.listed).page)
+export const firstPageNow = (): FirstPage | null => {
+  const middle = inTheMiddle()
+
+  return middle === "terminal" ? null : firstStartNow(feed.listed, middle).page
+}
 
 export const lastUsedProject = (groups: readonly ProjectGroup[]): ProjectGroup | undefined => {
   const recent = viewState.recentProjects.get()
