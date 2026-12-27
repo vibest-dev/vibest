@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net"
 import { UnauthorizedError } from "@modelcontextprotocol/client"
 import { Credential } from "@vibest/core/provider/credential"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { Cause, Effect, Exit, Option, Predicate } from "effect"
+import { Cause, Deferred, Effect, Exit, Option, Predicate } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { McpCredential } from "../src/credential.ts"
@@ -438,6 +438,103 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
         expect(result.mismatchError).toBeInstanceOf(UnauthorizedError)
       } finally {
         asServer.close()
+      }
+    })
+  })
+
+  it("disconnecting a remote server interrupts in-flight authProvider work bound to its connection scope", async () => {
+    await withTempDirAsync("vibest-mcp-disconnect-auth-", async (vibestHome) => {
+      let blockNextToken = false
+      const tokenStarted = Deferred.makeUnsafe<void>()
+      const tokenInterrupted = Deferred.makeUnsafe<void>()
+
+      const spawner = fakeProcesses(() =>
+        blockNextToken
+          ? Deferred.succeed(tokenStarted, undefined).pipe(
+              Effect.andThen(Effect.never),
+              Effect.onInterrupt(() => Deferred.succeed(tokenInterrupted, undefined).pipe(Effect.asVoid)),
+            )
+          : { stdout: "tok-1" },
+      )
+
+      const mcpServer = http.createServer((req, res) => {
+        if (req.method !== "POST") {
+          res.writeHead(405).end()
+
+          return
+        }
+
+        const chunks: Array<Buffer> = []
+        req.on("data", (chunk: Buffer) => chunks.push(chunk))
+        req.on("end", () => {
+          const msg = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { id?: number; method?: string }
+
+          if (msg.method === "initialize") {
+            res.writeHead(200, { "content-type": "application/json" }).end(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: msg.id,
+                result: {
+                  protocolVersion: "2025-03-26",
+                  capabilities: { tools: {} },
+                  serverInfo: { name: "remote-auth", version: "1.0.0" },
+                },
+              }),
+            )
+
+            return
+          }
+
+          if (msg.method === "tools/list") {
+            res.writeHead(200, { "content-type": "application/json" }).end(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: msg.id,
+                result: { tools: [{ name: "ping", inputSchema: { type: "object" } }] },
+              }),
+            )
+
+            return
+          }
+
+          res.writeHead(202).end()
+        })
+      })
+
+      await new Promise<void>((resolve) => mcpServer.listen(0, "127.0.0.1", resolve))
+      const port = (mcpServer.address() as AddressInfo).port
+
+      try {
+        const interruptedBeforeScopeClose = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const rt = yield* Mcp.make()
+
+              yield* rt.add("remote-auth", {
+                type: "remote",
+                url: `http://127.0.0.1:${port}/mcp`,
+                bearerToken: "!printf tok-1",
+                protocol: "legacy",
+                pool: false,
+              })
+
+              yield* rt.connect("remote-auth")
+              blockNextToken = true
+
+              yield* Effect.forkScoped(rt.call({ server: "remote-auth", tool: "ping" }).pipe(Effect.ignore))
+              yield* Deferred.await(tokenStarted)
+              yield* rt.disconnect("remote-auth")
+
+              const waited = yield* Deferred.await(tokenInterrupted).pipe(Effect.timeoutOption("500 millis"))
+
+              return Option.isSome(waited)
+            }),
+          ).pipe(Effect.provide(testMcpEnv(vibestHome, spawner))),
+        )
+
+        expect(interruptedBeforeScopeClose).toBe(true)
+      } finally {
+        mcpServer.close()
       }
     })
   })

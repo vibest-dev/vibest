@@ -12,6 +12,7 @@ import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
   Clock,
+  Context,
   Effect,
   Fiber,
   FileSystem,
@@ -24,6 +25,9 @@ import {
   Stream,
   type Schema,
 } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { FetchHttpClient } from "effect/http"
+import { ChildProcessSpawner } from "effect/process"
 
 import type { McpClient } from "./client.ts"
 import { McpCredential } from "./credential.ts"
@@ -83,6 +87,12 @@ interface ServerEntry {
 }
 
 type LiveClient = NonNullable<ServerEntry["connection"]["client"]>
+
+type AuthServices =
+  | Credential.Service
+  | SecureRandom.SecureRandom
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Secret.Service
 
 const toolCallError = (server: string, tool: string) => (error: { readonly message: string }) =>
   new McpSchema.ToolCallError({ server, tool, message: error.message })
@@ -155,7 +165,15 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const homeDir = yield* McpStdio.home
   const root = yield* Effect.scope
   const authorize = yield* McpOAuth.makeAuthorizer()
-  const authServices = yield* Effect.context<Effect.Services<ReturnType<typeof McpOAuth.makeAuthorizer>>>()
+
+  const authServices = Context.pick(
+    Credential.Service,
+    FetchHttpClient.Fetch,
+    SecureRandom.SecureRandom,
+    ChildProcessSpawner.ChildProcessSpawner,
+    Secret.Service,
+  )(yield* Effect.context<AuthServices>())
+
   const locks = KeyedMutex.makeUnsafe<string>()
   const reconcileLock = Semaphore.makeUnsafe(1)
   const configPath = layout.mcpConfig
