@@ -200,14 +200,16 @@ export default class Agents extends View {
     const query = this.tab === "issues" ? this.issues.search.value().trim() : ""
     const flipped = query ? this.issues.searchFolds : new Set(folds)
     const issueFilter = { query, flipped, view: panel.issuesView, statuses: this.issues.statuses }
-    const pinned = pinnedTerminals(terminals())
 
-    const agents = agentRows(
-      chosen?.top ?? null,
-      steadyAgents(projectRows(chosen?.group), bundle?.issues ?? []),
-      pinned,
-      flipped,
-    )
+    const agents =
+      this.tab === "agents"
+        ? agentRows(
+            chosen?.top ?? null,
+            steadyAgents(projectRows(chosen?.group), bundle?.issues ?? []),
+            pinnedTerminals(terminals()),
+            flipped,
+          )
+        : []
 
     if (!checking()) {
       const focused = this.handle.is_focused() || this.library.list.focused || this.issues.inputFocused

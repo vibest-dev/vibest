@@ -92,13 +92,15 @@ export class RowList<Row> {
             activate(row, cx, this.clicks === 2)
             cx.notify()
           })
-          .on_item_secondary_click((key, _e, cx) => {
-            const row = selection.pick(key)
+          .when(menu !== undefined, (el) =>
+            el.on_item_secondary_click((key, _e, cx) => {
+              const row = selection.pick(key)
 
-            if (row === undefined || !menu) return
-            cx.stop_propagation()
-            menu(row)
-          }),
+              if (row === undefined) return
+              cx.stop_propagation()
+              menu!(row)
+            }),
+          ),
       )
       .child(Scrollbar.vertical(id).absolute().inset_0())
   }

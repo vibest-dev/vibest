@@ -34,7 +34,7 @@ describe("the selected row of a list", () => {
     expect(selection.row).toBe("c")
   })
 
-  it("looks at no row again when it is given the same rows", () => {
+  it("looks at no row when nothing was selected yet, or when it is given the same rows", () => {
     let looks = 0
     const rows = Array.from({ length: 5_000 }, (_, n) => String(n))
 
@@ -45,7 +45,6 @@ describe("the selected row of a list", () => {
     })
 
     selection.follow(rows)
-    looks = 0
     selection.follow(rows)
     expect(looks).toBe(0)
   })

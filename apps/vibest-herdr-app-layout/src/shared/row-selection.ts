@@ -14,7 +14,7 @@ export class RowSelection<Row> {
     const key = this.row && this.keyOf(this.row)
 
     this.rows = rows
-    this.select(rows.findIndex((row) => this.keyOf(row) === key))
+    this.select(key === undefined ? 0 : rows.findIndex((row) => this.keyOf(row) === key))
   }
 
   select(index: number): void {

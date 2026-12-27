@@ -213,6 +213,8 @@ has checked out follow the worktrees and show only their commits. The list group
 Unstaged (new files included) and the branch's commits ahead of its base: `origin`'s default branch, else
 `origin/main`, else local `main`; without any of them the panel says the comparison is unavailable. In a narrow panel the file list gives way first, and folds away when the diff would be under 240; `Show files` opens it until the panel is wide again. While files change in a
 checkout on this machine, the panel reads it again every 2 to 3 seconds.
+One `grep -c` counts the lines of all new files. GNU grep prints 0 for a binary file where BSD grep leaves it out, so on
+Linux a new binary file is not marked `binary`; nothing drawn depends on it.
 
 A project without a repository (`hasRepositories` in `packages/state/src/project-groups.ts`) has no Changes tab, no branch
 row in Overview, no "Show changes" in Files and no worktree actions in the new menu of a space in its folder. A project

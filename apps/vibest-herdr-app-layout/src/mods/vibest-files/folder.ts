@@ -230,6 +230,7 @@ export class Folder {
 
     const parts = relFolder.split("/").filter(Boolean)
     const missing: string[] = []
+    const before = this.open.size
 
     for (let i = 1; i <= parts.length; i++) {
       const folder = parts.slice(0, i).join("/")
@@ -239,7 +240,7 @@ export class Folder {
       if (!this.entries.has(folder) && !this.pending.has(folder)) missing.push(folder)
     }
 
-    this.arrange()
+    if (this.open.size > before) this.arrange()
 
     if (missing.length === 0) return
 
