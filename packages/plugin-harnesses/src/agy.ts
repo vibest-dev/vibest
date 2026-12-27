@@ -202,7 +202,8 @@ const agyDefinition: Harness.HarnessDefinition = {
   interrupt: {
     keys: ["esc"],
     stopped: agyStopped,
-    question: (screen, count) => {
+    questionKeys: (remaining) => Array.from({ length: remaining + 1 }, () => "esc"),
+    questionPage: (screen, count) => {
       const lines = screen.split("\n")
       const header = lines.findLastIndex((line) => line.trim() === "Question")
 
@@ -212,7 +213,10 @@ const agyDefinition: Harness.HarnessDefinition = {
         lines.slice(header + 1).find((line) => !/^[\s─]*$/.test(line)) ?? "",
       )
 
-      return page && Number(page[2]) === count ? Number(page[1]) : undefined
+      if (!page || Number(page[2]) !== count) return undefined
+      const current = Number(page[1])
+
+      return current >= 1 && current <= count ? current : undefined
     },
   },
   planWaits: agyPlanWaits,

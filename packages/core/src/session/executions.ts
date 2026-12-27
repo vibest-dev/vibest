@@ -48,8 +48,20 @@ export const make = Effect.gen(function* () {
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
-    const closed = dialog !== undefined && (yield* dialog.closed)
-    const direct = dialog && !closed && interrupt !== "integration" ? interrupt?.questionKeys : undefined
+    const page = interrupt === "integration" ? undefined : interrupt?.questionPage
+
+    const current =
+      page === undefined || dialog === undefined || dialog.count < 2
+        ? 1
+        : yield* h.read(terminal, 0).pipe(
+            Effect.map((screen) => page(screen, dialog.count) ?? 1),
+            Effect.orElseSucceed(() => 1),
+          )
+
+    const direct =
+      dialog !== undefined && interrupt !== "integration" && !(yield* dialog.closed)
+        ? interrupt?.questionKeys?.(dialog.count - current + 1)
+        : undefined
 
     const stop =
       interrupt === undefined || interrupt === "integration"
@@ -62,7 +74,6 @@ export const make = Effect.gen(function* () {
           )
 
     const seesStop = interrupt === "integration" ? undefined : interrupt?.stopped
-    const question = interrupt === "integration" ? undefined : interrupt?.question
 
     const endOnScreen = (execution: number) =>
       seesStop === undefined
@@ -75,43 +86,18 @@ export const make = Effect.gen(function* () {
             Effect.forkScoped,
           )
 
-    const page =
-      question === undefined || dialog === undefined || dialog.count < 2
-        ? Effect.undefined
-        : h.read(terminal, 0).pipe(
-            Effect.map((screen) => question(screen, dialog.count)),
-            Effect.orElseSucceed(() => undefined),
-          )
-
-    const stopPastQuestion = (execution: number, first: number) =>
-      (session.status !== "blocked" && dialog === undefined) || interrupt === undefined || interrupt === "integration"
+    const stopPastQuestion = (execution: number) =>
+      session.status !== "blocked" || interrupt === undefined || interrupt === "integration"
         ? Effect.void
-        : Effect.gen(function* () {
-            let current = first
-
-            const advance = Effect.gen(function* () {
-              const dismissed = dialog !== undefined && (yield* dialog.closed)
-              const seen = dismissed ? undefined : yield* agentState(h, terminal)
-              const interruptTurn = dismissed || seen === "working"
-
-              if (!interruptTurn) {
-                if (dialog === undefined) return seen !== "blocked"
-
-                if (current >= dialog.count) return false
-                const now = yield* page
-
-                if (now === undefined || now <= current) return false
-                current = now
-              }
-
-              if ((yield* sessionStore.openExecution(session.id)) !== execution) return true
-              yield* stop
-
-              return interruptTurn
-            })
-
-            yield* advance.pipe(Effect.repeat({ until: (done) => done, schedule: QUESTION_POLL }))
-          }).pipe(Effect.ignore, Effect.forkScoped)
+        : agentState(h, terminal).pipe(
+            Effect.repeat({ until: (seen) => seen !== "blocked", schedule: QUESTION_POLL }),
+            Effect.flatMap((seen) =>
+              seen === "working" ? sessionStore.openExecution(session.id) : Effect.succeed(undefined),
+            ),
+            Effect.flatMap((now) => (now === execution ? stop : Effect.void)),
+            Effect.ignore,
+            Effect.forkScoped,
+          )
 
     const open = yield* sessionStore.openExecution(session.id)
 
@@ -135,11 +121,9 @@ export const make = Effect.gen(function* () {
 
     if (interrupt === "integration") yield* inbox.interrupt(session.id, open)
 
-    const first = yield* page
-
     const stopped = yield* awaitEvent(
       stop.pipe(
-        Effect.andThen(closed || direct !== undefined ? Effect.void : stopPastQuestion(open, first ?? 1)),
+        Effect.andThen(dialog === undefined ? stopPastQuestion(open) : Effect.void),
         Effect.andThen(endOnScreen(open)),
         Effect.andThen(ended),
         Effect.map((done) => (done ? Option.some(true) : Option.none())),

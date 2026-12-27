@@ -120,25 +120,12 @@ for (const harness of ["grok", "agy"] as const) {
         const q = yield* asking(harness, count)
         const answering = yield* Effect.forkChild(action === "dismiss" ? q.cancel : q.reply)
         yield* untilVirtual(q.presses, (n) => n === 1)
+        const batch = harness === "grok" ? ["esc", "ctrl+c"] : count === 1 ? ["esc", "esc"] : ["esc", "esc", "esc"]
+        assert.deepStrictEqual(yield* q.keys, [batch])
+
+        if (harness === "agy") yield* q.hook("PostToolUse")
+        yield* q.show("working")
         yield* TestClock.adjust("500 millis")
-        assert.strictEqual(yield* q.presses, 1)
-        const skips = harness === "agy" ? count : 0
-
-        if (skips > 1) {
-          yield* q.show("blocked", dialog(2, count))
-          yield* untilVirtual(q.presses, (n) => n === 2)
-        }
-
-        if (harness === "agy") {
-          yield* q.hook("PostToolUse")
-          yield* q.show("working")
-          yield* untilVirtual(q.presses, (n) => n === skips + 1)
-        } else {
-          yield* q.show("working")
-          yield* TestClock.adjust("500 millis")
-          assert.deepStrictEqual(yield* q.keys, [["esc", "ctrl+c"]])
-        }
-
         assert.isEmpty(yield* q.typed)
         yield* q.show("idle", "⎿  Interrupted · What should Antigravity CLI do instead?")
 
@@ -161,7 +148,7 @@ for (const harness of ["grok", "agy"] as const) {
           ])
         }
 
-        assert.strictEqual(yield* q.presses, skips + 1)
+        assert.strictEqual(yield* q.presses, 1)
       }),
       options,
     )
@@ -214,8 +201,8 @@ test(
     yield* untilVirtual(q.presses, (n) => n === 1)
     yield* q.hook("PostToolUse")
     yield* q.hook("PreToolUse", "second")
-    yield* untilVirtual(q.presses, (n) => n === 2)
     yield* TestClock.adjust("11 seconds")
+    assert.deepStrictEqual(yield* q.keys, [["esc", "esc", "esc"]])
     assert.strictEqual(failureTag(yield* Fiber.join(answering)), "InvalidFormAnswer")
     const open = yield* until(q.listed, (forms) => forms.length === 2)
     const original = open.find((form) => form.id === first!.id)
@@ -259,10 +246,7 @@ test(
     yield* q.show("blocked", dialog(2, 2))
     const dismissing = yield* Effect.forkChild(q.cancel)
     yield* untilVirtual(q.presses, (n) => n === 1)
-    yield* TestClock.adjust("500 millis")
-    assert.strictEqual(yield* q.presses, 1)
-    yield* q.show("working")
-    yield* untilVirtual(q.presses, (n) => n === 2)
+    assert.deepStrictEqual(yield* q.keys, [["esc", "esc"]])
     yield* q.show("idle", "⎿  Interrupted · What should Antigravity CLI do instead?")
     yield* untilVirtual(q.sessionStore.latestReply(q.id), (last) => last?.outcome === "interrupted")
     yield* Fiber.join(dismissing)
