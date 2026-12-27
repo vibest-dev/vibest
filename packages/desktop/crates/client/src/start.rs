@@ -3,10 +3,10 @@
 //! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
 //! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, its
 //! `core` are the terminals that herdr-core lists, its `terminals` are what the programs in them wrote, by address, and
-//! its `settings` stand for settings.json.
+//! its `settings` stand for settings.json. Its `state` names the file that is read and kept in place of state.json.
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -61,6 +61,8 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let settings = fixture.as_ref().and_then(|fixture| fixture.get("settings"));
     let settings = settings.map(|settings| Settings::parse(&settings.to_string()));
     let settings = settings.transpose()?;
+    let kept = fixture.as_ref().and_then(|fixture| fixture["state"].as_str());
+    let kept = kept.map(PathBuf::from);
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
     let runtime = runtime.map_err(|error| error.to_string())?;
     let client = match fixture {
@@ -83,7 +85,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let work = Work::new(runtime.handle().clone(), wake);
     std::thread::spawn(move || runtime.block_on(live.run()));
     let folder = saved::folder().filter(|_| !played);
-    let state = folder.as_ref().map(|folder| folder.join("state.json"));
+    let state = kept.or_else(|| folder.as_ref().map(|folder| folder.join("state.json")));
     let mut saved = state.as_deref().map_or_else(Saved::new, saved::read);
     let back_up = !saved.is_empty() && !saved.contains_key("sidebar");
     let place = saved::take_place(&mut saved);
