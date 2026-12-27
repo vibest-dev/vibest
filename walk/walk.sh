@@ -65,12 +65,18 @@ case "$kind" in
   library) head=2d2fb8cb9c8a792e7bdaca2c51d5f66040aaf546; script=walk.py; phase=after; files=60000 ;;
   files) head=891e5d02181a27c56c349e41549a225bc64562cf; script=files-walk.py; phase=files; files=5000 ;;
   attention) head=0ea9a297050cda912177606b69c7cd170bc68bdf; script=attention-walk.py; phase=attention; files=0 ;;
+  tabs) head=ee33e64fd71fa5d04c460e7426b84cccdd85706b; extra=9af921901442913f7efd863c4bcde38738308a2c; script=panel-tabs-walk.py; phase=tabs; files=0 ;;
   *) echo "unknown walk $kind"; exit 1 ;;
 esac
 
 echo "== fetch $head"
 git -C "$root" fetch --no-tags origin "$head" || exit 1
 git -C "$root" checkout -f "$head" || exit 1
+if [ -n "${extra:-}" ]; then
+  echo "== merge $extra"
+  git -C "$root" fetch --no-tags origin "$extra" || exit 1
+  git -C "$root" merge --no-edit "$extra" || exit 1
+fi
 git -C "$root" log -1 --oneline
 (cd "$root" && pnpm install --frozen-lockfile --prefer-offline && pnpm build) || exit 1
 test -x "$root/packages/cli/dist/vibest" || exit 1
