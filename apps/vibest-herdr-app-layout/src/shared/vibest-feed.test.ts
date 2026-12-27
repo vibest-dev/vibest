@@ -2,10 +2,11 @@ import type { Socket } from "net"
 
 import type { Attention } from "@vibest/schema/attention"
 import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import { MODS_OUTDATED } from "@vibest/state/vibest-model"
-import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
+import { MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
+import { type Item, type Lists, RECONNECTING, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
+import { firstStart, type InTheMiddle } from "./first-start.ts"
 import type { HubLists } from "./hub-data.ts"
 import { VibestFeed, type FeedHost, HARNESSES, ISSUES, REPLIES, STATE } from "./vibest-feed.ts"
 import { VIEW } from "./view-state-slots.ts"
@@ -420,5 +421,69 @@ it("reads attention and automations with the lists, then writes only what a row 
     ),
   )
   await expect.poll(automations).toEqual([])
+  feed.stop()
+})
+
+it("brings no page over a restart, only once vibestd stays away past a retry", async () => {
+  const retries: Array<(cx: FakeContext) => void> = []
+  let drop: () => void = () => undefined
+  let up = true
+
+  const host: FeedHost = {
+    server: async () => (up ? { url: "http://test", port: 1000, token: "t" } : null),
+    connect: async () => {
+      const frames = [stream(connected(LOCAL))]
+
+      return {
+        write: async () => undefined,
+        read: async () =>
+          frames.shift() ?? new Promise<never>((_, reject) => void (drop = () => reject(new Error("reset")))),
+        close: () => undefined,
+      }
+    },
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+    read: () => "",
+    write: () => undefined,
+    lists: async () => ({ ...NO_LISTS }),
+  }
+
+  const cx: FakeContext = {
+    spawn: (task) => void task(cx),
+    timer: { after: (_ms, again) => void retries.push(again) },
+  }
+
+  const feed = new VibestFeed(host)
+
+  const page = (middle: InTheMiddle) =>
+    firstStart({
+      note: feed.state.note,
+      installed: true,
+      talked: true,
+      usedBefore: true,
+      projects: 1,
+      middle,
+      hub: false,
+      asked: false,
+    }).page
+
+  const lose = async () => {
+    drop()
+    await expect.poll(() => retries.length).toBe(1)
+  }
+
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.note).toBe("")
+  await lose()
+  expect([feed.state.note, page("terminal"), page("page")]).toEqual([RECONNECTING, null, null])
+
+  retries.shift()!(cx)
+  await expect.poll(() => feed.state.note).toBe("")
+  expect([page("page"), page("terminal")]).toEqual([null, null])
+
+  await lose()
+  up = false
+  retries.shift()!(cx)
+  await expect.poll(() => feed.state.note).toBe(NOT_CONNECTED)
+  expect(page("page")).toBe("stopped")
   feed.stop()
 })
