@@ -1,0 +1,265 @@
+packages/desktop/features/panes/scripts/groups-remote.json
+  s_5f1347ce57646a::t_5f8e5840b40902 30
+packages/cli/fakes/plugin-host.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 43
+packages/desktop/features/files/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 17,29,134,142-152,264
+packages/desktop/features/panes/scripts/groups-member-menu-focus.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-56
+packages/desktop/apps/desktop/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 23,156
+packages/core/src/dispatch/dispatch.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 19-32,155,211-219,229-234,239-240,256-258,260,262-275,277-278,280,282,284-306,317-325,670
+packages/desktop/features/pulls/src/next.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 11,70-73,79
+packages/desktop/features/pulls/scripts/pull-changes-at-once.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-61
+packages/desktop/features/hub/src/attention/agent.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 6,10-11,16,19,24-33,47,58-59,61-62,80,87,89,97
+packages/state/test/issues.test.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 59-113
+packages/desktop/crates/client/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 42
+docs/features/desktop.md
+  s_5f1347ce57646a::t_5f8e5840b40902 21-24
+packages/desktop/features/panes/src/tabs.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 9,168
+packages/desktop/features/sidebar/src/projects.rs
+  s_5f1347ce57646a::t_7dedfdaacc71a6 411-412
+  s_5f1347ce57646a::t_5f8e5840b40902 8,23,246-255,271,275-277,314,380-384,391,413-414,421
+docs/testing/client-state-fixtures.md
+  s_5f1347ce57646a::t_5f8e5840b40902 27
+packages/desktop/features/changes/src/list.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 17,19,113,115,135-136,186,197
+packages/desktop/features/chat/src/attach.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 11,69,76-77,82-83,86,88,91-92
+packages/desktop/features/project/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 28,141
+packages/desktop/features/sidebar/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 26,38-40,49,153,189,202,223
+packages/desktop/features/hub/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 13,22,26,51-52,141,185-190,202,209-210,214-215
+go/cli/upgrade.go
+  s_5f1347ce57646a::t_5f8e5840b40902 38
+packages/desktop/features/pulls/scripts/pull-opened-at-once.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-55
+packages/desktop/crates/client/src/store/mod.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 48,176,286,489
+e2e/src/scenarios/restart-idle.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 1-135
+packages/desktop/crates/client/src/attached.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 1,3,5,7,9,11-14,16-66,88-108
+  s_5f1347ce57646a::t_83c3f64f36665b 109
+packages/desktop/features/hub/src/attention/tests.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 97,121-124,155,157,172-174,177-178,182-183,200,202-203
+packages/desktop/features/chat/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 25
+packages/desktop/scripts/play.sh
+  s_5f1347ce57646a::t_5f8e5840b40902 50-51
+packages/desktop/features/chat/src/conversation.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 131,492-494
+packages/desktop/features/files/src/preview.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 9,24-25,217,232,239
+packages/core/src/session/launcher.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 66,89,331-340,342-346,547,565-568
+packages/desktop/features/changes/scripts/another-file-at-once.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-122
+packages/desktop/features/hub/src/attention.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 28,68-71,81-99,110,131-140,144-145,148-149,152-155,161-168,172-173,175-178,181-188,190,192-200,224-237,262,303-304,334,348-350,357-359,361,400-402,407,415,424,428,530,563,679,692-693
+packages/desktop/crates/client/src/store/sidebar.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 6,159-168
+  s_e55e4f434d4d97::t_ff75268817d870 169-170
+packages/desktop/features/files/scripts/search-long-lines.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-61
+packages/desktop/crates/state/src/content_search.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 4-5,12-13,47-51,56,103-116,121
+packages/desktop/features/files/src/library.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 8,20-21,23-24,96-97,140,142-143,220,225
+packages/desktop/features/panes/src/tab_menu.rs
+  s_5f1347ce57646a::t_257fb6db8e21c0 103,105,109
+  s_5f1347ce57646a::t_75a4dca6829366 106-107
+  s_5f1347ce57646a::t_5f8e5840b40902 52-58,60,65-66,76,85,89,98,110-111,113-117,120,125-129,133,144-145,206-214,254-255,269-270,275,281-285
+  s_e55e4f434d4d97::t_456b7dfa7cafb7 286-287
+packages/desktop/features/panes/scripts/groups-single-menu.json
+  s_5f1347ce57646a::t_5f8e5840b40902 18-20
+e2e/src/scenarios/restart-hc.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 10,17,100
+packages/desktop/features/project/src/workflow_page.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 6,18,130-131,167,307,310
+packages/desktop/AGENTS.md
+  s_5f1347ce57646a::t_5f8e5840b40902 158-159
+packages/desktop/features/panes/src/peek.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 18,127
+  s_5f1347ce57646a::t_0144524b455550 269
+packages/desktop/features/project/src/notes.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 7,13-14,56,58
+packages/desktop/features/panes/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 306-313,315
+packages/desktop/apps/desktop/src/shell/banner.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 16,141
+packages/desktop/crates/client/tests/projects.rs
+  s_5f1347ce57646a::t_0952fb4dfd2d4e 219-224
+  s_5f1347ce57646a::t_5f8e5840b40902 12,22,197-218,225-258,413,527
+packages/desktop/crates/ui/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 23
+packages/desktop/features/hub/src/form.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 159,250,397
+e2e/src/scenarios/restart-entry.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 8,15,61
+packages/desktop/features/chat/src/asking.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 12,18-21
+packages/desktop/crates/state/tests/agents.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 3,7,155
+packages/desktop/features/files/src/tree.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 17,21,463,469
+README.md
+  s_5f1347ce57646a::t_5f8e5840b40902 9,11,54,72,88
+packages/desktop/features/pulls/src/page.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 8,20-22,24-25,80-85,90,251,304,310,316,331-332,341-342,355-356
+go/cli/server.go
+  s_5f1347ce57646a::t_5f8e5840b40902 65,587,589
+packages/desktop/features/chat/src/step.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 22,264
+packages/cli/test/integration/sessions/sessions-restart.test.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 1-157
+packages/desktop/features/hub/scripts/attention-code-copied.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-204
+packages/core/test/update-restart.test.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 3,19,27-28,30-42,58,111
+packages/desktop/features/panes/scripts/groups-related-member-menu.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-58
+packages/desktop/features/changes/src/diff.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 20,22,74,114,147,160
+packages/desktop/crates/state/src/agents.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 58-86,92
+README.zh-CN.md
+  s_5f1347ce57646a::t_5f8e5840b40902 9,11,54,72,88
+packages/desktop/features/changes/src/commit.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 13,91
+packages/desktop/features/chat/scripts/copies-a-code-block.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-17
+e2e/src/catalog.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 32,63
+packages/desktop/features/pulls/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 14,26,28,125-135,148
+go/cli/server_test.go
+  s_5f1347ce57646a::t_5f8e5840b40902 274,276
+packages/desktop/features/panes/scripts/groups-row-away.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-52
+packages/state/test/space-tabs.test.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 47-75,78-81
+docs/design/server.md
+  s_5f1347ce57646a::t_5f8e5840b40902 118
+packages/desktop/features/hub/src/automation.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 259,281
+packages/desktop/features/settings/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 17,22,132,134-139
+packages/desktop/features/sidebar/src/pins.rs
+  s_5f1347ce57646a::t_0c4f723bc7eb41 9
+  s_5f1347ce57646a::t_2e3d43440a2b0f 23
+packages/state/test/switcher.test.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 5-13,106,109-140
+packages/desktop/crates/ui/src/messages.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 23,301-306
+packages/desktop/crates/ui/src/parts.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 19,25,28-29,37,273,283,301-332,450
+packages/desktop/features/chat/src/request.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 25,98-100,103,106,112,123,129,135,165,478-484,512-514,752
+.agents/rules/update-restart.md
+  s_5f1347ce57646a::t_5f8e5840b40902 10
+packages/desktop/crates/client/src/store/agents.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 6,8,62-71
+packages/desktop/features/panes/scripts/groups-related-member-focus.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-56
+packages/desktop/features/chat/src/field.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 10,39-40,147,211,283-284
+e2e/src/scenarios/terminal-status.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 26,142,179,378,382
+docs/features/update.md
+  s_5f1347ce57646a::t_5f8e5840b40902 60-64
+packages/desktop/features/files/scripts/markdown-source-at-once.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-82
+packages/desktop/features/chat/src/line.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 18,20,98,105,137,147,452,456,460,472
+packages/desktop/crates/ui/src/prose.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 1-155
+packages/desktop/features/files/src/empty.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 14-15,43,48
+e2e/src/scenarios/update.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 31,383,512,553,928
+packages/desktop/features/files/src/contents.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 10,12,84-92,95-97,103,105-109
+packages/desktop/features/hub/scripts/attention-text-copied.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-201
+packages/desktop/features/panes/scripts/groups-attention-put-away.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-62
+packages/desktop/features/panes/scripts/groups-join-with-helper-shown.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-43
+packages/desktop/crates/client/src/store/tabs.rs
+  s_5f1347ce57646a::t_ebf5e66ae7b913 8
+  s_5f1347ce57646a::t_338ffe44a4dc91 221-227
+  s_5f1347ce57646a::t_5f8e5840b40902 26-28
+packages/desktop/features/changes/src/lib.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 17,29,31,136-138,147,244
+packages/desktop/features/panes/scripts/groups-joined-name.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-34
+packages/desktop/features/project/src/issue_page.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 167
+packages/desktop/features/panes/scripts/look-copies-an-answer.json
+  s_5f1347ce57646a::t_5f8e5840b40902 1-158
+e2e/src/scenarios/restart.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 74,81-91,217,342,415,477,482
+packages/desktop/features/sidebar/src/rows.rs
+  s_5f1347ce57646a::t_8377919931dff4 94,256
+  s_5f1347ce57646a::t_b2b0f4061754e4 414
+  s_5f1347ce57646a::t_5f8e5840b40902 15,27-28,35,37-38,51,93,95-96,154,220,324,326,328,330,332-333,392,396-405,415-432,448-451,457
+packages/desktop/features/panes/src/projects.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 131-132,134-135
+packages/desktop/features/changes/src/comments.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 23,274
+packages/desktop/features/pulls/src/list.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 21-22,24-25,112,199,261
+packages/desktop/features/settings/src/rows.rs
+  s_5f1347ce57646a::t_5f8e5840b40902 17,19,179,184
+packages/core/src/session/update.ts
+  s_5f1347ce57646a::t_5f8e5840b40902 9,43,89,100,103,112,114-115,117,124-132,145-148,164-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "aa7fa1f224cca782129e34fea263d7162574667c",
+  "prompts": {},
+  "sessions": {
+    "s_5f1347ce57646a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a516dc76-b7e9-4820-9fc3-d7950cbfe0b1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_e55e4f434d4d97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "573b9908-48c4-4d2a-a965-2e25c38b554e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0144524b455550": 7,
+    "t_0952fb4dfd2d4e": 7,
+    "t_0c4f723bc7eb41": 7,
+    "t_257fb6db8e21c0": 7,
+    "t_2e3d43440a2b0f": 7,
+    "t_338ffe44a4dc91": 7,
+    "t_5f8e5840b40902": 7,
+    "t_75a4dca6829366": 7,
+    "t_7dedfdaacc71a6": 7,
+    "t_8377919931dff4": 7,
+    "t_b2b0f4061754e4": 7,
+    "t_c3e3e69983400f": 7,
+    "t_ebf5e66ae7b913": 7
+  }
+}
