@@ -1,0 +1,19 @@
+appId: dev.vibest.mobile
+---
+- startRecording: home-film
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "agent-.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: home
+- tapOn:
+    text: ".*Lead the station.*|.*Counter is checking.*"
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: home-opened
+- stopRecording

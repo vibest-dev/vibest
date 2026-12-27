@@ -1,0 +1,6 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    visible: ${SEEN}
+    timeout: 30000
+- waitForAnimationToEnd
