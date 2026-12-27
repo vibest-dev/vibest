@@ -60,7 +60,7 @@ const diffRow = (t: Theme, row: DiffRow, numbers: number, marked = false): Eleme
       .bg(t.raised)
       .text_color(t.dim)
 
-  const tint = marked ? t.selected : (TINTS[row.kind]?.(t) ?? CLEAR)
+  const tint = marked ? t.border : (TINTS[row.kind]?.(t) ?? CLEAR)
 
   return h_flex()
     .w_full()

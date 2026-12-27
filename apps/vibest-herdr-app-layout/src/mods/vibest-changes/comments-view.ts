@@ -104,7 +104,9 @@ const bar = (t: Theme, ui: CommentsUi): Element =>
         .text_size(META)
         .text_color(t.dim),
     )
-    .child(actionPill(t, "comments-send", "Send", "Send", true, ui.sending || ui.agent === null, ui.send))
+    .child(
+      actionPill(t, "comments-send", "Send", "Send", ui.writing === null, ui.sending || ui.agent === null, ui.send),
+    )
 
 export const hasComments = (ui: CommentsUi): boolean => ui.writing !== null || ui.comments.length > 0
 
