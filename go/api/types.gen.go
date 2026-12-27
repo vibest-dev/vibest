@@ -3500,8 +3500,9 @@ func (v GrokAskQuestionInput) MarshalJSON() ([]byte, error) {
 }
 
 type GrokAskQuestionOutputAnswersItem struct {
-	Question string   `json:"question"`
-	Chosen   []string `json:"chosen"`
+	Question     string   `json:"question"`
+	Chosen       []string `json:"chosen"`
+	FreeformText *string  `json:"freeformText,omitzero"`
 }
 
 func (v GrokAskQuestionOutputAnswersItem) MarshalJSON() ([]byte, error) {
@@ -3554,6 +3555,40 @@ type GrokTodosOutput struct {
 }
 
 func (v GrokTodosOutput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokUpdateTodosInputTodosItemStatus string
+
+const GrokUpdateTodosInputTodosItemStatusPending GrokUpdateTodosInputTodosItemStatus = "pending"
+const GrokUpdateTodosInputTodosItemStatusInProgress GrokUpdateTodosInputTodosItemStatus = "in_progress"
+const GrokUpdateTodosInputTodosItemStatusCompleted GrokUpdateTodosInputTodosItemStatus = "completed"
+const GrokUpdateTodosInputTodosItemStatusCancelled GrokUpdateTodosInputTodosItemStatus = "cancelled"
+
+func (v GrokUpdateTodosInputTodosItemStatus) union() union {
+	return union{variants: []string{"pending", "in_progress", "completed", "cancelled"}}
+}
+
+func (v *GrokUpdateTodosInputTodosItemStatus) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type GrokUpdateTodosInputTodosItem struct {
+	Id      string                              `json:"id"`
+	Content *string                             `json:"content,omitzero"`
+	Status  GrokUpdateTodosInputTodosItemStatus `json:"status"`
+}
+
+func (v GrokUpdateTodosInputTodosItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokUpdateTodosInput struct {
+	Todos []GrokUpdateTodosInputTodosItem `json:"todos"`
+	Merge *bool                           `json:"merge,omitzero"`
+}
+
+func (v GrokUpdateTodosInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 

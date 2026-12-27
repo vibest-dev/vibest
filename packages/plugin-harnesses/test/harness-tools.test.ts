@@ -116,6 +116,21 @@ describe("the questions, plans and to-dos of each program", () => {
     }
   })
 
+  it("every type has an example", () => {
+    const typed = Object.entries(HarnessTools.TOOLS).flatMap(([harness, tools]) =>
+      Object.keys(tools).map((toolName) => `${harness} ${toolName}`),
+    )
+
+    assert.sameMembers([...new Set(examples.map(({ harness, toolName }) => `${harness} ${toolName}`))], typed)
+  })
+
+  it("agy: a long answer is whole in a message and in a list", () => {
+    const [asked] = examplesOf("agy")
+    const example = { ...asked!, output: { answers: ["Say ".concat("about ".repeat(2000), "Friday"), "The shop"] } }
+
+    for (const isWhole of [true, false]) isCarried(agyMessages(agyRecords(example), isWhole), [example])
+  })
+
   it("Claude, Pi and agy: a message and a list have the program's own data, a list no plan", () => {
     const recorded = [
       ...examplesOf("claude").map((example) => [claudeMessages, claudeRecords(example), example] as const),

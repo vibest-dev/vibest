@@ -434,7 +434,7 @@ describe("conversations read from a harness's database", () => {
 
         const answers = JSON.stringify({
           answers: [
-            { question: "Which wait?", chosen: ["40 seconds"] },
+            { question: "Which wait?", chosen: [], freeformText: "40 seconds" },
             { question: "Whom do we tell?", chosen: ["The shop", "The warehouse"] },
           ],
         })

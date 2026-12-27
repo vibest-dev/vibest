@@ -400,7 +400,8 @@
       "answers": [
         {
           "question": "Where should the delivery day show?",
-          "chosen": ["In the cart, as \"about Friday\""]
+          "chosen": [],
+          "freeformText": "In the cart, as \"about Friday\""
         },
         {
           "question": "Whom do we tell?",
@@ -421,6 +422,45 @@
   {
     "harness": "grok",
     "toolName": "UpdateTodos",
+    "input": {
+      "todos": [
+        {
+          "id": "1",
+          "content": "Ask for all stock at once",
+          "status": "completed"
+        },
+        {
+          "id": "2",
+          "content": "Measure the checkout",
+          "status": "in_progress"
+        },
+        {
+          "id": "3",
+          "content": "Tell the shop",
+          "status": "pending"
+        }
+      ]
+    },
+    "output": {
+      "todos": [
+        {
+          "content": "Ask for all stock at once",
+          "status": "completed"
+        },
+        {
+          "content": "Measure the checkout",
+          "status": "in_progress"
+        },
+        {
+          "content": "Tell the shop",
+          "status": "pending"
+        }
+      ]
+    }
+  },
+  {
+    "harness": "grok",
+    "toolName": "ReadTodos",
     "input": {},
     "output": {
       "todos": [
