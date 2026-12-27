@@ -2,7 +2,7 @@ import type { Diff } from "@vibest/state/changes"
 import { PULL_LABELS, pullColor, type PullState } from "@vibest/state/github-pull"
 import { countsDropped, type PullDetail, shownOf } from "@vibest/state/pulls"
 import { relativeTime } from "@vibest/state/vibest-model"
-import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
+import { h_flex, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill } from "../../shared/card.ts"
@@ -58,8 +58,6 @@ export interface PullUi {
   readonly refresh: (cx: Context) => void
 }
 
-const CARD_DELAY = 300
-
 const copy = (t: Theme, id: string, label: string, text: string, color = t.muted): Element =>
   button(id, controlName("Copy", label))
     .flex_none()
@@ -109,33 +107,6 @@ const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
       .child(filePath(t, file.path))
       .child(lineCounts(t, file.additions, file.deletions, META)),
   )
-
-const changedFilesCard = (t: Theme, detail: PullDetail): Element =>
-  v_flex()
-    .w(360)
-    .max_h(320)
-    .p(PANEL_INSET)
-    .rounded(RADIUS)
-    .border_1()
-    .border_color(t.border)
-    .shadow_md()
-    .bg(t.popover)
-    .text_size(BODY)
-    .child(
-      readable("pull-files-title", "Changed Files")
-        .px(CONTROL_INSET_X)
-        .py(CARD_INSET_Y)
-        .text_size(META)
-        .text_color(t.muted),
-    )
-    .child(
-      v_flex()
-        .id("pull-files-card")
-        .min_h(0)
-        .overflow_y_scrollbar()
-        .children(fileRows(t, detail, "pull-card-file")),
-    )
-    .map(partial(t, "pull-card-more", shownOf(detail.files.length, detail.fileCount, "files")))
 
 const sectionTab = (t: Theme, ui: PullUi, section: PullSection, label: string, extra?: Element): Element =>
   tabItem("pull-section-" + section, label, ui.section === section)
@@ -205,19 +176,6 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
       : div().text_color(t.dim).child(words.join(" "))
   }
 
-  const tab = ({ section, label }: (typeof SECTIONS)[number]): Element => {
-    const el = sectionTab(t, ui, section, label, counts(section))
-
-    return section === "changes" && ui.section !== "changes" && detail.files.length > 0
-      ? HoverCard.new("pull-changes-card")
-          .anchor("top_left")
-          .open_delay(CARD_DELAY)
-          .close_delay(0)
-          .trigger(el)
-          .content(changedFilesCard(t, detail))
-      : el
-  }
-
   return h_flex()
     .id("pull-sections")
     .w_full()
@@ -226,7 +184,7 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
     .items_center()
     .overflow_x_scroll()
     .on_size_change((size, cx) => ui.resize(size.width, cx))
-    .children(SECTIONS.map(tab))
+    .children(SECTIONS.map(({ section, label }) => sectionTab(t, ui, section, label, counts(section))))
 }
 
 const markdown = (id: string, text: string): Element =>
