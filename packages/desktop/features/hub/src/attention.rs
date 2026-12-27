@@ -25,6 +25,7 @@ use vibest_state::panel_tabs::IssueRef;
 use vibest_state::watch::List;
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, issue_badge, pill};
+use vibest_ui::prose::readable;
 use vibest_ui::style::{
     BADGE_ROUNDED, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING,
     COMPOSER_ROUNDED, INLINE_GAP, INPUT_PADDING, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ, SPACING_0_5,
@@ -502,7 +503,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     let task = asker.and_then(|session| session.session.task.as_deref());
     let task = task.filter(|task| !has_form && !task.trim().is_empty());
     let task = task.map(|task| {
-        let task = prose(format!("attention-task-{id}"), task, k);
+        let task = prose(app, &format!("attention-task-{id}"), task, k);
         part("Working on", task, &p)
     });
     let form = is_kept || asks_form(info);
@@ -535,6 +536,7 @@ fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Opti
         .max_w(TEXT_WIDTH)
         .gap(PART_GAP + HEAD_PAD)
         .children(words);
+    let words = readable(words);
     let words = col()
         .key(format!("attention-detail-{id}"))
         .w_full()
@@ -650,7 +652,7 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
 pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let first = first.map(|first| {
-        let first = el().grow(1.0).min_w(0.0).child(first);
+        let first = readable(el().grow(1.0).min_w(0.0).child(first));
         first.flex_basis(ANSWER_FIELD)
     });
     let buttons = row()
@@ -663,6 +665,8 @@ pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, k: &
         // Words that stand alone where the buttons were are level with the field too.
         .min_h(COMPOSER_HEIGHT)
         .children(buttons.into_iter().map(|button| button.radius(BUTTON_ICON_XS_ROUNDED)));
+    // Why nothing can be sent stands among them.
+    let buttons = readable(buttons);
     // The field of the answer is a composer: its text brings the inset on the left.
     let answer = row()
         .w_full()

@@ -156,6 +156,7 @@ pub(crate) fn view(
         Some(Form::Filled(filled)) => {
             let is_sending = sending(app, ask);
             let ui = Ui {
+                app,
                 ask,
                 project_id,
                 fields: &filled.fields,
@@ -246,6 +247,7 @@ fn name_of(field: &TextField) -> &str {
 }
 
 struct Ui<'a> {
+    app: &'a App,
     ask: &'a AskKey,
     project_id: &'a str,
     fields: &'a HashMap<String, Written>,
@@ -392,7 +394,7 @@ impl Ui<'_> {
                 text,
             } => match caption {
                 true => grown(small(text, k), *grow),
-                false => grown(prose(self.name(id), text, k), *grow),
+                false => grown(prose(self.app, &self.name(id), text, k), *grow),
             },
             Drawn::Button(_) if self.away.is_some() => el(),
             Drawn::Button(button) => row()

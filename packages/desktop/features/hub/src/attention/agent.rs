@@ -104,7 +104,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
             names_agent,
             k,
         ));
-    let more = more.map(|more| prose(format!("attention-asked-{id}"), &more, k));
+    let more = more.map(|more| prose(app, &format!("attention-asked-{id}"), &more, k));
     let why = why.map(|why| text(why).font(TEXT_SM).color(p.muted_foreground).truncate().w_full());
     // What would run, and right under it why and what else a yes allows.
     let facts = facts.into_iter();
@@ -113,12 +113,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
     let more = (!more.is_empty()).then(|| col().w_full().gap(TEXT_GAP).children(more));
     let lost = asking.and_then(|asking| (asking.lost)(app, &pane)).map(|lost| {
         let told = text("Closed elsewhere. Your answer was not sent.").font(TEXT_SM_MEDIUM);
-        let lost = text(lost)
-            .font(TEXT_SM)
-            .color(p.muted_foreground)
-            .wrap()
-            .w_full()
-            .selectable(true);
+        let lost = text(lost).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
         col()
             .w_full()
             .gap(TEXT_GAP)
