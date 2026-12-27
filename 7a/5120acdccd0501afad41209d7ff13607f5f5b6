@@ -1,0 +1,25 @@
+README.zh-CN.md
+  s_06891e596aeff1::t_ff1b13a18535e1 9,11,54,88
+README.md
+  s_06891e596aeff1::t_de3f7e00c01340 9,11,54,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7a5120acdccd0501afad41209d7ff13607f5f5b6",
+  "prompts": {},
+  "sessions": {
+    "s_06891e596aeff1": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "6b687d23-f431-4471-8949-7dd58776a019",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_de3f7e00c01340": 1,
+    "t_ff1b13a18535e1": 1
+  }
+}
