@@ -10,7 +10,7 @@ use vibest_kernel::App;
 use vibest_state::focus::issue_label;
 use vibest_state::issues::{EndedAgent, IssueFile, IssuePull, issue_parts};
 use vibest_state::library::full_date;
-use vibest_state::model::{Session, failure, millis, relative_time, shown_status};
+use vibest_state::model::{Session, agent_label, failure, millis, relative_time, shown_status};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_ui::changed::pull_color;
 use vibest_ui::parts::{chevron, file_badge, icon_button, issue_badge, pane_text, pill, status_word};
@@ -217,7 +217,7 @@ fn state(word: Option<El>, at: Option<i64>, p: &Palette) -> El {
 
 fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
     let word = status_word(shown_status(s), p);
-    let word = word.unwrap_or_else(|| text("Idle").font(TEXT_XS).color(p.muted_foreground));
+    let word = word.unwrap_or_else(|| text(agent_label(s)).font(TEXT_XS).color(p.muted_foreground));
     let sign = apps::tile(apps::row_of(&s.session.harness), SIZE_TILE_SM, None, k);
     let title = s.session.title.as_str();
     let line = line(

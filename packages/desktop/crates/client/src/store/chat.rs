@@ -20,7 +20,7 @@ use vibest_state::commands::given;
 use vibest_state::composer::Letter;
 use vibest_state::fresh::Fresh;
 use vibest_state::live::Live;
-use vibest_state::model::{AgentStatus, HERE_WITHIN, environment_down, environment_place};
+use vibest_state::model::{AgentStatus, HERE_WITHIN, environment_down, environment_place, is_disconnected};
 use vibest_state::watch::News;
 
 use super::asked::asks_of;
@@ -113,6 +113,11 @@ impl Store {
         let machine = machine.filter(|_| too_old == Older::There);
         let machine = machine.as_deref().unwrap_or(HERE_WITHIN);
         Some(format!("Chat needs a newer Vibest on {machine}."))
+    }
+
+    /// Whether the computer of the session in a pane is away, which says nothing of how its turn goes.
+    pub fn is_cut_off(&self, pane: &RowId) -> bool {
+        is_disconnected(&self.snapshot.state, pane.environment_id())
     }
 
     /// Why the conversation of the session in a pane has nothing to show; None when it has something, and in a session
@@ -543,6 +548,9 @@ impl Store {
 
     /// What an agent was writing when it stopped is in its conversation: nobody says that such a text has ended.
     fn end_live(&mut self, pane: &RowId) {
+        if self.is_cut_off(pane) {
+            return;
+        }
         let works = agent_status(&self.groups, pane) == Some(AgentStatus::Working);
         let has_more = |reading: &mut Reading| {
             let was_working = std::mem::replace(&mut reading.was_working, works);

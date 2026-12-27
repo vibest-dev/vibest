@@ -159,7 +159,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         None if !s.is_live() => "Ended",
         word => word.unwrap_or("Idle"),
     };
-    let word = text(word).font(TEXT_XS).color(tone(status, p));
+    let word = (!s.away).then(|| text(word).font(TEXT_XS).color(tone(status, p)));
     let pin = icon(&icons::PIN, SIZE_ICON_XS).color(p.muted_foreground);
     let since = relative_time(Some(s.active_at() as i64), now());
     let first = row()
@@ -172,7 +172,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         .children(row_of.pinned.then_some(pin))
         .children(item.role.as_deref().map(|role| attribute(role, p)))
         .child(spacer())
-        .child(row().center_y().gap(INLINE_GAP_TIGHT).children(mark).child(word))
+        .child(row().center_y().gap(INLINE_GAP_TIGHT).children(mark).children(word))
         .child(text(since).font(TEXT_XS).color(p.muted_foreground));
     let branch = first_branch(&s.branch);
     let machine = (!s.local).then(|| {
@@ -198,6 +198,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
             let second = row().w_full().center_y().gap(INLINE_GAP).children(second);
             second.key("agent-about")
         }));
+    let card = card.opacity(if s.away { 0.6 } else { 1.0 });
     let session = s.clone();
     let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
         open_menu(app, &session, press.x, press.y);

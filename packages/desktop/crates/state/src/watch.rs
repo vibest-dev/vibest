@@ -83,6 +83,7 @@ fn session(s: &SessionInfo, local_environment_id: Option<&str>, before: Option<&
         address: None,
         status: before.map_or(AgentStatus::Unknown, |b| b.status),
         branch: before.map_or_else(String::new, |b| b.branch.clone()),
+        away: false,
     }
 }
 

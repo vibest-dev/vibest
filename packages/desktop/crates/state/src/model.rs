@@ -76,6 +76,7 @@ pub struct Session {
     pub address: Option<String>,
     pub status: AgentStatus,
     pub branch: String,
+    pub away: bool,
 }
 
 impl Session {
@@ -150,6 +151,9 @@ pub fn live_status(s: &Session) -> AgentStatus {
 /// the person only in its terminal, an open attention item is counted at Attention alone. A vibestd that does not keep
 /// what a session needs leaves the terminal's status.
 pub fn shown_status(s: &Session) -> AgentStatus {
+    if s.away {
+        return AgentStatus::Unknown;
+    }
     let live = live_status(s);
     match s.session.needs {
         None => live,
@@ -354,6 +358,15 @@ pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
     environment_down(state, environment_id).is_some()
 }
 
+/// An agent of a machine that is away has no live state: nobody knows what it does now.
+pub fn mark_away(state: &mut Watched) {
+    let environments = &state.environments;
+    for session in &mut state.sessions {
+        let mut down = environments.iter().filter(|e| !is_connected(e));
+        session.away = down.any(|e| e.environment_id.as_str() == session.session.environment_id.as_str());
+    }
+}
+
 /// The agents a session started on its own machine that run in herdr-core, those further down first.
 pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a Session> {
     let runs = |s: &Session| {
@@ -414,6 +427,14 @@ pub fn status_label_of(status: AgentStatus) -> Option<&'static str> {
 
 pub fn status_label(status: AgentStatus) -> &'static str {
     status_label_of(status).unwrap_or("Idle")
+}
+
+/// What a session is called to be doing, where it always says something.
+pub fn agent_label(s: &Session) -> &'static str {
+    match s.away {
+        true => "Disconnected",
+        false => status_label(shown_status(s)),
+    }
 }
 
 pub fn is_busy(status: AgentStatus) -> bool {
