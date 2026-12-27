@@ -3,7 +3,6 @@ import { panelChild } from "@vibest/state/panel-state"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
 import {
   closeStartPage,
-  followedTop,
   type HeldConversation,
   type SessionOrStart,
   type StartIssue,
@@ -54,7 +53,7 @@ import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, readPanel, setPanelMode, updatePanel } from "./panel-tabs.ts"
-import { afterHeld, type ProjectPage, shownAfter } from "./project-page.ts"
+import { afterHeld, afterStart, type ProjectPage, shownAfter } from "./project-page.ts"
 import {
   feed,
   hubPage,
@@ -819,9 +818,9 @@ export const followProjects = (groups: readonly ProjectGroup[], moving: Set<stri
   const start = followStart(groups)
 
   for (const group of groups) {
-    const wanted = followedTop(group, start)
+    const next = afterStart(group, start, (terminal) => paneOf(terminal) !== undefined)
 
-    if (wanted?.address) showMain(wanted.address, group, wanted, cx)
+    if (next) showMain(next.terminal, group, next.session, cx)
   }
 
   followHeld(groups, moving, cx)

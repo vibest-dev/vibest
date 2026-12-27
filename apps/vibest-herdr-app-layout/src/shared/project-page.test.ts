@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest"
 import { resolveSelection } from "./focus-target.ts"
 import { projectGroups } from "./hc-tabs.ts"
 import { PROJECT_HOME } from "./layout-tree.ts"
-import { afterHeld, leftProject, pageOverTab, ProjectPage, shownAfter } from "./project-page.ts"
+import { afterHeld, afterStart, leftProject, pageOverTab, ProjectPage, shownAfter } from "./project-page.ts"
 
 it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", (from) => {
   const sessions = ["pi", "grok"].map((harness) =>
@@ -376,4 +376,13 @@ describe("a restart that is over before the window draws again", () => {
     expect(follow(page, { groups: groups("t3"), covered: true, spaces })).toMatchObject(held)
     expect(follow(page, { groups: groups("t3"), spaces })).toEqual({ child: "terminals" })
   })
+})
+
+it("keeps the start form until the restarted conversation has a pane, not for the address of its closed terminal", () => {
+  const step = (address: string | null) =>
+    afterStart({ ...base, tops: [conversation("mine", address)] }, formOf(false), (terminal) => terminal === "t3")
+
+  expect(step("t1")).toBeNull()
+  expect(step(null)).toBeNull()
+  expect(step("t3")).toMatchObject({ terminal: "t3", session: { address: "t3" } })
 })
