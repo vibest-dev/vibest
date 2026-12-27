@@ -12,7 +12,7 @@ import {
   workingAmong,
 } from "@vibest/state/project-focus"
 import { groupAgents, hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
-import { isDisconnected, type VibestState } from "@vibest/state/vibest-model"
+import { hcMachine, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 
@@ -154,17 +154,14 @@ const lineCounts = (t: Theme, add: number, del: number): Element =>
     .when(add > 0, (el) => el.child(div().text_color(t.ansi2).child(`+${add}`)))
     .when(del > 0, (el) => el.child(div().text_color(t.ansi1).child(`−${del}`)))
 
-const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState, disconnected: boolean): Element => {
+const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState, state: VibestState): Element => {
   const root = member.project.project.directory
   const directory = work.where?.directory ?? root
   const c = work.context
-
-  const pending =
-    disconnected || member.machine === undefined
-      ? "Folder unavailable"
-      : work.failed
-        ? "Not a git checkout"
-        : "Loading…"
+  const environment = state.environments.find((each) => each.environmentId === member.environmentId)
+  const comingBack = environment?.here === undefined || hcMachine(environment) !== undefined
+  const unavailable = isDisconnected(state, member.environmentId) || (member.machine === undefined && !comingBack)
+  const pending = unavailable ? "Folder unavailable" : work.failed ? "Not a git checkout" : "Loading…"
 
   return raisedSurface(t, v_flex().flex_none().p(CARD_PART_GAP))
     .child(
@@ -228,7 +225,7 @@ export const overviewBody = (
     .p(PANEL_INSET)
     .gap(SECTION_GAP)
     .overflow_y_scrollbar()
-    .when(member !== null, (el) => el.child(contextSection(t, member!, work, disconnected)))
+    .when(member !== null, (el) => el.child(contextSection(t, member!, work, state)))
     .when(!!bundle?.loadFailed, (el) =>
       el.child(readable("load-error", ISSUES_NOT_LOADED).text_size(META).text_color(t.muted)),
     )

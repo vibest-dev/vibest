@@ -65,6 +65,7 @@ export default class Agents extends View {
   again: Set<string>
   activeMember: ProjectMember | null
   seenChange: number
+  seenMachine: string | null | undefined
   seenShown: number
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -81,6 +82,7 @@ export default class Agents extends View {
     this.again = new Set()
     this.activeMember = null
     this.seenChange = 0
+    this.seenMachine = undefined
     this.seenShown = 0
 
     if (checking()) return
@@ -115,7 +117,7 @@ export default class Agents extends View {
 
     this.inFlight.add(key)
 
-    this.bundles.set(key, { ...(this.bundles.get(key) ?? emptyBundle(member)), loading: true })
+    this.bundles.set(key, { ...(this.bundles.get(key) ?? emptyBundle(member)), loading: true, loadFailed: false })
 
     this.cx.spawn(async (task) => {
       const next = await projectSnapshot(member.project.project.projectId, member.environmentId, member.machine).then(
@@ -180,11 +182,12 @@ export default class Agents extends View {
     if (canRead) {
       const existing = this.bundles.get(nextKey)
 
-      if (!existing || opened || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
-        this.refreshMember(member)
-      }
+      const changed = member.project.changedAt !== this.seenChange || member.machine !== this.seenMachine
+
+      if (!existing || opened || nextKey !== previousKey || changed) this.refreshMember(member)
 
       this.seenChange = member.project.changedAt
+      this.seenMachine = member.machine
     }
 
     const projectId = member?.project.project.projectId
