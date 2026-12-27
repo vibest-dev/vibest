@@ -33,6 +33,9 @@ def shell(line, cwd=None, wait=300):
 
 def wake():
     spots = [
+        (win["w"] - 36, 27),
+        (win["w"] - 70, 27),
+        (win["w"] - 180, 27),
         (win["w"] - 70, 40),
         (win["w"] - 180, 80),
         (win["w"] - 220, 160),
@@ -138,7 +141,7 @@ def red(picture=None):
 def panel_spots():
     spots = []
     left = 760 if win["w"] > 1100 else max(280, win["w"] // 2)
-    for y in (40, 90, 180, 280, 360, 440, 540, 660):
+    for y in (27, 40, 90, 180, 280, 360, 440, 540, 660):
         for x in range(left, win["w"] - 16, 90):
             spots.append((x, y))
     return spots
@@ -283,19 +286,35 @@ def fill(directory, count):
     return total
 
 
+def tab_click(name):
+    shot(f"{PHASE}-look", keep=True)
+    found = ocr_at(f"{PHASE}-look", name)
+    if found and found["y"] - win["y"] < 56:
+        return found
+    try:
+        return see(name, wait=4)
+    except LookupError:
+        return None
+
+
 def open_library():
-    try:
-        click_name("Library", wait=4)
+    tab = tab_click("Library")
+    if tab:
+        click(tab)
         return
-    except LookupError:
-        pass
-    try:
-        click_name("Add panel tab")
-    except LookupError:
-        full = named("Enter full screen")
-        click({"name": "Add panel tab", "x": full["x"] - 28, "y": full["y"], "w": 24, "h": 24, "role": "button", "on": False})
+    add = tab_click("Add panel tab")
+    if not add:
+        issues = tab_click("Issues") or tab_click("Agents")
+        y = (issues["y"] + issues["h"] / 2) if issues else win["y"] + 27
+        add = {"name": "Add panel tab", "x": win["x"] + win["w"] - 62, "y": y - 12, "w": 24, "h": 24, "role": "button", "on": False}
+        note("   add tab from picture @" + str(int(add["x"])) + "," + str(int(add["y"])))
+    click(add)
     time.sleep(0.6)
     shot(f"{PHASE}-add-menu", keep=True)
+    item = ocr_at(f"{PHASE}-add-menu", "Library")
+    if item:
+        click(item)
+        return
     try:
         click(at("Library", menu=True, wait=6))
     except LookupError:
@@ -363,6 +382,7 @@ def setup():
     pt("place", win["id"], min(1560, wide), min(860, high - 40))
     time.sleep(2)
     find_window()
+    note("   window " + str(win))
     install_layout()
     shot(f"{PHASE}-00-open")
     click(row("Project shop"), dx=60)

@@ -56,10 +56,12 @@ run_phase() {
   echo '{"frame.welcomed":"skipped","layout":"vibest"}' > "$app/shared.json"
   build "$target" || return 1
   PHASE=$phase TARGET=$target FILES=$count OUT="$root/walk-out/${phase}-${count}" /usr/bin/python3 -u "$here/walk.py"
+  status=$?
   cat "$root/walk-out/${phase}-${count}/times.txt" >> "$root/walk-out/times.txt" 2>/dev/null || true
   if [ "$phase" = before ]; then
     cp "$root/walk-out/${phase}-${count}/before-fault.txt" "$root/walk-out/before-fault.txt" 2>/dev/null || true
   fi
+  return $status
 }
 
 fault=0
@@ -74,6 +76,7 @@ for count in $files 60000 100000; do
     echo "before did not show the fault with $count files"
   else
     echo "before walk failed with $count files"
+    break
   fi
 done
 
