@@ -9,8 +9,9 @@ import {
   waitsForYou,
   openIssueCount,
   type VibestAttention,
+  workingAmong,
 } from "@vibest/state/project-focus"
-import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
+import { groupAgents, hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
@@ -218,6 +219,7 @@ export const overviewBody = (
   const issues = bundle?.issues ?? []
   const cards = agentCards(projectRows(group), issues)
   const focus = focusOf(cards, issues, attention)
+  const working = group ? workingAmong(focus, groupAgents(group, shown!.top)) : 0
 
   return v_flex()
     .id("overview")
@@ -239,5 +241,5 @@ export const overviewBody = (
     .when(focus.toReview.length > 0, (el) =>
       el.child(focusSection(t, "Ready to review", t.done, focus.toReview, member!.environmentId, disconnected)),
     )
-    .child(elsewhere(t, focus.working.length, openIssueCount(issues)))
+    .child(elsewhere(t, working, openIssueCount(issues)))
 }

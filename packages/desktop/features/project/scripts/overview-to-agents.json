@@ -1,5 +1,62 @@
 {
   "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "parentSessionId": null,
+          "title": "Helper A",
+          "agent": "helper",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t21"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999700000,
+          "activeAt": 1799999700000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000016FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "parentSessionId": "ses_000000000015FixtureFixture",
+          "title": "Helper B",
+          "agent": "helper",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t22"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999700000,
+          "activeAt": 1799999700000
+        }
+      ],
+      "cursor": {}
+    }
+  },
   "events": [
     {
       "t": 0.1,
@@ -12,5 +69,8 @@
       "key": "overview-agents"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"tab-agents\" and .itemSelected)", "any(.elements[]; .key == \"page-Agents\")"]
+  "expect": [
+    "any(.elements[]; .key == \"tab-agents\" and .itemSelected)",
+    "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")"
+  ]
 }
