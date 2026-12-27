@@ -381,7 +381,7 @@ export const processContextAction = (
     case "open-new-menu": {
       const group = groups.find((g) => g.key === action.projectKey)
 
-      if (group) openProjectNewMenu(group, action.defaultEnvironmentId, "pointer")
+      if (group) openProjectNewMenu(group)
 
       return
     }

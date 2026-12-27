@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { LOCAL, MINI, projectOf, sessionOf } from "../fakes/vibest-mock.ts"
 import type { ProjectGroup } from "../src/project-groups.ts"
-import { placeOfSpace } from "../src/project-space.ts"
+import { newWorkMember, placeOfSpace } from "../src/project-space.ts"
 import { type OpenSpace, projectTerminals, spaceTabsState } from "../src/space-tabs.ts"
 
 type Tab = OpenSpace["tabs"][number]
@@ -88,6 +88,15 @@ describe("projectTerminals", () => {
     title: "",
     ...(id === "tb2" && { program: { key: "nvim", name: "Neovim", agent: false } }),
   }))
+
+  it("starts new work on the computer of the shown terminal, in its own project only", () => {
+    const other: ProjectGroup = { ...group([]), key: "blog", members: [member("prj_blog", LOCAL, null)] }
+
+    expect(newWorkMember(group([]), project)).toBe(there)
+    expect(newWorkMember(group([]), plain)).toBe(here)
+    expect(newWorkMember(group([]), plain, MINI)).toBe(there)
+    expect(newWorkMember(other, project)).toBe(other.members[0])
+  })
 
   it("lists the tabs of project spaces that hold no session, numbered by themselves, with their checkout", () => {
     expect(projectTerminals([group([])], [plain, project], panes)).toMatchObject([
