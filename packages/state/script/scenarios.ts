@@ -201,6 +201,8 @@ const NOW = 1_800_000_000_000
 const MIN = 60_000
 const DAY = 1440 * MIN
 
+const beganInOrder = (n: number) => NOW - DAY + n * MIN
+
 const environment = (
   environmentId: string,
   name: string,
@@ -250,8 +252,7 @@ const session = (spec: SessionSpec): WireSession =>
     task: null,
     execution: null,
     state: spec.state ?? "running",
-    // In the order of their numbers, and before any of them worked last.
-    createdAt: NOW - DAY + spec.n * MIN,
+    createdAt: beganInOrder(spec.n),
     activeAt: spec.activeAt,
   })
 

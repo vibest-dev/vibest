@@ -472,7 +472,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         .on_secondary_press(move |app: &mut App, at, tx| (rows.open)(app, &owner, &asked, at, tx));
     if selected {
         line = if member {
-            line.fill(p.selected)
+            line.fill(p.selected).hover_fill(p.selected)
         } else {
             sidebar_selected(line, k)
         };

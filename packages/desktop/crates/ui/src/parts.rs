@@ -43,13 +43,17 @@ pub fn sidebar_row(p: &Palette) -> El {
         .press_fill(p.selected)
 }
 
+/// It looks the same with the pointer on it.
 pub fn sidebar_selected(line: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     if k.dark {
-        line.fill(p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK))
+        let fill = p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK);
+        line.fill(fill).hover_fill(fill)
     } else {
         let s = shadow_control();
-        line.fill(p.background).shadow(s.y, s.blur, s.color)
+        line.fill(p.background)
+            .hover_fill(p.background)
+            .shadow(s.y, s.blur, s.color)
     }
 }
 
