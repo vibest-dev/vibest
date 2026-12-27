@@ -239,8 +239,8 @@ export const layer = Layer.effect(
       report: Effect.fn("SessionRequests.report")((id, { call, asks }, submit) =>
         asks == null
           ? Effect.as(settle(id, call, asks === null), undefined)
-          : Effect.flatMap(sessionStore.unattended(id), (unattended) => {
-              if (!unattended) return ask(id, call, asks, submit)
+          : Effect.flatMap(sessionStore.unattended(id), (run) => {
+              if (run === undefined) return ask(id, call, asks, submit)
 
               return Effect.succeed(submit === undefined ? refusal(asks) : undefined)
             }),

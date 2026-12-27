@@ -42,7 +42,7 @@ import { Screen } from "./screen.ts"
 import { Sends } from "./sends.ts"
 import { SessionStore } from "./store.ts"
 import { EXECUTION_ENDED } from "./transition.ts"
-import { CONFIRM_TIMEOUT, confirmLeft, shows } from "./typed.ts"
+import { CONFIRM_TIMEOUT, confirmLeft, oncePainted, shows } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
 
@@ -148,9 +148,14 @@ export const make = Effect.gen(function* () {
       if (session === undefined || terminal === undefined || (yield* sessionStore.openExecution(id)) !== execution)
         return
 
-      if (stateOf(yield* agentState(yield* live(session), terminal)) !== "blocked") return
+      const h = yield* live(session)
+      const planWaits = harnesses.find(harnessIdOf(session))?.planWaits
+
+      if (stateOf(yield* agentState(h, terminal)) !== "blocked") return
+
+      if (planWaits !== undefined && (yield* shows(h, terminal, planWaits))) return
       const since = hhmm(yield* Clock.currentTimeMillis)
-      const message = `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${since}`
+      const message = `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${since}; its run failed`
       yield* sessionStore.setStatus(id, "blocked")
       yield* closeWithNotice(session, execution, "failed", { message }, message)
     })
@@ -191,20 +196,17 @@ export const make = Effect.gen(function* () {
 
     if (state === "blocked" || session.status === "blocked") yield* Ref.set(r.blockedAt, yield* Clock.currentTimeMillis)
 
+    const planWaits = harnesses.find(harnessIdOf(session))?.planWaits
+    const planShown = terminal === undefined || planWaits === undefined ? undefined : shows(h, terminal, planWaits)
+
     const held =
-      execution !== undefined &&
       state === "blocked" &&
       session.status !== "blocked" &&
-      (yield* sessionStore.unattended(id))
+      (yield* sessionStore.unattended(id)) !== undefined &&
+      (execution !== undefined || (!open && planShown !== undefined && (yield* oncePainted(planShown))))
 
     if (state !== undefined && !held && session.status !== state) yield* sessionStore.setStatus(session.id, state)
-    const planWaits = harnesses.find(harnessIdOf(session))?.planWaits
-    yield* planReview.watch(
-      id,
-      state !== "blocked" || open || terminal === undefined || planWaits === undefined
-        ? undefined
-        : shows(h, terminal, planWaits),
-    )
+    yield* planReview.watch(id, state !== "blocked" || open ? undefined : planShown)
 
     const exited =
       state === undefined &&
@@ -232,7 +234,7 @@ export const make = Effect.gen(function* () {
 
     if (state !== "blocked") yield* Ref.set(r.blockedNotified, undefined)
     else if (held) {
-      if ((yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution)
+      if (execution !== undefined && (yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution)
         yield* reactor.arm(`stuck:${id}`, REQUEST_GRACE, locked(id)(failStuck(id, execution)))
     } else if (
       (yield* Ref.getAndSet(r.blockedNotified, execution ?? NO_EXECUTION)) !== (execution ?? NO_EXECUTION) &&
@@ -419,8 +421,9 @@ export const make = Effect.gen(function* () {
         const id = SessionId.make(event.data.sessionId)
         const session = yield* sessionStore.getSession(id)
 
-        if (session?.status === "blocked" && harnesses.find(harnessIdOf(session))?.planWaits !== undefined)
-          yield* checkSession(id)
+        if (session === undefined || harnesses.find(harnessIdOf(session))?.planWaits === undefined) return
+
+        if (session.status === "blocked" || (yield* sessionStore.unattended(id)) !== undefined) yield* checkSession(id)
       }),
   )
   yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(SessionId.make(event.data.sessionId)))

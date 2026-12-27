@@ -27,7 +27,7 @@ const requests = SessionRequests.layer.pipe(
       }),
       Layer.mock(SessionStore.Service, {
         environmentId: testIdentity.id,
-        unattended: () => Effect.sync(() => run.scheduled),
+        unattended: () => Effect.sync(() => (run.scheduled ? { request: "aut:auto_1:1", execution: 1 } : undefined)),
         getSession: (sessionId: string) => Effect.succeed({ sessionId }) as never,
       }),
       Layer.succeed(

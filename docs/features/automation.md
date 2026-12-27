@@ -143,7 +143,7 @@ own notices come from Vibest. No notice goes to a session in another project.
 
 While an agent that `--run-agent` started works on the execution the automation started (its task has the request id
 `aut:<automation>:<run>`), Vibest refuses each permission, question and plan at once, never says yes and chooses no
-option. The model reads:
+option. Where the harness can carry words, the model reads:
 
 ```
 Nobody is here to answer: this run was scheduled.
@@ -151,10 +151,12 @@ Go on without it, and say in your result what you left out.
 ```
 
 The refused question never appears in Attention or as "Needs you" and tells the starter nothing. Grok Build and
-Antigravity refuse in the guard of the tool call, before the dialog opens. Pi's dialogs carry no words back, so an
-extension only sees the dialog dismissed. A block that no answer can end (a sign-in, a menu of the terminal) ends the
-execution as failed after three seconds, and the starter is told. A person who writes to the same agent afterwards
-starts a new execution, whose questions wait for them. `--send-to` and workflow runs are unchanged.
+Antigravity refuse in the guard of the tool call, before the dialog opens. An Antigravity plan is answered with the
+words as a message, and the turn that reads it belongs to the same run. Pi's dialogs carry no words back, so an
+extension only sees the dialog dismissed. Leaving Grok Build's plan mode is refused with Grok's own text. A block that
+no answer can end (a sign-in, a menu of the terminal) ends the execution as failed after three seconds, and the starter
+is told that the run failed. A person who writes to the same agent afterwards starts a new execution, whose questions
+wait for them. `--send-to` and workflow runs are unchanged.
 
 Working means an automation's agent asks, reads the refusal, ends its turn by itself and no request is listed; the next
 run is skipped while it works; a question in a later execution that a person started is listed.

@@ -24,14 +24,14 @@ describe("an execution an automation started", () => {
 
       const first = (yield* store.startExecution(S, 10)).execution
       yield* inbox.linkTask(S)
-      assert.isTrue(yield* store.unattended(S))
+      assert.strictEqual((yield* store.unattended(S))?.request, RUN)
       assert.isTrue(yield* automations.hasUnfinishedRun(project, RUN))
 
       yield* store.closeExecution(S, first, "completed")
       assert.isFalse(yield* automations.hasUnfinishedRun(project, RUN))
 
       yield* store.startExecution(S, 20)
-      assert.isFalse(yield* store.unattended(S))
+      assert.isUndefined(yield* store.unattended(S))
     }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 })

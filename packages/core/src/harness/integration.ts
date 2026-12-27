@@ -255,7 +255,7 @@ const make = Effect.gen(function* () {
 
     if (!plans && (yield* requestOf(adapter, raw))?.asks == null) return undefined
 
-    return (yield* sessionStore.unattended(id)) ? SessionRequests.NOBODY_HERE : undefined
+    return (yield* sessionStore.unattended(id)) === undefined ? undefined : SessionRequests.NOBODY_HERE
   })
 
   const guard = Effect.fn("Integration.guard")(
