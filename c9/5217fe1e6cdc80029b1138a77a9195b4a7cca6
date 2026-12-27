@@ -1,0 +1,103 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/agent-questions.ts
+  s_68a889615ba304::t_cc793fe1770e54 264
+  s_68a889615ba304::t_17904c10894f75 175
+  s_68a889615ba304::t_3ce890be9ac26e 208
+  s_68a889615ba304::t_c41435612f6ac6 182
+  s_68a889615ba304::t_391b330d48c1b5 316
+  s_68a889615ba304::t_8f63764d54e62e 160
+  s_68a889615ba304::t_53727c961ac403 185
+  s_68a889615ba304::t_afc67240be353c 22
+  s_68a889615ba304::t_f676da4e5039b2 159
+  s_68a889615ba304::t_549919eb838162 206
+  s_68a889615ba304::t_8ad742c3d6dccc 317-318
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/markdown-parts.test.ts
+  s_68a889615ba304::t_b2a5dd49a2340c 1-9,11,13-20,33-41,43-54
+  s_68a889615ba304::t_74aa1ccc831055 42
+  s_68a889615ba304::t_3f7a322fdd5a72 10,12,21-32
+apps/vibest-herdr-app-layout/README.md
+  s_68a889615ba304::t_72c4ad95307384 228-231,233
+  s_68a889615ba304::t_20429a7d2ec875 232
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_68a889615ba304::t_476c163f5a03df 79
+  s_68a889615ba304::t_a0a0ec9945ae93 480
+  s_68a889615ba304::t_0088a0defa25f7 514
+  s_68a889615ba304::t_199c03ddf9a5d6 481-483,517,564
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/copy.svg
+  s_68a889615ba304::t_c86bcc62beb386 1
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/selectable-text.ts
+  s_68a889615ba304::t_1d43c3fdbe1f83 12-17
+  s_68a889615ba304::t_b725e48453a92c 30
+  s_68a889615ba304::t_6dd3ecbb8d3573 10
+  s_68a889615ba304::t_b362bf5cf0361a 1-9,11,18-29,31-36,38-72
+  s_68a889615ba304::t_54d4f07617f2b6 37
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/markdown-parts.ts
+  s_68a889615ba304::t_8c872cd8b0a58d 18
+  s_68a889615ba304::t_9ff7aff8f62b34 1-5,17,19-25,43
+  s_68a889615ba304::t_64906661aabe12 6-16,26-27,30-42
+  s_68a889615ba304::t_14d0428c3979dd 28-29
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-card.ts
+  s_68a889615ba304::t_6631929c065533 191
+  s_68a889615ba304::t_518c3ca61b6102 122,128
+  s_68a889615ba304::t_f80bfcfe4c7084 22
+  s_68a889615ba304::t_a5a7e2a1860d42 226,237,259
+  s_68a889615ba304::t_f00076da8768b6 167
+  s_68a889615ba304::t_034e5e1409a603 171
+  s_68a889615ba304::t_4112f257cca634 123-127
+  s_68a889615ba304::t_2f6e7c1b9449f0 214,257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c95217fe1e6cdc80029b1138a77a9195b4a7cca6",
+  "prompts": {},
+  "sessions": {
+    "s_68a889615ba304": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd4dd8ab-06a1-40e0-a109-1f6e588b7eaf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0088a0defa25f7": 9,
+    "t_034e5e1409a603": 9,
+    "t_14d0428c3979dd": 9,
+    "t_17904c10894f75": 9,
+    "t_1d43c3fdbe1f83": 9,
+    "t_20429a7d2ec875": 9,
+    "t_2f6e7c1b9449f0": 9,
+    "t_391b330d48c1b5": 9,
+    "t_3ce890be9ac26e": 9,
+    "t_3f7a322fdd5a72": 9,
+    "t_4112f257cca634": 9,
+    "t_476c163f5a03df": 9,
+    "t_518c3ca61b6102": 9,
+    "t_53727c961ac403": 9,
+    "t_549919eb838162": 9,
+    "t_54d4f07617f2b6": 9,
+    "t_64906661aabe12": 9,
+    "t_6631929c065533": 9,
+    "t_6dd3ecbb8d3573": 9,
+    "t_72c4ad95307384": 9,
+    "t_74aa1ccc831055": 9,
+    "t_8c872cd8b0a58d": 9,
+    "t_8d7274ec5539a9": 9,
+    "t_8f63764d54e62e": 9,
+    "t_9ff7aff8f62b34": 9,
+    "t_a0a0ec9945ae93": 9,
+    "t_a5a7e2a1860d42": 9,
+    "t_afc67240be353c": 9,
+    "t_b2a5dd49a2340c": 9,
+    "t_b362bf5cf0361a": 9,
+    "t_b725e48453a92c": 9,
+    "t_c41435612f6ac6": 9,
+    "t_c86bcc62beb386": 9,
+    "t_cc793fe1770e54": 9,
+    "t_e561343b93bb53": 8,
+    "t_f00076da8768b6": 9,
+    "t_f676da4e5039b2": 9,
+    "t_f80bfcfe4c7084": 9
+  }
+}
