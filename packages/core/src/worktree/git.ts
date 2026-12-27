@@ -101,45 +101,36 @@ export const layer = Layer.effect(
     const path = yield* Path.Path
     const gitSemaphore = yield* Semaphore.make(GIT_CONCURRENCY)
     const background = yield* Semaphore.make(BACKGROUND_CONCURRENCY)
-    const directoryLocks = new Map<string, Semaphore.Semaphore>()
     const worktreeLocks = new Map<string, Semaphore.Semaphore>()
 
-    const inTurn =
-      (cwd: string) =>
-      <A, E, R>(command: Effect.Effect<A, E, R>) =>
-        Effect.gen(function* () {
-          if (!(yield* InBackground)) return yield* command
-          const lock = directoryLocks.get(cwd) ?? Semaphore.makeUnsafe(1)
-          directoryLocks.set(cwd, lock)
-
-          return yield* command.pipe(background.withPermit, lock.withPermit)
-        })
+    const inTurn = <A, E, R>(command: Effect.Effect<A, E, R>) =>
+      Effect.flatMap(InBackground, (behind) =>
+        behind ? command.pipe(gitSemaphore.withPermit, background.withPermit) : gitSemaphore.withPermit(command),
+      )
 
     const gitRaw = (
       cwd: string,
       args: ReadonlyArray<string>,
       { input, ok = [0], index }: { input?: string; ok?: ReadonlyArray<number>; index?: string } = {},
     ) =>
-      gitSemaphore
-        .withPermits(1)(
-          Host.capture("git", ["--no-optional-locks", ...args], {
-            cwd,
-            env: { GIT_TERMINAL_PROMPT: "0", ...(index && { GIT_INDEX_FILE: index }) },
-            extendEnv: true,
-            ...(input !== undefined && { stdin: Stream.make(new TextEncoder().encode(input)) }),
-          }).pipe(
-            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-            Effect.flatMap((run) =>
-              run === undefined
-                ? Effect.die("Host.capture without a timeout returned undefined")
-                : ok.includes(run.exitCode)
-                  ? Effect.succeed(run.stdout)
-                  : Effect.fail(new GitError({ args, message: run.stderr.trim() || `exit ${run.exitCode}` })),
-            ),
-            Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
+      inTurn(
+        Host.capture("git", ["--no-optional-locks", ...args], {
+          cwd,
+          env: { GIT_TERMINAL_PROMPT: "0", ...(index && { GIT_INDEX_FILE: index }) },
+          extendEnv: true,
+          ...(input !== undefined && { stdin: Stream.make(new TextEncoder().encode(input)) }),
+        }).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.flatMap((run) =>
+            run === undefined
+              ? Effect.die("Host.capture without a timeout returned undefined")
+              : ok.includes(run.exitCode)
+                ? Effect.succeed(run.stdout)
+                : Effect.fail(new GitError({ args, message: run.stderr.trim() || `exit ${run.exitCode}` })),
           ),
-        )
-        .pipe(inTurn(cwd))
+          Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
+        ),
+      )
 
     const git = (cwd: string, ...args: string[]) => gitRaw(cwd, args).pipe(Effect.map((out) => out.trim()))
     const tryGit = (cwd: string, ...args: string[]) => git(cwd, ...args).pipe(Effect.orElseSucceed(() => undefined))

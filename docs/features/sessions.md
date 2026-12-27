@@ -99,8 +99,8 @@ On the event stream a change's stored facts, its `session.updated` row and its `
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
 then asks git, and sends `session.status` again only when the answer differs, so a slow repository does not hold back anything else
 of the session. It asks git when it has no answer yet, and again at each accepted hook report (a prompt, a tool call, a turn end), so the
-tool call after an agent made a branch asks for it. The git commands of these reads run two at a time over all sessions, and one at a
-time in one folder, so other git work does not wait for them; with many agents a new branch shows later.
+tool call after an agent made a branch asks for it. The git commands of these reads run two at a time over all sessions, so
+other git work does not wait for them; with many agents a new branch shows later.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 `session.list` with `stopped=true` includes archived sessions by default. With `archived=false` it lists stopped sessions without archived ones.
 

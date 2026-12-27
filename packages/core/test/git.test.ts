@@ -246,20 +246,16 @@ it.effect(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       )
 
-      const folder = `${workspaces[0]}/a`
-
-      const reading = yield* Effect.all(
-        [git.state(folder), git.state(folder), ...workspaces.map((workspace) => workspaceGit(workspace))],
-        { concurrency: "unbounded" },
-      ).pipe(Effect.provideService(Git.Service, git), Effect.provideService(Git.InBackground, true), Effect.forkChild)
+      const reading = yield* Effect.forEach(workspaces, (workspace) => workspaceGit(workspace), {
+        concurrency: "unbounded",
+      }).pipe(Effect.provideService(Git.Service, git), Effect.provideService(Git.InBackground, true), Effect.forkChild)
 
       yield* Deferred.await(two)
       yield* git.head(root)
-      assert.lengthOf(new Set(started), 2)
       assert.lengthOf(started, 2)
       yield* Deferred.succeed(release, undefined)
       yield* Fiber.join(reading)
-      assert.lengthOf(started, 10)
+      assert.lengthOf(started, 8)
     }).pipe(Effect.provide(files)),
 )
 
