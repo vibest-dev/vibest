@@ -16,11 +16,11 @@ use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::feedback::{copies, copy_button, last_copied};
 use vibest_ui::icons;
-use vibest_ui::parts::{card, chevron, pill, raised, working_mark};
+use vibest_ui::parts::{chevron, pill, raised, working_mark};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_INSET_X, CARD_ROUNDED, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    LIST_ROW_ROUNDED, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
-    TEXT_SM_PROSE, TEXT_XS, markdown_look,
+    BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CARD_ROUNDED, CONTROL_INSET_X, EDGE, INLINE_GAP,
+    INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_TILE_SM, SPACING_2, SPACING_3,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XS, markdown_look,
 };
 use vibest_ui::theme::Palette;
 
@@ -29,7 +29,7 @@ use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
 /// How far what belongs to a line stands under it.
-pub const INSIDE: f32 = 22.0;
+pub const INSIDE: f32 = SIZE_ICON + INLINE_GAP;
 /// The most room that takes before it scrolls, so that it fits under its line in a window.
 const OPENED_MAX: f32 = 320.0;
 /// The person's message takes at most this part of the column.
@@ -94,11 +94,7 @@ impl Drawing<'_> {
                     .color(p.muted_foreground)
                     .wrap_anywhere()
                     .selectable(true);
-                let failed = card(p)
-                    .radius(CARD_ROUNDED)
-                    .w_full()
-                    .py(INLINE_GAP)
-                    .border(BORDER_LINE, p.blocked);
+                let failed = framed(col(), p).w_full().border(BORDER_LINE, p.destructive_foreground);
                 let failed = failed.child(text("The turn failed").font(TEXT_SM_MEDIUM).color(p.foreground));
                 col()
                     .w_full()
@@ -136,9 +132,9 @@ impl Drawing<'_> {
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
                 let rule = || el().grow(1.0).h(BORDER_LINE).fill(p.border);
-                let note = text(note.as_str()).font(TEXT_XS).color(p.dim);
-                let note = row().w_full().gap(CARD_INSET_X).center_y().child(rule()).child(note);
-                note.px(CONTROL_INSET_X).py(CARD_INSET_X).child(rule())
+                let note = text(note.as_str()).font(TEXT_XS).color(p.muted_foreground);
+                let note = row().w_full().gap(SPACING_3).center_y().child(rule()).child(note);
+                note.px(CONTROL_INSET_X).py(SPACING_3).child(rule())
             }
         }
     }
@@ -186,7 +182,7 @@ impl Drawing<'_> {
         let p = self.p;
         let glyph = match strip.is_running {
             true => working_mark(p),
-            false => icon(strip.glyph, SIZE_ICON_SM).color(p.muted_foreground),
+            false => icon(strip.glyph, SIZE_ICON).color(p.muted_foreground),
         };
         let line = row()
             .key(head_key(strip.key))
@@ -197,7 +193,7 @@ impl Drawing<'_> {
             .gap(INLINE_GAP)
             .center_y()
             .radius(LIST_ROW_ROUNDED)
-            .child(row().w(SIZE_ICON_SM).center().child(glyph))
+            .child(row().w(SIZE_ICON).center().child(glyph))
             .child(strip.words.shrink().min_w(0.0));
         let line = match strip.opens {
             true => {
@@ -232,7 +228,7 @@ impl Drawing<'_> {
     fn own_message(&self, key: &str, message: &Message) -> El {
         let p = self.p;
         let below = row()
-            .h(ROW_HEIGHT)
+            .h(BUTTON_XS_HEIGHT)
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .group_opacity(0.0, 1.0)
@@ -243,12 +239,9 @@ impl Drawing<'_> {
             }));
         let is_seen = if message.is_on_its_way { ON_ITS_WAY } else { 1.0 };
         let card = (!message.text.is_empty()).then(|| {
-            raised(col(), p)
-                .radius(CARD_ROUNDED)
+            framed(col(), p)
                 .opacity(is_seen)
                 .max_w(self.width * OWN_WIDTH)
-                .px(CARD_INSET_X)
-                .py(INLINE_GAP)
                 .children(self.folded_text(key, &message.text, OWN_LINES))
         });
         let files = self.files(&message.files);
@@ -259,7 +252,7 @@ impl Drawing<'_> {
             .w_full()
             .items_end()
             .px(CONTROL_INSET_X)
-            .pt(CARD_INSET_X)
+            .pt(SPACING_3)
             .children(files)
             .children(card)
             .child(below)
@@ -268,7 +261,7 @@ impl Drawing<'_> {
     /// When a message came: "2 minutes ago".
     fn time(&self, message: &Message) -> Option<El> {
         let time = relative_time(Some(message.sent_at?), now());
-        Some(text(time).font(TEXT_XS).color(self.p.dim))
+        Some(text(time).font(TEXT_XS).color(self.p.muted_foreground))
     }
 
     /// A message of another agent: who sent it leads to that session.
@@ -298,16 +291,12 @@ impl Drawing<'_> {
             .center_y()
             .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
             .child(name.shrink().min_w(0.0))
-            .child(text("to this agent").font(TEXT_SM).color(p.dim))
+            .child(text("to this agent").font(TEXT_SM).color(p.muted_foreground))
             .child(spacer())
             .children(self.time(message));
-        let card = col()
+        let card = framed(col(), p)
             .w_full()
-            .px(CARD_INSET_X)
-            .py(INLINE_GAP)
             .gap(INLINE_GAP_TIGHT)
-            .radius(CARD_ROUNDED)
-            .border(BORDER_LINE, p.border)
             .child(head)
             .children(self.folded_text(key, &message.text, OTHER_LINES))
             .children(self.files(&message.files));
@@ -326,7 +315,10 @@ impl Drawing<'_> {
             key,
             glyph: &icons::LAYERS,
             is_running: false,
-            words: text(title.as_str()).font(TEXT_SM).color(self.p.dim).truncate(),
+            words: text(title.as_str())
+                .font(TEXT_SM)
+                .color(self.p.muted_foreground)
+                .truncate(),
             name: title,
             end: None,
             opens: true,
@@ -357,6 +349,7 @@ impl Drawing<'_> {
                 .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx))
                 .build(self.k)
                 .key(head_key(key))
+                .ml(-BUTTON_XS_PADDING)
                 .self_start()
         });
         let words = match is_long && !is_open {
@@ -394,7 +387,7 @@ impl Drawing<'_> {
         let has_words = took.is_some() || result.files > 0 || result.failed > 0;
         let line = row()
             .w_full()
-            .h(if has_words { ROW_HEIGHT } else { CARD_INSET_X })
+            .h(if has_words { BUTTON_XS_HEIGHT } else { SPACING_3 })
             .gap(INLINE_GAP_TIGHT)
             .center_y()
             .children(parts)
@@ -419,12 +412,12 @@ impl Drawing<'_> {
         let words = does.words(harness_label(agent), now());
         let (mark, tone) = match does {
             Doing::Works { .. } => (working_mark(p), p.muted_foreground),
-            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON_SM).color(p.blocked), p.blocked),
+            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON).color(p.blocked), p.blocked),
         };
         let to_terminal = (does == Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
         let words = text(words).font(TEXT_SM).color(tone).wrap().shrink().min_w(0.0);
         let says = row().shrink().min_w(0.0).gap(INLINE_GAP).center_y();
-        let says = says.child(row().w(SIZE_ICON_SM).center().child(mark)).child(words);
+        let says = says.child(row().w(SIZE_ICON).center().child(mark)).child(words);
         // In a narrow pane the button goes below the words.
         row()
             .key(format!("chat-now-{}", self.pane))
@@ -437,6 +430,11 @@ impl Drawing<'_> {
             .child(says)
             .children(to_terminal)
     }
+}
+
+/// A card of the conversation or its dock. What is read in it stands as far from its line in all of them.
+pub fn framed(el: El, p: &Palette) -> El {
+    raised(el, p).radius(CARD_ROUNDED).px(SPACING_3).py(SPACING_2)
 }
 
 /// Leads from the chat of an agent to its terminal.

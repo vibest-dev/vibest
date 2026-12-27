@@ -4,7 +4,8 @@ use rune::{El, Image, SurfaceFit, Tx, col, el, icon, row, text};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_ui::style::{
-    BORDER_LINE, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM, TEXT_XS,
+    BORDER_LINE, BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD,
+    SIZE_ICON, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, picture};
@@ -73,18 +74,19 @@ impl Drawing<'_> {
         let (pane, part, name) = (self.pane.to_owned(), file.part.clone(), file.name.clone());
         row()
             .key(format!("chat-file-{}", file.part))
-            .h(ROW_HEIGHT)
-            .px(CONTROL_INSET_X)
+            .h(BUTTON_SM_HEIGHT)
+            .px(BUTTON_SM_PADDING)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS_MD)
-            .border(BORDER_LINE, p.border)
-            .hover_fill(p.accent)
+            .radius(BUTTON_SM_ROUNDED)
+            .border(BORDER_LINE, p.input)
+            .fill(p.card)
+            .hover(p.accent)
             .label(format!("Open {}", file.name))
             .role("button")
             .focusable(true)
             .on_press(move |app: &mut App| app[&STORE].open_chat_file(&pane, &part, &name))
-            .child(icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground))
+            .child(icon(&icons::FILE_TEXT, SIZE_ICON).color(p.muted_foreground))
             .child(text(file.name.as_str()).font(TEXT_SM).color(p.foreground).truncate())
     }
 }
@@ -108,8 +110,10 @@ pub fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], p: 
     if image.error().is_some() {
         // Words have no room in a small one.
         return empty.child(match room[0] < PICTURE[0] {
-            true => icon(&icons::IMAGE, SIZE_ICON_SM).color(p.dim),
-            false => text("Unable to load the picture").font(TEXT_XS).color(p.dim),
+            true => icon(&icons::IMAGE, SIZE_ICON).color(p.muted_foreground),
+            false => text("Unable to load the picture")
+                .font(TEXT_XS)
+                .color(p.muted_foreground),
         });
     }
     // As large as it is, unless there is less room.

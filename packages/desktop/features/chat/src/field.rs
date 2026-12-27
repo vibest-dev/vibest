@@ -352,7 +352,7 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
         .w_full()
         .px(COMPOSER_PADDING)
         .radius(COMPOSER_ROUNDED)
-        .border(BORDER_LINE, if draft.is_over { p.link } else { p.border })
+        .border(BORDER_LINE, if draft.is_over { p.ring } else { p.border })
         .fill(p.raised)
         .children(files.map(|files| files.pt(COMPOSER_PADDING)))
         .child(body.key("body"));

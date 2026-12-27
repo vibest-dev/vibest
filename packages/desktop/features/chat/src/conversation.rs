@@ -23,7 +23,7 @@ use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
 use vibest_ui::style::{
     BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_LG,
-    SPACING_6, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS,
+    SPACING_6, TEXT_SM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
@@ -645,13 +645,7 @@ fn empty(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let machine = place.label.unwrap_or_else(|| HERE.into());
     let place = format!("{} · {machine}", session.session.directory.as_str());
     page.child(tile(row_of(&session.session.harness), SIZE_TILE_LG, None, k))
-        .child(
-            text(session.session.title.as_str())
-                .font(TEXT_LG_SEMIBOLD)
-                .color(p.foreground)
-                .truncate(),
-        )
-        .child(text(place).font(TEXT_XS).color(p.muted_foreground))
+        .child(empty_state(&session.session.title, &place, p).h_fit())
 }
 
 /// What stands in place of a conversation that is read for longer than a moment.

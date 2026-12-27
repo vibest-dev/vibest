@@ -14,19 +14,19 @@ use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::duration;
-use vibest_state::model::{ThemeColor, shown_status, status_label_of};
+use vibest_state::model::{shown_status, status_label_of};
 use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
-use vibest_ui::parts::{status_word, themed, tone};
+use vibest_ui::parts::{status_word, tone};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_INSET_X, CARD_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TILE, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS,
+    CARD_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TILE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
 use crate::conversation::head_key;
-use crate::line::{self, Drawing, Strip, markdown};
+use crate::line::{self, Drawing, Strip, framed, markdown};
 use crate::turns::{PLAN, Step, StepState};
 
 /// The most room a text and a diff take before they scroll.
@@ -198,7 +198,7 @@ impl Drawing<'_> {
         let object = part(words.object, p.foreground).font(if words.is_code { TEXT_SM_MONO } else { TEXT_SM });
         // Where there is no room for all of it, the folder goes before the name is cut.
         let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted_foreground).shrink_by(0.0));
-        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.dim).shrink_by(1000.0));
+        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.muted_foreground).shrink_by(1000.0));
         let strip = Strip {
             key,
             glyph: words.glyph,
@@ -223,8 +223,8 @@ impl Drawing<'_> {
         let p = self.p;
         let say = |words: String, tone| text(words).font(TEXT_XS).color(tone);
         let came = match (step.state, step.exit_code) {
-            (StepState::Failed, Some(code)) => Some(say(format!("exit {code}"), themed(ThemeColor::Ansi1, p))),
-            (StepState::Failed, None) => Some(say("failed".into(), themed(ThemeColor::Ansi1, p))),
+            (StepState::Failed, Some(code)) => Some(say(format!("exit {code}"), p.destructive_foreground)),
+            (StepState::Failed, None) => Some(say("failed".into(), p.destructive_foreground)),
             (StepState::Stopped, _) => Some(say("stopped".into(), p.muted_foreground)),
             _ => None,
         };
@@ -281,15 +281,11 @@ impl Drawing<'_> {
             waits: false,
         });
         let title = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
-        let card = row()
+        let card = framed(row(), p)
             .key(head_key(key))
             .w_full()
-            .px(CARD_INSET_X)
-            .py(INLINE_GAP)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(CARD_ROUNDED)
-            .border(BORDER_LINE, p.border)
             .child(tile(row_of(harness), SIZE_TILE, badge, self.k))
             .child(title.grow(1.0).shrink().min_w(0.0))
             .children(status.and_then(|status| status_word(status, p)));
@@ -298,7 +294,7 @@ impl Drawing<'_> {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
                 card.label(format!("Open {}", session.session.title))
                     .focusable(true)
-                    .hover_fill(p.accent)
+                    .hover(p.accent)
                     .on_press(move |app: &mut App| app[&STORE].open_session(&machine, &id))
             }
             None => card,
@@ -320,12 +316,8 @@ pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
         .stick_bottom(true)
         .scroll_bar()
         .label("Output");
-    let frame = col()
+    let frame = framed(col(), &p)
         .w_full()
-        .px(CARD_INSET_X)
-        .py(INLINE_GAP)
-        .radius(CARD_ROUNDED)
-        .border(BORDER_LINE, p.border)
         .fill(p.canvas)
         .clip_rounded(CARD_ROUNDED)
         .child(said.build(k).key(format!("chat-output-{name}")));

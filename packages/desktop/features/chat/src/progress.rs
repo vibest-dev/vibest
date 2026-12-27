@@ -10,7 +10,7 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::icons;
 use vibest_ui::motion::fade;
 use vibest_ui::style::{
-    CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, ROW_HEIGHT, SIZE_ICON_SM, TEXT_XS,
+    BUTTON_XS_HEIGHT, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON_SM, SPACING_3, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -103,7 +103,7 @@ pub fn view(app: &App, pane: &str, k: &Kit) -> Option<El> {
             .transition(fade())
             .w_full()
             .px(CONTROL_INSET_X)
-            .gap(CARD_INSET_X)
+            .gap(SPACING_3)
             .children(helpers)
             .children(todo)
     })
@@ -113,7 +113,7 @@ pub fn view(app: &App, pane: &str, k: &Kit) -> Option<El> {
 pub fn part(key: String, glyph: &'static Icon, p: &Palette) -> El {
     row()
         .key(key)
-        .h(ROW_HEIGHT)
+        .h(BUTTON_XS_HEIGHT)
         .gap(INLINE_GAP)
         .center_y()
         .focusable(true)
