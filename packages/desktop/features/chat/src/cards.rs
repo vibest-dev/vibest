@@ -145,7 +145,11 @@ fn grok_questions(input: &Value, output: &Value) -> Option<Card> {
     let asked = input.questions.into_iter().map(|asked| {
         let chosen = output.as_ref().map(|output| {
             let answer = output.answers.iter().find(|answer| answer.question == asked.prompt);
-            answer.map(|answer| answer.chosen.clone()).unwrap_or_default()
+            let words = answer.into_iter();
+            words
+                .flat_map(|answer| answer.chosen.iter().chain(&answer.freeform_text))
+                .cloned()
+                .collect()
         });
         question(
             asked.prompt,
@@ -338,6 +342,7 @@ mod tests {
             ("claude", "TodoWrite", "→"),
             ("opencode", "todowrite", "→"),
             ("grok", "UpdateTodos", "→"),
+            ("grok", "ReadTodos", "→"),
             ("agy", "update_steps", "→"),
             ("pi", "todo", "○"),
         ] {
