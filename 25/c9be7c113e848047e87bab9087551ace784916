@@ -1,0 +1,133 @@
+packages/desktop/features/pulls/scripts/search.json
+  s_496e594eadb9dd::t_aebb382d4c0f01 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-starts-an-agent.json
+  s_496e594eadb9dd::t_cffdfc444df4b6 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-with-conflicts-starts-an-agent.json
+  s_496e594eadb9dd::t_d9f8cb143dc349 7,14,21
+packages/desktop/features/pulls/scripts/pull-merge-refused.json
+  s_496e594eadb9dd::t_df0211ac515e88 15,22,29
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_496e594eadb9dd::t_7d72bc6a7d42ba 7,14,21
+packages/desktop/features/pulls/scripts/list-by-key.json
+  s_496e594eadb9dd::t_cf2bca96f40812 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-reviews.json
+  s_496e594eadb9dd::t_e485a6d4b262ed 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-files.json
+  s_496e594eadb9dd::t_3d03387a2adc91 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-opened-at-once.json
+  s_496e594eadb9dd::t_2bc513c13728f3 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-changes.json
+  s_496e594eadb9dd::t_d8d8cdcb6f5a03 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/list-folded.json
+  s_496e594eadb9dd::t_52e1ba6169280b 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-tabs-when-narrow.json
+  s_496e594eadb9dd::t_923de30e3f9cf7 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-changes-at-once.json
+  s_496e594eadb9dd::t_fc0df8a963484b 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-refreshed.json
+  s_496e594eadb9dd::t_6548c1f914efc9 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-commits.json
+  s_496e594eadb9dd::t_abfd399143cfd5 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/list-asked-again.json
+  s_496e594eadb9dd::t_71514ec1813351 7,16,25,34,41,48
+packages/desktop/features/pulls/scripts/pull-link-copied.json
+  s_496e594eadb9dd::t_344626f55d8ba3 7,14,16,21,23,28,35,37,42
+packages/state/src/pulls.ts
+  s_496e594eadb9dd::t_fcce6d5774419f 37-39,61-63,76-77,79,85,101-102
+packages/desktop/features/pulls/scripts/filter-with-the-keyboard.json
+  s_496e594eadb9dd::t_974135c7dce862 7,14,16,21,23,28,35,37,42
+packages/desktop/crates/state/src/pulls.rs
+  s_496e594eadb9dd::t_aa446f7a49fc36 143-145,175-178,182,188,274,276,303-305,311
+  s_496e594eadb9dd::t_9eb365f2cfdc0d 281-282
+packages/desktop/features/pulls/scripts/pull-checks.json
+  s_496e594eadb9dd::t_2ff4aac2929028 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_496e594eadb9dd::t_a6c6f60b2e6454 7,14,21
+packages/desktop/features/pulls/scripts/filter.json
+  s_496e594eadb9dd::t_93bd77a0391317 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-ready.json
+  s_496e594eadb9dd::t_e7c4a0b85fc317 7,14,21
+packages/desktop/features/pulls/scripts/list-open.json
+  s_496e594eadb9dd::t_6e39f6973ae191 7,14,21
+packages/desktop/features/pulls/scripts/open-with-the-keyboard.json
+  s_496e594eadb9dd::t_841747787aa49e 7,14,16,21,23,28,35,37,42
+packages/state/test/pulls.test.ts
+  s_496e594eadb9dd::t_53eb936f5fbdd4 194
+  s_496e594eadb9dd::t_9136b53d77feb2 84-85
+packages/desktop/features/pulls/scripts/search-of-a-project.json
+  s_496e594eadb9dd::t_fd6248d6d9b0de 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_496e594eadb9dd::t_21c8f2ebdebcc1 7,14,21
+packages/desktop/features/pulls/scripts/pull-merge-asked.json
+  s_496e594eadb9dd::t_707ad2e514bb5a 7,14,21
+packages/desktop/features/pulls/scripts/list.json
+  s_496e594eadb9dd::t_e9819230c87242 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull.json
+  s_496e594eadb9dd::t_d7edd16cb2d90a 7,14,16,21,23,28,35,37,42
+packages/desktop/features/pulls/scripts/pull-fixes-the-checks.json
+  s_496e594eadb9dd::t_23d2d79c1bf9b5 7,14,21
+packages/desktop/features/project/scripts/issue-pull.json
+  s_496e594eadb9dd::t_f1682612db4360 25,32,34,39,41,46,53,55,60
+packages/desktop/features/project/scripts/issue-with-a-pull-request.json
+  s_496e594eadb9dd::t_643085e8e4a4d5 25,32,34,39,41,46,53,55,60
+packages/desktop/features/pulls/scripts/pull-changes-refused.json
+  s_496e594eadb9dd::t_54a60bb8876bf1 12,19,21,26,28,33,40,42,47
+packages/state/fixtures/logic/pulls.json
+  s_496e594eadb9dd::t_339e8141bf1c7e 89,100,400
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "25c9be7c113e848047e87bab9087551ace784916",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_21c8f2ebdebcc1": 33,
+    "t_23d2d79c1bf9b5": 33,
+    "t_2bc513c13728f3": 33,
+    "t_2ff4aac2929028": 33,
+    "t_344626f55d8ba3": 33,
+    "t_3d03387a2adc91": 33,
+    "t_52e1ba6169280b": 33,
+    "t_53eb936f5fbdd4": 33,
+    "t_6548c1f914efc9": 33,
+    "t_6e39f6973ae191": 33,
+    "t_707ad2e514bb5a": 33,
+    "t_71514ec1813351": 33,
+    "t_775c4f1d4987d2": 33,
+    "t_7d72bc6a7d42ba": 33,
+    "t_841747787aa49e": 33,
+    "t_9136b53d77feb2": 33,
+    "t_923de30e3f9cf7": 33,
+    "t_93bd77a0391317": 33,
+    "t_974135c7dce862": 33,
+    "t_9eb365f2cfdc0d": 33,
+    "t_a6c6f60b2e6454": 33,
+    "t_a7da5c99fd6e79": 33,
+    "t_aa446f7a49fc36": 33,
+    "t_abfd399143cfd5": 33,
+    "t_aebb382d4c0f01": 33,
+    "t_cf2bca96f40812": 33,
+    "t_cffdfc444df4b6": 33,
+    "t_d7edd16cb2d90a": 33,
+    "t_d8d8cdcb6f5a03": 33,
+    "t_d9f8cb143dc349": 33,
+    "t_df0211ac515e88": 33,
+    "t_e485a6d4b262ed": 33,
+    "t_e7c4a0b85fc317": 33,
+    "t_e9819230c87242": 33,
+    "t_f93f61661db68f": 33,
+    "t_fc0df8a963484b": 33,
+    "t_fcce6d5774419f": 33,
+    "t_fd6248d6d9b0de": 33
+  }
+}
