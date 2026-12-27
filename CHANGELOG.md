@@ -3,6 +3,35 @@
 Every vibest API is experimental until it is declared stable (`.agents/rules/api-stability.md`): it may change in any
 release. Each release lists what broke, who is affected and how to migrate under "Breaking changes".
 
+## 0.0.10
+
+### Highlights
+
+- **Start with a folder and a coding agent.** The first time you open Vibest in the Herdr app, a small window asks for both and opens your first conversation.
+- **A session you open is a coordinator.** It can start other agents for you. In the Herdr layout you can pick another role before you start.
+- **Idle agents come back too.** When you let Vibest restart your agents after an upgrade, the idle ones open again as well, each on the same conversation.
+- **Claude's auto mode asks you.** When it blocks a command, the question waits for you in Attention instead of being refused.
+- **Big projects stay quick.** Library, Files and Changes in the Herdr layout open quickly, even with thousands of files.
+
+### Changed
+
+- A session you start yourself without choosing a role now uses `coordinator` instead of `general`. To keep `general`, set `"defaultVibestAgent": "general"` in `~/.vibest/vibest.json`.
+
+### Changelog
+
+**New**
+
+- In Claude's auto mode you are asked about a blocked command instead of it being refused (#1794)
+- Idle agents open again by themselves after a restart or an upgrade (#1806)
+- A session you open starts as coordinator, and the Herdr layout lets you pick its role (#1809)
+
+**Fixed**
+
+- Put the cursor in the field each time "Start with a task…" opens in the Herdr layout (#1799)
+- The Library tab opens at once in a project with tens of thousands of files (#1808)
+
+Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.9...v0.0.10
+
 ## 0.0.9
 
 ### Highlights
