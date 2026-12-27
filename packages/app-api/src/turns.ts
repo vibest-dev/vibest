@@ -107,6 +107,9 @@ const begun = ({ id, metadata: { executionId, time = 0 } }: Schema.Message, goes
   items: [],
 })
 
+const sumOf = (counts: ReadonlyArray<number | undefined>): number =>
+  counts.includes(undefined) ? 0 : counts.reduce<number>((sum, count = 0) => sum + count, 0)
+
 const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   ...begun(first, false),
   startedAt: idle.allocatedAt,
@@ -115,8 +118,8 @@ const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   failure: idle.error?.message ?? null,
   result: {
     files: idle.files.length,
-    added: idle.files.reduce((sum, { added = 0 }) => sum + added, 0),
-    removed: idle.files.reduce((sum, { removed = 0 }) => sum + removed, 0),
+    added: sumOf(idle.files.map(({ added }) => added)),
+    removed: sumOf(idle.files.map(({ removed }) => removed)),
     failed: idle.commands.failed,
   },
 })

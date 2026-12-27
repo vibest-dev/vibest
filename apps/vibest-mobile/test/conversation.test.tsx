@@ -154,6 +154,34 @@ describe("the conversation of an agent", () => {
     expect(app.pushed).toEqual([`/changes/${DEMO_MACHINE}/${DEMO.chats.retry}`])
   })
 
+  it("names only the files a turn changed when the lines of one are not known", async () => {
+    const app = mount({
+      messages: async (...asked) => {
+        const page = await app.api.messages(...asked)
+
+        if (page === null) return null
+
+        const data = page.data.map((message) => ({
+          ...message,
+          parts: message.parts.map((part) => {
+            if (part.type !== "data-vibest-idle") return part
+
+            const files = part.data.files.map((file, n) => (n === 0 ? file : { path: file.path }))
+
+            return { ...part, data: { ...part.data, files } }
+          }),
+        }))
+
+        return { ...page, data }
+      },
+    })
+
+    mounted.push(app)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+
+    expect(await button(/^2 files · /)).toBeTruthy()
+  })
+
   it("shows the changes of a folder file by file, each to be folded", async () => {
     const user = userEvent.setup()
     const app = mount()
