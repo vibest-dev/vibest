@@ -125,7 +125,7 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
 chunk on unchanged and reports the text the main loop writes, and of its thinking only that it thinks. It is added in
 `session.start`, not in `register`: a name Claude does not know in `register` refuses the whole module, and the guard with
-it. There it costs only what `follow` adds. `tool.judge` stands there too: it is in Claude's type file, not in its manual.
+it. There it costs only the live text.
 
 **Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
 `tool.call` listener can refuse calls but grants no approvals; the `PermissionRequest` hook passes on only what the person

@@ -531,13 +531,6 @@ export function register(on: On) {
 
   const follow = () => {
     try {
-      on("tool.judge", async ($, event, next) => {
-        if (!(await nativeHost($).env("VIBEST_SESSION_ID"))) return next(event)
-
-        if (subagentCalls.get(event.tool_use_id)?.decision !== undefined) return { decision: "ask", reason: ANSWERED }
-
-        return judged(asked.get(event.tool_use_id)?.reason, () => next(event))
-      })
       on("turn.step", async function* ($, event, next) {
         if (event.agentId === undefined) effort = Predicate.isString(event.effort) ? event.effort : null
         const host = nativeHost($)
@@ -907,6 +900,14 @@ export function register(on: On) {
       asked.set(event.tool_use_id, { tool_name: event.tool, tool_input: event.input, reason: verdict.reason })
 
     return verdict
+  })
+
+  on("tool.judge", async ($, event, next) => {
+    if (!(await nativeHost($).env("VIBEST_SESSION_ID"))) return next(event)
+
+    if (subagentCalls.get(event.tool_use_id)?.decision !== undefined) return { decision: "ask", reason: ANSWERED }
+
+    return judged(asked.get(event.tool_use_id)?.reason, () => next(event))
   })
 
   on("classic.PermissionRequest", async ($, event, next) => {
