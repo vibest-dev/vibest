@@ -10,7 +10,7 @@ use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
 use vibest_state::project_page::StartPlace;
-use vibest_state::start::{kept_role, short_path, start_key};
+use vibest_state::start::{short_path, start_key};
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
@@ -181,16 +181,15 @@ pub fn roles(app: &App, project: &str) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let chosen = store.start_role(project).or_else(|| store.roles(project).first());
     let chosen = chosen.map(|role| role.agent_id.as_str());
-    let rows = store.roles(project).iter().map(|role| {
+    let rows = store.roles(project).iter().enumerate().map(|(index, role)| {
         let (project, picked) = (project.to_string(), role.agent_id.clone());
-        let is_default = kept_role(store.roles(&project), &picked).is_none();
         let row = MenuItem::new(role.agent_id.as_str())
             .key(format!("role-{picked}"))
             .radio(chosen == Some(picked.as_str()))
             .on_select(move |app: &mut App| {
                 let store = &mut app[&STORE];
                 store.choose_role(&project, Some(&picked));
-                if is_default {
+                if index == 0 {
                     store.choose_role(&project, None);
                 }
             });

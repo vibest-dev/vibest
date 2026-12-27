@@ -34,13 +34,6 @@ pub fn start_project(key: &str) -> Option<&str> {
     key.strip_prefix("start:")
 }
 
-/// The role to keep when the person picks one of the list. The first is the default of this computer: it is taken as
-/// any other and then none, which follows the default when it changes and leaves its harness and model.
-pub fn kept_role<'a>(roles: &'a [Role], picked: &str) -> Option<&'a str> {
-    let mut others = roles.iter().skip(1).map(|role| role.agent_id.as_str());
-    others.find(|role| *role == picked)
-}
-
 /// What the person chose for the agents they start. It stays for the next one, also over a restart.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -188,25 +181,6 @@ mod tests {
             (chosen.runs("grok"), chosen.role.as_deref()),
             ((None, None), Some("general"))
         );
-    }
-
-    #[test]
-    fn picking_the_first_role_keeps_none_and_what_it_brings() {
-        let role = |id: &str, harness: &str, model: &str| -> Role {
-            serde_json::from_value(json!({ "agentId": id, "description": "", "plugin": "agents",
-                "harness": harness, "model": model }))
-            .unwrap()
-        };
-        let roles = [role("reviewer", "claude", "opus"), role("general", "pi", "glm")];
-        assert_eq!(kept_role(&roles, "general"), Some("general"));
-        assert_eq!(kept_role(&roles, "reviewer"), None);
-        let mut chosen = Chosen::default();
-        chosen.take_role(Some(&roles[1]));
-        chosen.take_role(Some(&roles[0]));
-        chosen.take_role(None);
-        assert_eq!(chosen.role, None);
-        assert_eq!(chosen.harness.as_deref(), Some("claude"));
-        assert_eq!(chosen.runs("claude"), (None, Some("opus")));
     }
 
     #[test]
