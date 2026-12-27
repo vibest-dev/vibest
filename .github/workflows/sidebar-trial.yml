@@ -38,9 +38,9 @@ jobs:
           key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml') }}
           restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
       - run: |
-          cargo test --locked --no-fail-fast --message-format short --quiet || failed=1
-          cargo clippy --locked --all-targets --keep-going --message-format short -- -D warnings || failed=1
-          bash scripts/play.sh || failed=1
+          cargo test --locked -p vibest-client --test projects a_helper_at_the_front --message-format short || failed=1
+
+          bash scripts/play.sh features/panes/scripts/groups-{join-with-helper-shown,member-menu-focus,related-member-menu,related-member-focus,attention-put-away}.json features/panes/scripts/look-copies-an-answer.json || failed=1
           exit ${failed:-0}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -1,0 +1,50 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.25,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.95,
+      "type": "secondary-click",
+      "key": "project-github.com/acme/notebook"
+    },
+    {
+      "t": 1.65,
+      "type": "tap",
+      "key": "tab-menu-open-right"
+    },
+    {
+      "t": 2.35,
+      "type": "move",
+      "x": 680,
+      "y": 670
+    },
+    {
+      "t": 2.95,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 3.4,
+      "type": "move",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 4.1,
+      "type": "move",
+      "key": "preview-pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 4.4,
+      "type": "tap",
+      "key": "preview-pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"pane-faded-github.com/acme/notebook-0\")",
+    "all(.elements[]; .key != \"pane-faded-github.com/acme/vibest-0\")",
+    "any(.elements[]; .key == \"split-row-1\" and .itemSelected)"
+  ]
+}

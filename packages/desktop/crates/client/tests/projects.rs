@@ -9,7 +9,7 @@
 mod playing;
 
 use std::sync::Arc;
-use vibest_state::identity::ProjectKey;
+use vibest_state::identity::{ProjectKey, RowId};
 
 use serde_json::json;
 use tokio::sync::Notify;
@@ -192,6 +192,43 @@ async fn a_pair_stands_at_its_anchor_once_and_a_mixed_pair_leaves_no_empty_headi
 }
 
 #[tokio::test]
+async fn a_helper_at_the_front_keeps_the_remaining_pair_in_the_sidebar_after_restart() {
+    let service = vibestd();
+    let mut before = store(&service).await.0;
+    let cards = ProjectKey::repository("h/cards");
+    let [a, b, c]: [RowId; 3] = before
+        .group_rows(&cards)
+        .into_iter()
+        .map(TabEntry::key)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    let helper = RowId::session(b.environment_id(), "ses_000000000017FixtureFixture");
+    before.focus_row(&a);
+    before.keep_beside(&helper, Side::Right);
+    before.put(Item::Row(b.clone()), &helper, Some(Side::Right));
+    before.detach(&a);
+    let pair = before.item_of(&helper);
+    assert_eq!(before.item_split(&pair).unwrap().anchor, helper);
+    before.focus_row(&c);
+    let mut after = store(&service).await.0;
+    after.restore(before.saved());
+    let rows = after
+        .sidebar_rows()
+        .into_iter()
+        .find(|section| section.project == cards)
+        .unwrap()
+        .local;
+    assert_eq!(rows.iter().filter(|item| **item == pair).count(), 1);
+    assert!(!rows.contains(&Item::Row(b.clone())));
+    after.show_item(pair.clone());
+    assert_eq!(after.focused_row(), Some(&b));
+    after.step_group_row(-1);
+    assert_eq!(after.focused_row(), Some(&helper));
+    assert_eq!(after.sidebar_item(), Some(pair));
+}
+
+#[tokio::test]
 async fn archiving_from_attention_keeps_the_other_projects_then_falls_back_to_home() {
     let mut store = store(&vibestd()).await.0;
     let cards = ProjectKey::repository("h/cards");
@@ -345,7 +382,7 @@ async fn automatic_placement_needs_two_hundred_points_but_an_explicit_edge_accep
             .landing(&incoming, &a, Some(Side::Right), window(199.), 100.)
             .is_some()
     );
-    let helper = vibest_state::identity::RowId::session(a.environment_id(), "ses_000000000017FixtureFixture");
+    let helper = RowId::session(a.environment_id(), "ses_000000000017FixtureFixture");
     assert!(!store.can_keep(&helper, Side::Right, window(199.)));
     assert!(store.can_keep(&helper, Side::Down, window(199.)));
     assert!(!store.can_split(Side::Right, (402., 800.)));
@@ -459,7 +496,7 @@ async fn launching_from_another_project_does_not_replace_a_pane_or_take_the_keyb
     assert_eq!(store.group().unwrap().key, ProjectKey::repository("h/focus"));
     assert_eq!(store.active_split().unwrap().layout.panes(), original.layout.panes());
     assert_eq!(store.active_split().unwrap().anchor, original.anchor);
-    let launched = vibest_state::identity::RowId::session(&on, &started);
+    let launched = RowId::session(&on, &started);
     assert!(store.has_place(&launched));
     assert_eq!(store.focused_row(), Some(&original.anchor));
     assert!(store.split_of(&launched).is_none());
