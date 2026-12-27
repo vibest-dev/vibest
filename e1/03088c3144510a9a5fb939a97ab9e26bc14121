@@ -1,0 +1,31 @@
+packages/state/src/project-card.ts
+  s_9f4a655912c16d::t_9d3cd3f37425d3 40-41,43-46,49-50
+  s_9f4a655912c16d::t_fdb1657203e4e9 63
+  s_9f4a655912c16d::t_652db1145fbcfe 51-53
+packages/state/test/project-card.test.ts
+  s_9f4a655912c16d::t_5569985ebd3431 83
+  s_9f4a655912c16d::t_8eff891ddfff71 90-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e103088c3144510a9a5fb939a97ab9e26bc14121",
+  "prompts": {},
+  "sessions": {
+    "s_9f4a655912c16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ce8dfdfa-f6ed-40a1-a3fb-37bbe97e77f4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_251bdb02294f94": 19,
+    "t_5569985ebd3431": 19,
+    "t_8eff891ddfff71": 19,
+    "t_9d3cd3f37425d3": 19,
+    "t_fdb1657203e4e9": 19
+  }
+}
