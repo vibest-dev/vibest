@@ -1,0 +1,28 @@
+.github/workflows/walk-r28.yml
+  s_044549727d43c4::t_e2e88f5658098c 99,120-121,154,175-176,216,237,274,295
+walk/walk_herdr_b.py
+  s_044549727d43c4::t_9de9a2cf6e13ea 158-161
+walk/walk_herdr_a.py
+  s_044549727d43c4::t_9407a10069798b 220-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a218ea4639e3186c739c0fb5538d5dfd2c964778",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_9407a10069798b": 18,
+    "t_9de9a2cf6e13ea": 18,
+    "t_e2e88f5658098c": 18
+  }
+}
