@@ -17,13 +17,13 @@ jobs:
       matrix:
         mac: [macos-15-intel, macos-26-intel]
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - run: |
-          brew install --quiet zbar
+          python3 -m pip install --quiet --break-system-packages zxing-cpp pillow
           mkdir -p "$RUNNER_TEMP/out"
           swiftc -O trial/mac.swift -o "$RUNNER_TEMP/mac"
           (cd go && go build -o "$RUNNER_TEMP/codes" ./cmd/codes)

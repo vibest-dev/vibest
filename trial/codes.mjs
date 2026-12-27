@@ -30,25 +30,32 @@ const allow = async () => {
   await sleep(2000)
 }
 
-await sh("open", ["-a", "Terminal"])
-await sleep(5000)
-const asked = osa("get id of windows")
-await sleep(5000)
-await allow()
-const id = /\d+/.exec(await asked)?.[0] ?? /\d+/.exec(await osa("get id of windows"))[0]
-const tab = `selected tab of window id ${id}`
+const opened = async () => {
+  await sh("open", ["-a", "Terminal"])
+  await sleep(5000)
+  const asked = osa("get id of windows")
+  await sleep(5000)
+  await allow()
+
+  return /\d+/.exec(await asked)?.[0] ?? /\d+/.exec(await osa("get id of windows"))[0]
+}
+
 const links = { 1: (await sh(CODES, ["link", "1"])).out, 2: (await sh(CODES, ["link", "2"])).out }
 const count = {}
 
-const tryOut = async (name, drawing, link) => {
-  await osa(`do script "clear; ${CODES} ${drawing} ${link}" in ${tab}`)
+const tryOut = async (id, name, drawing, link) => {
+  await osa(`do script "clear; ${CODES} ${drawing} ${link}" in selected tab of window id ${id}`)
   await sleep(1200)
   const file = `${OUT}/${name}-${drawing}-${link}.png`.replaceAll(" ", "-")
   await sh("screencapture", ["-x", "-o", `-l${id}`, file])
 
   const read = await Promise.all([
     ...["1", "2", "3"].map((times) => sh(MAC, ["qr", file, times])),
-    sh("zbarimg", ["-q", "--raw", file]),
+    sh("python3", [
+      "-c",
+      "import sys, zxingcpp, PIL.Image as i; print(*[b.text for b in zxingcpp.read_barcodes(i.open(sys.argv[1]).convert('L'))])",
+      file,
+    ]),
   ])
   const held = read.map(({ out }) => out === links[link])
   count[drawing] ??= { pictures: 0, never: 0, readings: 0 }
@@ -59,28 +66,45 @@ const tryOut = async (name, drawing, link) => {
   console.log(`${name.padEnd(20)} ${drawing.padEnd(7)} ${link}  ${row}  ${(await sh(MAC, ["size", file])).out}`)
 }
 
-const profiles = (await osa("get name of settings sets")).split(", ")
-console.log(`profiles: ${profiles.join(", ")}\nVision x1 x2 x3, zbar`)
+console.log("Vision x1 x2 x3, ZXing")
 
-const all = async (name) => {
-  for (const drawing of ["blocks", "upper", "lower"]) for (const link of ["1", "2"]) await tryOut(name, drawing, link)
+const all = async (id, name) => {
+  for (const drawing of ["blocks", "upper", "lower"])
+    for (const link of ["1", "2"]) await tryOut(id, name, drawing, link)
 }
 
-for (const profile of profiles) {
+const room = async (tab, profile, columns, rows) => {
   await osa(`set current settings of ${tab} to settings set "${profile}"`)
-  await osa(`set number of columns of ${tab} to 100`)
-  await osa(`set number of rows of ${tab} to 40`)
-  await sleep(500)
-  await all(profile)
+  await osa(`set number of columns of ${tab} to ${columns}`)
+  await osa(`set number of rows of ${tab} to ${rows}`)
 }
 
-for (const profile of profiles.filter((name) => ["Basic", "Pro", "Ocean"].includes(name))) {
-  await osa(`set current settings of ${tab} to settings set "${profile}"`)
-  await osa(`set number of columns of ${tab} to 60`)
-  await osa(`set number of rows of ${tab} to 30`)
-  await osa(`set font size of current settings of ${tab} to 18`)
-  await sleep(500)
-  await all(`${profile} at 18`)
+for (const mode of ["Light", "Dark"]) {
+  if (mode === "Dark") {
+    await sh("defaults", ["write", "-g", "AppleInterfaceStyle", "Dark"])
+    await sh("killall", ["Terminal"])
+    await sleep(3000)
+  }
+
+  const id = await opened()
+  const tab = `selected tab of window id ${id}`
+  const first = await osa(`get name of current settings of ${tab}`)
+  const profiles = (await osa("get name of settings sets")).split(", ")
+  console.log(`== ${mode}: a new window is "${first}"; there are ${profiles.join(", ")}`)
+
+  for (const profile of profiles) {
+    await room(tab, profile, 100, 40)
+    await sleep(500)
+    await all(id, `${mode} ${profile}`)
+  }
+
+  for (const profile of new Set([first, "Pro"])) {
+    await room(tab, profile, 60, 30)
+    await osa(`set font size of current settings of ${tab} to 18`)
+    await sleep(500)
+    await all(id, `${mode} ${profile} at 18`)
+    await osa(`set font size of current settings of ${tab} to 11`)
+  }
 }
 
 console.log(JSON.stringify(count, undefined, 1))
