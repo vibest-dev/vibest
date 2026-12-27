@@ -2,13 +2,15 @@ import { HarnessState } from "@vibest/schema/harness-state"
 import { Hook } from "@vibest/schema/hook"
 import { Accepted, HarnessUnavailable, SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { described, group } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
-const endpoints = HttpApiGroup.make("server.hook").add(
+export const HookGroup = group(
+  "hook",
+  "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, model and context, the text being written, requests to the person",
   HttpApiEndpoint.post("hook.ready", "/api/hook/:harness/ready", {
     params: Schema.Struct({ harness: Schema.String }),
     payload: Hook.ReadyInput,
@@ -93,14 +95,4 @@ const endpoints = HttpApiGroup.make("server.hook").add(
         { here: "process", raw: false },
       ),
     ),
-)
-
-export type HookEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const HookGroup = endpoints.annotateMerge(
-  OpenApi.annotations({
-    title: "hook",
-    description:
-      "What harness hooks report to vibestd: ready, prompt, execution end, tool call guard, model and context, the text being written, requests to the person",
-  }),
 )

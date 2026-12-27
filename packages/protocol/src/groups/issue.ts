@@ -1,11 +1,10 @@
 import { Issue } from "@vibest/schema/issue"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { Schema } from "effect"
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
@@ -24,7 +23,12 @@ const SESSION_HELP = "Its full id (ses_…), here or on a connected computer: vi
 
 const ARTIFACT_HELP = "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
 
-const endpoints = HttpApiGroup.make("server.issue").add(
+export const IssueGroup = callerGroup(
+  "issue",
+  {
+    description: "Project issues: create, list, get, update status, sessions and artifacts",
+    strictPayload: true,
+  },
   HttpApiEndpoint.post("issue.create", "/api/issue", {
     headers: ProjectHeaders,
     payload: Issue.CreateInput,
@@ -109,16 +113,3 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     }),
   ),
 )
-
-export type IssueEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const IssueGroup = endpoints
-  .annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "issue",
-      description: "Project issues: create, list, get, update status, sessions and artifacts",
-    }),
-  )
