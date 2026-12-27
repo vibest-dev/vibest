@@ -1,0 +1,59 @@
+walk/herdr_install.sh
+  s_044549727d43c4::t_2168734649dfd2 1-42
+walk/walk_herdr_a.py
+  s_044549727d43c4::t_8e467e47dc1f6f 1-389
+walk/walk_desktop_a.py
+  s_044549727d43c4::t_986bbdbbabf1e6 327
+  s_044549727d43c4::t_598114074ec43f 1-326,328-373
+walk/screen_timer.py
+  s_044549727d43c4::t_6e167f66d36e19 1-186
+.github/workflows/walk-r28.yml
+  s_044549727d43c4::t_c09fea24c2c551 1-309
+walk/walk_herdr_b.py
+  s_044549727d43c4::t_bf7e1d9cad280a 1-185,195-344
+  s_044549727d43c4::t_4ffb3646c7fde1 186-194
+walk/ax.py
+  s_044549727d43c4::t_6e167f66d36e19 1-43
+walk/common.py
+  s_044549727d43c4::t_6e167f66d36e19 1-379
+walk/walk_desktop_b.py
+  s_044549727d43c4::t_0e4009c8dcab2b 1-358
+walk/pt.py
+  s_044549727d43c4::t_6e167f66d36e19 1-53
+walk/model_r28.mjs
+  s_044549727d43c4::t_6bf9d053f81e53 1-189
+walk/ui.py
+  s_044549727d43c4::t_6e167f66d36e19 1-276
+walk/setup_env.sh
+  s_044549727d43c4::t_6a3701b0bec8a9 1-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "63847305dcccfa9967db3a97c434209d6aebf47b",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0b901f8202e025": 17,
+    "t_0e4009c8dcab2b": 17,
+    "t_2168734649dfd2": 17,
+    "t_4ffb3646c7fde1": 17,
+    "t_598114074ec43f": 17,
+    "t_6a3701b0bec8a9": 17,
+    "t_6bf9d053f81e53": 17,
+    "t_6e167f66d36e19": 17,
+    "t_8e467e47dc1f6f": 17,
+    "t_986bbdbbabf1e6": 17,
+    "t_bf7e1d9cad280a": 17,
+    "t_c09fea24c2c551": 17
+  }
+}
