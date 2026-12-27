@@ -55,6 +55,18 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
     let layout = store.terminal_layout(project);
     let start = store.start_at(project, id).is_some();
     let tab = layout.and_then(|layout| layout.places[id].current()).filter(|_| !start);
+    let is_split = layout.is_some_and(|layout| layout.tree.is_split() && layout.tree.zoomed().is_none());
+    let moves = |part: El| match is_split {
+        true => movable(
+            part,
+            Moved {
+                project: project.clone(),
+                part: Part::Place(id.into()),
+            },
+            "Move panel",
+        ),
+        false => part,
+    };
     let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP);
     let title = if let Some(tab) = tab {
         let key = tab.key();
@@ -86,7 +98,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
         title
             .child(apps::tile(app_of(store, group, &tab.key()), SIZE_TILE_SM, None, &k))
             .children(parent)
-            .child(name)
+            // A drag starts only on the element that is pressed, and the name takes presses of its own.
+            .child(moves(name))
             .children(machine(store, tab, &p))
     } else {
         title
@@ -97,21 +110,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
                 app[&PANES].open_menu(MenuOf::StartTab(at.x, at.y))
             })
     };
-    let title = if layout.is_some_and(|layout| layout.tree.is_split() && layout.tree.zoomed().is_none()) {
-        movable(
-            title,
-            Moved {
-                project: project.clone(),
-                part: Part::Place(id.into()),
-            },
-            "Move panel",
-        )
-    } else {
-        title
-    };
     bar.key(format!("panel-header-{project}-{id}"))
         .gap(INLINE_GAP_TIGHT)
-        .child(title)
+        .child(moves(title))
         .children(tab.and_then(|tab| switch(app, &tab.key(), &k)))
         .children(ends)
 }
