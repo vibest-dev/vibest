@@ -1,0 +1,29 @@
+packages/cli/package.json
+  s_594816f01c7ca3::t_3ab06370a02e99 3
+CHANGELOG.md
+  s_594816f01c7ca3::t_9ecc542f8b7387 6-34
+packages/schema/package.json
+  s_594816f01c7ca3::t_3ab06370a02e99 3
+packages/plugin/package.json
+  s_594816f01c7ca3::t_3ab06370a02e99 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "fa78934daa8c7daa9ec73e818061b7491dc27c74",
+  "prompts": {},
+  "sessions": {
+    "s_594816f01c7ca3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6105b0a3-5902-41d8-9bb3-e5a73235db5a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_3ab06370a02e99": 4,
+    "t_9ecc542f8b7387": 4
+  }
+}
