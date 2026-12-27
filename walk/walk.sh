@@ -20,6 +20,13 @@ else
 fi
 
 (unset HERDR_RELEASES_URL; curl -fsSL https://releases.herdr.dev/app/install.sh | sh) || exit 1
+export PATH="$HOME/.local/bin:$PATH"
+command -v hc >/dev/null || { echo "hc not on PATH"; exit 1; }
+command -v herdr-core >/dev/null || ln -sf "$(command -v hc)" "$HOME/.local/bin/herdr-core"
+echo "hc $(command -v hc)"
+hc --version || exit 1
+echo "herdr-core $(command -v herdr-core)"
+herdr-core --version || exit 1
 echo '{"updates":"off","appearance":"light"}' > "$app/settings.json"
 echo '{"frame.welcomed":"skipped","layout":"vibest"}' > "$app/shared.json"
 git config --global user.name Sam

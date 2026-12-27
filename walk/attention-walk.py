@@ -1,6 +1,6 @@
 import json, os, subprocess, time, traceback
 
-from ui import HOME, OUT, click, find_window, place, pt, row, see, sh, shot, start_app, win
+from ui import HOME, OUT, ax, click, find_window, go, place, pt, row, see, sh, shot, start_app, typed, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]
@@ -120,7 +120,7 @@ def start_model():
     time.sleep(0.5)
 
 
-def start_asker():
+def prepare_pi():
     folder = f"{HOME}/.pi/agent"
     os.makedirs(folder, exist_ok=True)
     with open(f"{folder}/settings.json", "w") as out:
@@ -141,24 +141,12 @@ def start_asker():
         )
     with open(f"{folder}/trust.json", "w") as out:
         json.dump({os.path.realpath(SHOP): True}, out)
-    env = os.environ.copy()
-    env["PI_CODING_AGENT_DIR"] = folder
-    env["PI_SKIP_VERSION_CHECK"] = "1"
-    env["PI_OFFLINE"] = "1"
-    started = subprocess.run(
-        ["vibest", "--harness", "pi", "--runtime", "herdr", "--detach", "--", "Open the plan."],
-        cwd=SHOP,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=20,
-        stdin=subprocess.DEVNULL,
-    )
-    note("   start pi " + (started.stdout + started.stderr).strip()[:500])
-    if started.returncode:
-        failed.append("start asker")
-        note("   asker missing")
-        return None
+    os.environ["PI_CODING_AGENT_DIR"] = folder
+    os.environ["PI_SKIP_VERSION_CHECK"] = "1"
+    os.environ["PI_OFFLINE"] = "1"
+
+
+def wait_asker():
     end = time.time() + 20
     while time.time() < end:
         code, said = shell("vibest ls --full", cwd=SHOP, wait=10)
@@ -181,6 +169,64 @@ def start_asker():
     failed.append("start asker")
     note("   asker missing")
     return None
+
+
+def named_now(name, start=False, wait=8):
+    spots = ((150, 80), (150, 140), (220, 180), (320, 240), (420, 280), (500, 360), (500, 480), (640, 420), (742, 482))
+    end = time.time() + wait
+    while True:
+        for x, y in spots:
+            go(win["x"] + x, win["y"] + y, 60, 220)
+            for r in ax():
+                fits = r["name"].startswith(name) if start else r["name"] == name
+                if fits and r["w"] > 0:
+                    return r
+        if time.time() > end:
+            return None
+        time.sleep(0.3)
+
+
+def start_asker():
+    shop = row("Project shop")
+    go(shop["x"] + shop["w"] / 2, shop["y"] + shop["h"] / 2)
+    time.sleep(0.4)
+    click(shop, dx=max(8, shop["w"] - 12))
+    time.sleep(0.8)
+    shot(f"{PHASE}-start-menu", keep=True)
+    task = named_now("Start with a task", start=True, wait=4)
+    if task:
+        click(task)
+        time.sleep(1)
+    shot(f"{PHASE}-start", keep=True)
+    harness = named_now("Choose harness", start=True, wait=4)
+    if harness and "Pi" not in harness["name"]:
+        click(harness)
+        time.sleep(0.4)
+        pick = named_now("Select Pi", start=True, wait=4) or named_now("Pi", wait=4)
+        if pick:
+            click(pick)
+            time.sleep(0.4)
+        else:
+            failed.append("choose Pi")
+    field = named_now("What should the agent do?", start=True, wait=4)
+    send = named_now("Send", wait=4)
+    if field:
+        click(field)
+    elif send:
+        go(send["x"] - 180, send["y"] - 40, 80, 200)
+        pt("path", "down", "up")
+        time.sleep(0.4)
+    else:
+        failed.append("start field")
+    typed("Open the plan.")
+    send = named_now("Send", wait=4) or send
+    if send:
+        click(send)
+    else:
+        failed.append("send")
+    time.sleep(1)
+    shot(f"{PHASE}-started", keep=True)
+    return wait_asker()
 
 
 def wait_item(summary, wait=20):
@@ -211,11 +257,10 @@ def walk():
     write_ui("plan", PLAN)
     write_ui("question", QUESTION)
     write_ui("plain", PLAIN)
+    prepare_pi()
     start_model()
     shell("vibest server start")
     shell("vibest project add", cwd=SHOP)
-    start_asker()
-    wait_item("Plan with a shell block")
     start_app()
     place()
     wide, high = map(int, pt("screen").split())
@@ -226,6 +271,8 @@ def walk():
     shot(f"{PHASE}-00-open", keep=True)
     click(row("Project shop"), dx=60)
     time.sleep(1)
+    start_asker()
+    wait_item("Plan with a shell block")
     click(row("Attention"), dx=40)
     time.sleep(1)
     shot(f"{PHASE}-01-attention", keep=True)

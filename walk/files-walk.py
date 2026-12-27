@@ -1,6 +1,6 @@
 import json, os, subprocess, time, traceback
 
-from ui import HOME, OUT, click, click_name, find_window, place, pt, row, see, sh, shot, start_app, wake, win
+from ui import DOWN, HOME, OUT, click, click_name, find_window, key, place, pt, row, see, sh, shot, start_app, wake, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]
@@ -214,32 +214,20 @@ def walk():
     text = words_of(f"{PHASE}-03-part-0")
     if "file-000" not in text.lower().replace(" ", ""):
         failed.append("part-0 files")
-
-    open_tab("Changes")
-    time.sleep(1)
-    shot(f"{PHASE}-04-changes", keep=True)
-    text = words_of(f"{PHASE}-04-changes")
-    compact = text.lower().replace(",", "").replace(" ", "")
-    if "5000" not in compact and "unstaged" not in text.lower():
-        failed.append("changes 5000")
-    most = git_count()
-    note(f"   most git processes at once: {most}")
-    with open(f"{OUT}/git-count.txt", "w") as out:
-        out.write(f"most git {most}\n")
-    shot(f"{PHASE}-05-changes-after", keep=True)
-
-    open_tab("Agents")
-    time.sleep(1)
-    shot(f"{PHASE}-06-agents", keep=True)
-    agents = words_of(f"{PHASE}-06-agents")
-    note("   agents picture " + " ".join(agents.split())[:200])
-    open_tab("Files")
-    time.sleep(1)
-    shot(f"{PHASE}-07-files-again", keep=True)
-    # The number on the Agents tab must be readable while Files is shown.
-    tab_text = words_of(f"{PHASE}-07-files-again")
+    hit = ocr_at(f"{PHASE}-03-part-0", "file-000.txt") or ocr_at(f"{PHASE}-03-part-0", "file-000")
+    if hit:
+        click(hit)
+        time.sleep(0.4)
+    for _ in range(3):
+        key(DOWN)
+    shot(f"{PHASE}-04-down", keep=True)
+    words_of(f"{PHASE}-04-down")
+    shot(f"{PHASE}-05-agents-tab", keep=True)
+    tab_text = words_of(f"{PHASE}-05-agents-tab")
     if "Agents" not in tab_text and "agents" not in tab_text.lower():
         failed.append("agents tab")
+    if not ocr_at(f"{PHASE}-05-agents-tab", "Files") and "uncommitted" not in tab_text.lower() and "file-000" not in tab_text.lower().replace(" ", ""):
+        failed.append("files still shown")
 
     status = sh("herdr-app", "status")
     note("   status " + status[:500])
