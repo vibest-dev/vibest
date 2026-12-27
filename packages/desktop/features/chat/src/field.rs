@@ -24,7 +24,7 @@ use vibest_ui::theme::Palette;
 use crate::conversation::list_key;
 use crate::{attach, commands, model, request, waiting};
 
-const MAX_ROWS: usize = 12;
+pub const MAX_ROWS: usize = 12;
 /// The lines of the field on the start page, which is about a task.
 const TASK_ROWS: usize = 2;
 /// The least of the field that is for the words: what the agent runs with gives way to them.
@@ -231,7 +231,7 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP)
-        .children(request::card(app, cx, pane))
+        .children(request::card(app, cx, pane, None))
         .children(waiting::view(app, pane, &k, &p))
         .child(
             col()

@@ -24,6 +24,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
+use crate::asking;
 use crate::conversation::{Page, head_key, toggle};
 use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
@@ -450,7 +451,9 @@ pub fn to_terminal(pane: &str, k: &Kit) -> El {
 /// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
 /// what it becomes.
 pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
-    let (kit, pane, name) = (k.clone(), pane.to_owned(), format!("chat-code-{key}"));
+    // A card of the page Attention stands for its pane.
+    let of = asking::pane_at(pane).unwrap_or(pane);
+    let (kit, pane, name) = (k.clone(), of.to_owned(), format!("chat-code-{key}"));
     let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
     // Always there under code that is wider than the page: nothing else says that its lines go on.
     let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();

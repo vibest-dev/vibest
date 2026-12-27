@@ -13,20 +13,27 @@ use super::{Change, Store, pane_of};
 /// What an agent asks, as it was read last.
 #[derive(Default)]
 pub(super) struct Asked {
-    ask: Option<Ask>,
+    asks: Vec<Ask>,
     fresh: Fresh,
 }
 
 impl Store {
     /// What the agent in a pane asks; None until it was read, and when its harness does not tell it.
     pub fn asked(&self, pane: &str) -> Option<&Ask> {
-        self.asked.get(pane)?.ask.as_ref()
+        self.all_asked(pane).first()
+    }
+
+    /// All of it, the oldest first.
+    pub fn all_asked(&self, pane: &str) -> &[Ask] {
+        self.asked.get(pane).map_or(&[], |asked| &asked.asks)
     }
 
     /// Whether `read_asked` has something to do.
     pub fn has_unread_asked(&self) -> bool {
         let is_unread = |pane: &String| self.asked.get(pane).is_none_or(|asked| asked.fresh.is_wanted());
-        self.waiting_panes().iter().any(is_unread)
+        let panes = self.waiting_panes();
+        // What an agent that waits no more has asked is to be forgotten.
+        panes.iter().any(is_unread) || self.asked.keys().any(|pane| !panes.contains(pane))
     }
 
     /// Reads what the agents ask that wait now, where it is new.
@@ -53,7 +60,7 @@ impl Store {
                 // An old answer is not shown, and one that did not come leaves what is there.
                 let is_new = asked.fresh.end();
                 if let Some(asks) = asks.filter(|_| is_new) {
-                    asked.ask = asks.into_iter().next();
+                    asked.asks = asks;
                 }
             };
             self.after(answer, take).detach();

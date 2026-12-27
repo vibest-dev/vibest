@@ -49,6 +49,7 @@
     }
   ],
   "expect": [
+    "any(.elements[]; .text == \"Stuck asks\")",
     "any(.elements[]; .text == \"Retry three times or five?\")",
     "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
   ]

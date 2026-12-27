@@ -72,6 +72,20 @@ fn helpers_that_wait_stand_among_the_items_with_the_newest_first() {
 }
 
 #[test]
+fn an_agent_with_an_item_that_also_stands_at_a_question_is_there_with_both() {
+    let mut state = state(&[(json!("answer"), 2)]);
+    state.sessions[0].status = AgentStatus::Blocked;
+    let groups = project_groups(&state);
+    let info = item(&id(1), 3);
+    let ask = Attention {
+        info: &info,
+        environment_id: HERE,
+    };
+    let all = waiting(&state, &groups, &[OpenAsk { ask, group: &groups[0] }]);
+    assert!(matches!(all[..], [Waiting::Item(_), Waiting::Agent { .. }]));
+}
+
+#[test]
 fn an_agent_that_failed_waits_and_a_helper_that_failed_does_not() {
     let mut state = state(&[(json!("look"), 1), (json!("look"), 2), (json!("answer"), 3)]);
     let last = json!({ "executionId": 1, "outcome": "failed", "summary": "usage limit reached", "endedAt": 1 });

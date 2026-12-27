@@ -28,6 +28,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
+use crate::asking;
 use crate::field::{self, DRAFTS};
 use crate::line::markdown;
 use crate::step::{DIFF_MAX, output};
@@ -37,14 +38,16 @@ const PLAN_LINES: usize = 3;
 const PLAN_WIDTH: f32 = 720.0;
 const PLAN_HEIGHT: f32 = 560.0;
 
-static CARDS: Slot<Cards> = Slot::new();
+pub static CARDS: Slot<Cards> = Slot::new();
 
 #[derive(Default)]
-struct Cards {
+pub struct Cards {
     /// The card of each pane whose agent asks something.
     open: HashMap<String, Card>,
     /// The pane whose plan is read.
     plan: Option<String>,
+    /// What was written on the page Attention for a request that was answered elsewhere, by the place of its card.
+    pub lost: HashMap<String, String>,
 }
 
 /// A request, with what the person chose and wrote for it.
@@ -68,6 +71,8 @@ struct Card {
     taken: Vec<(Vec<usize>, String)>,
     /// The words of the field that went with the answer. They stay there until it went through.
     said: Option<String>,
+    /// The person answered it here.
+    replied: bool,
 }
 
 pub fn register(app: &mut Builder) {
@@ -96,8 +101,12 @@ pub fn entry(app: &App, pane: &str) -> String {
 
 /// Keeps the card of the oldest request; what was written for one that is gone goes with it.
 pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
-    let Some(asks) = app[&STORE].chat(pane).map(|chat| &chat.asks) else {
-        return false;
+    let asks = match asking::pane_at(pane) {
+        Some(at) => app[&STORE].all_asked(at),
+        None => match app[&STORE].chat(pane) {
+            Some(chat) => &chat.asks,
+            None => return false,
+        },
     };
     let (many, old) = (asks.len(), app[&CARDS].open.get(pane));
     let is_same = old.map(|card| card.ask.id()) == asks.first().map(Ask::id);
@@ -107,6 +116,19 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
     let had_keyboard = old.is_some_and(|card| card.has_keyboard);
     let said = old.filter(|_| !is_same).and_then(|card| card.said.clone());
     let card = asks.first().filter(|_| !is_same).map(|ask| Card::new(ask.clone()));
+    let is_attention = asking::pane_at(pane).is_some();
+    let unsent = old
+        .filter(|old| is_attention && !is_same && !old.replied)
+        .and_then(|old| {
+            let written = app[&DRAFTS].by_pane.get(pane).map(|draft| draft.edit.text.trim());
+            let own = old.taken.iter().map(|(_, own)| own.trim());
+            let mut words = written.into_iter().chain(own);
+            words.find(|words| !words.is_empty()).map(String::from)
+        });
+    if let Some(unsent) = unsent {
+        app[&DRAFTS].of(pane).write(String::new());
+        app[&CARDS].lost.insert(pane.to_owned(), unsent);
+    }
     let cards = &mut app[&CARDS];
     if !is_same {
         cards.open.remove(pane);
@@ -129,7 +151,8 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
         if let Some(said) = said {
             draft.answered(&said);
         }
-        if is_new {
+        // What is written on the page Attention is never a message.
+        if is_new && !is_attention {
             draft.asked();
         }
     }
@@ -174,6 +197,7 @@ impl Card {
             at: 0,
             taken: vec![Default::default(); ask.questions().len()],
             said: None,
+            replied: false,
             ask,
         }
     }
@@ -297,8 +321,9 @@ fn read(blocks: &[Block], lines: &mut Vec<String>) {
 fn reply(app: &mut App, pane: &str, reply: Reply, said: Option<String>) {
     if let Some(card) = app[&CARDS].open.get_mut(pane) {
         card.said = said;
+        card.replied = true;
         let id = card.ask.id().to_owned();
-        app[&STORE].reply(pane, &id, reply);
+        app[&STORE].reply(asking::pane_at(pane).unwrap_or(pane), &id, reply);
     }
 }
 
@@ -312,6 +337,7 @@ pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
     let Some(question) = questions.get(card.at) else {
         return card.with_words().map(|_| match card.ask.plan() {
             Some(_) => "Or say what to change",
+            None if asking::pane_at(pane).is_some() => "What should it do instead?",
             None => "Or tell the agent what to do instead",
         });
     };
@@ -408,7 +434,8 @@ fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
-pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
+/// `field` is where the answer is written, when the card has it over its buttons rather than under it.
+pub fn card(app: &App, cx: &Cx<App>, pane: &str, field: Option<El>) -> Option<El> {
     let card = app[&CARDS].open.get(pane)?;
     let many = card.many;
     let k = &cx.kit();
@@ -421,11 +448,15 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
         top.children(many).children(who)
     });
     let drawn = Drawn { app, pane, card, k, p };
-    let body = match &card.ask {
+    let mut body = match &card.ask {
         Ask::Permission(asked) => drawn.permission(asked),
         Ask::Form(form) if card.ask.plan().is_some() => drawn.plan(form),
         Ask::Form(_) => drawn.questions(),
     };
+    // The buttons come last.
+    if let Some(field) = field {
+        body.insert(body.len().saturating_sub(1), field);
+    }
     let [pressed, left, held] = std::array::from_fn(|_| pane.to_owned());
     // The conversation goes on under it.
     let card = popover::raised(k, col(), CARD_ROUNDED)
@@ -482,7 +513,7 @@ impl Drawn<'_> {
 
     /// A path from the session's folder on, as the steps say it.
     fn local<'t>(&self, title: &'t str) -> &'t str {
-        let session = self.app[&STORE].session_at(self.pane);
+        let session = self.app[&STORE].session_at(asking::pane_at(self.pane).unwrap_or(self.pane));
         let path = session.and_then(|session| title.strip_prefix(session.session.directory.as_str()));
         path.and_then(|path| path.strip_prefix('/')).unwrap_or(title)
     }
@@ -706,76 +737,4 @@ fn glyph(kind: Kind) -> &'static Icon {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    /// A card with one choice first, and then a question that takes several.
-    fn asks_two() -> Card {
-        let options = json!([{ "value": "yes", "label": "Yes" }, { "value": "no", "label": "No" }]);
-        let fields = ["string", "multiselect"].iter().enumerate().map(|(at, kind)| {
-            json!({ "key": format!("q{at}"), "type": kind, "title": "Go on?", "options": options, "custom": true })
-        });
-        let form = json!({ "id": "r", "title": "Questions", "metadata": { "kind": "question" }, "facts": [],
-            "fields": fields.collect::<Vec<_>>() });
-        Card::new(Ask::Form(serde_json::from_value(form).unwrap()))
-    }
-
-    #[test]
-    fn each_question_is_answered_with_its_own_choice_or_words() {
-        let mut card = asks_two();
-        assert_eq!(card.answers(), None);
-        card.choose(0);
-        // Writing gives the one choice back.
-        card.wrote();
-        assert_eq!(card.answers(), None);
-        card.keep(Some("Later".into()));
-        card.at = 1;
-        assert_eq!(card.answers(), None, "the one on the page has no answer");
-        card.choose(1);
-        card.wrote();
-        card.keep(Some("Ask Kim".into()));
-        let first = |words: &str| ("q0".to_string(), FormValue::String(words.into()));
-        let both = FormValue::Strings(vec!["no".into(), "Ask Kim".into()]);
-        let second = ("q1".to_string(), both);
-        assert_eq!(card.answers(), Some(vec![first("Later"), second.clone()]));
-        // A choice that is taken after the words counts, and they stay with their question.
-        card.at = 0;
-        card.choose(0);
-        assert_eq!(card.answers(), Some(vec![first("yes"), second]));
-        assert_eq!(card.taken[0].1, "Later");
-    }
-
-    /// agy closes its plan only with words.
-    #[test]
-    fn a_question_without_choices_waits_for_words() {
-        let field = json!({ "key": "q0", "type": "string", "title": "Plan", "required": true, "custom": true });
-        let form = json!({ "id": "r", "title": "Plan", "metadata": { "kind": "question" }, "facts": [],
-            "fields": [field] });
-        let mut card = Card::new(Ask::Form(serde_json::from_value(form).unwrap()));
-        assert!(card.offers.is_empty(), "no press closes it without words");
-        assert_eq!(card.filled(0, &card.ask.questions()[0]), None);
-        card.taken[0].1 = "Add a test".into();
-        let words = FormValue::String("Add a test".into());
-        assert_eq!(card.filled(0, &card.ask.questions()[0]), Some(("q0".into(), words)));
-    }
-
-    #[test]
-    fn an_edit_shows_its_lines_without_a_place() {
-        let edit = edited("--- /work/a.md\n+++ /work/a.md\n@@ -1,3 +1,3 @@\n ```\n-a\n+b\n ```");
-        assert_eq!(edit.as_deref(), Some("````diff\n ```\n-a\n+b\n ```\n````"));
-        assert_eq!(edited("the whole new file"), None);
-    }
-
-    #[test]
-    fn a_plan_reads_without_the_marks_of_markdown() {
-        let plan = "# Wait\n\n1. Change `wait()`.\n2. Change **2**\n   to **2000**.\n\n- Done\n\n```ts\nwait(2)\n```";
-        let mut lines = vec![];
-        read(&parse(plan), &mut lines);
-        assert_eq!(
-            lines,
-            ["Wait", "1. Change wait().", "2. Change 2 to 2000.", "• Done", "wait(2)"]
-        );
-    }
-}
+mod tests;
