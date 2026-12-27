@@ -1,0 +1,29 @@
+packages/cli/test/integration/server/typed-questions.test.ts
+  s_675f270862b075::t_1fc8ebf0b7f762 91,96
+  s_675f270862b075::t_8cee83b6da4694 90,92-95
+  s_675f270862b075::t_ad6c7b8c4e1172 24-25,111,125,132-141,160,194
+docs/features/sessions.md
+  s_675f270862b075::t_ee51660818ba69 580
+packages/core/src/session/executions.ts
+  s_675f270862b075::t_8625b595d420b2 51-52,57,93-95,142
+packages/plugin/src/builtin/harness.ts
+  s_675f270862b075::t_dc6786e3c4ada6 137
+packages/plugin-harnesses/src/grok.ts
+  s_675f270862b075::t_c4e89e7d0085aa 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "89a9f98edc127265f017acb492430cc40d0efc05",
+  "prompts": {},
+  "sessions": {
+    "s_675f270862b075": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "bee87795-cda7-49db-8d71-d78b32b3f0ae",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
