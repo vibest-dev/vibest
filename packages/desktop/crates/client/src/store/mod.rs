@@ -211,6 +211,8 @@ pub struct Store {
     pictures: HashMap<PaneId, String>,
     /// The panes over all others, the last one in front.
     covers: Vec<PaneId>,
+    /// The answers to agents that were sent, by pane and request: true for those that got through.
+    replies: HashMap<(String, String), bool>,
     /// What the views keep in state.json, by name.
     kept: Saved,
     /// The conversations that were shown, the last one at the end.
@@ -296,6 +298,7 @@ impl Store {
             pictures: HashMap::new(),
             covers: vec![],
             kept: Saved::new(),
+            replies: HashMap::new(),
             chats: vec![],
             models: HashMap::new(),
             returned: vec![],

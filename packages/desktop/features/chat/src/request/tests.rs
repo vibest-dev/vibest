@@ -69,3 +69,12 @@ fn a_plan_reads_without_the_marks_of_markdown() {
         ["Wait", "1. Change wait().", "2. Change 2 to 2000.", "• Done", "wait(2)"]
     );
 }
+
+#[test]
+fn the_words_of_every_question_are_kept_in_their_order() {
+    let mut card = asks_two();
+    assert_eq!(card.unsent(" "), None);
+    card.keep(Some("Later".into()));
+    card.at = 1;
+    assert_eq!(card.unsent("Ask Kim").as_deref(), Some("Later\n\nAsk Kim"));
+}

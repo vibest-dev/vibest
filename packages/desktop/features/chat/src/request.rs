@@ -71,8 +71,6 @@ struct Card {
     taken: Vec<(Vec<usize>, String)>,
     /// The words of the field that went with the answer. They stay there until it went through.
     said: Option<String>,
-    /// The person answered it here.
-    replied: bool,
 }
 
 pub fn register(app: &mut Builder) {
@@ -113,21 +111,27 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
     if is_same && old.is_none_or(|card| card.many == many) {
         return false;
     }
+    let is_attention = asking::pane_at(pane).is_some();
+    // How the answer of this page fared: None when it sent none, or it did not get through.
+    let sent = asking::pane_at(pane)
+        .zip(old)
+        .and_then(|(at, old)| app[&STORE].replied(at, old.ask.id()));
+    // What becomes of the words is known once the answer has arrived or not.
+    if !is_same && sent == Some(false) {
+        return false;
+    }
     let had_keyboard = old.is_some_and(|card| card.has_keyboard);
     let said = old.filter(|_| !is_same).and_then(|card| card.said.clone());
     let card = asks.first().filter(|_| !is_same).map(|ask| Card::new(ask.clone()));
-    let is_attention = asking::pane_at(pane).is_some();
-    let unsent = old
-        .filter(|old| is_attention && !is_same && !old.replied)
-        .and_then(|old| {
-            let written = app[&DRAFTS].by_pane.get(pane).map(|draft| draft.edit.text.trim());
-            let own = old.taken.iter().map(|(_, own)| own.trim());
-            let mut words = written.into_iter().chain(own);
-            words.find(|words| !words.is_empty()).map(String::from)
-        });
-    if let Some(unsent) = unsent {
+    // On the page Attention the words are for one request: the next one starts with an empty field.
+    if let Some(old) = old.filter(|_| is_attention && !is_same) {
+        let field = app[&DRAFTS]
+            .by_pane
+            .get(pane)
+            .map_or("", |draft| draft.edit.text.as_str());
+        let lost = old.unsent(field).filter(|_| sent != Some(true));
         app[&DRAFTS].of(pane).write(String::new());
-        app[&CARDS].lost.insert(pane.to_owned(), unsent);
+        app[&CARDS].lost.extend(lost.map(|lost| (pane.to_owned(), lost)));
     }
     let cards = &mut app[&CARDS];
     if !is_same {
@@ -197,9 +201,19 @@ impl Card {
             at: 0,
             taken: vec![Default::default(); ask.questions().len()],
             said: None,
-            replied: false,
             ask,
         }
+    }
+
+    /// What the person wrote for the request, in the order of its questions; `field` holds that of the one on the page.
+    fn unsent(&self, field: &str) -> Option<String> {
+        let own = self.taken.iter().enumerate();
+        let own = own.map(|(at, (_, own))| if at == self.at { field } else { own });
+        // A permission has no questions.
+        let own = own.chain(self.taken.is_empty().then_some(field));
+        let words = own.map(str::trim).filter(|words| !words.is_empty());
+        let words = words.collect::<Vec<_>>().join("\n\n");
+        (!words.is_empty()).then_some(words)
     }
 
     /// The offer that the words of the field go with.
@@ -321,7 +335,6 @@ fn read(blocks: &[Block], lines: &mut Vec<String>) {
 fn reply(app: &mut App, pane: &str, reply: Reply, said: Option<String>) {
     if let Some(card) = app[&CARDS].open.get_mut(pane) {
         card.said = said;
-        card.replied = true;
         let id = card.ask.id().to_owned();
         app[&STORE].reply(asking::pane_at(pane).unwrap_or(pane), &id, reply);
     }
