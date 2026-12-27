@@ -37,5 +37,7 @@ export const notesBody = (t: Theme, member: ProjectMember | null, bundle: Projec
 
   if (!bundle || bundle.loadedAt === 0) return paneText(t, LOADING)
 
+  if (bundle.notes === undefined) return paneText(t, member.machine === undefined ? LOAD_FAILED : LOADING)
+
   return paneText(t, "No notes yet.")
 }

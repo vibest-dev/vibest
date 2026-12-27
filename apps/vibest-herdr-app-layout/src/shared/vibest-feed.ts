@@ -17,6 +17,7 @@ import {
   repliesOf,
   viewOf,
   withInventory,
+  withMachines,
 } from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 
@@ -83,6 +84,8 @@ export class VibestFeed {
   revision = 0
   stopped = false
   order: ListOrder | null = null
+  machines = ""
+  asked = 0
 
   constructor(readonly host: FeedHost) {
     this.state = sharedWatched(host)
@@ -152,6 +155,20 @@ export class VibestFeed {
     this.written = next
   }
 
+  machinesChanged(machines: string): void {
+    if (machines === this.machines) return
+
+    this.machines = machines
+    void this.askMachines().catch(() => {})
+  }
+
+  async askMachines(): Promise<void> {
+    const asked = ++this.asked
+    const { data } = await this.host.inventory()
+
+    if (asked === this.asked) this.set(withMachines(this.state, data))
+  }
+
   read(cx: AsyncContext, order: ListOrder, read: ListRead): void {
     if (this.stopped || order !== this.order || !order.current(read)) return
 
@@ -162,9 +179,9 @@ export class VibestFeed {
 
       const lists = await Promise.all([
         this.host.lists(id, local, this.hub.requests),
-        !local && (!peer?.here || peer.status !== "connected") ? this.host.inventory() : undefined,
+        !local && (!peer?.here || peer.status !== "connected") ? this.askMachines() : undefined,
       ]).then(
-        ([rows, inventory]) => ({ ...rows, peer: inventory?.data.find((e) => e.environmentId === id) }),
+        ([rows]) => rows,
         (): null => null,
       )
 
@@ -226,11 +243,14 @@ export class VibestFeed {
         const frames = sse.push(bytes)
 
         if (!initialized && sse.status === 200) {
+          const asked = ++this.asked
           const inventory = await this.host.inventory()
 
           if (this.stopped) return
           this.set(withInventory(this.state, inventory), hubInventory(this.hub, inventory))
           initialized = true
+
+          if (asked !== this.asked) void this.askMachines().catch(() => {})
         }
 
         const now = Date.now()

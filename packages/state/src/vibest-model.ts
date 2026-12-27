@@ -115,8 +115,9 @@ export interface EnvironmentPlace {
   readonly machine: string | null | undefined
 }
 
-export const hcMachine = (environment: VibestEnvironment): string | undefined =>
-  environment.here?.find((item) => item.runtime === "hc")?.as
+const inHc = (environment: VibestEnvironment) => environment.here?.find((item) => item.runtime === "hc")
+
+export const hcMachine = (environment: VibestEnvironment): string | undefined => inHc(environment)?.as
 
 export const environmentDown = (state: VibestState, environmentId: string): string | null => {
   if (cannotWatch(state.note)) return state.note
@@ -167,7 +168,7 @@ export const environmentPlace = (state: VibestState, environmentId: string): Env
   return {
     environmentId,
     label: sharesName(state.environments, environment) ? `${environment.name} (${environmentId})` : environment.name,
-    machine: hcMachine(environment),
+    machine: inHc(environment)?.visible === true ? hcMachine(environment) : undefined,
   }
 }
 

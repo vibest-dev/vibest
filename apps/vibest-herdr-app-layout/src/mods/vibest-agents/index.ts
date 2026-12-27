@@ -1,13 +1,4 @@
-import {
-  agentRows,
-  artifactFile,
-  steadyAgents,
-  failedBundle,
-  loadedBundle,
-  mayRead,
-  type ProjectBundle,
-  withFeedIssues,
-} from "@vibest/state/panel-data"
+import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "@vibest/state/panel-data"
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import { openIssueCount, projectRows } from "@vibest/state/project-focus"
@@ -34,22 +25,11 @@ import { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
+import { ProjectReads } from "./project-reads.ts"
 import { inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000
 const WORK_MS = 10_000
-
-const emptyBundle = (member: ProjectMember): ProjectBundle => ({
-  memberKey: memberKeyOf(member),
-  directory: member.project.project.directory,
-  environmentId: member.environmentId,
-  loading: true,
-  issues: [],
-  loadFailed: false,
-  info: null,
-  notes: null,
-  loadedAt: 0,
-})
 
 export default class Agents extends View {
   now: number
@@ -60,11 +40,10 @@ export default class Agents extends View {
   work: WorkContextState
   issues: IssueState
   handle: FocusHandle
-  bundles: Map<string, ProjectBundle>
-  inFlight: Set<string>
-  again: Set<string>
+  reads: ProjectReads
   activeMember: ProjectMember | null
   seenChange: number
+  seenMachine: string | null | undefined
   seenShown: number
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -76,11 +55,13 @@ export default class Agents extends View {
     this.library = new Library(cx.focus_handle())
     this.work = new WorkContextState()
     this.issues = new IssueState(cx)
-    this.bundles = new Map()
-    this.inFlight = new Set()
-    this.again = new Set()
+    this.reads = new ProjectReads({
+      snapshot: projectSnapshot,
+      mayRead: (member) => mayRead(this.feed.state, this.feed.harnesses, member),
+    })
     this.activeMember = null
     this.seenChange = 0
+    this.seenMachine = undefined
     this.seenShown = 0
 
     if (checking()) return
@@ -101,35 +82,6 @@ export default class Agents extends View {
     cx.timer.every(CLOCK_MS, (ticked) => {
       this.now = Date.now()
       ticked.notify()
-    })
-  }
-
-  refreshMember(member: ProjectMember): void {
-    const key = memberKeyOf(member)
-
-    if (this.inFlight.has(key)) {
-      this.again.add(key)
-
-      return
-    }
-
-    this.inFlight.add(key)
-
-    this.bundles.set(key, { ...(this.bundles.get(key) ?? emptyBundle(member)), loading: true })
-
-    this.cx.spawn(async (task) => {
-      const next = await projectSnapshot(member.project.project.projectId, member.environmentId, member.machine).then(
-        (snap) => loadedBundle(this.bundles.get(key)!, snap, Date.now()),
-        () => failedBundle(this.bundles.get(key)!),
-      )
-
-      this.bundles.set(key, next)
-
-      this.inFlight.delete(key)
-
-      if (this.again.delete(key) && mayRead(this.feed.state, this.feed.harnesses, member)) this.refreshMember(member)
-
-      task.notify()
     })
   }
 
@@ -178,19 +130,20 @@ export default class Agents extends View {
     const canRead = !checking() && member !== null && mayRead(state, this.feed.harnesses, member)
 
     if (canRead) {
-      const existing = this.bundles.get(nextKey)
+      const existing = this.reads.bundles.get(nextKey)
 
-      if (!existing || opened || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
-        this.refreshMember(member)
-      }
+      const changed = member.project.changedAt !== this.seenChange || member.machine !== this.seenMachine
+
+      if (!existing || opened || nextKey !== previousKey || changed) this.reads.refresh(nextKey, member, this.cx)
 
       this.seenChange = member.project.changedAt
+      this.seenMachine = member.machine
     }
 
     const projectId = member?.project.project.projectId
-    const bundle = withFeedIssues(this.bundles.get(nextKey) ?? null, projectId, this.feed.issues)
+    const bundle = withFeedIssues(this.reads.bundles.get(nextKey) ?? null, projectId, this.feed.issues)
 
-    if (bundle !== null) this.bundles.set(nextKey, bundle)
+    if (bundle !== null) this.reads.bundles.set(nextKey, bundle)
 
     const showing = this.tab === "issues" && panelShows("agents")
 
