@@ -1,0 +1,29 @@
+packages/mcp/src/metadata-cache.ts
+  s_9828eb3d269b60::t_cf58f8691fd8ac 43-55,61-65
+packages/mcp/src/pool.ts
+  s_9828eb3d269b60::t_7ecfbbd660763f 102
+packages/mcp/test/npx-cache-shape-skill.test.ts
+  s_9828eb3d269b60::t_ccf85791de0e9b 14,17,158-246
+  s_9828eb3d269b60::t_38d5798eee9a45 247-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c8a818be998bd38621dbd12b5ad5ae493c82326d",
+  "prompts": {},
+  "sessions": {
+    "s_9828eb3d269b60": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f537dc04-a553-4523-8afa-fd3701489af9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_7ecfbbd660763f": 4,
+    "t_ccf85791de0e9b": 4,
+    "t_cf58f8691fd8ac": 4
+  }
+}
