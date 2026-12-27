@@ -59,6 +59,7 @@ export default class Start extends View {
   picked: string | null
   menu: Menu
   focusedFor: string | null
+  openedFor: number | undefined
   drafts: Map<string, string>
   begun: Map<string, StartTask>
   tiles: ProjectTiles
@@ -304,7 +305,11 @@ export default class Start extends View {
 
     if (held) return this.waiting(t, held.since)
 
-    if (!checking() && request && (this.focusedFor !== request.key || request.task)) {
+    if (
+      !checking() &&
+      request &&
+      (this.openedFor !== request.opened || this.focusedFor !== request.key || request.task)
+    ) {
       let draft =
         this.focusedFor === request.key
           ? this.input.value()
@@ -317,6 +322,7 @@ export default class Start extends View {
       }
 
       this.focusedFor = request.key
+      this.openedFor = request.opened
       this.cx.spawn(async () => {
         if (this.input.value() !== draft) this.input.set_value(draft)
 

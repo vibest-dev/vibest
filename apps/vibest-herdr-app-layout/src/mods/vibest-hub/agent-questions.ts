@@ -300,7 +300,7 @@ export const agentDetail = (
                 .border_color(t.border)
                 .bg(t.background)
                 .text_size(META)
-                .text_color(t.foreground)
+                .text_color(disabled ? t.dim : t.foreground)
                 .when(!disabled, (el) =>
                   el
                     .cursor_pointer()

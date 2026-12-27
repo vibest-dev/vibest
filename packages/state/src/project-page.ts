@@ -27,6 +27,7 @@ export interface StartRequest {
   readonly launched: SessionRef | null
   readonly attempt?: number
   readonly task?: StartTask
+  readonly opened?: number
   readonly originTab: string | null
 }
 
