@@ -1,0 +1,77 @@
+name: Trial list row
+on:
+  push:
+    branches: [trial/desktop-list-row]
+permissions:
+  contents: read
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ZIG_VERSION: 0.16.0
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+          filter: blob:none
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev
+      - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml') }}
+          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
+      - name: Before and after
+        run: |
+          play() {
+            bash scripts/play.sh features/{files,changes,pulls,settings}/scripts/*.json > "$1.log" 2>&1 || true
+            for story in $(target/debug/vibest-desktop --fixture ../state/fixtures/focus.json --list-scenes); do
+              for theme in light dark; do
+                target/debug/vibest-desktop --fixture ../state/fixtures/focus.json --scene "$story" --theme "$theme" \
+                  --settle --scale 2 --snap "captures/story-$story-$theme.png" --tree "captures/story-$story-$theme.tree.json" >> "$1.log" 2>&1 || echo "failed: $story" >> "$1.log"
+              done
+            done
+            mkdir -p ../../rows
+            mv captures "../../rows/$1"
+            mv "$1.log" ../../rows/
+          }
+          play after
+          grep -E 'not so|^error|no element' ../../rows/after.log || true
+          git checkout 8cc7d95d536e3a4b2a3da56772b7f95c51ad72d9 -- crates/ui/src features/changes/src features/files/src features/pulls/src features/settings/src
+          play before
+          grep -E 'not so|^error|no element' ../../rows/before.log || true
+          play again
+          cd ../../rows
+          ls before/*.png | wc -l
+          ls after/*.png | wc -l
+          for other in after again; do
+            for picture in before/*.png; do
+              name=$(basename "$picture" .png)
+              cmp -s "$picture" "$other/$name.png" || echo "picture differs, $other: $name"
+              diff -q <(jq -S .elements "before/$name.tree.json") <(jq -S .elements "$other/$name.tree.json") > /dev/null || echo "tree differs, $other: $name"
+            done
+          done
+          rm -rf again
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rows
+          path: rows
+          retention-days: 7
