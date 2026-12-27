@@ -52,6 +52,149 @@
     ]
   },
   {
+    "name": "card-of-a-row",
+    "events": [
+      {
+        "type": "move",
+        "key": "session-row-{Fix the retry test}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "card-gone-over-the-terminal",
+    "events": [
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "card-gone-over-the-right-side",
+    "events": [
+      {
+        "type": "move",
+        "key": "session-row-{Fix the retry test}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 1100,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "card-gone-out-of-the-window",
+    "events": [
+      {
+        "type": "move",
+        "key": "session-row-{Fix the retry test}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 830
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "chat",
+    "events": [
+      {
+        "type": "tap",
+        "key": "pane-chat-{Plan the summer sale}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-terminal-{Plan the summer sale}\")"
+    ]
+  },
+  {
+    "name": "card-gone-over-the-chat",
+    "events": [
+      {
+        "type": "move",
+        "key": "session-row-{Fix the retry test}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "terminal-again",
+    "events": [
+      {
+        "type": "tap",
+        "key": "pane-terminal-{Plan the summer sale}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-chat-{Plan the summer sale}\")",
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
     "name": "sidebar-wider",
     "events": [
       {
@@ -952,7 +1095,8 @@
     ],
     "expect": [
       "any(.elements[]; .key == \"session-row-{Stall 001}\")",
-      "any(.elements[]; .key == \"session-row-{Stall 004}\")"
+      "any(.elements[]; .key == \"session-row-{Stall 004}\")",
+      "any(.elements[]; .key == \"panel-name-{Sort the notes of May}\")"
     ]
   },
   {

@@ -13,6 +13,7 @@ echo "$sum  $tools/hc.tar.gz" | shasum -a 256 -c -
 tar -xzf "$tools/hc.tar.gz" -C "$tools"
 npm install --prefix "$tools/npm" --no-audit --no-fund @earendil-works/pi-coding-agent@1.8.0
 ln -sf "$tools/herdr-core" "$bin/hc"
+ln -sf "$tools/herdr-core" "$bin/herdr-core"
 ln -sf "$tools/npm/node_modules/.bin/pi" "$bin/pi"
 ln -sf "$(command -v node)" "$bin/node"
 echo "$bin" >> "$GITHUB_PATH"

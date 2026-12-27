@@ -162,7 +162,7 @@ class Window:
                 raise ValueError(f"copied is {copied!r}, not {wanted!r}")
             print(f"       copied: {copied!r}")
         elif kind == "leave":
-            self.leave(event)
+            self.leave_often(event)
         elif kind == "connects":
             Path(json.loads(Path(sys.argv[2]).read_text())["late"]).unlink()
         elif kind == "rows":
@@ -236,12 +236,23 @@ class Window:
         if not any(0 < one < 0.1 for one in parts):
             raise ValueError("nothing small moves in the row")
 
+    def leave_often(self, event):
+        faults = []
+        for _ in range(event.get("times", 1)):
+            try:
+                self.leave(event)
+            except ValueError as why:
+                faults.append(str(why))
+        if faults:
+            raise ValueError(f"{len(faults)} of {event.get('times', 1)} times: " + " / ".join(faults))
+
     def leave(self, event):
         """Rests on a row until its card stands, then one quick move away: half a second later neither card nor lit row is seen."""
         self.leaves += 1
         start = self.point(event, "row")
-        out = {"left": (-40, start[1]), "right": (self.place[2] + 40, start[1])}
-        goal = (self.place[0] + out[event["out"]][0], start[1]) if "out" in event else self.point(event, "to", "to_at")
+        x, y, w, h = self.place
+        out = {"left": (x - 40, start[1]), "right": (x + w + 40, start[1]), "below": (x + w / 2, y + h + 40)}
+        goal = out[event["out"]] if "out" in event else self.point(event, "to", "to_at")
         pictures = {one: OUT / f"{self.name}-leave-{self.leaves}-{one}.png" for one in ("before", "rests", "gone")}
         self.act("move", *goal, 0.4)
         self.act("wait", 1.5)
@@ -403,14 +414,14 @@ if __name__ == "__main__":
     file = os.environ.get("STEPS")
     if len(sys.argv) > 2:
         world = json.loads(Path(sys.argv[2]).read_text())
-        if os.environ.get("FRESH"):
+        if "late" in world:
             for theme in ("light", "dark"):
                 # As at the first start of the client: it finds nothing that an earlier one saved.
                 (Path(world["env"]["VIBEST_HOME"]) / "desktop/state.json").unlink(missing_ok=True)
                 away(Path(world["late"]))
                 walk(theme, steps(file, world["names"]), ["--theme", theme], world["env"])
         else:
-            walk("restart", steps(file or "steps-restart.json", world["names"]), ["--theme", "light"], world["env"], EARLIER[0] if EARLIER else CLIENT)
+            walk("restart", steps(file or "steps-restart.json", world["names"]), ["--theme", "light"], world["env"], EARLIER[0] if EARLIER and not os.environ.get("FRESH") else CLIENT)
     else:
         (HOME / "Library").mkdir(parents=True, exist_ok=True)
         env = {"HOME": str(HOME), "VIBEST_HOME": str(HOME / ".vibest"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": "/tmp"}

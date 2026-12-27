@@ -79,7 +79,8 @@
       {
         "type": "leave",
         "row": "session-row-{Try it on the mini}",
-        "to": "content-github.com/me/*"
+        "to": "content-github.com/me/*",
+        "times": 3
       }
     ],
     "expect": ["all(.elements[]; .key != \"project-card-card\")"]
@@ -297,7 +298,8 @@
       {
         "type": "leave",
         "row": "session-row-{Try it on the mini}",
-        "to": "pane-{Rewrite the first page}"
+        "to": "pane-{Rewrite the first page}",
+        "times": 3
       }
     ],
     "expect": ["all(.elements[]; .key != \"project-card-card\")"]
@@ -316,7 +318,8 @@
       {
         "type": "leave",
         "row": "session-row-{Try it on the mini}",
-        "to": "pane-{Rewrite the first page}"
+        "to": "pane-{Rewrite the first page}",
+        "times": 3
       }
     ],
     "expect": [
@@ -330,12 +333,20 @@
       {
         "type": "leave",
         "row": "session-row-{Try it on the mini}",
-        "out": "left"
+        "out": "left",
+        "times": 3
       },
       {
         "type": "leave",
         "row": "session-row-{Try it on the mini}",
-        "out": "right"
+        "out": "right",
+        "times": 3
+      },
+      {
+        "type": "leave",
+        "row": "session-row-{Try it on the mini}",
+        "out": "below",
+        "times": 3
       }
     ],
     "expect": ["all(.elements[]; .key != \"project-card-card\")"]

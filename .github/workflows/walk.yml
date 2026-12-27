@@ -14,31 +14,7 @@ env:
   GH_TOKEN: ${{ github.token }}
 jobs:
   walk-1:
-    runs-on: macos-26-intel
-    timeout-minutes: 90
-    outputs:
-      began: ${{ steps.began.outputs.began }}
-    steps:
-      - id: began
-        run: echo began=yes >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      # Both packages are of walk/ref.
-      - run: gh run download "$(cat walk/run-x64)" -n Vibest.app-x64 -D app
-      - uses: ./.github/actions/setup
-      - run: bash walk/tools.sh
-      - run: FRESH=1 STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: walk
-          path: walk/out
-          retention-days: 7
-  walk-2:
     runs-on: macos-26
-    needs: [walk-1]
-    if: always() && !cancelled() && !needs.walk-1.outputs.began
     timeout-minutes: 90
     outputs:
       began: ${{ steps.began.outputs.began }}
@@ -52,7 +28,46 @@ jobs:
       - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
-      - run: FRESH=1 STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+      # What the author of the sidebar wants to see: made-up projects, then quit and open.
+      - if: "!cancelled()"
+        run: STEPS=steps-author.json FIXTURE=fixture-author.json OUT=out/author bash walk/walk.sh "python3 walk.py"
+      - if: "!cancelled()"
+        run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
+      # An account as a person has it.
+      - if: "!cancelled()"
+        run: STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk/out
+          retention-days: 7
+  walk-2:
+    runs-on: macos-26-intel
+    needs: [walk-1]
+    if: always() && !cancelled() && !needs.walk-1.outputs.began
+    timeout-minutes: 90
+    outputs:
+      began: ${{ steps.began.outputs.began }}
+    steps:
+      - id: began
+        run: echo began=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Both packages are of walk/ref.
+      - run: until gh run download "$(cat walk/run-x64)" -n Vibest.app-x64 -D app; do sleep 20; done
+        timeout-minutes: 30
+      - uses: ./.github/actions/setup
+      - run: bash walk/tools.sh
+      # What the author of the sidebar wants to see: made-up projects, then quit and open.
+      - if: "!cancelled()"
+        run: STEPS=steps-author.json FIXTURE=fixture-author.json OUT=out/author bash walk/walk.sh "python3 walk.py"
+      - if: "!cancelled()"
+        run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
+      # An account as a person has it.
+      - if: "!cancelled()"
+        run: STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -76,7 +91,14 @@ jobs:
       - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
-      - run: FRESH=1 STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+      # What the author of the sidebar wants to see: made-up projects, then quit and open.
+      - if: "!cancelled()"
+        run: STEPS=steps-author.json FIXTURE=fixture-author.json OUT=out/author bash walk/walk.sh "python3 walk.py"
+      - if: "!cancelled()"
+        run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
+      # An account as a person has it.
+      - if: "!cancelled()"
+        run: STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

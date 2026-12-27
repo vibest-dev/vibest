@@ -302,6 +302,7 @@ exec env -i ${there.join(" ")} bash -c "$*"
   console.log(`vibest ls --all on this computer gives ${seen.length}: ${seen.map((one) => one.title).join(", ")}`)
 
   const names = Object.fromEntries(sessions.map((one) => [one.title, key(one)]))
+  names[LONG] = key(sessions.find((one) => one.sessionId === notes)!)
   const world = `${here.work}/world.json`
   const inOrder = Object.groupBy(rows, projectOf)
   const env = here.env()
@@ -329,6 +330,12 @@ exec env -i ${there.join(" ")} bash -c "$*"
   for (const slot of [here, mini])
     await Bun.$`tail -n 200 ${slot.vibestHome}/vibestd.log > ${out}/${slot.name}-vibestd.log`.nothrow().quiet()
   model.stop(true)
+  // First what goes to the second computer from here, then what it left there.
+  await here.run(here.work, ["hc", "server", "stop"])
+  await here.run(here.work, ["vibest", "server", "stop"])
+  await Bun.$`xargs kill < ${here.work}/late.pids`.nothrow().quiet()
   await mini.run(mini.work, ["hc", "server", "stop"])
+  await Bun.$`pkill -f "herdr-core serve"`.nothrow().quiet()
+  await Bun.sleep(1000)
   for (const slot of [mini, here]) await slot.remove()
 }
