@@ -1,0 +1,89 @@
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.test.ts
+  s_9090c830a5173a::t_d1e7fb7f3d8782 10,366-375
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/question-answer.test.ts
+  s_9090c830a5173a::t_66a0209cbe45cc 1-11,13,18-19,29-48,65-80,92-101,106-122,129-133
+  s_9090c830a5173a::t_c2ada6e90e4140 12,91,123,127
+  s_9090c830a5173a::t_ddd040f5bdaa37 49-64,81,102-105
+  s_9090c830a5173a::t_5d6fbc35543f1d 14-17,20-28,82-90,124-126,128
+apps/vibest-herdr-app-layout/src/shared/vibest-source.ts
+  s_9090c830a5173a::t_5d6fbc35543f1d 23,103-106,108-111,115-116
+  s_9090c830a5173a::t_d97dccd42d829a 5,107,112-114,117-119,294
+apps/vibest-herdr-app-layout/src/shared/hub-data.ts
+  s_9090c830a5173a::t_c95c3b70ff441c 3,45,51,56,67,82,92,100-105,116-122,163
+  s_9090c830a5173a::t_5d6fbc35543f1d 15-20,24-35,107-114
+  s_9090c830a5173a::t_c2ada6e90e4140 21,23,106,115,123
+  s_9090c830a5173a::t_fa2a137eef6ab8 5-14,22,36-38
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.ts
+  s_9090c830a5173a::t_5a2865e53aca18 74,127-128
+apps/vibest-herdr-app-layout/src/shared/view-state-slots.ts
+  s_9090c830a5173a::t_f00e117e42a96a 71
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-card.ts
+  s_9090c830a5173a::t_48fc91e4dc73cd 90
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.ts
+  s_9090c830a5173a::t_004cfd84442b05 1,9-14,18,34
+apps/vibest-herdr-app-layout/src/shared/vibest-api.ts
+  s_9090c830a5173a::t_d07f9cd2e029b0 32-33,35
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/question-answer.ts
+  s_9090c830a5173a::t_5d6fbc35543f1d 33-36,46-50,52-53,55-57,63-64,123-126
+  s_9090c830a5173a::t_c2ada6e90e4140 7,39,51,54,62,65,67,73,84,86,91,109,115,118,121
+  s_9090c830a5173a::t_bbacd35dbcf60f 1-6,8-32,37-38,40-45,58-61,66,68-72,74-83,85,87-90,92-108,110-114,116-117,119-120,122,127-129
+apps/vibest-herdr-app-layout/README.md
+  s_9090c830a5173a::t_dcfb7d43e9ee50 196
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_9090c830a5173a::t_9bf6c50b699ac8 130,163,215,219,603-604,611,926
+  s_9090c830a5173a::t_6cd722d2c6e390 84,623
+  s_9090c830a5173a::t_c2ada6e90e4140 164
+  s_9090c830a5173a::t_5d6fbc35543f1d 607-608,640-648
+packages/state/test/project-focus.test.ts
+  s_9090c830a5173a::t_5d6fbc35543f1d 73-77
+packages/state/test/asked.test.ts
+  s_9090c830a5173a::t_fe9ba377114ef5 40-42,81-85
+  s_9090c830a5173a::t_c08ec7bf390ea3 75,86
+  s_6cc0b9329cfc39::t_18f1352d1eb039 87-88
+apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts
+  s_9090c830a5173a::t_5d6fbc35543f1d 50-52,63-65
+  s_9090c830a5173a::t_47d83173210317 2,7,39-49,53-61,67-70
+  s_9090c830a5173a::t_c2ada6e90e4140 62,66
+  s_9090c830a5173a::t_fd379c385b1f4a 71
+packages/state/src/asked.ts
+  s_9090c830a5173a::t_315ab48ce08d55 76-84,116-117,120
+  s_9090c830a5173a::t_02fd07ddc5059a 7,17-21,24,38-39,41-45,47-49,51-58,66-68
+  s_9090c830a5173a::t_5d6fbc35543f1d 59-65,104-108
+apps/vibest-herdr-app-layout/src/shared/vibest-api.test.ts
+  s_9090c830a5173a::t_5d6fbc35543f1d 61-67
+  s_9090c830a5173a::t_cf20778da876a3 54-60,68-80
+packages/state/src/project-focus.ts
+  s_9090c830a5173a::t_9a5d9734bd1dcd 112-116,126,128,130,132,134-136,138
+  s_9090c830a5173a::t_c2ada6e90e4140 131
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/agent-questions.ts
+  s_9090c830a5173a::t_bef4c06dbfb324 1-3,6-8,11-13,17-21,23-27,29-30,36-47,51-54,56-57,59-62,64-66,68-69,71,73,75-77,79-80,82-83,88-95,109-113,115,117-125,134,154,156-166,168,170-173,175,177,179-181,206,208-209,211-212,226,228-230,232-234,236-237,252-254,256,277-282,298-299
+  s_9090c830a5173a::t_c2ada6e90e4140 28,31,35,67,130,155,167,169,174,176,178,192,207,210,227,231,235,249,255
+  s_9090c830a5173a::t_5d6fbc35543f1d 32-34,127-129,131-133,136-146,148-150,182-191,193-204,213-225,238,241-246,248,250-251,257-276,283-293
+  s_9090c830a5173a::t_eb6cdea676c67d 294-297
+docs/features/project.md
+  s_9090c830a5173a::t_94a8dd1588b724 112-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "21cd930e547f4303c74fa2d562ab94ff8227d27b",
+  "prompts": {},
+  "sessions": {
+    "s_6cc0b9329cfc39": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "e722a75d-2e66-46c7-bf0a-063fea817acf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_9090c830a5173a": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "056e653b-dff8-49ac-a208-a97ab5fc5022",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
