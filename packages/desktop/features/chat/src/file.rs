@@ -1,12 +1,11 @@
 //! The pictures and other files of the conversation.
 
 use rune::{El, Image, SurfaceFit, Tx, col, el, icon, row, text};
+use rune_kit::ControlSize;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD,
-    SIZE_ICON, TEXT_SM, TEXT_XS,
-};
+use vibest_ui::parts::pill;
+use vibest_ui::style::{BORDER_LINE, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, picture};
 
@@ -70,24 +69,18 @@ impl Drawing<'_> {
 
     /// Another file by its name, which opens it in the panel, or in its own program when the panel cannot show it.
     fn named(&self, file: &File) -> El {
-        let p = self.p;
         let (pane, part, name) = (self.pane.to_owned(), file.part.clone(), file.name.clone());
-        row()
+        let label = file.name.clone();
+        let button = pill(format!("Open {name}"), false)
+            .control_size(ControlSize::Regular)
+            .icon(&icons::FILE_TEXT)
+            .label_with(move |font, ink| text(label).font(font).color(ink).truncate().shrink().min_w(0.0))
+            .on_press(move |app: &mut App| app[&STORE].open_chat_file(&pane, &part, &name));
+        button
+            .build(self.k)
             .key(format!("chat-file-{}", file.part))
-            .h(BUTTON_SM_HEIGHT)
-            .px(BUTTON_SM_PADDING)
-            .gap(INLINE_GAP)
-            .center_y()
-            .radius(BUTTON_SM_ROUNDED)
-            .border(BORDER_LINE, p.input)
-            .fill(p.card)
-            .hover(p.accent)
-            .label(format!("Open {}", file.name))
-            .role("button")
-            .focusable(true)
-            .on_press(move |app: &mut App| app[&STORE].open_chat_file(&pane, &part, &name))
-            .child(icon(&icons::FILE_TEXT, SIZE_ICON).color(p.muted_foreground))
-            .child(text(file.name.as_str()).font(TEXT_SM).color(p.foreground).truncate())
+            .min_w(0.0)
+            .max_w_full()
     }
 }
 
@@ -110,10 +103,10 @@ pub fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], p: 
     if image.error().is_some() {
         // Words have no room in a small one.
         return empty.child(match room[0] < PICTURE[0] {
-            true => icon(&icons::IMAGE, SIZE_ICON).color(p.muted_foreground),
+            true => icon(&icons::IMAGE, SIZE_ICON).color(p.destructive_foreground),
             false => text("Unable to load the picture")
                 .font(TEXT_XS)
-                .color(p.muted_foreground),
+                .color(p.destructive_foreground),
         });
     }
     // As large as it is, unless there is less room.

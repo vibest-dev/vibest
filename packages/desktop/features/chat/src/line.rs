@@ -455,7 +455,8 @@ pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_l
     let style = markdown_look(k)
         .text(tone)
         .body_font(TEXT_SM_PROSE)
-        .code_block_font(TEXT_SM_MONO);
+        .code_block_font(TEXT_SM_MONO)
+        .inline_code_font(TEXT_SM_MONO.size / TEXT_SM_PROSE.size, TEXT_SM_MONO.weight);
     let style = style.code_scroll_bar(bar);
     Markdown::new(words)
         .key(format!("chat-text-{key}"))
