@@ -14,7 +14,7 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { button, oneLine, readable } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
@@ -34,6 +34,7 @@ import { LIST_MIN_W } from "./list-room.ts"
 import type { ChangeRow, FileRow, GroupRow } from "./rows.ts"
 
 const HEADER_H = 36
+const BRANCH_SHRINK = 1000
 const NO_BASE = "No main or origin/main to compare this branch's commits against"
 const FILE_ROW_H = 26
 const REFUSED_MAX_H = 160
@@ -101,19 +102,15 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .rounded(RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => ui.setPickerOpen(!ui.pickerOpen, cx))
     .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
     .child(
-      div()
-        .min_w(0)
-        .truncate()
+      oneLine(shown === null ? "Branch" : (shown.title ?? shown.name))
         .text_size(BODY)
-        .font_medium()
-        .child(shown === null ? "Branch" : (shown.title ?? shown.name)),
+        .font_medium(),
     )
     .when(shown?.title != null, (el) =>
-      el.child(div().min_w(0).truncate().text_size(META).text_color(t.dim).child(shown!.name)),
+      el.child(oneLine(shown!.name).flex_shrink(BRANCH_SHRINK).text_size(META).text_color(t.dim)),
     )
     .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.dim))
 
@@ -159,7 +156,11 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .anchor("top_left")
     .open(ui.pickerOpen)
     .on_open_change((open, cx) => ui.setPickerOpen(open, cx))
-    .trigger(trigger)
+    .trigger(
+      h_flex()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(trigger),
+    )
     .content(list)
 }
 
@@ -381,8 +382,12 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .items_center()
         .border_b(1)
         .border_color(t.border)
-        .when(ui.hasProject, (el) => el.child(picker(t, ui)))
-        .child(div().flex_1())
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .when(ui.hasProject, (el) => el.child(picker(t, ui))),
+        )
         .when(ui.hasProject, (el) =>
           el.child(
             iconButton(
