@@ -217,9 +217,11 @@ impl Watched {
         self.earlier.retain(|_, s| keep(s));
     }
 
-    /// The session that started this one; None once it is archived.
+    /// The session that started this one, which may have ended; None once it is archived.
     pub fn starter(&self, session: &Session) -> Option<&Session> {
-        self.sessions.iter().find(|each| each.started(session))
+        let (environment_id, id) = session.started_by()?;
+        let live = self.sessions.iter().find(|each| each.is(environment_id, id));
+        live.or_else(|| Some(self.earlier.get(&RowId::session(environment_id, id))?.as_ref()))
     }
 
     /// The conversation at the head of this helper's Agents list, if it has a starter.
