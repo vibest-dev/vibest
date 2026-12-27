@@ -41,6 +41,16 @@ pub fn owns_worktree(directory: &str, worktree: &str) -> bool {
             .is_some_and(|(parent, _)| directory == if parent.is_empty() { "/" } else { parent })
 }
 
+pub fn sole_title<'a>(owners: &'a [OwnerSession], worktree: &str) -> Option<&'a str> {
+    let mut titles = owners
+        .iter()
+        .filter(|owner| owns_worktree(&owner.directory, worktree))
+        .map(|owner| owner.title.as_str());
+    titles
+        .next()
+        .filter(|first| !first.is_empty() && titles.all(|title| title == *first))
+}
+
 /// The one of these folders that another is in; the innermost, as one may be in another.
 pub fn holding<'a>(folders: impl IntoIterator<Item = &'a str>, folder: &str) -> Option<&'a str> {
     let holds = |each: &&str| Path::new(folder).starts_with(each);

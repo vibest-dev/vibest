@@ -89,6 +89,13 @@ describe("pull request list", () => {
     expect(query.match(/pullRequests\(/g)).toHaveLength(6)
   })
 
+  it("names no agent on a branch that several work on", () => {
+    const worktrees = parseWorktrees(trees)
+    const shared = [...owners, { directory: "/sessions/42", title: "Review the cart" }]
+
+    expect(pullRows(json, [{ name: "shop/web", worktrees }], shared).rows[0]?.agent).toBeNull()
+  })
+
   it("reads state, line counts, blockers and the agent working on the head branch", () => {
     const { rows, totals } = pullRows(json, [{ name: "shop/web", worktrees: parseWorktrees(trees) }], owners)
 

@@ -23,6 +23,13 @@ const parentOf = (path: string): string => trimmed(path).replace(/\/[^/]*$/, "")
 export const ownsWorktree = (directory: string, worktree: string): boolean =>
   samePath(directory, worktree) || samePath(directory, parentOf(worktree))
 
+export const soleTitle = (owners: readonly OwnerSession[], worktree: string): string | null => {
+  const titles = new Set(owners.flatMap((s) => (ownsWorktree(s.directory, worktree) ? [s.title] : [])))
+  const [title] = titles.size === 1 ? titles : []
+
+  return title || null
+}
+
 export const parseWorktrees = (porcelain: string): Worktree[] =>
   porcelain.split("\n\n").flatMap((block) => {
     const lines = block.split("\n").filter(Boolean)

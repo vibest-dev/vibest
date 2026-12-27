@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::model::locale_compare;
-use crate::worktrees::{OwnerSession, Place, Worktree, holding, owns_worktree, trimmed};
+use crate::worktrees::{OwnerSession, Place, Worktree, holding, owns_worktree, sole_title, trimmed};
 
 /// The state of a file, the most urgent last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -127,14 +127,7 @@ fn worktree_option(worktree: &Worktree, owners: &[OwnerSession], label: Option<&
         Some(branch) => branch.clone(),
         None => format!("commit {}", worktree.head.get(..7).unwrap_or(&worktree.head)),
     };
-    let mut titles = owners
-        .iter()
-        .filter(|owner| owns_worktree(&owner.directory, path))
-        .map(|owner| owner.title.as_str());
-    let owner = titles
-        .next()
-        .filter(|first| !first.is_empty() && titles.all(|title| title == *first))
-        .map(String::from);
+    let owner = sole_title(owners, path).map(String::from);
     let folder = || {
         let mut parts = trimmed(path).rsplit('/');
         let leaf = parts.next().unwrap_or(path);

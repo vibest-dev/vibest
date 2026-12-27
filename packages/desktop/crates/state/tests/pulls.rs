@@ -2,6 +2,7 @@
 
 use serde_json::json;
 use vibest_state::pulls::{GitHubRepository, Progress, pull_rows};
+use vibest_state::worktrees::{OwnerSession, Worktree};
 
 #[test]
 fn an_open_pull_request_says_how_far_its_checks_and_its_review_are() {
@@ -38,4 +39,35 @@ fn an_open_pull_request_says_how_far_its_checks_and_its_review_are() {
             &[]
         ]
     );
+}
+
+#[test]
+fn a_branch_that_several_work_on_names_no_agent() {
+    let pull = json!({
+        "number": 1, "title": "Add a cart", "url": "https://github.com/shop/web/pull/1", "state": "OPEN",
+        "isDraft": false, "additions": 1, "deletions": 0, "updatedAt": "2026-02-03T12:00:00Z",
+        "headRefName": "cart", "mergeable": "MERGEABLE", "reviewDecision": null, "commits": { "nodes": [] }
+    });
+    let empty = json!({ "totalCount": 0, "nodes": [] });
+    let reply = json!({ "data": { "r0": {
+        "open": { "totalCount": 1, "nodes": [pull] }, "merged": empty, "closed": empty,
+    } } });
+    let repository = GitHubRepository {
+        name: "shop/web".into(),
+        worktrees: vec![Worktree {
+            path: "/repo".into(),
+            branch: Some("cart".into()),
+            head: "1111111".into(),
+        }],
+    };
+    let owner = |title: &str| OwnerSession {
+        directory: "/repo".into(),
+        title: title.into(),
+    };
+    let agent = |owners: &[OwnerSession]| {
+        let list = pull_rows(&reply.to_string(), std::slice::from_ref(&repository), owners).unwrap();
+        list.rows[0].agent.clone()
+    };
+    assert_eq!(agent(&[owner("Fix the cart")]), Some("Fix the cart".into()));
+    assert_eq!(agent(&[owner("Fix the cart"), owner("Review the cart")]), None);
 }
