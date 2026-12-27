@@ -192,6 +192,11 @@ impl PanelFile {
     pub fn same(&self, other: &PanelFile) -> bool {
         self.path == other.path && self.on == other.on
     }
+
+    /// Whether `path` is one of a folder that somebody works in, and no document of a project and no page of something else.
+    pub fn is_on_disk(&self) -> bool {
+        self.project.is_none() && self.pull.is_none() && self.issue.is_none() && self.workflow.is_none()
+    }
 }
 
 pub fn file_name(path: &str) -> &str {
