@@ -32,11 +32,13 @@ impl Store {
             .map_or(pane, pane_of)
     }
 
+    /// The rows that are not pinned change places among themselves.
     pub fn place_group_row(&mut self, project: &ProjectKey, key: &RowId, target: &RowId, after: bool) {
-        let Some(list) = self.inventory.by_project.get_mut(project) else {
-            return;
-        };
-        let order = &mut list.rows;
+        let entries = self.entries(project).iter().enumerate();
+        let (places, mut order): (Vec<_>, Vec<_>) = entries
+            .filter(|(_, entry)| !self.keeps_place(&entry.row))
+            .map(|(at, entry)| (at, entry.clone()))
+            .unzip();
         let Some(from) = order.iter().position(|entry| &entry.row == key) else {
             return;
         };
@@ -46,6 +48,11 @@ impl Store {
         if from != at && key.address().is_some() == target.address().is_some() {
             let row = order.remove(from);
             order.insert(at - usize::from(from < at) + usize::from(after), row);
+        }
+        if let Some(list) = self.inventory.by_project.get_mut(project) {
+            for (place, entry) in places.into_iter().zip(order) {
+                list.rows[place] = entry;
+            }
         }
     }
 
@@ -217,7 +224,7 @@ impl Store {
             .group_rows(&project)
             .into_iter()
             .filter(|other| std::mem::discriminant(&other.row) == std::mem::discriminant(&tab.row))
-            .filter(|other| !self.sidebar.pinned.holds(&other.row))
+            .filter(|other| !self.keeps_place(&other.row))
             .map(TabEntry::key)
             .collect();
         if let Some(at) = keys.iter().position(|k| k == &key) {

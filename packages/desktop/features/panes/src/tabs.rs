@@ -217,13 +217,10 @@ pub(crate) struct Editing {
     name: TextEdit,
 }
 
-pub(crate) fn reveal(store: &Store, project: &ProjectKey, item: &Item, tx: &mut Tx) {
-    let line = match item {
-        Item::Split { split_id } => format!("split-row-{split_id}"),
-        Item::Row(_) if store.group_rows(project).len() == 1 => format!("project-{project}"),
-        Item::Row(row) => format!("session-row-{row}"),
-    };
-    tx.scroll_into_view(format!("line-{line}"));
+pub(crate) fn reveal(store: &Store, item: &Item, tx: &mut Tx) {
+    if let Some(line) = store.sidebar_line(item) {
+        tx.scroll_into_view(format!("line-{line}"));
+    }
 }
 
 pub fn edit_row(app: &mut App, project: &ProjectKey, tab: &RowId, tx: &mut Tx) {
@@ -235,7 +232,7 @@ pub fn edit_row(app: &mut App, project: &ProjectKey, tab: &RowId, tx: &mut Tx) {
     if store.sidebar_item().as_ref() != Some(&item) && !store.is_pinned(&item) && !store.expanded(project) {
         store.show_item(item.clone());
     }
-    reveal(store, project, &item, tx);
+    reveal(store, &item, tx);
     app[&PANES].editing = Some(Editing {
         name: TextEdit::new(target.now.clone()),
         target,

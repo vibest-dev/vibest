@@ -17,6 +17,7 @@ use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::live::Snapshot;
+use vibest_client::store::sidebar::{Row, Section};
 use vibest_client::store::{Page, Store};
 use vibest_state::model::Session;
 use vibest_state::project_tabs::TabEntry;
@@ -154,26 +155,28 @@ async fn a_pair_stands_at_its_anchor_once_and_a_mixed_pair_leaves_no_empty_headi
     let section = |store: &Store, project: &ProjectKey| {
         store
             .sidebar_rows()
+            .projects
             .into_iter()
             .find(|s| &s.project == project)
             .unwrap()
     };
+    let items = |section: &Section| section.local.iter().map(|row| row.item().clone()).collect::<Vec<_>>();
     let home = section(&store, &cards);
-    let [a, b, c]: [Item; 3] = home.local.clone().try_into().unwrap();
+    let [a, b, c]: [Item; 3] = items(&home).try_into().unwrap();
     let left = store.item_rows(&a)[0].clone();
     let last = store.item_rows(&c)[0].clone();
     store.put(b.clone(), &left, Some(Side::Left));
     let local = store.item_of(&left);
-    assert_eq!(section(&store, &cards).local, [local.clone(), c.clone()]);
+    assert_eq!(items(&section(&store, &cards)), [local.clone(), c.clone()]);
     store.focus_row(&left);
     store.set_expanded(&cards, false);
-    assert_eq!(section(&store, &cards).local[0], local);
+    assert_eq!(items(&section(&store, &cards))[0], local);
     let single = section(&store, &idle);
-    assert!(single.single);
-    store.put(single.local[0].clone(), &last, Some(Side::Down));
+    assert!(matches!(single.local.as_slice(), [Row::Project(..)]));
+    store.put(items(&single).remove(0), &last, Some(Side::Down));
     let mixed = store.item_of(&last);
-    assert_eq!(section(&store, &cards).mixed, std::slice::from_ref(&mixed));
-    assert_eq!(section(&store, &cards).local, std::slice::from_ref(&local));
+    assert_eq!(section(&store, &cards).mixed, [Row::Mixed(mixed.clone())]);
+    assert_eq!(items(&section(&store, &cards)), std::slice::from_ref(&local));
     assert!(!section(&store, &idle).visible);
     let projects: Vec<_> = store
         .item_projects(&mixed)

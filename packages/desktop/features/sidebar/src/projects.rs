@@ -9,6 +9,7 @@ use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, conte
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
+use vibest_client::store::sidebar::{Row, project_key};
 use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Command};
@@ -103,7 +104,11 @@ pub fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         has_changed = true;
     }
     has_changed |= open_added(app);
-    let shown = rows::selected(&app[&STORE]);
+    let store = &app[&STORE];
+    let shown = match store.sidebar_item() {
+        Some(item) => store.sidebar_line(&item),
+        None => store.group().map(|group| project_key(&group.key)),
+    };
     if app[&SIDEBAR].shown != shown {
         if let Some(key) = &shown {
             tx.scroll_into_view(format!("line-{key}"));
@@ -344,24 +349,22 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let sections = store.sidebar_rows();
-    let heading = sections.iter().find(|section| row_key(&section.project) == anchor);
-    let pinned = store.pinned_items();
-    let item = sections
+    let rows = store.sidebar_rows();
+    let heading = rows
+        .projects
         .iter()
-        .flat_map(|s| s.mixed.iter().chain(&s.local))
-        .chain(&pinned)
-        .find(|item| rows::key(item) == anchor)
-        .or_else(|| heading.filter(|s| s.single)?.local.first());
+        .find(|section| project_key(&section.project) == anchor);
+    let pointed = rows.all().find(|row| row.key() == anchor);
     let room = (cx.window_size().1 - SPACING_1_5 * 2.).min(CARD_LIMIT);
-    let (width, body) = if let Some(item) = item {
+    let (width, body) = if let Some(pointed) = pointed {
+        let item = pointed.item();
         let Some((project, tab)) = store.item_entry(item) else {
             return;
         };
         let Some((group, rows)) = store.group_of(project).zip(sidebar.rows) else {
             return;
         };
-        let names_project = heading.is_none() && store.is_pinned(item) && store.item_projects(item).len() == 1;
+        let names_project = matches!(pointed, Row::Item(_)) && store.is_pinned(item);
         let owner = names_project.then(|| pins::owner(app, group, &p));
         if let Item::Row(row) = item {
             let program = (rows.program)(store, group, row);
@@ -402,23 +405,18 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let body = if store.expanded(&section.project) || section.local.is_empty() {
             summary(app, group, &k)
         } else {
-            let related = sections
-                .iter()
-                .flat_map(|s| s.mixed.iter())
-                .chain(&pinned)
-                .filter(|item| {
-                    let projects = store.item_projects(item);
-                    projects.len() > 1 && projects.iter().any(|g| g.key == section.project)
-                })
-                .cloned()
-                .collect::<Vec<_>>();
+            let related = rows.all().filter(|row| matches!(row, Row::Mixed(_)));
+            let related = related.map(Row::item).filter(|item| {
+                let projects = store.item_projects(item);
+                projects.iter().any(|group| group.key == section.project)
+            });
             col()
                 .key("project-preview")
                 .w_full()
                 .max_h(room)
                 .padding(INLINE_GAP_TIGHT)
                 .scroll(ScrollSpec::default())
-                .child(rows::preview(section, related, &k))
+                .child(rows::preview(section, related.cloned().collect(), &k))
         };
         (CARD_WIDTH, body)
     } else {
@@ -490,10 +488,6 @@ pub(super) fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
     let store = &app[&STORE];
     let (chose, favicon) = (store.project_color(group), store.favicon(group));
     project_tile(app, &group.name, chose, favicon, size)
-}
-
-pub(super) fn row_key(project: &ProjectKey) -> String {
-    format!("project-{project}")
 }
 
 pub(super) fn toggle(app: &mut App, project: &ProjectKey) {

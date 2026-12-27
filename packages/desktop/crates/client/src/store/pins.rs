@@ -4,7 +4,7 @@ use vibest_state::splits::Item;
 use super::Store;
 
 impl Store {
-    fn anchor<'a>(&'a self, item: &'a Item) -> Option<&'a RowId> {
+    pub(super) fn anchor<'a>(&'a self, item: &'a Item) -> Option<&'a RowId> {
         match item {
             Item::Row(row) => Some(row),
             Item::Split { .. } => Some(&self.item_split(item)?.anchor),
@@ -15,18 +15,9 @@ impl Store {
         self.anchor(item).is_some_and(|row| self.sidebar.pinned.holds(row))
     }
 
-    pub fn pinned_items(&self) -> Vec<Item> {
-        self.sidebar
-            .pinned
-            .iter()
-            .filter(|row| {
-                self.inventory
-                    .find(row)
-                    .is_some_and(|(project, entry)| entry.in_sidebar() && self.group_of(project).is_some())
-            })
-            .filter(|row| self.split_of(row).is_none_or(|split| split.anchor == **row))
-            .map(|row| self.item_of(row))
-            .collect()
+    /// Whether a row is under Pinned or comes back to its place from there.
+    pub(super) fn keeps_place(&self, row: &RowId) -> bool {
+        self.sidebar.pinned.holds(row) || self.is_pinned(&self.item_of(row))
     }
 
     pub fn pin_item(&mut self, item: &Item, pin: bool) {

@@ -72,7 +72,7 @@ pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32
             entries.push(item("separate", &icons::LAYERS, "Separate", move |app, _| {
                 app[&STORE].separate(id)
             }));
-            entries.push(pin_row(store, project, source));
+            entries.push(pin_row(store, source));
             if let Some(target) = store.focused_row() {
                 entries.extend(splits(store, source, target, window));
             }
@@ -97,7 +97,7 @@ pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32
     }
     entries.push(MenuEntry::Separator);
     if store.split_of(key).is_none() {
-        entries.push(pin_row(store, project, source));
+        entries.push(pin_row(store, source));
     }
     entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
         app[&STORE].put_away(&put_away.0, &put_away.1);
@@ -206,12 +206,12 @@ fn pin(is_pinned: bool, choose: impl Fn(&mut App, &mut Tx) + 'static) -> MenuEnt
     item("pin", glyph, label, choose)
 }
 
-fn pin_row(store: &Store, project: &ProjectKey, source: &Item) -> MenuEntry {
+fn pin_row(store: &Store, source: &Item) -> MenuEntry {
     let is_pinned = store.is_pinned(source);
-    let (project, source) = (project.clone(), source.clone());
+    let source = source.clone();
     pin(is_pinned, move |app, tx| {
         app[&STORE].pin_item(&source, !is_pinned);
-        tabs::reveal(&app[&STORE], &project, &source, tx);
+        tabs::reveal(&app[&STORE], &source, tx);
     })
 }
 

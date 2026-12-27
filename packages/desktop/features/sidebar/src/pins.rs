@@ -2,6 +2,7 @@ use rune::{El, ScrollSpec, col, row, text};
 use rune_kit::Kit;
 use std::rc::Rc;
 use vibest_client::store::STORE;
+use vibest_client::store::sidebar::Row;
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::splits::Item;
@@ -13,10 +14,8 @@ use super::{PAD, ROW, ROW_GAP, SIDE, name, projects::tile, rows};
 
 const MOST_OF_THE_SIDEBAR: f32 = 0.45;
 
-pub fn view(app: &App, k: &Rc<Kit>) -> Option<El> {
-    let store = &app[&STORE];
-    let items = store.pinned_items();
-    if items.is_empty() {
+pub fn view(pinned: Vec<Row>, k: &Rc<Kit>) -> Option<El> {
+    if pinned.is_empty() {
         return None;
     }
     let p = k.ext::<Palette>();
@@ -36,7 +35,7 @@ pub fn view(app: &App, k: &Rc<Kit>) -> Option<El> {
             .pb(INLINE_GAP - ROW_GAP)
             .scroll(ScrollSpec::default())
             .child(heading)
-            .child(rows::pinned(store, items, k)),
+            .child(rows::pinned(pinned, k)),
     )
 }
 

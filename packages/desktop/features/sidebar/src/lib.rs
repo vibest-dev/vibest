@@ -13,6 +13,7 @@ mod rows;
 
 use rune::{Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, MenuEntry, MenuItem, context_menu};
+use vibest_client::store::sidebar::SidebarRows;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -108,7 +109,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         true => machine_link_rows(&state.environments),
         false => vec![],
     };
-    let rows = rows::projects(app, links, unread, &k);
+    let SidebarRows { pinned, projects } = store.sidebar_rows();
+    let rows = rows::projects(app, projects, links, unread, &k);
     let list = col()
         .key("sidebar-lists")
         .label("Projects")
@@ -150,7 +152,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .gap(ROW_GAP)
                 .children(hubs),
         )
-        .children(pins::view(app, &k))
+        .children(pins::view(pinned, &k))
         .child(rule(0))
         .child(list)
         .child(rule(1))
