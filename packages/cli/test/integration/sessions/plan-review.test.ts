@@ -208,7 +208,6 @@ describe.concurrent("a plan of a scheduled agent", () => {
         )
 
         yield* until(sessionStore.unattended(id), (run) => run !== undefined)
-        yield* prompt
 
         if (order === "while the turn is open") {
           yield* shown
