@@ -44,6 +44,13 @@ case "\${1:-}" in
     fi
     echo '{}'
     ;;
+  request)
+    input=$(cat)
+    if [ -n "\${VIBEST_SESSION_ID:-}" ] && own_conversation; then
+      post /api/hook/agy/request "$input" >/dev/null
+    fi
+    echo '{}'
+    ;;
   stop)
     input=$(cat)
     if [ -n "\${VIBEST_SESSION_ID:-}" ] && own_conversation; then
@@ -58,6 +65,8 @@ exit 0
 
 const hook = (action: string) => [{ type: "command", command: `sh ./hook.sh ${action}`, timeout: 30 }]
 
+const question = { matcher: "ask_question", hooks: hook("request") }
+
 export const files = (version: string) => ({
   [`${PLUGIN}/plugin.json`]: `${JSON.stringify({ name: "vibest", version: version, description: pkg.description }, null, 2)}\n`,
   [`${PLUGIN}/hooks.json`]: `${JSON.stringify(
@@ -67,7 +76,8 @@ export const files = (version: string) => ({
         SessionStart: hook("prompt"),
         PreInvocation: hook("prompt"),
         Stop: hook("stop"),
-        PreToolUse: [{ matcher: "", hooks: hook("guard") }],
+        PreToolUse: [{ matcher: "", hooks: hook("guard") }, question],
+        PostToolUse: [question],
       },
     },
     null,
