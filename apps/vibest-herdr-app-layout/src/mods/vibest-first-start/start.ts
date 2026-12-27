@@ -1,3 +1,4 @@
+import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestHarness } from "@vibest/state/vibest-model"
 
 export interface Offered {
@@ -17,6 +18,66 @@ export interface Folder {
   readonly projectId: string | null
   readonly directory: string
   readonly git: boolean
+}
+
+export const projectFirst = (
+  groups: readonly ProjectGroup[],
+  environmentId: string | null,
+  projectId: string,
+): ProjectGroup | undefined => {
+  for (const group of groups) {
+    const member = group.members.find(
+      (m) => m.environmentId === environmentId && m.project.project.projectId === projectId,
+    )
+
+    if (member) return { ...group, members: [member, ...group.members.filter((m) => m !== member)] }
+  }
+
+  return undefined
+}
+
+const APPEAR_MS = 30_000
+
+interface Waiting<Found> {
+  readonly find: () => Found | undefined
+  readonly found: (value: Found) => void
+  readonly fail: (error: Error) => void
+}
+
+export class Awaited<Found> {
+  private waiting: Waiting<Found> | null = null
+
+  constructor(readonly after: (ms: number, then: () => void) => void) {}
+
+  wait(find: () => Found | undefined): Promise<Found> {
+    return new Promise((found, fail) => {
+      const waiting = { find, found, fail }
+
+      this.waiting = waiting
+      this.after(APPEAR_MS, () => {
+        if (this.waiting === waiting) this.fail()
+      })
+      this.follow(true)
+    })
+  }
+
+  follow(connected: boolean): void {
+    if (this.waiting === null) return
+
+    if (!connected) return this.fail()
+
+    const value = this.waiting.find()
+
+    if (value === undefined) return
+
+    this.waiting.found(value)
+    this.waiting = null
+  }
+
+  private fail(): void {
+    this.waiting?.fail(new Error("the project did not appear"))
+    this.waiting = null
+  }
 }
 
 export interface StartHost<Group> {

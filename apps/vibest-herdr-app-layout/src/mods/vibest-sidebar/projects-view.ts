@@ -42,6 +42,7 @@ export interface ProjectsUi {
   closeCard(cx: Context): void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
+  showPage(): void
   fold(projectKey: string, folded: boolean): void
   openRow(row: MemberRow, cx: Context): void
   readonly copiedLogin: string | null
@@ -499,7 +500,25 @@ export class ProjectsView {
       .child(div().text_size(BODY).text_color(this.t.muted).child("Add project"))
   }
 
-  list({ pinned, projects }: SidebarRows, links: readonly MachineLinkRow[], note: string, connected: boolean) {
+  note(note: string, leadsToPage: boolean): Element {
+    const words = leadsToPage
+      ? button("project-note", note)
+          .cursor_pointer()
+          .hover((s) => s.text_color(this.t.foreground))
+          .on_click(() => this.ui.showPage())
+          .child(note)
+      : readable("project-note", note)
+
+    return words.flex_1().min_w(0).truncate().text_right().justify_end()
+  }
+
+  list(
+    { pinned, projects }: SidebarRows,
+    links: readonly MachineLinkRow[],
+    note: string,
+    connected: boolean,
+    noteLeadsToPage: boolean,
+  ) {
     const named = withControlNames([...pinned, ...projects], rowName)
     const groups = new Map(projects.flatMap((row) => (row.kind === "project" ? [[row.group.key, row.group]] : [])))
 
@@ -518,7 +537,7 @@ export class ProjectsView {
       pinned: pinned.length === 0 ? [] : [this.heading("Pinned"), ...rows.slice(0, pinned.length)],
       projects: [
         this.heading("Projects")
-          .child(readable("project-note", note).flex_1().min_w(0).truncate().text_right().justify_end())
+          .child(this.note(note, noteLeadsToPage))
           .child(iconButton(this.t, "project-new", "plus", "Add project", () => this.ui.addProject())),
         ...empty,
         ...rows.slice(pinned.length),

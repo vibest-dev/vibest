@@ -1,12 +1,10 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { VibestState } from "@vibest/state/vibest-model"
 import { machines, spaces } from "herdr"
 
-import { type FirstStart, firstStart, type InTheMiddle } from "./first-start.ts"
-import { projectPageKey } from "./project-selection.ts"
-import { SharedVibestState } from "./vibest-source.ts"
+import { type FirstPage, type FirstStart, firstStart, type InTheMiddle } from "./first-start.ts"
+import { feed, hubPage, projectPageKey } from "./project-selection.ts"
 import { viewState } from "./view-state.ts"
-
-const feed = new SharedVibestState()
 
 const inTheMiddle = (): InTheMiddle => {
   if (projectPageKey() !== null) return "page"
@@ -16,20 +14,23 @@ const inTheMiddle = (): InTheMiddle => {
   return machines().some((machine) => machine.name === null && machine.layout === "loading") ? "loading" : "nothing"
 }
 
-export const firstStartNow = (
-  known: { readonly installed?: boolean | null; readonly talked?: boolean | null } = {},
-): FirstStart => {
-  const { note, projects } = feed.state
+export const terminalInTheMiddle = (): boolean => inTheMiddle() === "terminal"
 
-  return firstStart({
+export const firstStartNow = (
+  { note, projects }: VibestState,
+  known: { readonly installed?: boolean | null; readonly talked?: boolean | null } = {},
+): FirstStart =>
+  firstStart({
     note,
     installed: known.installed ?? null,
     talked: known.talked ?? null,
     usedBefore: viewState.recentProjects.get().length > 0,
     projects: projects.length,
     middle: inTheMiddle(),
+    hub: hubPage() !== null,
   })
-}
+
+export const firstPageNow = (): FirstPage | null => (terminalInTheMiddle() ? null : firstStartNow(feed.listed).page)
 
 export const lastUsedProject = (groups: readonly ProjectGroup[]): ProjectGroup | undefined => {
   const recent = viewState.recentProjects.get()

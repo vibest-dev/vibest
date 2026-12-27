@@ -329,7 +329,7 @@ export class SharedVibestState {
   repliesRaw = ""
   replyList: readonly SessionReply[] = []
 
-  get state(): VibestState {
+  get listed(): VibestState {
     const raw = String(shared(STATE) ?? "")
 
     if (raw !== this.raw) {
@@ -337,7 +337,11 @@ export class SharedVibestState {
       this.value = leadingInHc(withRemoteHelpers(viewOf(raw, CONNECTING)))
     }
 
-    return placed(this.value, sessionTerminals())
+    return this.value
+  }
+
+  get state(): VibestState {
+    return placed(this.listed, sessionTerminals())
   }
 
   get harnesses(): readonly HarnessList[] {

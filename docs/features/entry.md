@@ -115,10 +115,13 @@ agent that needs an update or a setup has a button for it. The × and Escape clo
 of the app until there was a conversation. Nothing is stored about it.
 
 When vibestd does not run, the window first offers **Start Vibest**; when `vibest` is not installed, it shows the line
-to give to a coding agent. Both go on by themselves once vibestd answers. vibestd cannot be asked then, so a person who
+to give to a coding agent. Both go on by themselves once vibestd answers. When it does not answer in 15 seconds after its
+start, the window says "Couldn't start Vibest" and offers the button again; when it does not match the layout, the window closes and the
+middle says so. vibestd cannot be asked before it answers, so a person who
 opened a project in this layout before gets no window.
 
 While no terminal is open, the middle says the same: Vibest is not running or not installed, or which folder to work in
-when there is no project. With projects and none open, the last used one opens. A project whose panel was never used and
+when there is no project. Attention and Automation hide that page: the note beside Projects stays then, and a click on it leads back.
+With projects and none open, the last used one opens. A project whose panel was never used and
 that has no conversation starts with the panel on Agents. It counts as working when a new person gets from an empty
 computer to an open conversation with a folder, a coding agent and Start.

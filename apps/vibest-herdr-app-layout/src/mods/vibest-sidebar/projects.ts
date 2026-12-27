@@ -10,7 +10,7 @@ import { checking, focused, notify, openOverlay, pickFolder, run, spaces, termin
 
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
 import { firstStartNow } from "../../shared/first-start-now.ts"
-import { pageSaysNote } from "../../shared/first-start.ts"
+import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
@@ -24,6 +24,7 @@ import {
   type Selected,
   selected,
   selectTabIndex,
+  showBelowHub,
   showTabs,
   projectPageKey,
   switchRecentTab,
@@ -78,6 +79,10 @@ export class Projects implements ProjectsUi {
       this.addedProjectId = projectId
       task.notify()
     })
+  }
+
+  showPage(): void {
+    showBelowHub()
   }
 
   copyLogin(command: string, cx: Context): void {
@@ -301,8 +306,15 @@ export class Projects implements ProjectsUi {
       selected: this.selected,
     })
 
-    const note = !checking() && pageSaysNote(firstStartNow()) ? "" : state.note
+    const connected = state.note === ""
+    const start = connected || checking() ? null : firstStartNow(state)
 
-    return { rows, linkRows, note, connected: state.note === "" }
+    return {
+      rows,
+      linkRows,
+      note: start && pageSaysNote(start) ? "" : state.note,
+      connected,
+      noteLeadsToPage: start !== null && noteLeadsToPage(start),
+    }
   }
 }

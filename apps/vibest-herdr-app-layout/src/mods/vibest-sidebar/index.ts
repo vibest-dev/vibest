@@ -74,7 +74,7 @@ export default class Sidebar extends View {
 
       if (!checking()) {
         this.projects.followAdded(groups)
-        this.firstStart.follow(groups)
+        this.firstStart.follow(groups, state)
       }
 
       return div()
@@ -100,7 +100,7 @@ export default class Sidebar extends View {
 
     return new SidebarView(theme).render(
       hubRows,
-      projectsView.list(frame.rows, frame.linkRows, frame.note, frame.connected),
+      projectsView.list(frame.rows, frame.linkRows, frame.note, frame.connected, frame.noteLeadsToPage),
       spaceList,
       this.scroll,
       (height, cx) => this.resized(height, reveal, cx),

@@ -13,10 +13,10 @@ import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { followView, newTop, startRequest, startTop } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { addProject, everTalked, SharedVibestState } from "../../shared/vibest-source.ts"
+import { addProject, SharedVibestState } from "../../shared/vibest-source.ts"
 import { INSTALL_LINE } from "./install-line.ts"
-import { type Folder, offeredHarnesses, startFirst } from "./start.ts"
-import { VibestProgram } from "./vibest-program.ts"
+import { Awaited, type Folder, offeredHarnesses, projectFirst, startFirst } from "./start.ts"
+import { type ProgramView, VibestProgram } from "./vibest-program.ts"
 import { firstPageView, type PageShown, popupView, terminalBar } from "./view.ts"
 
 interface FirstStartProps {
@@ -24,10 +24,14 @@ interface FirstStartProps {
   readonly terminalTitle?: string
 }
 
-interface AwaitedProject {
-  readonly projectId: string
-  readonly found: (group: ProjectGroup) => void
-}
+const vibestProgram = new VibestProgram(exec)
+
+const programView = (cx: AsyncContext): ProgramView => ({
+  notify: () => cx.notify(),
+  spawn: (task) => {
+    cx.spawn((running) => task((ms, then) => void running.timer.after(ms, then, { owner: null })), { owner: null })
+  },
+})
 
 const given = (): FirstStartProps => props() ?? {}
 
@@ -36,36 +40,39 @@ const inGitRepository = async (directory: string): Promise<boolean> =>
 
 export default class FirstStartView extends View {
   feed: SharedVibestState
-  program: VibestProgram
+  programView: ProgramView
   known: FirstStart["vibest"]
   copied: boolean
   picked: string | null
   folder: Folder | null
   starting: boolean
   note: string
-  asked: boolean
-  awaited: AwaitedProject | null
+  awaited: Awaited<ProjectGroup>
   handle: FocusHandle
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.feed = new SharedVibestState()
-    this.program = new VibestProgram(cx)
+    this.programView = programView(cx)
     this.known = "waiting"
     this.copied = false
     this.picked = null
     this.folder = null
     this.starting = false
     this.note = ""
-    this.asked = false
-    this.awaited = null
+    this.awaited = new Awaited((ms, then) => this.cx.timer.after(ms, then))
     this.handle = cx.focus_handle()
     this.cx = cx
 
-    if (given().overlay && given().terminalTitle === undefined) this.handle.focus()
+    if (given().terminalTitle !== undefined) return
+
+    vibestProgram.join(this.programView)
+
+    if (given().overlay) this.handle.focus()
   }
 
   close(): void {
+    vibestProgram.leave(this.programView)
     this.handle.release()
   }
 
@@ -81,15 +88,6 @@ export default class FirstStartView extends View {
     cx.notify()
   }
 
-  closeIfTalkedBefore(): void {
-    if (this.asked) return
-
-    this.asked = true
-    this.cx.spawn(async () => {
-      if (await everTalked().catch(() => false)) this.dismiss()
-    })
-  }
-
   chooseFolder(): void {
     this.cx.spawn(async (task) => {
       const directory = await pickFolder({ prompt: "Choose" })
@@ -102,30 +100,10 @@ export default class FirstStartView extends View {
     })
   }
 
-  localGroup(projectId: string): ProjectGroup | undefined {
+  localProject(projectId: string): ProjectGroup | undefined {
     const { state } = this.feed
 
-    return projectGroups(state).find((group) =>
-      group.members.some(
-        (m) => m.environmentId === state.localEnvironmentId && m.project.project.projectId === projectId,
-      ),
-    )
-  }
-
-  listed(projectId: string): Promise<ProjectGroup> {
-    const group = this.localGroup(projectId)
-
-    return group ? Promise.resolve(group) : new Promise((found) => (this.awaited = { projectId, found }))
-  }
-
-  followAwaited(): void {
-    const group = this.awaited && this.localGroup(this.awaited.projectId)
-
-    if (!group) return
-
-    this.awaited!.found(group)
-
-    this.awaited = null
+    return projectFirst(projectGroups(state), state.localEnvironmentId, projectId)
   }
 
   begin(folder: Folder, harness: VibestHarness, cx: Context): void {
@@ -138,9 +116,9 @@ export default class FirstStartView extends View {
       try {
         await startFirst(folder, harness.id, {
           addProject,
-          listed: (projectId) => this.listed(projectId),
+          listed: (projectId) => this.awaited.wait(() => this.localProject(projectId)),
           open: async (group, id) => {
-            newTop(group, true, this.feed.state.localEnvironmentId)
+            newTop(group, true)
 
             await startTop(startRequest()!, { harness: id }, "")
           },
@@ -177,27 +155,25 @@ export default class FirstStartView extends View {
     const { state } = this.feed
 
     if (!checking()) {
-      this.program.follow(state.note)
+      vibestProgram.follow(state.note, this.programView)
 
-      if (overlay) this.followAwaited()
+      if (overlay) this.awaited.follow(state.note === "")
       else followView()
     }
 
-    const { vibest, page } = firstStartNow({ installed: this.program.installed })
+    const { vibest, page } = firstStartNow(state, { installed: vibestProgram.installed })
 
     if (vibest !== "waiting" && vibest !== "looking") this.known = vibest
-
-    if (!checking() && overlay && vibest === "ready") this.closeIfTalkedBefore()
 
     const list = harnessView(state, this.feed.harnesses, state.localEnvironmentId)
 
     const shown: PageShown = {
       page: vibest === "ready" ? page : this.known === "ready" ? "waiting" : this.known,
       program: {
-        starting: this.program.starting,
-        failed: this.program.failed,
+        starting: vibestProgram.starting,
+        failed: vibestProgram.failed,
         copied: this.copied,
-        start: (cx) => this.program.start(cx),
+        start: () => vibestProgram.start(this.programView),
         copy: (cx) => this.copy(cx),
       },
       harnesses: { ...offeredHarnesses(list.harnesses), loading: list.loading, failed: list.failed },

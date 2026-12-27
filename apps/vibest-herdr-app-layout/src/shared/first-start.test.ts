@@ -1,7 +1,7 @@
 import { MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
-import { firstStart, type FirstStartFacts, pageSaysNote } from "./first-start.ts"
+import { firstStart, type FirstStartFacts, noteLeadsToPage, pageSaysNote } from "./first-start.ts"
 
 const fresh: FirstStartFacts = {
   note: "",
@@ -10,13 +10,14 @@ const fresh: FirstStartFacts = {
   usedBefore: false,
   projects: 0,
   middle: "nothing",
+  hub: false,
 }
 
 const stopped: FirstStartFacts = { ...fresh, note: NOT_CONNECTED, installed: true, talked: null }
 
 describe("the first start", () => {
   it("asks for a folder in the popup and behind it, on a computer without a project", () => {
-    expect(firstStart(fresh)).toEqual({ vibest: "ready", popup: true, page: "folder" })
+    expect(firstStart(fresh)).toMatchObject({ vibest: "ready", popup: true, page: "folder" })
   })
 
   it("opens the project that is there behind the popup, and then leaves its page alone", () => {
@@ -30,9 +31,17 @@ describe("the first start", () => {
   })
 
   it("says first that Vibest does not run or is not installed", () => {
-    expect(firstStart(stopped)).toEqual({ vibest: "stopped", popup: true, page: "stopped" })
-    expect(firstStart({ ...stopped, installed: false })).toEqual({ vibest: "missing", popup: true, page: "missing" })
-    expect(firstStart({ ...stopped, installed: null })).toEqual({ vibest: "looking", popup: true, page: "looking" })
+    expect(firstStart(stopped)).toMatchObject({ vibest: "stopped", popup: true, page: "stopped" })
+    expect(firstStart({ ...stopped, installed: false })).toMatchObject({
+      vibest: "missing",
+      popup: true,
+      page: "missing",
+    })
+    expect(firstStart({ ...stopped, installed: null })).toMatchObject({
+      vibest: "looking",
+      popup: true,
+      page: "looking",
+    })
   })
 
   it("shows only the page while Vibest cannot be asked, to a person who opened a project before", () => {
@@ -47,7 +56,11 @@ describe("the first start", () => {
   })
 
   it("waits without words while it connects or the spaces load", () => {
-    expect(firstStart({ ...fresh, note: "Connecting…" })).toEqual({ vibest: "waiting", popup: false, page: "waiting" })
+    expect(firstStart({ ...fresh, note: "Connecting…" })).toMatchObject({
+      vibest: "waiting",
+      popup: false,
+      page: "waiting",
+    })
     expect(firstStart({ ...fresh, note: "Connecting…", middle: "page" }).page).toBeNull()
     expect(firstStart({ ...fresh, projects: 1, middle: "loading" }).page).toBe("waiting")
   })
@@ -60,5 +73,19 @@ describe("the first start", () => {
     expect(pageSaysNote(firstStart(stopped))).toBe(true)
     expect(pageSaysNote(firstStart({ ...stopped, middle: "terminal" }))).toBe(false)
     expect(pageSaysNote(firstStart({ ...fresh, note: "Connecting…" }))).toBe(false)
+  })
+
+  it("keeps the note beside Projects while Attention or Automation is shown, and leads from there to the page", () => {
+    const start = firstStart({ ...stopped, usedBefore: true, hub: true })
+
+    expect(start).toMatchObject({ popup: false, page: null, pageBelowHub: "stopped" })
+    expect(pageSaysNote(start)).toBe(false)
+    expect(noteLeadsToPage(start)).toBe(true)
+  })
+
+  it("does not lead from Attention to a page where a terminal is", () => {
+    expect(noteLeadsToPage(firstStart({ ...stopped, middle: "terminal", hub: true }))).toBe(false)
+    expect(noteLeadsToPage(firstStart({ ...fresh, projects: 1, hub: true }))).toBe(false)
+    expect(noteLeadsToPage(firstStart(stopped))).toBe(false)
   })
 })
