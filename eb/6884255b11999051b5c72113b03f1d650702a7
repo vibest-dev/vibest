@@ -1,0 +1,29 @@
+.github/workflows/walk-r26.yml
+  s_fb409922849ace::t_714c4376ee7857 19,72
+walk/walk_herdr.py
+  s_496e594eadb9dd::t_4382044276440f 2,9,51-67,72,74,122-124,127-134,136-137,142,144-154,159,163-173,176-177,179-200,202,204-206,208-222,234-235,241-247,250-251,279,282,286,288-289,295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "eb6884255b11999051b5c72113b03f1d650702a7",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "unknown"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
