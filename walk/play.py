@@ -77,6 +77,24 @@ def press(name, spots, start=False, wait=WAIT):
     click(find(name, spots, start, wait))
 
 
+def start_spots():
+    return middle((0, -60), (130, 0), (0, 0), (20, 20), (130, 40))
+
+
+def escape_closes():
+    find("Change folder", card())
+    typed("abc")
+    key(ENTER)
+    time.sleep(2)
+    picture("02-typed-with-card")
+    check("typing with the card open starts nothing", sessions(REPO) == [])
+    check("the card is still there", there("Change folder", card()) is not None)
+    key(ESC)
+    time.sleep(1.5)
+    picture("02-after-escape")
+    check("Escape closes the card", there("Change folder", card(), wait=3) is None)
+
+
 def dark(path, x, y):
     said = sh("convert", path, "-crop", f"1x1+{win['x'] + x}+{win['y'] + y}", "-colorspace", "Gray", "-format", "%[fx:mean]", "info:")
     return float(said) < 0.3
@@ -141,8 +159,12 @@ def choose_folder(path):
         press("Choose", middle((0, 0)))
     else:
         typed(path)
+        time.sleep(1)
+        key("Delete")
+        time.sleep(0.5)
         picture("04-folder-typed")
-        key(ENTER)
+        go(1217, 837)
+        pt("path", "down", "up")
     time.sleep(2)
     picture("05-folder-chosen")
 
@@ -169,9 +191,7 @@ def clones():
 
 
 def new_session():
-    find("Change folder", card())
-    key(ESC)
-    time.sleep(1)
+    escape_closes()
     press("New session in repo", side())
     time.sleep(1)
     picture("02-plus")
@@ -216,20 +236,20 @@ def attention():
     key(ESC)
     time.sleep(1)
     picture("03-page")
-    check("the page has Start Vibest", there("Start Vibest", middle((130, 0), (130, 40))) is not None)
+    check("the page has Start Vibest", there("Start Vibest", start_spots()) is not None)
     check("the sidebar does not say it too", there("Not connected to vibest", side(), wait=3) is None)
     press("Attention", side())
     time.sleep(1)
     picture("04-attention")
     note = there("Not connected to vibest", side())
     check("the sidebar says Not connected to vibest", note is not None)
-    check("Start Vibest is not shown", there("Start Vibest", middle((130, 0), (130, 40)), wait=3) is None)
+    check("Start Vibest is not shown", there("Start Vibest", start_spots(), wait=3) is None)
     if note is None:
         return
     click(note)
     time.sleep(1)
     picture("05-back")
-    press("Start Vibest", middle((130, 0), (130, 40)))
+    press("Start Vibest", start_spots())
     time.sleep(1)
     picture("06-starting")
     check("the page goes on to Choose folder", there("Choose folder", middle((130, -60), (130, 0), (130, 40))) is not None)
