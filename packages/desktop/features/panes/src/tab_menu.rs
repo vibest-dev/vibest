@@ -16,11 +16,11 @@ use vibest_kernel::{App, Builder, Slot};
 use vibest_state::confirm_text::{confirm_title, name_list};
 use vibest_state::groups::{ProjectMember, group_agents};
 use vibest_state::model::{Session, running_agents};
-use vibest_state::project_tabs::TabEntry;
 use vibest_state::session_archive::{
     archive_note, archive_prompt, archive_refused_asks, archive_refused_prompt, has_own_worktree,
 };
 use vibest_state::split_layout::Side;
+use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
 use vibest_ui::icons;
 use vibest_ui::messages::{self, Kind, Message};
@@ -50,18 +50,39 @@ pub fn register(app: &mut Builder) {
 }
 
 /// The menu of a session's or a terminal's tab.
-pub fn entries(app: &App, project: &ProjectKey, key: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
+pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> Vec<MenuEntry> {
     let store = &app[&STORE];
-    let Some(tab) = store.all_tabs(project).find(|tab| &tab.row == key) else {
+    let key = match source {
+        Item::Row(key) => key,
+        Item::Split { split_id } => {
+            let id = *split_id;
+            let mut entries = vec![item("separate", &icons::LAYERS, "Separate", move |app, _| {
+                app[&STORE].separate(id)
+            })];
+            if let Some(target) = store.focused_row() {
+                entries.extend(splits(store, source, target, window));
+            }
+            return entries;
+        }
+    };
+    if !store.all_tabs(project).any(|tab| &tab.row == key) {
         return vec![];
     };
-    let of = (project.clone(), key.clone());
-    let (renamed, put_away) = (of.clone(), of);
-    let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
-        tabs::rename(app, &renamed.0, &renamed.1);
-    })];
-    if let Some(target) = store.focused_row().filter(|_| store.tab().is_some()) {
-        entries.extend(splits(store, tab, target, window));
+    let put_away = (project.clone(), key.clone());
+    let mut entries = vec![];
+    if store.split_of(key).is_some() {
+        let row = key.clone();
+        entries.push(item("take-out", &icons::LAYERS, "Take out", move |app, _| {
+            app[&STORE].detach(&row)
+        }));
+    } else {
+        let renamed = put_away.clone();
+        entries.push(item("rename", &icons::SQUARE_PEN, "Rename…", move |app, tx| {
+            tabs::edit_row(app, &renamed.0, &renamed.1, tx);
+        }));
+        if let Some(target) = store.focused_row() {
+            entries.extend(splits(store, source, target, window));
+        }
     }
     entries.push(MenuEntry::Separator);
     entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
@@ -142,26 +163,21 @@ pub fn close_start() -> MenuEntry {
     item("close", &icons::X, "Close tab", |app, _| app[&STORE].close_start())
 }
 
-fn splits(store: &Store, tab: &TabEntry, target: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
+fn splits(store: &Store, source: &Item, target: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
     [
         ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
         ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),
     ]
     .into_iter()
     .filter_map(|(name, glyph, label, side)| {
-        let key = tab.key();
-        let to = store.beside(side)?;
-        if !store.offers_side(&store.item_of(&key), target, side, window) {
+        if !store.offers_side(source, target, side, window) {
             return None;
         }
-        let on = tab.environment_id().to_owned();
-        let same = &key == target;
-        Some(item(name, glyph, label, move |app, _| {
-            if same {
-                app[&STORE].new_terminal_beside(to.clone(), &on);
-            } else {
-                app[&STORE].seat(&key, &to);
-            }
+        let to = store.beside(side)?;
+        let source = source.clone();
+        Some(item(name, glyph, label, move |app, _| match &source {
+            Item::Row(row) if row == &to.pane => app[&STORE].new_terminal_beside(to.clone(), row.environment_id()),
+            _ => app[&STORE].put(source.clone(), &to.pane, Some(side)),
         }))
     })
     .collect()

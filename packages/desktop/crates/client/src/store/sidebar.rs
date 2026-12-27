@@ -108,6 +108,18 @@ impl Sidebar {
 }
 
 impl Store {
+    pub fn item_entry<'a>(&'a self, item: &Item) -> Option<(&'a ProjectKey, &'a vibest_state::project_tabs::TabEntry)> {
+        self.inventory.find(match item {
+            Item::Row(row) => row,
+            Item::Split { .. } => &self.item_split(item)?.anchor,
+        })
+    }
+
+    pub fn sidebar_item(&self) -> Option<Item> {
+        self.shown_key()?;
+        Some(self.item_of(self.focused_row()?))
+    }
+
     pub fn item_split(&self, item: &Item) -> Option<&Split> {
         let Item::Split { split_id } = item else { return None };
         self.splits.get(*split_id)
