@@ -1,0 +1,27 @@
+packages/desktop/features/chat/src/request.rs
+  s_15a93171e0ad52::t_b5f334c8a3ddd8 612-613
+  s_15a93171e0ad52::t_72a2ba6a31b7cb 607-608
+packages/desktop/features/chat/scripts/keeps-a-plans-buttons-under-its-words.json
+  s_15a93171e0ad52::t_309285150c4497 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "77bbfe4c87e409eb1b2d201b2a8f4293113d4c5e",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_309285150c4497": 24,
+    "t_72a2ba6a31b7cb": 24,
+    "t_b5f334c8a3ddd8": 24
+  }
+}
