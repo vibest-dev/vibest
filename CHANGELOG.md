@@ -3,6 +3,48 @@
 Every vibest API is experimental until it is declared stable (`.agents/rules/api-stability.md`): it may change in any
 release. Each release lists what broke, who is affected and how to migrate under "Breaking changes".
 
+## 0.0.9
+
+### Highlights
+
+- **The Herdr layout is organized by project.** The sidebar keeps the agents and terminals of a project together. Pin the ones you use most. A folded project still shows the one you have open.
+- **Answer your agents in one place.** When an agent asks for permission, has a question or wants a plan approved, answer it in Attention. You don’t have to open its terminal.
+- **Do more without leaving the Herdr layout.** Archive an agent, hand it to another program, or start one from a task, an issue or a branch.
+- **See every agent on your connected computers.** Agents started from another computer are listed too, and a computer that restarted no longer stays offline.
+- **New agents get useful names.** An agent is named after the first words of its task instead of `Vibest/<folder>`.
+
+### Changelog
+
+**New**
+
+- The Herdr layout can archive and hand off agents, start with a task and show the count in the Dock (#1731)
+- The Herdr layout takes your changes to a merged pull request (#1732)
+- See what agents are waiting for, answer forms and follow issues in the Herdr layout (#1734)
+- Shorten the coordinator text: evidence from agents, no built-in agent named (#1748)
+- List the runs a session started (#1749)
+- Chat with every agent: read, answer and steer its conversation from a client (#1741)
+- Name a new agent after its first words (#1764)
+- Answer Grok Build and Antigravity choice questions in Attention and chat (#1780)
+- Answer permissions, questions and plans in Herdr Attention (#1776)
+- A scheduled agent no longer waits forever when it asks something (#1785)
+
+**Fixed**
+
+- Fix another computer staying shown as offline after it restarts (#1736)
+- Do not report a message as not started while the agent compacts its conversation (#1737)
+- The issue line in Attention shows the issue instead of starting a new agent (#1742)
+- Form fields show, narrow windows fit, and agents start from issues and branches (#1747)
+- Keep the conversation open after handing it to another program (#1757)
+- Say when Claude Code never sent the message it was started with (#1761)
+- A handoff finishes even when its dialog or window is closed (#1760)
+- A /compact that starts Claude Code ends with the compaction, and Grok Build takes messages after a refused key (#1763)
+- Stop ends the turn while an agent asks in its terminal, and a failed turn reads as an error in every program (#1766)
+- An agent hears when the background agent of its helper waits for you (#1782)
+- See every agent on a computer you are connected to, whoever started it (#1787)
+- Reduce vibestd memory and latency (#1768)
+
+Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.8...v0.0.9
+
 ## 0.0.8
 
 ### Highlights
