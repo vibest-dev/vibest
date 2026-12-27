@@ -58,8 +58,6 @@ export * from "./errors.ts"
 
 export { McpMetadataCache } from "./metadata-cache.ts"
 
-export { NpxResolver } from "./npx-resolver.ts"
-
 export { McpOAuth } from "./oauth.ts"
 
 export { McpPool } from "./pool.ts"

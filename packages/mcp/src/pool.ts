@@ -15,10 +15,8 @@ import {
   Equal,
   Exit,
   FiberSet,
-  FileSystem,
   Hash,
   Layer,
-  Path,
   RcMap,
   Scope,
   Semaphore,
@@ -127,8 +125,6 @@ export const defaultIdleTimeoutMs = (config: Mcp.ServerConfig): number => {
 type DirectServices =
   | App.Service
   | ChildProcessSpawner.ChildProcessSpawner
-  | FileSystem.FileSystem
-  | Path.Path
   | Processes.Service
   | Secret.Service
   | SecureRandom.SecureRandom
@@ -207,8 +203,6 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
   const services = Context.pick(
     App.Service,
     ChildProcessSpawner.ChildProcessSpawner,
-    FileSystem.FileSystem,
-    Path.Path,
     FetchHttpClient.Fetch,
     Processes.Service,
     Secret.Service,
@@ -657,8 +651,6 @@ export const node = LayerNode.make({
   deps: [
     App.node,
     PlatformNode.childProcessSpawner,
-    PlatformNode.fileSystem,
-    PlatformNode.path,
     PlatformNode.fetch,
     PlatformNode.secureRandom,
     Secret.node,
