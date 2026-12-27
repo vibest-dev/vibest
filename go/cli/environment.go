@@ -280,7 +280,12 @@ func qrText(text string) (string, error) {
 	var out strings.Builder
 	for y := -qrMargin; y < code.Size+qrMargin; y += 2 {
 		for x := -qrMargin; x < code.Size+qrMargin; x++ {
-			fmt.Fprintf(&out, "\x1b[38;5;%d;48;5;%dm▀", color(x, y), color(x, y+1))
+			top, bottom := color(x, y), color(x, y+1)
+			cell := "▄"
+			if top == bottom {
+				cell = " "
+			}
+			fmt.Fprintf(&out, "\x1b[38;5;%d;48;5;%dm%s", bottom, top, cell)
 		}
 		out.WriteString("\x1b[0m\n")
 	}

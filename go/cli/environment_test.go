@@ -282,7 +282,7 @@ func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
 	}
 }
 
-func TestQRTextColorsBothHalvesOfEveryCellSoThatFontsLeaveNoGaps(t *testing.T) {
+func TestQRTextLeavesTheTopOfEveryLineToTheBackgroundBecauseFontsDoNotReachIt(t *testing.T) {
 	const link = "vibest://connect?link=0123456789abcdef0123456789abcdef"
 	drawn, err := qrText(link)
 	if err != nil {
@@ -292,7 +292,7 @@ func TestQRTextColorsBothHalvesOfEveryCellSoThatFontsLeaveNoGaps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cell := regexp.MustCompile("\x1b\\[38;5;(16|231);48;5;(16|231)m▀")
+	cell := regexp.MustCompile("\x1b\\[38;5;(16|231);48;5;(16|231)m([ ▄])")
 	width := code.Size + 2*qrMargin
 	rows := strings.Split(strings.TrimSuffix(drawn, "\n"), "\n")
 	if len(rows) != (width+1)/2 {
@@ -303,9 +303,10 @@ func TestQRTextColorsBothHalvesOfEveryCellSoThatFontsLeaveNoGaps(t *testing.T) {
 		if len(cells) != width || cell.ReplaceAllString(line, "") != "\x1b[0m" {
 			t.Fatalf("row %d has %d cells of %d: %q", row, len(cells), width, line)
 		}
-		for column, colors := range cells {
+		for column, found := range cells {
 			x, y := column-qrMargin, row*2-qrMargin
-			if (colors[1] == "16") != code.Black(x, y) || (colors[2] == "16") != code.Black(x, y+1) {
+			top, bottom := code.Black(x, y), code.Black(x, y+1)
+			if (found[2] == "16") != top || (found[1] == "16") != bottom || (found[3] == " ") != (top == bottom) {
 				t.Fatalf("the cell at %d, %d is not the one of the code", x, y)
 			}
 		}
