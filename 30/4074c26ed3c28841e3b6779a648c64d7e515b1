@@ -1,0 +1,23 @@
+walk/release.py
+  s_a59b7ce4168991::t_39ed626fb4d8af 350-351
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "304074c26ed3c28841e3b6779a648c64d7e515b1",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_15427b1cca61b1": 16,
+    "t_39ed626fb4d8af": 16
+  }
+}
