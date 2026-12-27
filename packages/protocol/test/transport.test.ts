@@ -1,10 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { DIRECTORY_HEADER, ENVIRONMENT_ID_HEADER, PREFER_HEADER } from "@vibest/schema/headers"
 import { SPILL_BYTES } from "@vibest/schema/spill"
-import { OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, type HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { forwarded, STABLE_CALLS } from "../src/access.ts"
 import { VibestApi } from "../src/api.ts"
+import { callerGroup, described, group, protocolGroup } from "../src/endpoint.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "../src/middleware.ts"
 
 const METHODS = ["get", "post", "put", "patch", "delete"] as const
 
@@ -109,5 +111,34 @@ describe("conditional HTTP transport", () => {
     assert.notInclude(success("event.subscribe"), "Spilled")
     assert.strictEqual(operation("server.ping").responses[200]?.description, "ServerInfo")
     assert.strictEqual(operation("server.stop").responses[200]?.description, "ServerStopped")
+  })
+
+  it("group helpers preserve each group's exact middleware type", () => {
+    const endpoint = HttpApiEndpoint.get("sample.get", "/api/sample").pipe(described("Sample", "open"))
+    const bare = group("sample", "Sample", endpoint)
+    const proto = protocolGroup("sample", "Sample", endpoint)
+    const called = callerGroup("sample", "Sample", endpoint)
+
+    const hasMiddleware =
+      <M>() =>
+      <G extends HttpApiGroup.Constraint>(
+        _group: G,
+        ..._proof: [M] extends [HttpApiEndpoint.Middleware<HttpApiGroup.Endpoints<G>>] ? [] : [never]
+      ) =>
+        undefined
+
+    hasMiddleware<ProtocolMiddleware>()(proto)
+    hasMiddleware<ProtocolMiddleware>()(called)
+    hasMiddleware<CallerMiddleware>()(called)
+
+    // @ts-expect-error -- group attaches no ProtocolMiddleware
+    hasMiddleware<ProtocolMiddleware>()(bare)
+
+    // @ts-expect-error -- protocolGroup attaches no CallerMiddleware
+    hasMiddleware<CallerMiddleware>()(proto)
+
+    assert.strictEqual(bare.endpoints["sample.get"].middlewares.size, 0)
+    assert.deepStrictEqual([...proto.endpoints["sample.get"].middlewares], [ProtocolMiddleware])
+    assert.deepStrictEqual([...called.endpoints["sample.get"].middlewares], [CallerMiddleware, ProtocolMiddleware])
   })
 })

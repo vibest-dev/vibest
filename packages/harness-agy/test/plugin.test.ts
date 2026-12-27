@@ -22,14 +22,18 @@ describe("@vibest/harness-agy", () => {
     VIBEST_PROCESS_ID: "3",
   }
 
-  const run = (event: string, payload: { readonly conversationId?: string }, env: Record<string, string> = agent) =>
+  const run = (
+    event: string,
+    payload: { readonly conversationId?: string; readonly toolCall?: { name: string } },
+    env: Record<string, string> = agent,
+  ) =>
     new Promise<{ readonly code: number; readonly stdout: string }>((resolve, reject) => {
       const hooks = JSON.parse(files[`${PLUGIN}/hooks.json`]!).vibest as Record<
         string,
-        Array<{ command?: string; hooks?: Array<{ command: string }> }>
+        Array<{ matcher?: string; command?: string; hooks?: Array<{ command: string }> }>
       >
 
-      const entry = hooks[event]![0]!
+      const entry = hooks[event]!.find((candidate) => !payload.toolCall || candidate.matcher === payload.toolCall.name)!
 
       const child = childProcess.spawn("sh", ["-c", entry.command ?? entry.hooks![0]!.command], {
         cwd: root,
@@ -89,6 +93,23 @@ describe("@vibest/harness-agy", () => {
       recorded.slice(3).map((r) => r.path),
       ["/api/hook/agy/prompt", "/api/hook/agy/execution-end"],
     )
+  })
+
+  it("reports its own questions before and after the dialog without answering agy", async () => {
+    recorded.length = 0
+    respond(() => ({ status: 204 }))
+    const env = { ...agent, VIBEST_PROCESS_ID: "4" }
+    const toolCall = { name: "ask_question" }
+
+    for (const name of ["PreToolUse", "PostToolUse"]) {
+      const input = { conversationId: "main", toolCall }
+      assert.deepStrictEqual(await run(name, input, env), { code: 0, stdout: "{}" })
+      assert.deepStrictEqual(JSON.parse(recorded.at(-1)!.body), { hookEventName: name, ...input })
+      assert.strictEqual(recorded.at(-1)?.path, "/api/hook/agy/request")
+      await run(name, { conversationId: "sub", toolCall }, env)
+    }
+
+    assert.lengthOf(recorded, 2)
   })
 
   it("posts PreToolUse to /api/hook/agy/guard, retries on 503, and fails closed when unreachable", async () => {

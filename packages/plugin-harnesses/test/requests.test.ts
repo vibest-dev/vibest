@@ -8,6 +8,7 @@ import { Effect, type Schema } from "effect"
 import { claudeRequest, claudeRequests } from "../src/claude-request.ts"
 import { opencodeRequest } from "../src/opencode-request.ts"
 import { piRequest } from "../src/pi-request.ts"
+import { agyRequest, grokRequest } from "../src/typed-request.ts"
 
 const formOf = (request: Harness.HarnessRequest | undefined) =>
   request?.asks?.type === "form" ? request.asks : assert.fail("no form")
@@ -20,6 +21,73 @@ const claudeAsks = (tool_name: string, tool_input: Schema.JsonObject, more: Sche
 
 const decided = (decision: Schema.JsonObject) => ({
   hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
+})
+
+describe("questions answered by a message", () => {
+  const size = { question: "Size", options: ["Small", "Large"], is_multi_select: false }
+  const toppings = { question: "Toppings", options: ["Cheese", "Olives", "Peppers"], is_multi_select: true }
+  const call = "call-1\nfc_2"
+  const grok = { toolName: "ask_user_question", toolUseId: call }
+  const agy = { name: "ask_question", id: call }
+
+  for (const asked of [[size], [size, toppings]]) {
+    it(`Grok and agy list and answer ${asked.length} questions with their labels, not tool ids`, () => {
+      const a = agyRequest({ hookEventName: "PreToolUse", toolCall: { ...agy, args: { questions: asked } } })
+
+      const g = grokRequest({
+        hook_event_name: "PreToolUse",
+        ...grok,
+        toolInput: {
+          title: "Order",
+          questions: asked.map(({ question, options, is_multi_select }) => ({
+            prompt: question,
+            options: options.map((label) => ({ id: label.toLowerCase(), label })),
+            ...(is_multi_select && { allow_multiple: true }),
+          })),
+        },
+      })
+
+      assert.strictEqual(formOf(g).form.title, "Order")
+      assert.strictEqual(formOf(a).form.title, "Questions")
+
+      for (const request of [a, g]) {
+        const { form, answer, cancelled } = formOf(request)
+        assert.strictEqual(request?.call, call)
+        assert.deepStrictEqual(
+          form.fields,
+          asked.map(({ question, options, is_multi_select }, n) => ({
+            key: `q${n}`,
+            description: question,
+            required: true,
+            type: is_multi_select ? "multiselect" : "string",
+            options: options.map((label) => ({ value: label, label })),
+          })),
+        )
+        assert.isNull(cancelled(undefined))
+
+        if (asked.length === 1) assert.strictEqual(answer({ q0: "Large" }), "Large")
+        else
+          assert.strictEqual(
+            answer({ q0: "Large", q1: ["Cheese", "Peppers"] }),
+            "Size: Large. Toppings: Cheese, Peppers.",
+          )
+      }
+    })
+  }
+
+  it("a post ends just its call, including a question Grok refused to show; plans are not questions", () => {
+    assert.deepStrictEqual(agyRequest({ hookEventName: "PostToolUse", toolCall: agy }), { call })
+    assert.deepStrictEqual(grokRequest({ hook_event_name: "PostToolUse", ...grok }), { call })
+    assert.deepStrictEqual(
+      grokRequest({ hook_event_name: "PostToolUseFailure", ...grok, error: "Placeholder question not shown" }),
+      { call, asks: null },
+    )
+    assert.deepStrictEqual(
+      grokRequest({ hook_event_name: "PostToolUse", ...grok, toolResult: { rejected: { reason: "declined" } } }),
+      { call, asks: null },
+    )
+    assert.isUndefined(grokRequest({ hook_event_name: "PreToolUse", toolName: "CreatePlan", toolUseId: call }))
+  })
 })
 
 describe("Claude's requests", () => {

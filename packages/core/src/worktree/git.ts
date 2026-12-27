@@ -82,6 +82,12 @@ export interface Interface {
   readonly state: (worktree: string) => Effect.Effect<GitState | undefined, PlatformError.PlatformError>
 }
 
+export const directoryAt = (fs: FileSystem.FileSystem, p: string) =>
+  fs.stat(p).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
+    Effect.map((info) => (info === undefined || info.type !== "Directory" ? undefined : p)),
+  )
+
 export class Service extends Context.Service<Service, Interface>()("@vibest/Git") {}
 
 export const layer = Layer.effect(
@@ -120,11 +126,7 @@ export const layer = Layer.effect(
     const git = (cwd: string, ...args: string[]) => gitRaw(cwd, args).pipe(Effect.map((out) => out.trim()))
     const tryGit = (cwd: string, ...args: string[]) => git(cwd, ...args).pipe(Effect.orElseSucceed(() => undefined))
 
-    const gitDirectory = (p: string) =>
-      fs.stat(p).pipe(
-        Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
-        Effect.map((info) => (info === undefined || info.type !== "Directory" ? undefined : p)),
-      )
+    const gitDirectory = (p: string) => directoryAt(fs, p)
 
     const oneWorktreeChangeAtATime =
       (root: string) =>

@@ -42,12 +42,12 @@ import {
 import { SessionModel } from "@vibest/schema/session-model"
 import { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
 import { SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery, IntFromQuery, NonNegativeIntFromQuery } from "../schemas.ts"
@@ -76,7 +76,12 @@ const SessionLog = Page("SessionLog", Event.Stored)
 
 export { SessionLog, SessionPage }
 
-const endpoints = HttpApiGroup.make("server.session").add(
+export const SessionGroup = callerGroup(
+  "session",
+  {
+    description: "Agent sessions: start, list, read, message, interrupt, stop, hand off, archive, link",
+    strictPayload: true,
+  },
   HttpApiEndpoint.get("session.list", "/api/session", {
     headers: ProjectHeaders,
     query: Schema.Struct({
@@ -589,16 +594,3 @@ const endpoints = HttpApiGroup.make("server.session").add(
     }),
   ),
 )
-
-export type SessionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const SessionGroup = endpoints
-  .annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "session",
-      description: "Agent sessions: start, list, read, message, interrupt, stop, hand off, archive, link",
-    }),
-  )

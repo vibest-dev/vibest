@@ -31,7 +31,7 @@ import { Infos } from "./session/infos.ts"
 import { SessionLive } from "./session/live.ts"
 import { SessionLocks } from "./session/locks.ts"
 import { Reconcile } from "./session/reconcile.ts"
-import type { Sends } from "./session/sends.ts"
+import { Sends } from "./session/sends.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./session/store.ts"
 import { type Outdated, Update } from "./session/update.ts"
 
@@ -72,6 +72,7 @@ const SESSION_DEPS = [
   Runtimes.node,
   SessionLive.node,
   SessionLocks.node,
+  Sends.node,
   Update.node,
   Infos.node,
 ] as const
@@ -131,15 +132,6 @@ export interface Interface {
   ) => Effect.Effect<string, SessionNotFound | NoRuntime | RuntimeUnreachable>
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionSchema.Info>>
   readonly check: (id: SessionSchema.Id, bound?: number) => Effect.Effect<void>
-  readonly userPrompt: (
-    id: string,
-    text: string | undefined,
-    at?: number,
-    process?: number,
-    newTurn?: boolean,
-  ) => Effect.Effect<number | undefined>
-  readonly refused: (id: SessionSchema.Id, ids: ReadonlyArray<number>, draft?: boolean) => Effect.Effect<void>
-  readonly compaction: (id: SessionSchema.Id, running: boolean) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number
@@ -157,7 +149,8 @@ export const make = Effect.gen(function* () {
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
   const { get, result, status, lastStatus, list, statuses } = yield* Infos.Service
-  const { send, admit, interrupt, userPrompt, refused } = yield* Delivery.Service
+  const { interrupt } = yield* Delivery.Service
+  const { send, admit } = yield* Sends.Service
   const reconcile = yield* Reconcile.Service
   const { run, handoff } = yield* Dispatch.Service
   const { archive, stop } = yield* Archive.Service
@@ -201,9 +194,6 @@ export const make = Effect.gen(function* () {
     statuses,
     list,
     check: reconcile.check,
-    compaction: reconcile.compaction,
-    refused,
-    userPrompt,
     inMemory: Effect.gen(function* () {
       return {
         tracked: (yield* sessionLive.size).tracked,

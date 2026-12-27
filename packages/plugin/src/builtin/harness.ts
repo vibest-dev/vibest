@@ -120,7 +120,7 @@ export type HarnessAsks =
 
 export interface HarnessRequest {
   readonly call: string
-  readonly asks?: HarnessAsks
+  readonly asks?: HarnessAsks | null
 }
 
 export interface HarnessDefinition {
@@ -131,7 +131,12 @@ export interface HarnessDefinition {
   readonly systemPromptInPrompt: boolean
   readonly interrupt:
     | "integration"
-    | { readonly keys: ReadonlyArray<string>; readonly stopped?: (screen: string) => boolean }
+    | {
+        readonly keys: ReadonlyArray<string>
+        readonly stopped?: (screen: string) => boolean
+        readonly questionKeys?: (remaining: number) => ReadonlyArray<string>
+        readonly questionPage?: (screen: string, count: number) => number | undefined
+      }
   readonly planWaits?: (screen: string) => boolean
   readonly delivery: "typed" | "pull"
   readonly promptStartsTurn?: boolean

@@ -1,4 +1,4 @@
-import type { AgentQuestion, Waiting } from "@vibest/state/asked"
+import type { AgentQuestion, OpenRequest, Waiting } from "@vibest/state/asked"
 import { attentionTarget } from "@vibest/state/attention"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
@@ -6,12 +6,16 @@ import { sameSession, sessionKey, type SessionRef, type VibestSession } from "@v
 
 import type { HubItem } from "../../shared/session-ui.ts"
 
-export const askKey = (item: HubItem | AgentQuestion): string =>
-  "agent" in item ? sessionKey(item.agent.session) : `${item.environmentId}:${item.attentionId}`
+export const askKey = (item: HubItem | AgentQuestion | OpenRequest): string => {
+  if ("attentionId" in item) return `${item.environmentId}:${item.attentionId}`
+  const session = "agent" in item ? item.agent.session : item
+
+  return `${sessionKey(session)}:${item.requestId ?? ""}`
+}
 
 export class AttentionSelection {
   selected: string | null = null
-  last: VibestAttention | null = null
+  last: Waiting | null = null
   closed = false
 
   leave(): void {
@@ -27,7 +31,7 @@ export class AttentionSelection {
     const chosen = kept ?? selected ?? items[0]
 
     this.closed = kept !== null
-    this.last = chosen && !("agent" in chosen) ? chosen : null
+    this.last = chosen ?? null
     this.selected = chosen ? askKey(chosen) : null
 
     return chosen

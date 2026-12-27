@@ -185,6 +185,17 @@ describe("what a session's harness asks the person", () => {
     }).pipe(Effect.scoped, Effect.provide(requests)),
   )
 
+  it.effect("a refused question is cancelled and a later reply cannot change its closing event", () =>
+    Effect.gen(function* () {
+      const { service, asking } = yield* opened("one", question)
+      const { id } = yield* oneForm
+      yield* service.report(LEAD, { call: "one", asks: null })
+      assert.strictEqual((yield* Effect.flip(service.fill(LEAD, id, { q0: "a" })))._tag, "FormNotFound")
+      assert.isUndefined(yield* Fiber.join(asking))
+      assert.deepStrictEqual(told.at(-1), { type: "form.cancelled", data: { sessionId: LEAD, formId: id } })
+    }).pipe(Effect.scoped, Effect.provide(requests)),
+  )
+
   it.effect("a form that the terminal answered closes without an answer, and the other one stays", () =>
     Effect.gen(function* () {
       const { service, asking } = yield* opened("one", question)

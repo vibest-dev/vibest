@@ -1,5 +1,4 @@
 import { Environment, EnvironmentFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/environment"
-import { Layout } from "@vibest/schema/layout"
 import { MAX_LIMIT } from "@vibest/schema/page"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
@@ -11,7 +10,6 @@ import { SecureRandom } from "effect/crypto"
 import { callerKind } from "../caller.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Identity } from "../identity.ts"
-import { PluginLoader, pluginLoaderNode } from "../plugin/sources.ts"
 import { cloneDestination } from "../project/clone.ts"
 import { listProjectRepositories } from "../project/create.ts"
 import { locateProject, resolveProject } from "../project/identity.ts"
@@ -67,8 +65,6 @@ const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const layout = yield* Layout
-  const loader = yield* PluginLoader
   const sshHosts = yield* RepositoryUrl.Service
 
   const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
@@ -159,8 +155,6 @@ const make = Effect.gen(function* () {
       Stream.unwrap(
         Effect.gen(function* () {
           const dest = yield* cloneDestination(input.url, input.directory).pipe(
-            Effect.provideService(Layout, layout),
-            Effect.provideService(PluginLoader, loader),
             Effect.provideService(FileSystem.FileSystem, fs),
             Effect.provideService(Path.Path, path),
           )
@@ -194,10 +188,7 @@ const make = Effect.gen(function* () {
       page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
       members?: ReadonlyArray<Session.Ref>,
     ) {
-      if (Predicate.isTagged(scope, "Remote"))
-        return scope.project === "" && scope.session === undefined
-          ? { sessions: [], environments: yield* environments.states, ends: [] }
-          : { sessions: [], environments: [], ends: [] }
+      if (Predicate.isTagged(scope, "Remote")) return { sessions: [], environments: [], ends: [] }
 
       const caller = Predicate.isTagged(scope, "Project")
         ? { projectId: scope.id, ...(scope.session !== undefined && { sessionId: scope.session }) }
@@ -365,9 +356,6 @@ export const node = LayerNode.make({
     RepositoryUrl.node,
     PlatformNode.fileSystem,
     PlatformNode.path,
-    PlatformNode.layout,
-    PlatformNode.digest,
     PlatformNode.secureRandom,
-    pluginLoaderNode,
   ],
 })

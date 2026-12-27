@@ -1,3 +1,4 @@
+import type { AuthProvider } from "@modelcontextprotocol/client"
 import { Bus } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Integrations } from "@vibest/core/integration/integration"
@@ -6,14 +7,16 @@ import { Credential } from "@vibest/core/provider/credential"
 import { Secret } from "@vibest/core/secret/secret"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
+import { McpEvent } from "@vibest/schema/mcp-event"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
   Clock,
+  Context,
   Effect,
   Fiber,
-  FiberSet,
   FileSystem,
+  Latch,
   Layer,
   Option,
   Path,
@@ -22,26 +25,27 @@ import {
   Stream,
   type Schema,
 } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { FetchHttpClient } from "effect/http"
+import { ChildProcessSpawner } from "effect/process"
 
+import type { McpClient } from "./client.ts"
 import { McpCredential } from "./credential.ts"
-import { home } from "./cwd.ts"
+import { home, resolveCwd } from "./cwd.ts"
 import {
-  cachedToolsFor,
-  emitStatus,
-  loadConfiguredServers,
-  loadConfigProblems,
-  createServerEntry,
-  entryAuthProvider,
-  serverTools,
-  toServerInfo,
-  type EntryContext,
-  type ServerEntry,
-} from "./entry.ts"
-import { decodeServerName, deleteServer, insertServer, parseServerName, verifySkillDigest } from "./helpers.ts"
+  decodeServerName,
+  deleteServer,
+  insertServer,
+  parseServerName,
+  readConfigFile,
+  toolAllowed,
+  toToolInfo,
+  verifySkillDigest,
+} from "./helpers.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpOAuthCallback } from "./oauth-callback.ts"
-import type { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
+import { McpSecrets } from "./secrets.ts"
 
 export * as McpService from "./service.ts"
 
@@ -51,7 +55,26 @@ export interface Options {
   readonly clientInfo?: { readonly name: string; readonly version: string } | undefined
 }
 
+interface ServerEntry {
+  readonly name: McpSchema.ServerName
+  readonly config: McpSchema.ServerConfig
+  readonly directory: string
+  status: McpSchema.Status
+  attempt: { readonly started: number; readonly settled: Latch.Latch } | undefined
+  readonly connection: McpPool.PooledConnection
+  tagged:
+    | { readonly source: ReadonlyArray<McpClient.Tool>; readonly tools: ReadonlyArray<McpSchema.ToolInfo> }
+    | undefined
+}
+
 type LiveClient = NonNullable<ServerEntry["connection"]["client"]>
+
+type AuthServices =
+  | McpOAuthCallback.Service
+  | Credential.Service
+  | SecureRandom.SecureRandom
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Secret.Service
 
 const toolCallError = (server: string, tool: string) => (error: { readonly message: string }) =>
   new McpSchema.ToolCallError({ server, tool, message: error.message })
@@ -97,6 +120,21 @@ const usable = (
     return yield* toolCallError(server, tool)({ message: `MCP server "${server}" failed to connect: ${reason}` })
   })
 
+const serverTools = (entry: ServerEntry): ReadonlyArray<McpSchema.ToolInfo> => {
+  const source = entry.connection.tools
+
+  if (!source) return []
+
+  if (entry.tagged?.source !== source) {
+    entry.tagged = {
+      source,
+      tools: source.filter((tool) => toolAllowed(tool.name, entry.config)).map((tool) => toToolInfo(entry.name, tool)),
+    }
+  }
+
+  return entry.tagged.tools
+}
+
 export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
@@ -106,54 +144,254 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const credentials = yield* Credential.Service
   const integrations = yield* Integrations.Service
   const metadataCache = yield* McpMetadataCache.Service
-
-  const oauthServices = yield* Effect.context<Effect.Services<ReturnType<typeof McpOAuth.makeAuthorizer>>>()
-
+  const homeDir = yield* home
   const root = yield* Effect.scope
+
+  const authServices = Context.pick(
+    McpOAuthCallback.Service,
+    Credential.Service,
+    FetchHttpClient.Fetch,
+    SecureRandom.SecureRandom,
+    ChildProcessSpawner.ChildProcessSpawner,
+    Secret.Service,
+  )(yield* Effect.context<AuthServices>())
 
   const authorize = (name: string, config: McpSchema.RemoteServerConfig) =>
     Effect.promise(() => import("./oauth.ts")).pipe(
-      Effect.flatMap(({ McpOAuth }) => McpOAuth.makeAuthorizer().pipe(Effect.provideContext(oauthServices))),
+      Effect.flatMap(({ McpOAuth }) => McpOAuth.makeAuthorizer().pipe(Effect.provide(authServices))),
       Effect.flatMap((run) => run(name, config)),
     )
 
-  const servers = yield* Scope.fork(root, "parallel")
-  const fork = yield* FiberSet.makeRuntime<never, void, never>()
-  const callbacks = yield* FiberSet.makeRuntime<never, void, never>()
   const locks = KeyedMutex.makeUnsafe<string>()
   const reconcileLock = Semaphore.makeUnsafe(1)
   const configPath = layout.mcpConfig
   const heldEntries = new Map<string, ServerEntry>()
   const lastStatus = new Map<string, McpSchema.Status>()
 
-  const ctx: EntryContext = {
-    home: yield* home,
-    configPath,
-    fs,
-    path,
-    bus,
-    authProvider: yield* entryAuthProvider,
-    pool,
-    credentials,
-    metadataCache,
-    servers,
-    locks,
-    callbacks: (effect) => {
-      callbacks(effect)
-    },
-    fork: (effect) => {
-      fork(effect)
-    },
-    heldEntries,
-    lastStatus,
-    clientInfo: options?.clientInfo,
+  yield* Scope.addFinalizer(
+    root,
+    Effect.forEach(heldEntries.values(), (entry) => entry.connection.close, {
+      concurrency: "unbounded",
+      discard: true,
+    }).pipe(Effect.andThen(Effect.sync(() => heldEntries.clear()))),
+  )
+
+  const authProvider = (
+    name: McpSchema.ServerName,
+    config: McpSchema.ServerConfig,
+  ): Effect.Effect<AuthProvider | undefined, never, Scope.Scope> =>
+    config.type !== "remote"
+      ? Effect.succeed(undefined)
+      : Effect.gen(function* () {
+          const customHeaders = yield* McpSecrets.resolveRecord(config.headers, `${name}.headers`).pipe(
+            Effect.orElseSucceed(() => config.headers),
+          )
+
+          const { McpOAuth } = yield* Effect.promise(() => import("./oauth.ts"))
+          const fetchFn = yield* McpOAuth.loggedFetch({ server: name, serverUrl: config.url, customHeaders })
+
+          return yield* McpOAuth.connectProvider({ server: name, config, fetchFn })
+        }).pipe(Effect.provide(authServices))
+
+  const loadConfig = readConfigFile(fs, configPath)
+  const loadConfiguredServers = Effect.map(loadConfig, (read) => read.servers)
+
+  const credentialIdOf = (name: McpSchema.ServerName, config: McpSchema.ServerConfig) =>
+    config.type === "remote"
+      ? Effect.map(McpCredential.active(credentials, name, config.url), (cred) => cred?.id)
+      : Effect.succeed(undefined)
+
+  const fingerprintFor = (name: McpSchema.ServerName, config: McpSchema.ServerConfig, directory: string) =>
+    Effect.map(credentialIdOf(name, config), (credentialId) =>
+      McpMetadataCache.computeFingerprint({
+        config,
+        ...(config.type === "local" && { resolvedCwd: resolveCwd(homeDir, directory, config.directory) }),
+        ...(credentialId !== undefined && { credentialId }),
+      }),
+    )
+
+  const emitStatus = (server: McpSchema.ServerName, status: McpSchema.Status) =>
+    Effect.gen(function* () {
+      lastStatus.set(server, status)
+      yield* bus.publish(McpEvent.StatusChanged, { server, status })
+    })
+
+  const cacheTools = (entry: ServerEntry): Effect.Effect<ReadonlyArray<McpSchema.ToolInfo>> =>
+    Effect.gen(function* () {
+      const filtered = serverTools(entry)
+      const now = yield* Clock.currentTimeMillis
+      const fingerprint = yield* fingerprintFor(entry.name, entry.config, entry.directory)
+
+      yield* metadataCache.set(entry.name, entry.config, {
+        fingerprint,
+        cachedAt: now,
+        ...(entry.connection.toolsMeta?.cacheScope !== undefined && {
+          cacheScope: entry.connection.toolsMeta.cacheScope,
+        }),
+        ...(entry.connection.toolsMeta?.ttlMs !== undefined && { ttlMs: entry.connection.toolsMeta.ttlMs }),
+        ...(entry.connection.client?.title !== undefined && { title: entry.connection.client.title }),
+        ...(entry.connection.client?.instructions !== undefined && {
+          instructions: entry.connection.client.instructions,
+        }),
+        tools: filtered,
+      })
+
+      return filtered
+    })
+
+  const cachedToolsFor = (
+    name: McpSchema.ServerName,
+    config: McpSchema.ServerConfig,
+    directory: string,
+  ): Effect.Effect<ReadonlyArray<McpSchema.ToolInfo>> =>
+    Effect.gen(function* () {
+      const held = heldEntries.get(name)
+
+      if (held?.connection.tools) return serverTools(held)
+
+      const cached = yield* metadataCache.get(name, yield* fingerprintFor(name, config, directory))
+
+      return cached ? cached.tools : []
+    })
+
+  const toServerInfo = (
+    name: McpSchema.ServerName,
+    config: McpSchema.ServerConfig,
+    directory: string,
+    held?: ServerEntry,
+  ): Effect.Effect<McpSchema.ServerInfo> =>
+    Effect.gen(function* () {
+      const toolsList = yield* cachedToolsFor(name, config, directory)
+
+      const status: McpSchema.Status = config.disabled
+        ? { type: "disabled" }
+        : (held?.status ?? lastStatus.get(name) ?? { type: "idle" })
+
+      return {
+        name,
+        type: config.type,
+        exposure: config.exposure ?? "skill",
+        status,
+        ...(held?.connection.client?.title !== undefined && { title: held.connection.client.title }),
+        ...(held?.connection.client?.instructions !== undefined && {
+          instructions: held.connection.client.instructions,
+        }),
+        ...(held?.connection.client?.capabilities !== undefined && {
+          capabilities: held.connection.client.capabilities,
+        }),
+        toolCount: toolsList.length,
+        ...(config.pool !== undefined && { pool: config.pool }),
+        ...(config.codemode !== undefined && { codemode: config.codemode }),
+        ...(config.disabled !== undefined && { disabled: config.disabled }),
+        ...(config.type === "remote" && { url: config.url }),
+        ...(config.type === "local" && { command: [...config.command] }),
+      }
+    })
+
+  const createServerEntry = (
+    name: McpSchema.ServerName,
+    config: McpSchema.ServerConfig,
+    directory: string,
+  ): ServerEntry => {
+    const emitTools = () => bus.publish(McpEvent.ToolsChanged, { server: name })
+    const emitResources = () => bus.publish(McpEvent.ResourcesChanged, { server: name })
+
+    const entry: ServerEntry = {
+      name,
+      config,
+      directory,
+      status: config.disabled ? { type: "disabled" } : { type: "idle" },
+      attempt: undefined,
+      tagged: undefined,
+      connection: pool.connection({
+        name,
+        config: config.pool !== false && config.protocol === undefined ? { ...config, protocol: "auto" } : config,
+        directory,
+        clientInfo: options?.clientInfo,
+        mcpEvents: true,
+        select: Effect.gen(function* () {
+          if (config.type === "remote") {
+            const credentialId = yield* credentialIdOf(name, config)
+
+            return {
+              key: McpPool.key({
+                config,
+                credentialId,
+                clientInfo: options?.clientInfo,
+                mcpEvents: true,
+              }),
+              authProvider: authProvider(name, config),
+            }
+          }
+
+          return {
+            key: McpPool.key({
+              config,
+              cwd: resolveCwd(homeDir, directory, config.directory),
+              clientInfo: options?.clientInfo,
+              mcpEvents: true,
+            }),
+            authProvider: Effect.succeed(undefined),
+          }
+        }),
+        lock: locks.withLock(name),
+        events: {
+          connecting: Effect.gen(function* () {
+            if (!entry.attempt || entry.status.type !== "pending") {
+              entry.attempt = { started: yield* Clock.currentTimeMillis, settled: Latch.makeUnsafe() }
+            }
+
+            entry.status = { type: "pending" }
+            yield* emitStatus(name, entry.status)
+          }),
+          connected: Effect.gen(function* () {
+            entry.status = { type: "connected" }
+            yield* cacheTools(entry)
+            yield* emitTools()
+            yield* emitResources()
+            yield* emitStatus(name, entry.status)
+          }),
+          failed: (failure) =>
+            Effect.gen(function* () {
+              entry.status = failure
+              yield* emitStatus(name, entry.status)
+            }),
+          settled: Effect.suspend(() => {
+            const attempt = entry.attempt
+            entry.attempt = undefined
+
+            return attempt ? attempt.settled.open : Effect.void
+          }),
+          closed: (reason) =>
+            Effect.gen(function* () {
+              yield* entry.connection.stop
+              entry.status = { type: "failed", error: reason }
+              yield* emitStatus(name, entry.status)
+            }),
+          changed: (kind) =>
+            Effect.gen(function* () {
+              if (kind === "tools") {
+                if (entry.connection.tools !== undefined) {
+                  yield* cacheTools(entry)
+                }
+
+                yield* emitTools()
+              } else if (kind === "resources") {
+                yield* emitResources()
+              }
+            }),
+        },
+      }),
+    }
+
+    return entry
   }
 
   const signsIn = (config: McpSchema.ServerConfig): config is McpSchema.RemoteServerConfig =>
     config.type === "remote" && config.oauth !== false && config.bearerToken === undefined && URL.canParse(config.url)
 
   yield* integrations.register(
-    loadConfiguredServers(ctx).pipe(
+    loadConfiguredServers.pipe(
       Effect.map((configured) =>
         Object.entries(configured).flatMap(([name, config]) => {
           if (!signsIn(config)) return []
@@ -182,7 +420,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     { readonly name: McpSchema.ServerName; readonly config: McpSchema.ServerConfig; readonly directory: string },
     McpSchema.McpServerNotFound
   > {
-    const configured = yield* loadConfiguredServers(ctx)
+    const configured = yield* loadConfiguredServers
     const config = configured[rawServer]
 
     if (!config) {
@@ -221,7 +459,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
       return yield* Effect.acquireRelease(
         Effect.gen(function* () {
-          const ephemeral = createServerEntry(ctx, resolved.name, resolved.config, resolved.directory)
+          const ephemeral = createServerEntry(resolved.name, resolved.config, resolved.directory)
 
           if (!ephemeral.config.disabled) {
             yield* transition(ephemeral.connection.start.pipe(locks.withLock(rawServer)))
@@ -268,7 +506,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const list = Effect.fn("Mcp.list")(function* (): Effect.fn.Return<ReadonlyArray<McpSchema.ServerInfo>> {
     yield* awaitStartup()
     const dir = layout.home
-    const configured = yield* loadConfiguredServers(ctx)
+    const configured = yield* loadConfiguredServers
     const infos: Array<McpSchema.ServerInfo> = []
 
     for (const rawName of Object.keys(configured).toSorted()) {
@@ -276,7 +514,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
       const decoded = decodeServerName(rawName)
 
       if (!config || Option.isNone(decoded)) continue
-      infos.push(yield* toServerInfo(ctx, decoded.value, config, dir, heldEntries.get(rawName)))
+      infos.push(yield* toServerInfo(decoded.value, config, dir, heldEntries.get(rawName)))
     }
 
     return infos
@@ -308,7 +546,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
       }),
     )
 
-    return yield* toServerInfo(ctx, name, config, layout.home)
+    return yield* toServerInfo(name, config, layout.home)
   })
 
   const remove = Effect.fn("Mcp.remove")(function* (
@@ -353,7 +591,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
         if (!entry || JSON.stringify(entry.config) !== JSON.stringify(resolved.config)) {
           if (entry) yield* entry.connection.stop
-          entry = createServerEntry(ctx, resolved.name, resolved.config, resolved.directory)
+          entry = createServerEntry(resolved.name, resolved.config, resolved.directory)
           heldEntries.set(rawServer, entry)
         } else if (!entry.config.disabled && !entry.connection.client) {
           yield* entry.connection.stop
@@ -367,7 +605,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
     const current = heldEntries.get(rawServer)
 
-    return yield* toServerInfo(ctx, resolved.name, resolved.config, resolved.directory, current)
+    return yield* toServerInfo(resolved.name, resolved.config, resolved.directory, current)
   })
 
   const disconnect = Effect.fn("Mcp.disconnect")(function* (
@@ -385,7 +623,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
         }
 
         const nextStatus: McpSchema.Status = resolved.config.disabled ? { type: "disabled" } : { type: "idle" }
-        yield* emitStatus(ctx, resolved.name, nextStatus)
+        yield* emitStatus(resolved.name, nextStatus)
       }).pipe(locks.withLock(rawServer)),
     )
   })
@@ -395,14 +633,14 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   ): Effect.fn.Return<ReadonlyArray<McpSchema.ToolInfo>, McpSchema.McpServerNotFound> {
     if (rawServer !== undefined) {
       const resolved = yield* resolveConfigured(rawServer)
-      const cached = yield* cachedToolsFor(ctx, resolved.name, resolved.config, resolved.directory)
+      const cached = yield* cachedToolsFor(resolved.name, resolved.config, resolved.directory)
 
       if (cached.length > 0 || resolved.config.disabled) return cached
 
       return yield* withActiveEntry(rawServer, (entry) => Effect.succeed(serverTools(entry)))
     }
 
-    const configured = yield* loadConfiguredServers(ctx)
+    const configured = yield* loadConfiguredServers
     const all: Array<McpSchema.ToolInfo> = []
 
     for (const rawName of Object.keys(configured).toSorted()) {
@@ -410,7 +648,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
       const decoded = decodeServerName(rawName)
 
       if (!config || config.disabled || Option.isNone(decoded)) continue
-      const items = yield* cachedToolsFor(ctx, decoded.value, config, layout.home)
+      const items = yield* cachedToolsFor(decoded.value, config, layout.home)
       all.push(...items)
     }
 
@@ -588,7 +826,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   return CoreMcp.Service.of({
     awaitStartup,
     list,
-    configProblems: loadConfigProblems(ctx),
+    configProblems: Effect.map(loadConfig, (read) => read.problems),
     add,
     remove,
     connect,

@@ -30,11 +30,7 @@ export const TimeoutConfig = Schema.Struct({
 
 export type TimeoutConfig = typeof TimeoutConfig.Type
 
-export const LocalServerConfig = Schema.Struct({
-  type: Schema.Literal("local"),
-  command: Schema.NonEmptyArray(Schema.String),
-  directory: Schema.optional(Schema.String),
-  environment: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+const ServerConfigFields = {
   disabled: Schema.optional(Schema.Boolean),
   exposure: Schema.optional(ExposureMode),
   idleTimeoutMs: Schema.optional(Schema.Number),
@@ -44,6 +40,14 @@ export const LocalServerConfig = Schema.Struct({
   excludeTools: Schema.optional(Schema.Array(Schema.String)),
   protocol: Schema.optional(Protocol),
   timeout: Schema.optional(TimeoutConfig),
+}
+
+export const LocalServerConfig = Schema.Struct({
+  type: Schema.Literal("local"),
+  command: Schema.NonEmptyArray(Schema.String),
+  directory: Schema.optional(Schema.String),
+  environment: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  ...ServerConfigFields,
 }).annotate({ identifier: "McpLocalServerConfig" })
 
 export type LocalServerConfig = typeof LocalServerConfig.Type
@@ -68,15 +72,7 @@ export const RemoteServerConfig = Schema.Struct({
   headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   bearerToken: Schema.optional(Schema.String),
   oauth: Schema.optional(Schema.Union([OAuthConfig, Schema.Literal(false)])),
-  disabled: Schema.optional(Schema.Boolean),
-  exposure: Schema.optional(ExposureMode),
-  idleTimeoutMs: Schema.optional(Schema.Number),
-  pool: Schema.optional(Schema.Boolean),
-  codemode: Schema.optional(Schema.Boolean),
-  includeTools: Schema.optional(Schema.Array(Schema.String)),
-  excludeTools: Schema.optional(Schema.Array(Schema.String)),
-  protocol: Schema.optional(Protocol),
-  timeout: Schema.optional(TimeoutConfig),
+  ...ServerConfigFields,
 }).annotate({ identifier: "McpRemoteServerConfig" })
 
 export type RemoteServerConfig = typeof RemoteServerConfig.Type

@@ -1,13 +1,15 @@
 import { EnvironmentIncompatible, EnvironmentNotFound, EnvironmentUnavailable } from "@vibest/schema/environment"
 import { EventStream } from "@vibest/schema/event-stream"
 import { Option, Schema, Stream } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { EventDeliveryFailed, Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
-const endpoints = HttpApiGroup.make("server.event").add(
+export const EventGroup = callerGroup(
+  "event",
+  "The live event stream: rows and facts as they happen",
   HttpApiEndpoint.get("event.subscribe", "/api/event", {
     query: EventStream.SubscribeQuery,
     success: HttpApiSchema.StreamSse({ data: EventStream.Item, error: EventDeliveryFailed, keepAlive: "15 seconds" }),
@@ -19,18 +21,6 @@ const endpoints = HttpApiGroup.make("server.event").add(
     }),
   ),
 )
-
-export type EventEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const EventGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "event",
-      description: "The live event stream: rows and facts as they happen",
-    }),
-  )
 
 export const EventReaderGroup = HttpApiGroup.make("server.event")
   .add(

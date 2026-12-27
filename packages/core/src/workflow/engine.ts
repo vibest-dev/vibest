@@ -39,6 +39,7 @@ import { HARNESS_EXITED } from "../session/exits.ts"
 import { needsOf } from "../session/infos.ts"
 import { unwrapped } from "../session/replies.ts"
 import { requireSession, SessionStore } from "../session/store.ts"
+import { EXECUTION_ENDED } from "../session/transition.ts"
 import { WorkflowScript } from "./script.ts"
 import type { End, KeyedStep, ListedStep, RunningStep, RunRow } from "./sql.ts"
 import { WorkflowStore } from "./store.ts"
@@ -450,10 +451,7 @@ export const make = Effect.gen(function* () {
       ProcessEvent.Ended,
       SessionEvent.InboxDropped,
       SessionEvent.InboxFailed,
-      SessionEvent.ExecutionCompleted,
-      SessionEvent.ExecutionFailed,
-      SessionEvent.ExecutionInterrupted,
-      SessionEvent.ExecutionUnresolved,
+      ...EXECUTION_ENDED,
       SessionEvent.Archived,
     ],
     ({ data }) => settle(SessionId.make(data.sessionId)),

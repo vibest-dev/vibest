@@ -565,13 +565,21 @@ each field, by its key, the value of an option or the person's own words. `metad
 without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words. agy's
 plan closes only with an answer: without a `message` it stays open and the call answers `InvalidFormAnswer`.
 
-| Harness  | Answered by a client too                                                       | Only in the terminal                                                       |
-| -------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Claude   | permissions, questions, plans, also of its own subagents                       | sign-in, menus and notices, network requests of a command in its sandbox   |
-| OpenCode | its question tool, the consent to search the web, also of its own subagents    | what an MCP server asks, forms with a page to open or a number to fill in  |
-| Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`) | an extension's editor or own screen, Pi's trust question and menus         |
-| Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                  |
-| agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan |
+| Harness  | Answered by a client too                                                         | Only in the terminal                                                      |
+| -------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Claude   | permissions, questions, plans, also of its own subagents                         | sign-in, menus and notices, network requests of a command in its sandbox  |
+| OpenCode | its question tool, the consent to search the web, also of its own subagents      | what an MCP server asks, forms with a page to open or a number to fill in |
+| Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`)   | an extension's editor or own screen, Pi's trust question and menus        |
+| Grok     | choice questions                                                                 | plans, what an MCP server asks                                            |
+| agy      | choice questions and a plan that waits after its turn, in the person's own words | its panel for a plan                                                      |
+
+Grok Build and Antigravity (agy) show their choice questions in the terminal and in Attention and chat. A terminal answer
+closes the form. If Grok refuses to show a question, the form goes away too. Answering in a client dismisses the dialog,
+stops the turn so the agent cannot guess, then sends the chosen labels as the person's next message. For one question
+that is just the answer, for example `Large`. For several, each question goes with its answer, in order, for example
+`What size? Large. Which toppings? Cheese, Peppers.` The answer comes before waiting messages. Dismissing the form stops the turn
+without sending a message. If the program does not confirm the stop, the person sees why and can retry with the same
+choices. An unfinished form goes away when the turn or the program ends.
 
 OpenCode, Grok and agy run without permission prompts, and Pi has none. Grok still asks, in its terminal only, before a
 shell command that an `ask` rule of the person's Grok or Claude Code settings fits.
@@ -583,8 +591,8 @@ to Claude takes the person's words with it, and Claude goes on with them; withou
 while a subagent goes on. After a client's yes to a subagent of Claude, the terminal's dialog stays until the call has
 ended, and an answer there changes nothing. An answer for a request that is closed, or `always` where it is not offered,
 answers `PermissionNotFound` or `FormNotFound`, and one that does not fit the form's fields `InvalidFormAnswer`. vibest stores no request and answers none itself: a request is open only while the harness
-waits. After a restart of vibestd the harness's integration asks again, and the request is back. What may run without
-asking stays the harness's own setting.
+waits. After a restart of vibestd a waiting integration asks again; the choice questions of Grok and agy stay in the
+terminal alone. What may run without asking stays the harness's own setting.
 
 agy ends its turn when it leaves a plan to review. The plan is then listed as a question without choices, and its answer is
 sent as the person's message ([H10](harnesses.md#h10-an-agy-session-runs-on-its-reports)). It leaves the list when the
