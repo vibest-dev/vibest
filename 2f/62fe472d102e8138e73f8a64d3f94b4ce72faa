@@ -1,0 +1,22 @@
+README.zh-CN.md
+  s_7d6fbf9a473991::t_7c77aac6f9e752 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2f62fe472d102e8138e73f8a64d3f94b4ce72faa",
+  "prompts": {},
+  "sessions": {
+    "s_7d6fbf9a473991": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "7a8fe276-3c41-4578-8f31-866a5c957dc2",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_7c77aac6f9e752": 2
+  }
+}
