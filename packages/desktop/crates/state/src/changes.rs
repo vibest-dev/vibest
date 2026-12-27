@@ -127,11 +127,14 @@ fn worktree_option(worktree: &Worktree, owners: &[OwnerSession], label: Option<&
         Some(branch) => branch.clone(),
         None => format!("commit {}", worktree.head.get(..7).unwrap_or(&worktree.head)),
     };
-    let owner = owners
+    let mut titles = owners
         .iter()
-        .find(|owner| owns_worktree(&owner.directory, path))
-        .map(|owner| owner.title.clone())
-        .filter(|title| !title.is_empty());
+        .filter(|owner| owns_worktree(&owner.directory, path))
+        .map(|owner| owner.title.as_str());
+    let owner = titles
+        .next()
+        .filter(|first| !first.is_empty() && titles.all(|title| title == *first))
+        .map(String::from);
     let folder = || {
         let mut parts = trimmed(path).rsplit('/');
         let leaf = parts.next().unwrap_or(path);

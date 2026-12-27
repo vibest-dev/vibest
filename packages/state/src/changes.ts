@@ -33,15 +33,15 @@ export const branchOptions = (
     const folder = trimmed(w.path).split("/")
     const leaf = folder.at(-1)
     const detachedTitle = leaf === repository ? folder.slice(-2).join("/") : leaf
+    const titles = new Set(owners.flatMap((s) => (ownsWorktree(s.directory, w.path) ? [s.title] : [])))
+    const [owner] = titles.size === 1 ? titles : []
 
     return {
       key: w.path,
       path: w.path,
       ref: null,
       name: repository === null ? branch : `${repository} · ${branch}`,
-      title:
-        owners.find((s) => ownsWorktree(s.directory, w.path))?.title ||
-        (w.branch === null ? detachedTitle || w.path : null),
+      title: owner || (w.branch === null ? detachedTitle || w.path : null),
     }
   })
 

@@ -47,6 +47,22 @@ describe("branch picker", () => {
     null,
   )
 
+  it("names no session on a worktree that several work in", () => {
+    const worktrees = [
+      { path: "/repo", branch: "master", head: "1111111aaaa" },
+      { path: "/trees/ab12", branch: "latch", head: "2222222bbbb" },
+    ]
+
+    const owners = [
+      { directory: "/repo", title: "workshop paint" },
+      { directory: "/repo", title: "workshop latch" },
+      { directory: "/trees/ab12", title: "Fix the latch" },
+      { directory: "/trees/ab12", title: "Fix the latch" },
+    ]
+
+    expect(branchOptions(worktrees, owners, null).map((o) => o.title)).toEqual([null, "Fix the latch"])
+  })
+
   it("lists each live worktree's branch, labelled with the session that owns it", () => {
     expect(options).toEqual([
       { key: "/repo", path: "/repo", ref: null, name: "main", title: "Vibest/repo" },
