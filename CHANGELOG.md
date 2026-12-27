@@ -15,7 +15,10 @@ release. Each release lists what broke, who is affected and how to migrate under
 
 ### Breaking changes
 
-- Scripts that read or answer a conversation over the experimental API: `experimental.session.transcript` is now `experimental.session.message.list`. `experimental.session.requestList` and `requestReply` are now `experimental.session.permission.list` and `.reply`, and `experimental.session.form.list` and `.reply`.
+- Scripts and HTTP clients: three experimental operations are gone. Their replacements take other fields and answer in another form.
+  - Read a conversation with `experimental.session.message.list` instead of `experimental.session.transcript`. The newest message comes first, and `cursor` replaces `before` and `after`.
+  - Instead of `experimental.session.requestList` and `experimental.session.requestReply`, use `experimental.session.permission.list` and `experimental.session.permission.reply` for permissions, and `experimental.session.form.list` and `experimental.session.form.reply` for questions and plans.
+  - On `event.subscribe`, `session.message.updated` replaces `session.transcript.changed`. `permission.asked`, `permission.replied`, `form.created`, `form.replied` and `form.cancelled` replace `session.request.changed`.
 
 ### Changelog
 
@@ -27,11 +30,11 @@ release. Each release lists what broke, who is affected and how to migrate under
 - Shorten the coordinator's instructions (#1748)
 - List the workflow runs a session started, experimental (#1749)
 - Name a new agent after its first words (#1764)
-- Answer Grok Build and Antigravity choice questions in Attention and chat (#1780)
+- Answer Grok Build and Antigravity choice questions in Attention (#1780)
 - Answer permissions, questions and plans in Herdr Attention (#1776)
 - Vibest needs less memory after heavy use (#1768)
 - List a project's agents and terminals in the sidebar of the Herdr layout (#1788)
-- Show cards for the rows of the sidebar and list the terminals of a project (#1790)
+- Show a card for each agent, terminal and project in the sidebar of the Herdr layout (#1790)
 
 **Fixed**
 
