@@ -22,7 +22,7 @@ It prints the new session's `sessionId`. Several `vibest run` commands in one me
 - **Links**: `--with <id>` lets the new agent and one that already runs write to each other from the start.
 - **Harness**: leave it out to use your own. `vibest harness ls` lists the others.
 
-`vibest run --help` has the rest: another computer, environment variables, a shared directory, links.
+`vibest run --help` has the rest: another environment, variables (--env), a shared directory, links.
 
 Which one to start. A team costs several times as much and is usually only slightly better, so begin with one agent.
 

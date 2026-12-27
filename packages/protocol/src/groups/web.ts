@@ -15,7 +15,7 @@ export const WebGroup = callerGroup(
     described("Open the web UI in a browser", "agent", {
       here: "process",
       description:
-        "A one-time link to this vibestd's web UI on 127.0.0.1: opening it in a browser on this machine signs that browser in as the user and shows next",
+        "A one-time link to this vibestd's web UI on 127.0.0.1: opening it in a browser here signs that browser in as the user and shows next",
     }),
   ),
 )

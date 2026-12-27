@@ -218,7 +218,7 @@ a network. In order:
    the resolved path, the test `vibest upgrade` applies to itself) takes the package-manager step below instead;
    several, or one anywhere else, are refused with nothing changed, the first naming each install with
    its version and `update.RemoveCommand` (an entry that is a file, not a link, is said to be managed by another tool:
-   deleting a shim removes nothing). That command, which `vibest upgrade` and `vibest doctor` show for this machine too,
+   deleting a shim removes nothing). That command, which `vibest upgrade` and `vibest doctor` show here too,
    uses `sudo` for a folder the user cannot write to, passes npm's own `bin` in `PATH` because sudo's `secure_path` lacks
    it, and also removes a link outside npm's or bun's `bin`, which the uninstall would leave pointing at nothing. The
    resolved path alone decides the kind, so a vibest reached through a wrapper script (pnpm's, a version manager's shim)

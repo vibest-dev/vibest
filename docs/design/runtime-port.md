@@ -25,7 +25,7 @@ built on it.
 
 | vibest                                                      | herdr            | rex                     |
 | ----------------------------------------------------------- | ---------------- | ----------------------- |
-| runtime on a machine                                        | session (socket) | server (`/api/control`) |
+| runtime in an environment                                   | session (socket) | server (`/api/control`) |
 | Project's terminals kept together (the runtime decides how) | workspace        | session                 |
 | **Terminal**                                                | pane             | block                   |
 

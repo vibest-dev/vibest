@@ -8,7 +8,7 @@ English | [简体中文](README.zh-CN.md)
 
 **The multi-agent harness.** Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system.
 
-Any agent can start others, give them work, message them and get their answers back, whichever coding agent each one runs. Each has its own terminal and inbox, and you can open any of them and step in. A running task can move to a different coding agent without losing its messages or changing its working folder. In a Git project, agents can also run on your other machines.
+Any agent can start others, give them work, message them and get their answers back, whichever coding agent each one runs. Each has its own terminal and inbox, and you can open any of them and step in. A running task can move to a different coding agent without losing its messages or changing its working folder. In a Git project, agents can also run in your other environments, such as a second computer.
 
 Close the window and the agents keep working. Restart Vibest and the sessions and waiting messages are still there. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
 
@@ -56,7 +56,7 @@ Agents run shell commands without asking you first, and there is no sandbox: pic
 ### Or let your coding agent install it
 
 ```text
-Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest on this machine. Then tell me how to start using it.
+Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest here. Then tell me how to start using it.
 ```
 
 ### In the Herdr app
@@ -64,7 +64,7 @@ Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-
 If you use the [Herdr app](https://herdr.dev), open a project there and paste the same line into your coding agent:
 
 ```text
-Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest on this machine. Then tell me how to start using it.
+Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest here. Then tell me how to start using it.
 ```
 
 It also adds the Vibest layout to the app and shows it: your projects on the left, the conversation with your agent in the middle, and the agents it started and the project's issues on the right.

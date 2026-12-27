@@ -344,7 +344,7 @@ func upgradeOverInvite(client *api.Client, ping api.PingResult, peer api.Environ
 	}
 	behind := valueOr(peer.Version, "") != Version
 	restart := behind && isInteractive() && askConfirm("Also restart the agents running on "+peer.Name+"? They keep their conversations; a working one is interrupted and told to continue", true)
-	progress("Upgrading vibest on " + peer.Name + " to " + Version + "; that machine downloads it, which can take minutes…")
+	progress("Upgrading vibest on " + peer.Name + " to " + Version + "; it downloads that version itself, which can take minutes…")
 	path := environmentPath(api.EndpointEnvironmentUpgrade, peer.EnvironmentID)
 	data, _, err := answerAs[api.EnvironmentUpgradeResponse](client.WithoutTimeout().Answer("POST", path, nil, api.EnvironmentUpgradeRequest{RestartAgents: restart}))
 	if err != nil {

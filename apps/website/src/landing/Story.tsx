@@ -262,8 +262,8 @@ export const Story = () => {
           <div className={beat === 2 ? "caption wide-caption on" : "caption wide-caption"} inert={beat !== 2}>
             <h2>Then every team at once.</h2>
             <p>
-              A pair, a swarm, a hub with its own helpers, a release pipeline, and two teams on a second machine. Links
-              run between teams too, so peers settle details without going through you.
+              A pair, a swarm, a hub with its own helpers, a release pipeline, and two teams in a second environment.
+              Links run between teams too, so peers settle details without going through you.
             </p>
           </div>
         </div>

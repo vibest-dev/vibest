@@ -19,7 +19,7 @@ const ISSUE_IN_PROJECT = "An issue in this project: its number (1 or I-1), its i
 
 const ISSUE_REF = { name: "id", help: ISSUE_ANYWHERE }
 
-const SESSION_HELP = "Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each"
+const SESSION_HELP = "Its full id (ses_…), here or in a connected environment: vibest finds which. Repeat for each"
 
 const ARTIFACT_HELP = "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
 

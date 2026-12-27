@@ -6,7 +6,7 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-const shortHelp = "in an agent session without --full, the same answer with only these fields of each session: sessionId, parentSessionId, title, harness, execution { outcome, summary } and state, and environmentId when it is on another computer"
+const shortHelp = "in an agent session without --full, the same answer with only these fields of each session: sessionId, parentSessionId, title, harness, execution { outcome, summary } and state, and environmentId when it is in another environment"
 
 var (
 	shortenedRows  = map[string]string{"session.list": "data", "issue.get": "sessions"}

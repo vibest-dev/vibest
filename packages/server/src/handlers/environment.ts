@@ -9,10 +9,13 @@ import { Guests } from "../environment/guests.ts"
 import { Load } from "../environment/load.ts"
 import * as CallerChecks from "./caller.ts"
 
-const CONTROL = { why: "decides who controls this machine, so only the user may call it", actionBy: "user" } as const
+const CONTROL = {
+  why: "decides who controls this environment, so only the user may call it",
+  actionBy: "user",
+} as const
 
 const REPLACES = {
-  why: "replaces vibestd on another machine, so only the user may start it",
+  why: "replaces vibestd in another environment, so only the user may start it",
   actionBy: "user",
 } as const
 

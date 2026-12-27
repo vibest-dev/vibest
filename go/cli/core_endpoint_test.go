@@ -108,7 +108,7 @@ func TestASessionIsNamedByItsFullIDAlone(t *testing.T) {
 	} {
 		out := h.run(t, args, "VIBEST_SESSION_ID="+firstSessionID)
 		line, _, _ := strings.Cut(out.Stderr, "\n")
-		if out.Code != 2 || out.Stdout != "" || !strings.HasSuffix(line, "expected a full session id alone, such as "+firstSessionID+"; vibest finds its computer") || h.sentinelRan() {
+		if out.Code != 2 || out.Stdout != "" || !strings.HasSuffix(line, "expected a full session id alone, such as "+firstSessionID+"; vibest finds its environment") || h.sentinelRan() {
 			t.Errorf("%q: %+v", args, out)
 		}
 	}
@@ -134,7 +134,7 @@ func TestASessionIsLookedForHereThenOnTheConnectedComputers(t *testing.T) {
 		t.Errorf("body %s", linked.requests[4].Body)
 	}
 	nowhere := callEndpoint(t, []string{"session", "link", firstSessionID, secondSessionID}, nil, known, missing, missing)
-	if nowhere.out.Code != 1 || !strings.HasPrefix(nowhere.out.Stderr, "SessionNotFound: no session "+firstSessionID+" here or on a connected computer\n") || len(nowhere.requests) != 3 {
+	if nowhere.out.Code != 1 || !strings.HasPrefix(nowhere.out.Stderr, "SessionNotFound: no session "+firstSessionID+" here or in a connected environment\n") || len(nowhere.requests) != 3 {
 		t.Errorf("%+v", nowhere)
 	}
 }

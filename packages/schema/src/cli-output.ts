@@ -124,7 +124,7 @@ export const CLI_OUTPUTS = {
       description: "vibestd's server.ping answer; null when it is not running",
     }),
     load: Schema.NullOr(EnvironmentLoad).annotate({
-      description: "This machine's load; null when vibestd is not running",
+      description: "The load here; null when vibestd is not running",
     }),
   }),
 } as const

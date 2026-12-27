@@ -83,7 +83,7 @@ In `packages/server/src/serve.ts`: take the flock on `vibestd.json`, retrying wh
 vibestd whose socket closed may still run its finalizers, or another starter is mid-attempt; each attempt is a fresh
 connection) and exiting once a vibestd that holds it answers. With the lock held, whatever still answers on
 `vibest.sock` took none (an older vibestd or another program): its socket stays and the start fails, after three
-Pings, since one can outlast its 1 s timeout on a loaded machine. Else the socket is unlinked, this vibestd opens and
+Pings, since one can outlast its 1 s timeout on a loaded computer. Else the socket is unlinked, this vibestd opens and
 migrates the database the old one left, sessions are recovered and the socket served.
 The lock is taken first and released last, after the socket server has closed and removed its path, so a successor's
 socket is never unlinked. The PID line is written into the locked file, and releasing the lock empties it; it is for

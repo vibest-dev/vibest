@@ -128,7 +128,7 @@ const make = Effect.gen(function* () {
             ? endpoint.connect(peer, protocol)
             : Effect.fail(
                 new IrohFailed({
-                  message: `its relay ${peer.relay} is not in "relays" in ${layout.config}; add it there and run vibest server restart, or set the same relays on both machines and pair again`,
+                  message: `its relay ${peer.relay} is not in "relays" in ${layout.config}; add it there and run vibest server restart, or set the same relays in both environments and pair again`,
                 }),
               ),
       } satisfies Endpoint
@@ -199,7 +199,7 @@ const reach = (iroh: Interface, name: Environment.Name, peer: Peer, protocol: Pr
       orElse: () =>
         Effect.fail(
           new IrohFailed({
-            message: `${name} did not answer in ${Duration.toSeconds(ANSWER_WAIT)} s; check that vibest runs there and that both machines are online`,
+            message: `${name} did not answer in ${Duration.toSeconds(ANSWER_WAIT)} s; check that vibest runs there and that both are online`,
           }),
         ),
     }),
@@ -253,7 +253,7 @@ export const redeem = Effect.fn("Iroh.redeem")(function* (
 
   if (answer.type === "mismatch")
     return yield* new EnvironmentDown({
-      message: `${name} runs vibest ${answer.version} (generation ${answer.generation}, this environment ${GENERATION}); install one release on both machines (vibest upgrade), then use the code again`,
+      message: `${name} runs vibest ${answer.version} (generation ${answer.generation}, this environment ${GENERATION}); install one release in both environments (vibest upgrade), then use the code again`,
       stop: "mismatch",
     })
 
@@ -279,5 +279,5 @@ export const dial = (
     ),
     upgrade: (savedAs) =>
       savedAs === undefined ? `run vibest upgrade on ${name}` : `run vibest environment upgrade ${savedAs}`,
-    garbled: "install one release on both machines (vibest upgrade)",
+    garbled: "install one release in both environments (vibest upgrade)",
   }))

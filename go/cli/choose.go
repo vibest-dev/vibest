@@ -9,7 +9,7 @@ import (
 	"github.com/vibest-dev/vibest/go/api"
 )
 
-const noHarnessHelp = "no coding agent can start on this machine: install Claude Code (claude), Pi (pi), Antigravity (agy), Grok Build (grok) or OpenCode (opencode), or finish its setup (vibest doctor says what is missing), then run vibest again"
+const noHarnessHelp = "no coding agent can start here: install Claude Code (claude), Pi (pi), Antigravity (agy), Grok Build (grok) or OpenCode (opencode), or finish its setup (vibest doctor says what is missing), then run vibest again"
 
 func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	saved, _ := setting(savedDefaults(env.Home).DefaultVibestRuntime)

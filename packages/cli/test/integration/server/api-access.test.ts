@@ -529,7 +529,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.isTrue(REMOTE_CALLS.has("server.ping"))
       assert.match(
         yield* refusal(remote["server.server"]["server.stop"]({ payload: { instance: "x" } })),
-        /^Forbidden: server\.stop is called by this machine's vibest CLI/,
+        /^Forbidden: server\.stop is called by the vibest CLI here/,
       )
       assert.deepStrictEqual([...STABLE_CALLS].sort(), ["server.ping", "server.stop", "server.upgrade"])
 

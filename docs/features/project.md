@@ -84,7 +84,7 @@ Click a row to open the pull request in a preview panel tab; double-click the ta
 state, number, Copy link, Open on GitHub and Refresh; the title; the author and head → base branches, each copyable; and
 Description, Changes (hover for the changed files with per-file counts), Commits, Checks and Reviews.
 
-The tab runs read-only GitHub CLI commands on the project's machine, refreshing on open, on demand and every minute
+The tab runs read-only GitHub CLI commands in the project's environment, refreshing on open, on demand and every minute
 while visible. A missing CLI, missing login and being offline each have their own message. There are no GitHub write
 actions.
 
@@ -178,7 +178,7 @@ there and record nothing. After `vibest project add`, the same `vibest issue ls`
 
 The CLI sends the folder it runs in, and vibestd finds that folder’s Project without registering it. An id in
 `vibest-project-id` wins over the folder, and a session always carries its own Project. A call sent to another environment
-takes no Project from the folder, which is on this machine. Some operations identify the Project directly, such as
+takes no Project from the folder, which is here. Some operations identify the Project directly, such as
 `project.archive` by id in the path and `project.move` by location. A read about no Project answers across every Project, the global view: `vibest ls`,
 `vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository and any Project, and `issue.get` by issue
 id. A call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an

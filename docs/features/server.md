@@ -14,7 +14,7 @@ says `"status": "running"` and gives its pid and version as well. `vibest status
 home holds one vibestd's pid, and both commands exit 0.
 
 vibestd finds the same programs as the person's login shell, wherever it was started from: a terminal, a command over ssh
-(`ssh <host> vibest upgrade --yes`) or `vibest environment upgrade` on another computer. Each start asks the login shell
+(`ssh <host> vibest upgrade --yes`) or `vibest environment upgrade` in another environment. Each start asks the login shell
 for its `PATH` once and waits for it, at most 8 seconds.
 
 ## D3. One server per home
@@ -105,7 +105,7 @@ DevTools opens it: Memory, Load) and prints the file's absolute path. Without a 
 mode `0700` on every dump; a relative file is taken from the caller's directory. The file is owner-only (`0600`). A file
 that already exists is refused (`HeapSnapshotExists`, never overwritten), and a folder that is missing or cannot be
 written is refused with the path and its cause (`HeapSnapshotUnwritable`); nothing of the snapshot goes to the log. The
-user or an agent runs it, on this machine only. The help says the file holds secrets, that nothing deletes the
+user or an agent runs it, here only. The help says the file holds secrets, that nothing deletes the
 files, and not to run it while agents work: vibestd answers nothing while it writes (seconds, and over a gigabyte of
 extra memory), so tool calls are refused, a turn can be marked lost and a delivery can fail meanwhile.
 
@@ -143,7 +143,7 @@ and only a plain `GET` navigation spends it (`Sec-Fetch-Site` absent, `none` or 
 method or a cross-site request is refused and leaves the ticket valid. The sign-in sets the cookie
 `vibest_web_<port>` (HttpOnly, SameSite=Strict, `Path=/`, valid until vibestd stops) and redirects to `next`
 (a path that starts with `/`, not `//` or `/api`; anything else goes to `/`); the bearer token never reaches the browser. The cookie is named after the listener's port because browsers do not keep
-cookies apart by port: two vibestd homes on one machine each keep their own sign-in. The browser also sends it to any
+cookies apart by port: two environments on one computer each keep their own sign-in. The browser also sends it to any
 other server on `127.0.0.1`; that is accepted, because a local process of the same user can already read the bearer
 token, so the cookie gives it nothing more.
 
