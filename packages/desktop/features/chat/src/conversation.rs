@@ -35,7 +35,7 @@ use crate::named::{name_of, named, picture_in};
 use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
-use crate::turns::{Item, Sender, Turn, turns};
+use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
 
 /// Between the column and the pane's edges.
@@ -72,7 +72,7 @@ pub struct Page {
     /// So many of them are what the conversation has.
     told: usize,
     /// The version of the conversation those were laid out of, and whether the agent worked; None once a line was
-    /// opened or folded, or a step was read since.
+    /// opened or folded since.
     laid: Option<(u64, bool)>,
     /// Goes up when the lines are other ones, for the list.
     version: u64,
@@ -85,10 +85,8 @@ pub struct Page {
     pub open: HashSet<String>,
     /// The one they opened last, until what it opened to was brought into sight.
     opened: Option<String>,
-    /// What the opened steps show, by the part it is read from.
+    /// What the opened plans say, by the part it is read from.
     pub shown: HashMap<String, Shown>,
-    /// The parts of the steps that asked the person something: they are read for the answer.
-    questions: Vec<String>,
     /// The pictures of the lines, by the part each is read from, or as `name_of` has those that the words name; None as
     /// long as it is being read.
     pub pictures: HashMap<String, Option<Image>>,
@@ -171,10 +169,6 @@ fn follow(app: &mut App, pane: &str) -> bool {
     let wants_older = page.wants_older(chat);
     let unread = page.unread_parts();
     let has_part = page.take_parts(|part| store.chat_part(pane, part));
-    if has_part {
-        // An answer stands in the line that its turn folds into.
-        page.lay(chat, store.chat_live(pane), store.doing(pane));
-    }
     app[&CHATS].pages.insert(pane.into(), page);
     if wants_older {
         app[&STORE].read_older_chat(pane);
@@ -254,7 +248,8 @@ impl Page {
         let opened = self.opened.as_ref()?;
         let row = self.rows.iter().find(|row| row.key == *opened)?;
         let is_there = match &row.line {
-            Line::Item(Item::Step(step)) => self.shown.get(&step.part).is_some_and(Shown::is_read),
+            Line::Item(Item::Step(step)) if step.is_unread() => self.shown.get(&step.part).is_some_and(Shown::is_read),
+            Line::Item(Item::Step(_)) => true,
             Line::Item(Item::Message(message)) => matches!(message.from, Sender::System(_)),
             _ => false,
         };
@@ -269,8 +264,7 @@ impl Page {
 
     /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
     fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row]) -> Vec<Row> {
-        let mut turns = turns(&chat.messages, works);
-        self.take_answers(&mut turns);
+        let turns = turns(&chat.messages, works);
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         let running = running.map(|turn| turn.id.clone());
         // A turn that ends while the person reads further up does not fold under their eyes.
@@ -285,20 +279,6 @@ impl Page {
         let mut rows: Vec<Row> = turns.iter().flat_map(|turn| turn_rows(turn, is_open)).collect();
         self.keep_keys(&mut rows, was);
         rows
-    }
-
-    /// Puts what the person chose into the steps that asked them.
-    fn take_answers(&mut self, turns: &mut [Turn]) {
-        let steps = turns.iter_mut().flat_map(|turn| &mut turn.items);
-        let steps = steps.filter_map(|item| match item {
-            Item::Step(step) if step.has_asked() => Some(step),
-            _ => None,
-        });
-        let questions = steps.map(|step| {
-            step.answer = self.shown.get(&step.part).and_then(|shown| shown.answer.clone());
-            step.part.clone()
-        });
-        self.questions = questions.collect();
     }
 
     /// A line whose words were being written goes on as the same line when the conversation has them: nothing moves.
@@ -339,15 +319,14 @@ impl Page {
         wants
     }
 
-    /// The parts of the opened lines and of the questions that were not asked for yet. The store reads them again when
-    /// they change.
+    /// The parts of the opened plans that were not asked for yet. The store reads them again when they change.
     pub fn unread_parts(&mut self) -> Vec<String> {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
         let parts = open.filter_map(|row| match &row.line {
-            Line::Item(Item::Step(step)) => Some(step.part.clone()),
+            Line::Item(Item::Step(step)) if step.is_unread() => Some(step.part.clone()),
             _ => None,
         });
-        let parts: HashSet<String> = parts.chain(self.questions.iter().cloned()).collect();
+        let parts: HashSet<String> = parts.collect();
         self.shown.retain(|part, _| parts.contains(part));
         let unread = parts.into_iter().filter(|part| !self.shown.contains_key(part));
         let unread: Vec<String> = unread.collect();
@@ -410,9 +389,6 @@ impl Page {
         let mut is_new = false;
         for (part, shown) in &mut self.shown {
             is_new |= read(part).is_some_and(|read| shown.take(read));
-        }
-        if is_new {
-            self.laid = None;
         }
         is_new
     }

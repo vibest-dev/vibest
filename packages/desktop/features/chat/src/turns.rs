@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use serde_json::Value;
 use vibest_api::types::{
     SessionDeliveredMessageSender, SessionIdle, SessionIdleOutcome, SessionInboxItemSender, SessionMessagePart as Part,
     SessionStepKind, VibestUiMessage, VibestUiMessageRole as Role,
@@ -13,10 +14,7 @@ use vibest_api::types::{
 use vibest_state::chat::{SENT, ended};
 use vibest_state::model::millis;
 
-/// What vibestd calls the steps that are for the person, in every harness.
-const QUESTION: &str = "Question";
-pub const PLAN: &str = "Plan";
-pub const TODOS: &str = "To-dos";
+use crate::cards::{Card, card};
 
 /// What follows from one message, or from several that went in together.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -132,8 +130,8 @@ pub struct Step {
     pub files: Vec<File>,
     /// The agent it started: its machine and its session.
     pub agent: Option<(String, String)>,
-    /// What the person chose when it asked them; known once the whole step was read.
-    pub answer: Option<String>,
+    /// What it says to the person, where it is a question, a plan or a list of to-dos: only such a step opens.
+    pub card: Option<Card>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -335,7 +333,8 @@ fn with(mut turn: Turn, message: &VibestUiMessage, time: Option<i64>) -> Turn {
         }));
     for (at, part) in message.parts.iter().enumerate() {
         if !(is_person && matches!(part, Part::Text(_) | Part::File(_))) {
-            add(&mut turn, format!("{}/{at}", message.id), part, is_person);
+            let id = format!("{}/{at}", message.id);
+            add(&mut turn, id, part, &message.metadata.harness, is_person);
         }
     }
     turn
@@ -356,18 +355,9 @@ impl Step {
         matches!(self.kind, Read | Search | Web)
     }
 
-    /// Whether it opens to what it says: only what is for the person does.
-    pub fn opens(&self) -> bool {
-        self.kind == SessionStepKind::Other && matches!(self.name(), QUESTION | PLAN | TODOS)
-    }
-
-    /// Whether it asked the person something and goes on since.
-    pub fn has_asked(&self) -> bool {
-        self.state == StepState::Done && self.name() == QUESTION
-    }
-
-    fn name(&self) -> &str {
-        self.title.split(" · ").next().unwrap_or_default()
+    /// Whether what it says is still to be read, with the whole message.
+    pub fn is_unread(&self) -> bool {
+        matches!(self.card, Some(Card::Plan(None)))
     }
 }
 
@@ -424,29 +414,30 @@ sender!(SessionInboxItemSender);
 
 /// The step of a tool part, whose three states are three types.
 macro_rules! step {
-    ($part:expr, $is_own:expr, $state:expr) => {{
+    ($part:expr, $output:expr, $harness:expr, $is_own:expr, $state:expr) => {{
         let facts = &$part.call_provider_metadata.vibest;
+        let card = card($harness, &$part.tool_name, &$part.input, $output);
         Item::Step(Step {
             id: $part.tool_call_id.clone(),
             part: facts.ref_.clone(),
             state: $state,
             kind: facts.kind.unwrap_or(SessionStepKind::Other),
             is_own: $is_own,
-            title: facts.title.clone(),
+            title: card.as_ref().map_or_else(|| facts.title.clone(), Card::title),
             started_at: facts.started_at,
             ended_at: facts.ended_at,
             exit_code: facts.exit_code,
             lines: (0, 0),
             files: vec![],
             agent: None,
-            answer: None,
+            card,
         })
     }};
 }
 
 /// Adds a part of a message to its turn. The facts that follow a step go into that step. A step in a message of the
 /// person is a command they ran themselves.
-fn add(turn: &mut Turn, id: String, part: &Part, is_own: bool) {
+fn add(turn: &mut Turn, id: String, part: &Part, harness: &str, is_own: bool) {
     let item = match part {
         Part::Text(text) => Item::Text {
             id,
@@ -461,14 +452,16 @@ fn add(turn: &mut Turn, id: String, part: &Part, is_own: bool) {
         Part::DataVibestIdle(_) => return,
         Part::DynamicTool(step) => step!(
             step,
+            &Value::Null,
+            harness,
             is_own,
             match turn.ended_at {
                 None => StepState::Running,
                 Some(_) => StepState::Stopped,
             }
         ),
-        Part::DynamicTool3(step) => step!(step, is_own, StepState::Done),
-        Part::DynamicTool4(step) => step!(step, is_own, StepState::Failed),
+        Part::DynamicTool3(step) => step!(step, &step.output, harness, is_own, StepState::Done),
+        Part::DynamicTool4(step) => step!(step, &Value::Null, harness, is_own, StepState::Failed),
         Part::File(_) => {
             let files = file(part).into_iter().collect::<Vec<_>>();
             match turn.items.last_mut() {
