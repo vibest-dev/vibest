@@ -112,6 +112,7 @@ describe("sidebarRows", () => {
         `Agent ${n}`,
         n % 2 === 1 ? { parentSessionId: `s${n - 1}`, status: "working" } : {},
       )
+
       const { parent } = session
 
       return Object.defineProperty({ ...session }, "parent", {
