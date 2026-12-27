@@ -1,0 +1,47 @@
+packages/desktop/crates/state/tests/agent_tree.rs
+  s_15a93171e0ad52::t_f6e7785f847a40 3
+  s_15a93171e0ad52::t_8625ab31896b71 148-161
+packages/state/test/panel-data.test.ts
+  s_15a93171e0ad52::t_ecb9eaf9334863 23
+  s_15a93171e0ad52::t_a6335a5fb3055a 361-371
+packages/desktop/features/project/src/overview.rs
+  s_15a93171e0ad52::t_e999d663b8b5c6 14
+  s_15a93171e0ad52::t_893e5768fa32d0 82
+packages/state/src/project-focus.ts
+  s_15a93171e0ad52::t_ca61229d1fef85 194-199
+packages/desktop/crates/state/src/focus.rs
+  s_15a93171e0ad52::t_6584f4c4b5b7ec 185-189
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_15a93171e0ad52::t_9e710f92938bc3 222
+  s_15a93171e0ad52::t_127acf0ac213bf 12,14
+  s_15a93171e0ad52::t_a0dd13187db0b7 244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "1cf41c8ca3b2e967df58d46b50cd563c235be841",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_127acf0ac213bf": 10,
+    "t_6584f4c4b5b7ec": 10,
+    "t_8625ab31896b71": 10,
+    "t_893e5768fa32d0": 10,
+    "t_9e710f92938bc3": 10,
+    "t_a0dd13187db0b7": 10,
+    "t_a6335a5fb3055a": 10,
+    "t_ca61229d1fef85": 10,
+    "t_e999d663b8b5c6": 10,
+    "t_ecb9eaf9334863": 10,
+    "t_f6e7785f847a40": 10
+  }
+}
