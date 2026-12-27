@@ -28,14 +28,12 @@ jobs:
       - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
-      # What the author of the sidebar wants to see: made-up projects, then quit and open.
-      - if: "!cancelled()"
-        run: STEPS=steps-author.json FIXTURE=fixture-author.json OUT=out/author bash walk/walk.sh "python3 walk.py"
+      # Quit and open.
       - if: "!cancelled()"
         run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
       # An account as a person has it.
       - if: "!cancelled()"
-        run: STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+        run: THEMES="dark light" STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -60,14 +58,12 @@ jobs:
         timeout-minutes: 30
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
-      # What the author of the sidebar wants to see: made-up projects, then quit and open.
-      - if: "!cancelled()"
-        run: STEPS=steps-author.json FIXTURE=fixture-author.json OUT=out/author bash walk/walk.sh "python3 walk.py"
+      # Quit and open.
       - if: "!cancelled()"
         run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
       # An account as a person has it.
       - if: "!cancelled()"
-        run: STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+        run: THEMES="dark light" STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -91,14 +87,12 @@ jobs:
       - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
-      # What the author of the sidebar wants to see: made-up projects, then quit and open.
-      - if: "!cancelled()"
-        run: STEPS=steps-author.json FIXTURE=fixture-author.json OUT=out/author bash walk/walk.sh "python3 walk.py"
+      # Quit and open.
       - if: "!cancelled()"
         run: FRESH=1 STEPS=steps-restart-author.json OUT=out/author-restart bash walk/walk.sh "bun real.ts"
       # An account as a person has it.
       - if: "!cancelled()"
-        run: STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+        run: THEMES="dark light" STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

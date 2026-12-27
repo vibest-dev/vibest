@@ -23,3 +23,10 @@ tar -xzf "$tools/vibest-$vibest.tar.gz" -C packages/cli
 rm -rf packages/cli/dist && ln -s bin packages/cli/dist
 packages/cli/dist/vibest --version; "$bin/hc" --version; "$bin/pi" --version
 pnpm exec turbo run build --filter=vibest-herdr-app-layout
+# The hosted Macs ask for less motion and transparency; a person's Mac does not.
+if [ "$(uname -s)" = Darwin ]; then
+  for one in reduceMotion reduceTransparency; do defaults write com.apple.universalaccess $one -bool false || sudo defaults write com.apple.universalaccess $one -bool false; done
+  defaults write com.apple.Accessibility ReduceMotionEnabled -bool false
+  killall cfprefsd || true
+  defaults read com.apple.universalaccess | grep -i reduce || true
+fi

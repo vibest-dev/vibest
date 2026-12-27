@@ -169,7 +169,7 @@
       },
       {
         "type": "tap",
-        "key": "project-menu-right"
+        "key": "tab-menu-open-right"
       },
       {
         "type": "move",

@@ -415,7 +415,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         world = json.loads(Path(sys.argv[2]).read_text())
         if "late" in world:
-            for theme in ("light", "dark"):
+            for theme in os.environ.get("THEMES", "light dark").split():
                 # As at the first start of the client: it finds nothing that an earlier one saved.
                 (Path(world["env"]["VIBEST_HOME"]) / "desktop/state.json").unlink(missing_ok=True)
                 away(Path(world["late"]))
