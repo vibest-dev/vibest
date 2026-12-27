@@ -1,0 +1,25 @@
+.github/workflows/walk-r20.yml
+  s_15a93171e0ad52::t_d92d349931fdf4 14,18-19,24-25,34,60
+walk/walk_ask_once.py
+  s_15a93171e0ad52::t_795036d9fbf400 16,231,237,252-256,263-320,460
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "307fce3b7714876a5e3c7d6287a054f17dc54436",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_795036d9fbf400": 35,
+    "t_d92d349931fdf4": 35
+  }
+}
