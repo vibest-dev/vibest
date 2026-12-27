@@ -1,0 +1,43 @@
+packages/plugin-harnesses/src/agy-transcript.ts
+  s_60f648a4173b05::t_a6fba56566b85e 29-42,46,210
+  s_60f648a4173b05::t_f121733dc7591a 47,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "22060201a0bbd06fd693925039faf54f958d286e",
+  "prompts": {},
+  "sessions": {
+    "s_60f648a4173b05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e20ad3ba-323d-46ae-b89a-64a3e81aa0f9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0ee53dac47c862": 5,
+    "t_337827607157d7": 5,
+    "t_35fd7b9e03fe2f": 5,
+    "t_48924808c1d8ae": 5,
+    "t_4e130710810a42": 5,
+    "t_51945511664d5c": 5,
+    "t_6d0d5a6ceadf1f": 5,
+    "t_72cd4cc8838210": 5,
+    "t_7ed0b73f1e619c": 5,
+    "t_86a0f504c36f20": 5,
+    "t_8cfb819afd75db": 5,
+    "t_91ee120177fc6d": 5,
+    "t_99ba0cd3945136": 5,
+    "t_a13acddfdea7e6": 5,
+    "t_a6fba56566b85e": 5,
+    "t_b865bd10ad02fd": 5,
+    "t_cae541bfe2f172": 5,
+    "t_d24efd058284eb": 5,
+    "t_f121733dc7591a": 5,
+    "t_f21caabeeb2cc8": 5,
+    "t_fa37cb43b9bc55": 5
+  }
+}
