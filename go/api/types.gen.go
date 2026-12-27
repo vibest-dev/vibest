@@ -3585,7 +3585,6 @@ func (v GrokUpdateTodosInputTodosItem) MarshalJSON() ([]byte, error) {
 
 type GrokUpdateTodosInput struct {
 	Todos []GrokUpdateTodosInputTodosItem `json:"todos"`
-	Merge *bool                           `json:"merge,omitzero"`
 }
 
 func (v GrokUpdateTodosInput) MarshalJSON() ([]byte, error) {

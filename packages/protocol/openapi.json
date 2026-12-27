@@ -36677,10 +36677,6 @@
                 "status"
               ]
             }
-          },
-          "merge": {
-            "type": "boolean",
-            "description": "The to-dos change the list by their id; they are not the whole list"
           }
         },
         "required": [
