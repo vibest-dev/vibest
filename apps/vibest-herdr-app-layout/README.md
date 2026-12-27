@@ -225,7 +225,7 @@ Attention keeps the final answer field and buttons in view, explains a blocked a
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
 see **Closed elsewhere** and leave or choose another item.
 
-Every text of an item can be selected and copied, except buttons, option labels and the line that says who asked.
+The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
 Plain text goes through the Markdown view with its punctuation escaped, the only view that can select. A code block at
 the top level shows a copy button while the pointer is on it. For that the Markdown is split at its fences; a hidden
 link definition after each part keeps the gap below it. A block in a list or a quote has no button, and neither does
