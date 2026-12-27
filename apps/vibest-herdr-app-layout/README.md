@@ -123,7 +123,8 @@ overlay, whose corners are round, and stops a press, which would otherwise drag 
 `src/shared/sidebar-toggle.ts`). That element has an id: Herdr numbers one without by its place, and what it holds
 would forget an open card each time a row changes. Herdr does not see a press in an overlay, so `openMenu` itself says
 where the pointer is. Every menu opens through `openMenu` and says when it closes (`menuClosed`). Herdr's own menu of a
-space cannot say so: there the next click counts as its end.
+space cannot say so: there the next click counts as its end. A menu that opens from a card empties the card first
+(`closeCard`), which then cannot say that the pointer has left it, so `closeCard` says it.
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
 third, `hub-view`, over either): `project-view` has the name of the

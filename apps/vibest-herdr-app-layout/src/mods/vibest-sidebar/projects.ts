@@ -28,6 +28,7 @@ import {
 } from "../../shared/session-ui.ts"
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
+import { holdSidebar } from "./edge.ts"
 import type { ProjectsUi } from "./projects-view.ts"
 
 const HINT_MS = 2000
@@ -233,6 +234,7 @@ export class Projects implements ProjectsUi {
 
   closeCard(cx: Context): void {
     this.lastHovered = null
+    holdSidebar(false)
     cx.notify()
   }
 
