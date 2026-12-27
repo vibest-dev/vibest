@@ -1,0 +1,75 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/start.ts
+  s_a59b7ce4168991::t_2436d76de66f74 14-18
+  s_a59b7ce4168991::t_499af3e2d7bde0 2-13,19-32
+  s_a59b7ce4168991::t_5c2f8d66e229d2 1
+  s_a59b7ce4168991::t_d0247a6eed49db 33-34
+apps/vibest-herdr-app-layout/src/shared/vibest-source.ts
+  s_a59b7ce4168991::t_6b6ea714ec627a 140-142
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/index.ts
+  s_a59b7ce4168991::t_56bc4005860dbb 1-5,7-47,49-61,63,70-126,128-143,145-158,160-215,217-233
+  s_a59b7ce4168991::t_74ca5fe891c17b 216
+  s_a59b7ce4168991::t_315dc8c46bd42f 6
+  s_a59b7ce4168991::t_4b911b838bf1b8 48
+  s_a59b7ce4168991::t_3323abfb3e4815 144
+  s_a59b7ce4168991::t_9b4f3a0d8fa05b 159
+  s_a59b7ce4168991::t_aca0eb042b4306 62,64-69
+  s_a59b7ce4168991::t_2f761ba03bb8e6 127
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/vibest-program.ts
+  s_a59b7ce4168991::t_ddde694470acec 1-60
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/view.ts
+  s_a59b7ce4168991::t_1c57cf94a6ab27 216
+  s_a59b7ce4168991::t_b86f9726a18fc3 60
+  s_a59b7ce4168991::t_58413eb331a216 315
+  s_a59b7ce4168991::t_972817d6accde2 1-3,5,7-59,61-178,180-215,217-314,316-342
+  s_a59b7ce4168991::t_9d46c894868d4d 4
+  s_a59b7ce4168991::t_a96357696d0342 179
+  s_a59b7ce4168991::t_2e18653ce525cf 6
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/install-line.ts
+  s_a59b7ce4168991::t_500c336796d543 1-2
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/mod.json
+  s_a59b7ce4168991::t_e3a492fe120ef6 1
+apps/vibest-herdr-app-layout/src/layouts/vibest.json
+  s_a59b7ce4168991::t_3b1405865b1867 299-327
+  s_a59b7ce4168991::t_bf4546aa68e93d 298
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects.ts
+  s_a59b7ce4168991::t_0c091ff29c8131 117-119
+  s_a59b7ce4168991::t_690872b3f00d86 194-195
+  s_a59b7ce4168991::t_3e05bf1c38c449 304-306
+  s_a59b7ce4168991::t_b933fa66543263 12-13
+  s_a59b7ce4168991::t_f7de8790b42df0 281
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/index.ts
+  s_a59b7ce4168991::t_da584cdc0f155b 12
+  s_a59b7ce4168991::t_e2843208fa4219 43
+  s_a59b7ce4168991::t_342c246bc50724 29
+  s_a59b7ce4168991::t_d812be651ce524 3
+  s_a59b7ce4168991::t_d2434b4d52ea1b 103
+  s_a59b7ce4168991::t_e66c06b823b953 75-79
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/start.test.ts
+  s_a59b7ce4168991::t_fb42bebfce382c 1-71
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/first-start.ts
+  s_a59b7ce4168991::t_e6ad3b86d7971e 1-12,14-21,23,25-43,45-50
+  s_a59b7ce4168991::t_1235299f48b3ae 44
+  s_a59b7ce4168991::t_dd4962e374005a 13
+  s_a59b7ce4168991::t_9861ac1a9dc559 22,24
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects-view.ts
+  s_a59b7ce4168991::t_448ffd1866e2e4 515
+  s_a59b7ce4168991::t_a01636a7cba319 496-502
+apps/vibest-herdr-app-layout/src/shared/harness-fix.ts
+  s_a59b7ce4168991::t_fd554100a7da78 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a27d35a175744054c02ed06ee4500f0c21ffe5b7",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "unknown"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
