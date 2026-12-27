@@ -44,9 +44,7 @@ export const locateProject = Effect.fn("Project.locateProject")(function* (
 
         if (found === undefined) return yield* outside
 
-        if (found === real) return { root: found, repositories: [], projectRepositories: [] }
-
-        return { root: found, repositories: yield* projectRepositories(found), projectRepositories: undefined }
+        return { root: found, repositories: found === real ? [] : yield* projectRepositories(found) }
       }),
     ),
   )
@@ -55,7 +53,6 @@ export const locateProject = Effect.fn("Project.locateProject")(function* (
 export type Located = {
   readonly root: string
   readonly repositories: ReadonlyArray<{ readonly path: string; readonly url: string | undefined }>
-  readonly projectRepositories?: ReadonlyArray<{ readonly path: string; readonly url: string | null }> | undefined
 }
 
 export const locateOrFolder = Effect.fn("Project.locateOrFolder")(
@@ -70,7 +67,7 @@ export const locateOrFolder = Effect.fn("Project.locateOrFolder")(
 
           if (!(yield* outsideGit(root))) return yield* outside
 
-          return { root, repositories: [], projectRepositories: [] } satisfies Located
+          return { root, repositories: [] } satisfies Located
         }),
       ),
     ),
@@ -139,6 +136,7 @@ export const knownProject = Effect.fn("Project.knownProject")(function* (
   const found = yield* projectStore.projectAt(located.root)
 
   if (found === undefined) return yield* new ProjectNotFound({ directory: located.root })
+  yield* projectStore.refreshRepositories(found.id, located.repositories)
 
   return { id: found.id, directory: found.directory ?? located.root }
 })

@@ -598,10 +598,9 @@ describe("the event stream", () => {
   )
 
   test(
-    "session.changed ticks reuse cached project repositories without re-probing git, while project.changed invalidates the cache",
+    "session.changed ticks and project.list reuse stored project repositories without probing git, while opening the project refreshes them",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const bus = yield* Bus.Service
       const fakeGit = yield* FakeGit
       const readRemote = fakeGit.git.remoteUrl
       const readByStart = yield* Deferred.make<void>()
@@ -621,7 +620,9 @@ describe("the event stream", () => {
 
       const { next } = yield* watching(repo)
       yield* next(isSnapshot)
-      yield* bus.publish(ProjectChanged, { projectId: project })
+
+      const projects = authed(yield* client, cliHeaders())["server.project"]
+      yield* projects["project.add"]({ payload: { directory: repo } })
 
       const first = yield* next(
         (e): e is Of<"project.updated"> => e.type === "project.updated" && e.data.project.projectId === project,
@@ -643,7 +644,10 @@ describe("the event stream", () => {
       assert.strictEqual(remoteReads, 0)
 
       yield* fakeGit.update(repo, { origin: "git@github.com:Org/Updated.git" })
-      yield* bus.publish(ProjectChanged, { projectId: project })
+      yield* projects["project.list"]({ query: {} })
+      assert.strictEqual(remoteReads, 0)
+
+      yield* projects["project.add"]({ payload: { directory: repo } })
 
       const refreshed = yield* next(
         (e): e is Of<"project.updated"> =>
@@ -709,7 +713,9 @@ describe("the event stream", () => {
       assert.deepStrictEqual(multiEvent.data.project.repositories, expectedMulti)
 
       yield* fakeGit.update(repoC, { origin: "git@gitlab.com:team/newly-added.git" })
-      yield* bus.publish(ProjectChanged, { projectId: openedMulti.projectId })
+      yield* authed(yield* client, cliHeaders())["server.project"]["project.add"]({
+        payload: { directory: parent },
+      })
 
       const updated = yield* next(
         (e): e is Of<"project.updated"> =>

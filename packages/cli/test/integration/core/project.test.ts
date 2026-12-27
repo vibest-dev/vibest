@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { services } from "@vibest/cli/vibestd/platform.bun"
 import { tempDirectory } from "@vibest/core/fakes/directory"
-import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { Project, type ProjectScope } from "@vibest/core/project"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { Layout } from "@vibest/schema/layout"
@@ -20,11 +19,7 @@ const withProjectInTempHome = <A, E>(
     const home = yield* tempDirectory("vibest-project-")
     const layout = Layer.succeed(Layout, yield* Layout.make(home))
 
-    return yield* program.pipe(
-      Effect.provide(
-        Project.layer.pipe(Layer.provideMerge(layout), Layer.provide(FakeGit.layers), Layer.provide(sshHosts)),
-      ),
-    )
+    return yield* program.pipe(Effect.provide(Project.layer.pipe(Layer.provideMerge(layout), Layer.provide(sshHosts))))
   })
 
 describe("Project", () => {
@@ -63,7 +58,7 @@ describe("Project", () => {
           artifacts: layout.artifacts(scope.id),
         })
         assert.deepStrictEqual(
-          yield* project.repositories("/missing/unmounted/dir", [
+          yield* project.repositories([
             { path: "/missing/unmounted/dir", url: "work:team/app.git" },
             { path: "/missing/unmounted/local", url: null },
           ]),

@@ -6,9 +6,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
-import { inspectLiveRepositories } from "./project/create.ts"
 import { RepositoryUrl, repositoryIdentity } from "./project/repository-url.ts"
-import { Git } from "./worktree/git.ts"
 
 export * as Project from "./project.ts"
 
@@ -39,11 +37,7 @@ export interface Interface {
   readonly folder: (scope: ProjectScope) => Effect.Effect<ProjectSchema.Folder>
   readonly search: (scope: ProjectScope, input: typeof ProjectSearchInput.Type) => Effect.Effect<ReadonlyArray<string>>
   readonly repositories: (
-    directory: string | null,
-    recorded?: ReadonlyArray<RecordedRepository>,
-  ) => Effect.Effect<ReadonlyArray<RepositoryIdentityEntry>>
-  readonly repositoryIdentities: (
-    entries: ReadonlyArray<RecordedRepository>,
+    recorded: ReadonlyArray<RecordedRepository>,
   ) => Effect.Effect<ReadonlyArray<RepositoryIdentityEntry>>
 }
 
@@ -55,7 +49,6 @@ export const layer = Layer.effect(
     const layout = yield* Layout
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const git = yield* Git.Service
     const repositoryUrl = yield* RepositoryUrl.Service
 
     const dir = (scope: ProjectScope, kind: ProjectKind) => path.join(layout.project(scope.id), kind)
@@ -63,58 +56,19 @@ export const layer = Layer.effect(
     const identityOf = (url: string) =>
       repositoryIdentity(url).pipe(Effect.provideService(RepositoryUrl.Service, repositoryUrl))
 
-    const identityEntry = (repoPath: string, url: string | null | undefined) =>
-      Effect.gen(function* () {
-        const identity = url === null || url === undefined ? undefined : yield* identityOf(url)
-
-        return { path: repoPath, identity: identity ?? null } satisfies RepositoryIdentityEntry
-      })
-
-    const repositoryIdentities = Effect.fn("Project.repositoryIdentities")(
-      (entries: ReadonlyArray<RecordedRepository>) =>
-        Effect.forEach(entries, (entry) => identityEntry(entry.path, entry.url), { concurrency: 8 }),
-    )
-
-    const liveRepositories = (directory: string) =>
-      inspectLiveRepositories(directory).pipe(
-        Effect.provideService(Git.Service, git),
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, path),
-        Effect.flatMap((entries) =>
-          entries === undefined
-            ? Effect.succeed(undefined)
-            : Effect.forEach(
-                entries.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
-                ({ path: repoPath, inspection }) =>
-                  Effect.flatMap(inspection.remoteUrl("project"), (url) => identityEntry(repoPath, url)),
-                { concurrency: 8 },
-              ),
-        ),
-      )
-
-    const repositories = Effect.fn("Project.repositories")(function* (
-      directory: string | null,
-      recorded: ReadonlyArray<RecordedRepository> = [],
-    ) {
-      const live = directory === null ? undefined : yield* liveRepositories(directory)
-
-      if (live !== undefined) return live
-
-      return yield* Effect.forEach(
+    const repositories = Effect.fn("Project.repositories")((recorded: ReadonlyArray<RecordedRepository>) =>
+      Effect.forEach(
         recorded,
         (entry) =>
-          Effect.gen(function* () {
-            const stored = entry.url === null ? undefined : yield* identityOf(entry.url)
-
-            if (stored !== undefined) return { path: entry.path, identity: stored } satisfies RepositoryIdentityEntry
-
-            const url = yield* git.remoteUrl(entry.path, "project")
-
-            return yield* identityEntry(entry.path, url)
-          }),
+          entry.url === null
+            ? Effect.succeed({ path: entry.path, identity: null } satisfies RepositoryIdentityEntry)
+            : Effect.map(identityOf(entry.url), (identity): RepositoryIdentityEntry => ({
+                path: entry.path,
+                identity: identity ?? null,
+              })),
         { concurrency: 8 },
-      )
-    })
+      ),
+    )
 
     const folder = Effect.fn("Project.folder")((scope: ProjectScope) =>
       Effect.succeed({
@@ -151,12 +105,12 @@ export const layer = Layer.effect(
       return hits
     })
 
-    return Service.of({ folder, search, repositories, repositoryIdentities })
+    return Service.of({ folder, search, repositories })
   }),
 )
 
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Git.node, RepositoryUrl.node, PlatformNode.fileSystem, PlatformNode.layout, PlatformNode.path],
+  deps: [RepositoryUrl.node, PlatformNode.fileSystem, PlatformNode.layout, PlatformNode.path],
 })

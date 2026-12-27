@@ -289,7 +289,7 @@ const toEntries = (inspections: ReadonlyArray<Git.GitInspection>) =>
     ),
   ).pipe(Effect.map(dedupeRepositories))
 
-export const inspectLiveRepositories = (directory: string) =>
+const inspectLiveRepositories = (directory: string) =>
   Effect.gen(function* () {
     const git = yield* Git.Service
     const single = yield* git.inspect(directory).pipe(Effect.orElseSucceed(() => undefined))
@@ -315,6 +315,14 @@ export const inspectLiveRepositories = (directory: string) =>
     )
   })
 
+const toPlaces = (entries: ReadonlyArray<{ readonly path: string; readonly inspection: Git.GitInspection }>) =>
+  Effect.forEach(
+    entries,
+    ({ path: repoPath, inspection }) =>
+      inspection.remoteUrl("project").pipe(Effect.map((url): RepositoryPlace => ({ path: repoPath, url }))),
+    { concurrency: REPO_CONCURRENCY },
+  )
+
 export const inspectProject = Effect.fn("Project.inspectProject")(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem
   const resolved = yield* resolveProjectRoot(directory)
@@ -325,33 +333,11 @@ export const inspectProject = Effect.fn("Project.inspectProject")(function* (dir
       ? yield* toEntries(resolved.inspections)
       : ((yield* inspectLiveRepositories(root)) ?? [])
 
-  const places = yield* Effect.forEach(
-    entries,
-    ({ path: repoPath, inspection }) =>
-      Effect.all({
-        path: Effect.succeed(repoPath),
-        url: inspection.remoteUrl("ranked"),
-        projectUrl: Effect.map(inspection.remoteUrl("project"), (url) => url ?? null),
-      }),
-    { concurrency: REPO_CONCURRENCY },
-  )
-
-  return {
-    root,
-    repositories: places.map(({ path, url }): RepositoryPlace => ({ path, url })),
-    projectRepositories: places
-      .map(({ path, projectUrl }) => ({ path, url: projectUrl }))
-      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
-  }
+  return { root, repositories: yield* toPlaces(entries) }
 })
 
 export const projectRepositories = Effect.fn("Project.projectRepositories")(function* (root: string) {
-  return yield* Effect.forEach(
-    (yield* inspectLiveRepositories(root)) ?? [],
-    ({ path: repoPath, inspection }) =>
-      inspection.remoteUrl("ranked").pipe(Effect.map((url): RepositoryPlace => ({ path: repoPath, url }))),
-    { concurrency: REPO_CONCURRENCY },
-  )
+  return yield* toPlaces((yield* inspectLiveRepositories(root)) ?? [])
 })
 
 const removeWorktrees = (

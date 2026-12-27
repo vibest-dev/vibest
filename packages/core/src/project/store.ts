@@ -78,14 +78,18 @@ export const make = Effect.gen(function* () {
 
     refreshRepositories: Effect.fn("ProjectStore.refreshRepositories")(
       (id: Project.Id, repositories: ReadonlyArray<RepositoryRow>) =>
-        tx(
-          Effect.gen(function* () {
-            const changed = yield* changedRepositories(id, repositories)
+        Effect.gen(function* () {
+          if (repositories.length === 0 || (yield* changedRepositories(id, repositories)).length === 0) return
 
-            if (changed.length > 0)
-              yield* publish(ProjectEvent.RepositoriesChanged, { projectId: id, repositories: changed })
-          }),
-        ).pipe(Effect.orDie),
+          yield* tx(
+            Effect.gen(function* () {
+              const changed = yield* changedRepositories(id, repositories)
+
+              if (changed.length > 0)
+                yield* publish(ProjectEvent.RepositoriesChanged, { projectId: id, repositories: changed })
+            }),
+          )
+        }).pipe(Effect.orDie),
     ),
 
     moveProject: Effect.fn("ProjectStore.moveProject")(
@@ -168,7 +172,16 @@ export const make = Effect.gen(function* () {
 
     projectRemote: Effect.fn("ProjectStore.projectRemote")((projectId: string) =>
       sql<{ path: string; url: string | null }>`SELECT path, url FROM project_repository
-        WHERE project_id = ${projectId} ORDER BY rowid`.pipe(Effect.orDie),
+        WHERE project_id = ${projectId} ORDER BY path`.pipe(Effect.orDie),
+    ),
+
+    projectRepositories: Effect.fn("ProjectStore.projectRepositories")((projectIds: ReadonlyArray<string>) =>
+      projectIds.length === 0
+        ? Effect.succeed<
+            ReadonlyArray<{ readonly projectId: string; readonly path: string; readonly url: string | null }>
+          >([])
+        : sql<{ projectId: string; path: string; url: string | null }>`SELECT project_id, path, url
+            FROM project_repository WHERE ${sql.in("project_id", projectIds)} ORDER BY path`.pipe(Effect.orDie),
     ),
   }
 })

@@ -7,9 +7,17 @@ import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Project } from "@vibest/core/project"
 import { createIsolatedWorktrees, createProject, projectRepositories, projectRoot } from "@vibest/core/project/create"
-import { locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
-import { projectRemotes, rankedRemotes } from "@vibest/core/project/repository-url"
+import {
+  knownProject,
+  locateOrFolder,
+  locateProject,
+  moveProjectHere,
+  resolveProject,
+} from "@vibest/core/project/identity"
+import { projectInfos } from "@vibest/core/project/info"
+import { projectRemotes, rankedRemotes, RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { copyIncluded } from "@vibest/core/worktree"
@@ -412,6 +420,88 @@ it.effect(
         ["rev-parse"],
       )
     }).pipe(Effect.provide(files), Effect.scoped),
+)
+
+it.effect(
+  "projectInfos spawns zero git processes, stores origin over upstream on a fork, and refreshes on open or locate",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const repo = yield* fs.realPath(yield* tempDirectory("vibest-stored-git-"))
+      let origin = "https://github.com/fork/repo.git"
+      const upstream = "git@github.com:org/repo.git"
+
+      const fake = FakeSpawner.make((call) => {
+        const verb = call.args[1]
+
+        if (verb === "rev-parse") return { stdout: `${repo}\n${repo}/.git\n${repo}/.git\n` }
+
+        if (verb === "config") return { stdout: `remote.origin.url ${origin}\nremote.upstream.url ${upstream}\n` }
+
+        if (verb === "remote" && call.args[2] === "get-url") {
+          const name = call.args[3]
+
+          if (name === "origin") return { stdout: `${origin}\n` }
+
+          if (name === "upstream") return { stdout: `${upstream}\n` }
+
+          return { exitCode: 1 }
+        }
+
+        return { exitCode: 1 }
+      })
+
+      const projectStore = yield* ProjectStore.Service
+      const projectService = yield* Project.Service
+      const infos = projectInfos(projectService, projectStore)
+
+      const gitLayer = Git.layer.pipe(
+        Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, fake.spawner)),
+      )
+
+      const opened = yield* locateOrFolder(projectStore, repo).pipe(
+        Effect.flatMap((located) => resolveProject(projectStore, located)),
+        Effect.provide(gitLayer),
+      )
+
+      const gitSpawns = () => fake.calls.filter((call) => call.command === "git").length
+      assert.isAbove(gitSpawns(), 0)
+
+      const beforeList = gitSpawns()
+      const listed = yield* Effect.flatMap(projectStore.activeProjects(), infos)
+      assert.strictEqual(gitSpawns(), beforeList)
+      assert.deepStrictEqual(listed, [
+        {
+          projectId: opened.id,
+          directory: repo,
+          archivedAt: null,
+          repositories: [{ path: repo, identity: "github.com/fork/repo" }],
+        },
+      ])
+
+      origin = "https://github.com/fork/renamed.git"
+      const beforeLocate = gitSpawns()
+      yield* locateProject(projectStore, repo).pipe(
+        Effect.flatMap((located) => knownProject(projectStore, located)),
+        Effect.provide(gitLayer),
+      )
+      assert.isAbove(gitSpawns(), beforeLocate)
+
+      const afterLocate = gitSpawns()
+      const refreshed = yield* Effect.flatMap(projectStore.activeProjects(), infos)
+      assert.strictEqual(gitSpawns(), afterLocate)
+      assert.deepStrictEqual(refreshed[0]?.repositories, [{ path: repo, identity: "github.com/fork/renamed" }])
+    }).pipe(
+      Effect.provide(database(memorySqlOnly)),
+      Effect.provide(
+        Project.layer.pipe(
+          Layer.provide(Layer.effect(Layout, tempDirectory("vibest-home-").pipe(Effect.flatMap(Layout.make)))),
+          Layer.provide(Layer.succeed(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) })),
+        ),
+      ),
+      Effect.provide(files),
+      Effect.scoped,
+    ),
 )
 
 it.effect("Git.mainCheckout names what git said when git itself fails", () =>
