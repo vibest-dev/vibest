@@ -25,6 +25,7 @@ use vibest_state::panel_state::{PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
 use vibest_state::pulls::PullRow;
 use vibest_ui::parts;
+use vibest_ui::prose::readable;
 use vibest_ui::stories::Story;
 use vibest_ui::theme::Palette;
 
@@ -137,7 +138,7 @@ fn scrolls(app: &App, key: &str, page: El, k: &Kit) -> El {
 
 /// As [`scrolls`], but no higher than what is in it.
 fn scrolls_beyond(app: &App, key: &str, page: El, k: &Kit) -> El {
-    let page = page
+    let page = readable(page)
         .w_full()
         .shrink()
         .min_h(0.0)

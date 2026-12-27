@@ -256,7 +256,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
     let creator = creator_of(info, environment_id, group);
     let block = |name: &str, words: &str, language: &str| {
         let name = format!("automation-{name}-{id}");
-        scrolled(name, &fenced(words, language), CODE_MAX, k)
+        scrolled(app, name, &fenced(words, language), CODE_MAX, k)
     };
     let json = |value: &serde_json::Value| serde_json::to_string_pretty(value).unwrap_or_default();
 
@@ -278,7 +278,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
     let when = when.into_iter().flatten().map(|words| line(words, &p).wrap().w_full());
     let what = match &info.action {
         AutomationStoredAction::ActionPrompt(action) => {
-            let words = prose(format!("automation-prompt-{id}"), &action.prompt, k);
+            let words = prose(app, &format!("automation-prompt-{id}"), &action.prompt, k);
             part("Prompt", words, &p)
         }
         AutomationStoredAction::StoredActionCode(action) => {

@@ -402,28 +402,13 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .filter(|item| store.item_projects(item).iter().any(|g| g.key == section.project))
                 .cloned()
                 .collect::<Vec<_>>();
-            let other = (!related.is_empty()).then(|| {
-                col()
-                    .child(name("Side by side", &p).font(TEXT_XS))
-                    .child(rows::preview("related-rows", related, &k))
-            });
-            let mut items = col()
+            col()
                 .key("project-preview")
                 .w_full()
                 .max_h(room)
                 .padding(INLINE_GAP_TIGHT)
                 .scroll(ScrollSpec::default())
-                .child(rows::preview("preview-rows", section.local.clone(), &k))
-                .children(other);
-            if let Some(rows) = sidebar.rows {
-                items = items.child(
-                    row()
-                        .center_y()
-                        .child((rows.add)(app, &section.project, true, &k))
-                        .child(name("New session", &p)),
-                );
-            }
-            items
+                .child(rows::preview(section, related, &k))
         };
         (CARD_WIDTH, body)
     } else {

@@ -99,8 +99,6 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     let asking = vibest_feature_hub::Asking {
         view: vibest_feature_chat::asked_card,
         follow: vibest_feature_chat::follow_asked,
-        lost: vibest_feature_chat::lost_words,
-        leave: vibest_feature_chat::leave_asked,
     };
     vibest_feature_hub::join(&mut app, asking);
     vibest_feature_sidebar::join(

@@ -20,6 +20,7 @@ use vibest_kernel::{App, Slot};
 
 use crate::feedback::{shaken, tick};
 use crate::icons;
+use crate::prose::readable;
 use crate::style::{
     INLINE_GAP, SPACING_0_5, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TOAST_PADDING, TOAST_ROUNDED, TOAST_WIDTH,
 };
@@ -297,6 +298,12 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
         )
         .children(words)
         .children(more);
+    // One that leads somewhere is pressed.
+    let words = if message.press.is_none() {
+        readable(words)
+    } else {
+        words
+    };
     let close = IconButton::new(&icons::X)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)

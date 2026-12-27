@@ -10,7 +10,8 @@ use std::rc::Rc;
 use vibest_client::store::sidebar::Section;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
-use vibest_state::identity::RowId;
+use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::machine_links::MachineLinkRow;
 use vibest_state::model::{AgentStatus, environment_down, environment_place, loudest, shown_status};
 use vibest_state::splits::Item;
 use vibest_ui::parts::{sidebar_row, sidebar_selected, status_word};
@@ -50,6 +51,10 @@ enum Line {
     Member(Item, bool),
     Preview(Item),
     Pane(RowId),
+    Machine(MachineLinkRow),
+    Unread(usize, String),
+    Related,
+    New(ProjectKey),
 }
 
 impl Line {
@@ -59,11 +64,15 @@ impl Line {
             Self::Mixed(item) | Self::Member(item, _) => key(item),
             Self::Preview(item) => format!("preview-{}", key(item)),
             Self::Pane(row) => format!("preview-pane-{row}"),
+            Self::Machine(link) => format!("machine-{}", link.environment_id),
+            Self::Unread(i, _) => format!("notice-{i}"),
+            Self::Related => "related".into(),
+            Self::New(project) => format!("new-{project}"),
         }
     }
 }
 
-pub fn projects(app: &App, k: &Rc<Kit>) -> El {
+pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &Rc<Kit>) -> El {
     let store = &app[&STORE];
     let active = store.sidebar_item();
     let mut lines = vec![];
@@ -93,11 +102,19 @@ pub fn projects(app: &App, k: &Rc<Kit>) -> El {
                 .map(|(i, item)| Line::Member(item, i + 1 == count)),
         );
     }
+    lines.extend(links.into_iter().map(Line::Machine));
+    lines.extend(unread.into_iter().enumerate().map(|(i, line)| Line::Unread(i, line)));
     list("project-rows", lines, k)
 }
 
-pub fn preview(id: &str, items: Vec<Item>, k: &Rc<Kit>) -> El {
-    list(id, items.into_iter().map(Line::Preview).collect(), k)
+pub fn preview(section: &Section, related: Vec<Item>, k: &Rc<Kit>) -> El {
+    let mut lines: Vec<_> = section.local.iter().cloned().map(Line::Preview).collect();
+    if !related.is_empty() {
+        lines.push(Line::Related);
+        lines.extend(related.into_iter().map(Line::Preview));
+    }
+    lines.push(Line::New(section.project.clone()));
+    list("preview-rows", lines, k)
 }
 
 pub fn panes(store: &Store, item: &Item, k: &Rc<Kit>) -> El {
@@ -129,6 +146,23 @@ fn list(id: &str, lines: Vec<Line>, k: &Rc<Kit>) -> El {
 fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
     let p = k.ext::<Palette>();
     let (content, grouped, first, last) = match line {
+        Line::Machine(link) => {
+            return Some(
+                col()
+                    .pb(ROW_GAP)
+                    .child(super::machines::machine_row(app, link.clone(), k)),
+            );
+        }
+        Line::Unread(_, line) => return Some(super::machines::unread_row(line.clone(), k)),
+        Line::Related => return Some(name("Side by side", &p).font(TEXT_XS)),
+        Line::New(project) => {
+            return Some(
+                row()
+                    .center_y()
+                    .child((app[&SIDEBAR].rows?.add)(app, project, true, k))
+                    .child(name("New session", &p)),
+            );
+        }
         Line::Project(section, framed) => (header(app, section, *framed, k)?, *framed, true, false),
         Line::Mixed(item) => (item_row(app, item, line, k)?, false, false, false),
         Line::Member(item, last) => (item_row(app, item, line, k)?, true, false, *last),

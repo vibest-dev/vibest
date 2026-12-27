@@ -103,12 +103,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .px(PAD)
             .pt(PAD)
     });
-    let rows = rows::projects(app, &k);
     let links = match is_connected {
         true => machine_link_rows(&state.environments),
         false => vec![],
     };
-    let links = links.into_iter().map(|link| machines::machine_row(app, link, &k));
+    let rows = rows::projects(app, links, unread, &k);
     let list = col()
         .key("sidebar-lists")
         .label("Projects")
@@ -128,9 +127,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| app[&SIDEBAR].list_menu = Some(at))
         .child(heading(&state.note, &k))
         .children(empty)
-        .child(rows)
-        .children(links)
-        .children(unread.into_iter().map(|line| machines::unread_row(line, &k)));
+        .child(rows);
     let rule = |at: usize| {
         let reserved = el().mx(SIDE + PAD).h(BORDER_LINE);
         if app[&SIDEBAR].edges[at] {
