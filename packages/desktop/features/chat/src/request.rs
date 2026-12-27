@@ -46,8 +46,6 @@ pub struct Cards {
     open: HashMap<String, Card>,
     /// The pane whose plan is read.
     plan: Option<String>,
-    /// What was written on the page Attention for a request that was answered elsewhere, by the place of its card.
-    pub lost: HashMap<String, String>,
 }
 
 /// A request, with what the person chose and wrote for it.
@@ -97,19 +95,20 @@ pub fn entry(app: &App, pane: &str) -> String {
     }
 }
 
-/// Keeps the card of the oldest request; what was written for one that is gone goes with it.
-pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
+/// Keeps the card of the oldest request; what was written for one that is gone goes with it. Whether something changed,
+/// and the words of the page Attention for a request that was answered elsewhere.
+pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> (bool, Option<String>) {
     let asks = match asking::pane_at(pane) {
         Some(at) => app[&STORE].all_asked(at),
         None => match app[&STORE].chat(pane) {
             Some(chat) => &chat.asks,
-            None => return false,
+            None => return (false, None),
         },
     };
     let (many, old) = (asks.len(), app[&CARDS].open.get(pane));
     let is_same = old.map(|card| card.ask.id()) == asks.first().map(Ask::id);
     if is_same && old.is_none_or(|card| card.many == many) {
-        return false;
+        return (false, None);
     }
     let is_attention = asking::pane_at(pane).is_some();
     // How the answer of this page fared: None when it sent none, or it did not get through.
@@ -118,20 +117,20 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
         .and_then(|(at, old)| app[&STORE].replied(at, old.ask.id()));
     // What becomes of the words is known once the answer has arrived or not.
     if !is_same && sent == Some(false) {
-        return false;
+        return (false, None);
     }
     let had_keyboard = old.is_some_and(|card| card.has_keyboard);
     let said = old.filter(|_| !is_same).and_then(|card| card.said.clone());
     let card = asks.first().filter(|_| !is_same).map(|ask| Card::new(ask.clone()));
     // On the page Attention the words are for one request: the next one starts with an empty field.
+    let mut lost = None;
     if let Some(old) = old.filter(|_| is_attention && !is_same) {
         let field = app[&DRAFTS]
             .by_pane
             .get(pane)
             .map_or("", |draft| draft.edit.text.as_str());
-        let lost = old.unsent(field).filter(|_| sent != Some(true));
+        lost = old.unsent(field).filter(|_| sent != Some(true));
         app[&DRAFTS].of(pane).write(String::new());
-        app[&CARDS].lost.extend(lost.map(|lost| (pane.to_owned(), lost)));
     }
     let cards = &mut app[&CARDS];
     if !is_same {
@@ -160,7 +159,7 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
             draft.asked();
         }
     }
-    true
+    (true, lost)
 }
 
 /// Closes the card of a pane whose conversation is gone.

@@ -16,7 +16,6 @@ use vibest_client::model::{AskSection, ask_sections, asker, issue_of};
 use vibest_client::store::{AskKey, Next, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
-use vibest_state::agents::pane_of;
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::{self, OpenAsk, Waiting};
@@ -65,21 +64,36 @@ pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 
 #[derive(Default)]
 pub(crate) struct Attention {
-    /// The item or the session last shown, picked or not.
-    selected: Option<AskKey>,
-    /// It as it was when it was last open, and the key of its project.
-    last: Option<(String, AttentionInfo)>,
-    /// The shown agent, when it is one that is shown.
-    agent: Option<agent::Shown>,
+    /// What the page shows. Only `follow` sets it.
+    shown: Option<Shown>,
+    /// The item or the session to show next.
+    picked: Option<AskKey>,
     pub asking: Option<Asking>,
-    /// Whether the page says that it was closed elsewhere.
-    is_told: bool,
     /// The project the person comes from, until an item is chosen on the page.
     from: Option<String>,
     sent: Vec<Sent>,
     pub forms: HashMap<AskKey, Form>,
     /// The version of the store that what is read was last chosen by.
     followed: Option<u64>,
+}
+
+struct Shown {
+    key: AskKey,
+    /// The key of its project.
+    group: String,
+    what: What,
+    /// Whether it was closed elsewhere while the person wrote an answer. The page keeps it until they go to another one
+    /// or leave the page.
+    is_closed: bool,
+    /// What was written for a question of an agent that was answered elsewhere.
+    lost: Option<String>,
+}
+
+enum What {
+    /// An item as it was when it was last open.
+    Item(Box<AttentionInfo>),
+    /// What an agent asked, in one line: the headline once it waits no more.
+    Agent(String),
 }
 
 /// An item that is being closed, and not answered by vibestd yet.
@@ -92,7 +106,7 @@ struct Sent {
 
 impl Attention {
     fn select(&mut self, ask: AskKey) {
-        self.selected = Some(ask);
+        self.picked = Some(ask);
         self.from = None;
         self.followed = None;
     }
@@ -113,74 +127,76 @@ impl Attention {
         asks_form(ask.ask.info) && form.map_or(!is_away(store, ask), Form::is_there)
     }
 
-    /// The shown item when it is open no more and the person has filled in something that was not sent. It stays on the
-    /// page until they go to another one or leave the page.
-    fn kept<'a>(&'a self, store: &'a Store) -> Option<OpenAsk<'a, 'a>> {
-        let (key, (project, info)) = (self.selected.as_ref()?, self.last.as_ref()?);
-        let is_last = info.attention_id.as_str() == key.1;
-        let is_open = store.open_asks().iter().any(|ask| key_of(ask) == *key);
-        if !is_last || is_open || !self.forms.get(key).is_some_and(Form::is_filled_in) {
-            return None;
-        }
-        let environment_id = key.0.as_str();
-        let ask = focus::Attention { info, environment_id };
-        store.group_of(project).map(|group| OpenAsk { ask, group })
+    /// The key of what is shown, or will be.
+    fn key(&self) -> Option<&AskKey> {
+        self.picked.as_ref().or(self.shown.as_ref().map(|shown| &shown.key))
+    }
+
+    /// Whether the person wrote an answer for what is shown that was not sent.
+    fn has_unsent(&self) -> bool {
+        let is_filled_in = |key: &AskKey| self.forms.get(key).is_some_and(Form::is_filled_in);
+        let shown = self.shown.as_ref();
+        shown.is_some_and(|shown| shown.lost.is_some() || is_filled_in(&shown.key))
     }
 
     fn has_news(&self) -> bool {
-        self.forms.values().any(Form::has_news)
+        let is_closed = self.shown.as_ref().is_some_and(|shown| shown.is_closed);
+        self.forms.values().any(Form::has_news) || is_closed && !self.has_unsent()
     }
 
-    /// Reads the form of the shown item the first time. An agent whose words were not sent stays.
-    fn follow(&mut self, store: &Store, keeps_agent: bool) {
+    /// Chooses what is shown, and reads the form of an item the first time.
+    fn follow(&mut self, store: &Store) {
         self.forms.values_mut().for_each(Form::take);
         if *store.page() != Page::Attention {
-            // One that was closed while they were away is not told yet, and stays for when they are back.
-            if std::mem::take(&mut self.is_told) {
-                self.last = None;
+            // An item that is closed while they are away stays for when they are back, and they are told then.
+            let is_over = |shown: &mut Shown| shown.is_closed || matches!(shown.what, What::Agent(_));
+            if let Some(left) = self.shown.take_if(is_over) {
+                self.picked.get_or_insert(left.key);
             }
             self.from = store.group().map(|group| group.key.clone());
-            self.agent = None;
-            return;
-        }
-        self.is_told = self.kept(store).is_some();
-        if self.is_told || keeps_agent {
             return;
         }
         let open = store.waiting();
+        let is_open = |key: &AskKey| open.iter().any(|each| waiting_key(each) == *key);
+        let may_stay = self.picked.is_none() && self.has_unsent();
+        if let Some(shown) = &mut self.shown {
+            shown.is_closed = may_stay && !is_open(&shown.key) && shown.waiting(store).is_some();
+            if shown.is_closed {
+                return;
+            }
+        }
         // Opened from a project, the page begins with an item of that one.
         if let Some(from) = self.from.take() {
             let own: Vec<Waiting> = open.iter().filter(|each| each.group().key == from).copied().collect();
-            let own = chosen(&own, self.selected.as_ref()).map(waiting_key);
-            self.selected = own.or(self.selected.take());
+            let own = chosen(&own, self.key()).map(waiting_key);
+            self.picked = own.or(self.picked.take());
         }
-        self.forms
-            .retain(|key, _| open.iter().any(|each| waiting_key(each) == *key));
-        let Some(shown) = chosen(&open, self.selected.as_ref()) else {
+        self.forms.retain(|key, _| is_open(key));
+        // It stays when a newer one comes before it: the person may be filling in its form. It also stays when nothing
+        // is open, for when it is asked again.
+        let Some(next) = chosen(&open, self.key()) else {
             return;
         };
-        let key = waiting_key(shown);
-        let ask = match shown {
-            Waiting::Item(ask) => ask,
-            Waiting::Agent { session, group } => {
-                self.agent = Some(agent::Shown {
-                    key: key.clone(),
-                    group: group.key.clone(),
-                    pane: pane_of(session),
-                    line: agent::asked_by_agent_in(store, session).line,
-                });
-                self.selected = Some(key);
-                return;
+        let key = waiting_key(next);
+        let what = match next {
+            Waiting::Item(ask) => {
+                if asks_form(ask.ask.info) && !is_away(store, ask) && !self.forms.contains_key(&key) {
+                    let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
+                    self.forms.insert(key.clone(), form);
+                }
+                What::Item(Box::new(ask.ask.info.clone()))
             }
+            Waiting::Agent { session, .. } => What::Agent(agent::asked_by_agent_in(store, session).line),
         };
-        self.agent = None;
-        if asks_form(ask.ask.info) && !is_away(store, ask) && !self.forms.contains_key(&key) {
-            let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
-            self.forms.insert(key.clone(), form);
-        }
-        self.last = Some((ask.group.key.clone(), ask.ask.info.clone()));
-        // It stays when a newer one comes before it: the person may be filling in its form.
-        self.selected = Some(key);
+        let before = self.shown.take().filter(|shown| shown.key == key);
+        self.picked = None;
+        self.shown = Some(Shown {
+            key,
+            group: next.group().key.clone(),
+            what,
+            is_closed: false,
+            lost: before.and_then(|shown| shown.lost),
+        });
     }
 
     /// Closes an item, with an answer for its session when its form gave one.
@@ -201,6 +217,20 @@ impl Attention {
             .start(async move { client.attention_resolve(&to, &input).await });
         let ask = ask.clone();
         self.sent.push(Sent { ask, what, job });
+    }
+}
+
+impl Shown {
+    /// It as it stands in the store, open or not; None once its project or its session is gone.
+    fn waiting<'a>(&'a self, store: &'a Store) -> Option<Waiting<'a, 'a>> {
+        let (group, environment_id) = (store.group_of(&self.group)?, self.key.0.as_str());
+        if let What::Item(info) = &self.what {
+            let ask = focus::Attention { info, environment_id };
+            return Some(Waiting::Item(OpenAsk { ask, group }));
+        }
+        let mut sessions = group.sessions.iter();
+        let session = sessions.find(|session| session.is(environment_id, &self.key.1))?;
+        Some(Waiting::Agent { session, group })
     }
 }
 
@@ -228,7 +258,7 @@ fn answer_key(id: &str) -> String {
 
 /// Where the shown item is answered.
 pub(crate) fn answers(app: &App) -> Vec<String> {
-    let shown = app[&ATTENTION].selected.iter();
+    let shown = app[&ATTENTION].key().into_iter();
     shown.map(|ask| answer_key(&ask.1)).collect()
 }
 
@@ -269,8 +299,8 @@ pub fn show_ask(app: &mut App, ask: AskKey) {
 
 /// Goes to what needs the person next, over all projects.
 pub(crate) fn next(app: &mut App, tx: &mut Tx) {
-    let selected = app[&ATTENTION].selected.clone();
-    match app[&STORE].go_to_next_needed(selected.as_ref()) {
+    let shown = app[&ATTENTION].key().cloned();
+    match app[&STORE].go_to_next_needed(shown.as_ref()) {
         Next::Session => {}
         Next::Ask(ask) => app[&ATTENTION].select(ask),
         Next::Nothing(why) => messages::done(app, why, tx),
@@ -298,17 +328,10 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let version = app.version(&STORE);
     if app[&ATTENTION].followed != Some(version) || app[&ATTENTION].has_news() {
         agent::follow_card(app, tx);
-        let before = app[&ATTENTION].agent.as_ref().map(|shown| shown.pane.clone());
-        let keeps_agent = app[&ATTENTION].kept_agent(app).is_some();
         let mut page = std::mem::take(&mut app[&ATTENTION]);
         page.followed = Some(version);
-        page.follow(&app[&STORE], keeps_agent);
+        page.follow(&app[&STORE]);
         app[&ATTENTION] = page;
-        let after = app[&ATTENTION].agent.as_ref().map(|shown| &shown.pane);
-        let left = before.filter(|before| after != Some(before));
-        if let Some((asking, left)) = app[&ATTENTION].asking.zip(left) {
-            (asking.leave)(app, &left);
-        }
         agent::follow_card(app, tx);
         has_changed = true;
     }
@@ -321,21 +344,20 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let open = store.waiting();
-    let kept = app[&ATTENTION].kept(store).map(Waiting::Item);
-    let kept = kept.or_else(|| app[&ATTENTION].kept_agent(app));
-    let shown = kept.as_ref();
-    let shown = shown.or_else(|| chosen(&open, app[&ATTENTION].selected.as_ref()));
+    let shown = app[&ATTENTION].shown.as_ref();
+    let shown = shown.filter(|shown| shown.is_closed || !open.is_empty());
+    let shown = shown.and_then(|shown| Some((shown, shown.waiting(store)?)));
     let bar = match store.sidebar_open() {
         true => bar.pl(LIST_X + SPACING_3),
         false => bar,
     };
     let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
     let unread = unread(app, &List::Attention, &p);
-    let list = match shown.filter(|_| !open.is_empty()) {
-        None => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(SPACING_3),
-        Some(shown) => {
+    let list = match open.is_empty() {
+        true => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(SPACING_3),
+        false => {
             let sections = ask_sections(&open);
-            let sections = sections.iter().map(|section| section_of(app, section, shown, &k));
+            let sections = sections.iter().map(|section| section_of(app, section, &k));
             col()
                 .key("asks")
                 .label(TITLE)
@@ -374,14 +396,14 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .shrink()
         .min_h(0.0)
         .child(list)
-        .children(shown.map(|shown| match shown {
-            Waiting::Item(ask) => detail(app, cx, ask, kept.is_some(), &k),
-            Waiting::Agent { session, .. } => agent::view(app, cx, session, &k),
+        .children(shown.map(|(shown, waiting)| match waiting {
+            Waiting::Item(ask) => detail(app, cx, &ask, shown.is_closed, &k),
+            Waiting::Agent { session, .. } => agent::view(app, cx, session, shown, &k),
         }))
 }
 
 /// The items of one project under its name.
-fn section_of(app: &App, section: &AskSection, shown: &Waiting, k: &Kit) -> El {
+fn section_of(app: &App, section: &AskSection, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let head = text(section.group.label.as_str())
         .font(TEXT_XS_MEDIUM)
@@ -389,7 +411,7 @@ fn section_of(app: &App, section: &AskSection, shown: &Waiting, k: &Kit) -> El {
         .truncate()
         .max_w_full();
     let rows = section.asks.iter();
-    let rows = rows.map(|ask| list_row(app, ask, std::ptr::eq(*ask, shown), k));
+    let rows = rows.map(|ask| list_row(app, ask, k));
     col()
         .key(format!("asks-{}", section.group.key))
         .w_full()
@@ -398,10 +420,11 @@ fn section_of(app: &App, section: &AskSection, shown: &Waiting, k: &Kit) -> El {
         .children(rows)
 }
 
-fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
+fn list_row(app: &App, waiting: &Waiting, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let state = &app[&STORE].snapshot().state;
     let key = waiting_key(waiting);
+    let is_on = app[&ATTENTION].key() == Some(&key);
     let on = key.0.as_str();
     let is_away = is_disconnected(state, on);
     let tone = if is_away { p.muted_foreground } else { p.foreground };

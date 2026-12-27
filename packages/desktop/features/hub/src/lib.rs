@@ -47,12 +47,8 @@ pub const STORIES: &[Story] = &[
 pub struct Asking {
     /// The card and its field, of the agent in a pane; None until what it asks is read.
     pub view: fn(&App, &Cx<App>, &str) -> Option<El>,
-    /// Keeps the card at what was read.
-    pub follow: fn(&mut App, &str, &mut Tx) -> bool,
-    /// The words that were not sent, since what they answer was answered elsewhere.
-    pub lost: for<'a> fn(&'a App, &str) -> Option<&'a str>,
-    /// Forgets them.
-    pub leave: fn(&mut App, &str),
+    /// Keeps the card at what was read. The words that were not sent, once what they answer was answered elsewhere.
+    pub follow: fn(&mut App, &str, &mut Tx) -> Option<String>,
 }
 
 /// Hands over that card, before the window opens.

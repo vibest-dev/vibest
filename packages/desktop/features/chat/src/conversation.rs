@@ -125,7 +125,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         app[&CHATS].seen = Some(version);
         let shown: Vec<String> = app[&STORE].shown_chats().map(String::from).collect();
         for pane in &shown {
-            is_new |= follow(app, pane) | show_opened(app, pane, tx) | request::follow(app, pane, tx);
+            is_new |= follow(app, pane) | show_opened(app, pane, tx) | request::follow(app, pane, tx).0;
         }
         let_go(app, &shown);
     }
