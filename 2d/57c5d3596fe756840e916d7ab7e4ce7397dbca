@@ -1,0 +1,118 @@
+packages/state/test/comments.test.ts
+  s_a59b7ce4168991::t_74f8b017111e7b 14,36-37,42,51-76,79-80,82,88-90,96-97,99-103,113,119,130
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/comments-view.ts
+  s_a59b7ce4168991::t_70af890a3ea1e7 1
+  s_a59b7ce4168991::t_60a8c662248b67 2-108
+packages/state/src/comments.ts
+  s_a59b7ce4168991::t_d08f5f73d9e8a8 8,10-11,18-20,35-36,41-43,45-46,54,56-58,60-64,67-69,71,73,77-80,85,92,94,97,99,105-106,108,116,120,125,132,142
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/commenting.ts
+  s_a59b7ce4168991::t_db6169d7c4be6e 105-106
+  s_a59b7ce4168991::t_57dec1adbf71c1 1-7,10-69,82-88,90,92-93,95-96,102-103,107-123
+  s_a59b7ce4168991::t_1b66c495cbf793 8-9,70-81,89,91,94,97-101,104
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/rows.ts
+  s_a59b7ce4168991::t_c9437e94703efa 21-24
+apps/vibest-herdr-app-layout/src/shared/errands.ts
+  s_a59b7ce4168991::t_acf57b4637438d 75,77
+  s_a59b7ce4168991::t_48c13eff3bff3b 34-47,50-51,53-56,59-60
+  s_a59b7ce4168991::t_c30e93fb2ec40e 2
+  s_a59b7ce4168991::t_76de57e0b872e0 81-82
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/index.ts
+  s_a59b7ce4168991::t_babc7b5592535b 285
+  s_a59b7ce4168991::t_48e20d3308c1c9 232
+  s_a59b7ce4168991::t_e036d9943cadca 279
+  s_a59b7ce4168991::t_f1e5654a143a59 28
+  s_a59b7ce4168991::t_0a3bf4b24083e7 163
+  s_a59b7ce4168991::t_d8763cbc4f66ca 345
+  s_a59b7ce4168991::t_46a9db05d84c4e 511-538,541-548,550-555,559-570,572-588,590-591,596-599,602-606,608-616
+  s_a59b7ce4168991::t_8628febd314145 675
+  s_a59b7ce4168991::t_dceb5bedc793dd 18,298-307,592-595
+  s_a59b7ce4168991::t_a7f0e4724397bc 94-95
+  s_a59b7ce4168991::t_e7aa7e3d13d315 692,698
+  s_a59b7ce4168991::t_43effabddc2cf2 130-134,138
+  s_a59b7ce4168991::t_c70bcc9b76ee42 19,539,601,693-694
+  s_a59b7ce4168991::t_718d2dbb423a10 119-121
+  s_a59b7ce4168991::t_a7d90a2d0364b3 39-40
+  s_a59b7ce4168991::t_06018fb22824c1 549,556,558
+  s_a59b7ce4168991::t_690f71649556f5 295-297,308-313
+  s_fb409922849ace::t_6b9cc2ad7c5728 540,600,607
+apps/vibest-herdr-app-layout/src/shared/diff-view.ts
+  s_a59b7ce4168991::t_788e73f928aee8 42
+  s_a59b7ce4168991::t_51e81b7c3a40fc 2,8,36,38-41,43-45,63,71,77-87,89-95,101,103,105,107-108
+  s_a59b7ce4168991::t_4e7c5f5a0d263b 37,88
+  s_a59b7ce4168991::t_f295dd4c6e5a1d 110-111,114-116,125
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/view.ts
+  s_a59b7ce4168991::t_f08879161e3740 46
+  s_a59b7ce4168991::t_1e1bdd8f29c1d4 3,23
+  s_a59b7ce4168991::t_2a1313b4c0db54 289,321,405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2d57c5d3596fe756840e916d7ab7e4ce7397dbca",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_06018fb22824c1": 42,
+    "t_0a3bf4b24083e7": 41,
+    "t_1b66c495cbf793": 42,
+    "t_1e1bdd8f29c1d4": 41,
+    "t_20b62514d8e7f3": 42,
+    "t_2d9cccd1eb180d": 42,
+    "t_43effabddc2cf2": 41,
+    "t_46a9db05d84c4e": 41,
+    "t_48c13eff3bff3b": 41,
+    "t_48e20d3308c1c9": 41,
+    "t_4e7c5f5a0d263b": 42,
+    "t_51e81b7c3a40fc": 41,
+    "t_539570206f1b62": 41,
+    "t_57dec1adbf71c1": 41,
+    "t_60a8c662248b67": 41,
+    "t_690f71649556f5": 41,
+    "t_70af890a3ea1e7": 41,
+    "t_718d2dbb423a10": 41,
+    "t_74f8b017111e7b": 42,
+    "t_758c4f24b963a8": 41,
+    "t_76de57e0b872e0": 41,
+    "t_788e73f928aee8": 42,
+    "t_8628febd314145": 41,
+    "t_a7d90a2d0364b3": 41,
+    "t_a7f0e4724397bc": 41,
+    "t_a8350c390b8e87": 41,
+    "t_acf57b4637438d": 41,
+    "t_b258911f808411": 41,
+    "t_babc7b5592535b": 41,
+    "t_c30e93fb2ec40e": 41,
+    "t_c70bcc9b76ee42": 42,
+    "t_c89f0acfa8d43f": 41,
+    "t_c9437e94703efa": 42,
+    "t_d08f5f73d9e8a8": 42,
+    "t_d8763cbc4f66ca": 41,
+    "t_db6169d7c4be6e": 42,
+    "t_dceb5bedc793dd": 42,
+    "t_e036d9943cadca": 41,
+    "t_e39f671c6a9ad2": 41,
+    "t_e7aa7e3d13d315": 41,
+    "t_e881548bf7f6bd": 42,
+    "t_f08879161e3740": 41,
+    "t_f1e5654a143a59": 41,
+    "t_f42ee61c157bb5": 41,
+    "t_fa17238da4546b": 42
+  }
+}
