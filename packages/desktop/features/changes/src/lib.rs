@@ -14,7 +14,7 @@ mod list;
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, Image, TextEdit, Transition, Tx, col, row, text};
+use rune::{Color, Cx, El, Image, TextEdit, Transition, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, MenuState};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::changes_page::{ChangesPage, News};
@@ -26,7 +26,7 @@ use vibest_state::changes::GroupKind;
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
-use vibest_ui::parts::{icon_button, pill, unread_tone};
+use vibest_ui::parts::{self, icon_button, pill};
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM, TEXT_XS,
 };
@@ -140,7 +140,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if rows.is_empty() {
         let (words, has_failed) = note(app);
         let tone = match has_failed {
-            true => unread_tone(app[&STORE].project_is_away(), &p),
+            true => unread_tone(app, &p),
             false => p.muted_foreground,
         };
         let note = text(words).font(TEXT_SM).color(tone).wrap().w_full();
@@ -226,14 +226,19 @@ fn note(app: &App) -> (String, bool) {
     (words, false)
 }
 
+/// The colour of why git gave no answer, on the machine that was asked.
+fn unread_tone(app: &App, p: &Palette) -> Color {
+    let target = app[&CHANGES].page.target();
+    let on = target.and_then(|target| target.place.on.as_deref());
+    parts::unread_tone(app[&STORE].is_away(on), p)
+}
+
 /// Says that the files below are those of the last time git answered.
 fn stale(app: &App, p: &Palette) -> Option<El> {
     let page = &app[&CHANGES].page;
     let problem = page.problem().filter(|_| page.read().is_some())?;
     let words = format!("These changes may be out of date. {}", problem.trim());
-    let words = text(words)
-        .font(TEXT_XS)
-        .color(unread_tone(app[&STORE].project_is_away(), p));
+    let words = text(words).font(TEXT_XS).color(unread_tone(app, p));
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
     Some(line.key("changes-stale").child(words.wrap().w_full()))
 }

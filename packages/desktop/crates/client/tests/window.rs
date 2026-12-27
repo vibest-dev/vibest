@@ -9,7 +9,7 @@
 
 mod playing;
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -502,8 +502,11 @@ fn github(call: &str) -> String {
 #[tokio::test]
 async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
-    let (detail, refuses) = (github("pullDetail"), Arc::new(AtomicBool::new(true)));
-    let refused = refuses.clone();
+    let (detail, refusal) = (
+        github("pullDetail"),
+        Arc::new(Mutex::new("gh: Server Error (HTTP 502)")),
+    );
+    let refused = refusal.clone();
     let exec = Exec::fake(move |command| {
         let is_diff = command.argv.last().is_some_and(|last| last.starts_with("repos/"));
         let stdout = if is_diff {
@@ -511,9 +514,11 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
         } else {
             detail.as_str()
         };
+        let stderr = if is_diff { *refused.lock().unwrap() } else { "" };
         Output {
-            code: Some(i32::from(is_diff && refused.load(Ordering::Relaxed))),
+            code: Some(i32::from(!stderr.is_empty())),
             stdout: stdout.into(),
+            stderr: stderr.into(),
             ..Output::default()
         }
     });
@@ -538,10 +543,17 @@ async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
     pulls.show_section(&store, Section::Changes);
     until(&woken, || {
         pulls.poll(&store, Some(store.panel().focused().active()));
-        matches!(pulls.page().unwrap().patch, Patch::Missing(_))
+        matches!(&pulls.page().unwrap().patch, Patch::Failed(why) if why == "Server Error (HTTP 502)")
     })
     .await;
-    refuses.store(false, Ordering::Relaxed);
+    *refusal.lock().unwrap() = "gh: Sorry, the diff exceeded the maximum number of files (300). (HTTP 406)";
+    pulls.refresh(&store);
+    until(&woken, || {
+        pulls.poll(&store, Some(store.panel().focused().active()));
+        matches!(pulls.page().unwrap().patch, Patch::Missing)
+    })
+    .await;
+    *refusal.lock().unwrap() = "";
     pulls.refresh(&store);
     until(&woken, || {
         pulls.poll(&store, Some(store.panel().focused().active()));

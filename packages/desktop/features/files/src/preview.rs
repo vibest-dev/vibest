@@ -218,7 +218,10 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
     };
     match files.page.preview().content() {
         Content::Message(words) => message(words, p.muted_foreground),
-        Content::Unread(why) => message(why, unread_tone(app[&STORE].project_is_away(), p)),
+        Content::Unread(why) => {
+            let on = files.page.file().and_then(|file| file.on.as_deref());
+            message(why, unread_tone(app[&STORE].is_away(on), p))
+        }
         Content::Image(_) => image(&files.preview, p),
         Content::Text {
             document: Some(document),

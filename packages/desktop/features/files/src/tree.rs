@@ -259,12 +259,12 @@ pub fn view(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
     };
     if files.tree.is_filtering() && folder.root().cwd.is_some() {
         if files.tree.contents {
-            return page.child(contents::view(app, id, &files.page, files.tree.chosen, k, p));
+            return page.child(contents::view(app, id, folder, k, p));
         }
         return page.child(found(id, &files.tree, folder, k, p));
     }
     if let Some(why) = folder.problem().filter(|_| folder.root().cwd.is_some()) {
-        return page.child(unread(app, why, p).key("files-message"));
+        return page.child(unread(app, folder, why, p).key("files-message"));
     }
     let message = match folder.entries("") {
         _ if folder.root().cwd.is_none() => no_folder(&app[&STORE]).unwrap_or_else(|| "No folder".into()),

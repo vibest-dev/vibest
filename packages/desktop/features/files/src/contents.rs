@@ -4,6 +4,7 @@ use rune::{El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
+use vibest_client::folder::Folder;
 use vibest_kernel::App;
 use vibest_state::content_search::{Hit, Matches};
 use vibest_ui::parts::file_glyph;
@@ -13,7 +14,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PageId, note, tree, unread};
+use crate::{PAGE, PageId, note, tree, unread};
 
 pub const STORIES: &[Story] = &[("files-contents", |app| {
     show(app, |_, cx, _| {
@@ -40,10 +41,13 @@ pub fn key(at: usize) -> String {
     format!("files-hit-{at}")
 }
 
-pub fn view(app: &App, id: PageId, page: &FilesPage, chosen: usize, k: &Kit, p: &Palette) -> El {
-    match page.search.as_ref().and_then(Search::result) {
-        Some(Err(why)) => unread(app, why, p),
-        Some(Ok(found)) => list(found, chosen, k, p, move |app, at, tx| tree::open_hit(app, id, at, tx)),
+pub fn view(app: &App, id: PageId, folder: &Folder, k: &Kit, p: &Palette) -> El {
+    let files = &app[&PAGE][id];
+    match files.page.search.as_ref().and_then(Search::result) {
+        Some(Err(why)) => unread(app, folder, why, p),
+        Some(Ok(found)) => list(found, files.tree.chosen, k, p, move |app, at, tx| {
+            tree::open_hit(app, id, at, tx)
+        }),
         None => note("Searching files…", p),
     }
 }

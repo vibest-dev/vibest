@@ -88,7 +88,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(refresh.build(&k).key("library-refresh"));
     let message = library.page.message();
     let tone = match library.page.has_failed() {
-        true => unread_tone(app[&STORE].project_is_away(), &p),
+        true => unread_tone(app[&STORE].is_away(library.page.on()), &p),
         false => p.muted_foreground,
     };
     let message = (!message.is_empty()).then(|| {

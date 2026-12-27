@@ -12,20 +12,19 @@ use rune_kit::diff::{Annotation, DiffState, parse};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
-use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
 use vibest_ui::changed::{code_font, diff_view, status_color};
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, unread_tone};
+use vibest_ui::parts::icon_button;
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
-use crate::{CHANGES, comments, unreadable, with_page};
+use crate::{CHANGES, comments, unread_tone, unreadable, with_page};
 
 /// The lines of the open file.
 pub const LINES: &str = "diff-lines";
@@ -78,7 +77,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         FileStatus::Deleted => "Deleted",
         FileStatus::Conflicted => "Unmerged",
     };
-    let unread = unread_tone(app[&STORE].project_is_away(), p);
+    let unread = unread_tone(app, p);
     let said = |words: &str| Some((words.to_string(), p.muted_foreground));
     let picture = page.picture().map(Preview::content);
     let words = if let Some(picture) = picture {

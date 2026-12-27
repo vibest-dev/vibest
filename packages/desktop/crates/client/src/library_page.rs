@@ -143,6 +143,11 @@ impl LibraryPage {
         &self.message
     }
 
+    /// The hc machine whose folder it is; None for this computer.
+    pub fn on(&self) -> Option<&str> {
+        self.project.as_ref()?.on.as_deref()
+    }
+
     pub fn has_failed(&self) -> bool {
         self.has_failed
     }

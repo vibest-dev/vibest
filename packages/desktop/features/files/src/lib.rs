@@ -17,6 +17,7 @@ mod tree;
 use rune::{Color, Cx, El, Transition, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
+use vibest_client::folder::Folder;
 use vibest_client::panel_pages::{PageId, Pages};
 use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
@@ -252,9 +253,9 @@ fn note(words: &str, p: &Palette) -> El {
     said(words, p.muted_foreground)
 }
 
-/// Says why files could not be read.
-fn unread(app: &App, why: &str, p: &Palette) -> El {
-    said(why, unread_tone(app[&STORE].project_is_away(), p))
+/// Says why the files of this folder could not be read.
+fn unread(app: &App, folder: &Folder, why: &str, p: &Palette) -> El {
+    said(why, unread_tone(app[&STORE].is_away(folder.root().on.as_deref()), p))
 }
 
 fn said(words: &str, tone: Color) -> El {

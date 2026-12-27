@@ -236,9 +236,11 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {
-        Patch::Missing(why) => Some(line(why, p.muted_foreground).key("pull-missing")),
+        Patch::Missing => Some(line("Cannot preview this diff", p.muted_foreground)),
+        Patch::Failed(why) => Some(line(&format!("Can't read this diff. {why}"), notice_tone(app, why, p))),
         _ => None,
     };
+    let missing = missing.map(|line| line.key("pull-missing"));
     let empty = |words: &str| (vec![line(words, p.muted_foreground)], None);
     let markdown = |name: String, words: &str| {
         Markdown::new(words)

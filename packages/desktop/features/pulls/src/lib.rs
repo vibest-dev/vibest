@@ -135,7 +135,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
 
 /// The colour of why GitHub gave no answer. That this computer is offline is no failure.
 fn notice_tone(app: &App, notice: &str, p: &Palette) -> Color {
-    unread_tone(notice == OFFLINE || app[&STORE].project_is_away(), p)
+    let place = app[&STORE].project_place();
+    let on = place.as_ref().and_then(|place| place.place.on.as_deref());
+    unread_tone(notice == OFFLINE || app[&STORE].is_away(on), p)
 }
 
 /// Says what there is instead of pull requests.

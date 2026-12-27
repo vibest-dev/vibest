@@ -7,6 +7,7 @@ use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_ui::split::takes;
+use vibest_ui::style::SPACING_1_5;
 use vibest_ui::theme::Palette;
 
 pub struct Moved {
@@ -14,7 +15,7 @@ pub struct Moved {
     pub part: Part<TabEntry>,
 }
 /// The terminal itself adds another four points around the text.
-pub const TERMINAL_INSET: f32 = 6.;
+pub const TERMINAL_INSET: f32 = SPACING_1_5;
 
 /// How the project in use is arranged, when it has more than one pane.
 pub fn layout(app: &App) -> Option<SplitLayout> {
