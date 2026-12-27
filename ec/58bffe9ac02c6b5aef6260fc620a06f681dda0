@@ -1,0 +1,25 @@
+packages/desktop/features/chat/src/request.rs
+  s_15a93171e0ad52::t_b9f11fb3c41e84 608
+  s_15a93171e0ad52::t_c5ca5cec25a156 26
+  s_15a93171e0ad52::t_0b29ac281938b5 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ec58bffe9ac02c6b5aef6260fc620a06f681dda0",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_b9f11fb3c41e84": 26,
+    "t_c5ca5cec25a156": 26
+  }
+}
