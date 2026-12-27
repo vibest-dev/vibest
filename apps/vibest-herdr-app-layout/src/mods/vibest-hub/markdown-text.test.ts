@@ -41,11 +41,17 @@ describe("plain text", () => {
     expect(plainSource(" 1. C:\\a & 你好 ")).toBe("1\\. C\\:\\\\a \\& 你好")
   })
 
+  it("leaves one line with two spaces after a full stop as text", () => {
+    expect(plainSource(" Done.  Go on? ")).toBe("Done\\.  Go on\\?")
+  })
+
   it("puts text whose spaces Markdown would fold in a code block", () => {
     const text = "Use this config?\nserver:\n  port: 8080"
 
     expect(codeBlocks(plainSource(text))).toEqual([text])
-    expect(codeBlocks(plainSource("a  b"))).toEqual(["a  b"])
+    expect(codeBlocks(plainSource("a  b\nc"))).toEqual(["a  b\nc"])
+    expect(codeBlocks(plainSource("a\nb  c"))).toEqual(["a\nb  c"])
+    expect(codeBlocks(plainSource("a\tb"))).toEqual(["a\tb"])
     expect(codeBlocks(plainSource("  a:\n    b"))).toEqual(["  a:\n    b"])
     expect(codeBlocks(plainSource("\ta\n" + F))).toEqual(["\ta\n" + F])
   })

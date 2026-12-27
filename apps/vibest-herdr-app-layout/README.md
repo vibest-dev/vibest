@@ -227,7 +227,8 @@ see **Closed elsewhere** and leave or choose another item.
 
 The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
 Plain text goes through the Markdown view, the only one that can select, with its punctuation escaped. That view folds
-spaces, so a plain text with indented lines or several spaces in a row is drawn as a code block, which keeps them.
+spaces, so a plain text with a tab, or one of several lines with an indented line or several spaces in a row, is drawn
+as a code block, which keeps them. In a single line, two spaces after a full stop become one.
 A body stays one view, so Select All takes all of it. Below it is one **Copy code** button for each top-level code
 block; a block in a list or a quote has none. The blocks of the shown item are kept until its text changes.
 

@@ -11,7 +11,7 @@ const BLOCKS = new RegExp(
   "gm",
 )
 
-const FOLDED = /^[ \t]|[ \t]{2}|\t/m
+const FOLDED = /^ | {2}|\t/m
 
 export const codeBlocks = (markdown: string): string[] =>
   [...markdown.replaceAll("\r\n", "\n").matchAll(BLOCKS)].flatMap(([, , code]) =>
@@ -20,7 +20,10 @@ export const codeBlocks = (markdown: string): string[] =>
 
 export const plainSource = (text: string): string => {
   const lines = text.replace(/[ \t]*\r?\n/g, "\n").replace(/^\n+|\s+$/g, "")
-  const shown = lines.includes("\n") ? lines : lines.trim()
+  const several = lines.includes("\n")
+  const shown = several ? lines : lines.trim()
 
-  return FOLDED.test(shown) ? fenced(shown) : shown.replace(/[!-/:-@[-`{-~]/g, "\\$&").replaceAll("\n", "\\\n")
+  return (several ? FOLDED : /\t/).test(shown)
+    ? fenced(shown)
+    : shown.replace(/[!-/:-@[-`{-~]/g, "\\$&").replaceAll("\n", "\\\n")
 }
