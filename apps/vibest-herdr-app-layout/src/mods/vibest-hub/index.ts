@@ -459,7 +459,7 @@ export default class Hub extends View {
   }
 
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention, kept: boolean): Element {
-    const machine = environmentName(environmentPlace(state, item.environmentId), "This machine")
+    const machine = environmentName(environmentPlace(state, item.environmentId))
     const disconnected = isDisconnected(state, item.environmentId)
     const issue = this.issueOfItem(item, disconnected)
 
@@ -721,7 +721,7 @@ export default class Hub extends View {
 
   autoDetail(t: Theme, state: VibestState, group: ProjectGroup | null, automation: HubAutomation): Element {
     const now = Date.now()
-    const machine = environmentName(environmentPlace(state, automation.environmentId), "This machine")
+    const machine = environmentName(environmentPlace(state, automation.environmentId))
     const disconnected = isDisconnected(state, automation.environmentId)
     const status = disconnected ? "disconnected" : (STATUS_TEXT.get(automation.status) ?? automation.status)
     const id = automation.automationId

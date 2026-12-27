@@ -76,7 +76,6 @@ fn own_words(answer: Value) -> Value {
     let own = [
         ("This computer", HERE),
         ("this computer", HERE_WITHIN),
-        ("this machine", HERE_WITHIN),
         ("detached at ", "commit "),
         ("detached ", "commit "),
         ("no upstream", "not pushed yet"),

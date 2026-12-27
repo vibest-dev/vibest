@@ -50,8 +50,6 @@ const SAY_STARTING_MS = 500
 
 type Menu = "harness" | "role" | "place" | null
 
-const placeName = (place: EnvironmentPlace): string => place.label ?? "This machine"
-
 export default class Start extends View {
   feed: SharedVibestState
   known: readonly Program[]
@@ -276,22 +274,22 @@ export default class Start extends View {
     const trigger = selectButton(
       t,
       "start-place",
-      controlName("Choose environment", environmentName(place, "This machine")),
+      controlName("Choose environment", environmentName(place)),
       this.menu === "place",
-      [icon(place), div().child(placeName(place))],
+      [icon(place), div().child(environmentName(place))],
     )
 
     const items = places.map((each) =>
       menuRow(
         t,
         `start-place-${each.environmentId}`,
-        controlName("Use environment", environmentName(each, "This machine")),
+        controlName("Use environment", environmentName(each)),
         each.environmentId === place.environmentId,
         true,
       )
         .on_click((_e, cx) => this.pickPlace(each.environmentId, cx))
         .child(icon(each))
-        .child(menuLabel(placeName(each))),
+        .child(menuLabel(environmentName(each))),
     )
 
     return this.picker(t, "place", trigger, items)

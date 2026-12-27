@@ -602,7 +602,6 @@ export const splitAnswer = (tree: Drawn): AnswerParts => {
   if (field?.kind === "field") children.pop()
 
   if (children.at(-1)?.kind === "divider") children.pop()
-  buttons.sort((a, b) => Number(a.primary) - Number(b.primary))
 
   const row: Drawn = { kind: "row", grow: false, align: "center", justify: "end", children: buttons }
 
