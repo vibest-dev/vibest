@@ -27,7 +27,9 @@ import {
   followView,
   holdConversation,
   openProjectNewMenu,
+  openTerminals,
   openSpaceNewMenu,
+  selected,
   selectTabIndex,
   switchRecentTab,
   projectPageKey,
@@ -57,7 +59,7 @@ const activeProject = (
 
   const tabFallbackProject = findProjectForSession(synced.tabs, tabSessionRef(focusedTab ?? "", groups))
 
-  const key = pageKey ?? synced.focused?.group.key ?? tabFallbackProject
+  const key = pageKey ?? synced.focused?.group.key ?? tabFallbackProject ?? selected(groups)?.group.key ?? null
 
   return { key, group: key ? (groups.find((g) => g.key === key) ?? null) : null }
 }
@@ -192,10 +194,11 @@ export default class Topbar extends View {
 
     const { key: activeProjectKey } = activeProject(page?.key ?? null, synced, groups)
 
+    const terminal = checking() ? undefined : openTerminals(live.sessions).find((t) => t.active)
     const space = allSpaces.find((s) => s.active)
     const tabId = space?.tabs.find((tab) => tab.active)?.id
 
-    if (page || !space || !isProjectSpace(space.id)) this.shown = null
+    if (page || terminal || !space || !isProjectSpace(space.id)) this.shown = null
     else if (synced.focused && tabId) {
       const { group, session } = synced.focused
 
@@ -218,6 +221,7 @@ export default class Topbar extends View {
       projectTabs: synced.tabs,
       activeProjectKey,
       focused: synced.focused?.session ?? null,
+      terminal: terminal?.title ?? null,
     })
 
     return topbarView(

@@ -24,15 +24,20 @@ export interface TopbarStateInput {
   readonly projectTabs: ProjectTabsState
   readonly activeProjectKey: string | null
   readonly focused: VibestSession | null
+  readonly terminal: string | null
   readonly state: VibestState
 }
 
 const NEW_SESSION = "New session"
+const SHELL: HarnessVisual = { icon: "icons/shell.svg", tint: true, label: "Terminal" }
 
 const topbarTitle = (input: TopbarStateInput): TopbarTitle | null => {
   if (input.activeProjectKey === null || input.page === "home") return null
 
   if (input.page === "start") return { text: NEW_SESSION, controlName: NEW_SESSION, harness: null, closable: true }
+
+  if (input.focused === null && input.terminal !== null)
+    return { text: input.terminal, controlName: input.terminal, harness: SHELL, closable: false }
 
   const list = projectTabList(input.projectTabs, input.activeProjectKey)
   const entry = list.entries.find((item) => entryTabKey(item) === list.activeKey)

@@ -138,6 +138,14 @@ describe("vibest-context-menu items", () => {
     })
 
     expect(labels(spaceSingle)).toEqual(["Rename tab…", "---", "Close tab"])
+
+    const projectTerminal = topbarTabContextItems({
+      tab: { kind: "space-tab", tabId: "tab-1", spaceId: "vibest-prj" },
+      spaceTabCount: 0,
+      terminal: { address: "t1", pinned: true },
+    })
+
+    expect(labels(projectTerminal)).toEqual(["Unpin", "Rename tab…", "---", "Close tab"])
   })
 
   it("builds right-panel tab and file tab menu items", () => {

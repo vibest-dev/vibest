@@ -13,6 +13,9 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
   stays, dimmed. Rest the pointer on a row for its whole name, its program and its machine, and on a folded project for
   the list of its conversations, where a click opens one.
+  A project's plain terminals stand after its agents, those opened in the desktop client too. **Terminal** in the new
+  session menu opens one in the project's folder; the row's menu pins, renames and closes it. A project with a terminal is
+  always a group, so that the terminal has its row.
 - **Pinned** above the projects, once something is pinned: Pin and Unpin are in the row's menu, and the pin is herdr's own,
   so every herdr window shows it and it ends with the terminal. A pinned conversation leaves its project; a project whose
   only conversation is pinned moves there as a whole. Pinned helpers stay in the Agents panel only.
@@ -56,7 +59,7 @@ vibest's raw error text.
 - `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session. On Attention and
   Automation it opens the menu of the project or space you came from.
 - `cmd-1` through `cmd-9` open a conversation of the project by its position, folded or not, or a tab of a plain space. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
-- `cmd-w` closes New session, a closable panel tab or a tab in a plain space. It closes the panel tab when your last
+- `cmd-w` closes New session, a closable panel tab, a tab in a plain space or a project's terminal. It closes the panel tab when your last
   click was in the right panel. Closing New session returns to the project's previous conversation or, if none is
   running, its Overview. It does not close a running top-level session.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
@@ -108,7 +111,7 @@ See the [layout tree](src/layouts/vibest.json). Zero-height copies of the sideba
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
 third, `hub-view`, over either): `project-view` has the name of the
-conversation (vibest sessions only: a plain terminal belongs to a space), the start page and the right panel;
+conversation or of the project's terminal, the start page and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They have the
 same cards, and share no top bar code. Which one shows follows
 the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the

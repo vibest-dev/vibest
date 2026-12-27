@@ -19,6 +19,7 @@ export type ContextMenuAction =
   | { readonly kind: "handoff-session"; readonly session: SessionRef }
   | { readonly kind: "archive-session"; readonly session: SessionRef }
   | { readonly kind: "pin-terminal"; readonly terminal: string; readonly pinned: boolean }
+  | { readonly kind: "start-terminal"; readonly projectKey: string; readonly place: StartPlace }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
@@ -174,18 +175,18 @@ export interface AgentRowInput extends SessionRef {
   readonly terminal: { readonly address: string; readonly pinned: boolean } | null
 }
 
+const pinItem = ({ address, pinned }: NonNullable<AgentRowInput["terminal"]>): ContextMenuItem => ({
+  kind: "action",
+  id: "ses-pin",
+  label: pinned ? "Unpin" : "Pin",
+  action: { kind: "pin-terminal", terminal: address, pinned: !pinned },
+})
+
 export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] => {
   const { environmentId, sessionId, running, terminal } = input
   const items: ContextMenuItem[] = []
 
-  if (terminal !== null) {
-    items.push({
-      kind: "action",
-      id: "ses-pin",
-      label: terminal.pinned ? "Unpin" : "Pin",
-      action: { kind: "pin-terminal", terminal: terminal.address, pinned: !terminal.pinned },
-    })
-  }
+  if (terminal !== null) items.push(pinItem(terminal))
 
   items.push({
     kind: "action",
@@ -252,6 +253,7 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
 
   if (tab.kind === "space-tab") {
     const items: ContextMenuItem[] = [
+      ...(terminal === null ? [] : [pinItem(terminal)]),
       {
         kind: "action",
         id: "space-rename-tab",

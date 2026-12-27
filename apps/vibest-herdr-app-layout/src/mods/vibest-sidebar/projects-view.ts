@@ -2,14 +2,14 @@ import type { MachineLinkRow } from "@vibest/state/machine-links"
 import { projectCard } from "@vibest/state/project-card"
 import { type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
-import type { ProjectRow, SessionRow, SidebarRow, SidebarRows } from "@vibest/state/sidebar-rows"
+import type { MemberRow, ProjectRow, SidebarRow, SidebarRows } from "@vibest/state/sidebar-rows"
 import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { home } from "herdr"
 
 import { actionPill, chevron } from "../../shared/card.ts"
-import { openProjectContextMenu, openTopbarTabContextMenu } from "../../shared/context-menu.ts"
+import { openProjectContextMenu, openTerminalRowMenu, openTopbarTabContextMenu } from "../../shared/context-menu.ts"
 import { controlName, environmentName, projectName, sessionName, withControlNames } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
@@ -32,7 +32,7 @@ export interface ProjectsUi {
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
   fold(projectKey: string, folded: boolean): void
-  openSession(row: SessionRow, cx: Context): void
+  openRow(row: MemberRow, cx: Context): void
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
   upgrade(argv: readonly string[]): void
@@ -54,6 +54,8 @@ type Named<Row> = Row & { readonly controlName: string }
 
 const rowName = (row: SidebarRow): string => {
   if (row.kind === "project") return controlName("Project", projectName(row.group))
+
+  if (row.kind === "terminal") return controlName(row.title, undefined, row.label)
 
   return harnessTitle(sessionName(row, row.label), row.harness === null ? null : harnessVisual(row.harness, []))
 }
@@ -128,14 +130,18 @@ export class ProjectsView {
       .content(this.ui.lastHovered === id ? card() : div())
   }
 
-  tile(row: SessionRow): Element {
-    return toolTile(harnessVisual(row.harness ?? "", []).icon, HARNESS_TILE)
+  tile(row: MemberRow): Element {
+    return toolTile(
+      row.kind === "terminal" ? "icons/shell.svg" : harnessVisual(row.harness ?? "", []).icon,
+      HARNESS_TILE,
+    )
   }
 
-  rowCard(row: SessionRow, pinned: boolean): Element {
+  rowCard(row: MemberRow, pinned: boolean): Element {
     const t = this.t
     const label = statusText(t, row.status)
-    const program = row.harness === null ? [] : [harnessVisual(row.harness, []).label]
+    const harness = row.kind === "terminal" ? "Terminal" : row.harness
+    const program = harness === null ? [] : [harnessVisual(harness, []).label]
 
     return this.surface()
       .child(
@@ -158,7 +164,7 @@ export class ProjectsView {
       .when(row.down !== null, (el) => el.child(div().text_size(META).text_color(t.muted).child(row.down!)))
   }
 
-  foldedList(rows: readonly SessionRow[]): Element {
+  foldedList(rows: readonly MemberRow[]): Element {
     const t = this.t
 
     return v_flex()
@@ -178,7 +184,7 @@ export class ProjectsView {
             .flex_none()
             .cursor_pointer()
             .hover((s) => s.bg(t.hover))
-            .on_click((_e, cx) => this.ui.openSession(row, cx))
+            .on_click((_e, cx) => this.ui.openRow(row, cx))
             .child(this.tile(row))
             .child(this.title(row.title, row.active))
             .when(label !== null, (el) => el.child(label!))
@@ -187,7 +193,7 @@ export class ProjectsView {
       )
   }
 
-  card(g: ProjectGroup, folded: readonly SessionRow[]): Element {
+  card(g: ProjectGroup, folded: readonly MemberRow[]): Element {
     const t = this.t
     const card = projectCard(g, home())
     const active = relativeTime(card.lastActive, Date.now())
@@ -308,17 +314,19 @@ export class ProjectsView {
     )
   }
 
-  session(row: Named<SessionRow>, framed: boolean): Element {
+  line(row: Named<MemberRow>, framed: boolean): Element {
     const t = this.t
     const label = statusText(t, row.status)
     const id = `row-${row.key}`
-    const open = (cx: Context): void => this.ui.openSession(row, cx)
+    const open = (cx: Context): void => this.ui.openRow(row, cx)
 
     const line = this.row(id, row.controlName, ROW, row.active, open, framed ? t.border : t.hover)
       .when(framed, (el) => el.mx(0))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
-        openTopbarTabContextMenu(row, row.controlName)
+
+        if (row.kind === "terminal") openTerminalRowMenu(row)
+        else openTopbarTabContextMenu(row, row.controlName)
       })
       .child(this.tile(row))
       .child(this.title(row.title, row.active))
@@ -328,7 +336,7 @@ export class ProjectsView {
     return this.withCard(id, line, () => this.rowCard(row, !framed))
   }
 
-  member(row: Named<SessionRow>, last: boolean): Element {
+  member(row: Named<MemberRow>, last: boolean): Element {
     const t = this.t
 
     return v_flex()
@@ -343,7 +351,7 @@ export class ProjectsView {
       .border_color(t.border)
       .bg(t.hover)
       .when(last, (el) => el.pb(CARD_STACK_GAP).border_b(FRAME_BORDER).rounded_b(RADIUS))
-      .child(this.session(row, true))
+      .child(this.line(row, true))
   }
 
   hubRow(page: HubPage, label: string, on: boolean, count: number, loud: boolean): Element {
@@ -439,9 +447,9 @@ export class ProjectsView {
     const rows = named.map((row, at) => {
       if (row.kind === "project") return this.project(row)
 
-      if (at < pinned.length) return this.session(row, false)
+      if (at < pinned.length) return this.line(row, false)
 
-      return this.member(row, named[at + 1]?.kind !== "session")
+      return this.member(row, (named[at + 1]?.kind ?? "project") === "project")
     })
 
     const empty =

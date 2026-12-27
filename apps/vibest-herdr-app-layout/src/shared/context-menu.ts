@@ -3,7 +3,7 @@ import { PANEL_LABELS } from "@vibest/state/panel-tabs"
 import { agentTree, hasRepositories, type ProjectGroup } from "@vibest/state/project-groups"
 import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
 import { archiveNote, archivePrompt, archiveRefusedPrompt, hasOwnWorktree } from "@vibest/state/session-archive"
-import type { SessionRow } from "@vibest/state/sidebar-rows"
+import type { SessionRow, TerminalRow } from "@vibest/state/sidebar-rows"
 import {
   runningAgents,
   runningInHc,
@@ -47,6 +47,7 @@ import {
   openHandoff,
   openProjectNewMenu,
   requestNewAgent,
+  requestNewTerminal,
   showTabs,
 } from "./session-ui.ts"
 import { archiveSession, stopSession, VibestdError } from "./vibest-source.ts"
@@ -107,6 +108,15 @@ export const openTopbarTabContextMenu = (tab: TopbarContextTab, title: string, s
   openContextMenu(topbarTabContextItems({ tab, spaceTabCount, terminal }), title)
 }
 
+export const openTerminalRowMenu = ({ shell, pinned, title }: TerminalRow): void => {
+  const tab = { kind: "space-tab", tabId: shell.tabId, spaceId: shell.space.id } as const
+
+  openContextMenu(
+    topbarTabContextItems({ tab, spaceTabCount: 0, terminal: { address: shell.terminal, pinned } }),
+    title,
+  )
+}
+
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
   const { open: openTabs, files } = readPanel()
   const totalOpenCount = openTabs.length + files.length
@@ -158,6 +168,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
     case "open-new-menu":
     case "start-task":
     case "start-agent":
+    case "start-terminal":
     case "stop-session":
     case "archive-session":
     case "copy-text":
@@ -386,6 +397,11 @@ export const processContextAction = (
 
     case "start-agent":
       requestNewAgent(cx, action.projectKey, action.place, action.harness)
+
+      return
+
+    case "start-terminal":
+      requestNewTerminal(cx, action.projectKey, action.place)
 
       return
 

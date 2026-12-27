@@ -155,6 +155,15 @@ export default class VibestNewMenu extends View {
     this.close()
   }
 
+  startTerminal(): void {
+    const { projectKey } = this.menuProps()
+    const place = this.activePlace()
+
+    if (projectKey && place) executeContextAction({ kind: "start-terminal", projectKey, place })
+
+    this.close()
+  }
+
   startWithTask(): void {
     const { projectKey } = this.menuProps()
 
@@ -230,7 +239,7 @@ export default class VibestNewMenu extends View {
     },
     cx: Context,
     items: readonly MenuAction[],
-    onTerminal: (() => void) | null,
+    onTerminal: () => void,
     shortcuts: readonly (() => void)[],
   ): void {
     if (e.key === "escape") {
@@ -260,7 +269,7 @@ export default class VibestNewMenu extends View {
       return
     }
 
-    if (onTerminal !== null && (e.key === "t" || e.key === "T")) {
+    if (e.key === "t" || e.key === "T") {
       onTerminal()
 
       return
@@ -289,6 +298,10 @@ export default class VibestNewMenu extends View {
       .child(lead)
       .child(menuLabel(name))
       .when(hint !== "", (el) => el.child(menuHint(t, hint)))
+  }
+
+  terminalRow(t: Theme, open: () => void): Element {
+    return this.row(t, "new-menu-terminal", harnessRowIcon("icons/shell.svg", true), "Terminal", open, "T")
   }
 
   machineBar(t: Theme, places: readonly StartPlace[]): Element {
@@ -382,16 +395,7 @@ export default class VibestNewMenu extends View {
     return menuSurface(t, v_flex().id("vibest-new-menu").min_h(0).w_full().h(height))
       .track_focus(this.handle)
       .on_key_down((e, cx) => this.handleKey(e, cx, items, () => this.startSpaceTerminal(spaceId), shortcuts))
-      .child(
-        this.row(
-          t,
-          "new-menu-terminal",
-          harnessRowIcon("icons/shell.svg", true),
-          "Terminal",
-          () => this.startSpaceTerminal(spaceId),
-          "T",
-        ),
-      )
+      .child(this.terminalRow(t, () => this.startSpaceTerminal(spaceId)))
       .child(menuHeading(t, "Start an agent"))
       .child(
         v_flex()
@@ -495,13 +499,14 @@ export default class VibestNewMenu extends View {
         trigger: () => this.startAgent(row.harness),
       })),
       { id: "new-menu-task", trigger: () => this.startWithTask() },
+      { id: "new-menu-terminal", trigger: () => this.startTerminal() },
     ]
 
     const shortcuts = usable.map((row) => () => this.startAgent(row.harness))
 
     return menuSurface(t, v_flex().id("vibest-new-menu").min_h(0).w_full().h(height))
       .track_focus(this.handle)
-      .on_key_down((e, cx) => this.handleKey(e, cx, items, null, shortcuts))
+      .on_key_down((e, cx) => this.handleKey(e, cx, items, () => this.startTerminal(), shortcuts))
       .when(hasMachinePicker, (el) =>
         el.child(this.machineBar(t, places)).child(menuSeparator(t, "new-menu-machines-separator")),
       )
@@ -547,5 +552,6 @@ export default class VibestNewMenu extends View {
           () => this.startWithTask(),
         ),
       )
+      .child(this.terminalRow(t, () => this.startTerminal()))
   }
 }
