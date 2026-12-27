@@ -102,7 +102,7 @@ export default class Topbar extends View {
       pageActive: pageKey !== null,
     })
 
-    const activeKey = activeProjectKey(groups, live.sessions)
+    const activeKey = activeProjectKey(groups, live.sessions, synced)
     const activeGroup = groups.find((g) => g.key === activeKey)
 
     if (activeGroup) {
@@ -170,7 +170,7 @@ export default class Topbar extends View {
       page: startRequest() ? "start" : pageKey !== null && heldConversation() === null ? "home" : "conversation",
       state: live,
       projectTabs: synced.tabs,
-      activeProjectKey: checking() ? null : activeProjectKey(groups, live.sessions),
+      activeProjectKey: checking() ? null : activeProjectKey(groups, live.sessions, synced),
       focused: synced.focused?.session ?? null,
       terminal: terminal ?? null,
     })

@@ -74,6 +74,7 @@ import {
   recordActivatedProjectTab,
   removeProjectTab,
   sessionTabEntryFrom,
+  type SyncedProjectTabs,
 } from "./project-tabs-store.ts"
 import { startPlace, startPlaces } from "./start-places.ts"
 import { META } from "./text-size.ts"
@@ -635,6 +636,7 @@ export const closeCurrentProjectTab = (
 export const activeProjectKey = (
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
+  synced?: SyncedProjectTabs,
 ): string | null => {
   const pageKey = projectPageKey()
 
@@ -642,8 +644,10 @@ export const activeProjectKey = (
 
   if (viewMode() === "space") return null
 
-  const tabs = readProjectTabs()
-  const target = focusedVibestSession(groups, sessions, panes())
+  const { tabs, focused: target } = synced ?? {
+    tabs: readProjectTabs(),
+    focused: focusedVibestSession(groups, sessions, panes()),
+  }
 
   if (target !== null) return target.group.key
 
