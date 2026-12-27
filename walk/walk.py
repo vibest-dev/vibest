@@ -83,6 +83,7 @@ class Window:
 
     def rest(self):
         """Waits until the window is at rest; a mark that turns never is, so not for ever."""
+        time.sleep(0.2)  # What the hand did reaches the window a moment later.
         try:
             self.ask("wait", idle=True, timeout=3)
         except RuntimeError:
@@ -99,10 +100,12 @@ class Window:
             raise RuntimeError(f"the hand stopped at {what}")
 
     def rect(self, key):
-        found = [one["rect"] for one in self.tree()["elements"] if is_meant(one.get("key") or "", key)]
-        if not found:
-            raise LookupError(f"{key} is not there")
-        return found[0]
+        for _ in range(10):
+            found = [one["rect"] for one in self.tree()["elements"] if is_meant(one.get("key") or "", key)]
+            if found:
+                return found[0]
+            time.sleep(0.3)
+        raise LookupError(f"{key} is not there")
 
     def point(self, event, key="key"):
         """Where on the screen this is."""
@@ -211,6 +214,7 @@ def walk(theme, all_steps, args, env):
             except (LookupError, ValueError) as why:
                 told(False, f"{name}: {why}")
                 window.picture(OUT / f"{name}-stopped.png")
+                (OUT / f"{name}-stopped.tree.json").write_text(json.dumps(window.tree()))
     finally:
         video.send_signal(signal.SIGINT)
         try:
