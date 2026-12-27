@@ -193,7 +193,7 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once.
 
-Attention lists open items and agents waiting in their terminals, newest first within each project. Select an agent to read its question, plan or permission request and open its session to answer. Failed helpers stay with their starters.
+Attention lists open items and agent requests separately, newest first within each project. Answer a question, review a plan or allow or refuse a tool here. **No** sends the words you entered instead, or stops the agent without them. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed helpers stay with their starters.
 
 Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you

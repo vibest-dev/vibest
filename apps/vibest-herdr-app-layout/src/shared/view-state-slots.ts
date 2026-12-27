@@ -68,7 +68,7 @@ export const VIEW = {
   machineIcons: jsonSlot("vibest.machine-icons", noKinds),
   hubCounts: jsonSlot("vibest.hub-counts", noCounts),
   attention: jsonSlot("vibest.attention", noAttention),
-  hub: jsonSlot<Pick<HubData, "automations"> | null>("vibest.hub", null),
+  hub: jsonSlot<Pick<HubData, "automations" | "requests"> | null>("vibest.hub", null),
   vibestdVersion: {
     key: "vibest.vibestd-version",
     parse: text,

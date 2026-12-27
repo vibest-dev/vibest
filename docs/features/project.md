@@ -109,9 +109,13 @@ The event stream sends an `attention.updated` row with the whole item each time 
 resolved item carries `resolvedAt`), so a client reads `attention.list` once after `server.connected` and applies the rows.
 
 In herdr-app, Attention lists open items and agents waiting in their terminals, newest first within each project.
-An agent with an open item is not counted again. A failed helper stays out of the list unless it asks for an answer.
-Select an agent to read its question, plan or permission request, including what else approval allows, and open its
-session to answer. An item in Overview opens that exact item in Attention. An Agents card shows only its agent's own status.
+Each question, plan or permission request counts separately from an agent's own open items. A failed helper stays out of the list unless it asks for an answer.
+Select a request to see who asked, what would run and what else approval allows. Answer questions and plans with **Answer**.
+For a permission, **Yes** allows this call. **No** tells the agent what to do instead or, without words, stops it.
+An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
+if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
+is the only action when the program or server cannot show the request. An item in Overview opens that exact item in Attention.
+An Agents card shows only its agent's own status.
 
 Select an item on the left to see who asked and answer its form on the right. The final answer field and buttons stay in view. A blocked
 button explains what is missing, and **Try again** reloads a form that failed to load. An answer resumes a stopped

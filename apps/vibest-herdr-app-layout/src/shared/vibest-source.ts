@@ -2,6 +2,7 @@ import net from "net"
 
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
+import type { OpenRequest } from "@vibest/state/asked"
 import type { HubAutomation } from "@vibest/state/automations"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import { withRemoteHelpers } from "@vibest/state/project-groups"
@@ -19,6 +20,7 @@ import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr
 
 import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
+import { openRequests } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
@@ -96,6 +98,23 @@ export const sessionRequests = async ({ sessionId, environmentId }: SessionRef) 
   ])
 
   return [...(permissions?.data ?? []), ...(forms?.data ?? [])]
+}
+
+export type SessionAnswer =
+  | Payload<"experimental.session.permission.reply">
+  | Payload<"experimental.session.form.reply">
+  | null
+
+export const answerSession = async (
+  { sessionId, environmentId, requestId }: OpenRequest,
+  payload: SessionAnswer,
+): Promise<void> => {
+  const params = { sessionId, formId: requestId }
+
+  if (payload === null) await call("experimental.session.form.cancel", { environmentId, params })
+  else if ("decision" in payload)
+    await call("experimental.session.permission.reply", { environmentId, params: { sessionId, requestId }, payload })
+  else await call("experimental.session.form.reply", { environmentId, params, payload })
 }
 
 export const sendMessage = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
@@ -272,6 +291,7 @@ const lists = async (environmentId: string, local: boolean): Promise<FeedLists> 
     projects,
     sessions,
     statuses: Object.values(statuses ?? {}),
+    requests: await openRequests(environmentId, sessions, Object.values(statuses ?? {}), sessionRequests),
     harnesses: harnesses?.data ?? [],
     ...(ping !== undefined && { localKind: ping?.kind ?? null, vibestdVersion: ping?.version }),
     attention,

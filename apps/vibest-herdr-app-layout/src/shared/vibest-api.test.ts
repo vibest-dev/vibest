@@ -51,6 +51,33 @@ it("routes what the panes do to a session on its owner", () => {
   expect(target("harness.models", { params: { harness: "pi" } })).toBe("/api/harness/pi/model")
 })
 
+it("answers and cancels the exact request on the session's environment", () => {
+  const sessionId = "ses_1"
+  const environmentId = MINI
+  const headers = { [ENVIRONMENT_ID_HEADER]: MINI, "content-type": "application/json" }
+  const params = { sessionId, formId: "r1" }
+  const payload = { answer: { q: ["a", "b"] } }
+  const reject = { decision: "reject", message: "Use the index" } as const
+  expect(
+    requestFor({}, "experimental.session.permission.reply", {
+      environmentId,
+      params: { sessionId, requestId: "r2" },
+      payload: reject,
+    }),
+  ).toEqual({
+    path: "/api/experimental/session/ses_1/permission/r2/reply",
+    init: { method: "POST", headers, body: JSON.stringify(reject) },
+  })
+  expect(requestFor({}, "experimental.session.form.reply", { environmentId, params, payload })).toEqual({
+    path: "/api/experimental/session/ses_1/form/r1/reply",
+    init: { method: "POST", headers, body: JSON.stringify(payload) },
+  })
+  expect(requestFor({}, "experimental.session.form.cancel", { environmentId, params })).toEqual({
+    path: "/api/experimental/session/ses_1/form/r1",
+    init: { method: "DELETE", headers: { [ENVIRONMENT_ID_HEADER]: MINI } },
+  })
+})
+
 it("routes a root launch by project and environment and keeps the owner out of its payload", () => {
   const payload = { harness: "pi", runtime: "hc", focus: false, harnessSession: "new" } as const
   expect(requestFor({}, "session.launch", { projectId: "prj_1", environmentId: MINI, payload })).toEqual({

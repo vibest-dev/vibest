@@ -7,7 +7,7 @@ import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
 import type { HubLists } from "./hub-data.ts"
-import { VibestFeed, type FeedHost, HARNESSES, ISSUES, REPLIES, REQUESTS_CHANGED, STATE } from "./vibest-feed.ts"
+import { VibestFeed, type FeedHost, HARNESSES, ISSUES, REPLIES, STATE } from "./vibest-feed.ts"
 import { VIEW } from "./view-state-slots.ts"
 
 const NO_LISTS: Lists & HubLists = {
@@ -363,10 +363,16 @@ it("reads attention and automations with the lists, then writes only what a row 
   await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
   expect(written).toEqual(new Set([STATE]))
   written.clear()
-  const request = row({ type: "form.cancelled", data: { sessionId: "s1", formId: "r1" } })
-  more(new TextEncoder().encode(`data: ${request}\n\n`))
-  await expect.poll(() => stored.get(REQUESTS_CHANGED)).toBe("evt_2")
-  expect(written).toEqual(new Set([REQUESTS_CHANGED]))
+  const form = { id: "r1", title: "Private question", fields: [], metadata: { kind: "question" }, facts: [] }
+  const created = row({ type: "form.created", data: { sessionId: "s1", form } })
+  more(new TextEncoder().encode(`data: ${created}\n\n`))
+  const counts = () => VIEW.hubCounts.parse(stored.get(VIEW.hubCounts.key) ?? "").attention
+  await expect.poll(counts).toBe(2)
+  expect(stored.get(VIEW.hub.key)).not.toContain(form.title)
+  expect(written).toEqual(new Set([VIEW.hub.key, VIEW.hubCounts.key]))
+  const cancelled = row({ type: "form.cancelled", data: { sessionId: "s1", formId: "r1" } })
+  more(new TextEncoder().encode(`data: ${cancelled}\n\n`))
+  await expect.poll(counts).toBe(1)
 
   more(
     new TextEncoder().encode(

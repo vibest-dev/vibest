@@ -70,12 +70,11 @@ it("counts terminal questions and unseen failures once, leaving out failed helpe
 
   const state = { ...emptyState(""), sessions, environments: [environmentOf(MINI, "Mini", "unreachable")] }
 
-  expect(waitingAgents(state, [ask]).map(({ session }) => session.sessionId)).toEqual([
-    "waiting",
-    "helper",
-    "failure",
-    "failed-turn",
-  ])
+  expect(
+    waitingAgents(state, [ask, { ...ask, sessionId: "helper", attentionId: "att_2" }]).map(
+      ({ session }) => session.sessionId,
+    ),
+  ).toEqual(["waiting", "helper", "failure", "failed-turn"])
 })
 
 it("does not count a failed helper as a root when its archived starter disappears from the tree", () => {

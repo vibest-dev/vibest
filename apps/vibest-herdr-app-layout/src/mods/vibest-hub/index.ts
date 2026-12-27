@@ -81,6 +81,7 @@ const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
+const NOTIFICATION_SPACE = 96
 const CODE_MAX = 420
 
 type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
@@ -126,7 +127,7 @@ const STEP_VERB = new Map<AutomationStep, string>([
 const hubData = (): HubData | null => {
   const stored = viewState.hub.get()
 
-  return stored === null ? null : { ...stored, attention: viewState.attention.get() }
+  return stored === null ? null : { ...stored, requests: stored.requests ?? [], attention: viewState.attention.get() }
 }
 
 export default class Hub extends View {
@@ -159,6 +160,8 @@ export default class Hub extends View {
   }
 
   close(): void {
+    this.questions.forget(new Set())
+
     for (const shown of this.uis.values()) releaseUi(shown)
   }
 
@@ -209,10 +212,11 @@ export default class Hub extends View {
     return loading
   }
 
-  forgetUis(open: readonly VibestAttention[]): void {
+  forgetUis(open: readonly Waiting[]): void {
     const kept = new Set(open.map(askKey))
 
     if (this.selection.last !== null) kept.add(askKey(this.selection.last))
+    this.questions.forget(kept)
 
     for (const [key, shown] of this.uis) {
       if (kept.has(key)) continue
@@ -596,14 +600,15 @@ export default class Hub extends View {
     const requested = checking() ? null : takeHubItem()
 
     if (requested) this.selection.selected = askKey(requested)
-    const sections = groupByProject(this.questions.rows(state, data.attention, this.cx), groups)
+    const sections = groupByProject(this.questions.rows(state, data, this.cx), groups)
+    const items = sections.flatMap((section) => section.items)
 
     const chosen = this.selection.follow(
-      sections.flatMap((section) => section.items),
-      (key) => filledIn(this.uis.get(key)),
+      items,
+      (key) => this.questions.drafts.get(key)?.filled || filledIn(this.uis.get(key)),
     )
 
-    if (!checking()) this.forgetUis(data.attention)
+    if (!checking()) this.forgetUis(items)
 
     if (!chosen) return [this.quiet(t, "Nothing needs you right now.")]
     const group = projectFinder(groups)(chosen)
@@ -615,6 +620,7 @@ export default class Hub extends View {
         .min_h(0)
         .items_start()
         .gap(SECTION_GAP * 2)
+        .pb(NOTIFICATION_SPACE)
         .child(
           v_flex()
             .id("attention-list")
@@ -631,7 +637,15 @@ export default class Hub extends View {
         )
         .child(
           "agent" in chosen
-            ? agentDetail(t, group, chosen)
+            ? agentDetail(
+                t,
+                group,
+                chosen,
+                this.questions.drafts.get(askKey(chosen)),
+                this.selection.closed,
+                !!state.note,
+                this.cx,
+              )
             : this.askDetail(t, state, group, chosen, this.selection.closed),
         ),
     ]
@@ -909,7 +923,7 @@ export default class Hub extends View {
 
     if (page !== "attention") {
       this.selection.leave()
-      this.questions.requests.clear()
+      this.questions.forget(new Set(this.selection.last ? [askKey(this.selection.last)] : []))
     }
 
     const copy = PAGE_COPY.get(page ?? "attention")!
