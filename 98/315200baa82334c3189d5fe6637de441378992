@@ -1,0 +1,31 @@
+.github/workflows/walk-r22.yml
+  s_044549727d43c4::t_e96544809996d1 17
+walk/walk.sh
+  s_044549727d43c4::t_59673b6e7b8917 88-89,164-169
+walk/walk_morning_deep.py
+  s_044549727d43c4::t_903f00bae9723c 1-166
+walk/walk_second_reboot.py
+  s_044549727d43c4::t_61a341f1f058b1 1-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "98315200baa82334c3189d5fe6637de441378992",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_59673b6e7b8917": 2,
+    "t_61a341f1f058b1": 2,
+    "t_903f00bae9723c": 2,
+    "t_e96544809996d1": 2
+  }
+}
