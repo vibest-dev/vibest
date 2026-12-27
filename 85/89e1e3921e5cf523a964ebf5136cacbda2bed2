@@ -1,0 +1,43 @@
+.github/workflows/walk-r29.yml
+  s_a59b7ce4168991::t_545098ddde58c5 1-147
+walk/ax.py
+  s_a59b7ce4168991::t_63e94916d95e65 1-43
+walk/model.mjs
+  s_a59b7ce4168991::t_622e22420b51d1 1-226
+walk/pt.py
+  s_a59b7ce4168991::t_fa7bcb4ec1a74e 1-53
+walk/screen_timer.py
+  s_a59b7ce4168991::t_00ed3821d041ef 1-186
+walk/seed.py
+  s_a59b7ce4168991::t_d7eeb55782d4a0 1-76
+walk/ui.py
+  s_a59b7ce4168991::t_69e0d3017862af 1-276
+walk/walk.sh
+  s_a59b7ce4168991::t_75e134e494c85a 1-69
+walk/walk_A.py
+  s_a59b7ce4168991::t_54d068ca4d59a1 1-106
+walk/walk_B.py
+  s_a59b7ce4168991::t_85700d2774c0e0 1-163
+walk/walk_C.py
+  s_a59b7ce4168991::t_11e08203751273 1-118
+walk/walk_common.py
+  s_a59b7ce4168991::t_476fb1f20fec4b 1-119
+walk/world.sh
+  s_a59b7ce4168991::t_1ce96ce4c0ca58 1-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8589e1e3921e5cf523a964ebf5136cacbda2bed2",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
