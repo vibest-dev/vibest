@@ -1,6 +1,6 @@
 import type { api, HcFailure, HcClient } from "@vibest/herdr-core-sdk"
 import type * as VibestPlugin from "@vibest/plugin/builtin"
-import { Duration, Effect, Option, Predicate, type Scope, Semaphore, Stream } from "effect"
+import { Duration, Effect, Exit, Option, Predicate, type Scope, Semaphore, Stream } from "effect"
 
 import { type HcTerminal, KIND, LABEL } from "./terminal-runtime.ts"
 
@@ -305,8 +305,14 @@ const unadded = (hc: Hc, event: VibestPlugin.Environment.Info) =>
     return machines.some((row) => row.id === core) ? [] : [{ message: sshOnly(event.name) }]
   }).pipe(Effect.orElseSucceed(() => []))
 
-export const locate = (
-  hc: Hc,
+const asking = (hc: Hc) => ({
+  machines: hc.call("machine.list", {}),
+  terminals: hc.call("terminal.list", { labels: { [LABEL.runtime]: KIND } }),
+  forgetMachines: Effect.void,
+})
+
+const locate = (
+  hc: ReturnType<typeof asking>,
   remote: VibestPlugin.Runtime.Remote,
   sessions: ReadonlyMap<string, HcTerminal>,
   startFix: Effect.Effect<string>,
@@ -316,7 +322,9 @@ export const locate = (
 
     if (core === undefined)
       return { missing: false, terminals: NONE, note: `${remote.environmentName} gave no hc link` }
-    const row = (yield* hc.call("machine.list", {})).machines.find((r) => r.id === core)
+    const row = (yield* hc.machines).machines.find((r) => r.id === core)
+
+    if (row === undefined ? remote.target !== undefined : row.state !== "connected") yield* hc.forgetMachines
 
     if (row === undefined)
       return remote.target === undefined
@@ -338,7 +346,7 @@ export const locate = (
     const wanted = new Set(sessions.keys())
     const terminals = new Map<string, HcTerminal>()
 
-    for (const t of (yield* hc.call("terminal.list", { labels: { [LABEL.runtime]: KIND } })).terminals) {
+    for (const t of (yield* hc.terminals).terminals) {
       const session = t.labels[LABEL.session]
 
       if (t.address.startsWith(`${row.name}/`) && session !== undefined && wanted.has(session))
@@ -362,6 +370,32 @@ export const locate = (
       })),
     ),
   )
+
+export const locator = (hc: Hc, startFix: Effect.Effect<string>) =>
+  Effect.gen(function* () {
+    let followed = false
+    const fresh = asking(hc)
+
+    const held = <A>(question: Effect.Effect<A, HcFailure>) =>
+      Effect.cachedInvalidateWithTTL(question, (exit) =>
+        followed && Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
+      )
+
+    const [machines, forgetMachines] = yield* held(fresh.machines)
+    const [terminals, forgetTerminals] = yield* held(fresh.terminals)
+    const known = { machines, terminals, forgetMachines }
+
+    return {
+      mirrorsChanged: (following: boolean) =>
+        Effect.suspend(() => {
+          followed = following
+
+          return Effect.andThen(forgetMachines, forgetTerminals)
+        }),
+      locate: (remote: VibestPlugin.Runtime.Remote, sessions: ReadonlyMap<string, HcTerminal>) =>
+        locate(sessions.size === 0 ? fresh : known, remote, sessions, startFix),
+    }
+  })
 
 export const mirror = (
   environment: VibestPlugin.EnvironmentDomain,

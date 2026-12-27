@@ -1,15 +1,23 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type api, HcError, type HcClient, HcTransportError } from "@vibest/herdr-core-sdk"
+import { type api, HcError, type HcClient, HcTransportError, type Notice } from "@vibest/herdr-core-sdk"
 import { type EnvironmentNote, Plugin } from "@vibest/plugin/builtin"
 import { environmentHooks } from "@vibest/plugin/testing"
 import { Environment } from "@vibest/schema/environment"
-import { Deferred, Effect, Fiber, Stream } from "effect"
+import { Data, Deferred, Effect, Fiber, FileSystem, Layer, Path, Queue, Stream } from "effect"
 
-import { locate, mirror } from "../src/machines.ts"
+import { locator, mirror } from "../src/machines.ts"
+import { HcConnector, make } from "../src/terminal-runtime.ts"
 
 type Row = api.MachineView
 
+const Notices = Data.taggedEnum<Notice>()
+
 const START = Effect.succeed("hc server start")
+
+const locate = (
+  hc: Parameters<typeof locator>[0],
+  ...[remote, sessions, startFix]: [...Parameters<Effect.Success<ReturnType<typeof locator>>["locate"]>, typeof START]
+) => Effect.flatMap(locator(hc, startFix), (found) => found.locate(remote, sessions))
 
 const row = (name: string, id: string, extra: Partial<Row> = {}): Row => ({
   host: "b-host",
@@ -27,6 +35,13 @@ const fake = (
   options: { offline?: boolean; addFails?: string; rmFails?: string; beforeList?: Effect.Effect<void> } = {},
 ) => {
   const calls: Array<[string, unknown]> = []
+
+  const terminals = [
+    { address: "mb/t7", labels: { "vibest.session": "s1" } },
+    { address: "mb/t8", labels: { "vibest.session": "s2" } },
+    { address: "other/t1", labels: { "vibest.session": "s1" } },
+    { address: "t3", labels: { "vibest.session": "s1" } },
+  ]
 
   const hc: Pick<HcClient, "call"> = {
     call: ((method: string, params: { readonly name?: string; readonly session?: string; readonly machine?: string }) =>
@@ -61,16 +76,13 @@ const fake = (
             return Effect.succeed({ removed: [params.machine] })
           }
 
+          case "terminal.get":
+            return Effect.never
           case "terminal.list":
             return Effect.succeed({
               machines: [],
               hidden_finished: 0,
-              terminals: [
-                { address: "mb/t7", labels: { "vibest.session": "s1" } },
-                { address: "mb/t8", labels: { "vibest.session": "s2" } },
-                { address: "other/t1", labels: { "vibest.session": "s1" } },
-                { address: "t3", labels: { "vibest.session": "s1" } },
-              ],
+              terminals: [...terminals],
             })
         }
 
@@ -78,7 +90,7 @@ const fake = (
       })) as HcClient["call"],
   }
 
-  return { hc, calls, rows, added: () => calls.filter(([m]) => m === "machine.add").length }
+  return { hc, calls, rows, terminals, added: () => calls.filter(([m]) => m === "machine.add").length }
 }
 
 type Noted = Environment.Info & { readonly noted: Array<EnvironmentNote> }
@@ -537,4 +549,92 @@ describe("hc mirrors vibest's environments", () => {
       }),
     )
   }
+
+  it.effect(
+    "events of other computers ask hc once for all clients, and again only after a terminal there changed",
+    () =>
+      Effect.gen(function* () {
+        const f = fake([row("mb", "core-new")])
+        const notices = yield* Queue.unbounded<Notice>()
+
+        const client: HcClient = {
+          ...f.hc,
+          socketPath: "/run/hc.sock",
+          hello: Effect.fail(new HcTransportError({ method: "hello", message: "unused" })),
+          subscribe: () => Stream.fromQueue(notices),
+        }
+
+        const runtime = yield* make({ socket: client.socketPath, ...(yield* locator(client, START)) }).pipe(
+          Effect.provideService(HcConnector, { connect: () => Effect.succeed(client) }),
+          Effect.provide(Layer.mergeAll(FileSystem.layerNoop({}), Path.layer)),
+        )
+
+        const peer = { environmentName: "mb", target: "b-host", link: linked }
+
+        const project = Effect.forEach(
+          Array.from({ length: 5 }),
+          () =>
+            Effect.forEach(Array.from({ length: 20 }), () =>
+              Effect.map(runtime.locate!(peer, asked(["s1"])), (found) => found.terminals.get("s1")),
+            ),
+          { concurrency: "unbounded" },
+        )
+
+        const questions = () => f.calls.splice(0).map(([method]) => method)
+
+        const tell = (type: string, terminal: string, data: Partial<api.Foreground> = {}) =>
+          Queue.offer(notices, Notices.Event({ event: { type, terminal, seq: 1, data } })).pipe(
+            Effect.andThen(Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow)),
+          )
+
+        yield* Queue.offer(notices, Notices.Subscribed({ result: { seq: 0, terminals: [] } }))
+        yield* Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow)
+        questions()
+        const shown = yield* project
+        assert.lengthOf(shown.flat(), 100)
+        assert.isTrue(shown.flat().every((terminal) => terminal?.["address"] === "mb/t7"))
+        assert.deepStrictEqual(questions(), ["machine.list", "terminal.list"])
+
+        yield* tell("status", "mb/t7")
+        yield* tell("labels", "t3")
+        yield* tell("foreground", "t3", { argv: ["zsh"], cwd: "/tmp", name: "zsh", pid: 100 })
+        assert.deepStrictEqual(questions(), ["terminal.get"])
+        yield* project
+        assert.deepStrictEqual(questions(), [])
+
+        for (const [type, address] of [
+          ["finished", undefined],
+          ["created", "mb/t9"],
+          ["labels", "mb/t12"],
+        ] as const) {
+          f.terminals.splice(
+            0,
+            f.terminals.length,
+            ...(address === undefined ? [] : [{ address, labels: { "vibest.session": "s1" } }]),
+          )
+          yield* tell(type, address ?? "mb/t7")
+          questions()
+          const now = yield* project
+          assert.isTrue(now.flat().every((terminal) => terminal?.["address"] === address))
+          assert.deepStrictEqual(questions(), ["machine.list", "terminal.list"])
+        }
+      }).pipe(Effect.scoped),
+  )
+
+  it.effect("a machine that hc does not reach is asked for again, and so is everything while hc is not followed", () =>
+    Effect.gen(function* () {
+      const f = fake([row("mb", "core-new", { state: "connecting" })])
+      const peer = { environmentName: "mb", target: "b-host", link: linked }
+      const found = yield* locator(f.hc, START)
+      yield* found.mirrorsChanged(true)
+      assert.include((yield* found.locate(peer, asked(["s1"]))).note, "connecting")
+      f.rows.splice(0, 1, row("mb", "core-new"))
+      assert.deepStrictEqual((yield* found.locate(peer, asked(["s1"]))).terminals.get("s1"), { address: "mb/t7" })
+      yield* found.mirrorsChanged(false)
+      f.terminals.length = 0
+      assert.isEmpty((yield* found.locate(peer, asked(["s1"]))).terminals)
+      f.terminals.push({ address: "mb/t9", labels: { "vibest.session": "s1" } })
+      assert.deepStrictEqual((yield* found.locate(peer, asked(["s1"]))).terminals.get("s1"), { address: "mb/t9" })
+    }),
+  )
 })
