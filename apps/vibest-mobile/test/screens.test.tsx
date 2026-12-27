@@ -83,6 +83,36 @@ describe("phone app", () => {
     expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.specWriter}`])
   })
 
+  it("offers a first task only when no question waits", async () => {
+    const app = open(undefined, DEMO_SERVER)
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Nightly backups")
+
+    act(() => {
+      for (const { sessionId, projectId } of [
+        { sessionId: DEMO.bench, projectId: DEMO.vibestOnServer },
+        { sessionId: DEMO.flaky, projectId: DEMO.vibestOnServer },
+        { sessionId: DEMO.backups, projectId: DEMO.infra },
+      ])
+        app.push(DEMO_SERVER, { type: "session.removed", data: { sessionId, projectId } })
+    })
+
+    await waitFor(() => expect(screen.queryByText("Nightly backups")).toBeNull())
+    await screen.findByText("Where should the nightly backups go?")
+    expect(screen.queryByText("No agents yet")).toBeNull()
+
+    const ask = demoAsks(Date.now()).find(({ attentionId }) => attentionId === DEMO.backupAsk)
+
+    act(() =>
+      app.push(DEMO_SERVER, {
+        type: "attention.updated",
+        data: { attention: { ...ask!, resolvedAt: Date.now() } },
+      }),
+    )
+    expect(await screen.findByText("No agents yet")).toBeTruthy()
+  })
+
   it("lists the projects of all computers and opens one with its agents, helpers under their agent", async () => {
     const app = open()
     const user = userEvent.setup()
