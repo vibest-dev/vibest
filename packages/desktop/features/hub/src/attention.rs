@@ -660,6 +660,8 @@ pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, k: &
         .center_y()
         .gap(INLINE_GAP)
         .py((COMPOSER_HEIGHT - BUTTON_SM_HEIGHT) / 2.0)
+        // Words that stand alone where the buttons were are level with the field too.
+        .min_h(COMPOSER_HEIGHT)
         .children(buttons.into_iter().map(|button| button.radius(BUTTON_ICON_XS_ROUNDED)));
     // The field of the answer is a composer: its text brings the inset on the left.
     let answer = row()
