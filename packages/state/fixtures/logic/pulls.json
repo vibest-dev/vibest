@@ -1281,19 +1281,64 @@
     "answer": "Install the GitHub CLI on this computer"
   },
   {
-    "rule": "the machine does not answer",
+    "rule": "the machine is away",
     "call": "ghNotStarted",
     "input": {
-      "error": "connection closed",
+      "error": "mini is unreachable: ssh: connect to host mini port 22: Operation timed out",
       "machine": "mini"
     },
     "answer": "Offline"
   },
   {
-    "rule": "gh waited too long for GitHub",
+    "rule": "the line to the machine is lost while gh runs",
+    "call": "ghNotStarted",
+    "input": {
+      "error": "lost the line to mini during the call",
+      "machine": "mini"
+    },
+    "answer": "Offline"
+  },
+  {
+    "rule": "the core of this computer goes away",
+    "call": "ghNotStarted",
+    "input": {
+      "error": "machine.exec: lost the core",
+      "machine": null
+    },
+    "answer": "Offline"
+  },
+  {
+    "rule": "gh waited too long for GitHub, as the desktop says it",
     "call": "ghNotStarted",
     "input": {
       "error": "The program took more than 60 seconds",
+      "machine": null
+    },
+    "answer": "GitHub did not answer"
+  },
+  {
+    "rule": "gh waited too long for GitHub, as Herdr says it",
+    "call": "ghNotStarted",
+    "input": {
+      "error": "Error: gh took longer than 15 s and was stopped",
+      "machine": null
+    },
+    "answer": "GitHub did not answer"
+  },
+  {
+    "rule": "gh waited too long for GitHub on a machine, as Herdr says it",
+    "call": "ghNotStarted",
+    "input": {
+      "error": "Error: gh took longer than 15 s on mini and was stopped",
+      "machine": "mini"
+    },
+    "answer": "GitHub did not answer"
+  },
+  {
+    "rule": "only words of a lost connection mean offline",
+    "call": "ghNotStarted",
+    "input": {
+      "error": "The program did not run",
       "machine": null
     },
     "answer": "GitHub did not answer"

@@ -752,6 +752,10 @@ const OFFLINE: &str = "Offline";
 /// What is said when GitHub took too long, or gave up.
 pub(crate) const NO_ANSWER: &str = "GitHub did not answer";
 
+/// What herdr-core says of a machine it cannot reach, and what is said when the core of this computer went away.
+const AWAY: &str = "is unreachable|still connecting to|lost the line to|didn't answer within|needs a login";
+const CORE_GONE: &str = "lost the core|no reply from core|the core stopped|the core restarted";
+
 fn install(machine: Option<&str>) -> String {
     format!("Install the GitHub CLI on {}", machine.unwrap_or(HERE_WITHIN))
 }
@@ -765,19 +769,19 @@ pub fn is_no_failure(notice: &str, machine: Option<&str>) -> bool {
     [install(machine), sign_in(machine), OFFLINE.into(), NO_ANSWER.into()].contains(&notice.into())
 }
 
-fn says(text: &str, any: &[&str]) -> bool {
+fn says(text: &str, any: &str) -> bool {
     let text = text.to_lowercase();
-    any.iter().any(|each| text.contains(each))
+    any.split('|').any(|each| text.contains(each))
 }
 
 /// What to do about `gh` that could not be started. `machine` is None for this one.
 pub fn gh_not_started(error: &str, machine: Option<&str>) -> String {
-    if says(error, &["no such file", "not found", "not installed", "enoent"]) {
-        install(machine)
-    } else if says(error, &["timed out", "timeout", "took more than"]) {
-        NO_ANSWER.into()
-    } else {
+    if says(error, AWAY) || says(error, CORE_GONE) {
         OFFLINE.into()
+    } else if says(error, "no such file|not found|not installed|enoent") {
+        install(machine)
+    } else {
+        NO_ANSWER.into()
     }
 }
 
@@ -785,12 +789,9 @@ pub fn gh_not_started(error: &str, machine: Option<&str>) -> String {
 pub fn gh_failed(code: i32, stderr: &str, machine: Option<&str>) -> String {
     if code == 127 {
         install(machine)
-    } else if code == 4 || says(stderr, &["gh auth login", "http 401", "bad credentials"]) {
+    } else if code == 4 || says(stderr, "gh auth login|http 401|bad credentials") {
         sign_in(machine)
-    } else if says(
-        stderr,
-        &["error connecting", "dial tcp", "no such host", "network is unreachable"],
-    ) {
+    } else if says(stderr, "error connecting|dial tcp|no such host|network is unreachable") {
         OFFLINE.into()
     } else {
         NO_ANSWER.into()

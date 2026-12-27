@@ -393,12 +393,16 @@ const OFFLINE = "Offline"
 
 export const NO_ANSWER = "GitHub did not answer"
 
+const AWAY = /is unreachable|still connecting to|lost the line to|didn't answer within|needs a login/i
+
+const CORE_GONE = /lost the core|no reply from core|the core (stopped|restarted)/i
+
 const install = (machine: string | null): string => `Install the GitHub CLI on ${machine ?? "this computer"}`
 
 export const ghNotStarted = (error: string, machine: string | null): string => {
-  if (/no such file|not found|not installed|enoent/i.test(error)) return install(machine)
+  if (AWAY.test(error) || CORE_GONE.test(error)) return OFFLINE
 
-  return /timed out|timeout|took more than/i.test(error) ? NO_ANSWER : OFFLINE
+  return /no such file|not found|not installed|enoent/i.test(error) ? install(machine) : NO_ANSWER
 }
 
 export const ghFailed = (code: number, stderr: string, machine: string | null): string => {
