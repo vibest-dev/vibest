@@ -33,12 +33,13 @@ import {
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { ProjectsUi } from "./projects-view.ts"
+import { cardClosed, NO_CARD, type RowCard, rowEntered, sidebarLeft } from "./row-card.ts"
 
 const HINT_MS = 2000
 
 export class Projects implements ProjectsUi {
   hovered: string | null
-  lastHovered: string | null
+  card: RowCard
   hints: boolean
   ctrlAt: number | null
   selected: Selected | null
@@ -51,7 +52,7 @@ export class Projects implements ProjectsUi {
 
   init(cx: AsyncContext): void {
     this.hovered = null
-    this.lastHovered = null
+    this.card = NO_CARD
     this.hints = false
     this.ctrlAt = null
     this.tiles = new ProjectTiles(cx)
@@ -236,16 +237,24 @@ export class Projects implements ProjectsUi {
     return (on: boolean, cx: Context): void => {
       if (on) {
         this.hovered = id
-        this.lastHovered = id
+        this.card = rowEntered(this.card, id)
       } else if (this.hovered === id) this.hovered = null
 
       cx.notify()
     }
   }
 
+  get lastHovered(): string | null {
+    return this.card.open
+  }
+
   closeCard(cx: Context): void {
-    this.lastHovered = null
+    this.card = cardClosed(this.card)
     cx.notify()
+  }
+
+  hoverSidebar(on: boolean): void {
+    if (!on) this.card = sidebarLeft(this.card)
   }
 
   watchCtrl(held: boolean, cx: Context): void {
