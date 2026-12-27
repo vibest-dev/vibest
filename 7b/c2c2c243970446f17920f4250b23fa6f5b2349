@@ -1,0 +1,28 @@
+walk/walk_rows.py
+  s_fb409922849ace::t_8caf5386c93b23 1-193
+walk/walk_head.sh
+  s_fb409922849ace::t_50526f2797158d 81
+.github/workflows/walk-rows-hits.yml
+  s_fb409922849ace::t_ad5e111ac89e6b 1-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7bc2c2c243970446f17920f4250b23fa6f5b2349",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_50526f2797158d": 56,
+    "t_8caf5386c93b23": 56,
+    "t_ad5e111ac89e6b": 56
+  }
+}
