@@ -100,7 +100,7 @@ export class Projects implements ProjectsUi {
   }
 
   openRow(row: MemberRow, cx: Context): void {
-    if (row.kind === "terminal") return openTerminal(row.projectKey, row.shell)
+    if (row.kind === "terminal") return openTerminal(row.shell)
 
     const state = this.feed.state
 
@@ -286,7 +286,7 @@ export class Projects implements ProjectsUi {
         downEnvironments: downEnvironments(state),
       }),
       openProjects: viewState.openProjects.get(),
-      terminals: checking() ? [] : openTerminals(state.sessions),
+      terminals: checking() ? [] : openTerminals(groups),
       pinnedTerminals: new Set(terminals().flatMap((terminal) => (terminal.pinned ? [terminal.address] : []))),
       selected: this.selected,
     })

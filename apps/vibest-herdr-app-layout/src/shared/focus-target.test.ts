@@ -11,6 +11,7 @@ import {
   resolveActiveFocus,
   resolveFocusedVibestSession,
   resolveSessionInFront,
+  tabInFront,
 } from "./focus-target.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
@@ -135,6 +136,16 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
 
     expect(inFront(makeFocus({ tab: "tb-a", pane: null, terminal: "t-helper" }))).toBe(helper)
     expect(inFront(makeFocus({ tab: "tb-a", pane: "p-a", terminal: "t18p" }))).toBe(starter)
+  })
+})
+
+describe("tabInFront", () => {
+  it("is not the tab while a helper is peeked over it or a panel fills the window", () => {
+    const terminal = makeFocus({ tab: "tb-a", pane: "p-a", terminal: "t-shell" })
+
+    expect(tabInFront(makeFocus({ tab: "tb-a", pane: null, terminal: "t-helper" }), "split")).toBe(false)
+    expect(tabInFront(terminal, "split")).toBe(true)
+    expect(tabInFront(terminal, "panel")).toBe(false)
   })
 })
 

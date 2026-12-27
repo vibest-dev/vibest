@@ -16,7 +16,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   conversations, where a click opens one.
   A project's plain terminals stand after its agents, those opened in the desktop client too. **Terminal** in the new
   session menu opens one in the project's folder; the row's menu pins, renames and closes it. A project with a terminal is
-  always a group, so that the terminal has its row.
+  always a group, so that the terminal has its row. While a terminal is shown, the right panel is that computer's
+  checkout. Closing the last one leaves you in the project: at its conversation, or at its start page if it has none.
 - **Pinned** above the projects, once something is pinned; it stays in place while the lists scroll. Pin and Unpin are in the row's menu, and the pin is herdr's own,
   so every herdr window shows it and it ends with the terminal. A pinned conversation leaves its project; a project whose
   only conversation is pinned moves there as a whole, and one whose conversations are all pinned stays as a plain line
@@ -64,7 +65,8 @@ vibest's raw error text.
   Both keep the project's own order, also when something is pinned.
 - `cmd-w` closes New session, a closable panel tab, a tab in a plain space or a project's terminal. It closes the panel tab when your last
   click was in the right panel. Closing New session returns to the project's previous conversation or, if none is
-  running, its Overview. It does not close a running top-level session.
+  running, its Overview. It does not close a running top-level session, nor anything
+  behind a helper opened from Agents or behind a panel that fills the window.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
 - `cmd-shift-b` shows or hides the right panel of a project. In full screen it leaves full screen. It does nothing on
   Attention, Automation and a plain space, which do not show that panel.

@@ -108,7 +108,7 @@ export const openTopbarTabContextMenu = (tab: TopbarContextTab, title: string, s
 }
 
 export const openTerminalRowMenu = ({ shell, pinned, title }: TerminalRow): void => {
-  const tab = { kind: "space-tab", tabId: shell.tabId, spaceId: shell.space.id } as const
+  const tab = { kind: "space-tab", tabId: shell.tabId, spaceId: shell.spaceId } as const
 
   openContextMenu(
     topbarTabContextItems({ tab, spaceTabCount: 0, terminal: { address: shell.terminal, pinned } }),

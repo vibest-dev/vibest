@@ -1,7 +1,9 @@
-import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import { mainSession, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import { projectTabList, type ProjectTabsState, sessionTabKey } from "@vibest/state/project-tabs"
 import { sessionKey, starterOf, type VibestSession } from "@vibest/state/vibest-model"
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
+
+import type { PanelMode } from "./layout-tree.ts"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
 
@@ -91,9 +93,13 @@ export const resolveSessionInFront = (
   return group ? { kind: "session", group, session } : resolveFocusedVibestSession(groups, sessions, allPanes, focus)
 }
 
+export const tabInFront = (focus: FocusInfo | null, mode: PanelMode): boolean =>
+  mode !== "panel" && overTab(focus) === null
+
 export interface Selected {
   readonly group: ProjectGroup
   readonly top: VibestSession | null
+  readonly member?: ProjectMember
 }
 
 const rootTop = (group: ProjectGroup, session: VibestSession): VibestSession | null => {
