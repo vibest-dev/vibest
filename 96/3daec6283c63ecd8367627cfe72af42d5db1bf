@@ -1,0 +1,68 @@
+apps/vibest-herdr-app-layout/src/shared/git-read.ts
+  s_fb409922849ace::t_21df08a0915a81 4-6
+apps/vibest-herdr-app-layout/src/shared/git-search.ts
+  s_fb409922849ace::t_7f5c344b57dc93 1-2,9-21,23-37
+  s_fb409922849ace::t_aa5135cf142cb1 22
+  s_fb409922849ace::t_d6db505767cad8 3-8
+apps/vibest-herdr-app-layout/files-search.test.ts
+  s_fb409922849ace::t_e740e0fa024998 6-7,9,12-18,20-21,23,25-29,31-44
+  s_fb409922849ace::t_42e3a2e65c56ba 1,11,22
+  s_fb409922849ace::t_5e15f54631c005 2-5,8,10,19,24,30
+apps/vibest-herdr-app-layout/src/mods/vibest-files/search.ts
+  s_fb409922849ace::t_b0feecc838e6eb 12-18,36-40,75
+  s_fb409922849ace::t_9860d5ab20cb9b 20-28,42,63
+  s_fb409922849ace::t_d5f35bbf8df119 6-11,19,34-35,55,57,59-61,64-65,67-69,80,85-88
+apps/vibest-herdr-app-layout/src/mods/vibest-files/index.ts
+  s_fb409922849ace::t_ad98eed7b37595 94,110
+  s_fb409922849ace::t_b7150d429bd11e 674
+  s_fb409922849ace::t_6cd5c897f31855 27
+apps/vibest-herdr-app-layout/tsconfig.build.json
+  s_fb409922849ace::t_b4adf9aeaa7414 13
+apps/vibest-herdr-app-layout/src/mods/vibest-files/search.test.ts
+  s_fb409922849ace::t_f98b74e2897273 1,4,6-16,19,21-33
+  s_fb409922849ace::t_733c4e3740bf18 2-3,20
+  s_fb409922849ace::t_5331a6a29dfe44 5,17-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "963daec6283c63ecd8367627cfe72af42d5db1bf",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1c6a070db7ebc1": 42,
+    "t_21df08a0915a81": 42,
+    "t_3279f2e609585b": 42,
+    "t_41e6ca43cbd271": 42,
+    "t_42e3a2e65c56ba": 42,
+    "t_5331a6a29dfe44": 42,
+    "t_5e137297469c47": 42,
+    "t_5e15f54631c005": 42,
+    "t_6c2c1dc948e96d": 42,
+    "t_72c317a1d6c053": 42,
+    "t_733c4e3740bf18": 42,
+    "t_78c5725e376b72": 42,
+    "t_791f3fbbf1a51e": 42,
+    "t_7f5c344b57dc93": 42,
+    "t_9860d5ab20cb9b": 42,
+    "t_aa5135cf142cb1": 42,
+    "t_ad98eed7b37595": 42,
+    "t_b0feecc838e6eb": 42,
+    "t_b4adf9aeaa7414": 42,
+    "t_b7150d429bd11e": 42,
+    "t_c74e9c50d55168": 42,
+    "t_d5f35bbf8df119": 42,
+    "t_d6db505767cad8": 42,
+    "t_e740e0fa024998": 42,
+    "t_f98b74e2897273": 42
+  }
+}
