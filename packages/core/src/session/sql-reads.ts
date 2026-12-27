@@ -77,7 +77,7 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
       const rows = yield* sql<{
         id: string
       }>`SELECT s.id FROM session s WHERE s.id >= ${input} AND s.id < ${`${input}~`}
-          ${scope === undefined ? sql`` : sql`AND ${ofRemote(sql, sql`s.id`, scope)}`} ORDER BY s.id LIMIT 11`.pipe(
+          ${scope?.session === undefined ? sql`` : sql`AND ${ofRemote(sql, sql`s.id`, scope)}`} ORDER BY s.id LIMIT 11`.pipe(
         Effect.orDie,
       )
 
