@@ -104,7 +104,7 @@ describe("vibest-context-menu items", () => {
       "---",
       "Copy path",
       "---",
-      "Archive",
+      "Archive session",
       "Archive project",
     ])
 
