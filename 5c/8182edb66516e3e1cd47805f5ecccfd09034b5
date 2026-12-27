@@ -1,0 +1,22 @@
+.github/workflows/trial-s68.yml
+  s_594816f01c7ca3::t_cfa768e66d1e00 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5c8182edb66516e3e1cd47805f5ecccfd09034b5",
+  "prompts": {},
+  "sessions": {
+    "s_594816f01c7ca3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6105b0a3-5902-41d8-9bb3-e5a73235db5a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_cfa768e66d1e00": 9
+  }
+}
