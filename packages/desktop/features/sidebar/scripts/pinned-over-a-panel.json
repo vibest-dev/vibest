@@ -1,0 +1,47 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.3,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.9,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 1.5,
+      "type": "tap",
+      "key": "tab-menu-pin"
+    },
+    {
+      "t": 2.2,
+      "type": "down",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 2.6,
+      "type": "move",
+      "x": 220,
+      "y": 245
+    },
+    {
+      "t": 3,
+      "type": "move",
+      "x": 1100,
+      "y": 395
+    },
+    {
+      "t": 3.4,
+      "type": "move",
+      "x": 1102,
+      "y": 395
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Pinned\")",
+    "any(.elements[]; .key == \"drop\")",
+    "all(.elements[]; .key != \"cannot-drop\")"
+  ]
+}
