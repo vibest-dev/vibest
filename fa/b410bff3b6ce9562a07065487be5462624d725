@@ -1,0 +1,20 @@
+docs/features/sessions.md
+  s_60f648a4173b05::t_b6fb408fb67012 466-472
+  s_60f648a4173b05::t_cc00d8a33e4254 500-501
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "fab410bff3b6ce9562a07065487be5462624d725",
+  "prompts": {},
+  "sessions": {
+    "s_60f648a4173b05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e20ad3ba-323d-46ae-b89a-64a3e81aa0f9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
