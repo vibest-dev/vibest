@@ -1,0 +1,121 @@
+packages/protocol/src/api.ts
+  s_36fe52ae56ff65::t_2c8336c4067826 4-33,37-67,69-71,87
+packages/protocol/src/groups/usage.ts
+  s_36fe52ae56ff65::t_5342deeda97855 2,4,7-9
+packages/protocol/src/groups/integration.ts
+  s_36fe52ae56ff65::t_1eb3aeed0fec45 11,13,19-21
+packages/protocol/src/groups/web.ts
+  s_36fe52ae56ff65::t_7b0fda1cab06aa 2,4,7-9
+packages/protocol/src/groups/environment.ts
+  s_36fe52ae56ff65::t_b2d1263eaee81d 14,16,20-22
+packages/protocol/src/groups/hook.ts
+  s_36fe52ae56ff65::t_58fa32a12b4ea9 5,7,11-13
+packages/protocol/src/groups/attention.ts
+  s_36fe52ae56ff65::t_d9ae538ae99534 5,8,10,23-25
+packages/protocol/src/groups/inbox.ts
+  s_36fe52ae56ff65::t_38d54beb59c796 2,4,6,8-10
+packages/protocol/src/groups/remote.ts
+  s_36fe52ae56ff65::t_d9bcf4316c2c0e 18,20,22,24-29
+packages/protocol/src/groups/project.ts
+  s_36fe52ae56ff65::t_6b05d36ae4b2b3 7,9,11,20-22
+packages/protocol/src/groups/agent.ts
+  s_36fe52ae56ff65::t_85507e98282b17 5,7,9,13-15
+packages/protocol/src/groups/debug.ts
+  s_36fe52ae56ff65::t_1edf354f931bb1 2,4,7-9
+packages/protocol/src/groups/command.ts
+  s_36fe52ae56ff65::t_e84e479243a1c0 6,9,13-15
+packages/protocol/src/groups/harness.ts
+  s_36fe52ae56ff65::t_faafef458325cd 12,14,16,19-21
+packages/protocol/src/groups/event.ts
+  s_36fe52ae56ff65::t_d876a95d579370 4,6,10-12
+packages/protocol/src/groups/plugin.ts
+  s_36fe52ae56ff65::t_e20bac822d452a 3,5,8-10
+packages/protocol/src/groups/worktree.ts
+  s_36fe52ae56ff65::t_9b0cbcb316e646 4,6,11-13
+packages/schema/src/mcp.ts
+  s_36fe52ae56ff65::t_d46e3c4a2a1e5e 33,43-50,75
+packages/protocol/src/groups/server.ts
+  s_36fe52ae56ff65::t_9cb6275fe01f05 3,5,17-19
+packages/protocol/src/groups/mcp.ts
+  s_36fe52ae56ff65::t_51fe3057c6f3e5 3,5,13-15
+packages/protocol/src/groups/fs.ts
+  s_36fe52ae56ff65::t_b3d58898e9b144 4,6,10-17,20-38
+packages/protocol/src/groups/secret.ts
+  s_36fe52ae56ff65::t_690d4596be8cb5 5,7,13-15
+packages/protocol/src/groups/credential.ts
+  s_36fe52ae56ff65::t_fb2a9754325415 2,4,10-12
+packages/protocol/src/groups/issue.ts
+  s_36fe52ae56ff65::t_1355ae9f8c363a 4,6,26-31
+packages/protocol/src/groups/codemode.ts
+  s_36fe52ae56ff65::t_d8e3c34f75c2e3 4,6,10-12
+packages/protocol/src/groups/vcs.ts
+  s_36fe52ae56ff65::t_cc37d1b969f63e 4,6,12-36,38-39
+packages/protocol/src/groups/automation.ts
+  s_36fe52ae56ff65::t_6cbfe38193da4c 6,8,17-19
+packages/protocol/src/endpoint.ts
+  s_36fe52ae56ff65::t_565358d9c425ea 73
+  s_36fe52ae56ff65::t_e44dfedb63a85c 98,108-112,126
+  s_36fe52ae56ff65::t_c83c5b009f682c 71-72,74-97,99-107,113-125,127-128
+  s_36fe52ae56ff65::t_e1c3090b471921 1-3,6
+packages/protocol/src/groups/generate.ts
+  s_36fe52ae56ff65::t_954c18b0679f39 10,12,15-17
+packages/protocol/src/groups/workflow.ts
+  s_36fe52ae56ff65::t_ecb80e52d5dba1 5,7,9,52-54
+packages/protocol/src/groups/runtime.ts
+  s_36fe52ae56ff65::t_b272062800ca32 2,4,7-9
+packages/protocol/src/groups/session.ts
+  s_36fe52ae56ff65::t_0ffef78b6a0b07 45,48,50,79-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a4c672bb6a117a4e176d44bd6f5a703ad555de6b",
+  "prompts": {},
+  "sessions": {
+    "s_36fe52ae56ff65": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "8e840e8b-2ed0-4187-9f03-91916119377f",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0ffef78b6a0b07": 1,
+    "t_1355ae9f8c363a": 1,
+    "t_1eb3aeed0fec45": 1,
+    "t_1edf354f931bb1": 1,
+    "t_2c8336c4067826": 1,
+    "t_38d54beb59c796": 1,
+    "t_51fe3057c6f3e5": 1,
+    "t_5342deeda97855": 1,
+    "t_565358d9c425ea": 1,
+    "t_58fa32a12b4ea9": 1,
+    "t_690d4596be8cb5": 1,
+    "t_6b05d36ae4b2b3": 1,
+    "t_6cbfe38193da4c": 1,
+    "t_7b0fda1cab06aa": 1,
+    "t_85507e98282b17": 1,
+    "t_954c18b0679f39": 1,
+    "t_9b0cbcb316e646": 1,
+    "t_9cb6275fe01f05": 1,
+    "t_b272062800ca32": 1,
+    "t_b2d1263eaee81d": 1,
+    "t_b3d58898e9b144": 1,
+    "t_c83c5b009f682c": 1,
+    "t_cc37d1b969f63e": 1,
+    "t_d46e3c4a2a1e5e": 1,
+    "t_d876a95d579370": 1,
+    "t_d8e3c34f75c2e3": 1,
+    "t_d9ae538ae99534": 1,
+    "t_d9bcf4316c2c0e": 1,
+    "t_e1c3090b471921": 1,
+    "t_e20bac822d452a": 1,
+    "t_e44dfedb63a85c": 1,
+    "t_e84e479243a1c0": 1,
+    "t_ecb80e52d5dba1": 1,
+    "t_faafef458325cd": 1,
+    "t_fb2a9754325415": 1
+  }
+}
