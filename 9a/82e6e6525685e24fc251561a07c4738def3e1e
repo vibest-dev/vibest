@@ -1,0 +1,16 @@
+walk/walk_desktop.py
+  h_66d22fd53e2972 133-155,225-229,232-287,309-322,343-345
+walk/walk_herdr.py
+  h_66d22fd53e2972 10,36-51,54-58,104,111-112,115,127-128,130-131,154-160,171,176,182-187,191,193-196,204-207,247-250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9a82e6e6525685e24fc251561a07c4738def3e1e",
+  "prompts": {},
+  "humans": {
+    "h_66d22fd53e2972": {
+      "author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
