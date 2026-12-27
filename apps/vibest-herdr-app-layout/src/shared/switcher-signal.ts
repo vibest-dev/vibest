@@ -1,4 +1,4 @@
-import { openOverlay, setShared, shared } from "herdr"
+import { openOverlay, run, setShared, shared } from "herdr"
 
 import { SIGNAL } from "./view-state-slots.ts"
 
@@ -6,14 +6,9 @@ const SWITCHER_HEIGHT = 240
 
 export const switcherSteps = (): number => Number(shared(SIGNAL.switcherSteps) ?? 0) || 0
 
-export const switchProjects = (by: number): void => {
-  if (shared(SIGNAL.switcherOpen)) {
-    setShared(SIGNAL.switcherSteps, String(switcherSteps() + by))
+export const stepSwitcher = (by: number): void => setShared(SIGNAL.switcherSteps, String(switcherSteps() + by))
 
-    return
-  }
-
-  setShared(SIGNAL.switcherOpen, "1")
+export const openSwitcher = (by: number): void => {
   openOverlay({
     mod: "vibest-switcher",
     kind: "window",
@@ -24,18 +19,8 @@ export const switchProjects = (by: number): void => {
   })
 }
 
-export const switcherClosed = (projectKey: string | null): void => {
-  setShared(SIGNAL.switcherOpen, null)
+export const SWITCHER_CLOSED = "switcher-closed:"
 
-  if (projectKey !== null) setShared(SIGNAL.projectSwitch, projectKey)
-}
-
-export const takeProjectSwitch = (): string | null => {
-  const key = shared(SIGNAL.projectSwitch)
-
-  if (!key) return null
-
-  setShared(SIGNAL.projectSwitch, null)
-
-  return String(key)
+export const switcherClosed = (place: string | null): void => {
+  run(`vibest-sidebar.${SWITCHER_CLOSED}${place ?? ""}`)
 }
