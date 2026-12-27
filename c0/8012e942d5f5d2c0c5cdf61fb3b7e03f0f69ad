@@ -1,0 +1,25 @@
+apps/vibest-herdr-app-layout/src/shared/git-search.ts
+  s_fb409922849ace::t_fcf04a3c8bcf4c 11
+apps/vibest-herdr-app-layout/files-search.test.ts
+  s_fb409922849ace::t_b23599ffc0c137 18,22,31-32,36,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c08012e942d5f5d2c0c5cdf61fb3b7e03f0f69ad",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_b23599ffc0c137": 45,
+    "t_fcf04a3c8bcf4c": 45
+  }
+}
