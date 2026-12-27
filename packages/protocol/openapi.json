@@ -49761,7 +49761,7 @@
                 ]
               },
               "output": {
-                "description": "What the harness recorded as the answer, as its own data. Null where `input` is, and where it recorded none"
+                "description": "What the harness recorded as the answer, as its own data. Null where `input` is, and where it recorded none. A text is the harness's own words where vibest did not find the answers in them; a list has null there"
               }
             },
             "required": [

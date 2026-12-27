@@ -131,6 +131,23 @@ describe("the questions, plans and to-dos of each program", () => {
     for (const isWhole of [true, false]) isCarried(agyMessages(agyRecords(example), isWhole), [example])
   })
 
+  it("agy: answers that do not fit the questions are no answers; the message alone has agy's text", () => {
+    const { toolName, input } = examplesOf("agy")[0]!
+    const [called] = agyRecords({ harness: "agy", toolName, input, output: null })
+
+    for (const content of [
+      "The person chose the checkout and the shop.",
+      "Q1: Which?\nA1: At the checkout",
+      "A1: At the checkout\nA3: The shop",
+      "A1: At the checkout\nWhom do we tell?\nA2: The shop",
+    ]) {
+      const [answered] = linesOf([{ type: "GENERIC", status: "DONE", content }])
+      const messages = agyMessages([called!, { ...answered!, ref: "k:1" }])
+      assert.deepStrictEqual(toolsIn(messages), [{ harness: "agy", toolName, input, output: content }])
+      assert.deepStrictEqual(toolsIn(listed(messages)), [{ harness: "agy", toolName, input, output: null }])
+    }
+  })
+
   it("Claude, Pi and agy: a message and a list have the program's own data, a list no plan", () => {
     const recorded = [
       ...examplesOf("claude").map((example) => [claudeMessages, claudeRecords(example), example] as const),
