@@ -108,14 +108,14 @@ impl Store {
     }
 
     fn agents(&self) -> Vec<&Session> {
-        let pinned = |pane: &RowId| self.pinned(pane) == Some(true);
-        agent_order(&self.groups, &self.inventory, pinned)
+        agent_order(&self.groups, &self.navigation_rows())
     }
 
     /// Shows the agent `by` places after the one on screen.
     pub fn step_agent(&mut self, by: isize) {
-        let next = agent_after(&self.agents(), self.group().zip(self.session()), by);
-        let agent = self.agents().get(next).copied().cloned();
+        let agents = self.agents();
+        let next = agent_after(&agents, self.group().zip(self.session()), by);
+        let agent = agents.get(next).copied().cloned();
         if let Some(agent) = agent {
             self.open_session(agent.environment_id(), agent.id());
         }

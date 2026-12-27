@@ -25,11 +25,8 @@ impl Store {
         let Some(home) = self.sidebar.home(project) else {
             return vec![];
         };
-        let tabs = self.tabs(project);
-        home.rows
-            .iter()
-            .filter_map(|row| tabs.iter().find(|entry| &entry.row == row))
-            .collect()
+        let tabs: std::collections::HashMap<_, _> = self.tabs(project).iter().map(|tab| (&tab.row, tab)).collect();
+        home.rows.iter().filter_map(|row| tabs.get(row).copied()).collect()
     }
 
     /// A helper is represented by the row of the conversation that started it.
@@ -259,34 +256,19 @@ impl Store {
         let Some(project) = self.group().map(|group| group.key.clone()) else {
             return;
         };
-        let keys: Vec<_> = self.group_rows(&project).into_iter().map(TabEntry::key).collect();
-        let shown = self.tab().map(|tab| self.group_row_key(tab.key()));
-        let next = match keys.iter().position(|key| Some(key) == shown.as_ref()) {
+        let keys: Vec<_> = self
+            .navigation_rows()
+            .into_iter()
+            .filter(|key| self.inventory.find(key).is_some_and(|(owner, _)| *owner == project))
+            .collect();
+        let shown = self.focused_row();
+        let next = match keys.iter().position(|key| Some(key) == shown) {
             Some(at) => (at as isize + by).rem_euclid(keys.len() as isize) as usize,
             None => 0,
         };
         if let Some(key) = keys.get(next) {
             self.select_tab(&project, key);
         }
-    }
-
-    /// Closes the tab of a session, which runs on. The tab of a running main session stays.
-    pub fn close_tab(&mut self, project: &ProjectKey, key: &RowId) {
-        if !self
-            .tabs(project)
-            .iter()
-            .any(|entry| &entry.row == key && entry.closable())
-        {
-            return;
-        }
-        let shown = self.focused_row() == Some(key);
-        self.inventory.remove(project, key);
-        self.track(vec![Change::Gone(project.clone(), key.clone())]);
-        if shown {
-            self.events.push(Event::TerminalChosen);
-        }
-        self.offer_start();
-        self.derive_project();
     }
 
     /// Gives a tab the person's name for it; None takes it back.

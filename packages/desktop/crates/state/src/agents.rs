@@ -20,26 +20,14 @@ pub fn session_in<'a>(sessions: impl IntoIterator<Item = &'a Session>, pane: &Ro
     sessions.into_iter().find(|session| session.is(environment, id))
 }
 
-/// The main sessions in the order of the projects, the pinned ones first. Those that were put away are left out.
-pub fn agent_order<'a>(
-    groups: &'a [ProjectGroup],
-    tabs: &Inventory,
-    pinned: impl Fn(&RowId) -> bool,
-) -> Vec<&'a Session> {
-    let is_away = |group: &ProjectGroup, session: &Session| {
-        let pane = pane_of(session);
-        let list = tabs.by_project.get(&group.key);
-        list.is_some_and(|list| list.away.iter().any(|away| away.row == pane))
-    };
-    let is_pinned = |session: &Session| pinned(&pane_of(session));
-    let mut agents: Vec<&Session> = groups
+/// Live roots follow the complete sidebar order, including the leaves of joined views.
+pub fn agent_order<'a>(groups: &'a [ProjectGroup], rows: &[RowId]) -> Vec<&'a Session> {
+    let roots: HashMap<_, _> = groups
         .iter()
-        .flat_map(|group| group.tops.iter().map(move |top| (group, top)))
-        .filter(|(group, top)| !is_away(group, top))
-        .map(|(_, top)| top)
+        .flat_map(|group| &group.tops)
+        .map(|top| (top.key(), top))
         .collect();
-    agents.sort_by_key(|top| !is_pinned(top));
-    agents
+    rows.iter().filter_map(|key| roots.get(key).copied()).collect()
 }
 
 /// Where the agent `by` places after the session on screen stands in that order, which goes on at its other end. A

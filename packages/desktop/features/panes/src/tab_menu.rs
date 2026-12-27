@@ -69,11 +69,11 @@ pub fn entries(app: &App, project: &ProjectKey, key: &RowId, window: (f32, f32))
     }));
     entries.extend(of_pane(store, key));
     entries.extend(of_session(store, project, key));
-    if tab.closable() {
-        let (project, key) = (project.to_owned(), key.to_owned());
+    if key.address().is_some() {
+        let key = key.clone();
         entries.push(MenuEntry::Separator);
-        entries.push(item("close", &icons::X, "Close", move |app, _| {
-            let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
+        entries.push(item("close", &icons::X, "Close terminal", move |app, _| {
+            let closing = app[&STORE].request_close(&key);
             close(app, closing);
         }));
     }

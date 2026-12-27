@@ -15,11 +15,10 @@ use vibest_kernel::{App, Builder, Command};
 use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
-use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::identity::ProjectKey;
 use vibest_state::mark::COLORS;
 use vibest_state::model::{AgentStatus, project_status, status_label_of};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
-use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{machine_icon, status_word, written};
@@ -269,11 +268,6 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
-    if store.all_tabs(&open.project).any(TabEntry::closable) {
-        menu = menu.item(item("close-extra", "Close extra tabs", |app, project, _| {
-            close_extra(app, project)
-        }));
-    }
     let colors = MenuItem::new("Color")
         .key("project-menu-color")
         .submenu(color_items(store.project_color(group)), open.shows_colors)
@@ -288,15 +282,6 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             archive(app, project, false)
         }))
         .build_overlay(&cx.kit(), over);
-}
-
-fn close_extra(app: &mut App, project: &ProjectKey) {
-    let extra = app[&STORE].all_tabs(project).filter(|tab| tab.closable());
-    let extra: Vec<RowId> = extra.map(TabEntry::key).collect();
-    if let Some(closing) = app[&STORE].close_tabs(project, &extra) {
-        let (title, words) = (closing.title.clone(), closing.text.clone());
-        confirm(app, title, words, "Close", move |app, _| app[&STORE].close(closing));
-    }
 }
 
 /// The colours a project can have.

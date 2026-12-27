@@ -85,6 +85,51 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
 }
 
 #[tokio::test]
+async fn a_pair_stands_at_its_anchor_once_and_a_mixed_pair_leaves_no_empty_heading() {
+    let mut store = store(&vibestd()).await.0;
+    let cards = ProjectKey::repository("h/cards");
+    let idle = ProjectKey::repository("h/idle");
+    let section = |store: &Store, project: &ProjectKey| {
+        store
+            .sidebar_rows()
+            .into_iter()
+            .find(|s| &s.project == project)
+            .unwrap()
+    };
+    let home = section(&store, &cards);
+    let [a, b, c]: [Item; 3] = home.local.clone().try_into().unwrap();
+    let left = store.item_rows(&a)[0].clone();
+    let last = store.item_rows(&c)[0].clone();
+    store.put(b.clone(), &left, Some(Side::Left));
+    let local = store.item_of(&left);
+    assert_eq!(section(&store, &cards).local, [local.clone(), c.clone()]);
+    store.focus_row(&left);
+    store.set_expanded(&cards, false);
+    assert_eq!(section(&store, &cards).local[0], local);
+    let single = section(&store, &idle);
+    assert!(single.single);
+    store.put(single.local[0].clone(), &last, Some(Side::Down));
+    let mixed = store.item_of(&last);
+    assert_eq!(section(&store, &cards).mixed, [mixed.clone()]);
+    assert_eq!(section(&store, &cards).local, [local.clone()]);
+    assert!(!section(&store, &idle).visible);
+    let projects: Vec<_> = store
+        .item_projects(&mixed)
+        .into_iter()
+        .map(|group| &group.key)
+        .collect();
+    assert_eq!(projects, [&cards, &idle]);
+    store.show_item(local.clone());
+    assert_eq!(store.focused_row(), Some(&left));
+    store.step_group_row(1);
+    assert_eq!(store.focused_row(), Some(&last));
+    store.separate(store.item_split(&mixed).unwrap().id);
+    assert_eq!(section(&store, &idle), single);
+    store.separate(store.item_split(&local).unwrap().id);
+    assert_eq!(section(&store, &cards), home);
+}
+
+#[tokio::test]
 async fn leaving_attention_returns_to_the_survivor_even_after_put_away() {
     let mut store = store(&vibestd()).await.0;
     let cards = ProjectKey::repository("h/cards");

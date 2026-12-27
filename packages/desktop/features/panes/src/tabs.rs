@@ -17,12 +17,11 @@ use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_ROUNDED,
     SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
-use vibest_ui::tab_row::close_button;
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, icons};
 
 use crate::peek::pane_of;
-use crate::{MenuOf, PANES, close, new_menu, opens};
+use crate::{MenuOf, PANES, new_menu, opens};
 use vibest_ui::split::Moved;
 
 const BACK_WIDTH: f32 = 180.;
@@ -241,14 +240,6 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
         p.muted_foreground
     };
     let pin = (store.pinned(&key) == Some(true)).then(|| icon(&icons::PIN, SIZE_ICON_XS).color(p.muted_foreground));
-    let close = (tab.closable() && app[&PANES].hovered.as_ref() == Some(&key)).then(|| {
-        let (project, key) = (group.key.clone(), key.clone());
-        let press = move |app: &mut App| {
-            let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
-            close(app, closing);
-        };
-        close_button(format!("close-{name_here}"), "Close", press, k)
-    });
     let chosen = (group.key.clone(), key.clone());
     let renamed = chosen.clone();
     let moved = Moved::Item(store.item_of(&key));
@@ -267,7 +258,6 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
         .children(pin)
         .children(machine(store, tab, &p))
         .children(status_word(status, &p))
-        .children(close)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             hover::press(app, tx);
             app[&STORE].select_tab(&chosen.0, &chosen.1);
@@ -277,18 +267,6 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
             hover::press(app, tx);
             app[&PANES].open_menu(MenuOf::Tab(owner.clone(), key.clone(), at.x, at.y));
         });
-    let card = if tab.closable() {
-        let id = tab.key();
-        card.on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-            if inside {
-                app[&PANES].hovered = Some(id.clone());
-            } else if app[&PANES].hovered.as_ref() == Some(&id) {
-                app[&PANES].hovered = None;
-            }
-        })
-    } else {
-        card
-    };
     let (project, to) = (group.key.clone(), tab.key());
     let target = tab.key();
     let accepts = project.clone();

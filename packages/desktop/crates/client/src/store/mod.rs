@@ -25,7 +25,7 @@ mod project;
 mod project_colors;
 mod projects;
 mod seen;
-mod sidebar;
+pub mod sidebar;
 mod start_page;
 mod tabs;
 mod terminals;
