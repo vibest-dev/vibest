@@ -235,7 +235,12 @@ export class Library {
           .flex_none()
           .items_center()
           .gap(8)
-          .child(div().flex_1().font_semibold().child("Recent files"))
+          .child(
+            div()
+              .flex_1()
+              .font_semibold()
+              .child(recent.length > 0 ? "Recent files" : ""),
+          )
           .child(
             iconButton(t, "library-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh library", (cx) => {
               this.files = undefined
