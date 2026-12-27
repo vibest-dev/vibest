@@ -2,19 +2,14 @@
   "fixture": "../state/fixtures/focus.json",
   "events": [
     {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-h/cards"
-    },
-    {
       "t": 0.3,
       "type": "tap",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
     },
     {
       "t": 0.6,
       "type": "secondary-click",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
     },
     {
       "t": 0.9,
@@ -33,9 +28,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\" and .itemSelected)",
     "all(.elements[]; .key != \"peek-open\")",
-    "first(.elements[] | select(.key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[1]) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\" and .rect[1] == $row)",
-    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
+    "first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[1]) as $row | any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\" and .rect[1] == $row)",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
   ]
 }

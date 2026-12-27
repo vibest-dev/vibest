@@ -2,11 +2,6 @@
   "fixture": "../state/fixtures/focus.json",
   "events": [
     {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-h/cards"
-    },
-    {
       "t": 0.6,
       "menu": "panel.toggle"
     },
@@ -20,7 +15,7 @@
     {
       "t": 1.9,
       "type": "down",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
     },
     {
       "t": 2,

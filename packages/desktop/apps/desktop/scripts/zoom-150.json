@@ -3,16 +3,10 @@
   "settings": {
     "zoom": 1.5
   },
-  "events": [
-    {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-github.com/acme/vibest"
-    }
-  ],
+  "events": [],
   "expect": [
     "any(.elements[]; .key == \"project-github.com/acme/vibest\")",
-    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected and .rect[2] >= 75)",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected and .rect[2] >= 75)",
     "any(.elements[]; .text == \"Agents\" and .rect[2] > 0)",
     "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[0]) * 1.5 >= 70"
   ]

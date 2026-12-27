@@ -5,11 +5,6 @@
   },
   "events": [
     {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-github.com/acme/vibest"
-    },
-    {
       "t": 0.6,
       "menu": "pane.split-right-with"
     },

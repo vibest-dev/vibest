@@ -10,11 +10,6 @@
   },
   "events": [
     {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-github.com/acme/vibest"
-    },
-    {
       "t": 0.6,
       "menu": "panel.toggle"
     },
@@ -35,7 +30,7 @@
     {
       "t": 2.67,
       "type": "secondary-click",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
     },
     {
       "t": 3.17,
