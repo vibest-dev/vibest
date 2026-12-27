@@ -8,6 +8,7 @@ import {
   waitsForYou,
   type VibestIssue,
 } from "@vibest/state/project-focus"
+import { fullName } from "@vibest/state/project-groups"
 import { agentInbox, INBOX_LABEL, inboxRank } from "@vibest/state/project-status"
 import { relativeTime, type VibestSession } from "@vibest/state/vibest-model"
 import { useNavigation, useRouter } from "expo-router"
@@ -179,7 +180,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   const navigation = useNavigation()
   const found = useGroup(projectId, environmentId)
   const [tab, setTab] = useState("overview")
-  const label = found?.group.label
+  const label = found ? fullName(found.group) : undefined
 
   useEffect(() => {
     if (label !== undefined) navigation.setOptions({ title: label })
