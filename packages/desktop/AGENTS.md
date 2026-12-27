@@ -155,7 +155,8 @@ shortest.
   has it, such as the `plus` on each line of a diff, the first is taken; `df0.n2/gutter/plus` names the line too. A key
   with a name is written `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
 - `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
-  `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
+  `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`. `"at": 2.7` takes the tree and
+  the picture at that time instead, such as 0.1 s after a tap that has to show something at once.
 - On every script and story, Rune may have no `warnings`, such as text that runs past its box, and what a person can click
   or type into has a `.key(..)`, a role and a name: its own text, or `.label(..)` where it shows none, such as an icon
   button or a field. Tab reaches every button (`.focusable(true)` on what is not one of the kit's), where Enter and Space

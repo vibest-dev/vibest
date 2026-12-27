@@ -22,6 +22,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind_of};
 use vibest_ui::parts::{icon_button, pill};
+use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
     BUTTON_XS_PADDING, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2,
     SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
@@ -45,8 +46,6 @@ pub struct Cards {
     open: HashMap<Field, Card>,
     /// The pane whose plan is read.
     plan: Option<Field>,
-    /// What was written on the page Attention for a request that was answered elsewhere, by the place of its card.
-    pub lost: HashMap<Field, String>,
 }
 
 /// A request, with what the person chose and wrote for it.
@@ -96,20 +95,21 @@ pub fn entry(app: &App, pane: &Field) -> String {
     }
 }
 
-/// Keeps the card of the oldest request; what was written for one that is gone goes with it.
-pub fn follow(app: &mut App, pane: &Field, tx: &mut Tx) -> bool {
+/// Keeps the card of the oldest request; what was written for one that is gone goes with it. Whether something changed,
+/// and the words of the page Attention for a request that was answered elsewhere.
+pub fn follow(app: &mut App, pane: &Field, tx: &mut Tx) -> (bool, Option<String>) {
     let asks = match pane {
         Field::Answer { row } => app[&STORE].all_asked(row),
-        Field::Start { .. } => return false,
+        Field::Start { .. } => return (false, None),
         Field::Message { row } => match app[&STORE].chat(row) {
             Some(chat) => &chat.asks,
-            None => return false,
+            None => return (false, None),
         },
     };
     let (many, old) = (asks.len(), app[&CARDS].open.get(pane));
     let is_same = old.map(|card| card.ask.id()) == asks.first().map(Ask::id);
     if is_same && old.is_none_or(|card| card.many == many) {
-        return false;
+        return (false, None);
     }
     let is_attention = matches!(pane, Field::Answer { .. });
     // How the answer of this page fared: None when it sent none, or it did not get through.
@@ -120,20 +120,20 @@ pub fn follow(app: &mut App, pane: &Field, tx: &mut Tx) -> bool {
         .and_then(|(at, old)| app[&STORE].replied(at, old.ask.id()));
     // What becomes of the words is known once the answer has arrived or not.
     if !is_same && sent == Some(false) {
-        return false;
+        return (false, None);
     }
     let had_keyboard = old.is_some_and(|card| card.has_keyboard);
     let said = old.filter(|_| !is_same).and_then(|card| card.said.clone());
     let card = asks.first().filter(|_| !is_same).map(|ask| Card::new(ask.clone()));
     // On the page Attention the words are for one request: the next one starts with an empty field.
+    let mut lost = None;
     if let Some(old) = old.filter(|_| is_attention && !is_same) {
         let field = app[&DRAFTS]
             .by_pane
             .get(pane)
             .map_or("", |draft| draft.edit.text.as_str());
-        let lost = old.unsent(field).filter(|_| sent != Some(true));
+        lost = old.unsent(field).filter(|_| sent != Some(true));
         app[&DRAFTS].of(pane).write(String::new());
-        app[&CARDS].lost.extend(lost.map(|lost| (pane.to_owned(), lost)));
     }
     let cards = &mut app[&CARDS];
     if !is_same {
@@ -162,7 +162,7 @@ pub fn follow(app: &mut App, pane: &Field, tx: &mut Tx) -> bool {
             draft.asked();
         }
     }
-    true
+    (true, lost)
 }
 
 /// Closes the card of a pane whose conversation is gone.
@@ -475,11 +475,13 @@ pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<
         Ask::Form(form) if card.ask.plan().is_some() => drawn.plan(form),
         Ask::Form(_) => drawn.questions(),
     };
-    // The buttons come last.
-    if let Some(field) = field {
-        body.insert(body.len().saturating_sub(1), field);
-    }
-    let [pressed, left, held] = std::array::from_fn(|_| pane.to_owned());
+    let buttons = body.pop();
+    let [pressed, left, held, clicked] = std::array::from_fn(|_| pane.to_owned());
+    // Its text can be selected, and a click on that gives the card the keyboard all the same.
+    let body = readable(col().w_full().gap(INLINE_GAP).children(top).children(body))
+        .key(format!("chat-asked-{pane}"))
+        .label("The agent asks")
+        .on_background_press(move |_: &mut App, tx: &mut Tx| tx.focus(key(&clicked), tx.by_keys()));
     // The conversation goes on under it.
     let card = popover::raised(k, col(), CARD_ROUNDED)
         .key(key(pane))
@@ -507,8 +509,9 @@ pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<
         .px(SPACING_3)
         .py(SPACING_2)
         .gap(INLINE_GAP)
-        .children(top)
-        .children(body)
+        .child(body)
+        .children(field)
+        .children(buttons)
         .transition(motion::fade());
     Some(card)
 }
@@ -746,7 +749,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .key("chat-plan-close"),
         );
     let Some(row_id) = pane.row() else { return };
-    let words = markdown(app, row_id, "plan", plan, p.foreground, false, &k).build(&k);
+    let words = selectable(markdown(app, row_id, "plan", plan, p.foreground, false, &k).build(&k));
     let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")

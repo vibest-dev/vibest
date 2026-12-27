@@ -8,6 +8,7 @@ use vibest_kernel::App;
 use vibest_state::finish::{Errand, PullNext, is_followed};
 use vibest_ui::dialog::ask_first;
 use vibest_ui::parts::{ASKED, pill};
+use vibest_ui::prose::selectable;
 use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -66,13 +67,16 @@ pub fn line(app: &App, id: PageId, page: &PullPage, k: &Kit, p: &Palette) -> Opt
         PullNext::Do(act) => (button(act.label, false), act.failed),
         PullNext::Ask(errand) if app[&STORE].is_under_way(errand) => (button(ASKED, true), ""),
         PullNext::Ask(errand) => (button(errand.label, false), ""),
-        PullNext::Wait(why) => (text(*why).font(TEXT_SM).color(p.muted_foreground).key("pull-waits"), ""),
+        PullNext::Wait(why) => {
+            let why = selectable(text(*why).font(TEXT_SM).color(p.muted_foreground));
+            (why.key("pull-waits"), "")
+        }
     };
     let refused = page.refused.as_ref().map(|why| {
         let words = text(format!("{failed}: {why}"))
             .font(TEXT_XS)
             .color(p.destructive_foreground);
-        words.wrap().w_full().key("pull-refused")
+        selectable(words.wrap().w_full()).key("pull-refused")
     });
     let url = page.detail.value.as_ref().map(|detail| detail.url.as_str());
     let follow = page.follow.as_ref().zip(url);

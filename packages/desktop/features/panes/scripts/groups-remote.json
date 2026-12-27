@@ -27,6 +27,6 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture\")",
-    "[.elements[] | select(.text==\"mac-mini\")] | length >= 2"
+    "any(.elements[]; .text == \"mac-mini\") and all(.elements[]; .text != \"mac-mini\" or .rect[0] > 330)"
   ]
 }

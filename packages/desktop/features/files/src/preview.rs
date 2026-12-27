@@ -6,10 +6,10 @@
 use std::ops::{Range, RangeInclusive};
 
 use rune::{Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, Tx, col, text};
+use rune_kit::Kit;
 use rune_kit::code_editor::{
     CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
 };
-use rune_kit::{Kit, Markdown};
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
@@ -21,7 +21,8 @@ use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
 use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
-use vibest_ui::style::{EDGE, SPACING_4, TEXT_SM, markdown_look};
+use vibest_ui::prose::{markdown, selectable};
+use vibest_ui::style::{EDGE, SPACING_4, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
@@ -213,7 +214,7 @@ fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
 pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
     let message = |words: &str, tone| {
-        let words = text(words).font(TEXT_SM).color(tone).wrap().w_full();
+        let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         col().key("file-message").w_full().padding(EDGE).child(words)
     };
     match files.page.preview().content() {
@@ -228,15 +229,14 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
             ..
         } if !is_code(app, id) => {
             let path = files.page.file().map_or("", |file| file.path.as_str());
-            let words = Markdown::new(document.as_str())
-                .key(format!("file-{path}"))
+            let words = markdown(app, &format!("file-{path}"), document, k)
                 .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow(app, id, link, tx));
             let page = col()
                 .w_full()
                 .h_full()
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(words.render(&markdown_look(k)));
+                .child(selectable(words.build(k)));
             k.scroll_bar(vibest_ui::reading::remember(
                 page,
                 "files",

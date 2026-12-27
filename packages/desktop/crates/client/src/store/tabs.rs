@@ -5,6 +5,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
+use vibest_state::splits::Item;
 use vibest_state::terminal_tabs::CoreTerminals;
 
 use super::{Beside, PanelMode, Store, pane_of, session_of};
@@ -22,7 +23,9 @@ impl Store {
     }
 
     pub fn group_rows(&self, project: &ProjectKey) -> Vec<&TabEntry> {
-        self.entries(project).iter().filter(|tab| tab.in_sidebar()).collect()
+        self.all_tabs(project)
+            .filter(|tab| tab.in_sidebar() || self.split_of(&tab.row).is_some_and(|split| split.anchor == tab.row))
+            .collect()
     }
 
     /// A helper is represented by the row of the conversation that started it.
@@ -215,8 +218,13 @@ impl Store {
 
     /// Move within the sessions or within the terminals, just like dragging a sidebar row.
     pub fn move_group_row(&mut self, by: isize) {
-        let Some(tab) = self.tab() else { return };
-        let item = self.item_of(&self.group_row_key(tab.key()));
+        let Some(row) = self.focused_row().filter(|_| self.tab().is_some()).cloned() else {
+            return;
+        };
+        let item = match self.item_of(&row) {
+            Item::Row(row) => self.item_of(&self.group_row_key(row)),
+            split => split,
+        };
         let Some((project, entry)) = self.item_entry(&item) else {
             return;
         };

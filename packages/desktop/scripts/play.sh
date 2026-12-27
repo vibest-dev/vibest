@@ -47,7 +47,8 @@ for file; do
     state: (.[1].state // .[0].state)
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
   scene=$(jq -r '.scene // empty' "$file")
-  drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} --script "$file" || { failed=1; continue; }
+  at=$(jq -r '.at // empty' "$file")
+  drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} ${at:+--at "$at"} --script "$file" || { failed=1; continue; }
   while IFS= read -r wanted; do
     jq -e "$wanted" "$out.tree.json" > /dev/null || { echo "  not so: $wanted"; failed=1; }
   done < <(jq -r '.expect[]' "$file")

@@ -16,15 +16,17 @@ use vibest_kernel::App;
 use vibest_state::file_meta::{FileVisual, FileVisualKind, file_visual};
 use vibest_state::focus::issue_label;
 use vibest_state::model::{AgentStatus, ThemeColor, status_label_of};
+use vibest_state::panel_tabs::file_name;
 use vibest_state::workflow::StepState;
 
 use crate::icons;
 use crate::look::tint;
 use crate::motion;
+use crate::prose::selectable;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, CARD_PADDING,
-    CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, OPACITY_DISABLED,
-    OPACITY_SIDEBAR_ACTIVE_DARK, PANE_FRAME, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
+    CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_FRAME, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
     SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON_SM,
     SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_control, shadow_pane,
 };
@@ -32,15 +34,12 @@ use crate::theme::Palette;
 
 /// Hubs, projects and the sessions within them share a row, but not the selection of other lists.
 pub fn sidebar_row(p: &Palette) -> El {
-    row()
+    list_row(false, p)
         .focusable(true)
-        .center_y()
         .h(SIDEBAR_MENU_BUTTON_HEIGHT)
         .px(SIDEBAR_MENU_BUTTON_PADDING)
-        .gap(INLINE_GAP)
         .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
         .cursor(Cursor::Pointer)
-        .hover_fill(p.accent)
         .press_fill(p.selected)
 }
 
@@ -271,7 +270,7 @@ pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
         .px(SPACING_4)
         .children([
             words(title).font(TEXT_BASE_SEMIBOLD).color(p.foreground),
-            words(description).font(TEXT_SM).color(p.muted_foreground),
+            selectable(words(description).font(TEXT_SM).color(p.muted_foreground)),
         ])
 }
 
@@ -281,6 +280,7 @@ pub fn section_label(label: &str, tone: Color) -> El {
         .h(LIST_ROW_HEIGHT)
         .px(LIST_ROW_PADDING)
         .center_y()
+        .selection_enabled(false)
         .child(text(label).font(TEXT_XS_MEDIUM).color(tone).truncate())
 }
 
@@ -296,6 +296,38 @@ pub fn card(p: &Palette) -> El {
 /// A row of a list with the ring of the keyboard inside its edge. Rune draws none of its own in a list.
 pub fn ringed(row: El, p: &Palette) -> El {
     row.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring)
+}
+
+/// A line of a list, such as a heading or a note: a row without a ground.
+pub fn list_line() -> El {
+    row()
+        .w_full()
+        .h(LIST_ROW_HEIGHT)
+        .px(LIST_ROW_PADDING)
+        .gap(INLINE_GAP)
+        .center_y()
+}
+
+/// A row of a list, on the ground of what is open or of what is under the pointer.
+pub fn list_row(is_on: bool, p: &Palette) -> El {
+    let row = ringed(list_line(), p).radius(LIST_ROW_ROUNDED);
+    match is_on {
+        true => row.fill(p.selected),
+        false => row.hover_fill(p.accent),
+    }
+}
+
+/// A file's name, and its folder in what the name leaves.
+pub fn file_words(path: &str, p: &Palette) -> [El; 2] {
+    let (folder, _) = path.rsplit_once('/').unwrap_or_default();
+    [
+        text(file_name(path)).font(TEXT_SM).color(p.foreground).truncate(),
+        text(folder)
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .truncate()
+            .grow(1.0),
+    ]
 }
 
 /// An issue status's icon in its colour.
@@ -415,5 +447,5 @@ pub fn unread_tone(is_away: bool, p: &Palette) -> Color {
 pub fn pane_text(words: &str, tone: Color) -> El {
     col()
         .padding(EDGE)
-        .child(text(words).font(TEXT_SM).color(tone).wrap().w_full())
+        .child(selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()))
 }

@@ -6,6 +6,7 @@ use vibest_client::store::sidebar::Row;
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::splits::Item;
+use vibest_ui::parts::list_line;
 use vibest_ui::split::{Moved, between};
 use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON_SM, TEXT_XS, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
@@ -19,11 +20,9 @@ pub fn view(pinned: Vec<Row>, k: &Rc<Kit>) -> Option<El> {
         return None;
     }
     let p = k.ext::<Palette>();
-    let heading = row()
-        .w_full()
+    let heading = list_line()
         .h(ROW)
         .px(SIDE + PAD)
-        .center_y()
         .child(text("Pinned").font(TEXT_XS_MEDIUM).color(p.muted_foreground));
     Some(
         col()

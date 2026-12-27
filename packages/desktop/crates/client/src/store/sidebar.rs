@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::model::{AgentStatus, loudest};
 use vibest_state::pins::Pins;
 use vibest_state::splits::{Item, Split};
 
@@ -153,6 +154,18 @@ impl Store {
             .filter_map(|row| self.inventory.find(row).map(|(owner, _)| owner))
             .collect();
         self.groups.iter().filter(|group| owners.contains(&group.key)).collect()
+    }
+
+    /// The loudest of what an item stands for. A helper that waits calls from the row of its starter, unless it has a
+    /// pane of its own to call from.
+    pub fn item_status(&self, item: &Item) -> AgentStatus {
+        loudest(self.item_rows(item).into_iter().filter_map(|row| {
+            let mut waiting = self.doing.waiting_under(row).iter();
+            match waiting.any(|helper| self.split_of(helper).is_none()) {
+                true => Some(AgentStatus::Blocked),
+                false => self.status_of(row),
+            }
+        }))
     }
 
     /// The full order, independent of disclosure and scrolling. An item stands only at its anchor.

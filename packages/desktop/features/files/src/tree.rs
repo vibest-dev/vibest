@@ -14,11 +14,11 @@ use vibest_kernel::App;
 use vibest_state::changes::FileStatus;
 use vibest_state::file_meta::{dirty_folder_marks, filter_repo_files, is_muted_tree_entry};
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{FileMark, file_name};
+use vibest_state::panel_tabs::FileMark;
 use vibest_ui::changed::{status_color, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_glyph, icon_button, ringed, segmented};
+use vibest_ui::parts::{file_glyph, file_words, icon_button, list_row, ringed, segmented};
 use vibest_ui::style::{
     BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
     LIST_ROW_ROUNDED, SIZE_TOOLBAR, SPACING_4, TEXT_SM, TEXT_XS,
@@ -459,46 +459,19 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
     };
     let rows = tree.found.iter().take(MATCHES).enumerate();
     let rows = rows.map(|(at, path)| {
-        let (parent, _) = path.rsplit_once('/').unwrap_or_default();
         let (shown, kept, clicked) = (path.clone(), path.clone(), path.clone());
-        let row = row()
+        let row = list_row(tree.open.as_ref() == Some(path), p)
             .key(found_key(path))
             .label(path.as_str())
             .role("option")
-            .w_full()
-            .h(LIST_ROW_HEIGHT)
-            .px(LIST_ROW_PADDING)
-            .gap(INLINE_GAP)
-            .center_y()
-            .radius(LIST_ROW_ROUNDED)
             .focus_selected(at == tree.chosen)
             .child(file_glyph(path, p))
-            .child(
-                text(file_name(path))
-                    .font(TEXT_SM)
-                    .color(p.foreground)
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
-            )
-            .child(
-                text(parent)
-                    .font(TEXT_XS)
-                    .color(p.muted_foreground)
-                    .truncate()
-                    .grow(1.0)
-                    .shrink()
-                    .min_w(0.0),
-            )
+            .children(file_words(path, p))
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, id, &shown, false, tx))
             .on_double_press(move |app: &mut App, tx: &mut Tx| open(app, id, &kept, true, tx))
             .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
                 app[&PAGE][id].open_menu(MenuOf::Row(clicked.clone(), at.x, at.y));
             });
-        let row = match tree.open.as_ref() == Some(path) {
-            true => row.fill(p.selected),
-            false => row.hover_fill(p.accent),
-        };
         let row = draggable(row, folder.root().file(path));
         match at == tree.chosen {
             true => row.outline(BORDER_FOCUS, -BORDER_FOCUS, p.ring),

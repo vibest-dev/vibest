@@ -7,14 +7,14 @@ import { ask, creatorIn, holdsSlowMessageModel, piDir } from "../fake-model.ts"
 import { alive, binary, expect, needs, row, rows, SESSIONS, until } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
-import { idle, idleStoppedThenWoken, oldInstall, RESTARTING, type Row } from "./restart.ts"
+import { idle, idleReopenedThenAsked, oldInstall, RESTARTING, type Row } from "./restart.ts"
 
 const checks: ReadonlyArray<Check> = [
   {
     id: "U6-hc",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest stops an old idle Pi root session, whose next message resumes it on the same session and conversation as a new process, stops its idle subagent too, shows idle once its harness reports ready, and a subagent result still reaches it",
+      "vibest server restart onto another vibest opens an old idle Pi root session again on the same session and conversation as a new process, and its idle subagent too, shows idle once its harness reports ready, and a subagent result still reaches it",
     run: async (w) => {
       needs("pi", "hc", "python3")
       const model = holdsSlowMessageModel()
@@ -97,7 +97,7 @@ const checks: ReadonlyArray<Check> = [
         await point(binary)
         const out = await restart(repo)
         expect(RESTARTING.test(out), `the root session was not offered for a restart: ${out}`)
-        await idleStoppedThenWoken(w, before.id, before.pid!, (args) => w.ok(args, { cwd: repo, env }))
+        await idleReopenedThenAsked(w, before.id, before.pid!, (args) => w.ok(args, { cwd: repo, env }))
         await until(
           "the root session restarted on this integration",
           () => {

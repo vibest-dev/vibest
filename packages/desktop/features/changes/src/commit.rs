@@ -10,6 +10,7 @@ use vibest_client::store::{STORE, pane_of};
 use vibest_kernel::App;
 use vibest_state::finish::ChangesNext;
 use vibest_ui::parts::{ASKED, pill};
+use vibest_ui::prose::selectable;
 use vibest_ui::style::{
     BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INPUT_HEIGHT, INPUT_PADDING, INPUT_TYPOGRAPHY, TEXT_XS,
 };
@@ -87,7 +88,7 @@ fn message(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
             .w_full()
             .max_h(MAX_PROBLEM)
             .scroll(ScrollSpec { stick_bottom: false })
-            .child(words.wrap().w_full().key("commit-problem"))
+            .child(selectable(words.wrap().w_full()).key("commit-problem"))
     });
     // As high as every other field while the message has one line.
     let mut one_line = k.clone();
