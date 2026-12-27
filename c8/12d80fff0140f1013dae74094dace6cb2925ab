@@ -1,0 +1,43 @@
+packages/plugin-harnesses/test/store-transcripts.test.ts
+  s_fb409922849ace::t_f8389aa10e21fa 200-203,205-206,208-210,213-225,228-229,231-238,241-258,260,262-263,266-279,281-284,293-296,299-301
+  s_fb409922849ace::t_0818fd03b17bc2 307
+  s_fb409922849ace::t_b492b5acf4c78d 306
+packages/plugin-harnesses/src/grok-transcript.ts
+  s_fb409922849ace::t_5fed0873a05f5e 272-273,275
+  s_fb409922849ace::t_7390fd3ed5feed 241
+  s_fb409922849ace::t_698dd4f1b54b99 253
+  s_fb409922849ace::t_faa107c2050591 508,512-515
+  s_fb409922849ace::t_8c55dd6ab3079e 78
+  s_fb409922849ace::t_586991a8415730 137-138,140-141,143
+  s_fb409922849ace::t_1ef768cc20ae84 244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c812d80fff0140f1013dae74094dace6cb2925ab",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0818fd03b17bc2": 20,
+    "t_1ef768cc20ae84": 20,
+    "t_586991a8415730": 20,
+    "t_5fed0873a05f5e": 20,
+    "t_698dd4f1b54b99": 20,
+    "t_7390fd3ed5feed": 20,
+    "t_8c55dd6ab3079e": 20,
+    "t_b1d4711153c972": 20,
+    "t_b492b5acf4c78d": 20,
+    "t_d71226336d3bde": 20,
+    "t_f8389aa10e21fa": 20,
+    "t_faa107c2050591": 20
+  }
+}
