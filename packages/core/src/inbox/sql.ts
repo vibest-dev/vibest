@@ -61,15 +61,12 @@ export const inboxWhere = (
 export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
   inboxWhere(sql, sql`m.recipient_session_id = ${recipient} AND ${sql.in("m.id", ids)}`)
 
-export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) => {
-  const notDelegation = sql`NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
+export const sendWhere = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) =>
+  sql`m.recipient_session_id = ${sessionId} AND m.status = ${status}
+    AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
 
-  return inboxWhere(
-    sql,
-    sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
-    sql`handoff DESC, m.delivery = 'steer' DESC, m.id`,
-  )
-}
+export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) =>
+  inboxWhere(sql, sendWhere(sql, sessionId, status), sql`handoff DESC, m.delivery = 'steer' DESC, m.id`)
 
 export const pendingBefore = (sql: SqlClient.SqlClient, sessionId: string, at: number) =>
   inboxWhere(
@@ -294,7 +291,7 @@ export const queuedFrom = (sql: SqlClient.SqlClient, sender: Actor, request: str
           sql`sender_type='session' AND sender_session_id=${session.sessionId} AND (source_environment_id=${session.environmentId} OR source_environment_id IS NULL)`,
       ),
       Match.when({ type: "plugin" }, (plugin) => sql`sender_type='plugin' AND sender_plugin=${plugin.plugin}`),
-      Match.orElse(({ type }) => sql`sender_type=${type}`),
+      Match.orElse(({ type }) => sql`sender_type IN ('user', 'vibest') AND sender_type=${type}`),
     )
 
     const [before] = yield* sql<{

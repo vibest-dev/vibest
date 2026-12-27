@@ -102,7 +102,10 @@ export const make = Effect.gen(function* () {
     const seen = terminal === undefined ? ("absent" as const) : yield* typed.agentSeen(h, terminal, session)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
-    if (blocked && state === "blocked" && terminal !== undefined) return yield* typed.answerPlan(h, session, terminal)
+    const planHeld = definition?.planWaits !== undefined && (yield* sessionStore.unattended(id)) !== undefined
+
+    if ((blocked || planHeld) && state === "blocked" && terminal !== undefined)
+      return yield* typed.answerPlan(h, session, terminal)
 
     if (blocked || (state !== undefined && busy(state))) return
 
@@ -140,7 +143,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (wake.queued && (yield* inboxStore.hasQueued(id))) return true
 
-      return wake.rows.size > 0 && (yield* inboxStore.pendingInbox(id)).some((r) => wake.rows.has(r.id))
+      return wake.rows.size > 0 && (yield* inboxStore.hasPendingSend(id, [...wake.rows]))
     })
 
   const deliverWoken = (id: Session.Id, wake: Wake) =>

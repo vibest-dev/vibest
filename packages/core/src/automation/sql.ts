@@ -234,6 +234,14 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
   activeEvents: () =>
     sql<AutomationRow>`SELECT *, (SELECT value FROM kv WHERE key='environment_id') AS environment_id FROM automation WHERE status = 'active' AND next_due_at IS NULL ORDER BY time_created ASC, id ASC`,
 
+  hasUnfinishedRun: (projectId: string, requestId: string) =>
+    sql<{ found: number }>`SELECT 1 AS found FROM inbox m
+      JOIN session s ON s.id = m.recipient_session_id AND s.ended_at IS NULL
+      LEFT JOIN execution e ON e.session_id = m.recipient_session_id AND e.id = m.recipient_execution_id
+      WHERE ((m.run_project_id = ${projectId} AND m.request_id = ${requestId}) OR m.request_id LIKE ${`plan:%:${requestId}`})
+        AND (e.owner = 1 OR (m.recipient_execution_id IS NULL AND m.status IN ('pending', 'delivering')))
+      LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0)),
+
   hasPendingInboxMessage: (sessionId: string, requestId: string, actor: Automation.Actor) =>
     sql<{ found: number }>`SELECT 1 AS found FROM inbox
       WHERE recipient_session_id = ${sessionId} AND request_id = ${requestId} AND run_project_id IS NULL AND status = 'pending'

@@ -102,6 +102,10 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
                 : { deny: reason }
               : adapter.guardAnswer(reason)
 
+          const refused = yield* integration.refusedUnattended(row.id, adapter, body)
+
+          if (refused !== undefined) return HttpServerResponse.jsonUnsafe(formatGuard(refused))
+
           const call = guardInputOf(adapter, body)
 
           if (call === undefined) return HttpServerResponse.jsonUnsafe(formatGuard(undefined))

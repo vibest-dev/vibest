@@ -15,10 +15,8 @@ import {
   Equal,
   Exit,
   FiberSet,
-  FileSystem,
   Hash,
   Layer,
-  Path,
   RcMap,
   Scope,
   Semaphore,
@@ -27,7 +25,7 @@ import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
-import { McpClient } from "./client.ts"
+import type { McpClient } from "./client.ts"
 import { ConnectError, NeedsAuthError, SessionExpiredError } from "./errors.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpSecrets } from "./secrets.ts"
@@ -127,8 +125,6 @@ export const defaultIdleTimeoutMs = (config: Mcp.ServerConfig): number => {
 type DirectServices =
   | App.Service
   | ChildProcessSpawner.ChildProcessSpawner
-  | FileSystem.FileSystem
-  | Path.Path
   | Processes.Service
   | Secret.Service
   | SecureRandom.SecureRandom
@@ -207,8 +203,6 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
   const services = Context.pick(
     App.Service,
     ChildProcessSpawner.ChildProcessSpawner,
-    FileSystem.FileSystem,
-    Path.Path,
     FetchHttpClient.Fetch,
     Processes.Service,
     Secret.Service,
@@ -308,16 +302,19 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
           const authProvider = yield* input.authProvider.pipe(Scope.provide(scope))
           const config = input.config
 
-          const result = yield* McpClient.connect({
-            server: input.name,
-            config,
-            directory: input.directory,
-            authProvider,
-            baseFetch: options?.baseFetch,
-            clientInfo: input.clientInfo,
-            roots: !input.shared,
-            events: input.mcpEvents,
-          }).pipe(
+          const result = yield* Effect.promise(() => import("./client.ts")).pipe(
+            Effect.flatMap(({ McpClient }) =>
+              McpClient.connect({
+                server: input.name,
+                config,
+                directory: input.directory,
+                authProvider,
+                baseFetch: options?.baseFetch,
+                clientInfo: input.clientInfo,
+                roots: !input.shared,
+                events: input.mcpEvents,
+              }),
+            ),
             Effect.flatMap(
               (
                 client,
@@ -657,8 +654,6 @@ export const node = LayerNode.make({
   deps: [
     App.node,
     PlatformNode.childProcessSpawner,
-    PlatformNode.fileSystem,
-    PlatformNode.path,
     PlatformNode.fetch,
     PlatformNode.secureRandom,
     Secret.node,

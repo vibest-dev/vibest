@@ -1,5 +1,7 @@
 import { assert, describe } from "@effect/vitest"
-import { test } from "@vibest/cli/fakes/sessions-helpers"
+import { runInput, test } from "@vibest/cli/fakes/sessions-helpers"
+import { automationSql } from "@vibest/core/automation/sql"
+import { terminalOf } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY } from "@vibest/core/fakes/harnesses"
 import { until } from "@vibest/core/fakes/observe"
@@ -8,11 +10,12 @@ import { Integration } from "@vibest/core/harness/integration"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
 import { QUESTION } from "@vibest/core/session/plan-review"
-import { SessionRequests } from "@vibest/core/session/requests"
+import { NOBODY_HERE, SessionRequests } from "@vibest/core/session/requests"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Clock, Effect } from "effect"
+import { SqlClient } from "effect/sql"
 
 const PLAN = "1 artifact · /artifact to review"
 
@@ -167,4 +170,72 @@ describe.concurrent("a plan that waits after its turn", () => {
       assert.isEmpty(yield* typed)
     }),
   )
+})
+
+const RUN = "aut:auto_1:1"
+
+describe.concurrent("a plan of a scheduled agent", () => {
+  for (const order of ["while the turn is open", "after the turn ended"] as const)
+    test(
+      `shown ${order}, is refused once and the answering turn stays with the run`,
+      Effect.gen(function* () {
+        const herdr = yield* FakeRuntime
+        const sessions = yield* Session.Service
+        const sessionStore = yield* SessionStore.Service
+        const requests = yield* SessionRequests.Service
+        const integration = yield* Integration.Service
+        const automations = automationSql(yield* SqlClient.SqlClient)
+        yield* herdr.seedAgent("test/coord")
+        const input = yield* runInput(yield* makeRepository, "agy")
+        const { sessionId: id } = yield* sessions.run({ ...input, request: RUN })
+        const placed = yield* until(sessionStore.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+        const terminal = terminalOf(placed!)!.target.id!
+        const who = { id, harness: AGY.id }
+        const prompt = integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }))
+        const end = integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
+
+        const shown = herdr
+          .updateAgent(terminal, (agent) => ({ ...agent, status: "blocked", screen: PLAN }))
+          .pipe(Effect.andThen(sessions.check(id)))
+
+        const notWaiting = Effect.gen(function* () {
+          assert.notStrictEqual((yield* sessionStore.getSession(id))!.status, "blocked")
+          assert.isEmpty(yield* requests.forms(id))
+        })
+
+        const refusals = Effect.map(herdr.callsTo("send"), (calls) =>
+          calls.filter(({ text }) => text?.includes(NOBODY_HERE)),
+        )
+
+        yield* until(sessionStore.unattended(id), (run) => run !== undefined)
+
+        if (order === "while the turn is open") {
+          yield* shown
+          yield* notWaiting
+          yield* end
+        } else {
+          yield* end
+          yield* shown
+        }
+
+        yield* until(refusals, (all) => all.length > 0)
+        yield* sessions.check(id)
+        yield* until(sessions.inMemory, ({ locks }) => locks === 0)
+        yield* notWaiting
+        assert.lengthOf(yield* refusals, 1)
+
+        yield* prompt
+        assert.strictEqual((yield* sessionStore.unattended(id))?.request, RUN)
+        assert.isTrue(yield* automations.hasUnfinishedRun(input.projectId, RUN))
+
+        yield* herdr.updateAgent(terminal, (agent) => ({ ...agent, status: "idle", screen: "" }))
+        yield* end
+        yield* sessions.check(id)
+        assert.isFalse(yield* automations.hasUnfinishedRun(input.projectId, RUN))
+
+        yield* sessions.send(id, "and now?")
+        yield* until(sessionStore.openExecution(id), (open) => open !== undefined)
+        assert.isUndefined(yield* sessionStore.unattended(id))
+      }),
+    )
 })

@@ -262,13 +262,13 @@ const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
   return plans.toSorted((a, b) => a.toolName.localeCompare(b.toolName))
 }
 
-const ALL_READ_ONLY_PLANS: ReadonlyArray<OperationPlan> = compileAllReadOnlyPlans()
-
-const buildOperationPlans = (allowlist: ReadonlySet<string>): ReadonlyArray<OperationPlan> =>
-  allowlist.size === 0 ? [] : ALL_READ_ONLY_PLANS.filter((plan) => allowlist.has(plan.operationId))
+const filterPlans = (
+  plans: ReadonlyArray<OperationPlan>,
+  allowlist: ReadonlySet<string>,
+): ReadonlyArray<OperationPlan> => (allowlist.size === 0 ? [] : plans.filter((plan) => allowlist.has(plan.operationId)))
 
 export const declaredTools = (allowlist: ReadonlySet<string>) =>
-  buildOperationPlans(allowlist).map((plan) => ({
+  filterPlans(compileAllReadOnlyPlans(), allowlist).map((plan) => ({
     server: VIBEST_NAMESPACE,
     name: plan.toolName,
     description: plan.description,
@@ -300,6 +300,7 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
   const httpClient = makeHttp(layout.socket)
   let current: Allowlist = { operations: new Set(), problems: [] }
   let settled = false
+  let allPlans: ReadonlyArray<OperationPlan> | undefined
 
   const offer = Effect.fn("VibestApiTools.offer")(function* () {
     const read = configuredAllowlist(yield* config.current)
@@ -310,7 +311,10 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
 
     if (!read.retain) settled = true
 
-    return { plans: buildOperationPlans(current.operations), problems: current.problems }
+    const plans =
+      current.operations.size === 0 ? [] : filterPlans((allPlans ??= compileAllReadOnlyPlans()), current.operations)
+
+    return { plans, problems: current.problems }
   })
 
   const toolOf = (plan: OperationPlan): CodeModeTool => ({

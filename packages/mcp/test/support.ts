@@ -112,11 +112,16 @@ export const mcpServer =
 
 export interface FakeProcesses extends FakeSpawner.FakeSpawner {
   readonly signalled: Array<readonly [number, Processes.GroupSignal]>
+  readonly onSignalGroup?: ((pid: number, signal: Processes.GroupSignal) => void) | undefined
 }
 
-export const fakeProcesses = (script: Parameters<typeof FakeSpawner.make>[0]): FakeProcesses => ({
+export const fakeProcesses = (
+  script: Parameters<typeof FakeSpawner.make>[0],
+  options?: { readonly onSignalGroup?: (pid: number, signal: Processes.GroupSignal) => void },
+): FakeProcesses => ({
   ...FakeSpawner.make(script),
   signalled: [],
+  ...(options?.onSignalGroup !== undefined && { onSignalGroup: options.onSignalGroup }),
 })
 
 export const served = (answer: (request: McpRequest, pid: number) => McpReply) =>
@@ -132,6 +137,7 @@ export const processesOf = (fake: FakeProcesses) =>
         terminate: () => {},
         signalGroup: (pid, signal) => {
           fake.signalled.push([pid, signal])
+          fake.onSignalGroup?.(pid, signal)
         },
         pid: 1,
         uid: undefined,
@@ -143,7 +149,7 @@ export const processesOf = (fake: FakeProcesses) =>
 const files = Layer.mergeAll(BunFileSystem.layer, BunPath.layer)
 
 export const withoutSecrets = (fake: FakeProcesses = noProcess) =>
-  Layer.mergeAll(files, fake.layer, noSecrets, testApp, fakeRandom, processesOf(fake))
+  Layer.mergeAll(fake.layer, noSecrets, testApp, fakeRandom, processesOf(fake))
 
 export const testMcpEnv = (vibestHome: string, fake: FakeProcesses = noProcess) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(files))

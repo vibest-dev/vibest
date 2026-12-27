@@ -59,6 +59,7 @@ import {
   markSeen,
   openExecution,
   sessionSql,
+  unattended,
   wasTaken,
 } from "./sql.ts"
 import type { Input } from "./transition.ts"
@@ -704,6 +705,7 @@ export const make = Effect.gen(function* () {
     canResumeConversation,
 
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
+    unattended: Effect.fn("SessionStore.unattended")((id: string) => unattended(sql, id).pipe(Effect.orDie)),
     workingExecutions: Effect.fn("SessionStore.workingExecutions")(() => workingExecutions.pipe(Effect.orDie)),
 
     archive: Effect.fn("SessionStore.archive")((id: string, actor?: Actor) =>

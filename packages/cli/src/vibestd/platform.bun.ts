@@ -4,6 +4,7 @@ import { BunHttpServer, BunServices, BunSocket } from "@effect/platform-bun"
 import { HttpConnector } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
+import { PlatformNode } from "@vibest/core/effect/platform"
 import { UserPlatform } from "@vibest/core/session/system-prompt"
 import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import * as HerdrBun from "@vibest/herdr-sdk/bun"
@@ -29,9 +30,19 @@ const filesystem = Layer.effect(FileSystem.FileSystem, Effect.map(FileSystem.Fil
   Layer.provide(BunServices.layer),
 )
 
+const fileExecutable = Layer.succeed(PlatformNode.FileExecutable, (file) =>
+  Effect.promise(() =>
+    fs.access(file, fs.constants.X_OK).then(
+      () => true,
+      () => false,
+    ),
+  ),
+)
+
 export const services = Layer.mergeAll(
   BunServices.layer,
   filesystem,
+  fileExecutable,
   Digest.layerWebCrypto,
   SecureRandom.layerWebCrypto,
   FetchHttpClient.layer,

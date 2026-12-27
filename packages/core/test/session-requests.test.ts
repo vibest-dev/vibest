@@ -15,6 +15,8 @@ const LEAD = Session.Id.make("ses_ffffffffffff0aaaaaaaaaaaaa")
 const HELPER = Session.Id.make("ses_ffffffffffff0bbbbbbbbbbbbb")
 const told: Array<{ readonly type: string; readonly data: unknown }> = []
 
+const run = { scheduled: false }
+
 const requests = SessionRequests.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -25,6 +27,7 @@ const requests = SessionRequests.layer.pipe(
       }),
       Layer.mock(SessionStore.Service, {
         environmentId: testIdentity.id,
+        unattended: () => Effect.sync(() => (run.scheduled ? { request: "aut:auto_1:1", execution: 1 } : undefined)),
         getSession: (sessionId: string) => Effect.succeed({ sessionId }) as never,
       }),
       Layer.succeed(
@@ -86,6 +89,23 @@ const oneForm = Effect.gen(function* () {
 })
 
 describe("what a session's harness asks the person", () => {
+  it.effect("in a scheduled execution a question is refused with words and never listed", () =>
+    Effect.gen(function* () {
+      const service = yield* SessionRequests.Service
+      told.length = 0
+      run.scheduled = true
+      const permitted = yield* service.report(LEAD, { call: "c1", asks: command })
+      const formed = yield* service.report(LEAD, { call: "c2", asks: question })
+      run.scheduled = false
+
+      assert.deepStrictEqual(permitted, {
+        answered: JSON.stringify({ decision: "reject", message: SessionRequests.NOBODY_HERE }),
+      })
+      assert.deepStrictEqual(formed, { cancelled: SessionRequests.NOBODY_HERE })
+      assert.deepStrictEqual(told, [])
+    }).pipe(Effect.provide(requests)),
+  )
+
   it.effect("a permission is listed on its own session until its answer reaches the one who asked", () =>
     Effect.gen(function* () {
       const { service, asking } = yield* opened("Bash", command)
