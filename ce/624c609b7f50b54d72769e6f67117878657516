@@ -1,0 +1,19 @@
+walk/model.mjs
+  s_7331c6d3e5c802::t_9ae10cd9dabab1 300-302,316-317,337-345,351-353,357-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ce624c609b7f50b54d72769e6f67117878657516",
+  "prompts": {},
+  "sessions": {
+    "s_7331c6d3e5c802": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "1b20cce4-2011-4fa8-8b42-75f8975a9c5f",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
