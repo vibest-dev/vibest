@@ -1,3 +1,4 @@
+import { PIPE_MAGIC } from "@vibest/client/pipe-frame"
 import { PhoneLink } from "@vibest/schema/phone-link"
 import { describe, expect, it } from "vitest"
 
@@ -105,6 +106,31 @@ describe("pairing", () => {
     expect(await signOut(COMPUTER, answering("", "closed by peer: signed out (code 403)").phone)).toBe(true)
     expect(await signOut(COMPUTER, offline)).toBe(false)
     expect(await signOut({ ...COMPUTER, signedOut: true }, offline)).toBe(true)
+  })
+
+  it("is signed out also when the computer closes the line before it answers", async () => {
+    const removed = Promise.withResolvers<void>()
+    let reads = 0
+
+    const phone: Phone = {
+      dial: () =>
+        dialed(async () => ({
+          read: async () => {
+            reads += 1
+
+            if (reads === 1) return PIPE_MAGIC
+            await removed.promise
+            throw new Error("connection lost")
+          },
+          write: async (bytes) => {
+            if (new TextDecoder().decode(bytes).includes(COMPUTER.phoneId)) removed.resolve()
+          },
+          closed: () => removed.promise.then(() => "closed by peer: revoked (code 403)"),
+          close: () => undefined,
+        })),
+    }
+
+    expect(await signOut(COMPUTER, phone)).toBe(true)
   })
 
   it("says what is wrong", async () => {
