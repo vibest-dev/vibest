@@ -35,8 +35,7 @@ import {
   kindIcon,
   machineIcon,
 } from "../../shared/machine-icons.ts"
-import { lettersOn } from "../../shared/mark-style.ts"
-import { markDot, spaceTile } from "../../shared/mark-tile.ts"
+import { spaceTile } from "../../shared/mark-tile.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
 import {
@@ -814,9 +813,7 @@ export default class Spaces {
           .when(Boolean(tree), (el) =>
             el.pl(16).child(svg("mods/workspace-chrome/branch.svg").size(INLINE_ICON).flex_none().text_color(t.dim)),
           )
-          .when(!tree, (el) =>
-            el.child(lettersOn() ? spaceTile(fill, projectMark(w.name).text) : markDot(fill, null, t.chrome)),
-          )
+          .when(!tree, (el) => el.child(spaceTile(fill, projectMark(w.name).text)))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_size(BODY).text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )

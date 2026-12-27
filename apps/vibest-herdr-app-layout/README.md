@@ -96,8 +96,8 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 "theme": {"light": "vibest-light", "dark": "vibest-dark"}
 ```
 
-Settings > Look > Marks (`settings.json` `layouts.vibest.space_marks`, as in herdr's own layout) marks projects and
-spaces with a colored square with letters (default) or a color dot; a project's favicon is looked for and shown only in the letter style.
+Projects and spaces are marked with a colored square with letters, as in the desktop client; a project with a favicon
+shows that instead.
 The layout is titled Vibest in herdr-app's layout list.
 
 ## Layout
