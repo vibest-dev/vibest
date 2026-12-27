@@ -68,7 +68,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .fill(p.sidebar)
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
-        .children((!is_open).then(reveal::edge))
+        .child(reveal::edge())
         .children(drawer)
         .child(page);
     let size = cx.window_size();
