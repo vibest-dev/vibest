@@ -1,0 +1,135 @@
+packages/schema/src/plugin-context.ts
+  s_594816f01c7ca3::t_9f0a5459dc7198 27
+packages/core/src/plugin.ts
+  s_594816f01c7ca3::t_e3d51d4e0f257d 461
+  s_594816f01c7ca3::t_857f53badd5593 468
+go/cli/default.go
+  s_594816f01c7ca3::t_0fcc7a1e9a51b6 28
+packages/cli/test/integration/core/agent-default.test.ts
+  s_594816f01c7ca3::t_30c658924f595e 102
+  s_594816f01c7ca3::t_d38358387a5fff 118
+  s_594816f01c7ca3::t_6f0d257b3f3e4c 100
+  s_594816f01c7ca3::t_42c051b4bb47b8 93
+  s_594816f01c7ca3::t_50d9aa03b31d81 103
+  s_594816f01c7ca3::t_4316cd54c9ebe5 88
+packages/server/src/handlers/agent.ts
+  s_594816f01c7ca3::t_01f4d6eac1fd7b 3
+  s_594816f01c7ca3::t_0d72f8652c7e31 17
+  s_594816f01c7ca3::t_0cf0adbd49ac8e 32
+  s_594816f01c7ca3::t_4b981fc182e589 27-28
+packages/cli/test/integration/server/api-entry.test.ts
+  s_594816f01c7ca3::t_f63b2012ee7734 67-70
+  s_594816f01c7ca3::t_55ffa3094706c5 11
+  s_594816f01c7ca3::t_6f590c1a20648c 77
+  s_594816f01c7ca3::t_e1f30c5e525031 82
+  s_594816f01c7ca3::t_90c53db9fca481 83,85
+  s_594816f01c7ca3::t_aa0362e88feae9 63-66,71-76,78-79,81,86-106
+  s_594816f01c7ca3::t_e0aee73843304b 80
+  s_594816f01c7ca3::t_b824c4de2eebc6 84
+packages/plugin-builtins/src/agent.ts
+  s_594816f01c7ca3::t_d4de849e21df1c 203-206
+  s_594816f01c7ca3::t_8c1ae04edbd183 212
+  s_594816f01c7ca3::t_ce10c70acbc5f9 218
+docs/features/entry.md
+  s_594816f01c7ca3::t_4062085ed09185 93-99
+docs/features/sessions.md
+  s_594816f01c7ca3::t_36ec15512b499c 218-221
+packages/server/src/services.ts
+  s_594816f01c7ca3::t_38698546a84b5f 26
+  s_594816f01c7ca3::t_528618e056099e 97
+packages/plugin/README.md
+  s_594816f01c7ca3::t_50f632c7a9f65e 324
+packages/core/src/plugin/service.ts
+  s_594816f01c7ca3::t_565b346e703903 34
+docs/features/config.md
+  s_594816f01c7ca3::t_660070a77b420c 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d81fadf498e7d2cbdfd2addc544d5054a7b8c30c",
+  "prompts": {},
+  "sessions": {
+    "s_594816f01c7ca3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6105b0a3-5902-41d8-9bb3-e5a73235db5a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_01f4d6eac1fd7b": 1,
+    "t_050f7b198d7927": 1,
+    "t_0cf0adbd49ac8e": 1,
+    "t_0d72f8652c7e31": 1,
+    "t_0f118946a439f6": 1,
+    "t_0fcc7a1e9a51b6": 1,
+    "t_1e925bb65dfca1": 1,
+    "t_21794e7449504c": 1,
+    "t_24772b9d717560": 1,
+    "t_25969c340ea7f4": 1,
+    "t_2e0190a270c869": 1,
+    "t_30463f756a1acc": 1,
+    "t_30c658924f595e": 1,
+    "t_36ec15512b499c": 1,
+    "t_38698546a84b5f": 1,
+    "t_3e7aa4fd17f031": 1,
+    "t_3f4b18dab3eaa9": 1,
+    "t_4062085ed09185": 1,
+    "t_40dcddba41fbd5": 1,
+    "t_42c051b4bb47b8": 1,
+    "t_4316cd54c9ebe5": 1,
+    "t_4b981fc182e589": 1,
+    "t_50d9aa03b31d81": 1,
+    "t_50f632c7a9f65e": 1,
+    "t_528618e056099e": 1,
+    "t_55ffa3094706c5": 1,
+    "t_565b346e703903": 1,
+    "t_5987baacf4c3c8": 1,
+    "t_5aac19895489d2": 1,
+    "t_660070a77b420c": 1,
+    "t_6f0d257b3f3e4c": 1,
+    "t_6f590c1a20648c": 1,
+    "t_70280ca9d718df": 1,
+    "t_703517af48d28b": 1,
+    "t_73fbb00c9f3a85": 1,
+    "t_752791004b569f": 1,
+    "t_7645d0ff85af70": 1,
+    "t_7b30308bd64860": 1,
+    "t_7ff725d2919c31": 1,
+    "t_857f53badd5593": 1,
+    "t_85e347a21ee392": 1,
+    "t_87b1990f188c43": 1,
+    "t_8a28095c36447d": 1,
+    "t_8c1ae04edbd183": 1,
+    "t_8d3821e9e41cc4": 1,
+    "t_90c53db9fca481": 1,
+    "t_9521491a52b1b9": 1,
+    "t_9f0a5459dc7198": 1,
+    "t_a18a6fc5ac0263": 1,
+    "t_a2d91a01d6fe91": 1,
+    "t_a3320ec8cdc069": 1,
+    "t_a7a674f4494358": 1,
+    "t_aa0362e88feae9": 1,
+    "t_b1d23ef372d61a": 1,
+    "t_b58914b6a8a0c3": 1,
+    "t_c1534a31b73a6b": 1,
+    "t_cb2730646ea1ad": 1,
+    "t_cc45248faa3387": 1,
+    "t_ce10c70acbc5f9": 1,
+    "t_d38358387a5fff": 1,
+    "t_d4de849e21df1c": 1,
+    "t_d69cb11c79608e": 1,
+    "t_dca4c9144418b6": 1,
+    "t_e1f30c5e525031": 1,
+    "t_e3d51d4e0f257d": 1,
+    "t_e7f9acbcb5c2fb": 1,
+    "t_e9c39b080a5998": 1,
+    "t_f63b2012ee7734": 1,
+    "t_f6b0fe83a3e2bf": 1,
+    "t_f87248b21bfdb6": 1,
+    "t_fe9d339180f8b5": 1
+  }
+}
