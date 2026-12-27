@@ -1,0 +1,59 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issue-menu.ts
+  s_15a93171e0ad52::t_ae74f62c97769e 152
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issue-chips.ts
+  s_15a93171e0ad52::t_7cf09013f5de83 6,8
+  s_15a93171e0ad52::t_306bfdc0b9ed14 2
+  s_15a93171e0ad52::t_2234f2f0eff55f 7
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issue-chips.test.ts
+  s_15a93171e0ad52::t_8c38f10723ec89 53
+  s_15a93171e0ad52::t_44467ed3d3c3f8 47-52,54-62
+  s_15a93171e0ad52::t_05690be290f8c5 7
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issue-state.ts
+  s_15a93171e0ad52::t_5044e88ce59337 8
+  s_15a93171e0ad52::t_1709fa1ebe9b85 143
+  s_15a93171e0ad52::t_5d414b795eab44 31
+apps/vibest-herdr-app-layout/README.md
+  s_15a93171e0ad52::t_0424817b2790a2 262
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/issues-panel.ts
+  s_15a93171e0ad52::t_8e5751fbd270d9 36
+  s_15a93171e0ad52::t_4753f124f4b80b 131-132
+  s_15a93171e0ad52::t_4d926c2fec7e0c 177-183
+  s_15a93171e0ad52::t_c9842c265b716e 35
+  s_15a93171e0ad52::t_b2e136dd2c77c0 133
+  s_15a93171e0ad52::t_1db210a513e537 141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "373ac60bc804a16efe6eae49495a6e62c9fb4b2f",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0424817b2790a2": 31,
+    "t_05690be290f8c5": 31,
+    "t_1709fa1ebe9b85": 31,
+    "t_1db210a513e537": 31,
+    "t_2234f2f0eff55f": 31,
+    "t_306bfdc0b9ed14": 31,
+    "t_44467ed3d3c3f8": 31,
+    "t_4753f124f4b80b": 31,
+    "t_4d926c2fec7e0c": 31,
+    "t_5044e88ce59337": 31,
+    "t_5d414b795eab44": 31,
+    "t_7cf09013f5de83": 31,
+    "t_8c38f10723ec89": 31,
+    "t_8e5751fbd270d9": 31,
+    "t_ae74f62c97769e": 31,
+    "t_b2e136dd2c77c0": 31,
+    "t_c9842c265b716e": 31
+  }
+}
