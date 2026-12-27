@@ -1,7 +1,7 @@
 import AppKit
 import Vision
 
-// mac windows | see <picture> | qr <picture> | click <x> <y>: what a person sees and points at on this Mac.
+// mac windows | see <picture> | qr <picture> | size <picture> | click <x> <y> | key <code>: what a person sees and points at on this Mac.
 let args = CommandLine.arguments
 
 func image(_ path: String) -> CGImage {
@@ -44,6 +44,11 @@ case "click":
   let at = CGPoint(x: Double(args[2])!, y: Double(args[3])!)
   for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
     CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!.post(tap: .cghidEventTap)
+    usleep(80_000)
+  }
+case "key":
+  for down in [true, false] {
+    CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(args[2])!, keyDown: down)!.post(tap: .cghidEventTap)
     usleep(80_000)
   }
 default: exit(2)

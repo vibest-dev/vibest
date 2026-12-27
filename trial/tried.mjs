@@ -56,11 +56,18 @@ const wait = async (look, ms = 60_000) => {
   return undefined
 }
 
-const folder = (...command) => sh("sh", ["-c", '. "$0"; "$@"', `${TRIAL}/parts/tried`, ...command])
+const folder = (...command) => sh("sh", ["-c", '. "$(dirname "$0")/env.sh"; "$@"', `${TRIAL}/parts/tried`, ...command])
 const phones = async () => JSON.parse((await folder("vibest", "environment", "ls")).stdout).phones ?? []
 const isConnected = async () => (await phones().catch(() => []))[0]?.connected === true
 
-const osa = async (script) => (await sh("osascript", ["-e", script], { timeout: 30_000 })).out
+const osa = async (script) => {
+  const { ok, out } = await sh("osascript", ["-e", script], { timeout: 60_000 })
+
+  if (!ok) say(`Terminal did not answer: ${out}`)
+
+  return ok ? out : ""
+}
+
 const windows = async () => (await osa('tell application "Terminal" to get id of windows')).match(/\d+/g) ?? []
 const words = (id) => osa(`tell application "Terminal" to get contents of selected tab of window id ${id}`)
 const type = (id, line) => osa(`tell application "Terminal" to do script "${line}" in selected tab of window id ${id}`)
@@ -187,7 +194,33 @@ const invited = async (picture) => {
 
 const enter = (link) => sh("xcrun", ["simctl", "openurl", DEVICE, link])
 
+const allow = async () => {
+  for (let time = 0; time < 3; time++) {
+    const file = `${OUT}/private/dialog-${Date.now()}.png`
+    await sh("screencapture", ["-x", file])
+    const button = (await see(file)).find(({ text }) => text === "Allow")
+
+    if (button === undefined) return
+    say("this Mac asks for a permission: Allow")
+    await sh(MAC, ["click", String(button.x), String(button.y)])
+    await sleep(2000)
+  }
+}
+
 const ownBefore = await own()
+
+await step("this script reads Terminal", async () => {
+  await sh("open", ["-a", "Terminal"])
+  await sleep(5000)
+  const asked = windows()
+  await sleep(5000)
+  await allow()
+  await asked
+
+  if ((await windows()).length > 0) return
+  note("this script reads Terminal", false)
+  process.exit(1)
+})
 
 await step("place.sh", async () => {
   const placed = await sh("sh", [`${FILES}/place.sh`, TRIAL, FILES])
@@ -214,6 +247,7 @@ await step("Start", async () => {
   note("Start.command opens the client", text.includes("Vibest Phone is open"), { says: readable(text) })
   const window = await wait(client, 30_000)
   await sleep(5000)
+  await allow()
   const seen = await see(await snap(window?.id, "03-client"))
   note(
     "the client shows shop",
@@ -246,6 +280,7 @@ await step("an agent from the phone", async () => {
     const yes = /❯[^\n]*yes/i.test(asks.screen)
     await sh("open", [`${TRIAL}/parts/Vibest Phone.app`])
     await sleep(2000)
+    await allow()
     const window = await client()
     const file = await snap(window.id, "05-client-with-the-agent")
     const row = (await see(file)).find(({ text }) => /what does this/i.test(text))
@@ -264,9 +299,9 @@ await step("an agent from the phone", async () => {
       },
     )
 
-    if (!yes) await osa('tell application "System Events" to key code 125')
+    if (!yes) await sh(MAC, ["key", "125"])
     await sleep(500)
-    await osa('tell application "System Events" to key code 36')
+    await sh(MAC, ["key", "36"])
     const gone = await wait(async () => (await asksTrust()) === undefined, 15_000)
     note("the answer given in the client counts", gone === true, { keys: yes ? "Enter" : "arrow down, Enter" })
 
