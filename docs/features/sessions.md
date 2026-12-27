@@ -465,8 +465,13 @@ A message has these parts:
   `To-dos · <current to-do> · 2 of 5`: the first one at it, else the first to do, and its place in the list; else `To-dos`.
   A command the person ran themselves (`!git status`) is their message, with the command as a step; a background task that
   ended is a step of its own. A step carries no input, output or error text (`null`; a failed one says only `failed`),
-  except a to-do list, a plan and a question, whose content the message alone has (below): the list one line each (`✓`
-  done, `→` at it, `○` to do, `✕` cancelled), and what the person answered.
+  except a question, a plan and a to-do list. These have the harness's own data: its tool name, what the tool was given as
+  `input`, and as `output` what the harness recorded, not the sentence it wrote for the model. Each harness has its own
+  types, in [harness-tools.ts](../../packages/schema/src/harness-tools.ts) and as schemas of the contract
+  (`ClaudeAskUserQuestionOutput`); `metadata.harness` and `toolName` say which one it is. vibest does not make one form of
+  them, and a tool without a type is a step like any other. Only agy records an answer as text, which vibest splits into
+  one for each question. `output` is `null` where the harness recorded nothing, as for a plan of Grok or the list of agy,
+  which is in the `input`. A question the person declined is a failed step.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started. `added` and `removed` are absent when the record does not say what the file held before,
   as when Pi writes a whole file, or agy one that may have been there.
@@ -494,7 +499,8 @@ The line vibest gives first to an agent that was started without a task, when it
 first prompt, is left out; the answer to it stays.
 
 `experimental.session.message.get` answers one message of the list with what a list leaves out: the content of its
-pictures and documents, of the files the person sent with it, and of its to-do lists, plans and questions. With `part`,
+pictures and documents, of the files the person sent with it, and of its plans, and why a question or a plan failed.
+Questions and to-do lists are whole in the list already. With `part`,
 the `ref` that the list gives one of these, it reads and answers that one alone, as the only part of the message, without
 `delivered`. A `size` of 0 says that there is nothing to read. The end of a turn has nothing more than the list says and
 is not read alone.

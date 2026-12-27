@@ -22,7 +22,7 @@ export const agyMessages = (lines: Lines, isWhole = true, isFull = false) =>
 const resultOf = (part: T.ToolPart) => {
   switch (part.state) {
     case "output-available":
-      return part.output
+      return part.output === null ? "" : JSON.stringify(part.output)
     case "output-error":
       return part.errorText
     case "input-available":

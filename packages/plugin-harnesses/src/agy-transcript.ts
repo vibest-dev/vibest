@@ -127,6 +127,20 @@ const inputOf = (args: Schema.JsonObject, isFull: boolean): Schema.Json => {
 
 const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?/
 
+const BLOCK = /^(?=[QA]\d+: )/m
+
+const ANSWER = /^A\d+: ([\s\S]*)$/
+
+const UNANSWERED = "User Skipped"
+
+const answersIn = (text: string) => ({
+  answers: text.split(BLOCK).flatMap((block) => {
+    const answer = ANSWER.exec(block)?.[1]?.trim()
+
+    return answer === undefined ? [] : [answer === UNANSWERED ? null : answer]
+  }),
+})
+
 const FINISHED =
   /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.)?/
 
@@ -182,6 +196,7 @@ export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, 
         break
       case "GENERIC": {
         const toolCallId = pending.shift()
+        const text = (step.content ?? "").replace(HEADER, "")
 
         if (toolCallId === undefined) break
 
@@ -190,7 +205,8 @@ export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, 
           transcript.resolve(toolCallId, {
             at,
             failed: step.status === "ERROR" || step.status === "CANCELED",
-            output: () => (step.content ?? "").replace(HEADER, ""),
+            output: () => text,
+            detail: answersIn(text),
             exitCode: step.exit_code,
             files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
           })

@@ -92,7 +92,8 @@
    `Form`, `Generate`) are OpenCode's own and keep its names, `id` and `ID` casing included: `Model.Ref` (`providerID`),
    `Credential.Summary` (`integrationID`) and `Integration.Attempt` (`attemptID`). The conversation of a session
    (`experimental.session.*`, `experimental.command.list`) has OpenCode's names too, `id`, `time` and an answer of one
-   item in `{ data }` included; the test lists its schemas (`NAMED_AS_IN_OPENCODE`). Stored facts written
+   item in `{ data }` included; the test lists its schemas (`NAMED_AS_IN_OPENCODE`). The input and output of a harness's own
+   tools (`packages/schema/src/harness-tools.ts`) keep the harness's names. Stored facts written
    under an older name are read through the previous version of their event, which maps the old keys to these names.
 
 5. **Errors and Middleware**:

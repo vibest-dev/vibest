@@ -2,7 +2,8 @@ import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
 import { OPENAPI_JSON } from "@vibest/protocol/script/contract"
-import { Predicate } from "effect"
+import { HarnessTools } from "@vibest/schema/harness-tools"
+import { Predicate, SchemaAST } from "effect"
 import { HttpApi, OpenApi } from "effect/http-api"
 
 import { STABLE_CALLS } from "../src/access.ts"
@@ -158,7 +159,9 @@ const RULES = ".agents/rules/http-api-and-naming.md"
 
 const AI_SDK_SCHEMAS = ["VibestUIMessage.", "SessionMessagePart."]
 
-const fixedByAiSdk = (at: string) => AI_SDK_SCHEMAS.some((prefix) => at.startsWith(prefix))
+const HARNESS_TOOLS = HarnessTools.SCHEMAS.map((schema) => `${SchemaAST.resolveIdentifier(schema.ast)}.`)
+
+const fixedByOthers = (at: string) => [...AI_SDK_SCHEMAS, ...HARNESS_TOOLS].some((prefix) => at.startsWith(prefix))
 
 const storedUnderOldName = new Set([
   "AutomationEventPosition.id",
@@ -586,7 +589,7 @@ describe("naming rules R1 to R12", () => {
   it("R3: a resource's own id is <entity>Id, on the resource object too; id is never a field", () => {
     refuse(
       pick(fields, ({ field }) => field === "id", where).filter(
-        (at) => !storedUnderOldName.has(at) && !fixedByAiSdk(at),
+        (at) => !storedUnderOldName.has(at) && !fixedByOthers(at),
       ),
       "R3",
     )
@@ -599,7 +602,7 @@ describe("naming rules R1 to R12", () => {
         ({ field, value, where }) =>
           (field === "state" || field === "activity") && enumOf(value).length > 0 && where !== "SessionInfo.state",
         where,
-      ).filter((at) => !fixedByAiSdk(at)),
+      ).filter((at) => !fixedByOthers(at)),
       "R4",
     )
   })
@@ -707,7 +710,7 @@ describe("naming rules R1 to R12", () => {
   it("R10: enum values are snake_case; event types follow R11", () => {
     refuse(
       fields.flatMap(({ where, field, value }) =>
-        field === "_tag" || isStreamType({ where, field }) || fixedByAiSdk(where)
+        field === "_tag" || isStreamType({ where, field }) || fixedByOthers(where)
           ? []
           : pick(
               enumOf(value),

@@ -1,3 +1,4 @@
+import { HarnessTools } from "@vibest/schema/harness-tools"
 import { PROTOCOL } from "@vibest/schema/version"
 import { HttpApi, OpenApi } from "effect/http-api"
 
@@ -77,6 +78,7 @@ const api = HttpApi.make("server")
       version: String(PROTOCOL),
     }),
   )
+  .annotate(HttpApi.AdditionalSchemas, HarnessTools.SCHEMAS)
   .middleware(SchemaErrorMiddleware)
   .add(ServerGroup)
 
