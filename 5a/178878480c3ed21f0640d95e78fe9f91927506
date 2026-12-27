@@ -1,0 +1,91 @@
+packages/state/script/logic/pulls.ts
+  s_15a93171e0ad52::t_e759e6fa29ba74 69
+packages/state/test/changes.test.ts
+  s_15a93171e0ad52::t_3c54138386e94e 88
+  s_15a93171e0ad52::t_2e37ab764c27a6 238
+  s_15a93171e0ad52::t_33f9a7829eb12e 57-60
+  s_15a93171e0ad52::t_d4cc2a9307b993 45
+  s_15a93171e0ad52::t_e8482bdddb1219 44
+packages/state/test/pulls.test.ts
+  s_15a93171e0ad52::t_f31e7b54e24792 28
+  s_15a93171e0ad52::t_04a6381598f3c1 92
+  s_15a93171e0ad52::t_8e9a2656688dae 97
+  s_15a93171e0ad52::t_ea2652e7fc73b4 95-96,98-102
+apps/vibest-herdr-app-layout/src/shared/vibest-source.ts
+  s_15a93171e0ad52::t_34acdf9ac990b3 238
+  s_15a93171e0ad52::t_b6b9fe74774eb8 239-240
+packages/state/src/worktrees.ts
+  s_15a93171e0ad52::t_5af8e94dac0b1f 13
+  s_15a93171e0ad52::t_155f54d913de76 28,30
+  s_15a93171e0ad52::t_6d97750f6ee0d4 89
+packages/state/script/logic/changes.ts
+  s_15a93171e0ad52::t_bad8153d525a02 81
+packages/desktop/crates/client/src/changes_page.rs
+  s_15a93171e0ad52::t_af5f7b64f1ea2d 531
+apps/vibest-herdr-app-layout/src/shared/github.test.ts
+  s_15a93171e0ad52::t_e475d4e73ac8dd 35
+packages/desktop/crates/state/src/worktrees.rs
+  s_15a93171e0ad52::t_65f82f79766809 49-50
+  s_15a93171e0ad52::t_11ebef151926e8 47-48
+  s_15a93171e0ad52::t_be196362a26f7a 163
+  s_15a93171e0ad52::t_ccc390ada1a338 23,25
+packages/desktop/crates/state/tests/pulls.rs
+  s_15a93171e0ad52::t_c6027e19af0870 66
+  s_15a93171e0ad52::t_a2c95ad6d7642c 63-64
+  s_15a93171e0ad52::t_6c9154b5e5bbe9 72-73
+packages/desktop/crates/state/tests/changes.rs
+  s_15a93171e0ad52::t_6a1b1c44e0f734 15-16
+  s_15a93171e0ad52::t_9e50b1ac8ff3c1 27-30
+packages/state/fixtures/logic/changes.json
+  s_15a93171e0ad52::t_a25f49602e919a 102,171
+packages/state/fixtures/logic/pulls.json
+  s_15a93171e0ad52::t_603f5f4c5721f6 193
+packages/state/fixtures/logic/worktrees.json
+  s_15a93171e0ad52::t_bd50e9b1a809e0 121,126,166,171,176,222,227,232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5a178878480c3ed21f0640d95e78fe9f91927506",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_04a6381598f3c1": 3,
+    "t_11ebef151926e8": 3,
+    "t_155f54d913de76": 3,
+    "t_2e37ab764c27a6": 3,
+    "t_33f9a7829eb12e": 3,
+    "t_34acdf9ac990b3": 3,
+    "t_3c54138386e94e": 3,
+    "t_5af8e94dac0b1f": 3,
+    "t_65f82f79766809": 3,
+    "t_6a1b1c44e0f734": 3,
+    "t_6c9154b5e5bbe9": 3,
+    "t_6d97750f6ee0d4": 3,
+    "t_7a0edb8deb3c09": 3,
+    "t_8e9a2656688dae": 3,
+    "t_9e50b1ac8ff3c1": 3,
+    "t_a2c95ad6d7642c": 3,
+    "t_af5f7b64f1ea2d": 3,
+    "t_bad8153d525a02": 3,
+    "t_be196362a26f7a": 3,
+    "t_c6027e19af0870": 3,
+    "t_ccc390ada1a338": 3,
+    "t_d4cc2a9307b993": 3,
+    "t_e475d4e73ac8dd": 3,
+    "t_e759e6fa29ba74": 3,
+    "t_e8482bdddb1219": 3,
+    "t_ea2652e7fc73b4": 3,
+    "t_ef6327be67558f": 3,
+    "t_f31e7b54e24792": 3
+  }
+}
