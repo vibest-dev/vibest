@@ -29,3 +29,12 @@ export const placeOfSpace = (
 
   return null
 }
+
+export const newWorkMember = (
+  group: ProjectGroup,
+  shown: Parameters<typeof placeOfSpace>[1] | undefined,
+  asked?: string | null,
+): ProjectMember =>
+  (shown && placeOfSpace([group], shown)?.member) ??
+  group.members.find((m) => m.environmentId === asked) ??
+  group.members[0]!

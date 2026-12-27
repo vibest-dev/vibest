@@ -43,7 +43,7 @@ import {
 import { readProjectTabs } from "./project-tabs-store.ts"
 import {
   closeCurrentProjectTab,
-  newTop,
+  openSessionOrStart,
   openHandoff,
   openProjectNewMenu,
   requestNewAgent,
@@ -381,7 +381,7 @@ export const processContextAction = (
     case "open-new-menu": {
       const group = groups.find((g) => g.key === action.projectKey)
 
-      if (group) openProjectNewMenu(group, action.defaultEnvironmentId, "pointer")
+      if (group) openProjectNewMenu(group)
 
       return
     }
@@ -389,7 +389,11 @@ export const processContextAction = (
     case "start-task": {
       const group = groups.find((g) => g.key === action.projectKey)
 
-      if (group) newTop(group, true, action.environmentId ?? undefined)
+      if (group) {
+        const environmentId = action.environmentId ?? group.members[0]!.environmentId
+
+        openSessionOrStart(group, { session: null, environmentId, fresh: true }, cx)
+      }
 
       return
     }

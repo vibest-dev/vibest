@@ -138,9 +138,7 @@ export default class Topbar extends View {
 
     if (activeGroup !== null) {
       const defaultEnvironmentId =
-        startRequest()?.environmentId ??
-        selected(groups)?.member?.environmentId ??
-        lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
+        startRequest()?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
       openProjectNewMenu(activeGroup, defaultEnvironmentId, at)
     }

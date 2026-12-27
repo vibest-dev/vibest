@@ -11,7 +11,7 @@ import {
   type StartRequest,
   type StartTask,
 } from "@vibest/state/project-page"
-import { isProjectSpace, local, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
+import { isProjectSpace, local, newWorkMember, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
 import {
   entryTabKey,
   findProjectForSession,
@@ -417,10 +417,7 @@ export const openProjectNewMenu = (
   defaultEnvironmentId?: string | null,
   at: MenuAnchor = "pointer",
 ): void => {
-  const places = startPlaces(group)
-
-  const environmentId =
-    places.find((p) => p.environmentId === defaultEnvironmentId)?.environmentId ?? places[0]!.environmentId
+  const shown = projectPageKey() === null ? spaces().find((s) => s.active) : undefined
 
   openMenu({
     mod: "vibest-new-menu",
@@ -431,8 +428,8 @@ export const openProjectNewMenu = (
     props: {
       projectKey: group.key,
       label: group.label,
-      places,
-      environmentId,
+      places: startPlaces(group),
+      environmentId: newWorkMember(group, shown, defaultEnvironmentId).environmentId,
     },
   })
 }
@@ -726,9 +723,11 @@ export const closeActiveTab = (
     return
   }
 
-  if (projectPageKey() !== null) return closeStartTab(groups, cx)
+  const mode = panelMode(liveLayout())
 
-  if (!tabInFront(activeFocus(), panelMode(liveLayout()))) return
+  if (projectPageKey() !== null && mode !== "panel") return closeStartTab(groups, cx)
+
+  if (!tabInFront(activeFocus(), mode)) return
 
   const tabs = readProjectTabs()
   const target = focusedVibestSession(groups, sessions, panes())
