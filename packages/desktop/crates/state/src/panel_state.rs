@@ -270,8 +270,7 @@ impl PanelState {
     /// `folders`, which are those that the project and its agents have there.
     pub fn work_in(&mut self, on: Option<&str>, folder: Option<&str>, folders: &[&str]) {
         let goes = |file: &&PanelFile| {
-            let is_on_disk = file.project.is_none() && file.pull.is_none() && file.issue.is_none();
-            is_on_disk && (file.on.as_deref(), holding(folders.iter().copied(), &file.path)) != (on, folder)
+            file.is_on_disk() && (file.on.as_deref(), holding(folders.iter().copied(), &file.path)) != (on, folder)
         };
         if let Some(file) = self.preview.as_ref().filter(goes).cloned() {
             self.close_item(&PanelItem::File(file));
