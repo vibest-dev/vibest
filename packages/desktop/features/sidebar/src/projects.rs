@@ -191,9 +191,7 @@ fn archive(app: &mut App, project: &ProjectKey, force: bool) {
 
 fn archived(app: &mut App, mut archiving: Archiving, tx: &mut Tx) {
     let Some((machine, error)) = archiving.job.take().flatten() else {
-        if app[&STORE].group().is_some_and(|g| g.key == archiving.project) {
-            app[&STORE].open(Page::Home);
-        }
+        app[&STORE].project_archived(&archiving.project);
         return;
     };
     let asks = matches!(
@@ -241,7 +239,6 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         }));
     if let Some(used) = store.focused_row()
         && let Some(row) = store.free_row(&group.key)
-        && store.group().is_some_and(|current| current.key != group.key)
     {
         let source = store.item_of(&row);
         for (name, label, side) in [

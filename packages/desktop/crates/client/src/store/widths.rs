@@ -6,7 +6,7 @@
 use super::{PanelMode, SIDEBAR_MAX, SIDEBAR_MIN, Store};
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::Side;
-use vibest_state::splits::{Item, Split};
+use vibest_state::splits::Item;
 use vibest_ui::style::PANE_FRAME;
 
 const MAIN_MIN: f32 = 320.;
@@ -62,28 +62,48 @@ pub fn share_out(window: f32, (chosen, is_open): (f32, bool), share: Option<(f32
     }
 }
 
+fn minimum(side: Side) -> f32 {
+    if side == Side::Right { 200. } else { 100. }
+}
+
 impl Store {
+    /// A fresh shell or agent takes half the focused leaf in the current room.
+    pub fn can_split(&self, side: Side, room: (f32, f32)) -> bool {
+        if self.shown_key().is_none() || self.panel_mode.is_full() {
+            return false;
+        }
+        let Some(tree) = self.shown_layout() else { return false };
+        tree.panes().into_iter().any(|(row, area)| {
+            let (_, _, width, height) = vibest_ui::split::place(area.half(side), room);
+            row == tree.focused() && width >= minimum(side) && height >= 80.
+        })
+    }
+
     /// Menu choices allow a narrow pane below, but need readable room to the right.
     pub fn offers_side(&self, source: &Item, target: &RowId, side: Side, window: (f32, f32)) -> bool {
-        let least = if side == Side::Right { 200. } else { 100. };
+        if self.shown_key().is_none() || self.focused_row() != Some(target) || self.panel_mode.is_full() {
+            return false;
+        }
         if matches!(source,Item::Row(row) if row==target) {
             // The row already has the keyboard: the command opens a new shell next to it.
             let panel = (self.panel_mode != PanelMode::Hidden).then(|| self.main_share());
             let width = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel).main;
-            let Some(tree) = self.shown_layout() else { return false };
-            return tree.panes().into_iter().any(|(row, area)| {
-                let (_, _, w, h) = vibest_ui::split::place(area.half(side), (width, window.1 - PANE_FRAME * 2.));
-                row == target && w >= least && h >= 80.
-            });
+            return self.can_split(side, (width, window.1 - PANE_FRAME * 2.));
         }
-        self.fits(source, target, Some(side), window, least)
+        self.landing(source, target, Some(side), window, minimum(side))
+            .is_some()
     }
 
     /// The proposed tree can change the room shared with the right panel. Measure it, not the old tree.
-    pub fn fits(&self, source: &Item, target: &RowId, side: Option<Side>, window: (f32, f32), least: f32) -> bool {
-        let Some(next) = self.splits.propose(source, target, side, self.main_share) else {
-            return false;
-        };
+    pub fn landing(
+        &self,
+        source: &Item,
+        target: &RowId,
+        side: Option<Side>,
+        window: (f32, f32),
+        least: f32,
+    ) -> Option<[f32; 4]> {
+        let next = self.splits.propose(source, target, side, self.main_share)?;
         let before = self.split_of(target).map_or(1, |split| self.columns(split));
         let columns = self.columns(&next);
         let wanted = if next.makes_room || columns > before {
@@ -93,30 +113,35 @@ impl Store {
         };
         let panel = (self.panel_mode != PanelMode::Hidden).then_some((next.share, wanted));
         let room = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel);
-        let incoming = match source {
-            Item::Split { split_id } => self.splits.get(*split_id),
-            _ => None,
-        };
-        fits(
-            &next,
-            |row| match source {
+        let incoming = self.item_split(source);
+        let size = (room.main, window.1 - PANE_FRAME * 2.);
+        let mut bounds: Option<[f32; 4]> = None;
+        for (row, area) in next.layout.panes() {
+            let moves = match source {
                 Item::Row(id) => id == row,
                 Item::Split { .. } => incoming.is_some_and(|split| split.holds(row)),
-            },
-            (room.main, window.1 - PANE_FRAME * 2.),
-            least,
-        )
-    }
-}
-
-fn fits(next: &Split, incoming: impl Fn(&RowId) -> bool, room: (f32, f32), least: f32) -> bool {
-    next.layout.panes().into_iter().all(|(row, area)| {
-        if !incoming(row) {
-            return true;
+            };
+            if !moves {
+                continue;
+            }
+            let (x, y, w, h) = vibest_ui::split::place(area, size);
+            if w < least || h < 80. {
+                return None;
+            }
+            bounds = Some(match bounds {
+                None => [x, y, x + w, y + h],
+                Some([left, top, right, bottom]) => [left.min(x), top.min(y), right.max(x + w), bottom.max(y + h)],
+            });
         }
-        let (_, _, width, height) = vibest_ui::split::place(area, room);
-        width >= least && height >= 80.
-    })
+        let [left, top, right, bottom] = bounds?;
+        let offset = PANE_FRAME
+            + if self.sidebar_open() {
+                room.sidebar + PANE_FRAME
+            } else {
+                0.
+            };
+        Some([left + offset, top + PANE_FRAME, right - left, bottom - top])
+    }
 }
 
 #[cfg(test)]

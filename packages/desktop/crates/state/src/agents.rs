@@ -9,11 +9,6 @@ use crate::project_tabs::{Inventory, TabEntry};
 use crate::terminal_tabs::CoreTerminals;
 use crate::watch::pending_environments;
 
-/// The key of the pane that shows a session.
-pub fn pane_of(session: &Session) -> RowId {
-    session.key()
-}
-
 /// The session in a pane; None for a terminal, and for a session that is not among these.
 pub fn session_in<'a>(sessions: impl IntoIterator<Item = &'a Session>, pane: &RowId) -> Option<&'a Session> {
     let (environment, id) = pane.session_ids()?;

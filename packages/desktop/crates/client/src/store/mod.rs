@@ -44,7 +44,6 @@ use vibest_api::Client;
 use vibest_api::types::{AgentPageDataItem, HarnessModel};
 use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
-pub use vibest_state::agents::pane_of;
 use vibest_state::chat::Views;
 use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
@@ -520,6 +519,7 @@ impl Store {
             && let Some(row) = self.focused_row().cloned()
         {
             self.page = Page::Item(self.item_of(&row));
+            self.remember_focus();
         }
         self.offer_start();
         self.derive_project();
@@ -556,7 +556,7 @@ impl Store {
 
     fn derive_project(&mut self) {
         if let Some((group, session)) = self.group().zip(self.session()) {
-            let (key, pane) = (group.key.clone(), pane_of(session));
+            let (key, pane) = (group.key.clone(), session.key());
             self.last_agent.insert(key, pane);
         }
         self.project = self.group().zip(self.member()).map(|(group, member)| {

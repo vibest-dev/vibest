@@ -81,13 +81,13 @@ pub fn entries(app: &App, project: &ProjectKey, key: &RowId, window: (f32, f32))
 }
 
 /// The menu of an agent's card.
-pub fn of_agent(app: &App, project: &ProjectKey, pane: &RowId) -> Vec<MenuEntry> {
+pub fn of_agent(app: &App, project: &ProjectKey, pane: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(session) = store.session_at(pane) else {
         return vec![];
     };
     let mut entries = match session.address {
-        Some(_) => ways_to(store, session),
+        Some(_) => ways_to(store, session, window),
         None => vec![],
     };
     entries.extend(of_pane(store, pane));
@@ -96,8 +96,8 @@ pub fn of_agent(app: &App, project: &ProjectKey, pane: &RowId) -> Vec<MenuEntry>
 }
 
 /// The ways to see a helper: over the window, in a tab, and beside the pane with the keyboard.
-fn ways_to(store: &Store, session: &Session) -> Vec<MenuEntry> {
-    let pane = peek::pane_of(session);
+fn ways_to(store: &Store, session: &Session, window: (f32, f32)) -> Vec<MenuEntry> {
+    let pane = session.key();
     let looked = session.clone();
     let look = item("look", &icons::SEARCH, "Look into it", move |app, _| {
         peek::look(app, &looked);
@@ -114,8 +114,10 @@ fn ways_to(store: &Store, session: &Session) -> Vec<MenuEntry> {
         })
     };
     let mut entries = vec![look, open];
-    if store.can_keep(&pane) {
+    if store.can_keep(&pane, Side::Right, window) {
         entries.push(keep("keep-right", &icons::SPLIT_RIGHT, Side::Right));
+    }
+    if store.can_keep(&pane, Side::Down, window) {
         entries.push(keep("keep-down", &icons::SPLIT_DOWN, Side::Down));
     }
     entries

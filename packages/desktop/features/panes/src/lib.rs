@@ -122,7 +122,7 @@ pub fn is_looking(app: &App) -> bool {
 
 /// Opens the menu of an agent's card, where the pointer is in the window.
 pub fn open_agent_menu(app: &mut App, agent: &Session, x: f32, y: f32) {
-    app[&PANES].open_menu(MenuOf::Agent(peek::pane_of(agent), x, y));
+    app[&PANES].open_menu(MenuOf::Agent(agent.key(), x, y));
 }
 
 fn without_project(store: &Store, k: &Kit) -> El {
@@ -285,14 +285,18 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         return;
     };
     let k = cx.kit();
-    let Some(project) = app[&STORE].group().map(|group| &group.key) else {
-        return;
+    let project = match of {
+        MenuOf::New(owner) | MenuOf::Tab(owner, ..) => owner,
+        _ => {
+            let Some(group) = app[&STORE].group() else { return };
+            &group.key
+        }
     };
     let entries = match of {
         MenuOf::New(owner) => tabs::new_entries(app, owner, &k),
         MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab, cx.window_size()),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
-        MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
+        MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane, cx.window_size()),
         MenuOf::Harness => start::harnesses(app, project, &k),
         MenuOf::Role => start::roles(app, project),
         MenuOf::Machine => start::machines(app),

@@ -20,7 +20,6 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, icons};
 
-use crate::peek::pane_of;
 use crate::{MenuOf, PANES, new_menu, opens};
 use vibest_ui::split::Moved;
 
@@ -82,7 +81,7 @@ pub fn view(
         let parent = root(store, &key).filter(|_| wide >= BACK_ROOM).map(|starter| {
             let (env, session) = (starter.environment_id().to_owned(), starter.id().to_owned());
             let name = store
-                .terminal_at(&pane_of(starter))
+                .terminal_at(&starter.key())
                 .map_or_else(|| starter.session.title.clone(), |(_, title)| title);
             row()
                 .center_y()
@@ -142,7 +141,7 @@ fn switch(app: &App, pane: &RowId, k: &Kit) -> Option<El> {
 
 /// The way from a helper back to the session that started it, which is called as its tab is.
 pub fn back_button(store: &Store, starter: &Session, k: &Kit, go: impl Fn(&mut App) + 'static) -> El {
-    let tab = store.terminal_at(&pane_of(starter));
+    let tab = store.terminal_at(&starter.key());
     let title = tab.map_or_else(|| starter.session.title.clone(), |(_, title)| title);
     let button = Button::new(format!("Back to {title}"))
         .variant(ButtonVariant::GhostMuted)

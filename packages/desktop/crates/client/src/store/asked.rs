@@ -9,7 +9,7 @@ use vibest_state::identity::RowId;
 use vibest_state::model::is_disconnected;
 use vibest_state::watch::News;
 
-use super::{Change, Store, pane_of};
+use super::{Change, Store};
 
 /// What an agent asks, as it was read last.
 #[derive(Default)]
@@ -80,7 +80,7 @@ impl Store {
     fn waiting_panes(&self) -> Vec<RowId> {
         let waiting = self.waiting().into_iter();
         let agents = waiting.filter_map(|each| match each {
-            Waiting::Agent { session, .. } => Some(pane_of(session)),
+            Waiting::Agent { session, .. } => Some(session.key()),
             Waiting::Item(_) => None,
         });
         agents.collect()

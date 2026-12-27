@@ -6,7 +6,7 @@
 
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, TextArea, TextAreaMetrics};
-use vibest_client::store::{STORE, pane_of};
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::finish::ChangesNext;
 use vibest_ui::parts::{ASKED, pill};
@@ -32,7 +32,7 @@ fn go_on(app: &mut App) {
     let (page, store) = (&app[&CHANGES].page, &app[&STORE]);
     match page.next(store) {
         Some(ChangesNext::Ask(errand)) => {
-            let agent = page.worker(store).map(pane_of);
+            let agent = page.worker(store).map(|session| session.key());
             app[&STORE].send_errand(agent.as_ref(), errand);
         }
         Some(ChangesNext::Show(pull)) => {

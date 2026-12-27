@@ -122,9 +122,14 @@ impl Store {
     }
 
     /// Whether a helper of the project on screen can be kept beside the pane with the keyboard: it has no place yet.
-    pub fn can_keep(&self, pane: &RowId) -> bool {
+    pub fn can_keep(&self, pane: &RowId, side: Side, window: (f32, f32)) -> bool {
         let listed = self.group().is_some_and(|group| session_of(group, pane).is_some());
-        listed && self.tab().is_some() && self.split_of(pane).is_none() && self.shown_key().as_ref() != Some(pane)
+        listed
+            && self.split_of(pane).is_none()
+            && self.shown_key().as_ref() != Some(pane)
+            && self
+                .focused_row()
+                .is_some_and(|target| target != pane && self.offers_side(&self.item_of(pane), target, side, window))
     }
 
     /// Shows a session that has no place yet beside the pane with the keyboard.

@@ -233,12 +233,10 @@ impl Entries {
                     if &now.project_key != project {
                         return false;
                     }
-                    if tab.top_level && !now.is_top {
-                        if active.as_ref() == Some(&tab.row) {
-                            let machine = now.parent_environment_id.as_deref().unwrap_or(on);
-                            parent = now.parent_id.as_ref().map(|id| RowId::session(machine, id));
-                        }
-                        return false;
+                    // A remote starter may arrive later. Its helper keeps the same pane.
+                    if tab.top_level && !now.is_top && active.as_ref() == Some(&tab.row) {
+                        let machine = now.parent_environment_id.as_deref().unwrap_or(on);
+                        parent = now.parent_id.as_ref().map(|id| RowId::session(machine, id));
                     }
                     if !now.title.is_empty() {
                         tab.title.clone_from(&now.title);
@@ -347,34 +345,28 @@ impl Inventory {
         }
     }
 
-    pub fn close(&mut self, project: &ProjectKey, key: &RowId) -> Option<TabEntry> {
-        if !self.by_project.get(project)?.entry(key)?.closable() {
-            return None;
+    pub fn close(&mut self, project: &ProjectKey, key: &RowId) {
+        if self
+            .by_project
+            .get(project)
+            .and_then(|list| list.entry(key))
+            .is_some_and(TabEntry::closable)
+        {
+            self.remove(project, key);
         }
-        self.remove(project, key)
     }
 
-    pub fn remove(&mut self, project: &ProjectKey, key: &RowId) -> Option<TabEntry> {
-        let list = self.by_project.get_mut(project)?;
-        let selected = list.selected().is_some_and(|entry| &entry.row == key);
+    pub fn remove(&mut self, project: &ProjectKey, key: &RowId) {
+        let Some(list) = self.by_project.get_mut(project) else {
+            return;
+        };
         list.away.retain(|entry| &entry.row != key);
         list.take(key);
         if list.rows.is_empty() && list.away.is_empty() {
             self.by_project.remove(project);
-            return None;
         }
-        list.selected().filter(|_| selected).cloned()
     }
 
-    pub fn previous(&self, project: &ProjectKey) -> Option<&TabEntry> {
-        let list = self.by_project.get(project)?;
-        let active = &list.selected()?.row;
-        list.recent
-            .iter()
-            .find(|id| *id != active)
-            .and_then(|id| list.entry(id))
-            .or_else(|| list.entries().find(|tab| &tab.row != active))
-    }
     pub fn last_active(&self, project: &ProjectKey) -> Option<&TabEntry> {
         self.by_project.get(project)?.selected()
     }

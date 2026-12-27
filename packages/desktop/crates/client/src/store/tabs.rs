@@ -7,7 +7,7 @@ use vibest_state::project_tabs::{Change, TabEntry};
 use vibest_state::split_layout::Side;
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, Event, PanelMode, Store, pane_of, session_of};
+use super::{Beside, Event, PanelMode, Store, session_of};
 
 impl Store {
     pub fn tabs(&self, project: &ProjectKey) -> &[TabEntry] {
@@ -33,7 +33,7 @@ impl Store {
     pub fn group_row_key(&self, pane: RowId) -> RowId {
         self.session_at(&pane)
             .and_then(|session| self.snapshot().state.root_of(session))
-            .map_or(pane, pane_of)
+            .map_or(pane, Session::key)
     }
 
     pub fn place_group_row(&mut self, project: &ProjectKey, key: &RowId, target: &RowId, after: bool) {
@@ -81,14 +81,6 @@ impl Store {
             return None;
         }
         Some(self.displayed(self.focused_row()?)?.1)
-    }
-
-    pub fn tab_in(&self, project: &ProjectKey) -> Option<&TabEntry> {
-        let row = self.row_in(project)?;
-        if self.start_at(project, Some(row)).is_some() {
-            return None;
-        }
-        Some(self.displayed(row)?.1)
     }
 
     pub(super) fn row_in(&self, project: &ProjectKey) -> Option<&RowId> {
@@ -212,9 +204,6 @@ impl Store {
     pub fn select_tab(&mut self, project: &ProjectKey, key: &RowId) {
         let list = self.inventory.by_project.get(project);
         if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
-            if key.session_ids().is_some() && self.has_ended(key) {
-                self.views.show(key, true);
-            }
             self.activate(project.clone(), entry);
         }
     }

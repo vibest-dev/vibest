@@ -72,6 +72,25 @@ pub fn expected(mut answer: Value, input: &Value, call: &str) -> Value {
                 answer["byProject"]["shop"] = kept;
             }
             let after = &mut answer["byProject"]["shop"];
+            // A helper loses its sidebar slot, not its inventory entry or its pane.
+            if let Some(mut demoted) = before["entries"]
+                .as_array()
+                .and_then(|entries| {
+                    entries.iter().find(|entry| {
+                        entry["topLevel"] == true
+                            && input["sessions"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .any(|s| s["sessionId"] == entry["sessionId"] && s["isTop"] == false)
+                    })
+                })
+                .cloned()
+            {
+                demoted["topLevel"] = json!(false);
+                after["entries"].as_array_mut().unwrap().push(demoted);
+                after["mru"] = before["mru"].clone();
+            }
             let selected = after["activeKey"].clone();
             if let Some(recent) = after["mru"].as_array_mut()
                 && recent.contains(&selected)
@@ -114,8 +133,12 @@ pub fn answer(call: &str, input: &Value) -> Value {
                 .find(|tab| tab.row.to_string() == text(input, "tab"))
                 .unwrap()
                 .key();
-            let selected = tabs.close(&project, &key);
-            json!({ "next": single(&tabs), "focus": selected.as_ref().map(printed) })
+            let before = tabs.last_active(&project).map(TabEntry::key);
+            tabs.close(&project, &key);
+            let selected = tabs
+                .last_active(&project)
+                .filter(|entry| before.as_ref() != Some(&entry.row));
+            json!({ "next": single(&tabs), "focus": selected.map(printed) })
         }
         "pruneProjectTabs" => {
             let mut input = input.clone();
@@ -125,7 +148,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
             tabs.prune(&serde_json::from_value(input).unwrap());
             single(&tabs)
         }
-        "previousProjectTab" => json!(tabs.previous(&project).map(printed)),
         "lastActiveProjectTab" => json!(tabs.last_active(&project).map(printed)),
         "findProjectForSession" => {
             let tab = &input["tab"];
@@ -234,9 +256,11 @@ fn closing_takes_a_tab_that_was_put_away_too() {
 fn removing_takes_a_running_main_tab_and_one_that_was_put_away() {
     let mut tabs = three_sessions();
     let [a, b] = ["a", "b"].map(|id| RowId::session("mac", id));
-    assert!(tabs.close(&shop(), &b).is_none());
+    tabs.close(&shop(), &b);
+    assert_eq!(tabs.last_active(&shop()).unwrap().row, b);
+    tabs.remove(&shop(), &b);
     assert_eq!(
-        tabs.remove(&shop(), &b).map(|next| next.key()),
+        tabs.last_active(&shop()).map(TabEntry::key),
         Some(RowId::session("mac", "h"))
     );
     assert_eq!(row(&tabs), ["a", "h"]);
@@ -253,7 +277,8 @@ fn archiving_the_only_tab_of_a_panel_returns_focus_to_the_surviving_row() {
     let b = RowId::session("mac", "b");
     let h = RowId::session("mac", "h");
     splits.put(Item::Row(b.clone()), &h, Some(Side::Down), 0.5);
-    assert_eq!(tabs.remove(&shop(), &b).unwrap().label(), "h");
+    tabs.remove(&shop(), &b);
+    assert_eq!(tabs.last_active(&shop()).unwrap().label(), "h");
     assert_eq!(splits.detach(&b), Some(h));
     assert_eq!(splits.iter().count(), 0);
     assert_eq!(row(&tabs), ["a", "h"]);

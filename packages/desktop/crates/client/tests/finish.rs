@@ -17,7 +17,7 @@ use vibest_client::changes_page::ChangesPage;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::pulls_page::PullsPage;
-use vibest_client::store::{Page, pane_of};
+use vibest_client::store::Page;
 use vibest_state::finish::{ChangesNext, PullNext};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullState;
@@ -93,7 +93,7 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
     let Some(ChangesNext::Ask(errand)) = changes.next(&store) else {
         panic!("nothing is asked");
     };
-    let agent = changes.worker(&store).map(pane_of);
+    let agent = changes.worker(&store).map(|session| session.key());
     assert_eq!(agent, Some(RowId::session(LOCAL, ID)));
 
     let send = format!("POST /api/session/{ID}/send");

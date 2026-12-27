@@ -121,16 +121,18 @@ impl Store {
     pub fn free_row(&self, project: &ProjectKey) -> Option<RowId> {
         let list = self.inventory.by_project.get(project)?;
         let shown = self.focused_row();
+        let free = |row: &&RowId| {
+            Some(*row) != shown
+                && self.split_of(row).is_none()
+                && list
+                    .rows
+                    .iter()
+                    .any(|tab| &tab.row == *row && (tab.top_level || row.address().is_some()))
+        };
         list.recent
             .iter()
-            .chain(list.rows.iter().map(|entry| &entry.row))
-            .find(|row| {
-                Some(*row) != shown
-                    && self.split_of(row).is_none()
-                    && list
-                        .entry(row)
-                        .is_some_and(|entry| entry.top_level || entry.row.address().is_some())
-            })
+            .find(free)
+            .or_else(|| self.sidebar.home(project)?.rows.iter().find(free))
             .cloned()
     }
 
@@ -169,6 +171,9 @@ impl Store {
             && let Some((key, _)) = self.inventory.find(&row)
         {
             let project = key.clone();
+            if self.has_ended(&row) {
+                self.views.show(&row, true);
+            }
             if let Some(list) = self.inventory.by_project.get_mut(&project) {
                 list.select(row);
             }
@@ -231,6 +236,28 @@ impl Store {
             self.show_item(item);
         } else {
             self.replace_work(old, Page::Item(item));
+        }
+    }
+
+    /// Only a confirmed archive retires a project. A machine going away does not.
+    pub fn project_archived(&mut self, project: &ProjectKey) {
+        if let Some(list) = self.inventory.by_project.remove(project) {
+            self.track(
+                list.rows
+                    .into_iter()
+                    .chain(list.away)
+                    .map(|entry| Change::Gone(project.clone(), entry.row))
+                    .collect(),
+            );
+        }
+        let retired = Page::Project(project.clone());
+        if self.last_work.as_ref() == Some(&retired) {
+            self.last_work = Some(Page::Home);
+        }
+        if self.page == retired {
+            self.open(Page::Home);
+        } else {
+            self.derive_project();
         }
     }
 
