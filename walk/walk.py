@@ -238,12 +238,31 @@ def table_rows():
     return uniq
 
 
+def show_list():
+    try:
+        named("Sort by Name", start=True)
+        return
+    except LookupError:
+        pass
+    try:
+        click_name("Library", wait=4)
+    except LookupError:
+        open_library()
+    time.sleep(1)
+
+
 def folder_row(path):
     needle = path.split("/")[-1]
+    show_list()
     shot(f"{PHASE}-row", keep=True)
     found = ocr_at(f"{PHASE}-row", needle)
     if found and found["x"] - win["x"] > 255:
-        return found
+        try:
+            head = named("Sort by Name", start=True)
+            if found["y"] >= head["y"] + head["h"] - 2:
+                return found
+        except LookupError:
+            pass
     for label in (f"Expand {path}", f"Collapse {path}", f"Open {path}", path):
         try:
             return see(label, start=True, wait=3)

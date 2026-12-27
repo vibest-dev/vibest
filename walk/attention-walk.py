@@ -1,5 +1,4 @@
-import json, os, pty, subprocess, threading, time, traceback
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import json, os, subprocess, time, traceback
 
 from ui import HOME, OUT, click, find_window, place, pt, row, see, sh, shot, start_app, win
 
@@ -106,53 +105,35 @@ root = Column([
 asker = {"id": None}
 
 
+def write_ui(name, ui):
+    path = f"/tmp/walk/{name}.a2ui"
+    with open(path, "w") as out:
+        out.write(ui)
+    return path
+
+
 def start_model():
-    class Reply(BaseHTTPRequestHandler):
-        def do_GET(self):
-            body = b'{"data":[{"id":"m","object":"model"}]}'
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def do_POST(self):
-            length = int(self.headers.get("Content-Length", "0"))
-            self.rfile.read(length)
-            body = (
-                'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":null}]}\n\n'
-                'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}\n\n'
-                "data: [DONE]\n\n"
-            ).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *_args):
-            return
-
-    server = HTTPServer(("127.0.0.1", 0), Reply)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return f"http://127.0.0.1:{server.server_port}/v1"
+    log = open(f"{OUT}/model.log", "a")
+    env = os.environ.copy()
+    env["MODEL_LOG"] = f"{OUT}/model.log"
+    subprocess.Popen(["node", f"{os.environ['WALK']}/model.mjs"], stdout=log, stderr=log, env=env, start_new_session=True)
+    time.sleep(0.5)
 
 
 def start_asker():
-    url = start_model()
-    folder = "/tmp/walk/pi"
+    folder = f"{HOME}/.pi/agent"
     os.makedirs(folder, exist_ok=True)
     with open(f"{folder}/settings.json", "w") as out:
-        json.dump({"defaultProvider": "fake", "defaultModel": "m"}, out)
+        json.dump({"defaultProvider": "local", "defaultModel": "local", "quietStartup": True}, out)
     with open(f"{folder}/models.json", "w") as out:
         json.dump(
             {
                 "providers": {
-                    "fake": {
-                        "baseUrl": url,
-                        "apiKey": "fake",
+                    "local": {
+                        "baseUrl": "http://127.0.0.1:8931/v1",
+                        "apiKey": "none",
                         "api": "openai-completions",
-                        "models": [{"id": "m", "contextWindow": 100000, "maxTokens": 1000}],
+                        "models": [{"id": "local", "contextWindow": 200000, "maxTokens": 8000}],
                     }
                 }
             },
@@ -162,10 +143,22 @@ def start_asker():
         json.dump({os.path.realpath(SHOP): True}, out)
     env = os.environ.copy()
     env["PI_CODING_AGENT_DIR"] = folder
-    pid, _fd = pty.fork()
-    if pid == 0:
-        os.chdir(SHOP)
-        os.execvpe("vibest", ["vibest", "--harness", "pi", "Wait for the walk."], env)
+    env["PI_SKIP_VERSION_CHECK"] = "1"
+    env["PI_OFFLINE"] = "1"
+    started = subprocess.run(
+        ["vibest", "--harness", "pi", "--detach", "--", "Open the plan."],
+        cwd=SHOP,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        stdin=subprocess.DEVNULL,
+    )
+    note("   start pi " + (started.stdout + started.stderr).strip()[:500])
+    if started.returncode:
+        failed.append("start asker")
+        note("   asker missing")
+        return None
     end = time.time() + 20
     while time.time() < end:
         code, said = shell("vibest ls --full", cwd=SHOP, wait=10)
@@ -190,26 +183,39 @@ def start_asker():
     return None
 
 
-def open_item(summary, ui):
-    path = f"/tmp/walk/{summary[:12].replace(' ', '-')}.a2ui"
-    with open(path, "w") as out:
-        out.write(ui)
-    prefix = f"VIBEST_SESSION_ID={asker['id']} " if asker["id"] else ""
-    code, said = shell(f"{prefix}vibest attention open {json.dumps(summary)} --ui {path}", cwd=SHOP)
-    if code:
-        failed.append("open " + summary[:24])
-    if '"sessionId":null' in said.replace(" ", ""):
-        failed.append("item has no session")
+def wait_item(summary, wait=20):
+    end = time.time() + wait
+    said = ""
+    while time.time() < end:
+        code, said = shell("vibest attention ls", cwd=SHOP, wait=10)
+        if summary in said:
+            if '"sessionId":null' in said.replace(" ", ""):
+                failed.append("item has no session")
+            return said
+        time.sleep(0.5)
+    failed.append("missing " + summary[:24])
     return said
+
+
+def ask(line):
+    if not asker["id"]:
+        failed.append("no asker")
+        return
+    shell(f"vibest send {asker['id']} -- {json.dumps(line)}", cwd=SHOP)
 
 
 def walk():
     note(f"-- setup {PHASE} {TARGET}")
     os.makedirs(SHOP, exist_ok=True)
     shell("git init -q -b main && echo '# shop' > README.md && git add README.md && git -c user.name=Sam -c user.email=sam@fernway.example commit -q -m Start", cwd=SHOP)
+    write_ui("plan", PLAN)
+    write_ui("question", QUESTION)
+    write_ui("plain", PLAIN)
+    start_model()
     shell("vibest server start")
     shell("vibest project add", cwd=SHOP)
     start_asker()
+    wait_item("Plan with a shell block")
     start_app()
     place()
     wide, high = map(int, pt("screen").split())
@@ -224,7 +230,7 @@ def walk():
     time.sleep(1)
     shot(f"{PHASE}-01-attention", keep=True)
 
-    open_item("Plan with a shell block", PLAN)
+    wait_item("Plan with a shell block")
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
@@ -260,7 +266,8 @@ def walk():
     except LookupError:
         failed.append("copy code")
 
-    open_item("Use this config?", QUESTION)
+    ask("Open the question.")
+    wait_item("Use this config?")
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
@@ -269,7 +276,8 @@ def walk():
     if "port" not in question or "8080" not in question:
         failed.append("question code")
 
-    open_item("Fix *_a_* in <b> #1.  Go on?", PLAIN)
+    ask("Open the plain item.")
+    wait_item("Fix *_a_* in <b> #1.  Go on?")
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
