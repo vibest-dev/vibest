@@ -34,7 +34,7 @@ pub struct ProjectGroup {
     /// The machine that stands after the label while a project of the same name is on another one; None for this one.
     pub machine: Option<String>,
     pub members: Vec<ProjectMember>,
-    /// The sessions no listed session started.
+    /// The live sessions no listed session started. A starter that has ended is listed until it is archived.
     pub tops: Vec<Session>,
     pub sessions: Vec<Session>,
     pub earlier: Vec<Arc<Session>>,
@@ -80,11 +80,13 @@ pub fn folder_key(p: &Project) -> ProjectKey {
     }
 }
 
-/// The agents a session started, each followed by those it started itself (groupAgents).
+/// The live agents a session started, each followed by those it started itself. Those of one that has ended stay.
 pub fn group_agents(group: &ProjectGroup, parent: &Session) -> Vec<Session> {
-    let agents = group.sessions.iter().filter(|s| parent.started(s));
-    agents
-        .flat_map(|s| std::iter::once(s.clone()).chain(group_agents(group, s)))
+    let live = group.sessions.iter().map(|s| (s, true));
+    let ended = group.earlier.iter().map(|s| (s.as_ref(), false));
+    live.chain(ended)
+        .filter(|(s, _)| parent.started(s))
+        .flat_map(|(s, is_live)| is_live.then(|| s.clone()).into_iter().chain(group_agents(group, s)))
         .collect()
 }
 
@@ -166,7 +168,12 @@ pub fn active_project_member<'a>(group: &'a ProjectGroup, selected: Option<&Sess
 
 pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
     let local = state.local_environment_id.as_deref();
-    let listed: HashSet<_> = state.sessions.iter().map(Session::key).collect();
+    let listed: HashSet<_> = state
+        .sessions
+        .iter()
+        .map(Session::key)
+        .chain(state.earlier.keys().cloned())
+        .collect();
     let started_by_listed = |s: &&Session| {
         s.parent
             .as_ref()
@@ -196,11 +203,6 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                     .cmp(&here(a))
                     .then_with(|| locale_compare(&a.place.environment_id, &b.place.environment_id))
             });
-            // One started from another machine stands under its starter only where the two share the project.
-            let is_under = |s: &&Session| started_by_listed(s) || sessions.iter().any(|by| by.started(s));
-            let mut tops: Vec<Session> = sessions.iter().filter(|s| !is_under(s)).cloned().collect();
-            tops.sort_by(steady);
-            sessions.sort_by(by_recent);
             let mut earlier: Vec<_> = state
                 .earlier
                 .values()
@@ -208,6 +210,14 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                 .cloned()
                 .collect();
             earlier.sort_by(|a, b| by_recent(a, b));
+            // One started from another machine stands under its starter only where the two share the project.
+            let is_under = |s: &&Session| {
+                let mut here = sessions.iter().chain(earlier.iter().map(AsRef::as_ref));
+                started_by_listed(s) || here.any(|by| by.started(s))
+            };
+            let mut tops: Vec<Session> = sessions.iter().filter(|s| !is_under(s)).cloned().collect();
+            tops.sort_by(steady);
+            sessions.sort_by(by_recent);
             let label = label_of(&members[0].project);
             ProjectGroup {
                 key,

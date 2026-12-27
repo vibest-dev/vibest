@@ -68,9 +68,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .fill(p.sidebar)
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
-        .child(reveal::edge())
         .children(drawer)
-        .child(page);
+        .child(page)
+        // Before the page it lost a resting pointer once the sidebar had come, which then went and came again and again.
+        .child(reveal::edge());
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
     lands(

@@ -1,7 +1,9 @@
 //! Sidebar order and what the desktop keeps between starts.
 
 use super::*;
+use vibest_state::groups::group_agents;
 use vibest_state::identity::{Field, RowId};
+use vibest_state::project_tabs::TabEntry;
 
 #[tokio::test]
 async fn row_commands_follow_the_sidebar_order_across_panels() {
@@ -35,7 +37,7 @@ async fn row_commands_follow_the_sidebar_order_across_panels() {
 }
 
 #[tokio::test]
-async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_restart() {
+async fn sessions_that_ended_keep_their_home_and_open_their_conversation_after_a_restart() {
     let mut data = fixture("focus");
     let sessions = &mut data["steps"][2]["lists"]["sessions"];
     let sample = sessions[0].clone();
@@ -47,23 +49,13 @@ async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_rest
             session["sessionId"] = json!(format!("ses_{n:012x}FixtureFixture"));
             session["parentSessionId"] = Value::Null;
             session["title"] = json!(format!("Stall {n:03}"));
-            if n > 10 {
-                session["state"] = json!("stopped");
-                session["terminal"] = Value::Null;
-            } else {
-                session["terminal"]["target"]["address"] = json!(format!("t{n}"));
-            }
+            session["terminal"]["target"]["address"] = json!(format!("t{n}"));
             session
         })
         .collect();
     *sessions = Value::Array(rows);
     let service = FakeVibestd::from_state_fixture(&data);
-    let (mut before, woken) = store_over(&service, &json!([])).await;
-    until(&woken, || {
-        before.poll();
-        before.group_of(&cards).unwrap().earlier.len() == 90
-    })
-    .await;
+    let (mut before, _) = store_over(&service, &json!([])).await;
     let order = |store: &Store| {
         store
             .group_rows(&cards)
@@ -79,8 +71,12 @@ async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_rest
     let last = RowId::session(on, "ses_000000000064FixtureFixture");
     before.select_tab(&cards, &last);
     assert_eq!(before.shown_key(), Some(last.clone()));
-    assert!(before.is_chat(&last));
     before.open(Page::Attention);
+    let sessions = data["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    for session in &mut sessions[10..] {
+        session["state"] = json!("stopped");
+        session["terminal"] = Value::Null;
+    }
     let restarted = FakeVibestd::from_state_fixture(&data);
     let (mut after, woken) = store_over(&restarted, &json!([])).await;
     after.restore(before.saved());
@@ -91,6 +87,7 @@ async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_rest
     .await;
     assert!(after.leave_page());
     assert_eq!(after.shown_key(), Some(last.clone()));
+    assert!(after.is_chat(&last));
     assert_eq!(order(&after), home);
     let row = &home[2];
     after.put_away(&cards, row);
@@ -114,6 +111,54 @@ async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_rest
     assert_eq!(order(&after).len(), 99);
     after.select_tab(&cards, &last);
     assert_eq!(order(&after), home);
+}
+
+#[tokio::test]
+async fn an_ended_session_comes_put_away_and_keeps_its_agents() {
+    let cards = ProjectKey::repository("h/cards");
+    let mut data = fixture("focus");
+    let sessions = &mut data["steps"][2]["lists"]["sessions"];
+    let on = sessions[0]["environmentId"].as_str().unwrap().to_owned();
+    let row = |n: usize| RowId::session(&on, &format!("ses_{n:012x}FixtureFixture"));
+    // 1 has ended and had started 2, which has ended too and had started 3. 4 is the person's.
+    let list = [
+        (1, None, true),
+        (2, Some(1), true),
+        (3, Some(2), false),
+        (4, None, false),
+    ];
+    let sample = sessions[0].clone();
+    *sessions = list
+        .into_iter()
+        .map(|(n, by, has_ended)| {
+            let mut session = sample.clone();
+            session["sessionId"] = json!(row(n).session_ids().unwrap().1);
+            session["parentSessionId"] = json!(by.map(|by| row(by).session_ids().unwrap().1.to_owned()));
+            session["terminal"]["target"]["address"] = json!(format!("t{n}"));
+            if has_ended {
+                session["state"] = json!("stopped");
+                session["terminal"] = Value::Null;
+            }
+            session
+        })
+        .collect();
+    let service = FakeVibestd::from_state_fixture(&data);
+    let (mut store, woken) = store_over(&service, &json!([])).await;
+    until(&woken, || {
+        store.poll();
+        store.group_of(&cards).unwrap().earlier.len() == 2
+    })
+    .await;
+    let keys = |tabs: Vec<&TabEntry>| tabs.into_iter().map(TabEntry::key).collect::<Vec<_>>();
+    assert_eq!(keys(store.group_rows(&cards)), [row(4)]);
+    let away = keys(store.away(&cards));
+    assert!(away.contains(&row(1)) && !away.contains(&row(2)));
+    assert_eq!(store.group_row_key(row(3)), row(1));
+    let group = store.group_of(&cards).unwrap();
+    let agents = group_agents(group, store.session_at(&row(1)).unwrap());
+    assert_eq!(agents.iter().map(Session::key).collect::<Vec<_>>(), [row(3)]);
+    store.select_tab(&cards, &row(1));
+    assert_eq!(keys(store.group_rows(&cards)), [row(4), row(1)]);
 }
 
 #[tokio::test]
