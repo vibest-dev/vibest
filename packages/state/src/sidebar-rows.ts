@@ -167,7 +167,7 @@ const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number
   const own = rows.filter((row) => !row.pinned)
   const open = input.openProjects.includes(group.key)
   const below = open ? own : own.filter((row) => row.active)
-  const hidden = own.filter((row) => !below.includes(row))
+  const hidden = open ? [] : own.filter((row) => !row.active)
 
   return {
     pinned,
