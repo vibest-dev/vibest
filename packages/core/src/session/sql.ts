@@ -229,6 +229,14 @@ export const openExecution = (sql: SqlClient.SqlClient, sessionId: string) =>
     Effect.map((rows) => rows[0]?.id),
   )
 
+export const unattended = (sql: SqlClient.SqlClient, sessionId: string) =>
+  sql<{ request: string; execution: number }>`SELECT substr(request_id, instr(request_id, 'aut:')) AS request,
+      recipient_execution_id AS execution FROM inbox
+    WHERE recipient_session_id = ${sessionId}
+      AND ((run_project_id IS NOT NULL AND request_id LIKE 'aut:%') OR request_id LIKE 'plan:%:aut:%')
+      AND recipient_execution_id = (SELECT max(id) FROM execution WHERE session_id = ${sessionId})
+    LIMIT 1`.pipe(Effect.map((rows) => rows[0]))
+
 export const wasTaken = (sql: SqlClient.SqlClient, id: string, execution: number) =>
   sql<{ taken: number }>`SELECT (started_at IS NOT NULL OR typed IS NOT NULL) AS taken
     FROM execution WHERE session_id = ${id} AND id = ${execution}`.pipe(Effect.map((rows) => rows[0]?.taken === 1))

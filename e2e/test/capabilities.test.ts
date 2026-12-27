@@ -56,6 +56,7 @@ const skippedOnGate = new Set([
 
 const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["AUTO12", "packages/cli/test/integration/server/automation.test.ts"],
+  ["AUTO14", "packages/core/test/unattended.test.ts and session-requests.test.ts"],
   ["CFG1", "packages/schema/test/config.test.ts, packages/core/test/config.test.ts and the plugin reload tests"],
   [
     "CFG2",

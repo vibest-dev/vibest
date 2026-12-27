@@ -733,3 +733,14 @@ describe("a 0.0.2-beta.17 execution end", () => {
     }
   })
 })
+
+describe("a Grok Build call that asks to leave plan mode", () => {
+  it("is exit_plan_mode, or SwitchMode while in plan mode", () => {
+    const asks = (toolName: string, permissionMode: string) => grok.asksForPlan?.({ toolName, permissionMode })
+
+    assert.isTrue(asks("exit_plan_mode", "plan"))
+    assert.isTrue(asks("SwitchMode", "plan"))
+    assert.isFalse(asks("SwitchMode", "bypassPermissions"))
+    assert.isFalse(asks("read_file", "plan"))
+  })
+})

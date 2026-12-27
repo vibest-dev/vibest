@@ -102,7 +102,10 @@ export const make = Effect.gen(function* () {
     const seen = terminal === undefined ? ("absent" as const) : yield* typed.agentSeen(h, terminal, session)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
-    if (blocked && state === "blocked" && terminal !== undefined) return yield* typed.answerPlan(h, session, terminal)
+    const planHeld = definition?.planWaits !== undefined && (yield* sessionStore.unattended(id)) !== undefined
+
+    if ((blocked || planHeld) && state === "blocked" && terminal !== undefined)
+      return yield* typed.answerPlan(h, session, terminal)
 
     if (blocked || (state !== undefined && busy(state))) return
 
