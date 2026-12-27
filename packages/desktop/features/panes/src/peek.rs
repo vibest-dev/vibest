@@ -256,15 +256,27 @@ fn of_terminal(store: &Store, project: &ProjectKey, pane: &RowId, title: &str, k
     bar(runs, title, store.status_of(pane), None, buttons, k)
 }
 
+/// A row of the sidebar has the pin of its menu there, a helper the one of the Agents list.
 fn pin(store: &Store, pane: &RowId, k: &Kit) -> Option<El> {
-    let is_pinned = store.pinned(pane)?;
+    let item = store.item_of(pane);
+    let is_helper = store.parent_of(pane).is_some();
+    let is_pinned = match is_helper {
+        true => store.pinned(pane)?,
+        false => store
+            .item_entry(&item)
+            .filter(|(_, entry)| entry.in_sidebar())
+            .map(|_| store.is_pinned(&item))?,
+    };
     let pane = pane.clone();
     let (glyph, label) = match is_pinned {
         true => (&icons::PIN_OFF, "Unpin"),
         false => (&icons::PIN, "Pin"),
     };
     let button = icon_button(glyph, label, is_pinned);
-    let button = button.on_press(move |app: &mut App| app[&STORE].pin(&pane, !is_pinned));
+    let button = button.on_press(move |app: &mut App| match is_helper {
+        true => app[&STORE].pin(&pane, !is_pinned),
+        false => app[&STORE].pin_item(&item, !is_pinned),
+    });
     Some(button.build(k).key("peek-pin"))
 }
 

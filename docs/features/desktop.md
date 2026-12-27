@@ -47,7 +47,8 @@ and each of the others is again where it was, pinned or not. A project with one 
 rows are all pinned stays as a line with a plus. The card of a pinned row names its project. Pinned takes at most 45 % of
 the sidebar's height and then scrolls by itself; without a pinned row it has no heading. A pin stays after a restart,
 when its session ends or is handed off, and when a terminal becomes a session. It goes when the row is unpinned, put
-away, archived or closed. Next session goes through the pinned rows first. The pin in Agents is another one.
+away, archived or closed. Next session goes through the pinned rows first. The preview of a row has the same pin; that of
+a helper has the one of Agents, which is another.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
