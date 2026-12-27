@@ -119,18 +119,22 @@ fn reply(shown: &Attention, key: &AskKey) -> String {
 }
 
 #[tokio::test]
-async fn a_form_answers_the_session_that_asks() {
-    let vibestd = focus();
-    let id = "att_000000000002FixtureFixture";
-    let (store, woken) = asking(&vibestd, &json!([ask(id)])).await;
-    let (mut shown, key) = (Attention::default(), (HERE.to_owned(), id.to_owned()));
-    let field = written(&mut shown, &store, &woken, &key).await;
-    *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
-    let message = reply(&shown, &key);
-    shown.send(&store, &key, "prj_00000000000cFixtureFixture", Some(message));
-    until(&woken, || shown.sent[0].job.is_ready()).await;
-    let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
-    assert_eq!(sent, [Some(json!({ "attentionId": id, "message": "Use main." }))]);
+async fn a_form_answers_the_session_that_asks_whether_it_runs_or_not() {
+    let stopped = focus();
+    let none = page(&json!([]));
+    stopped.data().answers.insert(format!("GET /api/session {HERE}"), none);
+    for vibestd in [focus(), stopped] {
+        let id = "att_000000000002FixtureFixture";
+        let (store, woken) = asking(&vibestd, &json!([ask(id)])).await;
+        let (mut shown, key) = (Attention::default(), (HERE.to_owned(), id.to_owned()));
+        let field = written(&mut shown, &store, &woken, &key).await;
+        *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
+        let message = reply(&shown, &key);
+        shown.send(&store, &key, "prj_00000000000cFixtureFixture", Some(message));
+        until(&woken, || shown.sent[0].job.is_ready()).await;
+        let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
+        assert_eq!(sent, [Some(json!({ "attentionId": id, "message": "Use main." }))]);
+    }
 }
 
 #[tokio::test]

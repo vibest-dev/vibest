@@ -40,10 +40,10 @@ pub fn ask_sections<'o, 'g, 's>(waiting: &'o [Waiting<'g, 's>]) -> Vec<AskSectio
     sections
 }
 
-/// The session an attention item asks from.
+/// The session an attention item asks from, whether it runs or not.
 pub fn asker<'g>(group: &'g ProjectGroup, info: &AttentionInfo, environment_id: &str) -> Option<&'g Session> {
     let id = info.session_id.as_ref()?;
-    group.sessions.iter().find(|s| s.is(environment_id, id))
+    group.listed().find(|s| s.is(environment_id, id))
 }
 
 /// The issue an attention item is about.

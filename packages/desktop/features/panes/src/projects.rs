@@ -1,6 +1,6 @@
 //! One pass over the visible leaves, even when several belong to the same project.
 
-use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el};
+use rune::{Cx, El, PointerButton, PointerEvent, Tx, col, el};
 use rune_kit::KitCx as _;
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{PanelMode, STORE};
@@ -113,13 +113,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
                 &p,
             )
         };
-        let body = body
-            .mount_whole()
-            .transition(Transition::none())
-            .w_full()
-            .grow(1.)
-            .shrink()
-            .min_h(0.);
+        let body = motion::at_once(body).w_full().grow(1.).shrink().min_h(0.);
         let active = leaf == store.focused_row();
         let fade = app[&FILES].settings().pane_fade as f32;
         let veil = (!active && fade > 0.).then(|| {

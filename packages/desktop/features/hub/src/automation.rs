@@ -33,6 +33,8 @@ use crate::{empty, heading, line, list_and_detail, note, page, part, prose, scro
 
 /// Code and output scroll past this height (herdr-app vibest-hub CODE_MAX).
 const CODE_MAX: f32 = 420.0;
+/// A section that folds shows at least so many without a click.
+const FEW: usize = 3;
 const ROW_GAP: f32 = SPACING_0_5;
 const ROW_PAD: f32 = SPACING_2;
 
@@ -153,7 +155,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
     let AutomationSection { title, shown, items } = section;
     let count = items.len();
     let is_open = app[&AUTOMATION].unfolded.contains(title);
-    let folds = shown.filter(|shown| count > *shown);
+    let folds = shown.map(|shown| shown.max(FEW)).filter(|shown| count > *shown);
     let rows = folds.filter(|_| !is_open).unwrap_or(count);
     let fold = folds.map(|_| {
         let words = if is_open { "Show less" } else { "Show all" };

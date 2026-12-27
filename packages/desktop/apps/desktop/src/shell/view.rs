@@ -8,13 +8,14 @@
 //! While something slides, only the edge it shares with the page moves, and what stands at the page's other edge stays
 //! where it is. So nothing here takes its new width at once: text that breaks at that width does, where it is drawn.
 
-use rune::{Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row};
+use rune::{Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Tx, col, el, row};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
 use vibest_ui::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, PANE_FRAME, PANE_HANDLE, SIZE_BAR};
 use vibest_ui::theme::Palette;
@@ -155,7 +156,6 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     };
     let page = row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
     // Another page or project is there at once.
-    let at_once = |el: El| el.mount_whole().transition(Transition::none());
     let page = at_once(page.key(page_key(store)));
     let Some(project) = store.project().and(store.group()) else {
         return page;
