@@ -144,7 +144,8 @@ platform, B checks its SHA-256 against the release's before anything is replaced
 `vibest upgrade` there, and, once it was replaced, the command asks in a terminal whether to restart the agents running
 on B ([U23](update.md#u23-restarting-every-agent)), where Enter means yes; after a no, or without a terminal, they keep
 running. Then A reconnects at once, so `vibest environment ls` shows B connected on this version when the command
-returns. A version with
+returns. An upgrade run on B itself ends the same way: A sees B's vibestd stop, shows B `connecting` and reconnects by
+itself. Checked by `packages/cli/test/integration/server/machines-connect.test.ts`. A version with
 no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
 nothing is changed on B.
 B keeps exactly one vibest install. A B with no vibest, or whose one vibest is where install.sh puts it
