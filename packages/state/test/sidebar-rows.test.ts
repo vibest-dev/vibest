@@ -84,9 +84,12 @@ const DOCS = agent("c", "Docs")
 
 const shell = (id: string, title: string, fields: Partial<ProjectTerminal> = {}): ProjectTerminal => ({
   tabId: `tb-${id}`,
-  space: { id: "vibest-shop", machine: null },
+  spaceId: "vibest-shop",
+  projectKey: KEY,
+  member: { environmentId: LOCAL, label: null, machine: null, project: project("shop", KEY) },
   terminal: `t-${id}`,
   title,
+  program: "Terminal",
   status: "idle",
   active: false,
   ...fields,

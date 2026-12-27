@@ -1,4 +1,4 @@
-import type { ProjectGroup } from "./project-groups.ts"
+import type { ProjectGroup, ProjectMember } from "./project-groups.ts"
 
 export const TAB_PREFIX = "vibest-"
 
@@ -10,15 +10,22 @@ export const isProjectSpace = (id: string): boolean => local(id).startsWith(TAB_
 
 export const isProjectTab = (tab: string | null | undefined): boolean => local(tab ?? "").startsWith(TAB_PREFIX)
 
-export const groupOfSpace = (
+export interface SpacePlace {
+  readonly group: ProjectGroup
+  readonly member: ProjectMember
+}
+
+export const placeOfSpace = (
   groups: readonly ProjectGroup[],
-  space: { readonly id: string; readonly machine: string | null } | undefined,
-): ProjectGroup | null =>
-  groups.find((group) =>
-    group.members.some(
-      (member) =>
-        space !== undefined &&
-        member.machine === space.machine &&
-        projectSpace(member.project.project.projectId) === local(space.id),
-    ),
-  ) ?? null
+  space: { readonly id: string; readonly machine: string | null },
+): SpacePlace | null => {
+  for (const group of groups) {
+    const member = group.members.find(
+      (m) => m.machine === space.machine && projectSpace(m.project.project.projectId) === local(space.id),
+    )
+
+    if (member) return { group, member }
+  }
+
+  return null
+}

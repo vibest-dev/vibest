@@ -17,6 +17,7 @@ import { tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
+  sessionInFront,
   type SyncedProjectTabs,
   syncProjectTabs,
 } from "../../shared/project-tabs-store.ts"
@@ -26,6 +27,8 @@ import {
   followMain,
   followView,
   holdConversation,
+  hubPage,
+  newTop,
   openProjectNewMenu,
   openTerminals,
   openSpaceNewMenu,
@@ -135,7 +138,9 @@ export default class Topbar extends View {
 
     if (activeGroup !== null) {
       const defaultEnvironmentId =
-        startRequest()?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
+        startRequest()?.environmentId ??
+        selected(groups)?.member?.environmentId ??
+        lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
       openProjectNewMenu(activeGroup, defaultEnvironmentId, at)
     }
@@ -174,7 +179,9 @@ export default class Topbar extends View {
       const left = projectAfterLastTab(this.shown, groups, allSpaces)
 
       if (left && this.shown) {
-        holdConversation(left, this.shown.session)
+        if (this.shown.session !== null) holdConversation(left, this.shown.session)
+        else if (hubPage() === null) newTop(left, false)
+
         page = syncProjectPage(this.page, allSpaces)
       }
     }
@@ -194,18 +201,21 @@ export default class Topbar extends View {
 
     const { key: activeProjectKey } = activeProject(page?.key ?? null, synced, groups)
 
-    const terminal = checking() ? undefined : openTerminals(live.sessions).find((t) => t.active)
+    const terminal = checking() ? undefined : openTerminals(groups).find((t) => t.active)
     const space = allSpaces.find((s) => s.active)
     const tabId = space?.tabs.find((tab) => tab.active)?.id
 
-    if (page || terminal || !space || !isProjectSpace(space.id)) this.shown = null
+    if (page || !space || !isProjectSpace(space.id)) this.shown = null
+    else if (terminal && tabId)
+      this.shown = { projectKey: terminal.projectKey, session: null, spaceId: space.id, tabId }
     else if (synced.focused && tabId) {
       const { group, session } = synced.focused
 
       this.shown = { projectKey: group.key, session: session.session, spaceId: space.id, tabId }
     } else if (this.shown?.spaceId !== space.id) this.shown = null
 
-    const lookedAt = page === null && window()?.active ? synced.focused?.session.session : undefined
+    const front = checking() ? null : (sessionInFront(groups, live.sessions, allPanes)?.session ?? null)
+    const lookedAt = page === null && window()?.active ? front?.session : undefined
     const unseen = lookedAt?.needs === "look" ? sessionKey(lookedAt) : null
 
     if (unseen !== this.markedSeen) {
@@ -220,7 +230,7 @@ export default class Topbar extends View {
       state: live,
       projectTabs: synced.tabs,
       activeProjectKey,
-      focused: synced.focused?.session ?? null,
+      focused: front,
       terminal: terminal?.title ?? null,
     })
 

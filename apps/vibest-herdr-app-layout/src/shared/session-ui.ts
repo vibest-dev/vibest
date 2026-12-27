@@ -27,7 +27,7 @@ import { type AsyncContext, type Context, type Element } from "gpui-kit"
 import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
 import { readable } from "./controls.ts"
-import type { Selected } from "./focus-target.ts"
+import { type Selected, tabInFront } from "./focus-target.ts"
 import { HUB_PAGES, type HubPage } from "./hub-data.ts"
 import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE, panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
@@ -83,11 +83,16 @@ export interface ProjectRef {
   readonly key: string
 }
 
+const leaveFullPanel = (): void => {
+  if (panelMode(liveLayout()) === "panel") setPanelMode("chat")
+}
+
 export const showSession = (s: VibestSession, project?: ProjectRef | null): boolean => {
   const terminal = s.address
 
   if (terminal === null) return false
 
+  leaveFullPanel()
   showStart(null)
 
   if (project?.key) {
@@ -228,17 +233,17 @@ export const showProjectHome = (group: ProjectGroup, environmentId = group.membe
   if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
 }
 
-export const openTerminals = (sessions: readonly VibestSession[]): ProjectTerminal[] => {
+export const openTerminals = (groups: readonly ProjectGroup[]): ProjectTerminal[] => {
   const shown = viewMode() === "project" && projectPageKey() === null
-  const held = new Set(sessions.flatMap((s) => (s.address === null ? [] : [s.address])))
 
-  return projectTerminals(spaces(), panes(), held).map((t) => ({ ...t, active: t.active && shown }))
+  return projectTerminals(groups, spaces(), panes()).map((t) => ({ ...t, active: t.active && shown }))
 }
 
-export const openTerminal = (projectKey: string, { space, tabId }: ProjectTerminal): void => {
+export const openTerminal = ({ projectKey, spaceId, tabId }: ProjectTerminal): void => {
   remember(projectKey)
+  leaveFullPanel()
   showTabs()
-  run("space.select", { id: space.id })
+  run("space.select", { id: spaceId })
   run("tab.select", { id: tabId })
 }
 
@@ -375,7 +380,10 @@ export const followSpace = (): void => {
 export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): void => {
   remember(group.key)
 
-  if (top.address) showMain(top.address, group, top, cx)
+  if (top.address === null) return
+
+  leaveFullPanel()
+  showMain(top.address, group, top, cx)
 }
 
 export const newTop = (
@@ -398,8 +406,7 @@ export const newTop = (
 }
 
 export const startWithTask = (group: ProjectGroup, task: StartTask, environmentId?: string): void => {
-  if (panelMode(liveLayout()) === "panel") setPanelMode("chat")
-
+  leaveFullPanel()
   newTop(group, true, environmentId, task)
 }
 
@@ -515,6 +522,7 @@ export const requestNewTerminal = (cx: AsyncContext, projectKey: string, place: 
     const { address }: { readonly address: string } = JSON.parse(opened.stdout)
 
     remember(projectKey)
+    leaveFullPanel()
     showTabs()
     focusWhenShown(address, null, cx)
   }
@@ -543,6 +551,7 @@ export const followPendingLaunch = (groups: readonly ProjectGroup[], cx: Context
 
   if (group && wanted?.address) {
     setShared(PENDING_LAUNCH_KEY, null)
+    leaveFullPanel()
     showMain(wanted.address, group, wanted, cx)
   }
 }
@@ -590,8 +599,10 @@ export const openSessionOrStart = (
 ): void => {
   clearPanelFocus()
 
-  if (session === null) newTop(group, fresh, environmentId)
-  else if (session.parent === null && group.tops.includes(session)) openTop(group, session, cx)
+  if (session === null) {
+    leaveFullPanel()
+    newTop(group, fresh, environmentId)
+  } else if (session.parent === null && group.tops.includes(session)) openTop(group, session, cx)
   else showSession(session, group)
 }
 
@@ -717,6 +728,8 @@ export const closeActiveTab = (
 
   if (projectPageKey() !== null) return closeStartTab(groups, cx)
 
+  if (!tabInFront(activeFocus(), panelMode(liveLayout()))) return
+
   const tabs = readProjectTabs()
   const target = focusedVibestSession(groups, sessions, panes())
 
@@ -735,7 +748,7 @@ export const closeActiveTab = (
     return
   }
 
-  const terminal = openTerminals(sessions).find((t) => t.active)
+  const terminal = openTerminals(groups).find((t) => t.active)
 
   if (terminal) {
     run("tab.close", { id: terminal.tabId })

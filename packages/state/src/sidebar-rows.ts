@@ -1,5 +1,4 @@
 import { agentTree, type ProjectGroup } from "./project-groups.ts"
-import { groupOfSpace } from "./project-space.ts"
 import { projectStatus } from "./project-status.ts"
 import {
   entryTabKey,
@@ -118,29 +117,27 @@ const sessionRows = (
   })
 }
 
-const terminalRows = ({ groups, terminals, pinnedTerminals }: SidebarRowsInput, group: ProjectGroup): TerminalRow[] =>
-  terminals.flatMap((shell): TerminalRow[] => {
-    const place = group.members.find((member) => member.machine === shell.space.machine)
-
-    if (place === undefined || groupOfSpace(groups, shell.space) !== group) return []
-
-    return [
-      {
-        kind: "terminal",
-        key: `terminal:${shell.tabId}`,
-        projectKey: group.key,
-        projectLabel: group.label,
-        environmentId: place.environmentId,
-        title: shell.title,
-        label: place.label,
-        status: shell.status,
-        active: shell.active,
-        pinned: pinnedTerminals.has(shell.terminal),
-        down: null,
-        shell,
-      },
-    ]
-  })
+const terminalRows = ({ terminals, pinnedTerminals }: SidebarRowsInput, group: ProjectGroup): TerminalRow[] =>
+  terminals.flatMap((shell): TerminalRow[] =>
+    shell.projectKey === group.key
+      ? [
+          {
+            kind: "terminal",
+            key: `terminal:${shell.tabId}`,
+            projectKey: group.key,
+            projectLabel: group.label,
+            environmentId: shell.member.environmentId,
+            title: shell.title,
+            label: shell.member.label,
+            status: shell.status,
+            active: shell.active,
+            pinned: pinnedTerminals.has(shell.terminal),
+            down: null,
+            shell,
+          },
+        ]
+      : [],
+  )
 
 const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number): SidebarRows => {
   const agents = sessionRows(input, group)

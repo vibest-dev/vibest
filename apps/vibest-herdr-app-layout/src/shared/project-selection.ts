@@ -1,6 +1,6 @@
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import type { StartPlace, StartRequest } from "@vibest/state/project-page"
-import { groupOfSpace, isProjectTab } from "@vibest/state/project-space"
+import { isProjectTab, placeOfSpace } from "@vibest/state/project-space"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { checking, panes, shared, spaces } from "herdr"
 
@@ -67,9 +67,9 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
   ])
 
   const space = spaces().find((s) => s.active)
-  const terminalGroup = isProjectTab(tab) ? null : groupOfSpace(groups, space)
+  const place = space === undefined || isProjectTab(tab) ? null : placeOfSpace(groups, space)
 
-  return resolveSelection(groups, drawn) ?? (terminalGroup ? { group: terminalGroup, top: null } : null)
+  return resolveSelection(groups, drawn) ?? (place && { ...place, top: null })
 }
 
 const feed = new SharedVibestState()
@@ -85,7 +85,7 @@ export const panelProject = (state: VibestState = feed.state) => {
     pagePlace(() => groups)?.environmentId ??
     (checking() ? null : focusedVibestSession(groups, state.sessions, panes())?.session.session.environmentId)
 
-  const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallback)
+  const member = chosen?.member ?? activeProjectMember(chosen?.group, chosen?.top ?? null, fallback)
 
   return { chosen, member, key: member ? memberKeyOf(member) : "", groups, sessions: state.sessions }
 }

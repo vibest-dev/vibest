@@ -1,7 +1,9 @@
-import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import { mainSession, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import { projectTabList, type ProjectTabsState, sessionTabKey } from "@vibest/state/project-tabs"
 import { sessionKey, starterOf, type VibestSession } from "@vibest/state/vibest-model"
 import type { focused, PaneInfo, SpaceInfo } from "herdr"
+
+import type { PanelMode } from "./layout-tree.ts"
 
 export type FocusInfo = NonNullable<ReturnType<typeof focused>>
 
@@ -23,6 +25,8 @@ export const resolveActiveFocus = (
 
   return focus
 }
+
+const overTab = (focus: FocusInfo | null): string | null => (focus?.pane === null ? focus.terminal : null)
 
 const groupLookup = (groups: readonly ProjectGroup[]): Map<string, ProjectGroup> => {
   const map = new Map<string, ProjectGroup>()
@@ -76,9 +80,26 @@ export const resolveFocusedVibestSession = (
   return null
 }
 
+export const resolveSessionInFront = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  allPanes: readonly Pick<PaneInfo, "tab" | "terminal">[],
+  focus: FocusInfo | null,
+): FocusedVibestSession | null => {
+  const over = overTab(focus)
+  const session = over === null ? undefined : sessions.find((s) => s.address === over)
+  const group = session && groups.find((g) => g.sessions.includes(session))
+
+  return group ? { kind: "session", group, session } : resolveFocusedVibestSession(groups, sessions, allPanes, focus)
+}
+
+export const tabInFront = (focus: FocusInfo | null, mode: PanelMode): boolean =>
+  mode !== "panel" && overTab(focus) === null
+
 export interface Selected {
   readonly group: ProjectGroup
   readonly top: VibestSession | null
+  readonly member?: ProjectMember
 }
 
 const rootTop = (group: ProjectGroup, session: VibestSession): VibestSession | null => {

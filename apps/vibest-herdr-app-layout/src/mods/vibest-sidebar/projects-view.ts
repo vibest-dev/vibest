@@ -2,7 +2,7 @@ import type { MachineLinkRow } from "@vibest/state/machine-links"
 import { projectCard } from "@vibest/state/project-card"
 import { type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
-import type { MemberRow, ProjectRow, SidebarRow, SidebarRows } from "@vibest/state/sidebar-rows"
+import type { MemberRow, ProjectRow, SessionRow, SidebarRow, SidebarRows } from "@vibest/state/sidebar-rows"
 import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
@@ -55,6 +55,7 @@ const CARD_STAY = 300
 const CARD_LIST_MAX = 424
 const ROW_CARD_WIDTH = 240
 const SMALL_TILE = 14
+const PLACE_MAX = 88
 const LINK_ROW = 44
 const HARNESS_TILE = 16
 const FRAME_BORDER = 1
@@ -130,6 +131,12 @@ export class ProjectsView {
       .content(this.ui.lastHovered === id ? card() : div())
   }
 
+  program(row: MemberRow): string[] {
+    if (row.kind === "terminal") return [row.shell.program]
+
+    return row.harness === null ? [] : [harnessVisual(row.harness, []).label]
+  }
+
   tile(row: MemberRow): Element {
     return toolTile(
       row.kind === "terminal" ? "icons/shell.svg" : harnessVisual(row.harness ?? "", []).icon,
@@ -139,8 +146,6 @@ export class ProjectsView {
 
   rowCard(row: MemberRow, pinnedFrom: ProjectGroup | null): Element {
     const t = this.t
-    const harness = row.kind === "terminal" ? "Terminal" : row.harness
-    const program = harness === null ? [] : [harnessVisual(harness, []).label]
 
     return this.surface(ROW_CARD_WIDTH)
       .px(14)
@@ -158,11 +163,11 @@ export class ProjectsView {
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.projectLabel)),
         ),
       )
-      .child(div().child([...program, environmentName(row, "This computer")].join(" · ")))
+      .child(div().child([...this.program(row), environmentName(row, "This computer")].join(" · ")))
       .when(row.down !== null, (el) => el.child(div().child(row.down!)))
   }
 
-  filled(el: Element, row: Named<MemberRow>): Element {
+  filled(el: Element, row: Named<MemberRow>, place: string | null = null): Element {
     const label = statusText(this.t, row.status)
 
     return el
@@ -174,12 +179,16 @@ export class ProjectsView {
       })
       .child(this.tile(row))
       .child(this.title(row.title, row.active))
+      .when(place !== null, (line) =>
+        line.child(div().flex_none().max_w(PLACE_MAX).truncate().text_size(META).text_color(this.t.dim).child(place!)),
+      )
       .when(label !== null, (line) => line.child(label!))
       .when(row.down !== null, (line) => line.opacity(0.6))
   }
 
   foldedList(g: ProjectGroup, rows: readonly MemberRow[]): Element {
     const t = this.t
+    const several = new Set(rows.map((row) => row.environmentId)).size > 1
 
     return this.surface(CARD_WIDTH)
       .id("folded-rows")
@@ -193,6 +202,7 @@ export class ProjectsView {
           this.filled(
             this.button(`folded-${row.key}`, row.controlName, row.active, (cx) => this.ui.openRow(row, cx)),
             row,
+            several ? environmentName(row, "This computer") : null,
           ),
         ),
       )
@@ -205,7 +215,7 @@ export class ProjectsView {
       )
   }
 
-  card(g: ProjectGroup): Element {
+  card(g: ProjectGroup, agent: SessionRow | null): Element {
     const t = this.t
     const card = projectCard(g, home())
     const active = relativeTime(card.lastActive, Date.now())
@@ -237,6 +247,20 @@ export class ProjectsView {
             .child(div().flex_none().text_color(t.foreground).child(place.machine))
             .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
         ),
+      )
+      .when(agent !== null, (el) =>
+        el.child(
+          h_flex()
+            .gap(8)
+            .items_center()
+            .text_size(META)
+            .child(this.tile(agent!))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent!.title))
+            .children(this.program(agent!).map((name) => div().flex_none().text_color(t.dim).child(name))),
+        ),
+      )
+      .when((agent?.down ?? null) !== null, (el) =>
+        el.child(div().text_size(META).text_color(t.muted).child(agent!.down!)),
       )
       .child(
         div()
@@ -276,12 +300,16 @@ export class ProjectsView {
     const label = statusText(t, line.status)
     const title = this.title(g.label, true)
     const empty = fold === null && line.loneAgent === null
-    const away = (line.loneAgent?.down ?? null) !== null
+    const down = line.loneAgent?.down ?? null
 
-    const open = (cx: Context): void => (fold === null ? openProject(g, cx) : ui.fold(g.key, fold === "open"))
+    const open = (cx: Context): void => {
+      if (fold !== null) ui.fold(g.key, fold === "open")
+      else if (line.loneAgent) ui.openRow(line.loneAgent, cx)
+      else openProject(g, cx)
+    }
 
     const row = this.row(id, line.controlName, on, open, framed ? hoverOnGround(t) : t.hover)
-      .when(away, (el) => el.opacity(0.6))
+      .when(down !== null, (el) => el.opacity(0.6))
       .when(framed, (el) => el.mx(-FRAME_BORDER).mt(-FRAME_BORDER))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
@@ -304,7 +332,9 @@ export class ProjectsView {
       this.frame(
         framed,
         afterFrame,
-        this.withCard(id, trigger, () => (line.folded.length > 0 ? this.foldedList(g, line.folded) : this.card(g))),
+        this.withCard(id, trigger, () =>
+          line.folded.length > 0 ? this.foldedList(g, line.folded) : this.card(g, line.loneAgent),
+        ),
       )
 
     if (ui.hints && index < 9) {
