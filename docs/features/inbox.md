@@ -169,7 +169,8 @@ message, and the process ends as exited. The message ends as failed. A sender th
 notice, with the failure and its message; another session's message is never in that notice. A notice for a session on
 another machine waits in the outbox until that machine connects, also after the session it is about is archived. When the
 sender's machine has never connected to the machine where the message failed, the failed session's creator gets the
-notice instead; a root session has no creator, so then nobody is told. Checked between machines by
+notice instead; a root session has no creator, so then nobody is told. A message from the session's own automation that
+fails with it is told to nobody: it stays failed with its reason, and a recurring automation sends again at its next run. Checked between machines by
 `packages/cli/test/integration/server/machines-send.test.ts`.
 
 ## S50. An execution that ends in an error tells its creator

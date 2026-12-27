@@ -231,7 +231,7 @@ execution and then writes `session.inbox.delivered` with that execution's id, on
 batch is first a claim: `session.inbox.delivery.started` with no execution. Its accept delivers it into the execution open
 then, or opens one; a claim never accepted ends in a `not_started` execution and its rows return to pending for the
 next take, and an accept that still comes before that take delivers them. Rows a started execution took are delivered
-into it, also when it ends failed, interrupted or lost; their sender is told it ended before replying. The end and that
+into it, also when it ends failed, interrupted or lost; their sender, unless it is that session itself, is told it ended before replying. The end and that
 delivery are one transaction. Launch arguments are
 only how the original delegation is carried; it is not delivered until that write. A second message that arrives while
 the delegation is still waiting stays pending and is not part of that execution.

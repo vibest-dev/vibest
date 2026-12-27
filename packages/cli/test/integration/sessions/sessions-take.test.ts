@@ -1,9 +1,10 @@
 import { assert, describe } from "@effect/vitest"
 import { restartDelivery, restartSessions } from "@vibest/cli/fakes/session"
 import { idleSession, runInput, test as plainTest } from "@vibest/cli/fakes/sessions-helpers"
+import { exitedAt } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { HARNESSES, PULLING_PI } from "@vibest/core/fakes/harnesses"
-import { until } from "@vibest/core/fakes/observe"
+import { settled, until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Inbox } from "@vibest/core/inbox"
 import { WAKE_LINE } from "@vibest/core/inbox/spill"
@@ -235,6 +236,42 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* herdr.updateAgent("test/coord", (agent) => ({ ...agent, alive: false }))
       yield* sessions.check(entryId)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["failed"])
+    }),
+  )
+
+  test(
+    "a message a session's own automation sent it fails when the session exits, tells that session nothing and starts nothing",
+    Effect.gen(function* () {
+      const { sessions, sessionStore, inboxStore, entryId, sender } = yield* entryAsked
+      const herdr = yield* FakeRuntime
+      const sql = yield* SqlClient.SqlClient
+      yield* inboxStore.sendOnce(
+        entryId,
+        "look at the build",
+        { type: "session", environmentId: sessionStore.environmentId, sessionId: entryId },
+        "aut:aut_1:1",
+      )
+      const opened = (yield* herdr.callsTo("open")).length
+      yield* herdr.updateAgent("test/coord", (agent) => ({ ...agent, alive: false }))
+      yield* sessions.check(entryId)
+      yield* settled
+
+      const own = yield* sql<{ status: string }>`SELECT status FROM inbox
+        WHERE recipient_session_id = ${entryId} AND sender_session_id = ${entryId}`
+
+      assert.deepStrictEqual(own, [{ status: "failed" }])
+
+      const told = yield* sql<{ recipient: string; text: string }>`SELECT recipient_session_id AS recipient, text
+        FROM inbox WHERE sender_type = 'vibest' AND instr(text, 'was not delivered') > 0`
+
+      assert.deepStrictEqual(
+        told.map((notice) => notice.recipient),
+        [sender],
+      )
+      assert.include(told[0]!.text, "a question")
+      assert.notInclude(told[0]!.text, "look at the build")
+      assert.lengthOf(yield* herdr.callsTo("open"), opened)
+      assert.isNotNull(exitedAt((yield* sessionStore.getSession(entryId))!))
     }),
   )
 

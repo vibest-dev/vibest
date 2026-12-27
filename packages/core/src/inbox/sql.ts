@@ -440,6 +440,8 @@ export const tellSenders = (
     for (const group of Map.groupBy(others, (row) => sendingSession(row.sender)).values()) {
       const sender = group[0]?.sender
       const own = sender && localSessionOf(sender, local)
+
+      if (own === recipient) continue
       const text = `${what}\n\n${group.map((row) => row.text).join("\n\n")}`
 
       const told =
