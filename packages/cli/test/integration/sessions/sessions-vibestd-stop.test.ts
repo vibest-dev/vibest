@@ -1,7 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { restartAutomations, restartSessions, type TestServices } from "@vibest/cli/fakes/session"
 import { idleSession, sessionWorktree, runInput, sqlNotices, test } from "@vibest/cli/fakes/sessions-helpers"
-import { AutomationService } from "@vibest/core/automation/service"
+import { AutomationService, FIRST_CHECK_WAIT } from "@vibest/core/automation/service"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY, CLAUDE, PI } from "@vibest/core/fakes/harnesses"
@@ -13,8 +13,9 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime, type HoldMethod } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import type { SessionId } from "@vibest/schema/id"
-import { Deferred, Effect, FileSystem } from "effect"
+import { Deferred, Duration, Effect, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 
 const nextVibestd = (done: Effect.Effect<boolean, never, TestServices>) =>
   Effect.gen(function* () {
@@ -169,34 +170,70 @@ describe.concurrent("after a vibestd stop", () => {
     { hooked: ["pi"] },
   )
 
-  test(
-    "an automation that came due while vibestd was stopped wakes its session, whose terminal is gone, once",
+  const overdueCheckIn = (id: SessionId) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const herdr = yield* FakeRuntime
-      const { id, sessionStore } = yield* idleSession(yield* makeRepository)
 
       const { automationId } = yield* (yield* AutomationService.Service).create({
         name: "check-in",
-        projectId: (yield* sessionStore.getSession(id))!.projectId,
+        projectId: (yield* (yield* SessionStore.Service).getSession(id))!.projectId,
         actor: { type: "session", environmentId: (yield* Identity.Service).id, sessionId: id },
         trigger: { type: "every", every: "5 minutes" },
         action: { type: "prompt", prompt: "check in" },
       })
 
       yield* sql`UPDATE automation SET next_due_at = 0`
+
+      return automationId
+    })
+
+  test(
+    "an automation that came due while vibestd was stopped wakes its session, whose terminal is gone, once",
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const herdr = yield* FakeRuntime
+      const { id } = yield* idleSession(yield* makeRepository)
+      yield* overdueCheckIn(id)
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       const opens = (yield* herdr.callsTo("open")).length
-      const automations = yield* restartAutomations
-      yield* until(automations.get(automationId), (a) => a.runCount === 1)
+      yield* restartAutomations
 
       const sent = yield* until(
         sql<{ status: string }>`SELECT status FROM inbox WHERE recipient_session_id = ${id} AND text LIKE '%check in%'`,
-        (rows) => rows.every((row) => row.status === "delivered" || row.status === "failed"),
+        (rows) => rows.length > 0 && rows.every((row) => row.status === "delivered" || row.status === "failed"),
       )
 
       assert.deepStrictEqual(sent, [{ status: "delivered" }])
       assert.lengthOf(yield* herdr.callsTo("open"), opens + 1)
+    }),
+    { hooked: ["pi"] },
+  )
+
+  test(
+    "a terminal that never answers the first check of another session holds a due automation for 30 seconds only",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const repo = yield* makeRepository
+      const { id } = yield* idleSession(repo)
+      const silent = yield* idleSession(repo)
+      const automationId = yield* overdueCheckIn(id)
+
+      const typed = Effect.map(
+        herdr.callsTo("send"),
+        (calls) => calls.filter((c) => c.text?.includes("check in")).length,
+      )
+
+      const held = yield* herdr.hold("present", silent.id)
+      const automations = yield* restartAutomations
+      yield* held.reached
+      yield* TestClock.adjust(Duration.subtract(FIRST_CHECK_WAIT, Duration.seconds(1)))
+      assert.strictEqual((yield* automations.get(automationId)).runCount, 0)
+      yield* TestClock.adjust("1 second")
+      yield* until(typed, (n) => n === 1)
+      yield* held.release()
+      yield* settled
+      assert.strictEqual((yield* automations.get(automationId)).runCount, 1)
+      assert.strictEqual(yield* typed, 1)
     }),
     { hooked: ["pi"] },
   )

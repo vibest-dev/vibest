@@ -46,6 +46,7 @@ export type UpdateRequest = Omit<Automation.UpdateInput, "codeFile"> & {
 
 const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
+export const FIRST_CHECK_WAIT = Duration.seconds(30)
 
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
 
@@ -193,7 +194,11 @@ export const make = Effect.gen(function* () {
     .list({ status: "active" })
     .pipe(Effect.flatMap((saved) => Effect.forEach(saved, pauseMisfit, { discard: true })))
 
-  yield* Effect.forkScoped(Effect.all([reconcile.firstDone, pauseMisfits, armNext, syncWatches], { discard: true }))
+  yield* Effect.forkScoped(
+    Effect.all([Effect.timeoutOption(reconcile.firstDone, FIRST_CHECK_WAIT), pauseMisfits, armNext, syncWatches], {
+      discard: true,
+    }),
+  )
 
   const create = Effect.fn("Automation.create")(function* (
     input: CreateRequest,
