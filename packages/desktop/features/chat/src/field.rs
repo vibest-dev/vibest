@@ -207,7 +207,7 @@ fn can_go(app: &App, pane: &str) -> bool {
 /// The field for the task of an agent that is still to start.
 pub fn task(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
     let k = cx.kit();
-    field(app, pane, true, f32::INFINITY, &k, &k.ext::<Palette>())
+    field(app, cx, pane, true, f32::INFINITY, &k, &k.ext::<Palette>())
 }
 
 /// What the agent asks, the messages that wait and the field to write in, as wide as the conversation and at most this
@@ -236,13 +236,13 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
             col()
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
-                .child(field(app, pane, is_narrow, words, &k, &p))
-                .children(model::context(app, pane, &k, &p)),
+                .child(field(app, cx, pane, is_narrow, words, &k, &p))
+                .child(model::context(app, pane, &k, &p)),
         )
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
-fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Palette) -> El {
+fn field(app: &App, cx: &Cx<App>, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
     let fresh = Draft::default();
     let draft = app[&DRAFTS].by_pane.get(pane).unwrap_or(&fresh);
@@ -326,7 +326,7 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
     let button = button.radius(RADIUS_MD).key(name("button", pane));
     // With the kit's inset of a text, one line of it is as high as the field.
     let words = el().key("words").py(SPACING_1).child(area);
-    let runs = model::button(app, pane, k, p);
+    let runs = model::button(app, cx, pane, k, p);
     let line = |beside: El| {
         row()
             .w_full()

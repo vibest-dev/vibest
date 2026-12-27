@@ -14,7 +14,7 @@ import {
   PINNED_TAB,
   tabClosable,
 } from "@vibest/state/panel-tabs"
-import { hasRepositories } from "@vibest/state/project-groups"
+import { groupAgents, hasRepositories } from "@vibest/state/project-groups"
 import { h_flex, Popup, ScrollHandle, Tabs } from "gpui-base"
 import {
   type AsyncContext,
@@ -358,6 +358,12 @@ export default class PanelTabs extends View {
     const { chosen, member, key } = panelProject()
     const state = readPanel(key)
     const { files, badges } = state
+
+    const counts = new Map<PanelTab, number>([
+      ["agents", chosen ? groupAgents(chosen.group, chosen.top).length : 0],
+      ["issues", badges.issues],
+    ])
+
     const github = githubRepositories(member?.project.project.repositories ?? []).length > 0
     const git = hasRepositories(member)
     const offered = (tab: PanelTab) => (tab === "prs" ? github : tab !== "changes" || git)
@@ -398,14 +404,7 @@ export default class PanelTabs extends View {
     const fullLabel = full ? "Exit full screen" : "Enter full screen"
 
     const tabs = open.map((tab, i) =>
-      this.tab(
-        t,
-        state,
-        tab,
-        !chat && state.active === tab,
-        tab === "issues" || tab === "agents" ? badges[tab] : 0,
-        this.hovered === i + Number(full),
-      ),
+      this.tab(t, state, tab, !chat && state.active === tab, counts.get(tab) ?? 0, this.hovered === i + Number(full)),
     )
 
     if (full) {

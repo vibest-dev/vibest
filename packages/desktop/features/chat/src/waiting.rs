@@ -14,7 +14,7 @@ use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, page_of};
 use crate::field::choose;
-use crate::line::framed;
+use crate::line::{framed, side_by_side};
 use crate::progress::part;
 use crate::rows::{count, notice_title};
 use crate::turns::Sender;
@@ -55,12 +55,14 @@ pub fn list(pane: &str, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p:
             .label(words.clone())
             .expanded(is_open)
             .self_start()
+            .max_w_full()
             .px(CONTROL_INSET_X);
         line.child(
             text(words)
                 .font(TEXT_XS)
                 .color(p.muted_foreground)
-                .group_color(p.foreground),
+                .group_color(p.foreground)
+                .truncate(),
         )
         .child(chevron(is_open, p))
         .on_press(move |app: &mut App| {
@@ -93,15 +95,15 @@ fn message(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
         .font(TEXT_SM)
         .color(p.muted_foreground)
         .truncate();
-    let words = words.grow(1.0).flex_basis(WORDS_MIN).shrink().min_w(0.0);
-    let line = row().w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP).center_y();
+    let words = words.grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
     let line = match Sender::from(&message.sender) {
-        Sender::Person => line.flex_wrap().child(words).children(own(pane, message, k, p)),
+        Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, k, p))),
         Sender::Session { title, .. } | Sender::System(title) => {
             let from = text(title).font(TEXT_SM).color(p.foreground).truncate();
-            line.child(from.shrink().min_w(0.0).max_w_frac(FROM_MAX)).child(words)
+            row().center_y().child(from.max_w_frac(FROM_MAX)).child(words)
         }
     };
+    let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);
     let why = message.failed.as_ref().map(|why| {
         let why = text(format!("Not delivered: {why}"))
             .font(TEXT_XS)
@@ -137,11 +139,12 @@ fn own(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> 
     let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
     let back = button("back", "Take back", Store::take_back);
     // Both go below the words together.
-    let buttons = row().gap(INLINE_GAP).children(now).child(back);
+    let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
     let waits = (!waits_for_the_end).then(|| {
         text("Waiting for the next step")
             .font(TEXT_XS)
             .color(p.muted_foreground)
+            .wrap()
     });
     waits.into_iter().chain([buttons]).collect()
 }

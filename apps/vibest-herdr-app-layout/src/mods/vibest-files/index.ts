@@ -1,11 +1,5 @@
 import { Text } from "@vibest/schema/text"
-import {
-  dirtyFolderMarks,
-  filterRepoFiles,
-  isImageFile,
-  isMutedTreeEntry,
-  relativeFilePath,
-} from "@vibest/state/file-meta"
+import { filterRepoFiles, isImageFile, isMutedTreeEntry, relativeFilePath } from "@vibest/state/file-meta"
 import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "@vibest/state/file-tree"
 import { markdownDocument } from "@vibest/state/markdown"
 import { fileName, type PanelFile } from "@vibest/state/panel-file"
@@ -42,18 +36,19 @@ import {
   showPanelTab,
 } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
+import { RowList } from "../../shared/row-list.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
+import type { TreeRow } from "./rows.ts"
 
 const TOOLBAR_H = 44
 const TREE_ROW_H = 29
 const TREE_INDENT = 16
 const FILTER_LIMIT = 80
-const CHANGED_LIMIT = 60
 
 const emptyLoaded = (message = ""): Loaded => ({
   state: null,
@@ -86,6 +81,7 @@ const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Con
 export default class Files extends View {
   folder: Folder
   handle: FocusHandle
+  tree: RowList<TreeRow>
   filterInput: InputState
   inputFocused = false
   editorFocused = false
@@ -100,6 +96,7 @@ export default class Files extends View {
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.folder = new Folder()
     this.handle = cx.focus_handle()
+    this.tree = new RowList(cx.focus_handle(), (row) => row.path)
     this.inputFocused = false
     this.editorFocused = false
     this.filter = ""
@@ -116,7 +113,7 @@ export default class Files extends View {
     })
     this.filterInput.on("blur", (_e, blurred) => {
       this.inputFocused = false
-      setPanelFocus("files", this.handle.is_focused() || this.editorFocused)
+      setPanelFocus("files", this.listFocused() || this.editorFocused)
       blurred.notify()
     })
     this.filterInput.on("change", (_e, changed) => {
@@ -160,6 +157,11 @@ export default class Files extends View {
     this.loaded.state?.release()
     this.filterInput.release()
     this.handle.release()
+    this.tree.close()
+  }
+
+  listFocused(): boolean {
+    return this.handle.is_focused() || this.tree.focused
   }
 
   attachEditor(state: EditorState): EditorState {
@@ -170,7 +172,7 @@ export default class Files extends View {
     })
     state.on("blur", (_e, blurred) => {
       this.editorFocused = false
-      setPanelFocus("files", this.handle.is_focused() || this.inputFocused)
+      setPanelFocus("files", this.listFocused() || this.inputFocused)
       blurred.notify()
     })
 
@@ -392,83 +394,62 @@ export default class Files extends View {
       )
   }
 
-  rows(
-    prefix: string,
-    depth: number,
-    out: Element[],
-    t: Theme,
-    shown: PanelFile | null,
-    folderMarks: Readonly<Record<string, string>>,
-  ): Element[] {
-    if (out.length >= TOTAL || depth > 40) return out
-    const folder = this.folder
-    const cwd = folder.where.cwd ?? ""
-    const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
+  row(t: Theme, { path, name, dir, depth }: TreeRow, shown: PanelFile | null, selected: boolean): Element {
+    const { folder } = this
+    const full = this.fullPath(path)
+    const mark = folder.marks[full]
+    const dirMark = dir ? folder.folderMarks[path] : undefined
+    const on = !dir && shown?.path === full && shown.on === folder.where.on
+    const muted = !on && isMutedTreeEntry(name)
 
-    for (const entry of folder.entries.get(prefix) ?? []) {
-      if (out.length >= TOTAL) break
-      const path = prefix ? `${prefix}/${entry.name}` : entry.name
-      const open = folder.open.has(path)
-      const full = `${root}/${path}`
-      const mark = folder.marks[full]
-      const dirMark = entry.dir ? folderMarks[path] : undefined
-      const on = !entry.dir && shown?.path === full && shown.on === folder.where.on
-      const muted = !on && isMutedTreeEntry(entry.name)
-
-      out.push(
-        button(`file-${path}`, path)
-          .selected(on)
-          .h(TREE_ROW_H)
-          .flex_none()
-          .pl(10 + depth * TREE_INDENT)
-          .pr(ROW_X)
-          .gap(8)
-          .items_center()
-          .rounded(RADIUS)
-          .cursor_pointer()
-          .when(on, (el) => el.bg(t.border).text_color(t.foreground))
-          .when(!on, (el) => el.text_color(muted ? t.dim : t.foreground).hover((s) => s.bg(t.hover)))
-          .on_mouse_down("right", (_e, cx) => {
-            cx.stop_propagation()
-            openFileTreeContextMenu({ file: folder.file(full), relPath: path, isDir: entry.dir })
-          })
-          .on_click((event, cx) =>
-            entry.dir ? folder.toggle(path, cx) : showPanelFile(folder.file(full), event.click_count === 2),
-          )
-          .child(
-            entry.dir
-              ? svg(icon(open ? "chevron-down" : "folder"))
-                  .size(INLINE_ICON)
-                  .flex_none()
-                  .text_color(muted ? t.dim : t.muted)
-              : fileGlyph(t, entry.name),
-          )
-          .child(div().flex_1().min_w(0).truncate().child(entry.name))
-          .when(Boolean(mark), (el) =>
-            el.child(
-              div()
-                .flex_none()
-                .text_size(META)
-                .font_semibold()
-                .text_color(markColor(t, mark ?? ""))
-                .child(mark ?? ""),
-            ),
-          )
-          .when(!mark && Boolean(dirMark), (el) =>
-            el.child(
-              div()
-                .size(6)
-                .flex_none()
-                .rounded_full()
-                .bg(markColor(t, dirMark ?? "")),
-            ),
-          ),
+    return h_flex()
+      .id(`file-${path}`)
+      .accessibility_label(path)
+      .w_full()
+      .h(TREE_ROW_H)
+      .flex_none()
+      .pl(10 + depth * TREE_INDENT)
+      .pr(ROW_X)
+      .gap(8)
+      .items_center()
+      .rounded(RADIUS)
+      .cursor_pointer()
+      .text_color(muted ? t.dim : t.foreground)
+      .when(on, (el) => el.bg(t.border))
+      .when(selected, (el) => el.bg(t.selected))
+      .when(!on && !selected, (el) => el.hover((s) => s.bg(t.hover)))
+      .child(
+        dir
+          ? svg(icon(folder.open.has(path) ? "chevron-down" : "folder"))
+              .size(INLINE_ICON)
+              .flex_none()
+              .text_color(muted ? t.dim : t.muted)
+          : fileGlyph(t, name),
       )
+      .child(div().flex_1().min_w(0).truncate().child(name))
+      .when(Boolean(mark), (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .text_size(META)
+            .font_semibold()
+            .text_color(markColor(t, mark ?? ""))
+            .child(mark ?? ""),
+        ),
+      )
+      .when(!mark && Boolean(dirMark), (el) =>
+        el.child(
+          div()
+            .size(6)
+            .flex_none()
+            .rounded_full()
+            .bg(markColor(t, dirMark ?? "")),
+        ),
+      )
+  }
 
-      if (entry.dir && open) this.rows(path, depth + 1, out, t, shown, folderMarks)
-    }
-
-    return out
+  fullPath(path: string): string {
+    return `${(this.folder.where.cwd ?? "").replace(/\/+$/, "")}/${path}`
   }
 
   filteredRows(t: Theme, shown: PanelFile | null): Element[] {
@@ -546,9 +527,7 @@ export default class Files extends View {
   treePanel(t: Theme, file: PanelFile | null): Element {
     const folder = this.folder
     const filtering = this.filter.trim() !== ""
-    const folderMarks = filtering ? {} : dirtyFolderMarks(folder.marks, folder.where.cwd)
     const empty = folder.error || (folder.loading ? "Loading files…" : folder.where.cwd ? "No files" : "No folder")
-    const listChildren = filtering ? this.filteredRows(t, file) : this.rows("", 0, [], t, file, folderMarks)
 
     return v_flex()
       .size_full()
@@ -601,49 +580,59 @@ export default class Files extends View {
             tool(t, "files-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh files", (cx) => folder.refresh(cx)),
           ),
       )
-      .child(
-        v_flex()
-          .id("files-tree")
-          .role("list")
-          .flex_1()
-          .min_h(0)
-          .overflow_y_scrollbar()
-          .p(PANE_INSET)
-          .children(listChildren)
-          .when(!filtering && (Boolean(folder.error) || !folder.entries.get("")?.length), (el) =>
-            el.child(readable("files-empty", empty).px(ROW_X).py(ROW_Y).text_size(BODY).text_color(t.dim)),
-          )
-          .when(!filtering && folder.limited, (el) =>
-            el.child(
-              div()
-                .px(ROW_X)
-                .py(ROW_Y)
-                .text_size(META)
-                .text_color(t.dim)
-                .child(
-                  `File list limited to ${PER_FOLDER} entries per folder and ${TOTAL.toLocaleString("en-US")} total`,
-                ),
+      .when(filtering, (el) =>
+        el.child(
+          v_flex()
+            .id("files-tree")
+            .role("list")
+            .flex_1()
+            .min_h(0)
+            .overflow_y_scrollbar()
+            .p(PANE_INSET)
+            .children(this.filteredRows(t, file)),
+        ),
+      )
+      .when(!filtering && (folder.error !== null || folder.rows.length === 0), (el) =>
+        el.child(readable("files-empty", empty).px(PANE_TEXT_X).py(PANE_TEXT_Y).text_size(BODY).text_color(t.dim)),
+      )
+      .when(!filtering && folder.rows.length > 0, (el) =>
+        el.child(
+          v_flex()
+            .flex_1()
+            .min_h(0)
+            .p(PANE_INSET)
+            .child(
+              this.tree.view({
+                id: "files-tree",
+                label: "Files",
+                rows: folder.rows,
+                height: TREE_ROW_H,
+                draw: (row, selected) => this.row(t, row, file, selected),
+                activate: ({ path, dir }, cx, doubleClick) =>
+                  dir ? folder.toggle(path, cx) : showPanelFile(folder.file(this.fullPath(path)), doubleClick),
+                menu: ({ path, dir }) =>
+                  openFileTreeContextMenu({ file: folder.file(this.fullPath(path)), relPath: path, isDir: dir }),
+              }),
             ),
-          ),
+        ),
+      )
+      .when(!filtering && folder.limited, (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .px(PANE_TEXT_X)
+            .py(ROW_Y)
+            .text_size(META)
+            .text_color(t.dim)
+            .child(`File list limited to ${PER_FOLDER} entries per folder and ${TOTAL.toLocaleString("en-US")} total`),
+        ),
       )
   }
 
   emptyViewer(t: Theme): Element {
     const folder = this.folder
     const cwd = folder.where.cwd
-    const root = cwd ? (cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd) : ""
-    const prefix = root ? `${root}/` : ""
-
-    const { shown: changed, more } = Text.cap(
-      root
-        ? Object.entries(folder.marks)
-            .filter(([full]) => full.startsWith(prefix))
-            .map(([full, mark]) => ({ full, rel: full.slice(prefix.length), mark }))
-            .sort((a, b) => a.rel.localeCompare(b.rel))
-        : [],
-      CHANGED_LIMIT,
-    )
-
+    const { shown: changed, more } = folder.changed
     const total = changed.length + more
     const counted = folder.marksMore > 0 ? `${total}+` : `${total}`
 
@@ -800,7 +789,7 @@ export default class Files extends View {
     this.follow(file, cx)
 
     if (!checking()) {
-      setPanelFocus("files", this.handle.is_focused() || this.inputFocused || this.editorFocused)
+      setPanelFocus("files", this.listFocused() || this.inputFocused || this.editorFocused)
 
       const action = consumeFilesAction()
 

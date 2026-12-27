@@ -321,7 +321,7 @@ A caller that names an agent is final and this hook is not asked.
 | `agent`           | `string \| undefined` | write      | the agent id to use                                                 | `AgentChoice.agent`           |
 
 For a root session `agent` starts as `defaultVibestAgent` from `vibest.json` (unset when there is none); for any other start (a
-`vibest run`, local or dispatched from another environment) it starts unset. The built-in `vibest.agent` hook runs before a user hook and sets `general` when `agent` is unset. A user hook sees that
+`vibest run`, local or dispatched from another environment) it starts unset. The built-in `vibest.agent` hook runs before a user hook and fills in an unset `agent`: `coordinator` for a session a person opens, `general` for any other start. A user hook sees that
 choice. Leave `agent` unchanged to keep it, or set it to replace it. Clear it and the start is refused (`no plugin chose
 an agent; name one with --agent`). The choice is not listed in the
 session's routing changes. **Refuse** with `SessionRefused`; a crash or timeout fails the start like `start.before`.

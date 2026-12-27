@@ -31,7 +31,7 @@ export interface RunDecision extends Routing {
 
 export interface Interface {
   readonly agent: (
-    input: Omit<VibestPlugin.AgentChooseBefore, "agent">,
+    input: Omit<VibestPlugin.AgentChooseBefore, "agent" | "entry">,
     entry?: boolean,
   ) => Effect.Effect<string, SessionRefused | PluginsNotActive>
   readonly start: (

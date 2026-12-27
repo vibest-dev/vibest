@@ -4,15 +4,16 @@ import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable,
 import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
-import { checking, home, knownAgents, type Program, props, run } from "herdr"
+import { checking, home, knownAgents, type Program, props } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { controlName, environmentName } from "../../shared/control-name.ts"
+import { runFix } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { CHROME_ICON, harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { menuHint, menuLabel, menuPopover, menuRow, selectButton } from "../../shared/menu.ts"
+import { describedMenuRow, menuHint, menuLabel, menuPopover, menuRow, selectButton } from "../../shared/menu.ts"
 import { heldConversation } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
@@ -36,16 +37,18 @@ import {
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
-import { SharedVibestState } from "../../shared/vibest-source.ts"
+import { agentRoles, SharedVibestState } from "../../shared/vibest-source.ts"
+import { chosenRole, type Role } from "./roles.ts"
 
 const WIDTH = 720
 const MENU_WIDTH = 260
+const ROLE_MENU_WIDTH = 360
 const SEND_ICON = 14
 const INPUT_ROWS = 3
 const INPUT_MAX_ROWS = 12
 const SAY_STARTING_MS = 500
 
-type Menu = "harness" | "place" | null
+type Menu = "harness" | "role" | "place" | null
 
 const placeName = (place: EnvironmentPlace): string => place.label ?? "This machine"
 
@@ -57,6 +60,9 @@ export default class Start extends View {
   home: boolean
   input: TextareaState
   picked: string | null
+  roles: readonly Role[]
+  rolesFor: string | null
+  pickedRole: string | null
   menu: Menu
   focusedFor: string | null
   openedFor: number | undefined
@@ -73,6 +79,9 @@ export default class Start extends View {
     this.note = ""
     this.known = []
     this.picked = null
+    this.roles = []
+    this.rolesFor = null
+    this.pickedRole = null
     this.menu = null
     this.focusedFor = null
     this.drafts = new Map()
@@ -113,9 +122,33 @@ export default class Start extends View {
     cx.notify()
   }
 
+  pickRole(id: string, cx: Context): void {
+    this.menu = null
+    this.pickedRole = id
+    cx.notify()
+  }
+
+  readRoles(opened: number | undefined, environmentId: string): void {
+    const wanted = `${opened} ${environmentId}`
+
+    if (this.rolesFor === wanted) return
+
+    this.rolesFor = wanted
+    this.roles = []
+    this.pickedRole = null
+
+    this.cx.spawn(async (task) => {
+      const roles = await agentRoles(environmentId).catch((): Role[] => [])
+
+      if (this.rolesFor === wanted) this.roles = roles
+
+      task.notify()
+    })
+  }
+
   runFix(harness: VibestHarness, cx: Context): void {
     this.menu = null
-    run("tab.new", { name: harness.fix!.join(" "), argv: [...harness.fix!] })
+    runFix(harness)
     cx.notify()
   }
 
@@ -140,7 +173,13 @@ export default class Start extends View {
     this.note = ""
     const begun = this.begun.get(request.key)
     const issue = begun && stillNames(prompt, begun) ? begun.issue : undefined
-    const launching = startTop(request, harness.id, prompt, issue)
+
+    const launching = startTop(
+      request,
+      { harness: harness.id, ...(this.pickedRole !== null && { agent: this.pickedRole }) },
+      prompt,
+      issue,
+    )
 
     cx.spawn(async (task) => {
       const started = await launching.then(
@@ -161,7 +200,7 @@ export default class Start extends View {
     cx.notify()
   }
 
-  picker(t: Theme, menu: Exclude<Menu, null>, trigger: Element, items: Element[]): Element {
+  picker(t: Theme, menu: Exclude<Menu, null>, trigger: Element, items: Element[], width = MENU_WIDTH): Element {
     return menuPopover(
       t,
       `start-${menu}-picker`,
@@ -170,7 +209,7 @@ export default class Start extends View {
         if (next || this.menu === menu) this.setMenu(next ? menu : null, cx)
       },
       trigger,
-      MENU_WIDTH,
+      width,
       items,
     )
   }
@@ -181,9 +220,11 @@ export default class Start extends View {
     const trigger = selectButton(
       t,
       "start-harness",
-      controlName("Choose harness", visual?.label),
+      controlName("Choose coding agent", visual?.label),
       this.menu === "harness",
-      visual === null ? [div().child("No harness")] : [toolTile(visual.icon, CHROME_ICON), div().child(visual.label)],
+      visual === null
+        ? [div().child("No coding agent")]
+        : [toolTile(visual.icon, CHROME_ICON), div().child(visual.label)],
     )
 
     const items = harnesses.map((harness) => {
@@ -207,6 +248,23 @@ export default class Start extends View {
     })
 
     return this.picker(t, "harness", trigger, items)
+  }
+
+  rolePicker(t: Theme, chosen: Role): Element {
+    const trigger = selectButton(t, "start-role", controlName("Choose role", chosen.agentId), this.menu === "role", [
+      div().child(chosen.agentId),
+    ])
+
+    const items = this.roles.map(({ agentId, description }) =>
+      describedMenuRow(
+        t,
+        menuRow(t, `start-role-${agentId}`, controlName("Select", agentId), agentId === chosen.agentId, true),
+        agentId,
+        description,
+      ).on_click((_e, cx) => this.pickRole(agentId, cx)),
+    )
+
+    return this.picker(t, "role", trigger, items, ROLE_MENU_WIDTH)
   }
 
   placePicker(t: Theme, places: readonly EnvironmentPlace[], place: EnvironmentPlace): Element {
@@ -240,9 +298,9 @@ export default class Start extends View {
   }
 
   status(loading: boolean, place: EnvironmentPlace | null): string {
-    if (this.starting !== null) return `Starting ${this.starting}…`
+    if (this.starting !== null) return `Starting ${harnessVisual(this.starting, this.known).label}…`
 
-    if (loading && place !== null) return `Loading harnesses on ${placeName(place).toLowerCase()}…`
+    if (loading && place !== null) return "Looking for coding agents…"
 
     return ""
   }
@@ -340,9 +398,13 @@ export default class Start extends View {
 
     const chosen = chosenHarness(harnesses, this.picked)
 
+    if (request && place !== null && harnesses.length > 0) this.readRoles(request.opened, place.environmentId)
+
+    const role = chosenRole(this.roles, this.pickedRole)
+
     if (!checking() && group) this.tiles.find([group])
 
-    const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
+    const note = this.note || (listed?.failed ? "Couldn't load your coding agents" : "")
 
     const status = this.status(listed?.loading === true, place)
     const where = place === null ? "" : shortPath(place.directory, home())
@@ -353,6 +415,7 @@ export default class Start extends View {
       .when(harnesses.length > 0, (el) =>
         el.child(this.harnessPicker(t, harnesses, chosen, place?.environmentId === this.feed.state.localEnvironmentId)),
       )
+      .when(harnesses.length > 0 && role !== null, (el) => el.child(this.rolePicker(t, role!)))
       .when(place !== null && (request?.places.length ?? 0) > 1, (el) =>
         el.child(this.placePicker(t, request!.places, place!)),
       )

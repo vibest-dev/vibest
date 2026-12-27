@@ -38,8 +38,9 @@ use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
 
-/// Between the column and the pane's edges.
+/// Between the column and the pane's edges. On each side of a narrow pane it is at most this part of the width.
 const SIDE: f32 = SPACING_6;
+const SIDE_MOST: f32 = 1.0 / 12.0;
 /// About the height of most lines.
 const LINE: f32 = 32.0;
 /// How far from the first line the older messages are asked for.
@@ -466,7 +467,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
             .child(vibest_ui::prose::selectable(needs))
             .child(to_terminal(pane, &k));
     }
-    let column = SIZE_READ.min(width - 2.0 * SIDE);
+    let column = SIZE_READ.min(width - 2.0 * SIDE.min(width * SIDE_MOST));
     let dock_key = dock_key(pane);
     // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.
     let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;

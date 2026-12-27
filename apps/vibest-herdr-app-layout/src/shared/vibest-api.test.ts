@@ -86,6 +86,16 @@ it("routes a root launch by project and environment and keeps the owner out of i
   })
 })
 
+it("reads the roles of the machine a session starts on and sends the picked one with the launch", () => {
+  expect(requestFor({}, "agent.list", { environmentId: MINI })).toEqual({
+    path: "/api/agent",
+    init: { method: "GET", headers: { [ENVIRONMENT_ID_HEADER]: MINI } },
+  })
+  const payload = { harness: "pi", agent: "planner", runtime: "hc", focus: false, harnessSession: "new" } as const
+  const { init } = requestFor({}, "session.launch", { projectId: "prj_1", environmentId: MINI, payload })
+  expect(JSON.parse(init.body ?? "")).toEqual(payload)
+})
+
 it("uses the selected owner for the same bare session id, and no target for the local inventory", () => {
   for (const environmentId of [LOCAL, MINI]) {
     const { path, init } = requestFor({}, "session.stop", {
