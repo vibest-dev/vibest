@@ -110,8 +110,8 @@ resolved item carries `resolvedAt`), so a client reads `attention.list` once aft
 
 In herdr-app, Attention lists open items and agents waiting in their terminals, newest first within each project.
 Each question, plan or permission request counts separately from an agent's own open items. A failed helper stays out of the list unless it asks for an answer.
-Select a request to see who asked, what would run and what else approval allows. Answer questions and plans with **Answer**.
-For a permission, **Yes** allows this call. **No** tells the agent what to do instead or, without words, stops it.
+Select a request to see who asked, what would run and what else approval allows. Send a question with **Answer**. For a plan, press the button that names your decision. No approval is preselected.
+For a permission, **Yes** allows this call. **No** tells the agent what to do instead. Without words Claude stops its turn, but a Claude subagent goes on.
 An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
 if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
 is the only action when the program or server cannot show the request. An item in Overview opens that exact item in Attention.

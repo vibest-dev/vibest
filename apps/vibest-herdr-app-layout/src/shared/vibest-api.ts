@@ -30,7 +30,6 @@ const ROUTES = routes({
   "event.subscribe": ["GET", "/api/event"],
   "experimental.session.form.list": ["GET", "/api/experimental/session/:sessionId/form"],
   "experimental.session.form.reply": ["POST", "/api/experimental/session/:sessionId/form/:formId/reply"],
-  "experimental.session.form.cancel": ["DELETE", "/api/experimental/session/:sessionId/form/:formId"],
   "experimental.session.permission.list": ["GET", "/api/experimental/session/:sessionId/permission"],
   "experimental.session.permission.reply": ["POST", "/api/experimental/session/:sessionId/permission/:requestId/reply"],
   "experimental.usage.list": ["GET", "/api/experimental/usage"],

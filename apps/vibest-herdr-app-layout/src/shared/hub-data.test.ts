@@ -9,6 +9,8 @@ import { hubCounts, hubEvent, hubInventory, hubListed, NO_HUB, openRequests } fr
 const LOCAL = "00000000-0000-4000-8000-000000000001"
 const MINI = "00000000-0000-4000-8000-000000000002"
 
+const form: Request = { id: "r1", title: "Question", metadata: { kind: "question" }, fields: [], facts: [] }
+
 const ask = (n: number, updatedAt: number): typeof Attention.Info.Encoded => ({
   attentionId: `att_${n.toString(16).padStart(12, "0")}FixtureFixture`,
   projectId: "prj_000000000001FixtureFixture",
@@ -40,7 +42,7 @@ it("counts each request beside the same session's open item, not the item itself
   const agent = sessionOf({ needs: "answer", status: "working", activeAt: 2 })
   const { sessionId } = agent.session
   const state = { ...emptyState(""), sessions: [agent] }
-  const requests = await openRequests(LOCAL, [agent.session], [], async () => [{ id: "r1" }])
+  const requests = await openRequests(LOCAL, [agent.session], [], async () => [form])
   const listed = hubListed(NO_HUB, LOCAL, { attention: [{ ...ask(1, 5), sessionId }], automations: [], requests })
   const permission: Request = { id: "r2", title: "Check", action: "command", detail: "ls", facts: [], always: null }
   const opened = event("permission.asked", { sessionId, permission })
@@ -55,6 +57,26 @@ it("counts each request beside the same session's open item, not the item itself
   const none = hubEvent(one, event("form.replied", { sessionId, formId: "r1" }))
   expect(hubCounts(none, state).attention).toBe(1)
   expect(hubCounts(none, { ...state, sessions: [{ ...agent, status: "blocked" }] }).attention).toBe(2)
+})
+
+it("keeps known requests on a failed reconnect and drops them only after a successful empty list", async () => {
+  const agent = sessionOf({ needs: "answer" })
+  const sessions = [agent.session]
+  const known = await openRequests(LOCAL, sessions, [], async () => [form])
+  const reconnecting = [sessionOf({ needs: null }).session]
+
+  const failed = await openRequests(
+    LOCAL,
+    reconnecting,
+    [],
+    async () => {
+      throw new Error("cannot read")
+    },
+    known,
+  )
+
+  expect(failed.map((ref) => ref.requestId)).toEqual(["r1"])
+  expect(await openRequests(LOCAL, sessions, [], async (): Promise<[]> => [], failed)).toEqual([])
 })
 
 it("leaves a terminal-only row when an older server cannot list requests", async () => {

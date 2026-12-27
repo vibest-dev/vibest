@@ -103,18 +103,15 @@ export const sessionRequests = async ({ sessionId, environmentId }: SessionRef) 
 export type SessionAnswer =
   | Payload<"experimental.session.permission.reply">
   | Payload<"experimental.session.form.reply">
-  | null
 
 export const answerSession = async (
   { sessionId, environmentId, requestId }: OpenRequest,
   payload: SessionAnswer,
 ): Promise<void> => {
-  const params = { sessionId, formId: requestId }
-
-  if (payload === null) await call("experimental.session.form.cancel", { environmentId, params })
-  else if ("decision" in payload)
+  if ("decision" in payload)
     await call("experimental.session.permission.reply", { environmentId, params: { sessionId, requestId }, payload })
-  else await call("experimental.session.form.reply", { environmentId, params, payload })
+  else
+    await call("experimental.session.form.reply", { environmentId, params: { sessionId, formId: requestId }, payload })
 }
 
 export const sendMessage = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
@@ -274,7 +271,7 @@ export const stepAutomation = async (step: AutomationStep, { automationId, envir
   else await call("automation.runNow", request)
 }
 
-const lists = async (environmentId: string, local: boolean): Promise<FeedLists> => {
+const lists = async (environmentId: string, local: boolean, known: readonly OpenRequest[]): Promise<FeedLists> => {
   const [projects, sessions, statuses, harnesses, ping, attention, automations] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
     everyPage((cursor) =>
@@ -291,7 +288,7 @@ const lists = async (environmentId: string, local: boolean): Promise<FeedLists> 
     projects,
     sessions,
     statuses: Object.values(statuses ?? {}),
-    requests: await openRequests(environmentId, sessions, Object.values(statuses ?? {}), sessionRequests),
+    requests: await openRequests(environmentId, sessions, Object.values(statuses ?? {}), sessionRequests, known),
     harnesses: harnesses?.data ?? [],
     ...(ping !== undefined && { localKind: ping?.kind ?? null, vibestdVersion: ping?.version }),
     attention,

@@ -1,16 +1,33 @@
 import type { Attention } from "@vibest/schema/attention"
 import type { Automation } from "@vibest/schema/automation"
-import { type OpenRequest, waiting } from "@vibest/state/asked"
+import { type OpenRequest, type Request, waiting } from "@vibest/state/asked"
 import type { HubAutomation } from "@vibest/state/automations"
 import { isAsking, type VibestAttention, waitingAgents } from "@vibest/state/project-focus"
-import { sameSession, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
+import { sameSession, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { applyLists, emptyState, type Item, type Lists } from "@vibest/state/watch-state"
+
+type ListRequests = (session: SessionRef) => Promise<readonly Request[]>
+
+export const readRequests = async (
+  session: SessionRef & { readonly activeAt: number },
+  read: ListRequests,
+  known: readonly OpenRequest[],
+) => {
+  const requests = await read(session).catch((): null => null)
+
+  if (!requests) return { status: "failed" as const, refs: known.filter((ref) => sameSession(ref, session)), requests }
+  const { environmentId, sessionId, activeAt } = session
+  const refs = requests.map(({ id }) => ({ environmentId, sessionId, requestId: id, createdAt: activeAt }))
+
+  return { status: "ready" as const, refs, requests }
+}
 
 export const openRequests = async (
   environmentId: string,
   sessions: Lists["sessions"],
   statuses: Lists["statuses"],
-  read: (session: SessionRef) => Promise<readonly { readonly id: string }[]>,
+  read: ListRequests,
+  known: readonly OpenRequest[] = [],
 ): Promise<OpenRequest[]> => {
   const state = applyLists(
     emptyState(""),
@@ -19,22 +36,15 @@ export const openRequests = async (
     Date.now(),
   )
 
-  const agents = waitingAgents(state, []).filter(isAsking)
+  const pending = new Set(known.map(sessionKey))
 
-  const lists = await Promise.all(
-    agents.map(async ({ session }) => {
-      const requests = await read(session).catch((): [] => [])
-
-      return requests.map(({ id }) => ({
-        environmentId,
-        sessionId: session.sessionId,
-        requestId: id,
-        createdAt: session.activeAt,
-      }))
-    }),
+  const agents = waitingAgents(state, [], pending).filter(
+    (agent) => isAsking(agent) || pending.has(sessionKey(agent.session)),
   )
 
-  return lists.flat()
+  const lists = await Promise.all(agents.map(({ session }) => readRequests(session, read, known)))
+
+  return lists.flatMap((list) => list.refs)
 }
 
 export const HUB_PAGES = ["attention", "automation"] as const
@@ -45,6 +55,10 @@ export interface HubData {
   readonly requests: readonly OpenRequest[]
   readonly attention: readonly VibestAttention[]
   readonly automations: readonly HubAutomation[]
+}
+
+export interface HubView extends Omit<HubData, "requests"> {
+  readonly revision: number
 }
 
 export interface HubLists {

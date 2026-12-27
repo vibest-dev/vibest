@@ -51,7 +51,7 @@ it("routes what the panes do to a session on its owner", () => {
   expect(target("harness.models", { params: { harness: "pi" } })).toBe("/api/harness/pi/model")
 })
 
-it("answers and cancels the exact request on the session's environment", () => {
+it("answers the exact request on the session's environment", () => {
   const sessionId = "ses_1"
   const environmentId = MINI
   const headers = { [ENVIRONMENT_ID_HEADER]: MINI, "content-type": "application/json" }
@@ -71,10 +71,6 @@ it("answers and cancels the exact request on the session's environment", () => {
   expect(requestFor({}, "experimental.session.form.reply", { environmentId, params, payload })).toEqual({
     path: "/api/experimental/session/ses_1/form/r1/reply",
     init: { method: "POST", headers, body: JSON.stringify(payload) },
-  })
-  expect(requestFor({}, "experimental.session.form.cancel", { environmentId, params })).toEqual({
-    path: "/api/experimental/session/ses_1/form/r1",
-    init: { method: "DELETE", headers: { [ENVIRONMENT_ID_HEADER]: MINI } },
   })
 })
 

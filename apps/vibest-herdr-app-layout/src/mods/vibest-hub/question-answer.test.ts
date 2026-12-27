@@ -3,6 +3,7 @@ import { MINI, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { emptyState } from "@vibest/state/watch-state"
 import { expect, it, vi } from "vitest"
 
+import { readRequests } from "../../shared/hub-data.ts"
 import { VibestdError } from "../../shared/refusal.ts"
 import { askKey, AttentionSelection } from "./attention-selection.ts"
 import { fieldsOfRequest, offers, QuestionAnswer } from "./question-answer.ts"
@@ -53,13 +54,15 @@ it.each(["once", "reject", "always"] as const)("sends just the selected permissi
   expect(reply).toHaveBeenCalledExactlyOnceWith(ref, { decision })
 })
 
-it("cancels a question without sending the draft as an answer", async () => {
-  const draft = new QuestionAnswer(ref, question)
-  draft.choose(question.fields[0], "local")
+it("answers a plan that asks for words as a plain question", async () => {
+  const field = { key: "q0", title: "Plan", type: "string", required: true, custom: true } as const
+  const draft = new QuestionAnswer(ref, { ...question, fields: [field] })
+  expect(draft.planButtons).toBeNull()
+  expect(draft.form.missing).toBe(true)
+  draft.write(field, "Revise the first step")
   const reply = vi.fn(async () => {})
-  await draft.send(null, reply)
-  expect(reply).toHaveBeenCalledExactlyOnceWith(ref, null)
-  expect(draft.filled).toBe(false)
+  await draft.send({ answer: draft.form.answer }, reply)
+  expect(reply).toHaveBeenCalledExactlyOnceWith(ref, { answer: { q0: "Revise the first step" } })
 })
 
 it("answers with the selected values, combining multiple choices and the person's words", async () => {
@@ -78,13 +81,15 @@ it("answers with the selected values, combining multiple choices and the person'
   expect(reply).toHaveBeenCalledExactlyOnceWith(ref, { answer: { where: "Home", which: ["b", "gamma"] } })
 })
 
-it("shows and sends plan feedback only for the choice that asks for it", async () => {
+it("requires a named plan decision and sends feedback only with the choice that asks for it", async () => {
   const choice = {
     key: "choice",
     type: "string",
     default: "allow",
     options: [
-      { value: "allow", label: "Ask first" },
+      { value: "allow_auto", label: "Yes, and go on in Auto" },
+      { value: "allow_edits", label: "Yes, and accept edits" },
+      { value: "allow", label: "Yes, and ask before each edit" },
       { value: "deny", label: "No" },
     ],
   } as const
@@ -92,17 +97,51 @@ it("shows and sends plan feedback only for the choice that asks for it", async (
   const message = { key: "message", type: "string", when: [{ key: "choice", op: "eq", value: "deny" }] } as const
   const draft = new QuestionAnswer(ref, { ...question, metadata: { kind: "plan" }, fields: [choice, message] })
   expect(draft.filled).toBe(false)
-  expect(draft.form.fields).toEqual([choice])
-  draft.choose(choice, "deny")
-  expect(draft.form.fields).toEqual([choice, message])
-  draft.write(message, "Skip step 2")
-  expect(draft.form.answer).toEqual({ choice: "deny", message: "Skip step 2" })
-  draft.choose(choice, "allow")
-  expect(draft.form.answer).toEqual({ choice: "allow" })
-  draft.choose(choice, "deny")
+  expect(draft.form.answer).toEqual({})
+  expect(draft.choices.size).toBe(0)
+  expect(draft.planButtons.map(({ label }) => label)).toEqual(choice.options.map(({ label }) => label))
+  expect(draft.planButtons[3].answer).toEqual({ choice: "deny" })
+  draft.write(draft.form.fields[0], "Skip step 2")
+  expect(draft.planButtons.map(({ answer }) => answer)).toEqual([
+    { choice: "allow_auto" },
+    { choice: "allow_edits" },
+    { choice: "allow" },
+    { choice: "deny", message: "Skip step 2" },
+  ])
   const reply = vi.fn(async () => {})
-  await draft.send({ answer: draft.form.answer }, reply)
+  await draft.send({ answer: draft.planButtons[3].answer }, reply)
   expect(reply).toHaveBeenCalledExactlyOnceWith(ref, { answer: { choice: "deny", message: "Skip step 2" } })
+})
+
+it("keeps the draft open through a failed read and a retry, until a successful read confirms closure", async () => {
+  const agent = sessionOf({ ...ref, status: "blocked" })
+  const state = { ...emptyState(""), sessions: [agent] }
+  const selection = new AttentionSelection()
+  const draft = new QuestionAnswer(ref, question)
+  const filled = (key: string) => key === askKey(ref) && draft.filled
+  const follow = (refs: readonly (typeof ref)[]) => selection.follow(waiting(state, [], refs), filled)
+  follow([ref])
+  draft.write(question.fields[0], "Still working")
+
+  const failed = await readRequests(
+    agent.session,
+    async () => {
+      throw new Error("cannot read")
+    },
+    [ref],
+  )
+
+  expect(failed.status).toBe("failed")
+  follow(failed.refs)
+  expect(selection.closed).toBe(false)
+  const retry = await readRequests(agent.session, async () => [question], failed.refs)
+  expect(retry.status).toBe("ready")
+  follow(retry.refs)
+  expect(selection.closed).toBe(false)
+  expect(draft.words.get("where")).toBe("Still working")
+  const closed = await readRequests(agent.session, async (): Promise<[]> => [], retry.refs)
+  follow(closed.refs)
+  expect(selection.closed).toBe(true)
 })
 
 it("keeps a closed draft apart from the next question in the same session", async () => {
@@ -126,7 +165,7 @@ it("keeps a closed draft apart from the next question in the same session", asyn
   })
 
   await draft.send({ answer: draft.form.answer }, reply)
-  await draft.send(null, reply)
+  await draft.send({ answer: draft.form.answer }, reply)
   expect(reply).toHaveBeenCalledTimes(1)
   expect(draft.status).toBe("closed")
   expect(draft.filled).toBe(true)

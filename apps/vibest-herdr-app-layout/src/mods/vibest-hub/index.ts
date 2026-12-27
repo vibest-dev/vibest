@@ -32,7 +32,7 @@ import { controlName, environmentName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import type { HubData, HubPage } from "../../shared/hub-data.ts"
+import type { HubView, HubPage } from "../../shared/hub-data.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
@@ -71,7 +71,7 @@ import {
   stepAutomation,
 } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { agentDetail, AgentQuestions, scrolledDetail } from "./agent-questions.ts"
+import { agentDetail, AgentQuestions, NOTIFICATION_SPACE, scrolledDetail } from "./agent-questions.ts"
 import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
 import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
@@ -81,7 +81,6 @@ const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
-const NOTIFICATION_SPACE = 96
 const CODE_MAX = 420
 
 type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
@@ -124,10 +123,10 @@ const STEP_VERB = new Map<AutomationStep, string>([
   ["run", "run"],
 ])
 
-const hubData = (): HubData | null => {
+const hubData = (): HubView | null => {
   const stored = viewState.hub.get()
 
-  return stored === null ? null : { ...stored, requests: stored.requests ?? [], attention: viewState.attention.get() }
+  return stored === null ? null : { ...stored, revision: stored.revision ?? 0, attention: viewState.attention.get() }
 }
 
 export default class Hub extends View {
@@ -322,6 +321,8 @@ export default class Hub extends View {
       })
       .on_click((_e, cx) => {
         this.selection.selected = key
+
+        if ("agent" in item) this.questions.retry(item.agent.session)
         cx.notify()
       })
       .child(
@@ -596,7 +597,7 @@ export default class Hub extends View {
       .when(!!parts?.dock, (el) => el.child(v_flex().flex_none().child(parts.dock)))
   }
 
-  attention(t: Theme, data: HubData, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
+  attention(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
     const requested = checking() ? null : takeHubItem()
 
     if (requested) this.selection.selected = askKey(requested)
@@ -620,7 +621,6 @@ export default class Hub extends View {
         .min_h(0)
         .items_start()
         .gap(SECTION_GAP * 2)
-        .pb(NOTIFICATION_SPACE)
         .child(
           v_flex()
             .id("attention-list")
@@ -628,11 +628,10 @@ export default class Hub extends View {
             .flex_none()
             .h_full()
             .overflow_y_scroll()
-            .pb(PAGE_X)
             .child(
               this.sectionList(t, sections, (item) =>
                 this.listRow(t, state, item, askKey(item) === this.selection.selected),
-              ),
+              ).pb(NOTIFICATION_SPACE),
             ),
         )
         .child(
@@ -643,7 +642,7 @@ export default class Hub extends View {
                 chosen,
                 this.questions.drafts.get(askKey(chosen)),
                 this.selection.closed,
-                !!state.note,
+                this.questions.status(state, chosen.agent.session),
                 this.cx,
               )
             : this.askDetail(t, state, group, chosen, this.selection.closed),
@@ -831,7 +830,7 @@ export default class Hub extends View {
       .child(note(`Created ${ago(automation.createdAt, now)} · ${id}`))
   }
 
-  automation(t: Theme, data: HubData, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
+  automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
     if (data.automations.length === 0)
       return [this.quiet(t, "No automations yet. Agents create them with vibest automation.")]
 
@@ -905,7 +904,7 @@ export default class Hub extends View {
     ]
   }
 
-  content(t: Theme, page: HubPage, data: HubData | null, state: VibestState): Element[] {
+  content(t: Theme, page: HubPage, data: HubView | null, state: VibestState): Element[] {
     if (data === null) return [this.quiet(t, "Loading…")]
 
     const groups = projectGroups(state)
@@ -923,7 +922,7 @@ export default class Hub extends View {
 
     if (page !== "attention") {
       this.selection.leave()
-      this.questions.forget(new Set(this.selection.last ? [askKey(this.selection.last)] : []))
+      this.questions.retry()
     }
 
     const copy = PAGE_COPY.get(page ?? "attention")!

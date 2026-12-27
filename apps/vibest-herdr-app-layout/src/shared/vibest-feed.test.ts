@@ -363,15 +363,42 @@ it("reads attention and automations with the lists, then writes only what a row 
   await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
   expect(written).toEqual(new Set([STATE]))
   written.clear()
-  const form = { id: "r1", title: "Private question", fields: [], metadata: { kind: "question" }, facts: [] } as const
+
+  const form = {
+    id: "req_private_form",
+    title: "Private question",
+    fields: [],
+    metadata: { kind: "question" },
+    facts: [],
+  } as const
+
   const created = row({ type: "form.created", data: { sessionId: "s1", form } })
   more(new TextEncoder().encode(`data: ${created}\n\n`))
   const counts = () => VIEW.hubCounts.parse(stored.get(VIEW.hubCounts.key) ?? "").attention
   await expect.poll(counts).toBe(2)
-  expect(stored.get(VIEW.hub.key)).not.toContain(form.title)
-  expect(written).toEqual(new Set([VIEW.hub.key, VIEW.hubCounts.key]))
-  const cancelled = row({ type: "form.cancelled", data: { sessionId: "s1", formId: "r1" } })
+  expect([...stored.values()].join(" ")).not.toContain(form.title)
+  expect([...stored.values()].join(" ")).not.toContain(form.id)
+  expect(viewOf(host.read(STATE), "").sessions[0].session.needs).toBe("answer")
+  expect(written).toEqual(new Set([STATE, VIEW.hub.key, VIEW.hubCounts.key]))
+  const cancelled = row({ type: "form.cancelled", data: { sessionId: "s1", formId: form.id } })
   more(new TextEncoder().encode(`data: ${cancelled}\n\n`))
+  await expect.poll(counts).toBe(1)
+
+  const permission = {
+    id: "req_private_edit",
+    title: "Private file",
+    action: "edit",
+    detail: "private file contents",
+    facts: ["private fact"],
+    always: "private suggestion",
+  }
+
+  const asked = row({ type: "permission.asked", data: { sessionId: "s1", permission } })
+  more(new TextEncoder().encode(`data: ${asked}\n\n`))
+  await expect.poll(counts).toBe(2)
+  expect([...stored.values()].join(" ").toLowerCase()).not.toContain("private")
+  const replied = row({ type: "permission.replied", data: { sessionId: "s1", requestId: permission.id } })
+  more(new TextEncoder().encode(`data: ${replied}\n\n`))
   await expect.poll(counts).toBe(1)
 
   more(

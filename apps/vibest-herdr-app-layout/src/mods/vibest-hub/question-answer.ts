@@ -9,8 +9,25 @@ type Field = Form["fields"][number]
 
 export const INSTEAD = "What should it do instead?"
 
-export const fieldsOfRequest = (request: Request): readonly Field[] =>
-  "fields" in request ? request.fields : [{ key: "message", type: "string", placeholder: INSTEAD }]
+const planOf = (request: Request) => {
+  if (!("fields" in request) || request.metadata.kind !== "plan") return null
+  const choice = request.fields.find((field) => !field.when?.length)
+
+  const feedback = request.fields.find((field) =>
+    field.when?.some((test) => test.key === choice?.key && test.op === "eq"),
+  )
+
+  return { choice, feedback }
+}
+
+export const fieldsOfRequest = (request: Request): readonly Field[] => {
+  if (!("fields" in request)) return [{ key: "message", type: "string", placeholder: INSTEAD }]
+  const plan = planOf(request)
+
+  if (!plan) return request.fields
+
+  return plan.feedback ? [{ key: plan.feedback.key, type: "string", placeholder: "Or say what to change" }] : []
+}
 
 export const takesWords = (field: Field): boolean => !field.options || field.custom === true
 
@@ -40,6 +57,23 @@ export class QuestionAnswer {
       if (field.type === "string" && !field.options) this.words.set(field.key, field.default)
       else this.choices.set(field.key, [field.default].flat())
     }
+  }
+
+  get planButtons() {
+    const plan = planOf(this.request)
+
+    if (!plan) return null
+    const { choice, feedback } = plan
+    const words = feedback && this.words.get(feedback.key)?.trim()
+
+    return (choice?.options ?? []).map(({ value, label }) => {
+      const answer = { [choice.key]: value }
+
+      if (words && feedback.when.some((test) => test.key === choice.key && test.op === "eq" && test.value === value))
+        answer[feedback.key] = words
+
+      return { value, label, answer }
+    })
   }
 
   get filled(): boolean {

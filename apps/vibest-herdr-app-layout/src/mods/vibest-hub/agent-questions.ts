@@ -1,8 +1,8 @@
 import { type AgentQuestion, type OpenRequest, type Request, waiting } from "@vibest/state/asked"
 import { ago, fenced } from "@vibest/state/automations"
-import { isAsking } from "@vibest/state/project-focus"
+import { isAsking, waitingAgents } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { sessionKey, type VibestState } from "@vibest/state/vibest-model"
+import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, Scrollbar, Textarea, TextareaState, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { checking, window } from "herdr"
@@ -10,7 +10,7 @@ import { checking, window } from "herdr"
 import { actionPill } from "../../shared/card.ts"
 import { button } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import type { HubData } from "../../shared/hub-data.ts"
+import { type HubView, readRequests } from "../../shared/hub-data.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -47,43 +47,77 @@ class Draft extends QuestionAnswer {
   }
 }
 
+export const NOTIFICATION_SPACE = 96
+
+interface Read {
+  readonly environmentId: string
+  revision: number
+  status: "loading" | "failed" | "ready"
+  requests: readonly OpenRequest[]
+}
+
 export class AgentQuestions {
-  drafts = new Map<string, Draft | null>()
+  drafts = new Map<string, Draft>()
+  reads = new Map<string, Read>()
 
-  rows(state: VibestState, data: HubData, cx: AsyncContext) {
-    const reads = new Map<string, OpenRequest[]>()
+  status(state: VibestState, session: SessionRef): Read["status"] {
+    if (state.note || isDisconnected(state, session.environmentId)) return "failed"
 
-    const rows = waiting(state, data.attention, data.requests, (ref) => {
-      const key = askKey(ref)
+    return this.reads.get(sessionKey(session))?.status ?? "ready"
+  }
 
-      if (!this.drafts.has(key) && !checking() && window()?.visible && !state.note) {
-        this.drafts.set(key, null)
-        const session = sessionKey(ref)
-        const group = reads.get(session)
+  retry(session?: SessionRef): void {
+    for (const [key, read] of this.reads) {
+      if (read.status === "failed" && (!session || sessionKey(session) === key)) read.revision = -1
+    }
+  }
 
-        if (group) group.push(ref)
-        else reads.set(session, [ref])
-      }
+  rows(state: VibestState, data: HubView, cx: AsyncContext) {
+    const asking = waitingAgents(state, []).filter(isAsking)
+    const live = new Set(asking.map(({ session }) => sessionKey(session)))
 
-      return this.drafts.get(key)?.request
-    })
-
-    for (const refs of reads.values()) {
-      cx.spawn(async (task) => {
-        const requests = await sessionRequests(refs[0]).catch((): [] => [])
-
-        for (const ref of refs) {
-          const request = requests.find((each) => each.id === ref.requestId)
-          const key = askKey(ref)
-
-          if (request && this.drafts.get(key) === null) this.drafts.set(key, new Draft(ref, request))
-        }
-
-        task.notify()
-      })
+    for (const [key, read] of this.reads) {
+      if (state.note || isDisconnected(state, read.environmentId)) read.revision = -1
+      else if (!live.has(key)) this.reads.delete(key)
     }
 
-    return rows
+    if (!checking() && window()?.visible && !state.note) {
+      for (const { session } of asking) {
+        const key = sessionKey(session)
+        const previous = this.reads.get(key)
+
+        if (previous?.revision === data.revision) continue
+
+        const read: Read = {
+          environmentId: session.environmentId,
+          revision: data.revision,
+          status: "loading",
+          requests: previous?.requests ?? [],
+        }
+
+        this.reads.set(key, read)
+        cx.spawn(async (task) => {
+          const { status, requests, refs } = await readRequests(session, sessionRequests, read.requests)
+
+          if (this.reads.get(key) !== read) return
+          read.status = status
+          read.requests = refs
+
+          requests?.forEach((request, index) => {
+            const ref = refs[index]
+            const id = askKey(ref)
+
+            if (!this.drafts.has(id)) this.drafts.set(id, new Draft(ref, request))
+          })
+
+          task.notify()
+        })
+      }
+    }
+
+    const requests = [...this.reads.values()].flatMap((read) => read.requests)
+
+    return waiting(state, data.attention, requests, (ref) => this.drafts.get(askKey(ref))?.request)
   }
 
   forget(keep: ReadonlySet<string>): void {
@@ -107,9 +141,9 @@ export const agentDetail = (
   t: Theme,
   group: ProjectGroup | null,
   item: AgentQuestion,
-  draft: Draft | null | undefined,
+  draft: Draft | undefined,
   kept: boolean,
-  offline: boolean,
+  status: Read["status"],
   tasks: AsyncContext,
 ): Element => {
   const { agent, summary, facts, updatedAt } = item
@@ -119,8 +153,8 @@ export const agentDetail = (
   const form = request && "fields" in request ? request : null
   const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
   const more = form ? form.description : item.more
-  const closed = draft?.status === "closed" || (kept && draft?.status !== "sending")
-  const disabled = closed || offline || draft?.status !== "open"
+  const closed = draft?.status === "closed" || (kept && status === "ready" && draft?.status !== "sending")
+  const disabled = closed || status !== "ready" || draft?.status !== "open"
   const text = (value: string) => div().text_size(BODY).text_color(t.foreground).child(value)
   const small = (value: string) => div().text_size(META).text_color(t.muted).child(value)
 
@@ -225,15 +259,19 @@ export const agentDetail = (
           )
       }
 
-      if (form || closed) content.child(section)
-      else dock.child(section)
+      content.child(section)
     }
 
     if (closed) dock.child(small("Closed elsewhere. Your answer was not sent.").text_color(t.blocked))
     else {
       if (draft.error) dock.child(small(draft.error).text_color(t.blocked))
 
-      if (form) {
+      const plan = draft.planButtons
+
+      if (plan) {
+        for (const { value, label, answer } of plan)
+          actions.child(actionPill(t, `${key}-${value}`, label, label, false, disabled, (cx) => send({ answer }, cx)))
+      } else if (form) {
         if (missing) dock.child(small("Complete the required fields to answer."))
         actions.child(
           actionPill(
@@ -246,9 +284,6 @@ export const agentDetail = (
             (cx) => send({ answer }, cx),
           ),
         )
-
-        if (form.metadata.kind !== "plan")
-          actions.child(actionPill(t, `${key}-cancel`, "Cancel", "Cancel", false, disabled, (cx) => send(null, cx)))
       } else {
         for (const { decision, label } of offers(request!)) {
           const reply = (cx: Context) => send(draft.decision(decision), cx)
@@ -278,7 +313,11 @@ export const agentDetail = (
         }
       }
     }
-  } else dock.child(small(isAsking(agent) ? "Answer in the session." : "Go on in the session."))
+  } else if (status === "ready") dock.child(small(isAsking(agent) ? "Answer in the session." : "Go on in the session."))
+
+  if (status === "failed")
+    dock.child(small("Cannot read this request now. Reopen it to try again.").text_color(t.blocked))
+  else if (status === "loading") dock.child(small("Reading the request…"))
 
   actions.child(
     actionPill(
@@ -294,7 +333,5 @@ export const agentDetail = (
 
   return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
     .p(CARD_INSET_X * 2)
-    .gap(SECTION_GAP)
-    .child(scrolledDetail("attention-detail-" + key, content))
-    .child(dock.child(actions))
+    .child(scrolledDetail("attention-detail-" + key, content.child(dock.child(actions)).pb(NOTIFICATION_SPACE)))
 }

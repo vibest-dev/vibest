@@ -146,6 +146,7 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 `topbar-keys` owns the single event stream on every page. Other mods read the shared values
 `vibest.environment.state`, `vibest.environment.harnesses`, `vibest.environment.issues`, `vibest.environment.replies`,
 `vibest.attention`, `vibest.hub` and `vibest.hub-counts`. Write only changed values after startup: herdr-app saves them all on every write.
+Request IDs, commands, file contents and unsent answers stay in memory. The feed shares only the badge count, the session’s need for an answer and a revision number. Attention reads the requests again when the revision changes.
 
 Key sessions by `(environmentId, sessionId)`, never by display name. See [startFeed](src/shared/vibest-source.ts)
 for per-environment reads and [ListOrder](../../packages/state/src/watch-state.ts) for buffering and replay.
@@ -193,7 +194,7 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once.
 
-Attention lists open items and agent requests separately, newest first within each project. Answer a question, review a plan or allow or refuse a tool here. **No** sends the words you entered instead, or stops the agent without them. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed helpers stay with their starters.
+Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed helpers stay with their starters.
 
 Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
