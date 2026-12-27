@@ -1,0 +1,50 @@
+packages/desktop/features/sidebar/scripts/drop-two-projects.json
+  s_e55e4f434d4d97::t_cca395d1c65502 1-34
+docs/features/desktop.md
+  s_e55e4f434d4d97::t_c984f3a5503062 67-70
+  s_e55e4f434d4d97::t_573e8bc155317f 76-77
+  s_e55e4f434d4d97::t_ccc0eaef39cb19 99-120
+  s_aee29b22a0a24b::t_f4c904768c7dc9 121
+packages/desktop/features/sidebar/scripts/drop-right-at-200.json
+  s_e55e4f434d4d97::t_a6ab30efc083d1 1-23
+packages/desktop/features/sidebar/scripts/drop-divider-after-a-restart.json
+  s_e55e4f434d4d97::t_d893cadb968904 1-38
+packages/desktop/features/sidebar/scripts/drop-joined-row.json
+  s_e55e4f434d4d97::t_c73a33de97a1dc 1-42
+packages/desktop/features/sidebar/scripts/drop-refused.json
+  s_e55e4f434d4d97::t_752e14640cd219 1-45
+packages/desktop/features/sidebar/scripts/drop-below-at-199.json
+  s_e55e4f434d4d97::t_8bcf59e4fcc377 1-23
+packages/desktop/features/sidebar/scripts/drop-in-the-centre.json
+  s_e55e4f434d4d97::t_3a40f6cd24cb27 1-30
+packages/desktop/features/sidebar/scripts/drop-two-projects-separated.json
+  s_e55e4f434d4d97::t_115cd631f2de0c 1-41
+packages/desktop/features/sidebar/scripts/drop-anchor-taken-out.json
+  s_e55e4f434d4d97::t_311a8bdb70916e 1-37
+packages/desktop/features/sidebar/scripts/drop-project-between.json
+  s_e55e4f434d4d97::t_334aa755080cd8 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ccafb9e79bd101480256549d7c10212b7beaecb2",
+  "prompts": {},
+  "sessions": {
+    "s_aee29b22a0a24b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bca64a8-66b2-49cf-99d9-417069658aae",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_e55e4f434d4d97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "573b9908-48c4-4d2a-a965-2e25c38b554e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
