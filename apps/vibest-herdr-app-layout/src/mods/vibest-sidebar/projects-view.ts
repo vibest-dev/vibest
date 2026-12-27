@@ -329,7 +329,7 @@ export class ProjectsView {
               .min_w(0)
               .gap(INLINE_GAP_TIGHT)
               .items_center()
-              .child(title.flex_initial().font_semibold())
+              .child(title.flex_initial())
               .child(chevron(fold === "open").text_color(t.muted)),
       )
 
