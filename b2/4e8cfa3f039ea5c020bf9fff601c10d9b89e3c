@@ -1,0 +1,66 @@
+docs/features/automation.md
+  s_496e594eadb9dd::t_caebb74275ba20 11-12
+packages/core/src/automation/service.ts
+  s_496e594eadb9dd::t_aebb5a16249e30 198
+  s_496e594eadb9dd::t_0b613dda9323a9 197,199-201
+  s_496e594eadb9dd::t_3ae71f81bfd02c 49
+packages/cli/test/integration/sessions/sessions-vibestd-stop.test.ts
+  s_496e594eadb9dd::t_a0c9c2eebd61a7 187
+  s_496e594eadb9dd::t_28b8ed5338bdaa 193,196
+  s_496e594eadb9dd::t_4425ec2ebc29b0 229
+  s_496e594eadb9dd::t_9ef2bf2d0d2b3a 236
+  s_496e594eadb9dd::t_69a20342eff525 203
+  s_496e594eadb9dd::t_d603f8551d65b9 223
+  s_496e594eadb9dd::t_6b54a7b3656ea8 225
+  s_496e594eadb9dd::t_89deec0be2159b 220
+  s_496e594eadb9dd::t_c37976ae7ee3cb 4,16,18,173,179,188-192,194-195,199,212-218,226-228,230-231,233-235
+  s_496e594eadb9dd::t_6e694063d4c814 219,221-222,224
+  s_496e594eadb9dd::t_7b6aa7d2dbb166 232
+  s_496e594eadb9dd::t_5a6971f67b0521 186
+  s_496e594eadb9dd::t_7351e0caab4d9a 237-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b24e8cfa3f039ea5c020bf9fff601c10d9b89e3c",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_048adda4831200": 16,
+    "t_0b613dda9323a9": 16,
+    "t_1099c70f6efd87": 16,
+    "t_286b99f43b5af9": 16,
+    "t_28b8ed5338bdaa": 16,
+    "t_3ae71f81bfd02c": 16,
+    "t_3da3d09ba0731a": 16,
+    "t_4425ec2ebc29b0": 16,
+    "t_69a20342eff525": 16,
+    "t_6b54a7b3656ea8": 16,
+    "t_6e694063d4c814": 16,
+    "t_6ff2d7b3543222": 16,
+    "t_7b6aa7d2dbb166": 16,
+    "t_849d3ecbeae0b5": 16,
+    "t_89deec0be2159b": 16,
+    "t_9ef2bf2d0d2b3a": 16,
+    "t_a0c9c2eebd61a7": 16,
+    "t_aebb5a16249e30": 16,
+    "t_c37976ae7ee3cb": 16,
+    "t_caebb74275ba20": 16,
+    "t_d20668ed6cd716": 16,
+    "t_d603f8551d65b9": 16,
+    "t_d9e704c929db58": 16,
+    "t_e2be1a5d5966f4": 16,
+    "t_e4e110b420989b": 16,
+    "t_f897a2c1118be4": 16,
+    "t_fb144bc7d42cda": 16
+  }
+}
