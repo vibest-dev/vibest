@@ -102,7 +102,6 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .rounded(RADIUS)
     .cursor_pointer()
     .hover((s) => s.bg(t.hover))
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => ui.setPickerOpen(!ui.pickerOpen, cx))
     .child(svg(icon("git-branch")).size(INLINE_ICON).flex_none().text_color(t.muted))
     .child(
@@ -154,11 +153,14 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     )
 
   return Popover.new("changes-branch-picker")
-    .min_w(0)
     .anchor("top_left")
     .open(ui.pickerOpen)
     .on_open_change((open, cx) => ui.setPickerOpen(open, cx))
-    .trigger(trigger)
+    .trigger(
+      h_flex()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .child(trigger),
+    )
     .content(list)
 }
 
@@ -381,7 +383,7 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         .border_b(1)
         .border_color(t.border)
         .child(
-          h_flex()
+          div()
             .flex_1()
             .min_w(0)
             .when(ui.hasProject, (el) => el.child(picker(t, ui))),
