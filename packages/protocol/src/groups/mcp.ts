@@ -1,17 +1,18 @@
 import { Mcp } from "@vibest/schema/mcp"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const ServerPath = { server: Schema.String }
 const ServerToolPath = { server: Schema.String, tool: Schema.String }
 const ToolPage = Page("McpToolPage", Mcp.ToolInfo)
 
-const endpoints = HttpApiGroup.make("server.mcp").add(
+export const McpGroup = callerGroup(
+  "mcp",
+  "MCP servers: add, connect, list and call tools, read resources and skills, list events",
   HttpApiEndpoint.get("mcp.list", "/api/mcp", {
     success: Page("McpServerPage", Mcp.ServerInfo, { problems: Schema.Array(Schema.String) }),
   }).pipe(described("List configured MCP servers", "agent", { codemode: "default" })),
@@ -73,15 +74,3 @@ const endpoints = HttpApiGroup.make("server.mcp").add(
     error: [Forbidden, Mcp.McpServerNotFound, Mcp.ToolCallError, Mcp.AuthError],
   }).pipe(described("Read a skill:// or MCP resource URI with digest check", "agent", { codemode: "default" })),
 )
-
-export type McpEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const McpGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "mcp",
-      description: "MCP servers: add, connect, list and call tools, read resources and skills, list events",
-    }),
-  )

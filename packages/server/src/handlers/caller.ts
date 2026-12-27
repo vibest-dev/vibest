@@ -193,15 +193,6 @@ export const make = Effect.gen(function* () {
         : Effect.flatMap(sessionStore.projectOfSession(sessionId), (projectId) => inOwnProject(method, projectId)),
     )
 
-  const self = (method: MethodOf<"self">, id: string) =>
-    Effect.gen(function* () {
-      const c = yield* Caller
-
-      if (Predicate.isTagged(c, "Session") && c.sessionId === id) return undefined
-
-      return yield* new Forbidden({ method, message: `${method} ${id} runs only in that agent's own terminal` })
-    })
-
   const mcpScope: Effect.Effect<Option.Option<AgentMcpScope>, never, Caller> = Effect.flatMap(Caller, (c) => {
     const session = callingSession(c)
 
@@ -238,7 +229,6 @@ export const make = Effect.gen(function* () {
     inOwnProject,
     userOnly,
     sessionInOwnProject,
-    self,
     mcpScope,
     requireMcpServer,
   }

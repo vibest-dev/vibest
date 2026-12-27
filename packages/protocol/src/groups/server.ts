@@ -1,8 +1,8 @@
 import { EnvironmentUpgradeFailed } from "@vibest/schema/environment"
 import { Server } from "@vibest/schema/server"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { described, group } from "../endpoint.ts"
 import { ServerBusy, ServerStopping, Forbidden, WrongInstance } from "../errors.ts"
 import {
   DefectMiddleware,
@@ -14,7 +14,9 @@ import {
 } from "../middleware.ts"
 import { Page } from "../page.ts"
 
-const endpoints = HttpApiGroup.make("server.server").add(
+export const ServerGroup = group(
+  "server",
+  "vibestd itself: ping, concurrency limit, recent requests, stop, upgrade",
   HttpApiEndpoint.get("server.ping", "/api/server/ping", {
     success: Server.Info,
   })
@@ -62,13 +64,4 @@ const endpoints = HttpApiGroup.make("server.server").add(
           "The connection ends when vibestd is replaced, so a caller that loses it reads server.ping until vibestd is back.",
       }),
     ),
-)
-
-export type ServerEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const ServerGroup = endpoints.annotateMerge(
-  OpenApi.annotations({
-    title: "server",
-    description: "vibestd itself: ping, concurrency limit, recent requests, stop, upgrade",
-  }),
 )
