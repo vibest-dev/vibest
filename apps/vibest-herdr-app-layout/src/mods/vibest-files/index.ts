@@ -355,7 +355,7 @@ export default class Files extends View {
             ),
         ),
       )
-      .when(file !== null || git, (el) =>
+      .when(file !== null || (git && folder.changed.shown.length === 0), (el) =>
         el.child(
           file
             ? tool(t, "files-more-actions", "mods/vibest-files/ellipsis.svg", "File actions", () =>
