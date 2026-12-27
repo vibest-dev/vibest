@@ -14,7 +14,6 @@ import {
 } from "@vibest/state/project-page"
 import { isProjectSpace, local, newWorkMember, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
 import {
-  entryTabKey,
   findProjectForSession,
   lastActiveProjectTab,
   previousProjectTab,
@@ -75,6 +74,7 @@ import {
   recordActivatedProjectTab,
   removeProjectTab,
   sessionTabEntryFrom,
+  type SyncedProjectTabs,
 } from "./project-tabs-store.ts"
 import { startPlace, startPlaces } from "./start-places.ts"
 import { META } from "./text-size.ts"
@@ -633,15 +633,21 @@ export const closeCurrentProjectTab = (
   if (group && projectTabList(next, projectKey).entries.length === 0) newTop(group, true)
 }
 
-const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly VibestSession[]): string | null => {
+export const activeProjectKey = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  synced?: SyncedProjectTabs,
+): string | null => {
   const pageKey = projectPageKey()
 
   if (pageKey !== null) return pageKey
 
   if (viewMode() === "space") return null
 
-  const tabs = readProjectTabs()
-  const target = focusedVibestSession(groups, sessions, panes())
+  const { tabs, focused: target } = synced ?? {
+    tabs: readProjectTabs(),
+    focused: focusedVibestSession(groups, sessions, panes()),
+  }
 
   if (target !== null) return target.group.key
 
@@ -725,23 +731,7 @@ export const closeActiveTab = (
 
   if (!tabInFront(activeFocus(), mode)) return
 
-  const tabs = readProjectTabs()
-  const target = focusedVibestSession(groups, sessions, panes())
-
-  if (target !== null) {
-    const entry = sessionTabEntryFrom(target.session)
-
-    if (entry.topLevel) return
-
-    const key = entryTabKey(entry)
-    const list = projectTabList(tabs, target.group.key)
-
-    if (list.entries.some((item) => entryTabKey(item) === key)) {
-      closeCurrentProjectTab(target.group.key, key, groups, sessions, cx)
-    }
-
-    return
-  }
+  if (focusedVibestSession(groups, sessions, panes()) !== null) return
 
   const terminal = openTerminals(groups).find((t) => t.active)
 
@@ -754,7 +744,7 @@ export const closeActiveTab = (
   const projectKey = activeProjectKey(groups, sessions)
 
   if (projectKey !== null) {
-    const list = projectTabList(tabs, projectKey)
+    const list = projectTabList(readProjectTabs(), projectKey)
 
     if (list.activeKey !== null) closeCurrentProjectTab(projectKey, list.activeKey, groups, sessions, cx)
   }
