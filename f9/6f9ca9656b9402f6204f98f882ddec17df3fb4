@@ -1,0 +1,22 @@
+walk/walk_head.py
+  s_fb409922849ace::t_d28d1e8f4f8ffb 19,89,91-99,103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f96f9ca9656b9402f6204f98f882ddec17df3fb4",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_d28d1e8f4f8ffb": 50
+  }
+}
