@@ -1,0 +1,24 @@
+docs/features/project.md
+  s_496e594eadb9dd::t_16d83a751cfec4 87,89-91
+  s_496e594eadb9dd::t_752d9fe9778862 76-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "099a993caf3678b7eed0fb364f1ec8176966bb05",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_16d83a751cfec4": 40,
+    "t_752d9fe9778862": 40
+  }
+}
