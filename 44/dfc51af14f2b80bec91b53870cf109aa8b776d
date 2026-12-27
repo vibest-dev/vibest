@@ -1,0 +1,26 @@
+walk/hc_count.py
+  s_15a93171e0ad52::t_7892c18687ec13 10-13
+walk/walk_ask_once.py
+  s_15a93171e0ad52::t_bf9e998f565533 81-90,97-99,104-107,109-110,121-122,126-127,136,149-150,153,172,175-177,179,203,205,208-209,216,218,251,253,273,286,304,313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "44dfc51af14f2b80bec91b53870cf109aa8b776d",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_4f89bb2cd23e10": 29,
+    "t_7892c18687ec13": 29,
+    "t_bf9e998f565533": 29
+  }
+}
