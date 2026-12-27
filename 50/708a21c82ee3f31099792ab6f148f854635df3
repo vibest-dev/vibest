@@ -1,0 +1,18 @@
+.github/workflows/walk-r26.yml
+  h_66d22fd53e2972 19,72
+walk/model.mjs
+  h_66d22fd53e2972 67
+walk/walk_herdr.py
+  h_66d22fd53e2972 9,279-417,475-480
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "50708a21c82ee3f31099792ab6f148f854635df3",
+  "prompts": {},
+  "humans": {
+    "h_66d22fd53e2972": {
+      "author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
