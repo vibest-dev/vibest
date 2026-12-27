@@ -28,11 +28,11 @@ import {
 export const pullIcon = (t: Theme, state: PullState) =>
   svg(PULL_ICONS[state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, state))
 
-export const lineCounts = (t: Theme, additions: number, deletions: number, size = BODY): Element =>
+export const lineCounts = (t: Theme, additions: number, deletions: number): Element =>
   h_flex()
     .flex_none()
     .gap(INLINE_GAP_TIGHT)
-    .text_size(size)
+    .text_size(BODY)
     .child(div().text_color(t.ansi2).child(`+${additions}`))
     .child(div().text_color(t.ansi1).child(`-${deletions}`))
 
