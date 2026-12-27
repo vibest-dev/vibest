@@ -274,9 +274,13 @@ def click_name(name, start=False, wait=12):
 
 def install_layout():
     dist = f"{ROOT}/apps/vibest-herdr-app-layout/dist"
-    for part in ("layouts", "mods", "themes"):
+    for part in ("layouts", "themes"):
         sh("rm", "-rf", f"{APP}/{part}")
         sh("cp", "-R", f"{dist}/{part}", f"{APP}/")
+    os.makedirs(f"{APP}/mods", exist_ok=True)
+    for name in os.listdir(f"{dist}/mods"):
+        sh("rm", "-rf", f"{APP}/mods/{name}")
+        sh("cp", "-R", f"{dist}/mods/{name}", f"{APP}/mods/{name}")
     keys = json.load(open(f"{dist}/keys.json"))
     path = f"{APP}/keys.json"
     known = json.load(open(path)) if os.path.exists(path) else {}
@@ -450,7 +454,7 @@ def before():
     setup()
     t0 = time.time()
     open_library()
-    kind, seconds, seen = wait_list(60)
+    kind, seconds, seen = wait_list(20)
     record_time("library", seconds)
     shot(f"{PHASE}-02-library", keep=True)
     dump("library")
@@ -467,7 +471,7 @@ def after():
     setup()
     t0 = time.time()
     open_library()
-    kind, seconds, seen = wait_list(45)
+    kind, seconds, seen = wait_list(20)
     record_time("library", seconds)
     shot(f"{PHASE}-02-library", keep=True)
     dump("library")
@@ -702,7 +706,5 @@ except Exception as error:
 note("failed: " + ("; ".join(failed) if failed else "none"))
 with open(f"{OUT}/{PHASE}-failed.txt", "w") as out:
     out.write("\n".join(failed) + "\n")
-if PHASE == "after" and failed:
-    raise SystemExit(1)
-if PHASE == "before" and failed and "before showed no fault" not in failed:
+if failed:
     raise SystemExit(1)

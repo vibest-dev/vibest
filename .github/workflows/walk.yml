@@ -1,16 +1,21 @@
 name: Walk
 on:
-  push:
-    branches: ["walk/library-many-files"]
+  workflow_dispatch:
+    inputs:
+      walk:
+        description: library, files, or attention
+        required: true
+        type: choice
+        options: [library, files, attention]
 permissions:
   contents: read
 concurrency:
-  group: walk-${{ github.ref }}
+  group: walk-${{ github.ref }}-${{ inputs.walk }}
   cancel-in-progress: true
 jobs:
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -18,12 +23,14 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/e2e-tools
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils openbox xdotool imagemagick tesseract-ocr mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 fonts-dejavu at-spi2-core dbus dbus-x11 libglib2.0-bin python3-gi gir1.2-atspi-2.0 > /dev/null
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils openbox xdotool imagemagick tesseract-ocr mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 fonts-dejavu fonts-noto-core fonts-liberation at-spi2-core dbus dbus-x11 libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip > /dev/null
       - run: mkdir -p /tmp/kit && cp -R walk/. /tmp/kit/
-      - run: xvfb-run -a -s "-screen 0 1600x900x24" dbus-run-session -- bash /tmp/kit/walk.sh
+      - run: xvfb-run -a -s "-screen 0 1600x900x24" dbus-run-session -- timeout 600 bash /tmp/kit/walk.sh
+        env:
+          WALK_KIND: ${{ inputs.walk }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: walk-linux
+          name: walk-${{ inputs.walk }}
           path: walk-out/
           if-no-files-found: ignore

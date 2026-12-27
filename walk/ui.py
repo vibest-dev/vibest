@@ -18,7 +18,7 @@ def pt(*args):
 
 
 def find_window():
-    for _ in range(40):
+    for _ in range(20):
         parts = pt("win").split()
         if len(parts) == 6:
             win.update(zip(("id", "x", "y", "w", "h", "pid"), map(int, parts)))
@@ -204,7 +204,7 @@ DESK = [(420, 140), (420, 200), (690, 218), (760, 300), (760, 400), (900, 520), 
 
 
 # A control right of the sidebar, found by passing the pointer over the parts that may hold it.
-def hunt(name, spots, start=False, wait=15):
+def hunt(name, spots, start=False, wait=12):
     end = time.time() + wait
     seen = set()
     while True:

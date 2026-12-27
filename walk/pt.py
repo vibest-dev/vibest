@@ -34,7 +34,8 @@ elif args[0] == "path":
             time.sleep(0.01)
         time.sleep(hold / 1000)
 elif args[0] == "key":
-    x("key", {"0": "a", "11": "ctrl+shift+b", "36": "Return", "53": "Escape", "125": "Down"}[args[1]])
+    mapped = {"0": "a", "11": "ctrl+shift+b", "36": "Return", "53": "Escape", "125": "Down"}.get(args[1], args[1])
+    x("key", mapped)
 elif args[0] == "type":
     x("type", "--delay", "30", "--", args[1])
 elif args[0] == "scroll":
