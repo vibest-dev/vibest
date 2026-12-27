@@ -1,0 +1,22 @@
+packages/core/src/tool-output.ts
+  s_36fe52ae56ff65::t_c30b6eaeed1c66 61-65,227,229-233,235-239,241,243-251,259-260,266,286,301,324-325,332,341,343,352,382-383,397,419,421,426,434,436,438,454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2fe771febb3358a6698dad39858f5e1a4045a787",
+  "prompts": {},
+  "sessions": {
+    "s_36fe52ae56ff65": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "8e840e8b-2ed0-4187-9f03-91916119377f",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_c30b6eaeed1c66": 2
+  }
+}
