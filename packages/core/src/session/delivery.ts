@@ -26,7 +26,6 @@ import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
-import { Sends } from "./sends.ts"
 import { SessionStore, requireSession } from "./store.ts"
 import { type Into, Typed } from "./typed.ts"
 
@@ -49,7 +48,6 @@ export const make = Effect.gen(function* () {
   const typed = yield* Typed.Service
   const exits = yield* Exits.Service
   const { taskInput } = yield* Launcher.Service
-  const { send, admit } = yield* Sends.Service
   const reactor = yield* Reactor.make
   const { locked } = locks
 
@@ -235,7 +233,7 @@ export const make = Effect.gen(function* () {
     wakes.wake(event.data.sessionId, { rows: new Set([event.data.messageId]), queued: false }),
   )
 
-  return { deliverQueued, wake, send, admit, interrupt, userPrompt, refused }
+  return { deliverQueued, wake, interrupt, userPrompt, refused }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -259,7 +257,6 @@ export const node = LayerNode.make({
     Runtimes.node,
     SessionLive.node,
     SessionLocks.node,
-    Sends.node,
     Typed.node,
   ],
 })

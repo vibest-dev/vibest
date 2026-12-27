@@ -1,7 +1,9 @@
-import { Context } from "effect"
-import { OpenApi } from "effect/http-api"
+import { Context, Predicate } from "effect"
+import type { NonEmptyReadonlyArray } from "effect/Array"
+import { HttpApi, type HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import type { Cli } from "./cli.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "./middleware.ts"
 
 export type Access = "open" | "session" | "agent" | "owner" | "user" | "cli" | "self" | "remote"
 
@@ -66,3 +68,55 @@ export function described(summary: string, access: AccessLevel, details: Details
       ),
     )
 }
+
+type GroupEndpoints = NonEmptyReadonlyArray<HttpApiEndpoint.Constraint>
+
+type GroupSpec = string | { readonly description: string; readonly strictPayload?: boolean }
+
+export interface Defined<E> {
+  readonly "~defined": E
+}
+
+export type DefinedEndpoints<G> = G extends Defined<infer E> ? E : never
+
+const baseGroup = <const Name extends string, const A extends GroupEndpoints>(
+  name: Name,
+  spec: GroupSpec,
+  endpoints: A,
+) => {
+  const description = Predicate.isString(spec) ? spec : spec.description
+  const made = HttpApiGroup.make(`server.${name}`).add(...endpoints)
+
+  return (
+    !Predicate.isString(spec) && spec.strictPayload
+      ? made.annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
+      : made
+  ).annotateMerge(OpenApi.annotations({ title: name, description }))
+}
+
+function defined<E>(): <G>(group: G) => G & Defined<E>
+function defined() {
+  return <G>(group: G): G => group
+}
+
+export const group = <const Name extends string, const A extends GroupEndpoints>(
+  name: Name,
+  description: string,
+  ...endpoints: A
+) => baseGroup(name, description, endpoints).pipe(defined<A[number]>())
+
+export const protocolGroup = <const Name extends string, const A extends GroupEndpoints>(
+  name: Name,
+  description: string,
+  ...endpoints: A
+) => baseGroup(name, description, endpoints).middleware(ProtocolMiddleware).pipe(defined<A[number]>())
+
+export const callerGroup = <const Name extends string, const A extends GroupEndpoints>(
+  name: Name,
+  spec: GroupSpec,
+  ...endpoints: A
+) =>
+  baseGroup(name, spec, endpoints)
+    .middleware(CallerMiddleware)
+    .middleware(ProtocolMiddleware)
+    .pipe(defined<A[number]>())

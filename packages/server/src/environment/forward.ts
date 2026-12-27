@@ -11,7 +11,6 @@ import { forwarded } from "@vibest/protocol/access"
 import { EndpointNotFound, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import { ProjectPage } from "@vibest/protocol/groups/project"
 import { SessionPage } from "@vibest/protocol/groups/session"
-import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { peerHeaders } from "@vibest/protocol/protocol"
 import {
   Environment,
@@ -23,11 +22,11 @@ import { EventStream } from "@vibest/schema/event-stream"
 import { HEADERS, ENVIRONMENT_ID_HEADER, SESSION_HEADER, VIA_HEADER } from "@vibest/schema/headers"
 import { Issue } from "@vibest/schema/issue"
 import { Session, SessionNotFound } from "@vibest/schema/session"
-import { Data, Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
+import { Effect, Option, Predicate, Schema, SchemaAST, Stream } from "effect"
 import { HttpBody, HttpClientRequest, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import * as Headers from "effect/http/Headers"
 
-import { checkProtocol, protocolRejected, reader, resolveCaller, userProject } from "../gates.ts"
+import { type CallerOf, checkProtocol, protocolRejected, reader } from "../gates.ts"
 import { Requests } from "../requests.ts"
 
 export * as Forward from "./forward.ts"
@@ -83,14 +82,7 @@ const neededFor = (method: string, url: string) =>
 
 const ANSWER_HEADERS = ["etag", "last-modified", "cache-control", "accept-ranges", "content-range"]
 
-type CallerOf = (
-  sessionStore: SessionStore.Interface,
-  remoteStore: RemoteStore.Interface,
-  request: HttpServerRequest.HttpServerRequest,
-  method: string,
-) => Effect.Effect<CallerIdentity, InvalidCaller | SessionNotFound>
-
-const make = (callerOf: CallerOf) =>
+export const middleware = (callerOf: CallerOf) =>
   HttpRouter.middleware(
     Effect.gen(function* () {
       const environments = yield* Environments.Service
@@ -356,11 +348,3 @@ const make = (callerOf: CallerOf) =>
         })
     }),
   )
-
-export const middleware = make((sessionStore, remoteStore, request, method) =>
-  resolveCaller(sessionStore, remoteStore, request.headers, method),
-)
-
-export const tcpMiddleware = make((_sessionStore, _remoteStore, request) =>
-  Effect.succeed(Data.taggedEnum<CallerIdentity>().Tcp(userProject(reader(request.headers)))),
-)

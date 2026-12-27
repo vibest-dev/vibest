@@ -31,7 +31,7 @@ import {
 import { claimedIds, settleExecution } from "../inbox/sql.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
-import { type ExecutionRow, type Input, transition } from "./transition.ts"
+import { EXECUTION_ENDED, type ExecutionRow, type Input, transition } from "./transition.ts"
 
 export type Current = {
   readonly id: number
@@ -722,12 +722,7 @@ export const sessionSql = (
       for (const fact of result.facts) yield* publish(fact.event, fact.data, timed(fact.at))
 
       for (const fact of result.facts)
-        if (
-          fact.event === SessionEvent.ExecutionCompleted ||
-          fact.event === SessionEvent.ExecutionFailed ||
-          fact.event === SessionEvent.ExecutionInterrupted ||
-          fact.event === SessionEvent.ExecutionUnresolved
-        )
+        if (EXECUTION_ENDED.some((event) => event === fact.event))
           yield* settleExecution(
             sql,
             bus,

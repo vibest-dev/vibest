@@ -26,6 +26,7 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
+import { Delivery } from "@vibest/core/session/delivery"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
@@ -197,7 +198,7 @@ describe.concurrent("Session", () => {
       assert.deepStrictEqual(yield* ready(process), { processId: process }, "a reload or a second process once it runs")
 
       yield* sessionStore.closeExecution(id, launch, "completed")
-      const typed = (yield* sessions.userPrompt(id, "typed in the pane", undefined, process))!
+      const typed = (yield* (yield* Delivery.Service).userPrompt(id, "typed in the pane", undefined, process))!
       assert.notStrictEqual(typed, launch)
       assert.deepStrictEqual(yield* ready(process), { processId: process }, "an execution a person typed")
       yield* sessionStore.closeExecution(id, typed, "completed")
