@@ -23,7 +23,7 @@ jobs:
         if: always()
         run: |
           set -o pipefail
-          bun e2e/src/main.ts U2 U6 U6-hc U6-claude-entry U11 U12 --jobs 1 --no-cache 2>&1 | tee "$RUNNER_TEMP/adapted.log"
+          bun e2e/src/main.ts U2 U6 U6-hc U6-claude-entry U11 U12 U20 --jobs 1 --no-cache 2>&1 | tee "$RUNNER_TEMP/adapted.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

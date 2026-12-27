@@ -8,6 +8,7 @@ import { RESTARTING, type Row } from "./restart.ts"
 import { piWorker, statusCore, type StatusCore, type StatusHarness } from "./terminal-status.ts"
 
 const LATE_REQUESTS_MS = 10_000
+const CONNECTION_TEST = "HEAD /api/hello"
 
 const started: Record<StatusHarness, (w: World, core: StatusCore) => Promise<string>> = {
   claude: (_w, { worker }) => worker("claude"),
@@ -20,7 +21,7 @@ const reopened = (harness: StatusHarness, name: string): Check => {
 
   return {
     id,
-    title: `vibest server restart --agents opens an idle ${name} again by itself, in a new terminal on the same conversation: it asks the model nothing and gets no message and no execution, and the next message is answered in that conversation`,
+    title: `vibest server restart --agents opens an idle ${name} again by itself, in a new terminal on the same conversation: it sends the model no request (only ${CONNECTION_TEST} is allowed, the connection test without a body that Claude Code sends when it starts, also when the server lists its models) and gets no message and no execution, and the next message is answered in that conversation`,
     run: (w, evidence) =>
       statusCore(w, evidence, id, harness, async (core) => {
         const { env, model } = core
@@ -86,16 +87,17 @@ const reopened = (harness: StatusHarness, name: string): Check => {
 
         const after = process()!
         const received = model.received.slice(receivedBefore)
+        const asked = received.filter((request) => request !== CONNECTION_TEST)
         const listedAfter = await listed()
         await w.writeEvidence(
           path.join(evidence, `${id}.json`),
           JSON.stringify(
-            { before, after, saidBefore, saidAfter: said(), listedBefore, listedAfter, received },
+            { before, after, saidBefore, saidAfter: said(), listedBefore, listedAfter, received, asked },
             null,
             2,
           ),
         )
-        expect(received.length === 0, `the model was asked on opening: ${received.join(", ")}`)
+        expect(asked.length === 0, `the model was asked on opening: ${asked.join(", ")}`)
         expect(
           JSON.stringify(said()) === JSON.stringify(saidBefore),
           `it was told something: ${JSON.stringify(said())}`,
