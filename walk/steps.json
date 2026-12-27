@@ -7,7 +7,9 @@
         "s": 1
       }
     ],
-    "lights": ["toggle-sidebar"]
+    "lights": [
+      "toggle-sidebar"
+    ]
   },
   {
     "name": "one-panel",
@@ -29,7 +31,10 @@
         "type": "drag",
         "key": "session-row-{Fix the retry test}",
         "to": "session-row-{Which card do we accept?}",
-        "to_at": [0.5, 0.92],
+        "to_at": [
+          0.5,
+          0.92
+        ],
         "dur": 0.8
       },
       {
@@ -52,7 +57,10 @@
       {
         "type": "move",
         "key": "session-row-{Plan the summer sale}",
-        "at": [0.5, 0.4]
+        "at": [
+          0.5,
+          0.4
+        ]
       },
       {
         "type": "move",
@@ -76,7 +84,9 @@
         "s": 1
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
       "any(.elements[]; (.key // \"\" | startswith(\"split-row-\")))",
       "any(.elements[]; .key == \"pane-{Fix the retry test}\")",
@@ -117,12 +127,18 @@
       {
         "type": "move",
         "key": "pane-{Plan the summer sale}",
-        "at": [0.5, 0.8]
+        "at": [
+          0.5,
+          0.8
+        ]
       },
       {
         "type": "move",
         "key": "pane-{Plan the summer sale}",
-        "at": [0.5, 0.9]
+        "at": [
+          0.5,
+          0.9
+        ]
       },
       {
         "type": "wait",
@@ -136,7 +152,10 @@
       {
         "type": "up",
         "key": "pane-{Plan the summer sale}",
-        "at": [0.5, 0.9]
+        "at": [
+          0.5,
+          0.9
+        ]
       },
       {
         "type": "wait",
@@ -220,7 +239,9 @@
         "s": 0.6
       }
     ],
-    "expect": ["any(.elements[]; .key == \"tab-menu-pin\")"]
+    "expect": [
+      "any(.elements[]; .key == \"tab-menu-pin\")"
+    ]
   },
   {
     "name": "pinned",
@@ -234,7 +255,9 @@
         "s": 1
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
       "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Which card do we accept?}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1]), first(.elements[] | select(.key == \"project-github.com/me/shop\") | .rect[1])] | . == sort"
     ]
@@ -345,7 +368,10 @@
         "type": "drag",
         "key": "session-row-{Fix the retry test}",
         "to": "pane-{Which card do we accept?}",
-        "to_at": [0.12, 0.5],
+        "to_at": [
+          0.12,
+          0.5
+        ],
         "dur": 0.8
       },
       {
@@ -390,7 +416,10 @@
         "type": "drag",
         "key": "session-row-{Fix the retry test}",
         "to": "pane-{Which card do we accept?}",
-        "to_at": [0.88, 0.5],
+        "to_at": [
+          0.88,
+          0.5
+        ],
         "dur": 0.8
       },
       {
@@ -435,7 +464,10 @@
         "type": "drag",
         "key": "session-row-{Fix the retry test}",
         "to": "pane-{Which card do we accept?}",
-        "to_at": [0.5, 0.1],
+        "to_at": [
+          0.5,
+          0.1
+        ],
         "dur": 0.8
       },
       {
@@ -480,7 +512,10 @@
         "type": "drag",
         "key": "session-row-{Fix the retry test}",
         "to": "pane-{Which card do we accept?}",
-        "to_at": [0.5, 0.9],
+        "to_at": [
+          0.5,
+          0.9
+        ],
         "dur": 0.8
       },
       {
@@ -525,7 +560,10 @@
         "type": "drag",
         "key": "project-github.com/me/notes",
         "to": "pane-{Which card do we accept?}",
-        "to_at": [0.88, 0.5],
+        "to_at": [
+          0.88,
+          0.5
+        ],
         "dur": 0.8
       },
       {
@@ -588,8 +626,12 @@
         "s": 1
       }
     ],
-    "lights": ["toggle-sidebar"],
-    "expect": ["all(.elements[]; .key != \"sidebar-drawer\")"]
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and all(.elements[]; .key != \"sidebar-drawer\")"
+    ]
   },
   {
     "name": "sidebar-slid-out",
@@ -604,8 +646,12 @@
         "s": 1
       }
     ],
-    "lights": ["toggle-sidebar"],
-    "expect": ["any(.elements[]; .key == \"sidebar-drawer\")"]
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and any(.elements[]; .key == \"sidebar-drawer\")"
+    ]
   },
   {
     "name": "sidebar-slid-out-wider",
@@ -613,6 +659,10 @@
       {
         "type": "drag",
         "key": "sidebar-edge",
+        "at": [
+          0.5,
+          0.93
+        ],
         "dx": 44
       },
       {
@@ -620,8 +670,42 @@
         "s": 0.6
       }
     ],
-    "lights": ["toggle-sidebar"],
-    "expect": ["any(.elements[]; .key == \"sidebar-drawer\")"]
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and any(.elements[]; .key == \"sidebar-drawer\")",
+      "any(.elements[]; .key == \"sidebar-edge\" and (.rect[0] - 302 | fabs) < 1)"
+    ]
+  },
+  {
+    "name": "edge-pressed-after-a-rest",
+    "events": [
+      {
+        "type": "move",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "move",
+        "key": "sidebar-edge"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "drag",
+        "key": "sidebar-edge",
+        "dx": -30
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-edge\" and (.rect[0] - 272 | fabs) < 1)"
+    ]
   },
   {
     "name": "sidebar-gone-again",
@@ -645,8 +729,12 @@
         "s": 1.5
       }
     ],
-    "lights": ["toggle-sidebar"],
-    "expect": ["all(.elements[]; .key != \"sidebar-drawer\")"]
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and all(.elements[]; .key != \"sidebar-drawer\")"
+    ]
   },
   {
     "name": "row-out-of-the-sidebar",
@@ -684,7 +772,9 @@
         "s": 0.8
       }
     ],
-    "expect": ["all(.elements[]; .key != \"sidebar-drawer\")"]
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and all(.elements[]; .key != \"sidebar-drawer\")"
+    ]
   },
   {
     "name": "row-dropped-from-the-sidebar",
@@ -699,7 +789,9 @@
         "s": 1
       }
     ],
-    "expect": ["any(.elements[]; .key == \"pane-{Plan the summer sale}\")"]
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Plan the summer sale}\")"
+    ]
   },
   {
     "name": "sidebar-beside-the-page",
@@ -714,15 +806,33 @@
         "s": 1
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
-      "all(.elements[]; .key != \"sidebar-drawer\")",
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] > 200)",
       "any(.elements[]; (.key // \"\" | startswith(\"split-row-\")))"
     ]
   },
   {
     "name": "project-of-one",
     "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
       {
         "type": "tap",
         "key": "project-github.com/me/notes"
@@ -732,7 +842,9 @@
         "s": 1
       }
     ],
-    "expect": ["any(.elements[]; .key == \"pane-{Sort the notes of May}\")"]
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Sort the notes of May}\")"
+    ]
   },
   {
     "name": "market",
@@ -744,6 +856,292 @@
       {
         "type": "wait",
         "s": 1
+      }
+    ]
+  },
+  {
+    "name": "forty-rows",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 001}\")",
+      "all(.elements[]; .key != \"session-row-{Fix the retry test}\")"
+    ]
+  },
+  {
+    "name": "dragged-among-forty",
+    "events": [
+      {
+        "type": "drag",
+        "key": "session-row-{Stall 001}",
+        "to": "session-row-{Stall 005}",
+        "to_at": [
+          0.5,
+          0.92
+        ],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 001}\"][1] > $at[\"session-row-{Stall 005}\"][1]"
+    ]
+  },
+  {
+    "name": "scrolled",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": -800
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 020}\")",
+      "all(.elements[]; .key != \"session-row-{Stall 001}\")"
+    ]
+  },
+  {
+    "name": "scrolled-to-the-end",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": -3000
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 040}\")"
+    ]
+  },
+  {
+    "name": "dragged-at-the-lower-end",
+    "events": [
+      {
+        "type": "drag",
+        "key": "session-row-{Stall 034}",
+        "to": "session-row-{Stall 040}",
+        "to_at": [
+          0.5,
+          0.92
+        ],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 034}\"][1] > $at[\"session-row-{Stall 040}\"][1]"
+    ]
+  },
+  {
+    "name": "held-over-the-last-row",
+    "events": [
+      {
+        "type": "down",
+        "key": "session-row-{Stall 032}"
+      },
+      {
+        "type": "move",
+        "x": 120,
+        "y": 600
+      },
+      {
+        "type": "move",
+        "key": "session-row-{Stall 040}",
+        "at": [
+          0.5,
+          0.92
+        ]
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ]
+  },
+  {
+    "name": "let-go-by-escape",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "up"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 033}\"][1] > $at[\"session-row-{Stall 032}\"][1]",
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 034}\"][1] > $at[\"session-row-{Stall 040}\"][1]"
+    ]
+  },
+  {
+    "name": "opened-at-the-lower-end",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Stall 038}"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Stall 038}\")",
+      "any(.elements[]; .key == \"session-row-{Stall 038}\")"
+    ]
+  },
+  {
+    "name": "folded",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": 4000
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/market"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/market\")",
+      "all(.elements[]; .key != \"session-row-{Stall 002}\")"
+    ]
+  },
+  {
+    "name": "unfolded",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/market"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Stall 001}\"][1] > $at[\"session-row-{Stall 005}\"][1]"
+    ]
+  },
+  {
+    "name": "old-ones-unfolded",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/market"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/attic"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{What is still open}\")"
+    ]
+  },
+  {
+    "name": "old-ones-to-the-end",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 420,
+        "dy": -4000
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ]
+  },
+  {
+    "name": "old-one-opened",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Old talk 057}"
+      },
+      {
+        "type": "wait",
+        "s": 1.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Old talk 057}\")",
+      "any(.elements[]; .key == \"session-row-{Old talk 057}\")"
+    ]
+  },
+  {
+    "name": "old-one-with-its-menu",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Old talk 056}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ]
+  },
+  {
+    "name": "old-one-menu-closed",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "wait",
+        "s": 0.5
       }
     ]
   }

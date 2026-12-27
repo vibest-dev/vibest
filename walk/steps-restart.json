@@ -167,7 +167,8 @@
       {
         "type": "drag",
         "key": "sidebar-edge",
-        "dx": 64
+        "dx": 64,
+        "at": [0.5, 0.93]
       },
       {
         "type": "wait",
@@ -363,7 +364,9 @@
       }
     ],
     "lights": ["toggle-sidebar"],
-    "expect": ["all(.elements[]; .key != \"sidebar-drawer\")"]
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and all(.elements[]; .key != \"sidebar-drawer\")"
+    ]
   },
   {
     "name": "sidebar-slid-out",
@@ -379,6 +382,8 @@
       }
     ],
     "lights": ["toggle-sidebar"],
-    "expect": ["any(.elements[]; .key == \"sidebar-drawer\")"]
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and any(.elements[]; .key == \"sidebar-drawer\")"
+    ]
   }
 ]

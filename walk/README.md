@@ -2,11 +2,10 @@
 
 Only for the branches `walk/desktop-sidebar` and `walk/desktop-package` (the app of main); they are never merged. A push runs it:
 
-1. `ref` names the branch or commit whose client is walked. When a Vibest.app of it was built before, that one is taken, otherwise
-   it is built.
+1. `ref` names the commit whose client is built, for an Intel Mac, and walked.
 2. The client starts on a display of 1440 x 900 points at 2x, with a home of its own and the made-up projects of `data.py`.
 3. `steps.json` is walked in the light theme and then in the dark one, with the mouse and the keyboard of the system.
-4. On a second Mac `steps-restart.json` is walked with the vibest of the release that `vibest` names, a herdr-core and
+4. Not on these Macs yet: `steps-restart.json` is walked with the vibest of the release that `vibest` names, a herdr-core and
    sessions of Pi, whose model is made up (`real.ts`): there the client keeps what it saves. `state.json` is
    what an earlier client saved. It is first opened by the client of the commit in `earlier`; the first `reopen` opens that of `ref`.
 

@@ -34,11 +34,14 @@ AGENTS = [
     (12, "notes", "Sort the notes of May", "pi", "idle", {}),
 ]
 HARNESSES = ("pi", "claude", "grok", "agy")
-# The first ten of market run, the other ninety have stopped.
-for stall in range(1, 101):
-    ended = {"state": "stopped", "terminal": None} if stall > 10 else {}
-    AGENTS.append((100 + stall, "market", f"Stall {stall:03}", HARNESSES[stall % 4], "idle", ended))
-PROJECTS = {"shop": 1, "docs": 2, "notes": 3, "market": 4}
+# So many rows as a project has that a person works in all day.
+for stall in range(1, 41):
+    AGENTS.append((100 + stall, "market", f"Stall {stall:03}", HARNESSES[stall % 4], "idle", {}))
+# What a person has after some weeks: one that runs, and many conversations that are over.
+AGENTS.append((200, "attic", "What is still open", "pi", "idle", {}))
+for old in range(1, 60):
+    AGENTS.append((200 + old, "attic", f"Old talk {old:03}", HARNESSES[old % 4], "idle", {"state": "stopped", "terminal": None}))
+PROJECTS = {"shop": 1, "docs": 2, "notes": 3, "market": 4, "attic": 5}
 
 
 def session(number, project, title, harness, rest):
