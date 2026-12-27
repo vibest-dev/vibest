@@ -14,6 +14,8 @@ use crate::store::Store;
 use crate::work::Job;
 
 const REFRESH: Duration = Duration::from_secs(10);
+/// How many folders keep their answer. With more, all are forgotten, and git is asked once more.
+const FOLDERS: usize = 64;
 
 /// A folder git is asked about, and its machine as herdr-core knows it. A project without a repository has none.
 type Folder = (String, Option<String>);
@@ -51,6 +53,9 @@ impl Checkout {
             self.asked = wanted;
             // What failed may work by now.
             self.said.retain(|_, said| said.is_ok());
+            if self.said.len() > FOLDERS {
+                self.said.clear();
+            }
         }
         let said = self.reading.as_mut().and_then(Job::take);
         if let Some((folder, said)) = self.asked.clone().zip(said) {
