@@ -12,7 +12,7 @@ use crate::folder::WALK;
 use crate::store::Store;
 use crate::work::{Job, blocking};
 
-const SEARCH: &str = r#"export words=$1; shift
+const SEARCH: &str = r#"export words="$1"; shift
 if [ "$1" = . ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   exec git --no-optional-locks -c core.fsmonitor=false grep --untracked --exclude-standard --no-color -IinFz -e "$words" -- .
 fi"#;
@@ -153,12 +153,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn words_that_find_reads_as_its_own_are_found_without_git_and_in_the_library() {
+    fn words_that_find_or_a_shell_could_read_are_found_without_git_and_in_the_library() {
         let folder = std::env::temp_dir().join(format!("vibest-search-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("notes.md"), "one\na; b\ntwo\n{} c\nthree\n").unwrap();
+        std::fs::write(folder.join("notes.md"), "one\na; b\ntwo\n{} c\nthree\ntwo words\n").unwrap();
         for local in [true, false] {
-            for (query, line) in [(";", 2), ("{}", 4)] {
+            for (query, line) in [(";", 2), ("{}", 4), ("two words", 6)] {
                 for root in [".", "notes.md"] {
                     let output = std::process::Command::new("sh")
                         .args(["-c", &script(local), "search", query, root])
