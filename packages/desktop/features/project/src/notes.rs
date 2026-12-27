@@ -13,7 +13,7 @@ use vibest_ui::parts::{empty_state, pane_text};
 use vibest_ui::style::{SPACING_2, SPACING_4, TEXT_XS, markdown_look};
 use vibest_ui::theme::Palette;
 
-use crate::scrolls;
+use crate::{scrolls, unread_tone};
 
 const LOAD_FAILED: &str = "Couldn't load notes";
 
@@ -33,14 +33,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let Some(data) = app[&STORE].project() else {
-        return pane_text(NO_PROJECT, &p);
+        return pane_text(NO_PROJECT, p.muted_foreground);
     };
     let (project_id, notes) = (data.member.project.id(), &app[&NOTES]);
     let has_failed = notes.has_failed();
+    let tone = unread_tone(app, &data.member.place.environment_id, &p);
     let words = match notes.of(project_id) {
         Some(words) if !words.trim().is_empty() => words,
-        _ if has_failed => return pane_text(LOAD_FAILED, &p),
-        None => return pane_text(LOADING, &p),
+        _ if has_failed => return pane_text(LOAD_FAILED, tone),
+        None => return pane_text(LOADING, p.muted_foreground),
         Some(_) => {
             return empty_state(
                 "No notes yet",
@@ -50,7 +51,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
     };
     let failed = has_failed.then(|| {
-        let failed = text(LOAD_FAILED).font(TEXT_XS).color(p.muted_foreground);
+        let failed = text(LOAD_FAILED).font(TEXT_XS).color(tone);
         col().px(SPACING_4).pt(SPACING_2).child(failed)
     });
     let words = Markdown::new(words)

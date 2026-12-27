@@ -25,8 +25,8 @@ use vibest_ui::{apps, icons};
 
 use crate::agents::can_open;
 use crate::issue_card::open_link;
-use crate::scrolls;
 use crate::workflows::{UNFOLDED, WORKFLOWS, agent, counted, run_state, step_state, toggle};
+use crate::{scrolls, unread_tone};
 
 /// How wide the names of a record are.
 const NAMES: f32 = 88.0;
@@ -55,8 +55,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
     let Some(run) = workflows.run(at) else {
         // A machine that is gone is not read: it says so, rather than that it loads.
         let down = environment_down(&app[&STORE].snapshot().state, &at.environment_id);
-        let words = down.as_deref().or_else(|| workflows.problem(at));
-        let words = pane_text(words.unwrap_or("Loading workflow…"), &p);
+        let words = match down.as_deref().or_else(|| workflows.problem(at)) {
+            Some(why) => pane_text(why, unread_tone(app, &at.environment_id, &p)),
+            None => pane_text("Loading workflow…", p.muted_foreground),
+        };
         return col().w_full().px(EDGE).child(bar(&k)).child(words);
     };
     let page = Page {
@@ -160,7 +162,8 @@ impl Page<'_> {
     fn away(&self) -> Option<El> {
         let down = environment_down(&self.app[&STORE].snapshot().state, &self.at.environment_id);
         let why = down.or_else(|| self.app[&WORKFLOWS].problem(self.at).map(String::from))?;
-        let why = text(why).font(TEXT_XS).color(self.p.muted_foreground).wrap().w_full();
+        let tone = unread_tone(self.app, &self.at.environment_id, self.p);
+        let why = text(why).font(TEXT_XS).color(tone).wrap().w_full();
         Some(row().w_full().px(CONTROL_INSET_X).pb(INLINE_GAP_TIGHT).child(why))
     }
 
@@ -451,8 +454,7 @@ impl Page<'_> {
             .child(col().grow(1.0).shrink().min_w(0.0).child(top).children(line))
             .on_press(move |app: &mut App| toggle(app, &toggled));
         let body = is_open.then(|| self.opened(step).key("body"));
-        let whole = col().w_full().radius(RADIUS_MD).child(head).children(body);
-        if is_open { whole.fill(p.accent) } else { whole }
+        col().w_full().child(head).children(body)
     }
 
     /// The task of a step, what it handed in, and the way to its agent.

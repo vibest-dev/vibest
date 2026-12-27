@@ -378,8 +378,8 @@ fn letters(visual: &FileVisual) -> Option<&'static str> {
 }
 
 /// What a page of the panel says when it has nothing to show.
-pub fn pane_text(words: &str, p: &Palette) -> El {
+pub fn pane_text(words: &str, tone: Color) -> El {
     col()
         .padding(EDGE)
-        .child(text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full())
+        .child(text(words).font(TEXT_SM).color(tone).wrap().w_full())
 }
