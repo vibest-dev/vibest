@@ -31,7 +31,7 @@ import { Infos } from "./session/infos.ts"
 import { SessionLive } from "./session/live.ts"
 import { SessionLocks } from "./session/locks.ts"
 import { Reconcile } from "./session/reconcile.ts"
-import type { Sends } from "./session/sends.ts"
+import { Sends } from "./session/sends.ts"
 import { SessionStore, type SessionFilter, requireSession } from "./session/store.ts"
 import { type Outdated, Update } from "./session/update.ts"
 
@@ -72,6 +72,7 @@ const SESSION_DEPS = [
   Runtimes.node,
   SessionLive.node,
   SessionLocks.node,
+  Sends.node,
   Update.node,
   Infos.node,
 ] as const
@@ -148,7 +149,8 @@ export const make = Effect.gen(function* () {
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
   const { get, result, status, lastStatus, list, statuses } = yield* Infos.Service
-  const { send, admit, interrupt } = yield* Delivery.Service
+  const { interrupt } = yield* Delivery.Service
+  const { send, admit } = yield* Sends.Service
   const reconcile = yield* Reconcile.Service
   const { run, handoff } = yield* Dispatch.Service
   const { archive, stop } = yield* Archive.Service
