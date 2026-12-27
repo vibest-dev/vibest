@@ -1,0 +1,31 @@
+packages/desktop/crates/state/src/project_card.rs
+  s_d8363e5f0a9557::t_4f7d8c7e80a590 46-50,52-55,63,65-71,73,75
+packages/desktop/crates/state/tests/logic/project_card.rs
+  s_d8363e5f0a9557::t_58c4a54f34468e 31-52
+packages/state/script/logic/project-card.ts
+  s_d8363e5f0a9557::t_a82509e2bec439 27-36
+packages/state/fixtures/logic/project-card.json
+  s_d8363e5f0a9557::t_3ef84133023c0b 49-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3b69ca7683fc8d03a9ba1f86ace05ebc62c98b4c",
+  "prompts": {},
+  "sessions": {
+    "s_d8363e5f0a9557": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "e0c2a2de-f10b-4244-9945-1e99f01b5783",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_3ef84133023c0b": 2,
+    "t_4f7d8c7e80a590": 2,
+    "t_58c4a54f34468e": 2,
+    "t_a82509e2bec439": 2
+  }
+}
