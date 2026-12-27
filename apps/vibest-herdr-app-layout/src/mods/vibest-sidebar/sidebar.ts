@@ -97,6 +97,7 @@ export class SidebarView {
     scroll: SidebarScroll,
     onResize: (height: number, cx: Context) => void,
     watchCtrl: (held: boolean, cx: Context) => void,
+    hover: (on: boolean) => void,
   ): Element {
     const t = this.t
 
@@ -117,6 +118,8 @@ export class SidebarView {
       .child(div().flex_none().h(BOTTOM))
 
     return v_flex()
+      .id("sidebar")
+      .on_hover(hover)
       .size_full()
       .min_h(0)
       .bg(t.chrome)

@@ -89,7 +89,10 @@ export class ProjectsView {
       .flex_none()
       .map((el) => sidebarRow(this.t, el, on, hover))
       .cursor_pointer()
-      .on_click((_, cx) => onClick(cx))
+      .on_click((_, cx) => {
+        this.ui.closeCard(cx)
+        onClick(cx)
+      })
   }
 
   row(id: string, name: string, on: boolean, onClick: (cx: Context) => void, hover?: Color): Element {
