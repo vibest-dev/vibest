@@ -34,26 +34,21 @@ it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", 
 
   let homeKey: string | null = null
 
-  const goTo = (tab: string) =>
-    page.follow(
-      {
-        tab,
-        spaces: [{ id: "space", active: true, tabs: [{ id: "pi" }, { id: "grok" }] }],
-        page: start,
-        homeKey,
-        covered: false,
-        groups,
-        note: "",
-      },
-      {
-        setPage: () => expect.unreachable(),
-        close: () => {
-          start = null
-        },
-        hold: () => expect.unreachable(),
-        start: () => expect.unreachable(),
-      },
-    )
+  const goTo = (tab: string) => {
+    const next = page.follow({
+      tab,
+      spaces: [{ id: "space", active: true, tabs: [{ id: "pi" }, { id: "grok" }] }],
+      page: start,
+      homeKey,
+      covered: false,
+      groups,
+      note: "",
+    })
+
+    if (next.page === null) start = null
+
+    return next.child
+  }
 
   expect(goTo("pi")).toBe("start")
 
@@ -110,42 +105,30 @@ const openWindow = () => {
 
     const spaces = tabs.length === 0 ? [] : [{ id: SPACE, active: true, tabs: tabs.map((id) => ({ id })) }]
 
-    const child = page.follow(
-      { tab, spaces, page: main, homeKey: null, covered, groups: [group], note },
-      {
-        setPage: (next) => {
-          main = next
-        },
-        close: () => {
-          main = null
-        },
-        hold: (left, session) => {
-          main = { key: left.key, session, since: 0, originTab: tab }
-        },
-        start: () => {
-          main = { ...formOf(false), originTab: tab }
-        },
-      },
-    )
+    const next = page.follow({ tab, spaces, page: main, homeKey: null, covered, groups: [group], note })
+
+    if (next.page !== undefined) main = next.page
+
+    if (next.start) main = { ...formOf(false), originTab: tab }
 
     if (covered) return main ? "held under Attention" : "Attention"
 
     if (main && "session" in main) {
-      const next = afterHold(group, main.session, (terminal) => terminal === ownPane || terminal === other.address)
+      const after = afterHold(group, main.session, (terminal) => terminal === ownPane || terminal === other.address)
 
-      if (next === null) return "waiting"
-      main = next === "start" ? { ...formOf(false), originTab: tab } : null
+      if (after === null) return "waiting"
+      main = after === "start" ? { ...formOf(false), originTab: tab } : null
 
-      if (next !== "start") tab = next.session.sessionId
+      if (after !== "start") tab = after.session.sessionId
     }
 
     if (main) return "start form"
-    expect(child).not.toBe(PROJECT_HOME)
+    expect(next.child).not.toBe(PROJECT_HOME)
 
     const top = tops.find((s) => s.session.sessionId === tab)
     const terminal = tab === "shell"
 
-    page.shown = shownAfter(page.shown, spaces[0], tab, top || terminal ? base.key : undefined, top?.session ?? null)
+    page.shown = shownAfter(page.shown, spaces[0], tab, top || terminal ? base.key : undefined, top ?? null)
 
     return tab ?? "nothing"
   }
@@ -231,11 +214,11 @@ it("stays on its project and conversation when agents of two projects restart be
 
   const gone = projectGroups(listed(() => null))
   const { session } = gone[0]!.tops[0]!
-  const shown = { projectKey: gone[0]!.key, spaceId: "bakery", tabId: "tab", session }
+  const shown = { projectKey: gone[0]!.key, spaceId: "bakery", tabId: "tab", session, terminal: "old" }
   const shopOnly = [{ id: "shop", active: true, tabs: [{ id: "shop-tab" }] }]
 
-  expect(leftProject(shown, gone, shopOnly, "Reconnecting to vibest…")).toBe(gone[0])
-  expect(leftProject({ ...shown, session: null }, gone, shopOnly, "Reconnecting to vibest…")).toBeNull()
+  expect(leftProject(shown, gone, shopOnly, "shop-tab", "Reconnecting to vibest…")).toBe(gone[0])
+  expect(leftProject({ ...shown, session: null }, gone, shopOnly, "shop-tab", "Reconnecting to vibest…")).toBeNull()
 
   const back = projectGroups(listed((projectId) => `new-${projectId}`))
 
@@ -306,12 +289,77 @@ it("moves a page to the active tab only when the tab under it is gone", () => {
 
 it("remembers what is shown in a project's space, and nothing of a plain space", () => {
   const project = { id: SPACE, active: true, tabs: [{ id: "mine" }] }
-  const { session } = conversation("mine", "t1")
-  const shown = shownAfter(null, project, "mine", base.key, session)
+  const mine = conversation("mine", "t1")
+  const shown = shownAfter(null, project, "mine", base.key, mine)
 
-  expect(shown).toEqual({ projectKey: base.key, session, spaceId: SPACE, tabId: "mine" })
+  expect(shown).toEqual({
+    projectKey: base.key,
+    session: mine.session,
+    terminal: "t1",
+    spaceId: SPACE,
+    tabId: "mine",
+  })
   expect(shownAfter(shown, project, "mine", undefined, null)).toBe(shown)
   expect(shownAfter(shown, { ...project, id: "vibest-docs" }, "x", undefined, null)).toBeNull()
-  expect(shownAfter(shown, { ...project, id: "sp1" }, "x", base.key, session)).toBeNull()
-  expect(shownAfter(shown, undefined, null, base.key, session)).toBeNull()
+  expect(shownAfter(shown, { ...project, id: "sp1" }, "x", base.key, mine)).toBeNull()
+  expect(shownAfter(shown, undefined, null, base.key, mine)).toBeNull()
+})
+
+describe("a restart that is over before the window draws again", () => {
+  const plain = (active: boolean) => ({ id: "sp1", active, tabs: [{ id: "shell" }] })
+  const shop = (active: boolean) => ({ id: SPACE, active, tabs: [{ id: "mine" }, { id: "other" }] })
+  const groups = (address: string) => [{ ...base, tops: [conversation("mine", address), other] }]
+
+  const follow = (page: ProjectPage, now: Partial<Parameters<ProjectPage["follow"]>[0]>) =>
+    page.follow({ tab: "shell", spaces: [], page: null, homeKey: null, covered: false, groups: [], note: "", ...now })
+
+  const opened = () => {
+    const page = new ProjectPage()
+
+    page.shown = shownAfter(null, shop(true), "mine", base.key, conversation("mine", "t1"))
+
+    return page
+  }
+
+  const held = { child: "start", page: { key: base.key, session: { sessionId: "mine" } } }
+
+  it("holds the conversation, whichever tab Herdr went to", () => {
+    const back = { groups: groups("t3"), note: "Reconnecting to vibest…" }
+
+    expect(follow(opened(), { ...back, spaces: [plain(true), shop(false)] })).toMatchObject(held)
+    expect(follow(opened(), { ...back, tab: "other", spaces: [shop(true)] })).toMatchObject(held)
+    expect(follow(opened(), { ...back, tab: "mine", spaces: [shop(true)] })).toEqual({ child: "terminals" })
+  })
+
+  it("keeps the hold while the active tab changes", () => {
+    const page = opened()
+
+    const hold = follow(page, {
+      groups: groups("t1"),
+      tab: "other",
+      spaces: [{ ...shop(true), tabs: [{ id: "other" }] }],
+    })
+
+    expect(hold).toMatchObject(held)
+    expect(follow(page, { groups: groups("t3"), page: hold.page!, spaces: [plain(true), shop(false)] })).toEqual({
+      child: "start",
+    })
+  })
+
+  it("lets the person go to another space or conversation", () => {
+    expect(follow(opened(), { groups: groups("t1"), spaces: [plain(true), shop(false)] })).toEqual({
+      child: "terminals",
+    })
+    expect(follow(opened(), { groups: groups("t1"), tab: "other", spaces: [shop(true)] })).toEqual({
+      child: "terminals",
+    })
+  })
+
+  it("lets the person choose another space from Attention after it", () => {
+    const page = opened()
+    const spaces = [plain(true), shop(false)]
+
+    expect(follow(page, { groups: groups("t3"), covered: true, spaces })).toMatchObject(held)
+    expect(follow(page, { groups: groups("t3"), spaces })).toEqual({ child: "terminals" })
+  })
 })

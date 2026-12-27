@@ -170,22 +170,8 @@ const leaveHub = (): void => {
 export const viewMode = (): ViewMode =>
   viewShown(hubPage() !== null, checking() ? null : firstPageNow(), projectPageKey(), spaces())
 
-const followView = (project: Readonly<Record<string, string>> = {}): void => {
-  if (shared(SIGNAL.startAsked) && feed.listed.note === "") setShared(SIGNAL.startAsked, null)
-
-  for (const step of layoutSteps(liveLayout(), VIEW_CHILD.get(viewMode())!, project)) run("layout.select", step)
-}
-
 const setStart = (page: StartRequest | HeldConversation | null): void =>
   setShared(START, page ? JSON.stringify(page) : null)
-
-const holdConversation = (group: ProjectGroup, { environmentId, sessionId }: SessionRef): void =>
-  setStart({
-    key: group.key,
-    session: { environmentId, sessionId },
-    since: Date.now(),
-    originTab: activeTab(spaces()),
-  })
 
 const showStart = (request: StartRequest | null): void => {
   clearPanelFocus()
@@ -197,14 +183,12 @@ const showStart = (request: StartRequest | null): void => {
 export const showHub = (page: HubPage): void => {
   setShared(SIGNAL.startAsked, null)
   setShared(SIGNAL.hubPage, page)
-  followView()
 }
 
 export const showTabs = (): void => showStart(null)
 
 export const askStartVibest = (): void => {
   setShared(SIGNAL.startAsked, "asked")
-  followView()
 }
 
 export interface HubItem {
@@ -864,21 +848,35 @@ export const followNavigation = (
   const tab = activeTab(allSpaces)
   const covered = hubPage() !== null || Boolean(shared(SIGNAL.startAsked))
 
-  const child = page.follow(
-    { tab, spaces: allSpaces, page: mainPage(), homeKey: projectHomeKey(), covered, groups, note },
-    { setPage: setStart, close: showTabs, hold: holdConversation, start: (group) => newTop(group, false) },
-  )
+  const next = page.follow({
+    tab,
+    spaces: allSpaces,
+    page: mainPage(),
+    homeKey: projectHomeKey(),
+    covered,
+    groups,
+    note,
+  })
 
-  followView({ [MAIN]: child, [RIGHT_STACK]: panelChild(readPanel().active) })
+  if (next.page === null) showTabs()
+  else if (next.page) setStart(next.page)
+
+  if (next.start) newTop(next.start, false)
+
+  if (shared(SIGNAL.startAsked) && feed.listed.note === "") setShared(SIGNAL.startAsked, null)
+
+  const project = { [MAIN]: next.child, [RIGHT_STACK]: panelChild(readPanel().active) }
+
+  for (const step of layoutSteps(liveLayout(), VIEW_CHILD.get(viewMode())!, project)) run("layout.select", step)
 
   if (covered) return
 
   const terminal = openTerminals(groups).find((t) => t.active)
   const front = terminal ? null : focusedVibestSession(groups, sessions, panes())
   const projectKey = terminal?.projectKey ?? front?.group.key
-  const space = child === "terminals" ? allSpaces.find((s) => s.active) : undefined
+  const space = next.child === "terminals" ? allSpaces.find((s) => s.active) : undefined
 
-  page.shown = shownAfter(page.shown, space, tab, projectKey, front?.session.session ?? null)
+  page.shown = shownAfter(page.shown, space, tab, projectKey, front?.session ?? null)
 
   const shownTab = page.shown?.tabId ?? null
 

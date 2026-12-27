@@ -8,38 +8,48 @@ import {
   type StartRequest,
 } from "@vibest/state/project-page"
 import { isProjectSpace } from "@vibest/state/project-space"
-import type { SessionRef } from "@vibest/state/vibest-model"
+import { sameSession, type SessionRef, type VibestSession } from "@vibest/state/vibest-model"
 
 import { PROJECT_HOME } from "./layout-tree.ts"
 
 export type MainChild = "terminals" | "start" | typeof PROJECT_HOME
 
+interface Shown extends ShownConversation {
+  readonly terminal: string | null
+}
+
 export const leftProject = (
-  shown: ShownConversation | null,
+  shown: Shown | null,
   groups: readonly ProjectGroup[],
   spaces: readonly OpenSpace[],
-  note: string,
-): ProjectGroup | null => (shown?.session === null && note !== "" ? null : projectAfterLastTab(shown, groups, spaces))
-
-export const pageOverTab = <Page extends StartRequest | HeldConversation>(
-  page: Page,
   tab: string | null,
-  spaces: readonly OpenSpace[],
-): Page =>
+  note: string,
+): ProjectGroup | null => {
+  if (shown?.session === null && note !== "") return null
+
+  const restarted = groups.find((g) =>
+    g.tops.some((s) => shown?.session && sameSession(s.session, shown.session) && s.address !== shown.terminal),
+  )
+
+  return restarted && tab !== shown?.tabId ? restarted : projectAfterLastTab(shown, groups, spaces)
+}
+
+export const pageOverTab = (page: StartRequest, tab: string | null, spaces: readonly OpenSpace[]): StartRequest =>
   page.originTab === tab || spaces.some((s) => s.tabs.some((t) => t.id === page.originTab))
     ? page
     : { ...page, originTab: tab }
 
 export const shownAfter = (
-  before: ShownConversation | null,
+  before: Shown | null,
   space: OpenSpace | undefined,
   tabId: string | null,
   projectKey: string | undefined,
-  session: SessionRef | null,
-): ShownConversation | null => {
+  front: VibestSession | null,
+): Shown | null => {
   if (!space || !isProjectSpace(space.id)) return null
 
-  if (projectKey && tabId) return { projectKey, session, spaceId: space.id, tabId }
+  if (projectKey && tabId)
+    return { projectKey, session: front?.session ?? null, terminal: front?.address ?? null, spaceId: space.id, tabId }
 
   return before?.spaceId === space.id ? before : null
 }
@@ -71,44 +81,50 @@ interface WindowNow {
   readonly note: string
 }
 
-interface PageActions {
-  setPage(page: StartRequest | HeldConversation): void
-  close(): void
-  hold(group: ProjectGroup, session: SessionRef): void
-  start(group: ProjectGroup): void
+interface Destination {
+  readonly child: MainChild
+  readonly page?: StartRequest | HeldConversation | null
+  readonly start?: ProjectGroup
 }
 
 export class ProjectPage {
-  shown: ShownConversation | null = null
+  shown: Shown | null = null
   private originTab: string | null | undefined
 
-  follow({ tab, spaces, page, homeKey, covered, groups, note }: WindowNow, actions: PageActions): MainChild {
+  follow({ tab, spaces, page, homeKey, covered, groups, note }: WindowNow): Destination {
     const { shown } = this
 
-    if (covered && page) return "start"
+    const start = page && !("session" in page) ? page : null
 
-    const open = page && pageOverTab(page, tab, spaces)
+    if (page && (covered || !start)) {
+      this.originTab = tab
 
-    if (open && open !== page) actions.setPage(open)
+      return { child: "start" }
+    }
+
+    const open = start && pageOverTab(start, tab, spaces)
 
     if (open) this.originTab = open.originTab
     else if (homeKey === null || this.originTab === undefined) this.originTab = tab
 
     if (!covered && this.originTab === tab) {
-      if (open) return "start"
+      if (open) return open === start ? { child: "start" } : { child: "start", page: open }
 
-      if (homeKey !== null) return PROJECT_HOME
+      if (homeKey !== null) return { child: PROJECT_HOME }
     }
 
-    if (open) actions.close()
+    const left = leftProject(shown, groups, spaces, tab, note)
 
-    const left = leftProject(shown, groups, spaces, note)
+    if (left && shown?.session) {
+      const { environmentId, sessionId } = shown.session
 
-    if (!left || (covered && !shown?.session)) return "terminals"
+      this.shown = null
 
-    if (shown?.session) actions.hold(left, shown.session)
-    else actions.start(left)
+      return { child: "start", page: { key: left.key, session: { environmentId, sessionId }, since: Date.now() } }
+    }
 
-    return "start"
+    if (left && !covered) return { child: "start", start: left }
+
+    return open ? { child: "terminals", page: null } : { child: "terminals" }
   }
 }
