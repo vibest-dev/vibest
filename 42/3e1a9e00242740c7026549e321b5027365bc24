@@ -1,0 +1,27 @@
+packages/core/test/git.test.ts
+  s_3dda705fa74e8f::t_497309afc69749 453,455,458
+  s_3dda705fa74e8f::t_666d353bad2a52 503
+packages/core/src/worktree/git.ts
+  s_3dda705fa74e8f::t_6ad9ced2b9e60a 332-341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "423e1a9e00242740c7026549e321b5027365bc24",
+  "prompts": {},
+  "sessions": {
+    "s_3dda705fa74e8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16f38a36-f3d3-4386-a064-a7c90eb53345",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_497309afc69749": 3,
+    "t_666d353bad2a52": 3,
+    "t_6ad9ced2b9e60a": 3
+  }
+}
