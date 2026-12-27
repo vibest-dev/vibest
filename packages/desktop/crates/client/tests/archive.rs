@@ -214,8 +214,8 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
             .is_some_and(|s| s.session.title == "Review complete")
     })
     .await;
-    assert!(store.group_rows(&cards).iter().all(|tab| tab.row != helper_d_tab));
-    assert_eq!(store.away(&cards)[0].row, helper_d_tab);
+    assert_ne!(store.shown_key(), Some(helper_d_tab));
+    assert!(store.away(&cards).is_empty(), "another session had started it");
 }
 
 #[tokio::test]

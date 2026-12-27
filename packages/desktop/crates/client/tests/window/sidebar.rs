@@ -114,18 +114,23 @@ async fn sessions_that_ended_keep_their_home_and_open_their_conversation_after_a
 }
 
 #[tokio::test]
-async fn an_ended_session_comes_put_away_and_keeps_its_agents() {
+async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
     let cards = ProjectKey::repository("h/cards");
     let mut data = fixture("focus");
     let sessions = &mut data["steps"][2]["lists"]["sessions"];
     let on = sessions[0]["environmentId"].as_str().unwrap().to_owned();
     let row = |n: usize| RowId::session(&on, &format!("ses_{n:012x}FixtureFixture"));
-    // 1 has ended and had started 2, which has ended too and had started 3. 4 is the person's.
+    let entry = |n: usize, away: bool| json!({ "row": row(n), "title": "", "topLevel": true, "away": away });
+    // 9 is archived.
     let list = [
         (1, None, true),
         (2, Some(1), true),
         (3, Some(2), false),
         (4, None, false),
+        (5, Some(9), true),
+        (6, Some(5), false),
+        (7, Some(6), false),
+        (8, None, true),
     ];
     let sample = sessions[0].clone();
     *sessions = list
@@ -144,21 +149,26 @@ async fn an_ended_session_comes_put_away_and_keeps_its_agents() {
         .collect();
     let service = FakeVibestd::from_state_fixture(&data);
     let (mut store, woken) = store_over(&service, &json!([])).await;
+    let keys = |tabs: Vec<&TabEntry>| tabs.into_iter().map(TabEntry::key).collect::<Vec<_>>();
+    // An earlier version kept a row for 5, and one that was put away for 2.
+    let rows = [entry(5, false), entry(2, true)];
+    let saved = json!({ "inventory": [{ "project": cards, "value": { "rows": rows, "recent": [] } }] });
+    store.restore(saved.as_object().unwrap().clone());
     until(&woken, || {
         store.poll();
-        store.group_of(&cards).unwrap().earlier.len() == 2
+        store.group_of(&cards).unwrap().earlier.len() == 4
     })
     .await;
-    let keys = |tabs: Vec<&TabEntry>| tabs.into_iter().map(TabEntry::key).collect::<Vec<_>>();
-    assert_eq!(keys(store.group_rows(&cards)), [row(4)]);
-    let away = keys(store.away(&cards));
-    assert!(away.contains(&row(1)) && !away.contains(&row(2)));
+    assert_eq!(keys(store.group_rows(&cards)), [row(4), row(6)]);
+    assert_eq!(keys(store.away(&cards)), [row(1), row(8)]);
     assert_eq!(store.group_row_key(row(3)), row(1));
+    assert_eq!(store.group_row_key(row(7)), row(6));
     let group = store.group_of(&cards).unwrap();
     let agents = group_agents(group, store.session_at(&row(1)).unwrap());
     assert_eq!(agents.iter().map(Session::key).collect::<Vec<_>>(), [row(3)]);
-    store.select_tab(&cards, &row(1));
-    assert_eq!(keys(store.group_rows(&cards)), [row(4), row(1)]);
+    store.open_session(&on, row(5).session_ids().unwrap().1);
+    assert_eq!(store.shown_key(), Some(row(5)));
+    assert!(!keys(store.group_rows(&cards)).contains(&row(5)));
 }
 
 #[tokio::test]

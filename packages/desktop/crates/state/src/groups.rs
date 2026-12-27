@@ -1,10 +1,9 @@
 //! project-groups.ts: projects merged by repository across machines, as the sidebar lists them. It names projects that
 //! are called the same in its own way.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::identity::{ProjectKey, RowId};
+use crate::identity::ProjectKey;
 use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare};
 use crate::project_card::folder_end;
 
@@ -34,7 +33,7 @@ pub struct ProjectGroup {
     /// The machine that stands after the label while a project of the same name is on another one; None for this one.
     pub machine: Option<String>,
     pub members: Vec<ProjectMember>,
-    /// The live sessions no listed session started. A starter that has ended is listed until it is archived.
+    /// The live sessions that stand under no other one.
     pub tops: Vec<Session>,
     pub sessions: Vec<Session>,
     pub earlier: Vec<Arc<Session>>,
@@ -43,6 +42,14 @@ pub struct ProjectGroup {
 impl ProjectGroup {
     pub fn listed(&self) -> impl Iterator<Item = &Session> {
         self.sessions.iter().chain(self.earlier.iter().map(AsRef::as_ref))
+    }
+
+    /// Whether a session has a row of its own.
+    pub fn is_main(&self, s: &Session) -> bool {
+        match s.is_live() {
+            true => self.tops.iter().any(|top| top.is(s.environment_id(), s.id())),
+            false => s.is_head(),
+        }
     }
 
     /// The label with the machine, for a line of text.
@@ -168,17 +175,6 @@ pub fn active_project_member<'a>(group: &'a ProjectGroup, selected: Option<&Sess
 
 pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
     let local = state.local_environment_id.as_deref();
-    let listed: HashSet<_> = state
-        .sessions
-        .iter()
-        .map(Session::key)
-        .chain(state.earlier.keys().cloned())
-        .collect();
-    let started_by_listed = |s: &&Session| {
-        s.parent
-            .as_ref()
-            .is_some_and(|parent| listed.contains(&RowId::session(s.environment_id(), parent)))
-    };
     let mut gathered: Vec<(ProjectKey, Vec<ProjectMember>, Vec<Session>)> = vec![];
     for project in &state.projects {
         let key = group_key(project);
@@ -211,10 +207,12 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                 .collect();
             earlier.sort_by(|a, b| by_recent(a, b));
             // One started from another machine stands under its starter only where the two share the project.
-            let is_under = |s: &&Session| {
-                let mut here = sessions.iter().chain(earlier.iter().map(AsRef::as_ref));
-                started_by_listed(s) || here.any(|by| by.started(s))
+            let starter = |s: &Session| {
+                let by = state.starter(s)?;
+                let is_here = by.environment_id() == s.environment_id() || members.iter().any(|m| m.holds(by));
+                is_here.then_some(by)
             };
+            let is_under = |s: &Session| std::iter::successors(starter(s), |by| starter(by)).any(Session::is_head);
             let mut tops: Vec<Session> = sessions.iter().filter(|s| !is_under(s)).cloned().collect();
             tops.sort_by(steady);
             sessions.sort_by(by_recent);

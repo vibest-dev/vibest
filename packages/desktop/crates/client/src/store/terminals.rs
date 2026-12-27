@@ -258,7 +258,7 @@ impl Store {
         }
     }
 
-    /// An ended main session stays put away; closing a running session pane only detaches it.
+    /// An ended session is put away; closing a pane of a running one only detaches it.
     pub fn close_shown(&mut self) -> Option<Closing> {
         if self.start().is_some() {
             self.close_start();
@@ -267,7 +267,7 @@ impl Store {
         let row = self.focused_row()?.clone();
         if row.address().is_none() {
             let (project, entry) = self.inventory.find(&row)?;
-            if entry.top_level && self.has_ended(&row) {
+            if self.has_ended(&row) && (entry.top_level || self.split_of(&row).is_none()) {
                 let project = project.clone();
                 self.put_away(&project, &row);
             } else {

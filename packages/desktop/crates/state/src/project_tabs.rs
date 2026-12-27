@@ -37,7 +37,12 @@ impl TabEntry {
     }
 
     pub fn in_sidebar(&self) -> bool {
-        !self.away && (self.top_level || self.row.address().is_some())
+        !self.away && self.has_row()
+    }
+
+    /// Whether it can stand in the sidebar.
+    pub fn has_row(&self) -> bool {
+        self.top_level || self.row.address().is_some()
     }
 
     pub fn closable(&self) -> bool {
@@ -158,7 +163,7 @@ impl Entries {
             .first()
             .and_then(|key| self.entry(key))
             .filter(|tab| !tab.away)
-            .or_else(|| self.entries().next())
+            .or_else(|| self.entries().find(|tab| tab.in_sidebar()))
     }
 
     pub fn select(&mut self, key: RowId) {

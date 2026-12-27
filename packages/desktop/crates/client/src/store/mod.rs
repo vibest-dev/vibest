@@ -592,8 +592,7 @@ impl Store {
         let state = &self.snapshot.state;
         let mut sessions = vec![];
         for group in &self.groups {
-            let is_top = |s: &Session| group.tops.iter().any(|top| top.is(s.environment_id(), s.id()));
-            let others = group.sessions.iter().filter(|s| !is_top(s));
+            let others = group.sessions.iter().filter(|s| !group.is_main(s));
             // The main ones come in the order the project keeps them in.
             for session in group
                 .tops
@@ -607,7 +606,7 @@ impl Store {
                     session_id: session.id().into(),
                     project_key: group.key.clone(),
                     title: session.session.title.clone(),
-                    is_top: is_top(session) || !session.is_live() && state.starter(session).is_none(),
+                    is_top: group.is_main(session),
                     running: session.is_live(),
                     parent_id: parent_id.map(String::from),
                     parent_environment_id: parent_environment_id.map(String::from),
