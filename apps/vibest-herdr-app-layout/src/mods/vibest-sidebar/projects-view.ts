@@ -197,7 +197,7 @@ export class ProjectsView {
       )
   }
 
-  card(g: ProjectGroup): Element {
+  card(g: ProjectGroup, down: string | null): Element {
     const t = this.t
     const card = projectCard(g, home())
     const active = relativeTime(card.lastActive, Date.now())
@@ -230,6 +230,7 @@ export class ProjectsView {
             .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
         ),
       )
+      .when(down !== null, (el) => el.child(div().text_size(META).text_color(t.muted).child(down!)))
       .child(
         div()
           .pt(8)
@@ -268,12 +269,16 @@ export class ProjectsView {
     const label = statusText(t, line.status)
     const title = this.title(g.label, true)
     const empty = fold === null && line.loneAgent === null
-    const away = (line.loneAgent?.down ?? null) !== null
+    const down = line.loneAgent?.down ?? null
 
-    const open = (cx: Context): void => (fold === null ? openProject(g, cx) : ui.fold(g.key, fold === "open"))
+    const open = (cx: Context): void => {
+      if (fold !== null) ui.fold(g.key, fold === "open")
+      else if (line.loneAgent) ui.openRow(line.loneAgent, cx)
+      else openProject(g, cx)
+    }
 
     const row = this.row(id, line.controlName, on, open, framed ? hoverOnGround(t) : t.hover)
-      .when(away, (el) => el.opacity(0.6))
+      .when(down !== null, (el) => el.opacity(0.6))
       .when(framed, (el) => el.mx(-FRAME_BORDER).mt(-FRAME_BORDER))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
@@ -296,7 +301,9 @@ export class ProjectsView {
       this.frame(
         framed,
         afterFrame,
-        this.withCard(id, trigger, () => (line.folded.length > 0 ? this.foldedList(g, line.folded) : this.card(g))),
+        this.withCard(id, trigger, () =>
+          line.folded.length > 0 ? this.foldedList(g, line.folded) : this.card(g, down),
+        ),
       )
 
     if (ui.hints && index < 9) {

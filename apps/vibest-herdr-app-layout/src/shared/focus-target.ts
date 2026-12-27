@@ -24,6 +24,8 @@ export const resolveActiveFocus = (
   return focus
 }
 
+const overTab = (focus: FocusInfo | null): string | null => (focus?.pane === null ? focus.terminal : null)
+
 const groupLookup = (groups: readonly ProjectGroup[]): Map<string, ProjectGroup> => {
   const map = new Map<string, ProjectGroup>()
 
@@ -74,6 +76,19 @@ export const resolveFocusedVibestSession = (
   }
 
   return null
+}
+
+export const resolveSessionInFront = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  allPanes: readonly Pick<PaneInfo, "tab" | "terminal">[],
+  focus: FocusInfo | null,
+): FocusedVibestSession | null => {
+  const over = overTab(focus)
+  const session = over === null ? undefined : sessions.find((s) => s.address === over)
+  const group = session && groups.find((g) => g.sessions.includes(session))
+
+  return group ? { kind: "session", group, session } : resolveFocusedVibestSession(groups, sessions, allPanes, focus)
 }
 
 export interface Selected {
