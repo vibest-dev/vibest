@@ -370,6 +370,60 @@ describe("Automation targets", () => {
   )
 
   it.effect(
+    "an automation that only archived sessions could receive pauses without asking the user; one the user created asks",
+    () =>
+      Effect.gen(function* () {
+        const pausedFor = (
+          actor: AutomationSchema.Actor,
+          action: AutomationSchema.StoredAction,
+          target?: AutomationSchema.Target,
+        ) =>
+          Effect.gen(function* () {
+            const harness = makeHarness({
+              missing: [SESSION_ID, OTHER],
+              executeCode: () =>
+                Effect.succeed({
+                  outcome: "succeeded",
+                  value: { send: { prompt: "the build is done" } },
+                  logs: [],
+                  calls: [],
+                  storeWrites: { set: {}, delete: [] },
+                }),
+            })
+
+            return yield* Effect.gen(function* () {
+              const automation = yield* Automation.Service
+              const { sql } = yield* Database.Service
+              yield* twoProjects
+
+              const { automationId } = yield* automation.create({
+                name: "gate",
+                projectId: PROJECT_ID,
+                actor,
+                trigger: { type: "every", every: "1 minute" },
+                action,
+                ...(target !== undefined && { target }),
+              })
+
+              yield* TestClock.adjust(Duration.minutes(1))
+              assert.strictEqual((yield* automation.get(automationId)).status, "paused")
+              assert.deepStrictEqual(harness.sent, [])
+
+              return (yield* sql`SELECT id FROM attention`).length
+            }).pipe(Effect.provide(harness.layer))
+          })
+
+        const gate = { type: "code", code: "return { send: { prompt: 'the build is done' } }" } as const
+        const prompt = { type: "prompt", prompt: "go" } as const
+
+        assert.strictEqual(yield* pausedFor(creator, gate), 0)
+        assert.strictEqual(yield* pausedFor(creator, prompt), 0)
+        assert.strictEqual(yield* pausedFor(creator, prompt, sendTarget(OTHER)), 0)
+        assert.strictEqual(yield* pausedFor({ type: "user" }, prompt, sendTarget(OTHER)), 1)
+      }),
+  )
+
+  it.effect(
     "a unique local session prefix is kept as given and delivery, update and a previously saved target send the session id it resolved to",
     () =>
       Effect.gen(function* () {

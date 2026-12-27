@@ -115,6 +115,8 @@ export const make = Effect.gen(function* () {
     const target = info.target
     const creator = Automation.actorSessionId(info.actor)
 
+    const nobodyLeft = cause === "target" && creator !== undefined && target?.type !== "run" ? Effect.void : askUser
+
     const acceptedCreator =
       creator === undefined ? undefined : Option.getOrUndefined(Schema.decodeUnknownOption(DomainSession.Id)(creator))
 
@@ -123,11 +125,11 @@ export const make = Effect.gen(function* () {
         ? projectOfSession(target.sessionId).pipe(
             Effect.flatMap((found) =>
               found !== undefined && found.projectId === info.projectId
-                ? tellSession(found.sessionId, forTarget, askUser)
+                ? tellSession(found.sessionId, forTarget, nobodyLeft)
                 : askUser,
             ),
           )
-        : askUser
+        : nobodyLeft
 
     const tell = acceptedCreator === undefined ? activateTarget : tellSession(acceptedCreator, text, activateTarget)
 
