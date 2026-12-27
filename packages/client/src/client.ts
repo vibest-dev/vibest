@@ -20,7 +20,6 @@ import {
   Path,
   Predicate,
   Ref,
-  Schedule,
   Schema,
   Semaphore,
   Stream,
@@ -286,12 +285,6 @@ export const subscribeInbox = <R>(
         ),
       ),
     ),
-  ).pipe(
-    Effect.retry({
-      while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),
-      schedule: Schedule.spaced("2 seconds"),
-    }),
-    Effect.repeat(Schedule.spaced("2 seconds")),
   )
 
 const pinged = (socket: string) =>

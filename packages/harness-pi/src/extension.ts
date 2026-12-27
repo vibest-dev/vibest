@@ -232,7 +232,8 @@ const turnReports = Effect.fn("turnReports")(function* (
     Effect.gen(function* () {
       yield* Ref.set(initialPending, undefined)
       yield* interrupts.ended
-      yield* hooks.executionEnd(yield* headersOf(ctx), event, yield* Ref.getAndSet(bound, undefined))
+      const executionId = yield* Ref.getAndSet(bound, undefined)
+      yield* hooks.executionEnd(yield* headersOf(ctx), event, executionId)
     })
 
   return { ordered, headersOf, prompt, opens, accept, end }
@@ -674,7 +675,14 @@ const inbox = (
           onInterrupt: (executionId) => interrupts.interrupt(executionId, ctx),
           onWake: (switchModel) =>
             Effect.andThen(switchModel === undefined ? Effect.void : chat.switchModel(switchModel, ctx), takeNext(ctx)),
-        })
+        }).pipe(
+          Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
+          Effect.retry({
+            while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),
+            schedule: Schedule.spaced("2 seconds"),
+          }),
+          Effect.repeat(Schedule.spaced("2 seconds")),
+        )
 
       yield* Deferred.await(started).pipe(
         Effect.tap(() => Deferred.await(interrupts.launched)),

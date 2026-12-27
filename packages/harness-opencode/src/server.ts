@@ -572,7 +572,14 @@ const integration = (ctx: Context, sessionId: string) =>
         onInterrupt: (executionId) => Effect.andThen(Ref.set(asked, executionId), settle),
         onWake: (switchModel) =>
           Effect.andThen(switchModel === undefined ? Effect.void : switched(switchModel), takeNext),
-      }).pipe(Effect.ignore)
+      }).pipe(
+        Effect.retry({
+          while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),
+          schedule: Schedule.spaced("2 seconds"),
+        }),
+        Effect.repeat(Schedule.spaced("2 seconds")),
+        Effect.ignore,
+      )
 
       yield* Deferred.await(launched).pipe(Effect.andThen(subscription), Effect.forkIn(scope))
       yield* ready({ pid: process.pid }).pipe(Effect.forkIn(scope))

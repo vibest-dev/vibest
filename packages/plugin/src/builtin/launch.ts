@@ -96,7 +96,7 @@ export const programName = (name: string) => name.replace(/^-/, "").replace(/^.*
 export const isInteractiveShell = (name: string) => INTERACTIVE_SHELLS.has(programName(name))
 
 export const inLoginShell = (shell: string, argv: ReadonlyArray<string>): ReadonlyArray<string> => {
-  const name = programName(shell)
+  const name = shell.replace(/^.*\//, "")
 
   if (POSIX_SHELLS.has(name)) return [shell, "-lic", '"$@"; exec "$0" -li', shell, ...argv]
 
