@@ -77,7 +77,7 @@ pub fn picture_page(image: Option<&Image>, p: &Palette) -> El {
         return page.child(
             text("Unable to load image preview")
                 .font(TEXT_SM)
-                .color(p.muted_foreground),
+                .color(p.destructive_foreground),
         );
     }
     let [wide, high] = image.intrinsic_size().unwrap_or_default();
