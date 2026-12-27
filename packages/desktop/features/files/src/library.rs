@@ -17,10 +17,10 @@ use vibest_state::library::{
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, file_badge, icon_button, unread_tone};
+use vibest_ui::parts::{chevron, file_badge, icon_button, list_row, unread_tone};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON_SM,
+    SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -222,19 +222,12 @@ fn listed(library: &Library, entry: &LibraryEntry, k: &Kit) -> El {
         file_size(entry.size)
     };
     let is_open = library.open.contains(&key);
-    let row = dragged(row(), &library.page, &entry.path)
+    let row = dragged(list_row(false, &p), &library.page, &entry.path)
         .key(key.clone())
         .label(file_name(&entry.path))
         .focusable(true)
         .help(entry.path.as_str())
-        .w_full()
-        .h(LIST_ROW_HEIGHT)
-        .pl(LIST_ROW_PADDING + depth * SPACING_4)
-        .pr(LIST_ROW_PADDING)
-        .gap(INLINE_GAP)
-        .center_y()
-        .radius(LIST_ROW_ROUNDED)
-        .hover_fill(p.accent);
+        .pl(LIST_ROW_PADDING + depth * SPACING_4);
     let (path, is_folder) = (entry.path.clone(), entry.dir);
     let row = match is_folder {
         true => row
