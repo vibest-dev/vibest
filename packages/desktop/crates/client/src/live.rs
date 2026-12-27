@@ -54,6 +54,16 @@ pub struct Snapshot {
     pub problem: Option<Problem>,
 }
 
+impl Snapshot {
+    /// What a page says beside its rows while vibest does not answer; empty where the banner says it.
+    pub fn note(&self) -> &str {
+        match self.problem {
+            Some(_) => "",
+            None => &self.state.note,
+        }
+    }
+}
+
 impl Default for Snapshot {
     fn default() -> Self {
         Self {
