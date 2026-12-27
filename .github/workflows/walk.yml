@@ -1,64 +1,66 @@
 # Walks through the desktop client in a real window. walk/README.md says how. Only for these branches; they are never merged.
-# On the Intel Macs of GitHub, which come when no other one does, and one Mac at a time for all of it.
+# One Mac at a time for all of it.
 name: Walk
 on:
   push:
     branches: [walk/desktop-sidebar, walk/desktop-package]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: walk-desktop-one-at-a-time
   cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  build:
-    runs-on: macos-26-intel
+  # The app that Desktop app makes of walk/ref, in the run walk/run.
+  package:
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
-      # Before the long build: whether this Mac can have the display of the walk.
       - run: |
-          clang -fobjc-arc -framework AppKit walk/display.m -o "$RUNNER_TEMP/display"
-          "$RUNNER_TEMP/display" 2 > "$RUNNER_TEMP/display.txt" 2>&1 &
-          display=$!
-          for _ in $(seq 30); do grep -q ready "$RUNNER_TEMP/display.txt" && break; sleep 1; done
-          cat "$RUNNER_TEMP/display.txt"; system_profiler SPDisplaysDataType
-          kill $display
-          grep -q "screen {{0, 0}, {1440, 900}} at 2" "$RUNNER_TEMP/display.txt"
-      - run: git checkout -q "$(cat walk/ref)" && git submodule update --init --depth 1
-      - run: rustup toolchain install
-        working-directory: packages/desktop
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: 0.16.0
-          use-cache: false
-      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
-      - run: bash packages/desktop/scripts/bundle.sh x86_64-apple-darwin
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Vibest.app-x64
-          path: packages/desktop/target/bundle/*.zip
-          if-no-files-found: error
-          retention-days: 7
+          run=$(cat walk/run)
+          [ "$(gh run view "$run" --json headSha -q .headSha)" = "$(cat walk/ref)" ]
+          gh run watch "$run" --exit-status --interval 30 > /dev/null
   walk:
-    needs: build
-    runs-on: macos-26-intel
-    timeout-minutes: 60
+    needs: package
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        leg: [walk, restart]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: Vibest.app-x64
-          path: app
-      - run: bash walk/walk.sh "python3 walk.py"
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - if: matrix.leg == 'restart'
+        # The client that a person had before: the app of that commit of main.
+        run: |
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(cat walk/earlier)" --jq .sha)
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=Vibest.app&per_page=100" \
+            --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_sha == \"$commit\")][0].workflow_run.id")
+          gh run download "$run" -n Vibest.app -D earlier
+      - if: matrix.leg == 'restart'
+        uses: ./.github/actions/setup
+      - if: matrix.leg == 'restart'
+        uses: ./.github/actions/e2e-tools
+      - if: matrix.leg == 'restart'
+        # The vibest of a release, as people have it, where the slot looks for one that was built here.
+        run: |
+          pnpm exec turbo run build --filter=vibest-herdr-app-layout
+          gh release download "$(cat walk/vibest)" -p vibest-darwin-arm64.tar.gz -D release
+          tar -xzf release/vibest-darwin-arm64.tar.gz -C packages/cli
+          rm -rf packages/cli/dist && ln -s bin packages/cli/dist
+      - run: bash walk/walk.sh "${{ matrix.leg == 'restart' && 'bun real.ts' || 'python3 walk.py' }}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: walk
+          name: ${{ matrix.leg }}
           path: walk/out
           retention-days: 7

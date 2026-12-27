@@ -1064,7 +1064,7 @@
     ]
   },
   {
-    "name": "old-ones-unfolded",
+    "name": "old-ones-are-put-away",
     "events": [
       {
         "type": "tap",
@@ -1081,68 +1081,70 @@
       {
         "type": "wait",
         "s": 1
-      }
-    ],
-    "expect": [
-      "any(.elements[]; .key == \"session-row-{What is still open}\")"
-    ]
-  },
-  {
-    "name": "old-ones-to-the-end",
-    "events": [
-      {
-        "type": "wheel",
-        "x": 120,
-        "y": 420,
-        "dy": -4000
       },
       {
-        "type": "wait",
-        "s": 1
-      }
-    ]
-  },
-  {
-    "name": "old-one-opened",
-    "events": [
-      {
-        "type": "tap",
-        "key": "session-row-{Old talk 057}"
-      },
-      {
-        "type": "wait",
-        "s": 1.5
-      }
-    ],
-    "expect": [
-      "any(.elements[]; .key == \"pane-{Old talk 057}\")",
-      "any(.elements[]; .key == \"session-row-{Old talk 057}\")"
-    ]
-  },
-  {
-    "name": "old-one-with-its-menu",
-    "events": [
-      {
-        "type": "secondary-click",
-        "key": "session-row-{Old talk 056}"
+        "type": "move",
+        "x": 800,
+        "y": 400
       },
       {
         "type": "wait",
         "s": 0.8
       }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{What is still open}\")",
+      "all(.elements[]; (.text // \"\") | startswith(\"Old talk\") | not)"
     ]
   },
   {
-    "name": "old-one-menu-closed",
+    "name": "menu-with-the-old-ones",
     "events": [
       {
-        "type": "key",
-        "name": "Escape"
+        "type": "move",
+        "key": "project-github.com/me/attic"
       },
       {
         "type": "wait",
         "s": 0.5
+      },
+      {
+        "type": "tap",
+        "key": "new-session-github.com/me/attic"
+      },
+      {
+        "type": "wait",
+        "s": 1
       }
+    ],
+    "expect": [
+      "any(.elements[]; .text == \"Put away\")",
+      "any(.elements[]; .key // \"\" | startswith(\"listed-session:\"))"
+    ]
+  },
+  {
+    "name": "old-one-opened-from-it",
+    "events": [
+      {
+        "type": "tap",
+        "key": "listed-session:*"
+      },
+      {
+        "type": "wait",
+        "s": 1.5
+      },
+      {
+        "type": "move",
+        "x": 800,
+        "y": 400
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "[.elements[] | select(.key // \"\" | test(\"^session-row-session:.*ses_0000000000(c8|c9|d.|e.|f.|ca|cb|cc|cd|ce|cf)|^session-row-session:.*ses_00000000010\"))] | length == 2"
     ]
   }
 ]

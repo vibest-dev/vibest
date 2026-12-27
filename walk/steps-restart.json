@@ -26,7 +26,10 @@
         "type": "drag",
         "key": "session-row-{shop 1}",
         "to": "session-row-{shop 2}",
-        "to_at": [0.5, 0.9]
+        "to_at": [
+          0.5,
+          0.9
+        ]
       },
       {
         "type": "wait",
@@ -88,7 +91,9 @@
         "s": 2.5
       }
     ],
-    "expect": ["any(.elements[]; .key // \"\" | startswith(\"session-row-terminal:\"))"]
+    "expect": [
+      "any(.elements[]; .key // \"\" | startswith(\"session-row-terminal:\"))"
+    ]
   },
   {
     "name": "earlier-client-left",
@@ -102,7 +107,9 @@
         "s": 2
       }
     ],
-    "expect": ["any(.elements[]; .key == \"panel-name-{docs 1}\")"]
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{docs 1}\")"
+    ]
   },
   {
     "name": "first-start-with-its-state",
@@ -115,7 +122,9 @@
         "s": 3
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
       "any(.elements[]; .key == \"project-github.com/me/shop\")",
       "any(.elements[]; .key == \"project-github.com/me/docs\")",
@@ -168,7 +177,10 @@
         "type": "drag",
         "key": "sidebar-edge",
         "dx": 64,
-        "at": [0.5, 0.93]
+        "at": [
+          0.5,
+          0.93
+        ]
       },
       {
         "type": "wait",
@@ -178,7 +190,10 @@
         "type": "drag",
         "key": "session-row-{shop 2}",
         "to": "session-row-{shop 1}",
-        "to_at": [0.5, 0.5],
+        "to_at": [
+          0.5,
+          0.5
+        ],
         "dur": 0.8
       },
       {
@@ -186,7 +201,9 @@
         "s": 1.5
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
       "any(.elements[]; .key == \"panel-name-{shop 1}\")",
       "any(.elements[]; .key == \"panel-name-{shop 2}\")",
@@ -205,7 +222,9 @@
         "s": 3
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
       "any(.elements[]; .key == \"panel-name-{shop 1}\")",
       "any(.elements[]; .key == \"panel-name-{shop 2}\")",
@@ -228,18 +247,9 @@
         "s": 0.6
       },
       {
-        "type": "tap",
-        "key": "project-github.com/me/docs",
-        "unless": "session-row-{docs 1}"
-      },
-      {
-        "type": "wait",
-        "s": 0.6
-      },
-      {
         "type": "drag",
         "key": "session-row-{shop 3}",
-        "to": "session-row-{docs 1}",
+        "to": "project-github.com/me/docs",
         "dur": 0.8
       },
       {
@@ -250,7 +260,8 @@
     "expect": [
       "any(.elements[]; .key == \"panel-name-{shop 3}\")",
       "any(.elements[]; .key == \"panel-name-{docs 1}\")",
-      "[.elements[] | select(.key // \"\" | test(\"^split-row-[0-9]+$\"))] | length == 2"
+      "[.elements[] | select(.key // \"\" | test(\"^split-row-[0-9]+$\"))] | length == 2",
+      "all(.elements[]; .key != \"session-row-{docs 2}\")"
     ]
   },
   {
@@ -273,7 +284,9 @@
         "s": 1
       }
     ],
-    "expect": ["any(.elements[]; .text == \"Pinned\")"]
+    "expect": [
+      "any(.elements[]; .text == \"Pinned\")"
+    ]
   },
   {
     "name": "opened-again-in-the-dark",
@@ -287,7 +300,9 @@
         "s": 3
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
       "any(.elements[]; .text == \"Pinned\")",
       "any(.elements[]; .key == \"panel-name-{shop 3}\")",
@@ -336,7 +351,9 @@
         "s": 1
       }
     ],
-    "expect": ["all(.elements[]; .text != \"Pinned\")"]
+    "expect": [
+      "all(.elements[]; .text != \"Pinned\")"
+    ]
   },
   {
     "name": "sidebar-hidden",
@@ -350,7 +367,9 @@
         "s": 1
       }
     ],
-    "lights": ["toggle-sidebar"]
+    "lights": [
+      "toggle-sidebar"
+    ]
   },
   {
     "name": "opened-again-without-it",
@@ -363,7 +382,9 @@
         "s": 3
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
       "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and all(.elements[]; .key != \"sidebar-drawer\")"
     ]
@@ -381,7 +402,9 @@
         "s": 1
       }
     ],
-    "lights": ["toggle-sidebar"],
+    "lights": [
+      "toggle-sidebar"
+    ],
     "expect": [
       "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0) and any(.elements[]; .key == \"sidebar-drawer\")"
     ]

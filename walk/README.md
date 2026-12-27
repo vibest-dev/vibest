@@ -2,10 +2,10 @@
 
 Only for the branches `walk/desktop-sidebar` and `walk/desktop-package` (the app of main); they are never merged. A push runs it:
 
-1. `ref` names the commit whose client is built, for an Intel Mac, and walked.
+1. `ref` names the commit whose client is walked, and `run` the run of Desktop app that packages it.
 2. The client starts on a display of 1440 x 900 points at 2x, with a home of its own and the made-up projects of `data.py`.
 3. `steps.json` is walked in the light theme and then in the dark one, with the mouse and the keyboard of the system.
-4. Not on these Macs yet: `steps-restart.json` is walked with the vibest of the release that `vibest` names, a herdr-core and
+4. On a second Mac, for the sidebar only, `steps-restart.json` is walked with the vibest of the release that `vibest` names, a herdr-core and
    sessions of Pi, whose model is made up (`real.ts`): there the client keeps what it saves. `state.json` is
    what an earlier client saved. It is first opened by the client of the commit in `earlier`; the first `reopen` opens that of `ref`.
 
@@ -26,7 +26,7 @@ A step:
   lines of the clipboard, but for empty ones, and empties it.
 - Names in keys and in `expect`: `{Fix the retry test}` stands for the agent with this title, `{dev server}` and `{shell}` for the
   two terminals (`python3 data.py names` prints all). In `steps-restart.json`: `{shop 1}` to `{shop 3}`, `{docs 1}`, `{docs 2}` and
-  `{notes 1}`; `{shop 1}` has a conversation, and `{docs 2}` asked `{question}` and was stopped. `{notes 1}` started
+  `{notes 1}`; `{shop 1}` has a conversation, and `{docs 2}` asked `{question}` and was stopped, so the new sidebar has it put away and `{docs 1}` as the row of its project. `{notes 1}` started
   `agent-{helper}`, the session `session:{helper}`. The model answers "How do I publish the shop?" with a block of code. A project is `github.com/me/shop` in both.
 - `expect`: what has to be true of the tree afterwards, for `jq`.
 - `lights`: keys of elements whose middle has to be at the height of the three window buttons, within half a point.
