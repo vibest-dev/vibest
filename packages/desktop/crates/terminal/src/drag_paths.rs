@@ -31,7 +31,8 @@ pub(crate) fn same_machine(paths: &DraggedPaths, target: &str) -> Result<bool, &
         None => Ok(false),
         Some(source) if target.split_once('/').map(|(machine, _)| machine) == Some(source) => Ok(true),
         Some(_) => Err(
-            "Drop these files into a terminal of their own environment. Copying from another one is not supported yet.",
+            "Drop these files into a terminal on the computer where they're stored. Copying from a remote computer \
+             isn't supported yet.",
         ),
     }
 }
@@ -42,9 +43,8 @@ pub(crate) fn validate_upload(paths: &[PathBuf]) -> Result<(), &'static str> {
 
 /// Why this one item can't be copied to another machine; the rest of a drop still goes.
 pub(crate) fn upload_refusal(path: &std::path::Path) -> Option<&'static str> {
-    path.is_dir().then_some(
-        "Copying local folders to another environment is not supported yet. Drop the folder into a terminal here instead.",
-    )
+    path.is_dir()
+        .then_some("Can't copy local folders to a remote terminal. Drop the folder into a local terminal instead.")
 }
 
 /// Paths as the destination shell reads them, with a trailing space, never Enter.
@@ -218,7 +218,7 @@ mod tests {
         assert!(validate_upload(&[file.clone(), root.0.clone()]).is_ok());
         assert_eq!(upload_refusal(&file), None);
         let error = upload_refusal(&root.0).unwrap();
-        assert!(error.contains("Copying local folders"));
+        assert!(error.contains("Can't copy local folders"));
         // Reject only the transfer: local and same-machine remote folder paths still paste.
         assert!(quote_paths(vec![root.0.to_string_lossy().into_owned()], "t1", cfg!(windows)).is_ok());
         assert!(quote_paths(vec!["/remote/a folder".into()], "remote/t1", true).is_ok());
