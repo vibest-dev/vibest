@@ -1,0 +1,37 @@
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_d3c2e3734b81bb::t_b251d2a690f3c7 611-612
+  s_d3c2e3734b81bb::t_e86dbc066c650c 610
+  s_d3c2e3734b81bb::t_2cf3d7d73ec918 22,112,143,175,215,331,577,589,615,916
+packages/cli/fakes/session.ts
+  s_d3c2e3734b81bb::t_81adca00a2d230 35,565,572-573,577-580
+packages/cli/test/integration/sessions/observed-end.test.ts
+  s_d3c2e3734b81bb::t_5f7da3e2bb665f 10,307,314,320
+packages/cli/test/integration/sessions/sessions-handoff.test.ts
+  s_d3c2e3734b81bb::t_d260af5b7a1f4e 13,185,247
+packages/cli/test/integration/sessions/sessions-take.test.ts
+  s_d3c2e3734b81bb::t_42eb7363f9752d 2,13-14,55-64,197-198,205,215,217,220,230,233,327,329,345,347,384,387-388,399,402,411,424,426,435,439,447,456-457,478,485
+packages/cli/test/integration/sessions/sessions.test.ts
+  s_d3c2e3734b81bb::t_b4f723c3443beb 29,201
+packages/core/src/harness/integration.ts
+  s_d3c2e3734b81bb::t_ad50ca67e3e4ca 14-15,33-34,115,132,135,162,237-238
+packages/core/src/session.ts
+  s_d3c2e3734b81bb::t_3ee03dd38a4df8 151
+packages/core/test/exact-ids.ts
+  s_d3c2e3734b81bb::t_f0be834c85bed6 12,16,76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5540ec0e34f65299d3e50f13964c53452a6881a6",
+  "prompts": {},
+  "sessions": {
+    "s_d3c2e3734b81bb": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "acbd5218-0e50-4880-ad10-919ffe038ee9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
