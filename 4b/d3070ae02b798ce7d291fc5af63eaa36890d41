@@ -1,0 +1,53 @@
+apps/vibest-herdr-app-layout/src/shared/first-start-now.ts
+  s_a59b7ce4168991::t_cc8dc6da0cf2af 32-36
+  s_a59b7ce4168991::t_6cb16545b9133a 19
+  s_a59b7ce4168991::t_ac36331a2836b2 9
+  s_a59b7ce4168991::t_d4ad9c9ab639de 28
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/first-start.ts
+  s_a59b7ce4168991::t_cf7ac84fc99e40 39
+  s_a59b7ce4168991::t_e52fb2f4abf7f8 6
+  s_a59b7ce4168991::t_89e57585e13914 31-33
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects.ts
+  s_a59b7ce4168991::t_b14a91ff7b94cc 12
+  s_a59b7ce4168991::t_6bfbda0b06794f 310
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/index.ts
+  s_a59b7ce4168991::t_dea2ead3452e65 164
+  s_a59b7ce4168991::t_22d5991bcb3440 9
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/start.ts
+  s_a59b7ce4168991::t_a0a49c00a5304f 53-56
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/start.test.ts
+  s_a59b7ce4168991::t_5183a7a2fd7e18 93-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4bd3070ae02b798ce7d291fc5af63eaa36890d41",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_22d5991bcb3440": 11,
+    "t_31ac1b39b0f60e": 11,
+    "t_5183a7a2fd7e18": 11,
+    "t_664e4fb8b99c71": 11,
+    "t_6bfbda0b06794f": 11,
+    "t_6cb16545b9133a": 11,
+    "t_89e57585e13914": 11,
+    "t_a0a49c00a5304f": 11,
+    "t_ac36331a2836b2": 11,
+    "t_b14a91ff7b94cc": 11,
+    "t_cc8dc6da0cf2af": 11,
+    "t_cf7ac84fc99e40": 11,
+    "t_d4ad9c9ab639de": 11,
+    "t_dea2ead3452e65": 11,
+    "t_e52fb2f4abf7f8": 11
+  }
+}
