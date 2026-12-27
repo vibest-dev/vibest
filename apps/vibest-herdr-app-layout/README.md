@@ -47,13 +47,13 @@ The number beside Attention is its open items plus the agents that wait for you;
 **Changes** has the files beside the diff: drag the edge to make their list wider, or hide it with the button in the
 header. A click on a group's heading folds it. Long lines wrap. Below them, a message commits what is staged, or
 every change when nothing is. When git refuses, the panel shows what git said.
+The button under it is the next step, up to the pull request: "Commit, push and open a pull request", "Push", or the
+pull request that has it all. It asks the agent that works in that folder, or opens the start page of a new one with
+the task. A repository without a remote has no such button.
 Click a line of the diff to write a comment on it: the box is below the diff, and the comment then stands under its
 line, where a click opens it again. An empty comment goes away. "3 comments" lists them all, also those on other files,
 and Send puts them into one message to the agent that works in that folder, or into the start page of a new one. Until
 then they stay with their worktree while the app runs. A comment follows its line when the file changes.
-The button under it is the next step, up to the pull request: "Commit, push and open a pull request", "Push", or the
-pull request that has it all. It asks the agent that works in that folder, or opens the start page of a new one with
-the task. A repository without a remote has no such button.
 
 An environment that is connecting, needs a login or runs another vibest version shows under the project list with
 the state vibestd reports; an offline one is left out, and so is an offline machine under Spaces.
