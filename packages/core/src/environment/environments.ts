@@ -22,6 +22,7 @@ import type { TerminalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
+  Array as Arr,
   Cause,
   Clock,
   Context,
@@ -35,6 +36,7 @@ import {
   Match,
   Predicate,
   PubSub,
+  Queue,
   Schedule,
   Scope,
   Stream,
@@ -60,6 +62,7 @@ const RESTARTED_TIMEOUT = Duration.seconds(90)
 export const RETRY_FIRST = Duration.millis(250)
 const RETRY_MAX = Duration.seconds(30)
 const RESUBSCRIBE = Host.reconnectSchedule({ first: RETRY_FIRST, max: RETRY_MAX })
+const ACK_GROUP = 50
 export const LOGIN_RETRY = [Duration.minutes(2), Duration.minutes(5), Duration.minutes(10)] as const
 
 const cannotShow = (name: string, kind: string) =>
@@ -311,7 +314,7 @@ const make = Effect.gen(function* () {
         yield* Effect.logInfo(`environment ${name}: ${entry.status}${entry.why ? ` (${entry.why})` : ""}`)
     })
 
-  const receive = (row: EnvironmentRow, link: Link.Link, item: OutboxItem) =>
+  const receive = (row: EnvironmentRow, link: Link.Link, stored: Queue.Queue<string, Cause.Done>, item: OutboxItem) =>
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.environmentId)) ?? row.name
       const sender = item.sessionId
@@ -370,7 +373,25 @@ const make = Effect.gen(function* () {
         }
       }
 
+      if (outcome === "queued" || outcome === "duplicate") return yield* Queue.offer(stored, item.itemId)
+
       yield* link.ack([item.itemId])
+    })
+
+  const takeOutbox = (row: EnvironmentRow, link: Link.Link) =>
+    Effect.gen(function* () {
+      const stored = yield* Queue.unbounded<string, Cause.Done>()
+
+      const received = link.outbox.pipe(
+        Stream.runForEach((item) => receive(row, link, stored, item)),
+        Effect.andThen(Queue.end(stored)),
+      )
+
+      const acknowledged = Stream.fromQueue(stored).pipe(
+        Stream.runForEachArray((ids) => Effect.forEach(Arr.chunksOf(ids, ACK_GROUP), link.ack, { discard: true })),
+      )
+
+      yield* Effect.all([received, acknowledged], { concurrency: 2, discard: true })
     })
 
   const changed = (row: EnvironmentRow, status: RuntimeStatus) =>
@@ -435,8 +456,7 @@ const make = Effect.gen(function* () {
 
       if (link.offered.has("event.subscribe")) yield* Effect.forkScoped(followed)
 
-      const outbox = link.outbox.pipe(
-        Stream.runForEach((item) => receive(row, link, item)),
+      const outbox = takeOutbox(row, link).pipe(
         Effect.matchCauseEffect({
           onSuccess: () => Effect.void,
           onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
