@@ -1,0 +1,28 @@
+walk/walk_toggles.py
+  s_fb409922849ace::t_c17ad4c0e6dad1 1-121
+walk/walk_head.sh
+  s_fb409922849ace::t_bf4ad881cc60f8 81
+.github/workflows/walk-menu-toggles.yml
+  s_fb409922849ace::t_0b67d604b8f7f3 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3525d858e59be3a8c0116c1e216a513fcd7e85d1",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0b67d604b8f7f3": 57,
+    "t_bf4ad881cc60f8": 57,
+    "t_c17ad4c0e6dad1": 57
+  }
+}
