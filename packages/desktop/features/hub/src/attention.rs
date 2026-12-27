@@ -17,7 +17,6 @@ use vibest_client::store::{AskKey, Next, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::agents::pane_of;
-use vibest_state::asked::{Asked, asked};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::{self, OpenAsk, Waiting};
@@ -36,8 +35,9 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
 use crate::form::{self, Form};
-use crate::{LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, part, prose, unread};
+use crate::{Asking, LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, part, prose, unread};
 
+mod agent;
 #[cfg(test)]
 mod tests;
 
@@ -68,6 +68,9 @@ pub(crate) struct Attention {
     selected: Option<AskKey>,
     /// It as it was when it was last open, and the key of its project.
     last: Option<(String, AttentionInfo)>,
+    /// The shown agent, when it is one that is shown.
+    agent: Option<agent::Shown>,
+    pub asking: Option<Asking>,
     /// Whether the page says that it was closed elsewhere.
     is_told: bool,
     /// The project the person comes from, until an item is chosen on the page.
@@ -127,8 +130,8 @@ impl Attention {
         self.forms.values().any(Form::has_news)
     }
 
-    /// Reads the form of the shown item the first time.
-    fn follow(&mut self, store: &Store) {
+    /// Reads the form of the shown item the first time. An agent whose words were not sent stays.
+    fn follow(&mut self, store: &Store, keeps_agent: bool) {
         self.forms.values_mut().for_each(Form::take);
         if *store.page() != Page::Attention {
             // One that was closed while they were away is not told yet, and stays for when they are back.
@@ -136,10 +139,11 @@ impl Attention {
                 self.last = None;
             }
             self.from = store.group().map(|group| group.key.clone());
+            self.agent = None;
             return;
         }
         self.is_told = self.kept(store).is_some();
-        if self.is_told {
+        if self.is_told || keeps_agent {
             return;
         }
         let open = store.waiting();
@@ -155,10 +159,20 @@ impl Attention {
             return;
         };
         let key = waiting_key(shown);
-        let Waiting::Item(ask) = shown else {
-            self.selected = Some(key);
-            return;
+        let ask = match shown {
+            Waiting::Item(ask) => ask,
+            Waiting::Agent { session, group } => {
+                self.agent = Some(agent::Shown {
+                    key: key.clone(),
+                    group: group.key.clone(),
+                    pane: pane_of(session),
+                    line: agent::asked_by_agent_in(store, session).line,
+                });
+                self.selected = Some(key);
+                return;
+            }
         };
+        self.agent = None;
         if ask.ask.info.ui.is_some() && answering(store, ask).is_some() && !self.forms.contains_key(&key) {
             let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
             self.forms.insert(key.clone(), form);
@@ -265,16 +279,26 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         has_changed = true;
     }
-    let version = app.version(&STORE);
-    if app[&ATTENTION].followed != Some(version) || app[&ATTENTION].has_news() {
-        let mut page = std::mem::take(&mut app[&ATTENTION]);
-        page.followed = Some(version);
-        page.follow(&app[&STORE]);
-        app[&ATTENTION] = page;
-        has_changed = true;
-    }
+    // Before the page follows, so that the card of an agent that waits no more is closed while it is still shown.
     if *app[&STORE].page() == Page::Attention && app[&STORE].has_unread_asked() {
         app[&STORE].read_asked();
+    }
+    let version = app.version(&STORE);
+    if app[&ATTENTION].followed != Some(version) || app[&ATTENTION].has_news() {
+        agent::follow_card(app, tx);
+        let before = app[&ATTENTION].agent.as_ref().map(|shown| shown.pane.clone());
+        let keeps_agent = app[&ATTENTION].kept_agent(app).is_some();
+        let mut page = std::mem::take(&mut app[&ATTENTION]);
+        page.followed = Some(version);
+        page.follow(&app[&STORE], keeps_agent);
+        app[&ATTENTION] = page;
+        let after = app[&ATTENTION].agent.as_ref().map(|shown| &shown.pane);
+        let left = before.filter(|before| after != Some(before));
+        if let Some((asking, left)) = app[&ATTENTION].asking.zip(left) {
+            (asking.leave)(app, &left);
+        }
+        agent::follow_card(app, tx);
+        has_changed = true;
     }
     has_changed
 }
@@ -286,6 +310,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let store = &app[&STORE];
     let open = store.waiting();
     let kept = app[&ATTENTION].kept(store).map(Waiting::Item);
+    let kept = kept.or_else(|| app[&ATTENTION].kept_agent(app));
     let shown = kept.as_ref();
     let shown = shown.or_else(|| chosen(&open, app[&ATTENTION].selected.as_ref()));
     let bar = match store.sidebar_open() {
@@ -339,7 +364,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .child(list)
         .children(shown.map(|shown| match shown {
             Waiting::Item(ask) => detail(app, cx, ask, kept.is_some(), &k),
-            Waiting::Agent { session, .. } => agent_detail(app, cx, session, &k),
+            Waiting::Agent { session, .. } => agent::view(app, cx, session, &k),
         }))
 }
 
@@ -380,7 +405,7 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
             )
         }
         Waiting::Agent { session, .. } => {
-            let asked = asked_by_agent(app, session);
+            let asked = agent::asked_by_agent(app, session);
             (one_line(&asked.line), Some(*session), None, asked.names_agent)
         }
     };
@@ -482,55 +507,11 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     column(cx, id, words, answer, open, k)
 }
 
-/// What an agent asks in its terminal.
-fn asked_by_agent(app: &App, session: &Session) -> Asked {
-    asked(session, app[&STORE].asked(&pane_of(session)))
-}
-
-/// The chosen agent: what it asks, and the way to it.
-fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
-    let id = session.id();
-    let asked = asked_by_agent(app, session);
-    let line = asked.head.map_or(asked.line, Into::into);
-    let (names_agent, facts, why, more) = (asked.names_agent, asked.facts, asked.why, asked.more);
-    let head = col()
-        .w_full()
-        .gap(TEXT_GAP)
-        .child(text(line).font(TEXT_XL_SEMIBOLD).color(p.foreground).wrap().w_full())
-        .child(asked_by(
-            app,
-            Some(session),
-            session.environment_id(),
-            session.active_at(),
-            names_agent,
-            k,
-        ));
-    let more = more.map(|more| prose(format!("attention-asked-{id}"), &more, k));
-    let why = why.map(|why| text(why).font(TEXT_SM).color(p.muted_foreground).truncate().w_full());
-    // What would run, and right under it why and what else a yes allows.
-    let facts = facts.into_iter();
-    let facts = facts.map(|fact| text(fact).font(TEXT_SM).color(p.muted_foreground).wrap().w_full());
-    let more = [more, why].into_iter().flatten().chain(facts).collect::<Vec<_>>();
-    let more = (!more.is_empty()).then(|| col().w_full().gap(TEXT_GAP).children(more));
-    let words = match focus::is_asking(session) {
-        true => "Answer in the session.",
-        false => "Go on in the session.",
-    };
-    let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
-    let words = words.px(INPUT_PADDING).py(INPUT_PADDING);
-    let open = open_button(session).control_size(ControlSize::Regular).build(k);
-    let open = open.key(format!("attention-answer-open-{id}"));
-    let answer = floating(Some(words), vec![open], false, k);
-    let words = [Some(head), more].into_iter().flatten().collect();
-    column(cx, id, words, Some(answer), None, k)
-}
-
 /// The column of the chosen one: its text, the answer over the end of that, and a button in the first bar.
 fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Option<El>, k: &Kit) -> El {
     let answer_key = answer_key(id);
     // The text goes on under the answer, and its end can be scrolled clear of it.
-    let room = cx.layout_size(&answer_key);
+    let room = answer.as_ref().and_then(|_| cx.layout_size(&answer_key));
     let room = room.map_or(0.0, |size| size[1] + ANSWER_AWAY) + TEXT_X;
     let answer = answer.map(|answer| {
         let widest = TEXT_WIDTH + 2.0 * INPUT_PADDING;

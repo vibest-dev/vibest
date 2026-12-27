@@ -359,7 +359,7 @@ impl<'g> Waiting<'g, '_> {
 }
 
 /// Everything that waits for the person's answer, over all projects, the newest first. An agent with an open item is
-/// there with that alone. A helper is there only while it asks something: that it failed, it tells the agent that started
+/// there with that alone, unless it stands at a question in its terminal too. A helper is there only while it asks something: that it failed, it tells the agent that started
 /// it. One on a machine that is away takes no answer, so it is left out.
 pub fn waiting<'g, 'a>(state: &Watched, groups: &'g [ProjectGroup], asks: &[OpenAsk<'g, 'a>]) -> Vec<Waiting<'g, 'a>> {
     let has_item = |session: &Session| {
@@ -374,7 +374,8 @@ pub fn waiting<'g, 'a>(state: &Watched, groups: &'g [ProjectGroup], asks: &[Open
     let agents = agents
         .filter(|(session, _)| needs(session) == Some(SessionNeeds::Answer))
         .filter(|(session, _)| !session.is_helper() || is_asking(session))
-        .filter(|(session, _)| !has_item(session) && !is_disconnected(state, session.environment_id()))
+        .filter(|(session, _)| !has_item(session) || live_status(session) == AgentStatus::Blocked)
+        .filter(|(session, _)| !is_disconnected(state, session.environment_id()))
         .map(|(session, group)| Waiting::Agent { session, group });
     let mut all: Vec<Waiting> = asks.iter().copied().map(Waiting::Item).chain(agents).collect();
     all.sort_by(|a, b| b.at().total_cmp(&a.at()));

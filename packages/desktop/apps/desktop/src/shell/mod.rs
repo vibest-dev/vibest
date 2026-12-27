@@ -97,6 +97,13 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         drops: vibest_feature_chat::drops,
     };
     vibest_feature_panes::join(&mut app, terminals, chats, vibest_feature_hub::show_ask);
+    let asking = vibest_feature_hub::Asking {
+        view: vibest_feature_chat::asked_card,
+        follow: vibest_feature_chat::follow_asked,
+        lost: vibest_feature_chat::lost_words,
+        leave: vibest_feature_chat::leave_asked,
+    };
+    vibest_feature_hub::join(&mut app, asking);
     vibest_feature_sidebar::join(&mut app, vibest_feature_panes::group_items);
     panes::join(&mut app, vibest_feature_panes::look_into);
     vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);

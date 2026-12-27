@@ -22,9 +22,9 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 use crate::conversation::list_key;
-use crate::{attach, commands, model, request, waiting};
+use crate::{asking, attach, commands, model, request, waiting};
 
-const MAX_ROWS: usize = 12;
+pub const MAX_ROWS: usize = 12;
 /// The lines of the field on the start page, which is about a task.
 const TASK_ROWS: usize = 2;
 /// The least of the field that is for the words: what the agent runs with gives way to them.
@@ -73,6 +73,8 @@ impl Drafts {
             .by_pane
             .iter()
             .map(|(pane, draft)| (&**pane, draft.edit.text.trim()));
+        // An answer on the page Attention is not kept: after a restart another question may be asked.
+        let words = words.filter(|(pane, _)| asking::pane_at(pane).is_none());
         words.filter(|(_, words)| !words.is_empty()).collect()
     }
 
@@ -231,7 +233,7 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP)
-        .children(request::card(app, cx, pane))
+        .children(request::card(app, cx, pane, None))
         .children(waiting::view(app, pane, &k, &p))
         .child(
             col()
@@ -458,6 +460,7 @@ mod tests {
         drafts.of("one").write("Look at @src".into());
         drafts.of("two").write(" ".into());
         drafts.of("start:shop").write("Fix the tests".into());
+        drafts.of("attention:one").write("Only print it".into());
         let kept = serde_json::to_value(drafts.unsent()).unwrap_or_default();
         assert_eq!(kept, json!({ "one": "Look at @src", "start:shop": "Fix the tests" }));
         let mut after = Drafts::default();

@@ -40,6 +40,25 @@ pub const STORIES: &[Story] = &[
     ("automation", |app| app[&STORE].open(Page::Automation)),
 ];
 
+/// The card of a conversation on the page Attention, where an agent's question is answered. Another part of the app has
+/// it, and the app hands it over with [`join`].
+#[derive(Clone, Copy)]
+pub struct Asking {
+    /// The card and its field, of the agent in a pane; None until what it asks is read.
+    pub view: fn(&App, &Cx<App>, &str) -> Option<El>,
+    /// Keeps the card at what was read.
+    pub follow: fn(&mut App, &str, &mut Tx) -> bool,
+    /// The words that were not sent, since what they answer was answered elsewhere.
+    pub lost: for<'a> fn(&'a App, &str) -> Option<&'a str>,
+    /// Forgets them.
+    pub leave: fn(&mut App, &str),
+}
+
+/// Hands over that card, before the window opens.
+pub fn join(app: &mut App, asking: Asking) {
+    app[&attention::ATTENTION].asking = Some(asking);
+}
+
 pub fn register(app: &mut Builder) {
     app.slot(&attention::ATTENTION)
         .on_start(|app, _| messages::keep_off(app, attention::answers))

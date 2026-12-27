@@ -355,12 +355,20 @@ impl Store {
         self.after(answer, take).detach();
     }
 
+    /// How the answer to a request fared: false while it is on its way, true once it got through; None when none was
+    /// sent, or it did not get through.
+    pub fn replied(&self, pane: &str, ask: &str) -> Option<bool> {
+        self.replies.get(&(pane.to_owned(), ask.to_owned())).copied()
+    }
+
     /// Answers what the agent asks. When its terminal was faster, what it asks now says so.
     pub fn reply(&mut self, pane: &str, ask: &str, reply: Reply) {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return;
         };
         let ask = ask.to_string();
+        let sent = (pane.to_string(), ask.clone());
+        self.replies.insert(sent.clone(), false);
         let answer = async move {
             match reply {
                 Reply::Permission(reply) => {
@@ -373,9 +381,18 @@ impl Store {
         let pane = pane.to_string();
         let take = move |store: &mut Self, answer: Result<(), Error>| {
             match answer {
-                Err(Error::Api { tag, .. }) if tag == "PermissionNotFound" || tag == "FormNotFound" => {}
-                Err(error) => store.fail("Couldn't send the answer", error.message()),
-                Ok(()) => {}
+                Ok(()) => {
+                    store.replies.insert(sent, true);
+                }
+                Err(error) => {
+                    store.replies.remove(&sent);
+                    // Answered elsewhere: the card says so, where it has words to give back.
+                    let is_answered = matches!(&error, Error::Api { tag, .. }
+                        if tag == "PermissionNotFound" || tag == "FormNotFound");
+                    if !is_answered {
+                        store.fail("Couldn't send the answer", error.message());
+                    }
+                }
             }
             store.read_asks(&pane);
         };

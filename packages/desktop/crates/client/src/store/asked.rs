@@ -5,6 +5,7 @@ use vibest_api::{Client, Target};
 use vibest_state::asked::{Ask, asks};
 use vibest_state::focus::Waiting;
 use vibest_state::fresh::Fresh;
+use vibest_state::model::is_disconnected;
 use vibest_state::split_layout::environment_of;
 use vibest_state::watch::News;
 
@@ -13,26 +14,36 @@ use super::{Change, Store, pane_of};
 /// What an agent asks, as it was read last.
 #[derive(Default)]
 pub(super) struct Asked {
-    ask: Option<Ask>,
+    asks: Vec<Ask>,
     fresh: Fresh,
 }
 
 impl Store {
     /// What the agent in a pane asks; None until it was read, and when its harness does not tell it.
     pub fn asked(&self, pane: &str) -> Option<&Ask> {
-        self.asked.get(pane)?.ask.as_ref()
+        self.all_asked(pane).first()
+    }
+
+    /// All of it, the oldest first.
+    pub fn all_asked(&self, pane: &str) -> &[Ask] {
+        self.asked.get(pane).map_or(&[], |asked| &asked.asks)
     }
 
     /// Whether `read_asked` has something to do.
     pub fn has_unread_asked(&self) -> bool {
         let is_unread = |pane: &String| self.asked.get(pane).is_none_or(|asked| asked.fresh.is_wanted());
-        self.waiting_panes().iter().any(is_unread)
+        let panes = self.waiting_panes();
+        // What an agent that waits no more has asked is to be forgotten.
+        panes.iter().any(is_unread) || self.asked.keys().any(|pane| !self.keeps_asked(&panes, pane))
     }
 
     /// Reads what the agents ask that wait now, where it is new.
     pub fn read_asked(&mut self) {
         let panes = self.waiting_panes();
-        self.asked.retain(|pane, _| panes.contains(pane));
+        let gone = self.asked.keys().filter(|pane| !self.keeps_asked(&panes, pane));
+        for pane in gone.cloned().collect::<Vec<_>>() {
+            self.asked.remove(&pane);
+        }
         for pane in panes {
             let asked = self.asked.entry(pane.clone()).or_insert_with(|| {
                 let mut asked = Asked::default();
@@ -53,11 +64,17 @@ impl Store {
                 // An old answer is not shown, and one that did not come leaves what is there.
                 let is_new = asked.fresh.end();
                 if let Some(asks) = asks.filter(|_| is_new) {
-                    asked.ask = asks.into_iter().next();
+                    asked.asks = asks;
                 }
             };
             self.after(answer, take).detach();
         }
+    }
+
+    /// A machine that is away says nothing: what its agents asked stays as it was, not closed.
+    fn keeps_asked(&self, panes: &[String], pane: &str) -> bool {
+        let is_away = environment_of(pane).is_some_and(|on| is_disconnected(&self.snapshot.state, on));
+        is_away || panes.iter().any(|waiting| waiting == pane)
     }
 
     fn waiting_panes(&self) -> Vec<String> {
