@@ -1,0 +1,40 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-files/rows.ts
+  s_68a889615ba304::t_b5b1536b8797cb 1-60
+apps/vibest-herdr-app-layout/src/mods/vibest-files/rows.test.ts
+  s_68a889615ba304::t_e9eb78be0aa13e 1-61
+apps/vibest-herdr-app-layout/src/mods/vibest-files/folder.ts
+  s_68a889615ba304::t_04211efdfe2bee 321
+  s_68a889615ba304::t_26a3f2a041d9e6 1
+  s_68a889615ba304::t_f9d6954033a0e8 242
+  s_68a889615ba304::t_c7321b8745edae 182
+  s_68a889615ba304::t_9499e6ca2e1227 290
+  s_68a889615ba304::t_5786004dacfb84 32-34
+  s_68a889615ba304::t_34516de429c57c 261
+  s_68a889615ba304::t_97c70b95f866c9 199
+  s_68a889615ba304::t_ae3bb1c45f585a 84-94
+  s_68a889615ba304::t_ca64cfe63267fb 314
+  s_68a889615ba304::t_3c6a3386af42cd 14
+  s_68a889615ba304::t_4f1193417e8944 151-152
+  s_68a889615ba304::t_6e96547f449bab 2
+  s_68a889615ba304::t_9758c7ece2dd5c 179
+  s_68a889615ba304::t_80c067b2b1f578 243
+apps/vibest-herdr-app-layout/src/mods/vibest-files/index.ts
+  s_68a889615ba304::t_1760596a8f478b 39,46,84,99,116,160-164,175,397-403,405-427,429-449,451-452,583-615,617-628
+  s_68a889615ba304::t_544cbc6ef11452 2,635,792
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "59b0cc7a279ea02b0580bbfdb45449a1e858a3e1",
+  "prompts": {},
+  "sessions": {
+    "s_68a889615ba304": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd4dd8ab-06a1-40e0-a109-1f6e588b7eaf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
