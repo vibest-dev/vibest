@@ -10,7 +10,7 @@ mod automation;
 mod form;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Kit, KitCx as _, Markdown};
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
@@ -18,10 +18,11 @@ use vibest_state::panel_data::LOADING;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::messages;
 use vibest_ui::parts::{empty_state, raised};
+use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
     CARD_ROUNDED, INLINE_GAP, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4, TEXT_LG_SEMIBOLD,
-    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, markdown_look,
+    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -46,12 +47,8 @@ pub const STORIES: &[Story] = &[
 pub struct Asking {
     /// The card and its field, of the agent in a pane; None until what it asks is read.
     pub view: fn(&App, &Cx<App>, &str) -> Option<El>,
-    /// Keeps the card at what was read.
-    pub follow: fn(&mut App, &str, &mut Tx) -> bool,
-    /// The words that were not sent, since what they answer was answered elsewhere.
-    pub lost: for<'a> fn(&'a App, &str) -> Option<&'a str>,
-    /// Forgets them.
-    pub leave: fn(&mut App, &str),
+    /// Keeps the card at what was read. The words that were not sent, once what they answer was answered elsewhere.
+    pub follow: fn(&mut App, &str, &mut Tx) -> Option<String>,
 }
 
 /// Hands over that card, before the window opens.
@@ -140,7 +137,7 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
         None => list.grow(1.0).shrink(),
         Some(_) => list.w(LIST_WIDTH),
     };
-    let detail = detail.map(|detail| column("detail", col().child(detail)).grow(1.0).shrink());
+    let detail = detail.map(|detail| column("detail", readable(col().child(detail))).grow(1.0).shrink());
     row()
         .w_full()
         .grow(1.0)
@@ -184,7 +181,12 @@ fn part(label: &str, body: El, p: &Palette) -> El {
         .key(label)
         .w_full()
         .gap(INLINE_GAP)
-        .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
+        .child(
+            text(label)
+                .font(TEXT_XS_MEDIUM)
+                .color(p.muted_foreground)
+                .selection_enabled(false),
+        )
         .child(body)
 }
 
@@ -196,23 +198,20 @@ fn line(words: impl Into<String>, p: &Palette) -> El {
 fn unread(app: &App, list: &List, p: &Palette) -> Vec<El> {
     let lines = unread_lines(&app[&STORE].snapshot().state, list).into_iter();
     let line = |why: String| text(why).font(TEXT_XS).color(p.destructive_foreground).wrap().w_full();
-    lines.map(line).collect()
+    lines.map(line).map(selectable).collect()
 }
 
 fn note(words: impl Into<String>, p: &Palette) -> El {
     text(words.into()).font(TEXT_XS).color(p.muted_foreground)
 }
 
-fn prose(name: String, words: &str, k: &Kit) -> El {
-    Markdown::new(words)
-        .key(name)
-        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .render(&markdown_look(k))
+fn prose(app: &App, name: &str, words: &str, k: &Kit) -> El {
+    markdown(app, name, words, k).build(k)
 }
 
 /// Markdown that scrolls past this height.
-fn scrolled(name: String, words: &str, height: f32, k: &Kit) -> El {
-    let words = prose(format!("{name}-text"), words, k);
+fn scrolled(app: &App, name: String, words: &str, height: f32, k: &Kit) -> El {
+    let words = prose(app, &format!("{name}-text"), words, k);
     let scrolls = col().key(name).w_full().max_h(height);
     scrolls.scroll(ScrollSpec::default()).child(words)
 }

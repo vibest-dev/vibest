@@ -14,7 +14,7 @@ mod list;
 
 use std::collections::HashSet;
 
-use rune::{Color, Cx, El, Image, TextEdit, Transition, Tx, col, row, text};
+use rune::{Color, Cx, El, Image, TextEdit, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, MenuState};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::changes_page::{ChangesPage, News};
@@ -26,7 +26,9 @@ use vibest_state::changes::GroupKind;
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{self, icon_button, pill};
+use vibest_ui::prose::selectable;
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM, TEXT_XS,
 };
@@ -131,10 +133,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .shrink()
         .min_h(0.0)
         .child(header(app, &k, &p))
-        .children(stale(app, &p))
-        // Another page of the panel is there at once.
-        .mount_whole()
-        .transition(Transition::none());
+        .children(stale(app, &p));
+    // Another page of the panel is there at once.
+    let page = at_once(page);
     let foot = col().key(FOOT).w_full().children(comments::bar(app, &k, &p));
     let rows = list::rows(changes);
     if rows.is_empty() {
@@ -143,7 +144,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             true => unread_tone(app, &p),
             false => p.muted_foreground,
         };
-        let note = text(words).font(TEXT_SM).color(tone).wrap().w_full();
+        let note = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         let start = branches::without_worktree(changes).map(|branch| {
             let branch = branch.to_string();
             let start = pill("Start an agent", false);
@@ -240,7 +241,7 @@ fn stale(app: &App, p: &Palette) -> Option<El> {
     let words = format!("These changes may be out of date. {}", problem.trim());
     let words = text(words).font(TEXT_XS).color(unread_tone(app, p));
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
-    Some(line.key("changes-stale").child(words.wrap().w_full()))
+    Some(line.key("changes-stale").child(selectable(words.wrap().w_full())))
 }
 
 fn unreadable(what: &str, problem: &str) -> String {
