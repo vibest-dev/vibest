@@ -66,7 +66,7 @@ const repos: readonly GitHubRepository[] = [
   { name: "shop/web", worktrees: [{ path: "/trees/42", branch: "fix/cart", head: "2222222" }] },
 ]
 
-const owners: readonly OwnerSession[] = [{ directory: "/trees/42", title: "Fix cart totals" }]
+const owners: readonly OwnerSession[] = [{ sessionId: "ses_cart", directory: "/trees/42", title: "Fix cart totals" }]
 const list = pullRows(JSON.stringify(listed), repos, owners)
 
 const withoutProgress = ({ rows, totals }: PullList) => ({

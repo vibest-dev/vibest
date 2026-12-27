@@ -9,7 +9,7 @@ use serde_json::Value;
 use vibest_api::types::ProjectRepository;
 
 use crate::model::{HERE_WITHIN, ThemeColor};
-use crate::worktrees::{OwnerSession, Worktree, owns_worktree};
+use crate::worktrees::{OwnerSession, Worktree, sole_title};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -365,10 +365,7 @@ pub fn pull_rows(json: &str, repositories: &[GitHubRepository], owners: &[OwnerS
                 .worktrees
                 .iter()
                 .find(|worktree| worktree.branch.as_deref() == Some(branch))?;
-            let owner = owners
-                .iter()
-                .find(|owner| owns_worktree(&owner.directory, &tree.path))?;
-            Some(owner.title.clone()).filter(|title| !title.is_empty())
+            sole_title(owners, &tree.path).map(String::from)
         };
         let Some(pulls) = data.remove(&format!("r{index}")) else {
             return Err(format!("GitHub did not answer for {}", repository.name));

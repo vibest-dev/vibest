@@ -190,6 +190,7 @@
       ],
       "owners": [
         {
+          "sessionId": "ses_cart",
           "directory": "/trees/42",
           "title": "Fix cart totals"
         }

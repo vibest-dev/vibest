@@ -25,7 +25,7 @@ HEAD 2222222
 branch refs/heads/fix/cart
 `
 
-const owners = [{ directory: "/sessions/42/", title: "Fix cart totals" }]
+const owners = [{ sessionId: "ses_cart", directory: "/sessions/42/", title: "Fix cart totals" }]
 
 const pull = {
   number: 12,
@@ -87,6 +87,19 @@ describe("pull request list", () => {
     expect(query).toContain('r0: repository(owner: "shop", name: "web")')
     expect(query).toContain('r1: repository(owner: "shop", name: "api")')
     expect(query.match(/pullRequests\(/g)).toHaveLength(6)
+  })
+
+  it("names an agent on a branch only when one session works on it", () => {
+    const worktrees = parseWorktrees(trees)
+
+    const agent = (sessionId: string) => {
+      const known = [...owners, { sessionId, directory: "/sessions/42", title: "Fix cart totals" }]
+
+      return pullRows(json, [{ name: "shop/web", worktrees }], known).rows[0]?.agent
+    }
+
+    expect(agent("ses_cart")).toBe("Fix cart totals")
+    expect(agent("ses_other")).toBeNull()
   })
 
   it("reads state, line counts, blockers and the agent working on the head branch", () => {

@@ -235,7 +235,9 @@ export const worktreeOwners = async (projectId: string, environmentId: string) =
 
   return (
     page?.data.flatMap((project) =>
-      project.worktrees.flatMap((tree) => tree.sessions.map((s) => ({ directory: tree.path, title: s.title }))),
+      project.worktrees.flatMap((tree) =>
+        tree.sessions.map((s) => ({ sessionId: s.sessionId, directory: tree.path, title: s.title })),
+      ),
     ) ?? []
   )
 }

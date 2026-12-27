@@ -32,7 +32,7 @@ const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" })
 const place: GitHubPlace = {
   on: "mini",
   cwd: "/repo",
-  owners: [{ directory: "/sessions/42/", title: "Fix cart totals" }],
+  owners: [{ sessionId: "ses_cart", directory: "/sessions/42/", title: "Fix cart totals" }],
   repositories: [{ path: "/repo", name: "shop/web" }],
 }
 

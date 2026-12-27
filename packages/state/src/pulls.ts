@@ -1,5 +1,5 @@
 import { PULL_STATES, type PullState } from "./github-pull.ts"
-import { type OwnerSession, ownsWorktree, type Worktree } from "./worktrees.ts"
+import { type OwnerSession, soleTitle, type Worktree } from "./worktrees.ts"
 
 export type Blocker = "checks" | "conflicts" | "changes"
 
@@ -145,7 +145,7 @@ export const pullRows = (
     const agent = (branch: string) => {
       const tree = worktrees.find((w) => w.branch === branch)
 
-      return (tree && owners.find((owner) => ownsWorktree(owner.directory, tree.path))?.title) || null
+      return tree ? soleTitle(owners, tree.path) : null
     }
 
     const { open, merged, closed } = data[`r${index}`]!

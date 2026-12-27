@@ -44,8 +44,9 @@ a project of several repositories. A refused run leaves no worktree and no sessi
 
 Neither `--worktree` nor `--split`: the session gets its own worktree, and its pane opens the usual way (a new terminal on hc, a new window on Rex).
 When the worktree is made on this machine and the repository has no commit, the run is refused: `<repository> has no commit yet`, `Next: Make one, then run vibest again.`
-In the herdr-app Changes picker, a detached worktree is identified by its session title (including stopped and archived
-sessions) or, when it has no session, its folder. The short commit remains visible.
+In the Changes picker, a worktree carries a session's title only when exactly one session works in it. A detached worktree
+counts stopped and archived sessions too and, without that one title, is identified by its folder. The short commit
+remains visible.
 
 ## S77. `--split` alone
 
