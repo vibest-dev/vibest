@@ -1,0 +1,41 @@
+packages/server/src/tcp-listener.ts
+  s_36fe52ae56ff65::t_8ce28cac4487dd 3-4,8,11,15,18,53-54,56,64,157-161,195,200,204
+  s_36fe52ae56ff65::t_953d214d7c94a9 49-52
+packages/server/src/gates.ts
+  s_36fe52ae56ff65::t_953d214d7c94a9 244
+  s_36fe52ae56ff65::t_188f809b19d2be 214-225,235,245-257
+  s_36fe52ae56ff65::t_15f1e93805d144 258
+packages/server/src/server.ts
+  s_36fe52ae56ff65::t_953d214d7c94a9 128-129
+  s_36fe52ae56ff65::t_07e000b063674a 8,21,27,109,111-127,130-137,147,151,153
+packages/server/src/middleware/spill.ts
+  s_36fe52ae56ff65::t_d92027be0da520 9,12,36
+packages/server/src/environment/forward.ts
+  s_36fe52ae56ff65::t_86ac343be0fab3 25,29,85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "6a11bb10451dc3e9743996c9989c63d1163bbbea",
+  "prompts": {},
+  "sessions": {
+    "s_36fe52ae56ff65": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "8e840e8b-2ed0-4187-9f03-91916119377f",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_07e000b063674a": 1,
+    "t_188f809b19d2be": 1,
+    "t_86ac343be0fab3": 1,
+    "t_8ce28cac4487dd": 1,
+    "t_953d214d7c94a9": 1,
+    "t_9d65e57480739e": 1,
+    "t_d92027be0da520": 1,
+    "t_e735edcaebb82e": 1
+  }
+}
