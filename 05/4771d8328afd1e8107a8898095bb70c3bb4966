@@ -1,0 +1,14 @@
+packages/harness-claude/src/plugin.ts
+  h_66d22fd53e2972 729
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "054771d8328afd1e8107a8898095bb70c3bb4966",
+  "prompts": {},
+  "humans": {
+    "h_66d22fd53e2972": {
+      "author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
