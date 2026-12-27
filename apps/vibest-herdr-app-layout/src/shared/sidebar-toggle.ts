@@ -22,4 +22,6 @@ export const showSidebarButton = (t: Theme, id: string): Element =>
   iconButton(t, id, SHOW_SIDEBAR_ICON, "Show sidebar", () => run("layout.toggle", { id: "sidebar" }))
 
 export const sidebarPart = (t: Theme, el: Box): Box =>
-  isFloatingCopy() ? el.on_mouse_down("left", (_event, cx) => cx.stop_propagation()) : el.bg(t.chrome)
+  isFloatingCopy()
+    ? el.id("sidebar-part").on_mouse_down("left", (_event, cx) => cx.stop_propagation())
+    : el.bg(t.chrome)

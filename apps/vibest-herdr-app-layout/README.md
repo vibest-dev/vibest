@@ -120,9 +120,10 @@ open or the pointer is in one of its cards. `cmd-b` or its button puts it back f
 pointer in the whole window and opens the layout's own `sidebar` node as an overlay (`edge.ts`), so the terminal keeps
 its size and there is one sidebar to maintain. A copy in the overlay (`isFloatingCopy`) leaves its background to the
 overlay, whose corners are round, and stops a press, which would otherwise drag the overlay (`sidebarPart` in
-`src/shared/sidebar-toggle.ts`). Herdr does not see a press in an overlay, so `openMenu` itself says where the pointer
-is. Every menu opens through `openMenu` and says when it closes (`menuClosed`). Herdr's own menu of a space cannot say
-so: there the next click counts as its end.
+`src/shared/sidebar-toggle.ts`). That element has an id: Herdr numbers one without by its place, and what it holds
+would forget an open card each time a row changes. Herdr does not see a press in an overlay, so `openMenu` itself says
+where the pointer is. Every menu opens through `openMenu` and says when it closes (`menuClosed`). Herdr's own menu of a
+space cannot say so: there the next click counts as its end.
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
 third, `hub-view`, over either): `project-view` has the name of the
