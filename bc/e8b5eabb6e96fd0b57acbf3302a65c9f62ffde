@@ -1,0 +1,46 @@
+walk/walk_1858.sh
+  s_044549727d43c4::t_7e9673762bf2fb 1-89
+walk/common.py
+  s_044549727d43c4::t_7e9673762bf2fb 1-379
+walk/ui.py
+  s_044549727d43c4::t_7e9673762bf2fb 1-276
+.github/workflows/walk-r22-1858.yml
+  s_044549727d43c4::t_7e9673762bf2fb 1-51
+walk/model.mjs
+  s_044549727d43c4::t_d8df07b9207cf5 141
+  s_044549727d43c4::t_7e9673762bf2fb 1-140,142-570
+walk/screen_timer.py
+  s_044549727d43c4::t_7e9673762bf2fb 1-186
+walk/ax.py
+  s_044549727d43c4::t_7e9673762bf2fb 1-43
+walk/walk_pr1858.py
+  s_044549727d43c4::t_86cb4c94edf53b 85,89
+  s_044549727d43c4::t_7e9673762bf2fb 1-84,86-88,90-142,144-202
+  s_044549727d43c4::t_c457880d7e8c31 143
+walk/registry.mjs
+  s_044549727d43c4::t_7e9673762bf2fb 1-79
+walk/pt.py
+  s_044549727d43c4::t_7e9673762bf2fb 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "bce8b5eabb6e96fd0b57acbf3302a65c9f62ffde",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_7e9673762bf2fb": 10,
+    "t_86cb4c94edf53b": 10,
+    "t_c457880d7e8c31": 10,
+    "t_d8df07b9207cf5": 10
+  }
+}
