@@ -1,0 +1,43 @@
+.github/workflows/walk-closing.yml
+  s_044549727d43c4::t_fa704a483fed6a 1-304
+walk/ax.py
+  s_044549727d43c4::t_fc309f5e5e86c5 1-43
+walk/herdr_install.sh
+  s_044549727d43c4::t_b89a4a1742cdbc 1-42
+walk/model_r31.mjs
+  s_044549727d43c4::t_60e7bc393b4d3a 1-254
+walk/pt.py
+  s_044549727d43c4::t_fcaff35910f104 1-53
+walk/r31_common.py
+  s_044549727d43c4::t_2afa3c019d39ec 1-199
+walk/r31_part1_changes.py
+  s_044549727d43c4::t_b2ff580074bc22 1-106
+walk/r31_part2_attention.py
+  s_044549727d43c4::t_427c86642b1636 1-167
+walk/r31_part3_single.py
+  s_044549727d43c4::t_b4cd88b39e1ede 1-95
+walk/r31_part4_names.py
+  s_044549727d43c4::t_7bd6ee660ceefc 1-136
+walk/r31_part5_prs.py
+  s_044549727d43c4::t_d792b6a31993b7 1-204
+walk/screen_timer.py
+  s_044549727d43c4::t_6851e552d796a0 1-186
+walk/setup_r31.sh
+  s_044549727d43c4::t_e6404202999c1a 1-193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3bfbe6079d61d6c95fd527fd183d4194fd6ee8cd",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
