@@ -13,6 +13,7 @@ import {
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill, chevron } from "../../shared/card.ts"
+import { fileLine, lineCounts } from "../../shared/changed-file.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
@@ -176,11 +177,6 @@ const emptyNote = (ui: ChangesUi): string => {
   return "No changes on this branch"
 }
 
-const lineCounts = (t: Theme, el: Element, add: number, del: number): Element =>
-  el
-    .when(add > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi2).child(`+${add}`)))
-    .when(del > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi1).child(`−${del}`)))
-
 const listRow = (t: Theme, id: string, name: string, selected: boolean, open = false): Element =>
   h_flex()
     .id(id)
@@ -215,28 +211,13 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow, sel
 }
 
 const fileRow = (t: Theme, ui: ChangesUi, { kind, file: f }: FileRow, selected: boolean): Element => {
-  const parts = f.path.split("/")
-  const name = parts.pop() ?? f.path
   const open = ui.open?.kind === kind && ui.open.file.path === f.path
 
   const row = listRow(t, `change-${kind}-${f.path}`, controlName("Show diff for", f.path), selected, open)
     .tooltip(f.path)
     .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
-    .child(
-      h_flex()
-        .flex_1()
-        .min_w(0)
-        .child(
-          div()
-            .min_w(0)
-            .text_color(t.dim)
-            .truncate()
-            .child(parts.length > 0 ? `${parts.join("/")}/` : ""),
-        )
-        .child(div().flex_shrink_0().max_w_full().truncate().child(name)),
-    )
 
-  return lineCounts(t, row, f.add, f.del)
+  return fileLine(t, row, f.path, f.add, f.del)
 }
 
 const statusName = { A: "Added", M: "Modified", D: "Deleted", U: "Unmerged" } as const
