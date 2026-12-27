@@ -4,7 +4,7 @@ import type { AsyncContext } from "gpui-kit"
 import { closeOverlay, openOverlay } from "herdr"
 
 import { firstStartNow, inTheMiddle, lastUsedProject } from "../../shared/first-start-now.ts"
-import { openProject } from "../../shared/session-ui.ts"
+import { newTop, openProject } from "../../shared/session-ui.ts"
 import { everTalked } from "../../shared/vibest-source.ts"
 import { FirstPopup } from "./first-popup.ts"
 
@@ -13,6 +13,7 @@ const POPUP_WIDTH = 480
 export class FirstStartFollower {
   private readonly popup: FirstPopup
   private opened = false
+  private openedBefore = false
 
   constructor(readonly cx: AsyncContext) {
     this.popup = new FirstPopup({
@@ -48,9 +49,13 @@ export class FirstStartFollower {
 
     const group = lastUsedProject(groups)
 
-    if (this.opened || !group) return
+    if (this.opened || !group || !this.popup.answered) return
 
     this.opened = true
-    openProject(group, this.cx)
+
+    if (this.popup.covers && !this.openedBefore) newTop(group, false, undefined, undefined, true)
+    else openProject(group, this.cx)
+
+    this.openedBefore = true
   }
 }
