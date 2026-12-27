@@ -1,6 +1,6 @@
 import json, os, subprocess, time, traceback
 
-from ui import ESC, HOME, OUT, ax, click, find_window, go, key, place, pt, row, see, sh, shot, start_app, typed, win
+from ui import ESC, HOME, OUT, ax, click, find_window, go, key, place, pt, row, sh, shot, start_app, typed, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]
@@ -58,6 +58,21 @@ def paste():
     return sh("xclip", "-selection", "clipboard", "-o")
 
 
+def press(x, y):
+    go(win["x"] + x, win["y"] + y)
+    pt("path", "down", "up")
+    time.sleep(0.9)
+
+
+def after(name):
+    shot(name, keep=True)
+    copied = paste()
+    note("   clipboard " + name + " | " + copied[:400].replace("\n", " | "))
+    with open(f"{OUT}/{name}-clipboard.txt", "w") as out:
+        out.write(copied)
+    return copied, words_of(name)
+
+
 def ocr_words(picture):
     path = f"{OUT}/{picture}.png"
     if not os.path.exists(path):
@@ -79,37 +94,9 @@ def ocr_at(picture, needle, start=False):
     want = needle.lower().split()[0]
     for word in words:
         text = word["text"].lower()
-        if (text.startswith(want) if start else text == want):
-            return {
-                "name": needle,
-                "x": win["x"] + word["x"],
-                "y": win["y"] + word["y"],
-                "w": max(24, word["w"]),
-                "h": max(18, word["h"]),
-                "role": "button",
-                "on": False,
-            }
+        if (text.startswith(want) if start else text == want) and word["x"] > 600:
+            return word["x"] + max(8, word["w"] // 2), word["y"] + max(8, word["h"] // 2)
     return None
-
-
-def click_seen(name, picture, start=False, wait=4):
-    try:
-        click(see(name, start=start, wait=wait))
-        return True
-    except LookupError:
-        hit = ocr_at(picture, name, start=start)
-        if hit:
-            click(hit)
-            return True
-        return False
-
-
-def copy_keys():
-    pt("key", "ctrl+a")
-    time.sleep(0.3)
-    pt("key", "ctrl+c")
-    time.sleep(0.3)
-    return paste()
 
 
 PLAN = """<a2ui>
@@ -126,11 +113,11 @@ root = Column([
 
 QUESTION = """<a2ui>
 surface("main")
+$/pick = ""
 root = Column([
   Text("Use this config?"),
   Text("```yaml\\nserver:\\n  port: 8080\\n```"),
-  Button(Text("Yes"), "primary", action=Event("reply", userMessage="Yes, use this config.")),
-  Button(Text("No"), action=Event("reply", userMessage="No, do not use this config."))
+  ChoicePicker(options=[{label: "Yes, use this config", value: "yes"}, {label: "No, keep the old one", value: "no"}], value=$/pick)
 ])
 </a2ui>
 """
@@ -140,12 +127,15 @@ surface("main")
 root = Column([
   Text("Fix *_a_* in <b> #1.  Go on?", variant="body"),
   Text("A caption under the summary", variant="caption"),
+  Text("The shop keeps a long note beside the answer field so a person can type while that body stays on screen. The note names the plants, the hours, the cart, the payment, the checkout page, the delivery day, the order emails and the speed test, and it stays long enough that a short field would hide the delay if typing waited on the body."),
   TextField("A field label", "", placeholder="Type here"),
   Text("A fact: the shop opens at six", variant="caption"),
   Button(Text("Keep going"), action=Event("reply", userMessage="Keep going."))
 ])
 </a2ui>
 """
+
+LONG = "Please keep the blue pots by the door, water the ferns twice, leave the cart by the till, and write the delivery day on the slip before the shop opens at six."
 
 
 asker = {"id": None}
@@ -329,75 +319,67 @@ def walk():
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
-    shot(f"{PHASE}-02-plan", keep=True)
-    plan = words_of(f"{PHASE}-02-plan")
+    press(440, 129)
+    after(f"{PHASE}-press-plan")
+    press(775, 276)
+    after(f"{PHASE}-press-body")
+    pt("key", "ctrl+a")
+    time.sleep(0.3)
+    pt("key", "ctrl+c")
+    time.sleep(0.3)
+    copied, plan = after(f"{PHASE}-plan-copied")
+    with open(f"{OUT}/plan-copy.txt", "w") as out:
+        out.write(copied)
+    if "Please read this plan" not in copied or "hello-from-plan" not in copied or "last paragraph" not in copied:
+        failed.append("plan copy")
     if "hello-from-plan" not in plan and "Please read this plan" not in plan:
         failed.append("plan text")
-    if click_seen("Please read this plan", f"{PHASE}-02-plan", start=True):
-        copied = copy_keys()
-        note("   plan copy " + copied[:300].replace("\n", " | "))
-        with open(f"{OUT}/plan-copy.txt", "w") as out:
-            out.write(copied)
-        if "Please read this plan" not in copied or "hello-from-plan" not in copied or "last paragraph" not in copied:
-            failed.append("plan copy")
-    else:
-        failed.append("plan click")
 
-    if click_seen("Copy code", f"{PHASE}-02-plan", start=True):
-        time.sleep(0.4)
-        shot(f"{PHASE}-03-copied", keep=True)
-        copied = paste()
-        note("   code copy " + copied[:200].replace("\n", " | "))
-        with open(f"{OUT}/code-copy.txt", "w") as out:
-            out.write(copied)
-        shown = words_of(f"{PHASE}-03-copied")
-        if "Copied" not in shown and "copied" not in shown.lower():
-            failed.append("copied label")
-        if "echo hello-from-plan" not in copied or "```" in copied:
-            failed.append("code copy")
-    else:
-        failed.append("copy code")
+    press(683, 381)
+    time.sleep(0.4)
+    copied, shown = after(f"{PHASE}-copied-button")
+    with open(f"{OUT}/code-copy.txt", "w") as out:
+        out.write(copied)
+    if "Copied" not in shown and "copied" not in shown.lower():
+        failed.append("copied label")
+    if "echo hello-from-plan" not in copied or "```" in copied:
+        failed.append("code copy")
 
     ask("Open the question.")
     wait_item("Use this config?")
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
-    shot(f"{PHASE}-04-question-list", keep=True)
-    if not click_seen("Use this config?", f"{PHASE}-04-question-list", start=True):
-        failed.append("open question")
-    time.sleep(0.8)
-    shot(f"{PHASE}-04-question", keep=True)
-    question = words_of(f"{PHASE}-04-question")
+    press(440, 129)
+    copied, question = after(f"{PHASE}-config")
     if "port" not in question or "8080" not in question:
         failed.append("question code")
+    hit = ocr_at(f"{PHASE}-config", "Yes", start=True)
+    if hit:
+        press(*hit)
+        after(f"{PHASE}-option")
+    else:
+        failed.append("option click")
+        after(f"{PHASE}-option")
 
     ask("Open the plain item.")
     wait_item("Fix *_a_* in <b> #1.  Go on?")
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
-    shot(f"{PHASE}-05-plain-list", keep=True)
-    if not click_seen("Fix", f"{PHASE}-05-plain-list", start=True):
-        failed.append("open plain")
-    time.sleep(0.8)
-    shot(f"{PHASE}-05-plain", keep=True)
-    plain = words_of(f"{PHASE}-05-plain")
+    press(440, 129)
+    copied, plain = after(f"{PHASE}-plain")
     if "Fix" not in plain or "Go on" not in plain:
         failed.append("plain summary")
-    if "*_a_*" in plain or "<b>" in plain:
-        note("   summary kept markup marks")
-
-    if click_seen("Keep going", f"{PHASE}-05-plain", start=True):
-        time.sleep(0.6)
-        shot(f"{PHASE}-06-option", keep=True)
+    hit = ocr_at(f"{PHASE}-plain", "Type", start=True) or ocr_at(f"{PHASE}-plain", "here")
+    if hit:
+        press(*hit)
+        after(f"{PHASE}-press-field")
+        typed(LONG)
+        after(f"{PHASE}-long-answer")
     else:
-        failed.append("option click")
-
-    pt("place", win["id"], 900, 860)
-    time.sleep(1)
-    find_window()
-    shot(f"{PHASE}-07-narrow", keep=True)
+        failed.append("answer field")
+        after(f"{PHASE}-long-answer")
 
     status = sh("herdr-app", "status")
     note("   status " + status[:500])
