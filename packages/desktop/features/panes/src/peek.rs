@@ -221,7 +221,7 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, win
         button.build(k).key("peek-changes")
     });
     let pin = pin(store, &pane, k).filter(|_| runs);
-    let stop = runs.then(|| {
+    let stop = (runs && !session.away).then(|| {
         let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
         let button = icon_button(&icons::SQUARE, "Stop session", false);
         let button = button.on_press(move |app: &mut App| tab_menu::stop(app, &environment_id, &id));
