@@ -225,6 +225,12 @@ Attention keeps the final answer field and buttons in view, explains a blocked a
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
 see **Closed elsewhere** and leave or choose another item.
 
+Every text of an item can be selected and copied, except buttons, option labels and the line that says who asked.
+Plain text goes through the Markdown view with its punctuation escaped, the only view that can select. A code block at
+the top level shows a copy button while the pointer is on it. For that the Markdown is split at its fences; a hidden
+link definition after each part keeps the gap below it. A block in a list or a quote has no button, and neither does
+any block of a text with link definitions, because a link could then lose its target. A text with a fence that never closes is drawn whole too.
+
 Agents groups helpers under their starters, with waiting branches first, then pinned agents. Fold a branch to see
 how many helpers are under it and how many need you. Failed helpers show why they stopped. Right-click a row for its session menu.
 

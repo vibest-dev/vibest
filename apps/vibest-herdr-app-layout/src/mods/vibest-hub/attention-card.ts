@@ -19,6 +19,7 @@ import {
   splitAnswer,
   type Surface,
 } from "./attention-ui.ts"
+import { markdown, plain } from "./selectable-text.ts"
 
 export type UiField = { readonly input: InputState } | { readonly area: TextareaState }
 
@@ -118,7 +119,13 @@ export const drawnUi = (
   ui: Answering,
 ) => {
   const at = (id: string): string => `att-${item.attentionId}-${id}`
-  const small = (text: string): Box => div().text_size(META).text_color(t.muted).child(text)
+
+  const small = (id: string, text: string): Box =>
+    div()
+      .text_size(META)
+      .text_color(t.muted)
+      .child(plain(at(id), text))
+
   const grown = (el: Box, grow: boolean): Box => el.when(grow, (it) => it.flex_1().min_w(0))
 
   const put = (path: string | null, value: Json, cx: Context): void => {
@@ -157,16 +164,11 @@ export const drawnUi = (
 
       case "text":
         return d.caption
-          ? grown(small(d.text), d.grow)
+          ? grown(small(d.id, d.text), d.grow)
           : grown(div(), d.grow)
               .text_size(BODY)
               .text_color(t.foreground)
-              .child(
-                TextView.markdown(at(d.id), d.text)
-                  .raw_html(false)
-                  .selectable(true)
-                  .on_link_click((url, cx) => cx.open_url(url)),
-              )
+              .child(markdown(t, at(d.id), d.text))
 
       case "button": {
         const reply = d.reply
@@ -186,7 +188,7 @@ export const drawnUi = (
           )
           .when(missed, (it) =>
             it.child(
-              small(d.blocked || "Complete the form first.")
+              small(d.id + "-missed", d.blocked || "Complete the form first.")
                 .text_color(t.blocked)
                 .flex_initial()
                 .min_w(0),
@@ -209,7 +211,7 @@ export const drawnUi = (
 
         return grown(v_flex(), d.grow)
           .gap(INLINE_GAP_TIGHT)
-          .when(d.label !== "", (it) => it.child(small(d.label)))
+          .when(d.label !== "", (it) => it.child(small(d.id + "-label", d.label)))
           .child(
             ui.closed
               ? frame
@@ -221,7 +223,7 @@ export const drawnUi = (
                 ? frame.py(INLINE_GAP).h(LONG_FIELD_HEIGHT).child(Textarea.new(field.area).size_full())
                 : frame.h(FIELD_HEIGHT).flex().items_center().child(Input.new(field.input).h_full()),
           )
-          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
+          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.id + "-error", d.error)))
       }
 
       case "check":
@@ -232,7 +234,7 @@ export const drawnUi = (
               .child(mark(t, false, d.on))
               .child(div().text_size(BODY).child(d.label)),
           )
-          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
+          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.id + "-error", d.error)))
 
       case "choice": {
         const option = (each: Choice, i: number): Element =>
@@ -252,9 +254,9 @@ export const drawnUi = (
 
         return grown(v_flex(), d.grow)
           .gap(UI_GAP)
-          .when(d.label !== "", (it) => it.child(small(d.label)))
+          .when(d.label !== "", (it) => it.child(small(d.id + "-label", d.label)))
           .child((d.chips ? h_flex().flex_wrap() : v_flex()).gap(UI_GAP).children(d.options.map(option)))
-          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.error)))
+          .when(d.error !== null && d.error !== "", (it) => it.child(small(d.id + "-error", d.error)))
       }
     }
   }
