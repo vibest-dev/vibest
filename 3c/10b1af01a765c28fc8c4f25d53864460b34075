@@ -1,0 +1,47 @@
+packages/desktop/apps/desktop/scripts/sidebar-float-with-a-menu.json
+  s_aee29b22a0a24b::t_28bb0a806e9e65 1-30
+packages/desktop/apps/desktop/scripts/sidebar-float-goes.json
+  s_aee29b22a0a24b::t_4e9d0d99d479cc 1-33
+docs/features/desktop.md
+  s_aee29b22a0a24b::t_b809e605ed3be8 43-48
+packages/desktop/apps/desktop/scripts/sidebar-float-needs-a-rest.json
+  s_aee29b22a0a24b::t_e122366edb2301 1-20,22
+  s_aee29b22a0a24b::t_1b5ece4451c4b8 21
+packages/desktop/apps/desktop/scripts/sidebar-float-with-a-name.json
+  s_aee29b22a0a24b::t_a025107c20a8f3 1-35
+packages/desktop/apps/desktop/scripts/sidebar-float-takes-the-click.json
+  s_aee29b22a0a24b::t_7d73adaf5051c4 1-51
+packages/desktop/apps/desktop/scripts/sidebar-float-comes-back-to-a-row.json
+  s_aee29b22a0a24b::t_74293716ff1be3 1-43,45
+  s_aee29b22a0a24b::t_1b5ece4451c4b8 44
+packages/desktop/apps/desktop/scripts/sidebar-float-waits.json
+  s_aee29b22a0a24b::t_e6971cbc7f3a5c 1-32,34
+  s_aee29b22a0a24b::t_1b5ece4451c4b8 33
+packages/desktop/apps/desktop/scripts/sidebar-float-docked.json
+  s_aee29b22a0a24b::t_8836eb16cdada9 1-29
+packages/desktop/apps/desktop/scripts/sidebar-float.json
+  s_aee29b22a0a24b::t_7338cf2b25882d 1-22
+packages/desktop/apps/desktop/scripts/sidebar-float-without-motion.json
+  s_aee29b22a0a24b::t_b8ea2ddeff1ff8 1-20,22
+  s_aee29b22a0a24b::t_1b5ece4451c4b8 21
+packages/desktop/apps/desktop/scripts/sidebar-float-lets-a-row-out.json
+  s_aee29b22a0a24b::t_0059e713649be9 1-44
+packages/desktop/apps/desktop/scripts/sidebar-float-resized.json
+  s_aee29b22a0a24b::t_e090d9483fcc14 1-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3c10b1af01a765c28fc8c4f25d53864460b34075",
+  "prompts": {},
+  "sessions": {
+    "s_aee29b22a0a24b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bca64a8-66b2-49cf-99d9-417069658aae",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
