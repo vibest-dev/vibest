@@ -88,8 +88,8 @@ export const Landing = () => (
         <h2>Bring the agents you already pay for.</h2>
         <p>
           Mix vendors in one team. Each agent runs its own CLI on your own subscription, and vibest joins each one
-          through that harness's own plugin or hook mechanism. Agents can also run on another machine over ssh, in the
-          same graph.
+          through that harness's own plugin or hook mechanism. Agents can also run in another environment over ssh, in
+          the same graph.
         </p>
       </div>
       <ul className="harnesses">

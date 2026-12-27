@@ -65,8 +65,8 @@ stay (`vibest ls --stopped` lists them). A message sent to a session then starts
 
 ## S91. Live terminals in the desktop app
 
-The desktop app's project page shows the selected session's own terminal while the session runs in herdr-core, on this
-machine or on one this machine's core shows: herdr-app's terminal view, attached to the same terminal herdr-app shows.
+The desktop app's project page shows the selected session's own terminal while the session runs in herdr-core, here
+or in an environment this environment's core shows: herdr-app's terminal view, attached to the same terminal herdr-app shows.
 Output appears as it is written, with colours, links, inline images and scrollback; typing, pasting, selecting, finding
 text and dropping a file work as in herdr-app, and Option is Alt. Choosing a session's tab gives its terminal the
 keyboard. The app attaches to a terminal when its tab first shows, and stays attached behind other tabs, so images, the
@@ -74,7 +74,7 @@ scroll position, the selection and the find field are there again; it lets go wh
 nothing in the terminal ends with that. When the connection to herdr-core drops, the last screen stays until the app has
 attached again, which it does by itself, for a terminal behind another tab when that tab shows again.
 
-A session in another runtime, one on a machine this machine's core does not show, and one whose herdr-core does not
+A session in another runtime, one in an environment this environment's core does not show, and one whose herdr-core does not
 answer, does not fit or does not reach the terminal yet, shows its last screen as text, with a line that says why. The
 app starts nothing by itself: where herdr-core is missing, stopped or too old, a button installs, starts or updates it.
 It finds the core as vibest does, from its own environment: a terminal on a core other than the default one names that

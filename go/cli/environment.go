@@ -126,8 +126,8 @@ func environmentPath(endpoint api.Endpoint, id string) string {
 func environmentCommand() *Command {
 	return &Command{
 		Name:      "environment",
-		About:     "Environments vibestd reaches over ssh or by an invite code",
-		LongAbout: "Environments this vibestd connects to over ssh or by an invite code, so vibest run --environment <environment> can run agents there. vibest environment ls gives this computer's environmentId and lists the others in data; choose by id, since names can repeat. Pass --environment <id> to vibest run to start an agent there, in its checkout of this repository at this commit, and to send, result, read, interrupt, stop, archive and handoff for a session that lives there. A message from there carries its <environment-id>; answer with it. The issue of such an agent stays here, and you keep its status, not the agent. Keep --worktree, --split, --env and --runtime-session for this computer. vibest session link needs only a session's full id; it finds the computer. A notice that starts with \"<session> on <environment-id> (<name>):\" is about a session there.",
+		About:     "Environments this one reaches over ssh or by an invite code, and who may connect here",
+		LongAbout: "Environments this vibestd connects to over ssh or by an invite code, so vibest run --environment <environment> can run agents there. vibest environment ls gives this environment's environmentId and lists the others in data; choose by id, since names can repeat. Pass --environment <id> to vibest run to start an agent there, in its checkout of this repository at this commit, and to send, result, read, interrupt, stop, archive and handoff for a session that lives there. A message from there carries its <environment-id>; answer with it. The issue of such an agent stays here, and you keep its status, not the agent. Keep --worktree, --split, --env and --runtime-session for this environment. vibest session link needs only a session's full id; it finds the environment. A notice that starts with \"<session> on <environment-id> (<name>):\" is about a session there.",
 		Subcommands: []*Command{
 			{
 				Name:  "add",
@@ -136,8 +136,8 @@ func environmentCommand() *Command {
 					{ID: "name", Help: "A name for this environment here; commands take it in place of the UUID", ValueName: "name", Required: true},
 					{ID: "address", Help: "The same as --ssh <address>", ValueName: "address"},
 					{ID: "ssh", Long: "ssh", Help: "Connect over ssh to this address: user@host, user@host:port, or a Host from the ssh config", ValueName: "address"},
-					{ID: "invite", Long: inviteFlag, Help: "Connect with the code vibest environment invite printed on that machine. With only a name, add asks for the code in a terminal, which keeps it out of the shell history", ValueName: "code"},
-					{ID: "install", Long: "install", Help: "With an ssh address only. Install without asking: when vibest is missing there or older than this one, this version of vibest; when the environment has no terminal runtime, this machine's hc, copied with hc machine add --install", Action: SetTrue},
+					{ID: "invite", Long: inviteFlag, Help: "Connect with the code vibest environment invite printed there. With only a name, add asks for the code in a terminal, which keeps it out of the shell history", ValueName: "code"},
+					{ID: "install", Long: "install", Help: "With an ssh address only. Install without asking: when vibest is missing there or older than this one, this version of vibest; when the environment has no terminal runtime, the hc here, copied with hc machine add --install", Action: SetTrue},
 				},
 				Run:    environmentAdd,
 				Prints: "one line of JSON: the environment added and its notes",
@@ -228,7 +228,7 @@ func environmentInvite(m *Matches) int {
 			return 1, err
 		}
 		WriteStdoutLine("vibest environment add " + invited.Name + " --" + inviteFlag + " " + invited.Code)
-		notice("Run it on the other machine. The code gives control of this machine; it works once, within 10 minutes")
+		notice("Run it in the other environment. Whoever uses it controls this one; it works once, within 10 minutes")
 		return 0, nil
 	})
 }
@@ -245,12 +245,12 @@ const (
 
 func environmentAddByCode(m *Matches, name string) int {
 	if m.Flag("install") {
-		return exitText("InvalidInput: --install works only with --ssh <address>; an invite code comes from a machine that already runs vibest")
+		return exitText("InvalidInput: --install works only with --ssh <address>; an invite code comes from an environment that already runs")
 	}
 	code, given := m.Value("invite")
 	if !given {
 		if !isTerminal(os.Stdin.Fd()) {
-			return exitText("InvalidInput: give --ssh <address>, or --" + inviteFlag + " <code> with the code vibest environment invite prints on the other machine")
+			return exitText("InvalidInput: give --ssh <address>, or --" + inviteFlag + " <code> with the code vibest environment invite prints in the other environment")
 		}
 		typed, err := readSecret("Invite code (from vibest environment invite on " + name + ")")
 		if err != nil {
@@ -348,11 +348,11 @@ func offerHC(ui Ui, install bool, name, target string, listed api.EnvironmentInf
 	}
 	command := "hc machine add --name " + name + " --install " + target
 	if hc == "" {
-		ui.WriteStderr("Note: " + name + " has no terminal runtime, and this machine has no hc to copy there: install herdr-core here with " + hcInstallScript + ", then run " + command)
+		ui.WriteStderr("Note: " + name + " has no terminal runtime, and there is no hc here to copy: install herdr-core here with " + hcInstallScript + ", then run " + command)
 		return 0, nil
 	}
 	if !install && (!ui.IsInteractive() || !ui.AskConfirm(name+" has no terminal runtime. Install hc there?", true)) {
-		ui.WriteStderr("Note: " + name + " has no terminal runtime; " + command + " copies this machine's hc there, as vibest environment add " + name + " --ssh " + target + " --install does when adding")
+		ui.WriteStderr("Note: " + name + " has no terminal runtime; " + command + " copies the hc from here, as vibest environment add " + name + " --ssh " + target + " --install does when adding")
 		return 0, nil
 	}
 	if code := run(hc, "machine", "add", "--name", name, "--install", target); code != 0 {

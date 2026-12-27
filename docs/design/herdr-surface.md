@@ -50,7 +50,7 @@
 - **present.** Pane tokens for the session, workspace tokens for the Project; other keys are left alone. herdr takes at most 16 tokens per
   report and 32 per pane, and cuts a value to 80 characters. `seq` is
   `max(now, last + 1)`: herdr keeps a source's seq until it restarts and drops a report that is not newer.
-- **The pool.** One vibestd talks to every herdr session on the machine. Rows store the session name; `herdr
+- **The pool.** One vibestd talks to every herdr session here. Rows store the session name; `herdr
   session list --json` maps it to a socket. Each session gets one broadcast subscription, handshaken on every
   connect (a live handoff can swap the server under a running vibestd), reconnected one second after a clean close and
   with backoff (1 s doubling to 30 s) after failures. Every connect after the first is a restart: herdr restored the

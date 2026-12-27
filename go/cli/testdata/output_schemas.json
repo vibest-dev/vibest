@@ -1213,7 +1213,7 @@
               "type": "null"
             }
           ],
-          "description": "This machine's load; null when vibestd is not running"
+          "description": "The load here; null when vibestd is not running"
         }
       },
       "required": [

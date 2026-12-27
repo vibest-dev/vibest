@@ -156,7 +156,7 @@ func runUpgrade(request upgradeRequest) error {
 	switch {
 	case handedOver:
 	case method.Kind == update.InstallDevCheckout && request.to != "":
-		return errors.New("UpgradeFailed: This vibest (" + strings.Join(selfCmd, " ") + ") was not installed by npm or install.sh, so another environment cannot upgrade it; upgrade it on this machine the way it was installed")
+		return errors.New("UpgradeFailed: This vibest (" + strings.Join(selfCmd, " ") + ") was not installed by npm or install.sh, so another environment cannot upgrade it; upgrade it where it runs, the way it was installed")
 	case method.Kind == update.InstallDevCheckout:
 		WriteStdoutLine("This vibest (" + strings.Join(selfCmd, " ") + ") was not installed by npm or install.sh; nothing to install.")
 	case method.Kind == update.InstallNpm:

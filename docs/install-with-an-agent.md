@@ -1,6 +1,6 @@
 # Install Vibest with an agent
 
-You are a coding agent, and a person asked you to install Vibest on this machine. Follow the steps in order and talk to the person in their own language.
+You are a coding agent, and a person asked you to install Vibest here. Follow the steps in order and talk to the person in their own language.
 
 ## Rules
 
@@ -10,7 +10,7 @@ You are a coding agent, and a person asked you to install Vibest on this machine
 - When a step fails, stop and show the person the command and its full error. Do not try another way.
 - Never run `vibest` without a command: it takes over the terminal it is started in. The person runs it.
 
-## 1. Check the machine
+## 1. Check what is here
 
 ```sh
 uname -sm
@@ -45,7 +45,7 @@ It downloads the newest stable release from GitHub, checks its checksum, and wri
 
 **The Vibest layout for the Herdr app**, if they have that app. You add the files from <https://github.com/vibest-dev/vibest-herdr-app-layout> and their shortcuts to `~/.config/herdr-app`, replace nothing, and switch to the new layout. Their own layout stays as it is. Say what its mods reach:
 
-- Vibest's server on this machine, and GitHub: pull requests through `gh` while the PRs tab is open, and a newer layout when they click **Update layout**.
+- Vibest's server here, and GitHub: pull requests through `gh` while the PRs tab is open, and a newer layout when they click **Update layout**.
 - The programs `git`, `hc`, `gh` and `sh`.
 - The files of their projects and of `~/.vibest`, to show them.
 
@@ -59,7 +59,7 @@ PATH="$PATH:$HOME/.local/bin" vibest doctor
 
 The command starts Vibest's background server, `vibestd`, and prints a fix next to each problem. It can exit with status 1 here, and that alone is not a failure. Do not run the fixes yourself:
 
-- No line under `Runtimes` says `online`: expected on a new machine. The first run of `vibest` offers to install herdr-core.
+- No line under `Runtimes` says `online`: expected the first time. The first run of `vibest` offers to install herdr-core.
 - A coding agent is not installed: ignore it, as long as another one is ready.
 - A coding agent is not signed in, is too old or needs setup: tell the person, with the fix it prints. They run it themselves, in a terminal. Claude Code says `ready` even when it is not signed in: tell the person that it may ask them to sign in when it opens.
 

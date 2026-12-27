@@ -10,13 +10,13 @@ import (
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-const sessionRefHelp = "A full session id (ses_…), here or on a connected computer: vibest finds which"
+const sessionRefHelp = "A full session id (ses_…), here or in a connected environment: vibest finds which"
 
 var fullSessionID = regexp.MustCompile(sock.SessionIDPattern)
 
 func sessionIDValue(text string) error {
 	if !fullSessionID.MatchString(text) {
-		return errors.New("expected a full session id alone, such as ses_0123456789abABCDEFGHIJKLMN; vibest finds its computer")
+		return errors.New("expected a full session id alone, such as ses_0123456789abABCDEFGHIJKLMN; vibest finds its environment")
 	}
 	return nil
 }
@@ -61,7 +61,7 @@ func environmentOf(caller CallerContext, id string, known api.EnvironmentListRes
 			return each.EnvironmentID, nil
 		}
 	}
-	return "", bridgeError(guidance("SessionNotFound", "no session "+id+" here or on a connected computer", "Run `vibest ls --stopped` and use a listed session id.", "caller"))
+	return "", bridgeError(guidance("SessionNotFound", "no session "+id+" here or in a connected environment", "Run `vibest ls --stopped` and use a listed session id.", "caller"))
 }
 
 func sessionCommand() *Command {

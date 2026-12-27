@@ -43,7 +43,7 @@ a project of several repositories. A refused run leaves no worktree and no sessi
 ## S76. A new worktree and a new pane
 
 Neither `--worktree` nor `--split`: the session gets its own worktree, and its pane opens the usual way (a new terminal on hc, a new window on Rex).
-When the worktree is made on this machine and the repository has no commit, the run is refused: `<repository> has no commit yet`, `Next: Make one, then run vibest again.`
+When the worktree is made here and the repository has no commit, the run is refused: `<repository> has no commit yet`, `Next: Make one, then run vibest again.`
 In the herdr-app Changes picker, a detached worktree is identified by its session title (including stopped and archived
 sessions) or, when it has no session, its folder. The short commit remains visible.
 
@@ -85,7 +85,7 @@ A turn Claude Code starts by itself, such as after a background helper has ended
 first-line summary of its reply, or of its error when it failed, and `state`: `queued` (waiting for a slot), `running` (an execution is open), `open`, `stopped`
 (by `vibest stop` until the next message) or `archived`. `vibest issue get <n>` lists an issue’s sessions. In an agent's session both print of each session only
 `sessionId`, `parentSessionId`, `title`, `harness`, `execution` with its `outcome` and `summary`, and `state`, plus `environmentId`
-when it is on another computer; `--full` prints everything. A person, `vibest api session.list` and the apps always get everything. The agent's observed
+when it is in another environment; `--full` prints everything. A person, `vibest api session.list` and the apps always get everything. The agent's observed
 status and the worktree's git state are read apart, with `session.status` (`vibest api session.status`, a map from session id to status,
 and the `session.status` event on the event stream): when one session's worktree cannot be read, its `git` is
 `{ type: "unknown", error }` (`git cannot read it` when the folder is gone), every session is still listed, and the others keep their git state.
@@ -285,7 +285,7 @@ agent definitions are not in the public plugin API. A user adds an agent as a fi
 
 ## S57. Attaching files to a run
 
-`vibest run --file <path>`, repeated, attaches files of any type. The command reads each file on the machine that runs
+`vibest run --file <path>`, repeated, attaches files of any type. The command reads each file in the environment that runs
 it and vibestd copies it to `<project folder>/sessions/<session id>/files/<file name>`; two files of the same name are
 both kept (the second as `<name>-2.<extension>`). Neither the file content nor its path is put into the task text: the task's `<vibest-agent-message>` carries one
 `<attachment><absolute path></attachment>` per copy, beside `<session-id>` and outside `<message>`, and the agent reads
@@ -385,7 +385,7 @@ once, after the handoff input, to the new harness.
 ## S95. Files with a message, and taking a message back
 
 `session.send` takes `files` from the person, 25 MiB together: each with its name and its content, so a photo of a phone
-needs no path on the machine that runs the agent. vibestd writes them to a folder of their own for each message,
+needs no path in the environment that runs the agent. vibestd writes them to a folder of their own for each message,
 `<project folder>/sessions/<session id>/files/<message id>/`, and names each path on a line of its own after the text,
 `<attachment><absolute path></attachment>`, which the agent reads. More than 25 MiB answers `FilesTooLarge` with the size
 and the limit, and nothing is sent. An agent names a path in its text; `files` from a session is refused.
@@ -448,7 +448,7 @@ reported it; what a new harness reports while it takes over in a handoff shows o
 
 `experimental.session.message.list` (the user only, as `fs.*`) reads a session's conversation as its harness recorded
 it, the newest message first, typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`).
-vibestd reads the harness's record on the machine that runs the session; a call for a session on another environment is
+vibestd reads the harness's record in the environment that runs the session; a call for a session in another environment is
 forwarded there. Claude, Pi, OpenCode, Grok and agy are read; another harness answers one `unsupported` notice. A record
 whose form vibest does not know answers one `unsupported` notice too, and the terminal goes on working. So does a record
 that is not found, once a turn of that conversation has ended; before that the list is empty.
@@ -619,7 +619,7 @@ writing and the conversation does not have yet. No other stream has it.
 `ordinal` numbers the texts and the reasoning of a turn, from 0 for the first that a client followed. A client that comes in
 the middle gets `started` and one `delta` with all there is; after that only new letters travel, about five times a second.
 
-A session on another machine is followed there: the request names the machine, as every other one does. A machine whose
+A session in another environment is followed there: the request names the environment, as every other one does. An environment whose
 vibest is too old for it answers `EnvironmentIncompatible`.
 
 Claude, Pi and OpenCode send it. Grok and agy record a step when it is whole, and their steps show then. vibestd keeps

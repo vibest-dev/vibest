@@ -116,7 +116,7 @@ export const panes: readonly Pane[] = [
       row("⏺ One of seven teams reported: push notices.", "text", 1, 4, 0.9),
       later("⏺ Bash(vibest session link ses_daeac4e3 ses_daeac5f1 ses_daeac8a2)", "tool"),
       later('  ⎿ {"edges":[…]}', "out"),
-      later("⏺ Linked the teams that share work, across both machines.", "text"),
+      later("⏺ Linked the teams that share work, across both environments.", "text"),
     ],
   },
   {
@@ -335,7 +335,7 @@ export const floors: readonly Floor[] = [
   { name: "Release", role: "a pipeline", x: 420, y: 1240, beat: 2, at: 0 },
 ]
 
-export const machine = { name: "build-box", note: "a second machine", x: 2480, y: 460, w: 640, h: 1000 }
+export const machine = { name: "build-box", note: "a second environment", x: 2480, y: 460, w: 640, h: 1000 }
 
 export const cameras: Record<"wide" | "narrow", readonly Box[]> = {
   wide: [

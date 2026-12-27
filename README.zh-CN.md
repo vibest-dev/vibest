@@ -8,7 +8,7 @@
 
 **多 Agent Harness。** 让 Claude Code、Grok Build、Pi、Antigravity 和 OpenCode 作为一个系统运行。
 
-不管各自用的是哪个 Coding Agent，任何一个 Agent 都能启动其他 Agent，给它们分配任务、发消息并拿到回复。每个 Agent 都有自己的终端和收件箱，你可以随时打开其中任何一个直接介入。运行中的任务可以换一个 Coding Agent 接着做，消息都在，工作目录也不变。项目用 Git 时，Agent 还可以在你的其他机器上工作。
+不管各自用的是哪个 Coding Agent，任何一个 Agent 都能启动其他 Agent，给它们分配任务、发消息并拿到回复。每个 Agent 都有自己的终端和收件箱，你可以随时打开其中任何一个直接介入。运行中的任务可以换一个 Coding Agent 接着做，消息都在，工作目录也不变。项目用 Git 时，Agent 还可以在你的其他环境里工作，比如另一台电脑上的 Vibest 环境。
 
 关掉窗口，Agent 照常工作。重启 Vibest，会话和待送达的消息都还在。基于 [herdr-core](https://github.com/herdrdev/herdr-core) 构建。
 

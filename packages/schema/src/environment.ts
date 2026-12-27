@@ -115,7 +115,7 @@ export class EnvironmentIncompatible extends GuidedError<EnvironmentIncompatible
       e.environmentId !== undefined
         ? upgradeAction(e.environmentId)
         : e.targetType === "iroh"
-          ? "Install the same version on both machines (`vibest upgrade`), then use the code again."
+          ? "Install the same version in both environments (`vibest upgrade`), then use the code again."
           : "Install the same version on the SSH destination and add the environment again.",
   }),
 ) {}
@@ -138,7 +138,7 @@ export class EnvironmentInviteFailed extends GuidedError<EnvironmentInviteFailed
   { message: Schema.String },
   503,
   () => ({
-    action: "Check this machine's internet connection, then run `vibest environment invite` again.",
+    action: "Check the internet connection here, then run `vibest environment invite` again.",
     actionBy: "user",
   }),
 ) {}
@@ -271,7 +271,7 @@ export const Destination = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("iroh"),
     code: Schema.NonEmptyString.annotate({
-      description: "An invite code that vibest environment invite printed on the other machine",
+      description: "An invite code that vibest environment invite printed in the other environment",
     }),
   }).annotate({ identifier: "EnvironmentInviteTarget" }),
 ]).annotate({ identifier: "EnvironmentDestination" })
@@ -290,7 +290,7 @@ export type UpgradeInput = typeof UpgradeInput.Type
 
 export const Invited = Schema.Struct({
   code: Schema.String,
-  name: Name.annotateKey({ description: "This environment's name, to add it under on the other machine" }),
+  name: Name.annotateKey({ description: "This environment's name, to add it under in the other environment" }),
   expiresAt: Schema.Number,
 }).annotate({ identifier: "EnvironmentInvited" })
 

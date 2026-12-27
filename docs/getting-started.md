@@ -7,7 +7,7 @@ You need macOS or Linux and one of these coding agents, installed and signed in:
 Paste this into the coding agent you already use:
 
 ```text
-Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest on this machine. Then tell me how to start using it.
+Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-an-agent.md and follow it to install Vibest here. Then tell me how to start using it.
 ```
 
 Or do it yourself:

@@ -82,7 +82,7 @@ read its credentials or sign in.
 its `SessionStart`, and the execution completes at agy's `Stop` with the reply from the transcript that `Stop` names
 (`transcriptPath`): after the last `USER_INPUT`, each `MODEL` `PLANNER_RESPONSE` sets the reply to its `content` only when
 that step is `DONE`, has no `tool_calls`, and `content` is a string, and clears it otherwise. vibestd reads that file while
-handling the hook, on the machine where agy wrote it. The reply is empty, and the execution still ends, when the path is
+handling the hook, in the environment where agy wrote it. The reply is empty, and the execution still ends, when the path is
 missing, relative, unreadable, or the file is not in that shape (an agy format change shows as no reply, not as the wrong
 text). `vibest read` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
@@ -245,7 +245,7 @@ knows (`5h`, `7d`) to vibestd at the end of each execution. vibestd keeps them i
 vibestd stops or Claude is on no plan. Pi, agy, Grok and OpenCode have none, and an empty list means unknown.
 
 The web app shows the numbers at the foot of the sidebar, such as `claude` with `5h 42%` and `7d 13%`, and names the
-machine when they are another machine's. A used-up window also shows when it resets. A harness without numbers is not
+environment when they are another environment's. A used-up window also shows when it resets. A harness without numbers is not
 listed. They change when an execution ends.
 
 When Claude ends an execution on an API error with a window used up, the execution fails as a usage limit

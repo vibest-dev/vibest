@@ -229,7 +229,7 @@ fn out_of_reach(why: Unreachable) -> String {
         Unreachable::Runtime(runtime) => {
             format!("Live terminal needs herdr-core; this session runs in {runtime}.")
         }
-        Unreachable::OtherEnvironment => "This session's terminal is on another machine.".into(),
+        Unreachable::OtherEnvironment => "This session's terminal is in another environment.".into(),
         Unreachable::NoAddress => "herdr-core has no address for this session's terminal.".into(),
     }
 }

@@ -64,7 +64,7 @@ token is configured as `bearerToken` in `mcp.json`.
 
 `vibest auth login <server>` runs discovery (pre-registered, CIMD SEP-991, DCR RFC 7591) and PKCE, prints the
 authorization URL, and completes through the loopback callback or the redirect URL the user pastes when the browser
-cannot reach this machine (an attempt lives 10 minutes). Custom headers are sent only to the exact
+cannot reach this computer (an attempt lives 10 minutes). Custom headers are sent only to the exact
 `new URL(config.url).origin`, credentialed requests use `redirect: "manual"`, RFC 8707 `resource` and SEP-2352 `issuer`
 are enforced, and `403` `insufficient_scope` challenges surface `needs_auth` with the required scope.
 

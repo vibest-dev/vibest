@@ -24291,7 +24291,7 @@
             "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
             "sessions": {
               "name": "session",
-              "help": "A session working on it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
+              "help": "A session working on it. Its full id (ses_…), here or in a connected environment: vibest finds which. Repeat for each",
               "default": []
             },
             "artifacts": {
@@ -24825,12 +24825,12 @@
             "status": "Its new status",
             "addSessions": {
               "name": "add-session",
-              "help": "Link a session to it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
+              "help": "Link a session to it. Its full id (ses_…), here or in a connected environment: vibest finds which. Repeat for each",
               "default": []
             },
             "removeSessions": {
               "name": "remove-session",
-              "help": "Unlink a session from it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
+              "help": "Unlink a session from it. Its full id (ses_…), here or in a connected environment: vibest finds which. Repeat for each",
               "default": []
             },
             "addArtifacts": {
@@ -35565,7 +35565,7 @@
             }
           }
         },
-        "description": "A one-time link to this vibestd's web UI on 127.0.0.1: opening it in a browser on this machine signs that browser in as the user and shows next",
+        "description": "A one-time link to this vibestd's web UI on 127.0.0.1: opening it in a browser here signs that browser in as the user and shows next",
         "summary": "Open the web UI in a browser",
         "requestBody": {
           "content": {
@@ -37901,7 +37901,7 @@
                 "type": "null"
               }
             ],
-            "description": "Absolute path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
+            "description": "Absolute path of the snapshot file; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
           }
         },
         "additionalProperties": false
@@ -41464,7 +41464,7 @@
             "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$",
             "allOf": [
               {
-                "description": "This environment's name, to add it under on the other machine"
+                "description": "This environment's name, to add it under in the other environment"
               }
             ]
           },
@@ -41636,7 +41636,7 @@
           "code": {
             "type": "string",
             "minLength": 1,
-            "description": "An invite code that vibest environment invite printed on the other machine"
+            "description": "An invite code that vibest environment invite printed in the other environment"
           }
         },
         "required": [

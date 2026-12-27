@@ -153,11 +153,15 @@ pub fn machine_link_rows(environments: &[EnvironmentInfo]) -> Vec<MachineLinkRow
 pub fn advice(environment: &EnvironmentInfo) -> Option<String> {
     let why = environment.why.as_deref().unwrap_or_default();
     match environment.status {
-        EnvironmentInfoStatus::NeedsUpgrade => Some("Install one release on both machines.".into()),
+        EnvironmentInfoStatus::NeedsUpgrade => Some("Install the same Vibest version in both environments.".into()),
         // Only vibestd's explanation tells it from a machine that does not answer.
-        EnvironmentInfoStatus::Unreachable if why.contains("vibest environment invite") => Some(format!(
-            "It no longer accepts {HERE_WITHIN}: remove it, then add it again with a new code."
-        )),
+        EnvironmentInfoStatus::Unreachable if why.contains("vibest environment invite") => {
+            let name = environment.name.as_str();
+            Some(format!(
+                "It no longer accepts this environment. Remove {name} here, then add it again with a new code from \
+                 {name}."
+            ))
+        }
         _ => None,
     }
 }
@@ -282,10 +286,10 @@ mod tests {
                 "unreachable",
                 "add it again with a new code from vibest environment invite on studio"
             ),
-            Some(format!(
-                "studio cannot be reached. It no longer accepts {HERE_WITHIN}: remove it, then add it again with a new \
-                 code."
-            ))
+            text(
+                "studio cannot be reached. It no longer accepts this environment. Remove studio here, then add it \
+                 again with a new code from studio.",
+            )
         );
         assert_eq!(
             said(
@@ -303,7 +307,7 @@ mod tests {
         );
         assert_eq!(
             said("needs_upgrade", "install one release on both environments"),
-            text("studio runs another vibest version. Install one release on both machines.")
+            text("studio runs another vibest version. Install the same Vibest version in both environments.")
         );
     }
 }

@@ -26,28 +26,28 @@ Two lists open over the window from the menu bar, and Escape closes them. Comman
 command by its name and runs it, and leaves out those that do nothing where you are. Go to…, in the menu Window, goes to a
 project, a session or an open terminal by its name, those that need you first. Below the running agents, Earlier lists
 agents that ended across all projects, most recently active first. Search by agent or project name. Each row shows the
-agent, its project, the computer it ran on and when it was last active. Archived agents stay out of both lists.
-The client asks each computer for Earlier without downloading its archived agents.
+agent, its project, the environment it ran in and when it was last active. Archived agents stay out of both lists.
+The client asks each environment for Earlier without downloading its archived agents.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
 window catches up by itself.
 
 ## Sidebar
 
-Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
+Every project once, merged across the environments it is in, with its status, and each environment that needs something: one
 that needs a login offers the command. A press on a project opens it with the list of its sessions and terminals, and
-another press closes the list. An open project under the pointer shows a card with its machines, folders and agents, a
+another press closes the list. An open project under the pointer shows a card with its environments, folders and agents, a
 closed one its list. Pressing a project or a pull request’s Changes dismisses its card until the pointer leaves and
 comes back.
 
-The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
+The button beside the heading asks for a folder and makes it a project here, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
-colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
+colour, or archives it in every environment it is in. With live sessions it asks first, and archives them too after a yes.
 
 ## Sessions and panels
 
 The sessions a person started and the terminals of a project stand under it in the sidebar, each in a row. A row shows
-the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by a drag, renamed,
+the agent's status, its name and the environment it is in, and says why it cannot be shown. It is moved by a drag, renamed,
 put away and brought back from New session. Closing a terminal asks first while a program runs in it. A session is
 stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays until it is
 closed. Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good
@@ -55,10 +55,10 @@ while its messages stay readable, its branch is kept and unsaved files are saved
 helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
 path, and the archived session leaves the lists.
 
-New session under the rows offers a terminal and the harnesses that are installed, on each machine of the project, and
+New session under the rows offers a terminal and the harnesses that are installed, in each environment of the project, and
 shows what is chosen in the panel last used. "Start with a task…" there, and "New session" in the menu File, open the
 start page instead: it takes a task, with files and pictures as in a conversation, and starts a session with the harness,
-the role, the model, on the machine and in the project chosen there. A role that names a harness and a model brings them
+the role, the model, in the environment and in the project chosen there. A role that names a harness and a model brings them
 along. The page stays in the panel it was opened in, also while another one is in use, and its session comes there. A
 draft stays with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it
 with the task written, and the session takes that name; a session started from an issue is linked to it.
@@ -83,11 +83,11 @@ each terminal of an old split tab gets a panel in the same position.
 A helper has no row of its own. Click it in Agents to show it in the panel last used, or where it is shown already; the
 row of the session that started it stays marked, and the name of that session above the panel leads back to it. To see
 its terminal without leaving the conversation, choose “Look into it” from its menu. From there it can be stopped, opened
-in the panel or beside the conversation, and later sent back. A helper started on another machine appears under its
-parent when both machines have the project. An older vibestd does not report the parent, so the helper has a row as if
-you had started it. Stopping an agent stops its helpers on the same machine, not those on other machines.
+in the panel or beside the conversation, and later sent back. A helper started in another environment appears under its
+parent when both environments have the project. An older vibestd does not report the parent, so the helper has a row as if
+you had started it. Stopping an agent stops its helpers in the same environment, not those in other environments.
 
-“Hand off…” in the menu of an agent card or the row of a session offers the programs on that session’s machine and the
+“Hand off…” in the menu of an agent card or the row of a session offers the programs in that session’s environment and the
 models they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
 reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
 picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
@@ -114,7 +114,7 @@ with the answer, those of its steps stand under them, and small in one row under
 at its end opens the steps. A picture that the agent names in its words, as `![The page](docs/page.png)`, shows there when
 it is a file of its folder, and is a link when it is not. A click shows a picture over the window.
 Text appears while Claude Code, Pi and OpenCode write it. A conversation with nothing to show says why: Vibest cannot
-read the record, or the machine is away. When its Vibest is too old for the chat, the pane says instead of the field that
+read the record, or the environment is away. When its Vibest is too old for the chat, the pane says instead of the field that
 "Chat needs a newer Vibest on studio." and has a button to the terminal, which goes on working.
 
 What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
@@ -149,7 +149,7 @@ terminal. A path such as `/etc/hosts` is a message.
 
 ## Panel
 
-Overview names the project in use above the machine and shows the folder if its name differs. Each project keeps its
+Overview names the project in use above the environment and shows the folder if its name differs. Each project keeps its
 own arrangement, also after a restart. Drag a tab to any
 side to split a pane, or choose Open to the right or Open below from its menu. Drop it in another row or in the middle
 of another pane to join that row. Drag the free part of a row to move its pane or swap two panes. Escape cancels a drag.
@@ -183,7 +183,7 @@ and both start an agent. Notes shows the project's `notes.md`.
 
 ## Files, Library and Changes
 
-Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
+Files shows the folder of the open conversation or terminal, in its environment, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
 pictures. One that is not kept closes when you go on in another folder, such as that of a helper with a worktree. Files
 follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
@@ -231,7 +231,7 @@ chosen one says what it asks and has a button that opens it, and it goes as soon
 its issue, which a click opens, the session that asks and its form. The field and the buttons that a form ends with stay
 in sight while its text scrolls. A button that still lacks something says what when it is pressed. An answer sent there
 resolves the item. One that is closed elsewhere while you fill it in says so, and stays with what you wrote until you go
-to another or leave the page. An item of a disconnected machine stays, and takes no answer. Automation lists every
+to another or leave the page. An item of a disconnected environment stays, and takes no answer. Automation lists every
 automation with its next run, and one can be paused, resumed or run at once.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
@@ -242,7 +242,7 @@ or failed goes to the agent that started it.
 ## Settings
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
-Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
+Alerts: whether the messages sound, and with what. Environments: add one by its address, a host of the ssh settings or an
 invite code, remove it, log in, and update vibest there or herdr-core here.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an
