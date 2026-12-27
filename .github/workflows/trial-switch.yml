@@ -41,16 +41,17 @@ jobs:
       - name: Before and after
         run: |
           play() {
-            bash scripts/play.sh features/*/scripts/*-at-once.json features/pulls/scripts/probe-*.json || true
+            bash scripts/play.sh features/*/scripts/*-at-once.json features/pulls/scripts/probe-*.json features/files/scripts/search-*.json || true
             mkdir -p ../../switch
             mv captures "../../switch/$1"
             for tree in "../../switch/$1"/*.tree.json; do
               echo "== $1 $(basename "$tree")"
+              jq -c '.elements[] | select((.path // "") | test("files-hit-[0-9]+/.*#")) | select(.text) | [.text, .rect[0], .rect[2], .textCut]' "$tree"
               jq -c '[.elements[] | select(.exiting) | {key, text, opacity}] | {count: length, words: [.[] | select((.text // "") != "")][:12]}' "$tree"
             done
           }
           play after
-          git checkout "$(git merge-base HEAD origin/main)" -- features/changes/src features/files/src features/pulls/src
+          git checkout "$(git merge-base HEAD origin/main)" -- features/changes/src features/files/src features/pulls/src crates/state/src/content_search.rs
           play before
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
