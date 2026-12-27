@@ -1,0 +1,15 @@
+{
+  "ref": "1fc99fb99095b51c01b1048c7320fe9b094fbd65",
+  "pages": [
+    "photo"
+  ],
+  "devices": [
+    "android-large"
+  ],
+  "themes": [
+    "light"
+  ],
+  "flows": {
+    "photo.yaml": "appId: dev.vibest.mobile\n---\n- runFlow: common/demo.yaml\n- runFlow:\n    file: common/open.yaml\n    env:\n      PAGE: /agent/00000000-0000-4000-8000-000000000001/prj_000000000001DemoDemoDemoDe/ses_000000000003DemoDemoDemoDe\n- extendedWaitUntil:\n    visible:\n      id: message\n    timeout: 60000\n- addMedia:\n    - /home/runner/work/vibest/vibest/docs/images/herdr-app.png\n- tapOn:\n    id: add-files\n- waitForAnimationToEnd\n- tapOn: Choose photos\n- extendedWaitUntil:\n    visible: \"(Photo|Media item).* taken on.*|Photo taken.*\"\n    timeout: 60000\n- waitForAnimationToEnd\n- tapOn:\n    text: \"(Photo|Media item).* taken on.*|Photo taken.*\"\n    index: 0\n- tapOn: \"Add.*|Done\"\n- extendedWaitUntil:\n    visible: \"Remove .*\"\n    timeout: 60000\n- waitForAnimationToEnd:\n    timeout: 5000\n- takeScreenshot: chat-photo\n- tapOn:\n    text: \"(Image )?[^ ]+\\\\.(png|jpg|jpeg|webp)\"\n    index: 0\n- waitForAnimationToEnd:\n    timeout: 5000\n- takeScreenshot: chat-photo-tapped\n- runFlow:\n    when:\n      visible: \"Close\"\n    commands:\n      - tapOn: Close\n      - waitForAnimationToEnd:\n          timeout: 5000\n      - takeScreenshot: chat-photo-closed\n- runFlow:\n    file: common/open.yaml\n    env:\n      PAGE: /new\n- extendedWaitUntil:\n    visible: \"Start agent\"\n    timeout: 30000\n- tapOn: \"Add photos or files\"\n- waitForAnimationToEnd\n- tapOn: Choose photos\n- extendedWaitUntil:\n    visible: \"(Photo|Media item).* taken on.*|Photo taken.*\"\n    timeout: 60000\n- waitForAnimationToEnd\n- tapOn:\n    text: \"(Photo|Media item).* taken on.*|Photo taken.*\"\n    index: 0\n- tapOn: \"Add.*|Done\"\n- extendedWaitUntil:\n    visible: \"Remove .*\"\n    timeout: 60000\n- waitForAnimationToEnd:\n    timeout: 5000\n- takeScreenshot: new-agent-photo\n- tapOn:\n    text: \"(Image )?[^ ]+\\\\.(png|jpg|jpeg|webp)\"\n    index: 0\n- waitForAnimationToEnd:\n    timeout: 5000\n- takeScreenshot: new-agent-photo-tapped\n"
+  }
+}
