@@ -1,0 +1,51 @@
+packages/runtime-herdr-core/test/machines.test.ts
+  s_496e594eadb9dd::t_cadc7a6245315c 7,36-42,89-90,603,626,631,635-637,639-675
+  s_496e594eadb9dd::t_ae4ee3a1d813c8 676-679
+packages/runtime-herdr-core/src/machines.ts
+  s_496e594eadb9dd::t_cf582dd802b533 388
+  s_496e594eadb9dd::t_2f9323419ee7e6 321-322
+  s_496e594eadb9dd::t_6319fd1387d29e 344
+  s_496e594eadb9dd::t_a249e01c43c96a 374-376,378-387,389,391-393,395
+  s_496e594eadb9dd::t_121961356fed91 394
+  s_496e594eadb9dd::t_920d090394292a 401,403
+  s_496e594eadb9dd::t_bb1578ea503093 369-370
+  s_496e594eadb9dd::t_0547717ce99366 406
+  s_496e594eadb9dd::t_dbb9746f7f63b7 308,311
+docs/design/runtime-herdr-core.md
+  s_496e594eadb9dd::t_2844bd1d4f8a2f 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "246a6ca9bb14b237ad3103b2c49fb897c43e31a3",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0547717ce99366": 7,
+    "t_121961356fed91": 7,
+    "t_2844bd1d4f8a2f": 7,
+    "t_2f9323419ee7e6": 7,
+    "t_362c771aee046c": 7,
+    "t_4737aa999981bc": 7,
+    "t_6319fd1387d29e": 7,
+    "t_86f8a7300139f3": 7,
+    "t_920d090394292a": 7,
+    "t_a249e01c43c96a": 7,
+    "t_b001a97a0be6de": 7,
+    "t_b5ea958140c3ea": 7,
+    "t_bb1578ea503093": 7,
+    "t_cadc7a6245315c": 7,
+    "t_cf582dd802b533": 7,
+    "t_dbb9746f7f63b7": 7,
+    "t_ee48bf468c782d": 7
+  }
+}
