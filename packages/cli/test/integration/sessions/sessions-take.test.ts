@@ -1,9 +1,9 @@
 import { assert, describe } from "@effect/vitest"
 import { restartDelivery, restartSessions } from "@vibest/cli/fakes/session"
-import { idleSession, runInput, test as plainTest } from "@vibest/cli/fakes/sessions-helpers"
+import { idleSession, runInput, runWorking, test as plainTest } from "@vibest/cli/fakes/sessions-helpers"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { HARNESSES, PULLING_PI } from "@vibest/core/fakes/harnesses"
-import { until } from "@vibest/core/fakes/observe"
+import { joinVirtual, until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Inbox } from "@vibest/core/inbox"
 import { WAKE_LINE } from "@vibest/core/inbox/spill"
@@ -306,6 +306,42 @@ describe.concurrent("an idle session takes its next batch", () => {
         assert.lengthOf(notices, 1)
         assert.include(notices[0]!.text, `was delivered, but the execution it went into ${ended} before replying`)
         assert.include(notices[0]!.text, "a second question")
+      }),
+    )
+
+  for (const confirmed of [true, false])
+    test(
+      `whoever archives an agent is not told about their own message, ${confirmed ? "interrupted" : "lost"} with it; another sender is`,
+      Effect.gen(function* () {
+        const { id, entryId, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
+
+        const from = (sessionId: SessionId) =>
+          ({ type: "session", environmentId: sessionStore.environmentId, sessionId }) as const
+
+        const { sessionId: other } = yield* sessions.run(yield* runInput(yield* makeRepository))
+        const execution = (yield* sessionStore.openExecution(id))!
+        const own = yield* inboxStore.sendOnce(id, "from the archiver", from(entryId))
+        const others = yield* inboxStore.sendOnce(id, "from another", from(other))
+        yield* inboxStore.claim(id, [own!.row!.id, others!.row!.id], execution)
+        const interrupting = yield* (yield* FakeRuntime).hold("send", id)
+        const archiving = yield* Effect.forkChild(sessions.archive(id, { actor: from(entryId) }))
+        yield* interrupting.reached
+
+        if (confirmed) yield* sessionStore.closeExecution(id, execution, "interrupted")
+        yield* interrupting.release()
+        yield* joinVirtual(Fiber.join(archiving))
+        const sql = yield* SqlClient.SqlClient
+
+        const notices = yield* sql<{ recipient: string; text: string }>`SELECT recipient_session_id AS recipient, text
+          FROM inbox WHERE sender_type = 'vibest' AND instr(text, 'before replying') > 0`.pipe(Effect.orDie)
+
+        assert.deepStrictEqual(
+          notices.map(({ recipient }) => recipient),
+          [other],
+        )
+        assert.include(notices[0]!.text, `${confirmed ? "was interrupted" : "was lost"} before replying`)
+        assert.include(notices[0]!.text, "from another")
+        assert.notInclude(notices[0]!.text, "from the archiver")
       }),
     )
 
