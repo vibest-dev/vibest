@@ -2,16 +2,35 @@ import { VibestApi } from "@vibest/protocol/api"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { changedFacts, type Facts, type Report } from "@vibest/schema/harness-state"
 import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
-import { Layout } from "@vibest/schema/layout"
+import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { liveText } from "@vibest/schema/live-text"
 import type { Server } from "@vibest/schema/server"
+import { Accepted } from "@vibest/schema/session"
+import type { SessionModel } from "@vibest/schema/session-model"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Cause, Config, Data, Duration, Effect, Exit, Option, Path, Predicate, Ref, Schema, Semaphore } from "effect"
+import {
+  Cause,
+  Config,
+  Data,
+  Duration,
+  Effect,
+  Exit,
+  Layer,
+  Option,
+  Path,
+  Predicate,
+  Ref,
+  Schedule,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect"
 import { HttpApiClient } from "effect/http-api"
 
 import { SocketConnector } from "./socket-connector.ts"
 import { applyRequestHeaders, HttpConnector, withHeaders } from "./unix-http.ts"
 
-export { HttpConnector, withHeaders, withStreamHeaders } from "./unix-http.ts"
+export { HttpConnector, withHeaders } from "./unix-http.ts"
 
 export type ClientServices = Layout | Path.Path | SocketConnector.Service | HttpConnector.Service
 
@@ -73,7 +92,7 @@ const fromEnv = Effect.gen(function* () {
   Effect.orElseSucceed(() => ({})),
 )
 
-export const claimHeaders = (claim: Claim) =>
+export const claimHeaders = (claim: Claim): Effect.Effect<Readonly<Record<string, string>>, never, Path.Path> =>
   Predicate.isTagged(claim, "cli")
     ? Effect.succeed(cliHeaders(claim.projectId))
     : Effect.map(fromEnv, (more) =>
@@ -174,6 +193,106 @@ export const stateReports = (socket: string, harness: string) =>
 
     return { report, renew: inTurn.withPermit(Ref.set(told, {})) }
   })
+
+export const clientLayer = (socket: SocketConnector.Interface, http: HttpConnector.Interface) =>
+  Layer.mergeAll(
+    Layout.layer,
+    Layer.succeed(SocketConnector.Service, socket),
+    Layer.succeed(HttpConnector.Service, http),
+    Layer.effect(
+      VibestCommand,
+      Config.String("VIBEST_CLI_PATH").pipe(
+        Config.map((cli) => [cli]),
+        Config.withDefault(["vibest"]),
+      ),
+    ),
+  )
+
+export const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+
+const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.String }))
+
+export const decodeDeliveredIds = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
+
+export const decodeAccepted = Schema.decodeUnknownOption(Accepted)
+
+declare const setTimeout: (fn: () => void, ms: number) => void
+
+export const harnessHooks = (socket: string, harness: string) => ({
+  prompt: (headers: Readonly<Record<string, string>>, event: Schema.Json) =>
+    hookCall(socket, headers, (client) =>
+      client["server.hook"]["hook.prompt"]({ params: { harness }, payload: encodeJson(event) }),
+    ),
+  executionEnd: (headers: Readonly<Record<string, string>>, event: Schema.JsonObject, executionId?: number) =>
+    hookReport(socket, headers, (client) =>
+      client["server.hook"]["hook.executionEnd"]({
+        params: { harness },
+        payload: encodeJson({ type: "execution.end", ...event, ...(executionId !== undefined && { executionId }) }),
+      }),
+    ),
+  guard: (
+    headers: Readonly<Record<string, string>>,
+    call: { readonly tool_name: string; readonly tool_input: unknown; readonly cwd: string },
+  ) =>
+    hookCall(socket, headers, (client) =>
+      client["server.hook"]["hook.guard"]({ params: { harness }, payload: encodeJson(call) }),
+    ).pipe(
+      Effect.map((exit) => {
+        if (Exit.isFailure(exit))
+          return `vibest could not check this tool call (${Cause.pretty(exit.cause)}); it is refused.`
+        const denied = decodeGuardDeny(exit.value)
+
+        return Option.isSome(denied) && denied.value.deny ? denied.value.deny : undefined
+      }),
+    ),
+  live: (
+    headers: Effect.Effect<Readonly<Record<string, string>>, never, ClientServices>,
+    run: <A, E>(effect: Effect.Effect<A, E, ClientServices>) => Promise<A>,
+  ) =>
+    liveText(
+      (payload) =>
+        run(
+          Effect.flatMap(headers, (h) =>
+            withHeaders(
+              Effect.flatMap(connect(socket), (client) =>
+                client["server.hook"]["hook.live"]({ params: { harness }, payload }),
+              ),
+              h,
+            ),
+          ),
+        ),
+      (ms, wake) => void setTimeout(wake, ms),
+    ),
+})
+
+export const subscribeInbox = <R>(
+  claim: Effect.Effect<Claim>,
+  handlers: {
+    readonly onConnected: Effect.Effect<void, never, R>
+    readonly onInterrupt: (executionId: number) => Effect.Effect<void, never, R>
+    readonly onWake: (switchModel: SessionModel.Switch | undefined) => Effect.Effect<void, never, R>
+  },
+) =>
+  Effect.flatMap(claim, (who) =>
+    withVibest(who, (client) =>
+      client["server.inbox"]["inbox.subscribe"]().pipe(
+        Effect.tap(() => handlers.onConnected),
+        Effect.flatMap((stream) =>
+          Stream.runForEach(stream, (signal) =>
+            signal.type === "interrupt"
+              ? handlers.onInterrupt(signal.executionId)
+              : handlers.onWake(signal.switchModel),
+          ),
+        ),
+      ),
+    ),
+  ).pipe(
+    Effect.retry({
+      while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),
+      schedule: Schedule.spaced("2 seconds"),
+    }),
+    Effect.repeat(Schedule.spaced("2 seconds")),
+  )
 
 const pinged = (socket: string) =>
   connect(socket).pipe(
