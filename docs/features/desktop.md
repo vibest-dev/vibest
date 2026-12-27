@@ -40,6 +40,15 @@ another press closes the list. An open project under the pointer shows a card wi
 closed one its list. Pressing a project or a pull request’s Changes dismisses its card until the pointer leaves and
 comes back.
 
+Pin in the menu of a row takes it out of its project and puts it last under Pinned, above Projects; Unpin puts it back
+where it was. Pinned rows change places by a drag among themselves, and go onto a panel as any other row does. A row of
+several panels is pinned as a whole, by the row that the others were put beside: after Separate that one stays pinned,
+and each of the others is again where it was, pinned or not. A project with one session moves up whole, and one whose
+rows are all pinned stays as a line with a plus. The card of a pinned row names its project. Pinned takes at most 45 % of
+the sidebar's height and then scrolls by itself; without a pinned row it has no heading. A pin stays after a restart,
+when its session ends or is handed off, and when a terminal becomes a session. It goes when the row is unpinned, put
+away, archived or closed. Next session goes through the pinned rows first. The pin in Agents is another one.
+
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
 colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.

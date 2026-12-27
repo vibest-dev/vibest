@@ -2,8 +2,8 @@
 //!
 //! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
 //! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, its
-//! `core` are the terminals that herdr-core lists, its `terminals` are what the programs in them wrote, by address, and
-//! its `settings` stand for settings.json.
+//! `core` are the terminals that herdr-core lists, its `terminals` are what the programs in them wrote, by address, its
+//! `settings` stand for settings.json, and its `state` for the state.json that an earlier window left.
 
 use std::fs::File;
 use std::path::Path;
@@ -19,7 +19,7 @@ use crate::cores::Cores;
 use crate::exec::Exec;
 use crate::fake::{self, FakeVibestd};
 use crate::live::{Live, RETRY, now};
-use crate::saved::{self, Saved};
+use crate::saved;
 use crate::settings::Settings;
 use crate::settings::files::Files;
 use crate::store::Store;
@@ -61,6 +61,9 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let settings = fixture.as_ref().and_then(|fixture| fixture.get("settings"));
     let settings = settings.map(|settings| Settings::parse(&settings.to_string()));
     let settings = settings.transpose()?;
+    let left = fixture
+        .as_ref()
+        .and_then(|fixture| fixture["state"].as_object().cloned());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
     let runtime = runtime.map_err(|error| error.to_string())?;
     let client = match fixture {
@@ -84,7 +87,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     std::thread::spawn(move || runtime.block_on(live.run()));
     let folder = saved::folder().filter(|_| !played);
     let state = folder.as_ref().map(|folder| folder.join("state.json"));
-    let mut saved = state.as_deref().map_or_else(Saved::new, saved::read);
+    let mut saved = left.or_else(|| state.as_deref().map(saved::read)).unwrap_or_default();
     let back_up = !saved.is_empty() && !saved.contains_key("sidebar");
     let place = saved::take_place(&mut saved);
     let mut files = Files::new(folder, &work);

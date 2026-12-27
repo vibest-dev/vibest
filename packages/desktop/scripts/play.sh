@@ -43,7 +43,8 @@ for file; do
     answers: ((.[0].answers // {}) + (.[1].answers // {})),
     after: ((.[0].after // {}) + (.[1].after // {})),
     core: (.[0].core + .[1].core),
-    terminals: ((.[0].terminals // {}) + (.[1].terminals // {}))
+    terminals: ((.[0].terminals // {}) + (.[1].terminals // {})),
+    state: (.[1].state // .[0].state)
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
   scene=$(jq -r '.scene // empty' "$file")
   drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} --script "$file" || { failed=1; continue; }
