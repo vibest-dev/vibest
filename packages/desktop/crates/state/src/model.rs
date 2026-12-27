@@ -220,6 +220,15 @@ impl Watched {
     pub fn starter(&self, session: &Session) -> Option<&Session> {
         self.sessions.iter().find(|each| each.started(session))
     }
+
+    /// The conversation at the head of this helper's Agents list, if it has a starter.
+    pub fn root_of(&self, session: &Session) -> Option<&Session> {
+        let mut root = self.starter(session)?;
+        while let Some(parent) = self.starter(root) {
+            root = parent;
+        }
+        Some(root)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -404,17 +413,6 @@ pub fn status_label(status: AgentStatus) -> &'static str {
 
 pub fn is_busy(status: AgentStatus) -> bool {
     matches!(status, AgentStatus::Working | AgentStatus::Blocked)
-}
-
-/// `STATUS_TONE`: the colour family a status is drawn in.
-pub fn status_tone(status: AgentStatus) -> &'static str {
-    match status {
-        AgentStatus::Idle => "idle",
-        AgentStatus::Working => "working",
-        AgentStatus::Blocked | AgentStatus::Error => "blocked",
-        AgentStatus::Done => "done",
-        AgentStatus::Unknown => "unknown",
-    }
 }
 
 /// A colour of the terminal theme.

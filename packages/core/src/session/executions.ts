@@ -20,6 +20,11 @@ export * as Executions from "./executions.ts"
 
 export const STOP_WAIT = Duration.seconds(10)
 
+export interface Question {
+  readonly count: number
+  readonly closed: Effect.Effect<boolean>
+}
+
 const QUESTION_POLL = Schedule.spaced("200 millis")
 
 const sameTerminal = (a: Terminal, b: Terminal) => canonicalTarget(a) === canonicalTarget(b)
@@ -39,14 +44,29 @@ export const make = Effect.gen(function* () {
     session: SessionRow,
     terminal: Terminal,
     actor?: Actor,
+    dialog?: Question,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
+    const page = interrupt === "integration" ? undefined : interrupt?.questionPage
+
+    const current =
+      page === undefined || dialog === undefined || dialog.count < 2
+        ? 1
+        : yield* h.read(terminal, 0).pipe(
+            Effect.map((screen) => page(screen, dialog.count) ?? 1),
+            Effect.orElseSucceed(() => 1),
+          )
+
+    const direct =
+      dialog !== undefined && interrupt !== "integration" && !(yield* dialog.closed)
+        ? interrupt?.questionKeys?.(dialog.count - current + 1)
+        : undefined
 
     const stop =
       interrupt === undefined || interrupt === "integration"
         ? Effect.void
-        : h.send(terminal, { keys: interrupt.keys }).pipe(
+        : h.send(terminal, { keys: direct ?? interrupt.keys }).pipe(
             Effect.catchIf(
               (e) => e.code !== "unreachable",
               () => Effect.void,
@@ -103,7 +123,7 @@ export const make = Effect.gen(function* () {
 
     const stopped = yield* awaitEvent(
       stop.pipe(
-        Effect.andThen(stopPastQuestion(open)),
+        Effect.andThen(dialog === undefined ? stopPastQuestion(open) : Effect.void),
         Effect.andThen(endOnScreen(open)),
         Effect.andThen(ended),
         Effect.map((done) => (done ? Option.some(true) : Option.none())),

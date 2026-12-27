@@ -34,7 +34,7 @@ impl Command {
         }
     }
 
-    /// Gives it keys, as in `cmd+m`. Only what every Mac app has and what writes in a terminal gets some.
+    /// Gives it keys, as in `cmd+m`. The window and terminal commands register their fixed keys here.
     pub fn keys(mut self, keys: &[&str]) -> Self {
         self.keys = keys.iter().map(|key| KeySequence::new(key)).collect();
         self

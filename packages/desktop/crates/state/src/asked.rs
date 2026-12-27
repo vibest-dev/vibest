@@ -214,41 +214,100 @@ pub fn kind_of(asked: &SessionPermission) -> Kind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asked {
-    /// It in a line.
+    /// It in a line: what is wanted, or the question itself.
     pub line: String,
+    /// `line` says who asks, so the agent is not named under it again.
+    pub names_agent: bool,
+    /// What a yes allows beyond what is shown, in the server's words.
+    pub facts: Vec<String>,
+    /// The headline over `more` where that says `line` itself.
+    pub head: Option<&'static str>,
+    /// The reason the program gives for what it wants to do, when what would run does not say it already.
+    pub why: Option<String>,
     /// What there is to read about it, as Markdown.
     pub more: Option<String>,
 }
 
-/// What a session waits for, in words. `ask` is what vibestd says that it asks: not every harness tells it.
+/// What a session waits for. `ask` is what vibestd says that it asks: not every harness tells it.
 pub fn asked(session: &Session, ask: Option<&Ask>) -> Asked {
+    let (mut why, mut head, mut facts, mut names_agent) = (None, None, vec![], false);
+    let helper = ask.and_then(Ask::subagent);
     let (line, more) = match ask {
         _ if !is_asking(session) => (
             failure(session).unwrap_or("Stopped with an error").into(),
             String::new(),
         ),
         None => ("Waits for your answer".into(), String::new()),
-        Some(ask) => match (ask, ask.plan()) {
-            (Ask::Permission(asked), _) => (permission(asked, &session.session.directory), detail(asked)),
-            (Ask::Form(_), Some(plan)) => {
-                let line = heading(plan).map_or_else(|| "Plan".into(), |title| format!("Plan: {title}"));
-                (line, plan.into())
+        Some(Ask::Permission(asked)) => {
+            why = reason(asked, &session.session.directory);
+            facts.clone_from(&asked.facts);
+            names_agent = true;
+            let title = &session.session.title;
+            let who = helper.map_or_else(|| title.to_string(), |helper| format!("A helper of {title} ({helper})"));
+            (wants(&who, asked), detail(asked))
+        }
+        Some(ask @ Ask::Form(form)) => {
+            why = helper.map(|helper| format!("Asked by its {helper} helper"));
+            facts.clone_from(&form.facts);
+            match ask.plan() {
+                Some(plan) => {
+                    let title = heading(plan);
+                    head = title.map(|_| "Plan");
+                    let line = title.map_or_else(|| "Plan".into(), |title| format!("Plan: {title}"));
+                    (line, plan.into())
+                }
+                None => asked_in(form),
             }
-            (Ask::Form(form), None) => asked_in(form),
-        },
+        }
     };
     let more = Some(more).filter(|more| !more.trim().is_empty());
-    Asked { line, more }
+    Asked {
+        line,
+        names_agent,
+        facts,
+        head,
+        why,
+        more,
+    }
 }
 
-/// What is to be done, as the conversation says it. A path is said from the session's folder on.
-fn permission(asked: &SessionPermission, directory: &str) -> String {
-    let title = asked.title.as_str();
-    let local = title.strip_prefix(directory).and_then(|path| path.strip_prefix('/'));
-    match local.unwrap_or(title) {
-        "" => asked.action.clone(),
-        title => title.into(),
+/// What the agent wants to do, in words. A tool of no kind we know says its name.
+fn wants(agent: &str, asked: &SessionPermission) -> String {
+    match kind_of(asked) {
+        Kind::Command => format!("{agent} wants to run a command"),
+        Kind::Edit => format!("{agent} wants to change a file"),
+        Kind::Read => format!("{agent} wants to read a file"),
+        Kind::Search => format!("{agent} wants to search the files"),
+        Kind::Web => format!("{agent} wants to use the web"),
+        Kind::Agent => format!("{agent} wants to start a helper"),
+        Kind::Other => format!("{agent} wants to use {}", tool_name(&asked.action)),
     }
+}
+
+/// The name of a tool, as the server writes it in the title of a step.
+fn tool_name(action: &str) -> String {
+    let tool = action.strip_prefix("mcp__").and_then(|tool| tool.split_once("__"));
+    tool.map_or_else(
+        || action.into(),
+        |(server, tool)| format!("{server}: {}", tool.replace('_', " ")),
+    )
+}
+
+/// The title of the step, unless it only repeats a part of what would run. A path is said from the session's folder on.
+fn reason(asked: &SessionPermission, directory: &str) -> Option<String> {
+    // That of a tool of no kind we know begins with the tool's name, which `wants` says.
+    let name = tool_name(&asked.action);
+    let title = match asked.title.split_once(" · ") {
+        Some((first, rest)) if first == name => rest,
+        None if asked.title == name => return None,
+        _ => asked.title.as_str(),
+    };
+    // A title that was cut short ends in an ellipsis.
+    if title.is_empty() || asked.detail.contains(title.trim_end_matches('…')) {
+        return None;
+    }
+    let local = title.strip_prefix(directory).and_then(|path| path.strip_prefix('/'));
+    Some(local.unwrap_or(title).into())
 }
 
 /// What would run, as a block of code whose fence is longer than any in it.

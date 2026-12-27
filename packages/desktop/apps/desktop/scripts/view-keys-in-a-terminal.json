@@ -1,0 +1,28 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.5,
+      "type": "key",
+      "name": "b",
+      "logo": true
+    },
+    {
+      "t": 1,
+      "type": "key",
+      "name": "b",
+      "logo": true,
+      "shift": true
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .role == \"terminal\" and .focused)",
+    "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
+    "any(.elements[]; .key == \"panel\" and .rect[2] == 0)"
+  ]
+}

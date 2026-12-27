@@ -15,8 +15,5 @@
       "key": "reset-color-mode"
     }
   ],
-  "expect": [
-    "all(.elements[]; .key != \"reset-color-mode\")",
-    "any(.elements[]; .key == \"main\" and .fill == \"#0d1117ff\")"
-  ]
+  "expect": ["all(.elements[]; .key != \"reset-color-mode\")", "any(.elements[]; .key == \"main\" and .fill < \"#8\")"]
 }

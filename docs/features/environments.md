@@ -64,10 +64,14 @@ reconnecting. A normal forward in the other direction needs a live connection: A
 
 ## M3. Two origins on one B
 
-B separates callers by environment UUID, even when their names or session IDs match. A session on A can manage
-work it started on B; an explicit messaging link does not grant management. A accepts a return only if the recipient
+B separates the sessions that call it by environment UUID, even when their names or session IDs match. A session on A can
+manage work it started on B; an explicit messaging link does not grant management. A accepts a return only if the recipient
 has a link to B or the sender has a link to that recipient. It logs a missing grant and tries to notify the sender
 of a rejected send. A request from a peer cannot be forwarded to a third environment.
+
+A person is not separated: at every environment connected to B they see and manage the sessions of B as at B itself,
+whoever started them. With C also connected to B, `vibest ls --environment <B>` on C lists the agents A started there, and
+`result`, `read`, `send`, `stop` and `archive` reach them. An agent on C gets `SessionNotFound` for them.
 
 ## M4. Removing and re-adding an environment
 

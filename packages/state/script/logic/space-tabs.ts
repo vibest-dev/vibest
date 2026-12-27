@@ -11,7 +11,7 @@ const tabs = answers(
 const project: OpenSpace = {
   id: "mini-hc/vibest-prj_1",
   active: false,
-  tabs: [{ id: "tb9", index: 1, name: "entry", named: true, active: true, status: "working" }],
+  tabs: [{ id: "tb9", index: 1, name: "Plan the release", named: true, active: true, status: "working" }],
 }
 
 const work: OpenSpace = {

@@ -56,11 +56,13 @@ const listScope = (project: string | undefined) =>
   Effect.gen(function* () {
     const { c, scope } = yield* reach("session.list")
 
-    if (c === undefined) return ListScope.Remote(scope)
+    if (scope?.session !== undefined) return ListScope.Remote(scope)
 
     if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId, session: c.sessionId })
 
-    return project === undefined ? ListScope.All() : ListScope.Project({ id: project })
+    if (project === undefined) return ListScope.All()
+
+    return scope === undefined ? ListScope.Project({ id: project }) : ListScope.Remote({ ...scope, project })
   })
 
 const routing = { reach, listScope }

@@ -1,7 +1,6 @@
 import type { EventStream } from "@vibest/schema/event-stream"
 import type { Hook } from "@vibest/schema/hook"
 import { Session } from "@vibest/schema/session"
-import { SessionEvent } from "@vibest/schema/session-event"
 import type { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Queue, Schedule, Stream, SubscriptionRef } from "effect"
@@ -9,6 +8,7 @@ import { Context, Effect, Layer, Queue, Schedule, Stream, SubscriptionRef } from
 import { Bus } from "../bus.ts"
 import * as Reactor from "../reactor.ts"
 import { Transcript } from "./transcript.ts"
+import { EXECUTION_ENDED } from "./transition.ts"
 
 export * as SessionWriting from "./writing.ts"
 
@@ -134,24 +134,16 @@ const make = Effect.gen(function* () {
     if (writing.get(id) === last) show(id, { ...last, before: last.before + last.parts.length, parts: [] })
   })
 
-  yield* reactor.on(
-    [
-      SessionEvent.ExecutionCompleted,
-      SessionEvent.ExecutionFailed,
-      SessionEvent.ExecutionInterrupted,
-      SessionEvent.ExecutionUnresolved,
-    ],
-    (event) => {
-      const id = Session.Id.make(event.data.sessionId)
+  yield* reactor.on(EXECUTION_ENDED, (event) => {
+    const id = Session.Id.make(event.data.sessionId)
 
-      return Effect.andThen(
-        done(id),
-        Effect.sync(() => {
-          if (writing.get(id)?.parts.length === 0) writing.delete(id)
-        }),
-      )
-    },
-  )
+    return Effect.andThen(
+      done(id),
+      Effect.sync(() => {
+        if (writing.get(id)?.parts.length === 0) writing.delete(id)
+      }),
+    )
+  })
 
   return Service.of({
     write: Effect.fn("SessionWriting.write")(function* (id, { parts }) {

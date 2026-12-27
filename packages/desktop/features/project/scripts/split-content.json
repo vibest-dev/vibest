@@ -1,0 +1,16 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    { "t": 0.1, "type": "secondary-click", "key": "tab-agents" },
+    { "t": 0.6, "type": "tap", "key": "panel-split-right" },
+    { "t": 1.1, "type": "drag", "key": "tab-issues", "to": "tab-agents", "dur": 0.3 },
+    { "t": 1.8, "type": "secondary-click", "key": "tab-issues" },
+    { "t": 2.3, "type": "tap", "key": "panel-split-down" },
+    { "t": 2.8, "type": "drag", "key": "panel-grip-2", "to": "panel-place-0", "dur": 0.3 }
+  ],
+  "expect": [
+    "[.elements[] | select((.key // \"\") | startswith(\"panel-place-\"))] | length == 3",
+    "all(.elements[] | select(.key == \"tab-agents\" or .key == \"tab-issues\" or .key == \"tab-overview\"); .itemSelected)",
+    "first(.elements[] | select(.key == \"panel-place-2\") | .rect[0]) < first(.elements[] | select(.key == \"panel-place-0\") | .rect[0])"
+  ]
+}

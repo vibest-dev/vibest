@@ -1,5 +1,5 @@
-//! What the keys do. They are fixed: the ones every Mac app has, and the ones that write in a terminal. Every other key
-//! goes to what has the keyboard.
+//! The fixed keys for standard Mac commands, terminal editing and the two View toggles (Cmd+B and Cmd+Shift+B).
+//! Every other key goes to what has the keyboard.
 
 use rune::{El, KeyBinding, Keymap, Tx};
 

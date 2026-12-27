@@ -15,24 +15,25 @@ import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import {
   Claim,
   claimHeaders,
+  clientLayer,
   type ClientServices,
   connect,
-  hookCall,
-  hookReport,
-  HttpConnector,
+  decodeAccepted,
+  decodeDeliveredIds,
+  encodeJson,
+  harnessHooks,
   stateReports,
+  subscribeInbox,
   withVibest,
   withHeaders,
 } from "@vibest/client/client"
-import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Config as ConfigFile } from "@vibest/schema/config"
 import { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { messageOf } from "@vibest/schema/error"
 import type { Facts, Report } from "@vibest/schema/harness-state"
 import type { Hook } from "@vibest/schema/hook"
-import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { liveText } from "@vibest/schema/live-text"
+import { Layout } from "@vibest/schema/layout"
 import { Detail, Taken } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 import {
@@ -51,7 +52,6 @@ import {
   Schedule,
   Schema,
   Scope,
-  Stream,
 } from "effect"
 
 import { deliveryText } from "./delivery-text.ts"
@@ -59,14 +59,6 @@ import { Pi } from "./pi.ts"
 import { VERSION } from "./version.ts"
 
 export const skillsDir = path.join(path.dirname(url.fileURLToPath(import.meta.url)), "skills")
-
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-
-const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.String }))
-
-const decodeVibestDetails = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
-
-const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ executionId: Schema.Number }))
 
 const decodeAnswer = Schema.decodeUnknownOption(Schema.Struct({ chosen: Schema.NullOr(Schema.String) }))
 
@@ -82,24 +74,18 @@ const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
 const guarded = (sessionId: string) =>
   Effect.gen(function* () {
     const pi = yield* Pi
-    const layout = yield* Layout
+    const hooks = harnessHooks((yield* Layout).socket, "pi")
     yield* pi.handle("tool_call", (e, ctx) =>
       Effect.gen(function* () {
         const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
-        const input = encodeJson({ tool_name: e.toolName, tool_input: e.input, cwd: ctx.cwd })
 
-        const exit = yield* hookCall(layout.socket, headers, (client) =>
-          client["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: input }),
-        )
+        const reason = yield* hooks.guard(headers, {
+          tool_name: e.toolName,
+          tool_input: e.input,
+          cwd: ctx.cwd,
+        })
 
-        if (Exit.isFailure(exit))
-          return {
-            block: true,
-            reason: `vibest could not check this tool call (${Cause.pretty(exit.cause)}); it is refused.`,
-          }
-        const denied = decodeGuardDeny(exit.value)
-
-        return Option.isSome(denied) && denied.value.deny ? { block: true, reason: denied.value.deny } : undefined
+        return reason === undefined ? undefined : { block: true, reason }
       }),
     )
   })
@@ -215,21 +201,15 @@ const turnReports = Effect.fn("turnReports")(function* (
   processId: Ref.Ref<string | undefined>,
   interrupts: Interruption,
 ) {
-  const layout = yield* Layout
+  const hooks = harnessHooks((yield* Layout).socket, "pi")
   const { bound, initialPending, launchOpen } = interrupts
   const ordered = yield* Ref.make<ReadonlyArray<number>>([])
 
   const headersOf = (ctx: ExtensionContext) =>
-    Effect.gen(function* () {
-      return yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
-    })
+    Effect.flatMap(Ref.get(processId), (current) => piHeaders(sessionId, ctx, current))
 
   const prompt = (ctx: ExtensionContext, event: Schema.Json) =>
-    Effect.flatMap(headersOf(ctx), (headers) =>
-      hookCall(layout.socket, headers, (client) =>
-        client["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: encodeJson(event) }),
-      ),
-    )
+    Effect.flatMap(headersOf(ctx), (headers) => hooks.prompt(headers, event))
 
   const opens = (exit: Exit.Exit<unknown, unknown>, ctx: ExtensionContext) =>
     Effect.gen(function* () {
@@ -253,17 +233,7 @@ const turnReports = Effect.fn("turnReports")(function* (
       yield* Ref.set(initialPending, undefined)
       yield* interrupts.ended
       const executionId = yield* Ref.getAndSet(bound, undefined)
-      const headers = yield* headersOf(ctx)
-
-      const payload = encodeJson({
-        type: "execution.end",
-        ...event,
-        ...(executionId !== undefined && { executionId }),
-      })
-
-      yield* hookReport(layout.socket, headers, (client) =>
-        client["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload }),
-      )
+      yield* hooks.executionEnd(yield* headersOf(ctx), event, executionId)
     })
 
   return { ordered, headersOf, prompt, opens, accept, end }
@@ -410,7 +380,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
           }
 
           if (message.role !== "custom" || message.customType !== "vibest") return
-          const details = decodeVibestDetails(message.details)
+          const details = decodeDeliveredIds(message.details)
 
           if (Option.isSome(details)) yield* turns.accept(ctx, details.value.ids)
         }),
@@ -460,25 +430,10 @@ const writing = (sessionId: string): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
-      const layout = yield* Layout
+      const hooks = harnessHooks((yield* Layout).socket, "pi")
       const run = yield* FiberSet.makeRuntimePromise<ClientServices>()
 
-      const live = liveText(
-        (written) =>
-          run(
-            Effect.gen(function* () {
-              const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
-
-              return yield* withHeaders(
-                Effect.flatMap(connect(layout.socket), (client) =>
-                  client["server.hook"]["hook.live"]({ params: { harness: "pi" }, payload: written }),
-                ),
-                headers,
-              )
-            }),
-          ),
-        (ms, wake) => void setTimeout(wake, ms),
-      )
+      const live = hooks.live(claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION })), run)
 
       yield* pi.handle("message_update", (e, ctx) =>
         Effect.sync(() => (ctx.mode === "tui" ? live.write(partsOf(e.message)) : undefined)),
@@ -715,27 +670,13 @@ const inbox = (
       yield* pi.handle("agent_settled", (_e, ctx) => takeNext(ctx))
 
       const subscribe = (ctx: ExtensionContext) =>
-        Effect.flatMap(identity(ctx), (who) =>
-          withVibest(who, (client) =>
-            client["server.inbox"]["inbox.subscribe"]().pipe(
-              Effect.tap(() => chat.connected(ctx)),
-              Effect.flatMap((stream) =>
-                Stream.runForEach(stream, (signal) => {
-                  switch (signal.type) {
-                    case "interrupt":
-                      return interrupts.interrupt(signal.executionId, ctx)
-                    case "wake":
-                      return Effect.andThen(
-                        signal.switchModel === undefined ? Effect.void : chat.switchModel(signal.switchModel, ctx),
-                        takeNext(ctx),
-                      )
-                  }
-                }),
-              ),
-              Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
-            ),
-          ),
-        ).pipe(
+        subscribeInbox(identity(ctx), {
+          onConnected: chat.connected(ctx),
+          onInterrupt: (executionId) => interrupts.interrupt(executionId, ctx),
+          onWake: (switchModel) =>
+            Effect.andThen(switchModel === undefined ? Effect.void : chat.switchModel(switchModel, ctx), takeNext(ctx)),
+        }).pipe(
+          Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
           Effect.retry({
             while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),
             schedule: Schedule.spaced("2 seconds"),
@@ -825,20 +766,9 @@ export const extension = Layer.unwrap(
   }),
 )
 
-const vibestCommand = Layer.effect(
-  VibestCommand,
-  Config.String("VIBEST_CLI_PATH").pipe(
-    Config.map((cli) => [cli]),
-    Config.withDefault(["vibest"]),
-  ),
-)
-
 export const services = Layer.mergeAll(
-  Layout.layer,
+  clientLayer((endpoint) => NodeSocket.makeNet({ path: endpoint }), nodeUnixHttpClient),
   NodeFileSystem.layer,
-  Layer.succeed(SocketConnector.Service, (endpoint) => NodeSocket.makeNet({ path: endpoint })),
-  Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),
-  vibestCommand,
 ).pipe(Layer.provideMerge(NodePath.layer))
 
 export const vibestMessage = (message: { readonly details?: unknown }) => {

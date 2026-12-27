@@ -1,0 +1,368 @@
+{
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": []
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_000000000001FixtureFixture",
+            "directory": "/Users/me/code/vibest",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/code/vibest",
+                "identity": "github.com/acme/vibest"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000005FixtureFixture",
+            "directory": "/Users/me/code/notebook",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/code/notebook",
+                "identity": "github.com/acme/notebook"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000006FixtureFixture",
+            "directory": "/Users/me/code/website",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/code/website",
+                "identity": "github.com/acme/website"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "Desktop layout",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t1"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": "ses_000000000001FixtureFixture",
+            "title": "Check the sidebar",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t2"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999820000,
+            "activeAt": 1799999820000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": "ses_000000000001FixtureFixture",
+            "title": "Check the header",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t3"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999820000,
+            "activeAt": 1799999820000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000004FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "Review changes",
+            "agent": "coordinator",
+            "harness": "grok",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t4"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999700000,
+            "activeAt": 1799999700000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000005FixtureFixture",
+            "projectId": "prj_000000000005FixtureFixture",
+            "parentSessionId": null,
+            "title": "Draft release notes",
+            "agent": "coordinator",
+            "harness": "gemini",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t5"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000006FixtureFixture",
+            "projectId": "prj_000000000006FixtureFixture",
+            "parentSessionId": null,
+            "title": "Improve the home page",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t6"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000007FixtureFixture",
+            "projectId": "prj_000000000006FixtureFixture",
+            "parentSessionId": null,
+            "title": "Review links",
+            "agent": "coordinator",
+            "harness": "codex",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t7"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "feat/fix-slow-session-list",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000003FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "feat/fix-slow-session-list",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000004FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000005FixtureFixture",
+            "status": "done",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000006FixtureFixture",
+            "status": "blocked",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000007FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        ],
+        "harnesses": [
+          {
+            "harnessId": "pi",
+            "binary": "pi",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        ],
+        "localKind": "laptop"
+      }
+    }
+  ],
+  "core": [
+    {
+      "address": "t90",
+      "status": {
+        "state": "error"
+      },
+      "state": "live",
+      "created_ms": 1,
+      "cwd": "/Users/me/code/vibest",
+      "title": "dev server",
+      "pid": 101,
+      "foreground": {
+        "pid": 201,
+        "name": "node",
+        "argv": ["node", "server.js"],
+        "cwd": "/Users/me/code/vibest"
+      },
+      "labels": {
+        "vibest.runtime": "hc",
+        "vibest.project": "prj_000000000001FixtureFixture"
+      }
+    }
+  ],
+  "terminals": {
+    "t1": "$ git status\r\nOn branch main\r\nNothing to commit, working tree clean\r\n$ ",
+    "t2": "$ cargo check\r\n    Checking desktop\r\n    Finished in 2.1s\r\n$ ",
+    "t4": "$ ls\r\napps  crates  features  scripts\r\n$ ",
+    "t90": "$ node server.js\r\nready\r\n",
+    "t3": "$ cargo fmt --check\r\n$ "
+  }
+}

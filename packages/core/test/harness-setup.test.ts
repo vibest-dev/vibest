@@ -4,6 +4,7 @@ import path from "node:path"
 
 import { BunFileSystem, BunPath } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
+import { PlatformNode } from "@vibest/core/effect/platform"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
@@ -36,6 +37,15 @@ const marked: HarnessPlugin.HarnessDefinition = {
 
 const locateSh = FakeSpawner.make(() => ({ stdout: "/bin/sh\n" })).layer
 
+const fileExecutable = Layer.succeed(PlatformNode.FileExecutable, (file) =>
+  Effect.promise(() =>
+    fs.promises.access(file, fs.constants.X_OK).then(
+      () => true,
+      () => false,
+    ),
+  ),
+)
+
 const world = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-harness-setup-"))
   const shipped = path.join(root, "cache", "1.0", "harnesses")
@@ -48,7 +58,7 @@ const world = () => {
     Layer.provideMerge(harnessesLayer([marked])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped }))),
-    Layer.provideMerge(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, locateSh)),
+    Layer.provideMerge(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, fileExecutable, locateSh)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home, PATH: "/bin" }))),
   )
 

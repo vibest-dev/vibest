@@ -59,13 +59,15 @@ const MENU_FRAME = 14
 const HEADING = 24
 const SEPARATOR = 9
 const MACHINE_BAR = 34
+const PROJECT_ACTIONS = 2
 const SPACE_ACTIONS = 1
 const WORKTREE_ACTIONS = 2
 
 const listHeight = (rowCount: number): number => Math.max(1, rowCount) * MENU_ROW_H
 
 export const menuHeight = (rowCount: number, hasMachinePicker: boolean): number => {
-  const base = MENU_FRAME + HEADING + SEPARATOR + MENU_ROW_H + (hasMachinePicker ? MACHINE_BAR + SEPARATOR : 0)
+  const base =
+    MENU_FRAME + HEADING + SEPARATOR + PROJECT_ACTIONS * MENU_ROW_H + (hasMachinePicker ? MACHINE_BAR + SEPARATOR : 0)
 
   return Math.min(MENU_MAX_HEIGHT, base + listHeight(rowCount))
 }

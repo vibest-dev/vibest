@@ -15,7 +15,9 @@ const make = Effect.gen(function* () {
     const token = {}
     active.set(token, label)
 
-    return Effect.suspend(() => (active.delete(token) ? Effect.asVoid(bus.publish(DrainReleased, {})) : Effect.void))
+    return Effect.suspend(() =>
+      active.delete(token) && phase !== "open" ? Effect.asVoid(bus.publish(DrainReleased, {})) : Effect.void,
+    )
   }
 
   const enter = (label: string, settlement: boolean): Effect.Effect<Effect.Effect<void>> =>

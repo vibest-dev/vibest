@@ -25,10 +25,26 @@ export const logFailure =
       Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logWarning(what, cause))),
     )
 
+export const makeTimers = Effect.fnUntraced(function* (handlers?: FiberSet.FiberSet<unknown, unknown>) {
+  const running = handlers ?? (yield* FiberSet.make())
+  const timers = yield* FiberMap.make<string>()
+
+  return {
+    arm: (key: string, delay: Duration.Duration, effect: Effect.Effect<unknown, unknown>) =>
+      FiberMap.run(
+        timers,
+        key,
+        Effect.sleep(delay).pipe(Effect.andThen(FiberSet.run(running, logFailure(key)(effect)))),
+      ).pipe(Effect.asVoid),
+    cancel: (key: string) => FiberMap.remove(timers, key),
+  }
+})
+
+export type Timers = Effect.Success<ReturnType<typeof makeTimers>>
+
 export const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const handlers = yield* FiberSet.make()
-  const timers = yield* FiberMap.make<string>()
 
   return {
     on: <T extends BusEvent["type"]>(
@@ -44,12 +60,6 @@ export const make = Effect.gen(function* () {
           Effect.forkScoped,
         )
       }),
-    arm: (key: string, delay: Duration.Duration, effect: Effect.Effect<unknown, unknown>) =>
-      FiberMap.run(
-        timers,
-        key,
-        Effect.sleep(delay).pipe(Effect.andThen(FiberSet.run(handlers, logFailure(key)(effect)))),
-      ).pipe(Effect.asVoid),
-    cancel: (key: string) => FiberMap.remove(timers, key),
+    ...(yield* makeTimers(handlers)),
   }
 })

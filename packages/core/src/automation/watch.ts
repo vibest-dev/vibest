@@ -1,27 +1,23 @@
 import type { Automation } from "@vibest/schema/automation"
-import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, FiberMap, Layer, Option, Predicate, Result, Stream } from "effect"
+import { Clock, Duration, Effect, FiberMap, Option, Predicate, Result, Stream } from "effect"
 
 import { mcpDisallowedMessage, sessionMcpScope } from "../agent/mcp-scope.ts"
 import { Agents } from "../agent/registry.ts"
 import { Mcp } from "../mcp.ts"
+import type * as Reactor from "../reactor.ts"
 import { SessionStore } from "../session/store.ts"
 import { AutomationEventStream } from "./event.ts"
 import { AutomationExecutor } from "./execute.ts"
-import { AutomationScheduler } from "./scheduler.ts"
 import { parseEventPosition, toInfo } from "./sql.ts"
 import { AutomationStore } from "./store.ts"
 
-export * as AutomationWatch from "./watch.ts"
-
 const WATCH_RECONNECT_DELAY = Duration.seconds(5)
 
-export const make = Effect.gen(function* () {
+export const make = Effect.fnUntraced(function* ({ arm, cancel }: Reactor.Timers) {
   const store = yield* AutomationStore.Service
   const mcp = yield* Mcp.Service
   const sessionStore = yield* SessionStore.Service
   const agents = yield* Agents.Service
-  const { arm, cancel } = yield* AutomationScheduler.Service
   const { pauseWith, executeRow, withRunLock } = yield* AutomationExecutor.Service
   const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
   const watches = yield* FiberMap.make<Automation.ID>()
@@ -199,23 +195,4 @@ export const make = Effect.gen(function* () {
   const hasWatch = (id: Automation.ID) => FiberMap.has(watches, id)
 
   return { syncWatches, hasWatch }
-})
-
-export type Interface = Effect.Success<typeof make>
-
-export class Service extends Context.Service<Service, Interface>()("@vibest/AutomationWatch") {}
-
-export const layer = Layer.effect(Service, make)
-
-export const node = LayerNode.make({
-  service: Service,
-  layer,
-  deps: [
-    AutomationStore.node,
-    Mcp.node,
-    SessionStore.node,
-    Agents.node,
-    AutomationScheduler.node,
-    AutomationExecutor.node,
-  ],
 })

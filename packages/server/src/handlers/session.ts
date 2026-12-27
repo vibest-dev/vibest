@@ -42,7 +42,7 @@ import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
 import { callingSession } from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
-import { byId, PERSONS_CHAT, PersonSession } from "./person-session.ts"
+import { PERSONS_CHAT, PersonSession } from "./person-session.ts"
 import { Routing } from "./remote.ts"
 
 const LOOKED = {
@@ -166,7 +166,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const managed = (method: MethodOf<"owner">, input: string) =>
       Effect.gen(function* () {
         const { c, scope } = yield* reach(method)
-        const id = yield* sessionStore.resolveSession(input, byId(scope))
+        const id = yield* sessionStore.resolveSession(input, scope)
 
         if (c === undefined) {
           if (scope !== undefined && !(yield* startedByRemote(scope, id, false)))
@@ -248,7 +248,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.get", ({ params: { sessionId: id } }) =>
         Effect.gen(function* () {
-          const resolved = yield* sessionStore.resolveSession(id, byId((yield* reach("session.get")).scope))
+          const resolved = yield* sessionStore.resolveSession(id, (yield* reach("session.get")).scope)
 
           return yield* sessions.result(resolved)
         }),
@@ -465,15 +465,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 message: "No pending message matches the peer's delivery failure",
               })
 
-            const target = yield* (
-              p.actor !== undefined && scope?.session === undefined
-                ? sessionStore.resolveSession(input)
-                : sessionStore.resolveSession(input, byId(scope))
-            ).pipe(
-              Effect.catchTag("SessionNotFound", (err) =>
-                scope?.session === undefined ? Effect.fail(err) : linkedMatch(scope, input, err),
-              ),
-            )
+            const target = yield* sessionStore
+              .resolveSession(input, scope)
+              .pipe(
+                Effect.catchTag("SessionNotFound", (err) =>
+                  scope?.session === undefined ? Effect.fail(err) : linkedMatch(scope, input, err),
+                ),
+              )
 
             if (
               c === undefined &&
@@ -669,7 +667,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("experimental.session.log", ({ params: { sessionId: id }, query: { after, limit } }) =>
         Effect.gen(function* () {
           const resolved = yield* sessionStore
-            .resolveSession(id, byId((yield* reach("experimental.session.log")).scope))
+            .resolveSession(id, (yield* reach("experimental.session.log")).scope)
             .pipe(
               Effect.catchTag("AmbiguousSession", (e) =>
                 Effect.fail(new SessionNotFound({ sessionId: id, message: e.message })),

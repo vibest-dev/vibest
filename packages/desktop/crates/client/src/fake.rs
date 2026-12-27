@@ -192,6 +192,13 @@ impl FakeVibestd {
         }
     }
 
+    /// These events come now, on the stream that is open.
+    pub fn say(&self, events: &[Value]) {
+        if let Some(stream) = &mut self.data().stream {
+            stream.try_send(written(events)).ok();
+        }
+    }
+
     /// The requests of one method and path, such as `GET /api/issue`.
     pub fn asked(&self, of: &str) -> Vec<Request> {
         self.data()

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { sidebarRevealIndex } from "./sidebar-reveal.ts"
 
 describe("sidebarRevealIndex", () => {
-  it("scrolls the shared list to the selected project", () => {
+  it("scrolls the shared list to the row in use", () => {
     expect(sidebarRevealIndex(3, 1, 2, -1)).toBe(3)
     expect(sidebarRevealIndex(0, 0, -1, -1)).toBe(-1)
   })

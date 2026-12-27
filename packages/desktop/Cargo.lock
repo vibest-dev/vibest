@@ -2391,6 +2391,7 @@ version = "0.0.0"
 dependencies = [
  "rune",
  "rune-kit-core",
+ "serde_json",
  "vibest-api",
  "vibest-client",
  "vibest-kernel",

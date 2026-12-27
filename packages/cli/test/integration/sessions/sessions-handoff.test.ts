@@ -10,6 +10,7 @@ import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
+import { Delivery } from "@vibest/core/session/delivery"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
@@ -176,13 +177,12 @@ test(
   Effect.gen(function* () {
     const inboxStore = yield* InboxStore.Service
     const inbox = yield* Inbox.Service
-    const sessions = yield* Session.Service
     const integration = yield* Integration.Service
     const { entryId } = yield* idleSession(yield* makeRepository)
     yield* inboxStore.sendOnce(entryId, "one", { type: "user" })
     yield* inboxStore.sendOnce(entryId, "two", { type: "user" })
     const taken = yield* inbox.take(entryId, undefined)
-    yield* sessions.userPrompt(entryId, "an unrelated typed question")
+    yield* (yield* Delivery.Service).userPrompt(entryId, "an unrelated typed question")
     assert.deepStrictEqual(yield* inboxStatus(entryId, "one"), [{ status: "delivering" }])
     assert.deepStrictEqual(yield* inboxStatus(entryId, "two"), [{ status: "delivering" }])
     yield* integration.prompt(
@@ -244,7 +244,7 @@ test(
     const held = yield* runtime.hold("send", id)
     yield* sessions.send(id, "bound batch")
     yield* held.reached
-    yield* sessions.userPrompt(id, "an unrelated typed question")
+    yield* (yield* Delivery.Service).userPrompt(id, "an unrelated typed question")
     yield* runtime.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
     yield* held.release()
 

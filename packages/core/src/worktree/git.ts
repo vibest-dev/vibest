@@ -21,7 +21,7 @@ import { parseRemote, projectRemotes, rankedRemotes } from "../project/repositor
 
 export * as Git from "./git.ts"
 
-export const GIT_CONCURRENCY = 16
+const GIT_CONCURRENCY = 16
 export const ARCHIVE_DAYS = 90
 
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
@@ -48,7 +48,14 @@ export interface RepositoryCopy {
 
 export type RemoteOrder = "ranked" | "project"
 
+export interface GitInspection {
+  readonly mainCheckout: string
+  readonly isMainCheckout: boolean
+  readonly remoteUrl: (order?: RemoteOrder) => Effect.Effect<string | undefined>
+}
+
 export interface Interface {
+  readonly inspect: (dir: string) => Effect.Effect<GitInspection, NotInRepository>
   readonly mainCheckout: (dir: string) => Effect.Effect<string, NotInRepository>
   readonly topLevel: (dir: string) => Effect.Effect<string, GitError>
   readonly insideWorkTree: (dir: string) => Effect.Effect<boolean>
@@ -74,6 +81,12 @@ export interface Interface {
   readonly ignored: (cwd: string, paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, GitError>
   readonly state: (worktree: string) => Effect.Effect<GitState | undefined, PlatformError.PlatformError>
 }
+
+export const directoryAt = (fs: FileSystem.FileSystem, p: string) =>
+  fs.stat(p).pipe(
+    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
+    Effect.map((info) => (info === undefined || info.type !== "Directory" ? undefined : p)),
+  )
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Git") {}
 
@@ -113,11 +126,7 @@ export const layer = Layer.effect(
     const git = (cwd: string, ...args: string[]) => gitRaw(cwd, args).pipe(Effect.map((out) => out.trim()))
     const tryGit = (cwd: string, ...args: string[]) => git(cwd, ...args).pipe(Effect.orElseSucceed(() => undefined))
 
-    const gitDirectory = (p: string) =>
-      fs.stat(p).pipe(
-        Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
-        Effect.map((info) => (info === undefined || info.type !== "Directory" ? undefined : p)),
-      )
+    const gitDirectory = (p: string) => directoryAt(fs, p)
 
     const oneWorktreeChangeAtATime =
       (root: string) =>
@@ -184,35 +193,57 @@ export const layer = Layer.effect(
         Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args: ["read-tree"], message: e.message }))),
       )
 
-    return Service.of({
-      mainCheckout: Effect.fn("Git.mainCheckout")(function* (dir) {
-        const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
-
-        if (cwd === undefined) return yield* new NotInRepository({ path: dir })
-
-        const out = yield* git(
-          dir,
-          "rev-parse",
-          "--path-format=absolute",
-          "--show-toplevel",
-          "--git-dir",
-          "--git-common-dir",
-        ).pipe(
-          Effect.mapError(
-            (e) =>
-              new NotInRepository({
-                path: dir,
-                ...(!e.message.startsWith("fatal: not a git repository") && {
-                  action: `Git failed there: ${e.message}\nRepair git, then run it again; nothing was done.`,
-                }),
+    const revParseCheckout = (dir: string) =>
+      git(dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir").pipe(
+        Effect.mapError(
+          (e) =>
+            new NotInRepository({
+              path: dir,
+              ...(!e.message.startsWith("fatal: not a git repository") && {
+                action: `Git failed there: ${e.message}\nRepair git, then run it again; nothing was done.`,
               }),
-          ),
-        )
+            }),
+        ),
+        Effect.map((out) => {
+          const [top = "", gitDir, common = ""] = out.split("\n")
+          const isMain = gitDir !== "" && gitDir === common
 
-        const [top = "", gitDir, common = ""] = out.split("\n")
+          return { mainCheckout: isMain ? top : path.dirname(common), isMainCheckout: isMain }
+        }),
+      )
 
-        return gitDir === common ? top : path.dirname(common)
-      }),
+    const remoteReader = (dir: string) => {
+      let config: string | undefined
+      const urls = new Map<string, string | undefined>()
+
+      return (order: RemoteOrder = "ranked") =>
+        Effect.gen(function* () {
+          if (config === undefined)
+            config = (yield* tryGit(dir, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$")) ?? ""
+
+          for (const name of order === "project" ? projectRemotes(config) : rankedRemotes(config)) {
+            if (!urls.has(name)) urls.set(name, yield* tryGit(dir, "remote", "get-url", name))
+            const url = urls.get(name)
+
+            if (url !== undefined && parseRemote(url) !== undefined) return url
+          }
+
+          return undefined
+        })
+    }
+
+    const inspect: Interface["inspect"] = Effect.fn("Git.inspect")(function* (dir) {
+      const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
+
+      if (cwd === undefined) return yield* new NotInRepository({ path: dir })
+      const checkout = yield* revParseCheckout(dir)
+
+      return { ...checkout, remoteUrl: remoteReader(checkout.mainCheckout) } satisfies GitInspection
+    })
+
+    return Service.of({
+      inspect,
+      mainCheckout: Effect.fn("Git.mainCheckout")((dir) => Effect.map(inspect(dir), (info) => info.mainCheckout)),
       topLevel: Effect.fn("Git.topLevel")((dir) => git(dir, "rev-parse", "--show-toplevel")),
       insideWorkTree: Effect.fn("Git.insideWorkTree")((dir) =>
         git(dir, "rev-parse", "--is-inside-work-tree").pipe(
@@ -233,18 +264,7 @@ export const layer = Layer.effect(
       originUrl: Effect.fn("Git.originUrl")((dir) =>
         tryGit(dir, "config", "--get", "remote.origin.url").pipe(Effect.map((url) => url || undefined)),
       ),
-      remoteUrl: Effect.fn("Git.remoteUrl")(function* (dir, order = "ranked") {
-        const config = yield* tryGit(dir, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$")
-        const names = order === "project" ? projectRemotes(config ?? "") : rankedRemotes(config ?? "")
-
-        for (const name of names) {
-          const url = yield* tryGit(dir, "remote", "get-url", name)
-
-          if (url !== undefined && parseRemote(url) !== undefined) return url
-        }
-
-        return undefined
-      }),
+      remoteUrl: Effect.fn("Git.remoteUrl")((dir, order = "ranked") => remoteReader(dir)(order)),
       currentBranch: Effect.fn("Git.currentBranch")((dir) => git(dir, "branch", "--show-current")),
       uncommitted: Effect.fn("Git.uncommitted")((dir) =>
         git(dir, "status", "--porcelain", "--branch", "--untracked-files=all").pipe(

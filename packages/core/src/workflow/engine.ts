@@ -39,6 +39,7 @@ import { HARNESS_EXITED } from "../session/exits.ts"
 import { needsOf } from "../session/infos.ts"
 import { unwrapped } from "../session/replies.ts"
 import { requireSession, SessionStore } from "../session/store.ts"
+import { EXECUTION_ENDED } from "../session/transition.ts"
 import { WorkflowScript } from "./script.ts"
 import type { End, KeyedStep, ListedStep, RunningStep, RunRow } from "./sql.ts"
 import { WorkflowStore } from "./store.ts"
@@ -405,7 +406,7 @@ export const make = Effect.gen(function* () {
         message: `workflow.run: this session belongs to workflow run ${above}, whose agents start no workflow`,
         action: "Do the work yourself or start agents with vibest run; nothing was done.",
       })
-    const problem = script.check(code)
+    const problem = yield* script.check(code)
 
     if (problem !== undefined)
       return yield* new Workflow.InvalidWorkflow({ codeFile, message: `${codeFile}: ${problem}` })
@@ -450,10 +451,7 @@ export const make = Effect.gen(function* () {
       ProcessEvent.Ended,
       SessionEvent.InboxDropped,
       SessionEvent.InboxFailed,
-      SessionEvent.ExecutionCompleted,
-      SessionEvent.ExecutionFailed,
-      SessionEvent.ExecutionInterrupted,
-      SessionEvent.ExecutionUnresolved,
+      ...EXECUTION_ENDED,
       SessionEvent.Archived,
     ],
     ({ data }) => settle(SessionId.make(data.sessionId)),

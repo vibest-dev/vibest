@@ -1,0 +1,60 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/attention 00000000-0000-4000-8000-000000000002": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_000000000002FixtureFixture",
+          "sessionId": null,
+          "issueId": "iss_000000000009FixtureFixture",
+          "summary": "Which wrist?",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/issue 00000000-0000-4000-8000-000000000002 prj_000000000002FixtureFixture": {
+      "data": [
+        {
+          "issueId": "iss_000000000009FixtureFixture",
+          "projectId": "prj_000000000002FixtureFixture",
+          "number": 9,
+          "title": "Answer on the watch",
+          "status": "in_progress",
+          "sessions": [],
+          "artifacts": ["artifacts/plan.md"],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "attention-issue-att_000000000002FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"page-iss_000000000009FixtureFixture\")",
+    "any(.elements[]; .key == \"issue-page-status\")",
+    "any(.elements[]; .text == \"artifacts/plan.md\")",
+    "all(.elements[]; .text != \"Loading issue…\")"
+  ]
+}

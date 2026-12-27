@@ -1,19 +1,6 @@
 import { Effect, FileSystem, Option, Path, PlatformError, Predicate, Schema } from "effect"
 
-import { Git } from "./git.ts"
-
-const gitDirectory = (p: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-
-    const info = yield* fs
-      .stat(p)
-      .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)))
-
-    if (info === undefined || info.type !== "Directory") return undefined
-
-    return p
-  })
+import { directoryAt, Git } from "./git.ts"
 
 export const mainCheckout = (dir: string) => Git.Service.use((git) => git.mainCheckout(dir))
 
@@ -37,9 +24,9 @@ export const repositoryDirectoryName = Effect.fn("repositoryDirectoryName")(func
 
 export const allocationParentBlocked = Effect.fn("allocationParentBlocked")(function* (dir: string) {
   if (!(yield* entryTaken(dir))) return false
-
-  if ((yield* gitDirectory(dir)) === undefined) return true
   const fs = yield* FileSystem.FileSystem
+
+  if ((yield* directoryAt(fs, dir)) === undefined) return true
 
   return yield* fs.exists((yield* Path.Path).join(dir, ".git"))
 })

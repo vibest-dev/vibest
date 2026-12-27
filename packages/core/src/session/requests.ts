@@ -3,7 +3,7 @@ import { Form } from "@vibest/schema/form"
 import { Permission } from "@vibest/schema/permission"
 import { Session, type SessionNotFound } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Deferred, Effect, Layer, Predicate, type Schema } from "effect"
+import { Clock, Context, Deferred, Effect, Fiber, Layer, Predicate, type Schema } from "effect"
 
 import { Bus } from "../bus.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -13,17 +13,35 @@ import { requireSession, SessionStore } from "./store.ts"
 
 export * as SessionRequests from "./requests.ts"
 
+export const NOBODY_HERE =
+  "Nobody is here to answer: this run was scheduled.\nGo on without it, and say in your result what you left out."
+
+const refusal = (asks: Harness.HarnessAsks) =>
+  asks.type === "permission" ? asks.answer({ decision: "reject", message: NOBODY_HERE }) : asks.cancelled(NOBODY_HERE)
+
+type Submit = (
+  reply: Schema.Json,
+  closed: Effect.Effect<boolean>,
+) => Effect.Effect<{ message: string; expired: boolean } | undefined>
+
 interface Open {
   readonly sessionId: Session.Id
   readonly requestId: string
   readonly call: string
-  readonly asks: Harness.HarnessAsks
+  asks: Harness.HarnessAsks
+  readonly submit?: Submit | undefined
+  sending?: boolean
+  closed?: boolean
   readonly answered: Deferred.Deferred<Schema.Json | undefined>
   over: Effect.Effect<unknown>
 }
 
 export interface Interface {
-  readonly report: (id: Session.Id, request: Harness.HarnessRequest) => Effect.Effect<Schema.Json | undefined>
+  readonly report: (
+    id: Session.Id,
+    request: Harness.HarnessRequest,
+    submit?: Submit,
+  ) => Effect.Effect<Schema.Json | undefined>
   readonly list: (id: Session.Id) => Effect.Effect<ReadonlyArray<Harness.HarnessAsks>, SessionNotFound>
   readonly permissions: (id: Session.Id) => Effect.Effect<ReadonlyArray<Permission.Info>, SessionNotFound>
   readonly decide: (
@@ -73,6 +91,7 @@ const wrongIn = (fields: ReadonlyArray<Form.Field>, answer: Form.Answer) =>
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const scope = yield* Effect.scope
     const bus = yield* Bus.Service
     const sessionLive = yield* SessionLive.Service
     const sessionStore = yield* SessionStore.Service
@@ -88,7 +107,7 @@ export const layer = Layer.effect(
     const openOf = <T extends Harness.HarnessAsks["type"]>(id: Session.Id, type: T) =>
       Effect.map(requireSession(sessionStore, id), () =>
         [...open.values()].filter(
-          (request): request is Open & { readonly asks: Extract<Harness.HarnessAsks, { readonly type: T }> } =>
+          (request): request is Open & { asks: Extract<Harness.HarnessAsks, { readonly type: T }> } =>
             request.sessionId === id && request.asks.type === type,
         ),
       )
@@ -99,16 +118,32 @@ export const layer = Layer.effect(
       return request ?? (yield* new Form.FormNotFound({ sessionId: id, formId }))
     })
 
-    const give = (request: Open, answer: Schema.Json, over: Effect.Effect<unknown>) => {
-      request.over = over
+    const give = (request: Open, answer: Schema.Json | undefined, over: Effect.Effect<unknown>) =>
+      Deferred.completeWith(
+        request.answered,
+        Effect.sync(() => {
+          request.over = over
 
-      return Deferred.succeed(request.answered, answer)
-    }
+          return answer
+        }),
+      )
 
-    const settle = (sessionId: Session.Id, call: string) => {
+    const settle = (sessionId: Session.Id, call: string, cancelled: boolean) => {
       const settled = [...open.values()].find((request) => request.sessionId === sessionId && request.call === call)
 
-      return settled === undefined ? Effect.void : Deferred.succeed(settled.answered, undefined)
+      if (settled === undefined) return Effect.void
+
+      if (settled.sending) {
+        settled.closed = true
+
+        return Effect.void
+      }
+
+      return give(
+        settled,
+        undefined,
+        cancelled ? bus.publish(Form.Event.Cancelled, { sessionId, formId: settled.requestId }) : settled.over,
+      )
     }
 
     const told = (sessionId: Session.Id, requestId: string, asks: Harness.HarnessAsks) =>
@@ -125,13 +160,13 @@ export const layer = Layer.effect(
             over: bus.publish(Form.Event.Replied, { sessionId, formId: requestId }),
           }
 
-    const ask = (sessionId: Session.Id, call: string, asks: Harness.HarnessAsks) =>
+    const ask = (sessionId: Session.Id, call: string, asks: Harness.HarnessAsks, submit?: Submit) =>
       Effect.acquireUseRelease(
         Effect.gen(function* () {
           const requestId = `req_${yield* nextId(yield* Clock.currentTimeMillis)}`
           const { asked, over } = told(sessionId, requestId, asks)
           const answered = yield* Deferred.make<Schema.Json | undefined>()
-          const opened: Open = { sessionId, requestId, call, asks, answered, over }
+          const opened: Open = { sessionId, requestId, call, asks, answered, over, submit }
           open.set(requestId, opened)
           yield* setAsking(sessionId)
           yield* asked
@@ -147,9 +182,68 @@ export const layer = Layer.effect(
           }),
       )
 
+    const respond = Effect.fnUntraced(
+      function* (
+        request: Effect.Success<ReturnType<typeof formOf>>,
+        reply: Schema.Json,
+        over: Effect.Effect<unknown>,
+        choices?: Form.Answer,
+      ) {
+        const { sessionId, requestId: formId, submit } = request
+        const missing = new Form.FormNotFound({ sessionId, formId })
+
+        if (request.sending || (yield* Deferred.isDone(request.answered))) return yield* missing
+
+        if (submit !== undefined) {
+          request.sending = true
+
+          const failure = yield* submit(
+            reply,
+            Effect.sync(() => request.closed === true),
+          )
+
+          if (failure !== undefined) {
+            request.sending = false
+
+            if (failure.expired) yield* settle(sessionId, request.call, true)
+            else {
+              const { form } = request.asks
+
+              const fields = form.fields.map((field): Form.Field => {
+                const value = choices?.[field.key]
+
+                if (field.type === "string" && Predicate.isString(value)) return { ...field, default: value }
+
+                if (field.type === "multiselect" && Array.isArray(value)) return { ...field, default: value }
+
+                return field
+              })
+
+              request.asks = { ...request.asks, form: { ...form, fields } }
+              yield* bus.publish(Form.Event.Created, { sessionId, form: { id: formId, ...request.asks.form } })
+            }
+
+            return yield* new Form.InvalidFormAnswer({ sessionId, formId, message: failure.message })
+          }
+        }
+
+        if (!(yield* give(request, reply, over))) return yield* missing
+      },
+      (effect, request) =>
+        request.submit === undefined
+          ? effect
+          : effect.pipe(Effect.forkIn(scope, { startImmediately: true }), Effect.flatMap(Fiber.join)),
+    )
+
     return Service.of({
-      report: Effect.fn("SessionRequests.report")((id, { call, asks }) =>
-        asks === undefined ? Effect.as(settle(id, call), undefined) : ask(id, call, asks),
+      report: Effect.fn("SessionRequests.report")((id, { call, asks }, submit) =>
+        asks == null
+          ? Effect.as(settle(id, call, asks === null), undefined)
+          : Effect.flatMap(sessionStore.unattended(id), (run) => {
+              if (run === undefined) return ask(id, call, asks, submit)
+
+              return Effect.succeed(submit === undefined ? refusal(asks) : undefined)
+            }),
       ),
       list: Effect.fn("SessionRequests.list")((id) =>
         Effect.map(requireSession(sessionStore, id), () =>
@@ -182,8 +276,7 @@ export const layer = Layer.effect(
         if (message !== undefined) return yield* new Form.InvalidFormAnswer({ sessionId: id, formId, message })
         const over = bus.publish(Form.Event.Replied, { sessionId: id, formId, answer })
 
-        if (!(yield* give(request, request.asks.answer(answer), over)))
-          return yield* new Form.FormNotFound({ sessionId: id, formId })
+        yield* respond(request, request.asks.answer(answer), over, answer)
       }),
       cancel: Effect.fn("SessionRequests.cancel")(function* (id, formId, message) {
         const request = yield* formOf(id, formId)
@@ -197,7 +290,7 @@ export const layer = Layer.effect(
           })
         const over = bus.publish(Form.Event.Cancelled, { sessionId: id, formId })
 
-        if (!(yield* give(request, answer, over))) return yield* new Form.FormNotFound({ sessionId: id, formId })
+        yield* respond(request, answer, over)
       }),
     })
   }),

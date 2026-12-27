@@ -2,13 +2,15 @@
 //!
 //! The Attention detail's form: an attention item's A2UI v1.0 messages as a surface, laid out against the data the
 //! person edits (herdr-app vibest-hub/attention-ui.ts). A surface the desktop cannot draw (an unknown component or
-//! function, a shared or missing child, an image) is refused, and the detail shows the summary instead.
+//! function, a shared or missing child) is refused, and the detail shows the summary instead. A picture refuses
+//! nothing: its words stand in its place.
 
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
 mod dock;
+mod pictures;
 
 pub use dock::{Dock, split};
 
@@ -361,8 +363,7 @@ pub fn surface_of(messages: &[Value]) -> Option<Surface> {
     let count = parts.len();
     let components: HashMap<String, Component> = parts.into_iter().collect();
     let drawable = Surface { components, data };
-    (drawable.components.len() == count && is_tree(&drawable.components) && layout(&drawable, &drawable.data).is_some())
-        .then_some(drawable)
+    (drawable.components.len() == count && is_tree(&drawable.components)).then_some(drawable)
 }
 
 fn keys_of(path: &str) -> Vec<String> {
@@ -516,17 +517,16 @@ fn path_of(value: &Dynamic) -> Option<String> {
     }
 }
 
-fn shows_image(node: &Drawn) -> bool {
-    match node {
-        Drawn::Text { text, .. } => text.contains("!["),
-        Drawn::Card { child, .. } => shows_image(child),
-        Drawn::Stack { children, .. } => children.iter().any(shows_image),
-        _ => false,
+/// The text of a Text or of a button, with each picture given as its words.
+fn without_pictures(words: String) -> String {
+    match pictures::cut(&words) {
+        Some(parts) => parts.into_iter().map(|(_, part)| part).collect::<Vec<_>>().join(" "),
+        None => words,
     }
 }
 
-/// The surface laid out against the data, or None when it shows an image.
-pub fn layout(surface: &Surface, data: &Data) -> Option<Drawn> {
+/// The surface laid out against the data.
+pub fn layout(surface: &Surface, data: &Data) -> Drawn {
     fn draw(id: &str, surface: &Surface, data: &Data) -> Drawn {
         let c = &surface.components[id];
         let id = id.to_string();
@@ -548,12 +548,31 @@ pub fn layout(surface: &Surface, data: &Data) -> Option<Drawn> {
                 child: Box::new(draw(child, surface, data)),
             },
             Kind::Divider => Drawn::Divider,
-            Kind::Text { text: t, caption } => Drawn::Text {
-                id,
-                grow: c.grow,
-                caption: *caption,
-                text: text(t, data),
-            },
+            Kind::Text { text: t, caption } => {
+                let words = text(t, data);
+                let Some(parts) = pictures::cut(&words) else {
+                    return Drawn::Text {
+                        id,
+                        grow: c.grow,
+                        caption: *caption,
+                        text: words,
+                    };
+                };
+                let part = |(at, (is_picture, text))| Drawn::Text {
+                    id: format!("{id}-{at}"),
+                    grow: false,
+                    // In the quiet colour.
+                    caption: *caption || is_picture,
+                    text,
+                };
+                Drawn::Stack {
+                    row: false,
+                    grow: c.grow,
+                    align: None,
+                    justify: None,
+                    children: parts.into_iter().enumerate().map(part).collect(),
+                }
+            }
             Kind::Button {
                 child,
                 primary,
@@ -562,7 +581,7 @@ pub fn layout(surface: &Surface, data: &Data) -> Option<Drawn> {
             } => Drawn::Button(Button {
                 id,
                 label: match &surface.components[child].kind {
-                    Kind::Text { text: t, .. } => text(t, data),
+                    Kind::Text { text: t, .. } => without_pictures(text(t, data)),
                     _ => String::new(),
                 },
                 primary: *primary,
@@ -624,8 +643,7 @@ pub fn layout(surface: &Surface, data: &Data) -> Option<Drawn> {
             }
         }
     }
-    let root = draw("root", surface, data);
-    (!shows_image(&root)).then_some(root)
+    draw("root", surface, data)
 }
 
 /// The text fields of a layout, in order.
@@ -650,151 +668,4 @@ pub fn chosen(many: bool, options: &[Choice], value: &str) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    fn required(path: &str, message: &str) -> Value {
-        json!({"condition": {"@call": "required", "args": {"value": {"@path": path}}}, "message": message})
-    }
-
-    /// What the A2UI compiler makes of a form with every component.
-    fn every_component() -> Vec<Value> {
-        vec![json!({"version": "v1.0", "createSurface": {
-            "surfaceId": "attention",
-            "dataModel": {"plan": ["b"], "keep": true, "note": ""},
-            "components": [
-                {"id": "root", "component": "Card", "child": "column"},
-                {"id": "column", "component": "Column", "children": ["bold", "small", "plan", "keep", "line", "note", "row"]},
-                {"id": "bold", "component": "Text", "text": "**Pick** a plan"},
-                {"id": "small", "component": "Text", "text": "Small print", "variant": "caption"},
-                {"id": "plan", "component": "ChoicePicker", "options": [{"label": "Plan A", "value": "a"}, {"label": "Plan B", "value": "b"}], "value": {"@path": "/plan"}},
-                {"id": "keep", "component": "CheckBox", "label": "Keep the old table", "value": {"@path": "/keep"}},
-                {"id": "line", "component": "Divider"},
-                {"id": "note", "component": "TextField", "label": "Note", "value": {"@path": "/note"}, "placeholder": "Why", "weight": 1},
-                {"id": "row", "component": "Row", "children": ["go", "wait"], "align": "end", "justify": "spaceBetween"},
-                {"id": "go-label", "component": "Text", "text": "Go"},
-                {"id": "go", "component": "Button", "child": "go-label", "variant": "primary",
-                    "action": {"event": {"name": "reply", "userMessage": {"@call": "formatString", "args": {"value": "Plan ${/plan}, keep ${/keep}: ${/note}"}}}},
-                    "@checks": [required("/note", "Write a note first")]},
-                {"id": "wait-label", "component": "Text", "text": "Wait"},
-                {"id": "wait", "component": "Button", "child": "wait-label", "action": {"event": {"name": "reply", "userMessage": "Wait."}}}
-            ]
-        }})]
-    }
-
-    fn column(root: &Drawn) -> &[Drawn] {
-        match root {
-            Drawn::Card { child, .. } => match child.as_ref() {
-                Drawn::Stack { children, .. } => children,
-                other => panic!("{other:?}"),
-            },
-            other => panic!("{other:?}"),
-        }
-    }
-
-    fn buttons(root: &Drawn) -> &[Drawn] {
-        match &column(root)[6] {
-            Drawn::Stack {
-                children, row: true, ..
-            } => children,
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn draws_every_component_of_the_set() {
-        let surface = surface_of(&every_component()).expect("drawable");
-        let root = layout(&surface, &surface.data).unwrap();
-        let parts = column(&root);
-        assert!(matches!(&parts[0], Drawn::Text { text, caption: false, .. } if text == "**Pick** a plan"));
-        assert!(matches!(&parts[1], Drawn::Text { caption: true, .. }));
-        match &parts[2] {
-            Drawn::Choice {
-                many, path, options, ..
-            } => {
-                assert!(!many);
-                assert_eq!(path.as_deref(), Some("/plan"));
-                assert_eq!(options.iter().map(|o| o.on).collect::<Vec<_>>(), [false, true]);
-            }
-            other => panic!("{other:?}"),
-        }
-        assert!(matches!(&parts[3], Drawn::Check { on: true, .. }));
-        assert_eq!(parts[4], Drawn::Divider);
-        assert!(
-            matches!(&parts[5], Drawn::Field(TextField { grow: true, long: false, placeholder, .. }) if placeholder == "Why")
-        );
-        assert_eq!(fields_of(&root).len(), 1);
-        match buttons(&root) {
-            [Drawn::Button(go), Drawn::Button(wait)] => {
-                assert_eq!((go.label.as_str(), go.primary), ("Go", true));
-                let blocked = Blocked {
-                    why: "Write a note first".into(),
-                    about: Some("note".into()),
-                };
-                assert_eq!(go.blocked, Some(blocked));
-                assert_eq!((wait.primary, &wait.blocked), (false, &None));
-                assert_eq!(wait.reply.as_deref(), Some("Wait."));
-            }
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_reply_follows_what_the_person_picked_and_typed() {
-        let surface = surface_of(&every_component()).unwrap();
-        let mut data = surface.data.clone();
-        set_at(&mut data, "/plan", json!(["a"]));
-        set_at(&mut data, "/keep", json!(false));
-        set_at(&mut data, "/note", json!("after the release"));
-        let root = layout(&surface, &data).unwrap();
-        match &buttons(&root)[0] {
-            Drawn::Button(Button { blocked, reply, .. }) => {
-                assert_eq!(*blocked, None);
-                assert_eq!(reply.as_deref(), Some("Plan a, keep false: after the release"));
-            }
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn choices_toggle_for_many_and_replace_for_one() {
-        let options = vec![
-            Choice {
-                label: "A".into(),
-                value: "a".into(),
-                on: true,
-            },
-            Choice {
-                label: "B".into(),
-                value: "b".into(),
-                on: false,
-            },
-        ];
-        assert_eq!(chosen(false, &options, "b"), json!(["b"]));
-        assert_eq!(chosen(true, &options, "b"), json!(["a", "b"]));
-        assert_eq!(chosen(true, &options, "a"), json!([]));
-    }
-
-    #[test]
-    fn refuses_what_it_cannot_draw() {
-        let mut shared = every_component();
-        shared[0]["createSurface"]["components"][1]["children"] = json!(["bold", "bold"]);
-        assert_eq!(surface_of(&shared), None);
-        let mut image = every_component();
-        image[0]["createSurface"]["components"][2]["text"] = json!("![chart](a.png)");
-        assert_eq!(surface_of(&image), None);
-        let mut unknown = every_component();
-        unknown[0]["createSurface"]["components"][6]["component"] = json!("Slider");
-        assert_eq!(surface_of(&unknown), None);
-        assert_eq!(surface_of(&[every_component(), every_component()].concat()), None);
-    }
-
-    #[test]
-    fn sets_nested_paths() {
-        let mut data = Data::new();
-        set_at(&mut data, "/a/b~1c", json!(1));
-        assert_eq!(Value::Object(data), json!({"a": {"b/c": 1}}));
-    }
-}
+mod tests;

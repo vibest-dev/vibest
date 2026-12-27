@@ -9,6 +9,7 @@ use vibest_client::store::PanelMode;
 use vibest_kernel::App;
 use vibest_terminal::session::Terminal;
 use vibest_ui::stories::{Story, show};
+use vibest_ui::style::SPACING_6;
 use vibest_ui::theme::{DARK, Palette};
 
 use crate::input::Preedit;
@@ -51,7 +52,7 @@ fn play(app: &mut App, output: &str) {
 fn page(app: &App, cx: &mut Cx<App>, size: (f32, f32)) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let page = el().w_full().h_full().padding(24.0).fill(p.canvas);
+    let page = el().w_full().h_full().padding(SPACING_6).fill(p.canvas);
     page.child(view(app, cx, "story", size, (true, PanelMode::Split)))
 }
 
@@ -80,7 +81,7 @@ fn not_live(app: &mut App) {
         let none = still::placeholder(app, cx, &none, narrow);
         let k = cx.kit();
         let p = k.ext::<Palette>();
-        let page = col().w_full().h_full().padding(24.0).gap(24.0).fill(p.canvas);
+        let page = col().w_full().h_full().padding(SPACING_6).gap(SPACING_6).fill(p.canvas);
         page.children([(last, size), (none, narrow)].map(|(pane, size)| el().size(size.0, size.1).child(pane)))
     });
 }

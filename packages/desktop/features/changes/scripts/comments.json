@@ -177,13 +177,25 @@
       "type": "tap",
       "key": "comments-send",
       "wait_s": 2
+    },
+    {
+      "t": 8.1,
+      "type": "move",
+      "key": "shown-sent-2",
+      "wait_s": 2
+    },
+    {
+      "t": 8.6,
+      "type": "tap",
+      "key": "comments",
+      "wait_s": 2
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"shown-comment-2\")",
     "any(.elements[]; .key == \"listed-sent-1\")",
     "any(.elements[]; .key == \"listed-sent-2\")",
-    "any(.elements[]; .key == \"comments\" and .label == \"Comments\")",
+    "any(.elements[]; .key == \"comments\" and .label == \"2 comments sent\")",
     "any(.elements[]; .key == \"comments-agent\" and .label == \"Send to: Helper A\")",
     "any(.elements[]; .key == \"comments-send\" and .disabled)",
     "any(.elements[]; .text == \"Why cut?\")",

@@ -1,14 +1,12 @@
 export const sidebarRevealIndex = (
-  projectCount: number,
+  rowCount: number,
   linkCount: number,
-  projectIndex: number,
+  activeRow: number,
   spaceActiveAt: number,
 ): number => {
-  if (projectIndex >= 0) return 1 + projectIndex
+  if (activeRow >= 0) return 1 + activeRow
 
   if (spaceActiveAt < 0) return -1
 
-  const projectRows = projectCount === 0 ? 1 : projectCount
-
-  return 1 + projectRows + linkCount + 1 + spaceActiveAt
+  return 1 + Math.max(1, rowCount) + linkCount + 1 + spaceActiveAt
 }

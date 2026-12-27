@@ -715,10 +715,20 @@ pub fn pull_detail(json: &str) -> Result<PullDetail, String> {
     })
 }
 
+/// What is said when GitHub cannot be reached.
 pub(crate) const OFFLINE: &str = "Offline";
 
 fn install(machine: Option<&str>) -> String {
     format!("Install the GitHub CLI on {}", machine.unwrap_or(HERE_WITHIN))
+}
+
+fn sign_in(machine: Option<&str>) -> String {
+    format!("Run gh auth login on {}", machine.unwrap_or(HERE_WITHIN))
+}
+
+/// The notice says what to do first, or that GitHub cannot be reached: nothing has failed.
+pub fn is_no_failure(notice: &str, machine: Option<&str>) -> bool {
+    [install(machine), sign_in(machine), OFFLINE.into()].contains(&notice.into())
 }
 
 fn says(text: &str, any: &[&str]) -> bool {
@@ -740,7 +750,7 @@ pub fn gh_failed(code: i32, stderr: &str, machine: Option<&str>) -> String {
     if code == 127 {
         install(machine)
     } else if code == 4 || says(stderr, &["gh auth login", "http 401", "bad credentials"]) {
-        format!("Run gh auth login on {}", machine.unwrap_or(HERE_WITHIN))
+        sign_in(machine)
     } else {
         OFFLINE.into()
     }

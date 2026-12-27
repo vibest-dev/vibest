@@ -40,7 +40,7 @@ const download = async ({ fetch, url }: PrepareClaudeTypes): Promise<Uint8Array>
       return answer
     },
     catch: (cause) => cause,
-  }).pipe(Effect.retry({ times: 3, schedule: Schedule.exponential("500 millis") }), Effect.runPromise)
+  }).pipe(Effect.retry({ times: 6, schedule: Schedule.exponential("500 millis") }), Effect.runPromise)
 
   if (!response.ok) throw refused(url, response.status)
 

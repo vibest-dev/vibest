@@ -27,6 +27,7 @@ export interface StartRequest {
   readonly launched: SessionRef | null
   readonly attempt?: number
   readonly task?: StartTask
+  readonly opened?: number
   readonly originTab: string | null
 }
 
@@ -86,7 +87,7 @@ export interface ShownConversation {
   readonly projectKey: string
   readonly spaceId: string
   readonly tabId: string
-  readonly session: SessionRef
+  readonly session: SessionRef | null
 }
 
 export interface OpenSpace {
@@ -108,7 +109,11 @@ export const projectAfterLastTab = (
 
   if (!group) return null
 
-  if (group.tops.some((s) => sameSession(s.session, shown.session)))
+  const { session } = shown
+
+  if (session === null) return space ? null : group
+
+  if (group.tops.some((s) => sameSession(s.session, session)))
     return space?.tabs.some((t) => t.id === shown.tabId) ? null : group
 
   return group.tops.length === 0 ? group : null

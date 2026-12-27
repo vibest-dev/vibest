@@ -290,6 +290,130 @@ it.effect("a repository's root and its place are each one git call, without aski
   }).pipe(Effect.provide(files), Effect.scoped),
 )
 
+it.effect(
+  "Git.inspect uses rev-parse for main and linked checkouts and reads remotes at the main root once per name",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const base = yield* fs.realPath(yield* tempDirectory("vibest-inspect-"))
+      const repo = path.join(base, "repo")
+      const wt = path.join(base, "wt")
+      const sepWork = path.join(base, "sep-work")
+      const sepGit = path.join(base, "sep", ".git")
+
+      yield* fs.makeDirectory(repo, { recursive: true })
+      yield* fs.makeDirectory(wt, { recursive: true })
+      yield* fs.makeDirectory(sepWork, { recursive: true })
+
+      let remoteConfig = [
+        "remote.origin.url https://github.com/fork/repo.git",
+        "remote.upstream.url git@github.com:org/repo.git",
+      ].join("\n")
+
+      const remoteUrls = new Map([
+        ["origin", "https://github.com/fork/repo.git"],
+        ["upstream", "git@github.com:org/repo.git"],
+      ])
+
+      const fake = FakeSpawner.make((call) => {
+        const verb = call.args[1]
+
+        if (verb === "rev-parse") {
+          if (call.cwd === wt) return { stdout: `${wt}\n${repo}/.git/worktrees/wt\n${repo}/.git\n` }
+
+          if (call.cwd === sepWork) return { stdout: `${sepWork}\n${sepGit}\n${sepGit}\n` }
+
+          return { stdout: `${repo}\n${repo}/.git\n${repo}/.git\n` }
+        }
+
+        if (verb === "config") {
+          assert.strictEqual(call.cwd, repo)
+
+          return { stdout: `${remoteConfig}\n` }
+        }
+
+        if (verb === "remote" && call.args[2] === "get-url") {
+          assert.strictEqual(call.cwd, repo)
+          const url = remoteUrls.get(call.args[3]!)
+
+          return url === undefined ? { exitCode: 1 } : { stdout: `${url}\n` }
+        }
+
+        return { exitCode: 1 }
+      })
+
+      const git = yield* Git.Service.pipe(
+        Effect.provide(Git.layer),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fake.spawner),
+      )
+
+      let mark = 0
+      const recent = () => fake.calls.slice(mark)
+
+      mark = fake.calls.length
+      const mainInfo = yield* git.inspect(repo)
+      assert.strictEqual(mainInfo.mainCheckout, repo)
+      assert.isTrue(mainInfo.isMainCheckout)
+      assert.strictEqual(yield* mainInfo.remoteUrl("ranked"), "git@github.com:org/repo.git")
+      assert.strictEqual(yield* mainInfo.remoteUrl("project"), "https://github.com/fork/repo.git")
+      assert.strictEqual(yield* mainInfo.remoteUrl("ranked"), "git@github.com:org/repo.git")
+      assert.deepStrictEqual(
+        recent().map((call) => [call.cwd, call.args.slice(1, 4)]),
+        [
+          [repo, ["rev-parse", "--path-format=absolute", "--show-toplevel"]],
+          [repo, ["config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$"]],
+          [repo, ["remote", "get-url", "upstream"]],
+          [repo, ["remote", "get-url", "origin"]],
+        ],
+      )
+
+      mark = fake.calls.length
+      const wtInfo = yield* git.inspect(wt)
+      assert.strictEqual(wtInfo.mainCheckout, repo)
+      assert.isFalse(wtInfo.isMainCheckout)
+      assert.strictEqual(yield* wtInfo.remoteUrl("ranked"), "git@github.com:org/repo.git")
+      assert.strictEqual(yield* wtInfo.remoteUrl("project"), "https://github.com/fork/repo.git")
+      assert.deepStrictEqual(
+        recent().map((call) => [call.cwd, call.args[1]]),
+        [
+          [wt, "rev-parse"],
+          [repo, "config"],
+          [repo, "remote"],
+          [repo, "remote"],
+        ],
+      )
+
+      remoteConfig = ["remote.origin.url file:///local/repo", "remote.upstream.url git@github.com:org/repo.git"].join(
+        "\n",
+      )
+      remoteUrls.set("origin", "file:///local/repo")
+
+      mark = fake.calls.length
+      const fallbackInfo = yield* git.inspect(wt)
+      assert.strictEqual(yield* fallbackInfo.remoteUrl("ranked"), "git@github.com:org/repo.git")
+      assert.strictEqual(yield* fallbackInfo.remoteUrl("project"), "git@github.com:org/repo.git")
+      assert.deepStrictEqual(
+        recent().map((call) => call.args.slice(1, 4)),
+        [
+          ["rev-parse", "--path-format=absolute", "--show-toplevel"],
+          ["config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$"],
+          ["remote", "get-url", "upstream"],
+          ["remote", "get-url", "origin"],
+        ],
+      )
+
+      mark = fake.calls.length
+      const sepInfo = yield* git.inspect(sepWork)
+      assert.strictEqual(sepInfo.mainCheckout, sepWork)
+      assert.isTrue(sepInfo.isMainCheckout)
+      assert.deepStrictEqual(
+        recent().map((call) => call.args[1]),
+        ["rev-parse"],
+      )
+    }).pipe(Effect.provide(files), Effect.scoped),
+)
+
 it.effect("Git.mainCheckout names what git said when git itself fails", () =>
   Effect.gen(function* () {
     const repo = yield* tempDirectory("vibest-broken-git-")

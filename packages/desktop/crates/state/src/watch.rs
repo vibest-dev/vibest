@@ -501,6 +501,30 @@ pub enum News {
     Commands(String),
     /// All of this machine: it connected, and what happened before is not known.
     Connected(String),
+    /// What can change the workflow runs a session started: an agent it started changed, or a message for it came.
+    Runs {
+        environment_id: String,
+        creator_session_id: String,
+        /// The agent that changed; None for a message.
+        session_id: Option<String>,
+    },
+}
+
+/// What an event says of workflow runs, which vibestd does not announce.
+pub fn runs_news_of(event: &Event) -> Option<News> {
+    match event {
+        Event::SessionUpdated(e) => Some(News::Runs {
+            environment_id: e.data.session.environment_id.to_string(),
+            creator_session_id: e.data.session.parent_session_id.as_deref()?.to_string(),
+            session_id: Some(e.data.session.session_id.to_string()),
+        }),
+        Event::SessionInboxEnqueued(e) => Some(News::Runs {
+            environment_id: environment_of(event).to_string(),
+            creator_session_id: e.data.session_id.to_string(),
+            session_id: None,
+        }),
+        _ => None,
+    }
 }
 
 /// What an event says of the conversations. That one has more messages is told on the stream of its session only.
@@ -714,10 +738,11 @@ mod tests {
         assert_eq!(shop.earlier[1].session.title, "Agent 1");
         let mut list = crate::agent_tree::Earlier::default();
         list.toggle(shop.key.clone());
-        let (rows, more) = list.rows(shop, "agent 1");
+        let (rows, more) = list.rows(shop);
         assert!(!more);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].card.session.session.title, "Agent 1");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].card.session.session.title, "Agent 3");
+        assert_eq!(rows[1].card.session.session.title, "Agent 1");
         for changed in [info(3, 1, "running", 6), info(2, 2, "archived", 7)] {
             apply_event(&mut state, &event("session.updated", json!({ "session": changed })), 0);
         }
@@ -738,7 +763,7 @@ mod tests {
         let mut ended_after = |task: Value, terminal: Value, execution: Value| {
             let session = json!({
                 "sessionId": id, "environmentId": here, "projectId": "prj_000000000001FixtureFixture",
-                "parentSessionId": null, "title": "entry", "agent": "general", "harness": "pi",
+                "parentSessionId": null, "title": "Plan the release", "agent": "general", "harness": "pi",
                 "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": terminal,
                 "to": [], "task": task, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
             });

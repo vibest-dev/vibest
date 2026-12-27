@@ -1,7 +1,8 @@
 import { type SessionId, sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
+import { ProcessEvent } from "@vibest/schema/process-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, Layer, Option, Path } from "effect"
+import { Clock, Context, Effect, Layer, Option, Path, Stream } from "effect"
 
 import * as Guard from "../agent/guard.ts"
 import { Bus } from "../bus.ts"
@@ -10,10 +11,14 @@ import { PlatformNode } from "../effect/platform.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
+import * as Reactor from "../reactor.ts"
 import { alive, Runtimes } from "../runtime/registry.ts"
-import { Session } from "../session.ts"
-import { jsonObject, promptOf, executionEndOf, type ObservedEnd } from "../session/replies.ts"
+import { Delivery } from "../session/delivery.ts"
+import { Reconcile } from "../session/reconcile.ts"
+import { jsonObject, promptOf, executionEndOf, requestOf, type ObservedEnd } from "../session/replies.ts"
+import { SessionRequests } from "../session/requests.ts"
 import { SessionStore } from "../session/store.ts"
+import { EXECUTION_ENDED } from "../session/transition.ts"
 import { Harnesses } from "./registry.ts"
 import { limitSeen, Subscriptions } from "./subscriptions.ts"
 
@@ -29,13 +34,65 @@ const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
-  const sessions = yield* Session.Service
+  const delivery = yield* Delivery.Service
+  const reconcile = yield* Reconcile.Service
   const harnesses = yield* Harnesses.Service
   const plugins = yield* Plugins.Service
   const runtimes = yield* Runtimes.Service
   const subscriptions = yield* Subscriptions.Service
   const layout = yield* Layout
   const path = yield* Path.Path
+  const requests = yield* SessionRequests.Service
+  const scope = yield* Effect.scope
+
+  const request = Effect.fn("Integration.request")(function* (
+    id: SessionId,
+    process: number,
+    adapter: HarnessDefinition,
+    raw: string,
+  ) {
+    const reported = yield* requestOf(adapter, raw)
+
+    if (reported === undefined) return
+
+    if (adapter.delivery !== "typed" || reported.asks?.type !== "form") return yield* requests.report(id, reported)
+    const count = reported.asks.form.fields.length
+
+    const question = Effect.gen(function* () {
+      const ends = yield* bus.subscribe([...EXECUTION_ENDED, ProcessEvent.Ended])
+      const execution = yield* sessionStore.openExecution(id)
+
+      if (execution === undefined || (yield* sessionStore.currentProcessId(id)) !== process) return
+
+      let expired = false
+
+      yield* Stream.fromSubscription(ends).pipe(
+        Stream.filter(
+          ({ data }) =>
+            data.sessionId === id &&
+            ("executionId" in data ? data.executionId === execution : data.processId === process),
+        ),
+        Stream.runHead,
+        Effect.andThen(() => {
+          expired = true
+
+          return requests.report(id, { call: reported.call, asks: null })
+        }),
+        Effect.forkScoped,
+      )
+      yield* requests.report(id, reported, (reply, closed) =>
+        delivery
+          .answerQuestion(id, execution, { count, closed }, reply)
+          .pipe(Effect.map((message) => (message === undefined ? undefined : { message, expired }))),
+      )
+    })
+
+    yield* question.pipe(
+      Effect.scoped,
+      Reactor.logFailure(`answer a question of ${id}`),
+      Effect.forkIn(scope, { startImmediately: true }),
+    )
+  })
 
   const noteConversation = (definition: HarnessDefinition, who: HookCaller, raw: string) =>
     Effect.gen(function* () {
@@ -110,7 +167,7 @@ const make = Effect.gen(function* () {
     if (end.status === "interrupted" && (yield* terminalClosed(who))) {
       yield* Effect.log(`execution end ${who.id} (${end.harness}, interrupted as its terminal closed: an exit)`)
 
-      return yield* sessions.check(who.id, who.process)
+      return yield* reconcile.check(who.id, who.process)
     }
 
     const written = yield* observedEnd(who, end.limited ? yield* withReset(who, end) : end)
@@ -127,10 +184,10 @@ const make = Effect.gen(function* () {
 
     if (prompt === undefined) return
 
-    if ("compacting" in prompt) return yield* sessions.compaction(who.id, prompt.compacting)
+    if ("compacting" in prompt) return yield* reconcile.compaction(who.id, prompt.compacting)
 
     if ("messageIds" in prompt) {
-      if (prompt.refused) return yield* sessions.refused(who.id, prompt.messageIds, prompt.draft)
+      if (prompt.refused) return yield* delivery.refused(who.id, prompt.messageIds, prompt.draft)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       return execution === undefined ? undefined : { executionId: execution }
@@ -157,7 +214,7 @@ const make = Effect.gen(function* () {
       return { executionId: launchMessage }
     }
 
-    const execution = yield* sessions.userPrompt(
+    const execution = yield* delivery.userPrompt(
       who.id,
       prompt.text,
       yield* Clock.currentTimeMillis,
@@ -187,6 +244,20 @@ const make = Effect.gen(function* () {
     return { processId: process, ...(executionId !== undefined && { executionId }) }
   })
 
+  const refusedUnattended = Effect.fn("Integration.refusedUnattended")(function* (
+    id: SessionId,
+    adapter: HarnessDefinition,
+    raw: string,
+  ) {
+    if (adapter.delivery !== "typed") return undefined
+    const event = jsonObject(raw)
+    const plans = event !== undefined && adapter.asksForPlan?.(event) === true
+
+    if (!plans && (yield* requestOf(adapter, raw))?.asks == null) return undefined
+
+    return (yield* sessionStore.unattended(id)) === undefined ? undefined : SessionRequests.NOBODY_HERE
+  })
+
   const guard = Effect.fn("Integration.guard")(
     function* (sessionId: string, raw: string) {
       const row = yield* sessionStore.sessionIdentity(sessionId)
@@ -213,7 +284,7 @@ const make = Effect.gen(function* () {
       sessionStore.noteConversation(id, conversation, process),
   )
 
-  return { executionEnd, observedEnd, prompt, ready, conversation, guard }
+  return { executionEnd, observedEnd, prompt, ready, conversation, guard, refusedUnattended, request }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -232,7 +303,9 @@ export const node = LayerNode.make({
     Harnesses.node,
     Plugins.node,
     Runtimes.node,
-    Session.node,
+    Delivery.node,
+    Reconcile.node,
+    SessionRequests.node,
     Subscriptions.node,
     PlatformNode.layout,
     PlatformNode.path,

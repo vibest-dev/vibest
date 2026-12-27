@@ -1,0 +1,90 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "programs": [
+    {
+      "words": ["gh"],
+      "stdout": "{\"data\":{\"r0\":{\"open\":{\"totalCount\":1,\"nodes\":[{\"number\":7,\"title\":\"Say when the shop opens\",\"url\":\"https://github.com/acme/notes/pull/7\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":2,\"deletions\":1,\"updatedAt\":\"2026-12-23T12:00:00Z\",\"headRefName\":\"hours\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]},\"merged\":{\"totalCount\":0,\"nodes\":[]},\"closed\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    }
+  ],
+  "after": {
+    "GET /api/issue 00000000-0000-4000-8000-000000000001 prj_000000000005FixtureFixture": [
+      {
+        "answers": {
+          "GET /api/project 00000000-0000-4000-8000-000000000001": {
+            "data": [
+              {
+                "projectId": "prj_000000000001FixtureFixture",
+                "directory": "/Users/me/code/vibest",
+                "archivedAt": null,
+                "repositories": [
+                  {
+                    "path": "/Users/me/code/vibest",
+                    "identity": "github.com/acme/vibest"
+                  }
+                ]
+              },
+              {
+                "projectId": "prj_000000000003FixtureFixture",
+                "directory": "/Users/me/forks/vibest",
+                "archivedAt": null,
+                "repositories": [
+                  {
+                    "path": "/Users/me/forks/vibest",
+                    "identity": "github.com/me/vibest"
+                  }
+                ]
+              },
+              {
+                "projectId": "prj_000000000004FixtureFixture",
+                "directory": "/Users/me/work/shop",
+                "archivedAt": null,
+                "repositories": [
+                  {
+                    "path": "/Users/me/work/shop/r0",
+                    "identity": "git.example.com/shop/web"
+                  },
+                  {
+                    "path": "/Users/me/work/shop/r1",
+                    "identity": "git.example.com/shop/api"
+                  }
+                ]
+              },
+              {
+                "projectId": "prj_000000000005FixtureFixture",
+                "directory": "/Users/me/notes",
+                "archivedAt": null,
+                "repositories": [
+                  {
+                    "path": "/Users/me/notes",
+                    "identity": "github.com/acme/notes"
+                  }
+                ]
+              }
+            ],
+            "cursor": {}
+          }
+        }
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-environment:00000000-0000-4000-8000-000000000001:/Users/me/notes"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "tab-prs",
+      "wait_s": 2
+    },
+    {
+      "t": 2.1,
+      "type": "move",
+      "key": "pull-https://github.com/acme/notes/pull/7",
+      "wait_s": 2
+    }
+  ],
+  "expect": ["all(.elements[]; .key != \"prs-note\")", "any(.elements[]; .key == \"tab-prs\" and .itemSelected)"]
+}

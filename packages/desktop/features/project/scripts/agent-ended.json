@@ -74,17 +74,7 @@
       "key": "agents-earlier"
     },
     {
-      "t": 1.4,
-      "type": "tap",
-      "key": "agents-search"
-    },
-    {
-      "t": 1.7,
-      "type": "type",
-      "text": "helper a"
-    },
-    {
-      "t": 2.1,
+      "t": 1.6,
       "type": "secondary-click",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
     }

@@ -2,7 +2,7 @@ import type { Socket } from "net"
 
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
-import { NOT_CONNECTED, refusalNote, type WatchedState } from "@vibest/state/vibest-model"
+import { NOT_CONNECTED, refusalNote, sessionKey, type WatchedState } from "@vibest/state/vibest-model"
 import {
   applyEvent,
   harnessListsOf,
@@ -36,16 +36,6 @@ export const ISSUES = "vibest.environment.issues"
 
 export const REPLIES = "vibest.environment.replies"
 
-export const REQUESTS_CHANGED = "vibest.environment.requests-changed"
-
-const REQUEST_EVENTS = new Set<string>([
-  "permission.asked",
-  "permission.replied",
-  "form.created",
-  "form.replied",
-  "form.cancelled",
-])
-
 export const CONNECTING = "Connecting…"
 
 export interface Server {
@@ -64,7 +54,7 @@ export interface FeedHost {
   readonly read: (key: string) => string
   readonly write: (key: string, value: string) => void
   readonly inventory: () => Promise<Success<"environment.list">>
-  readonly lists: (environmentId: string, local: boolean) => Promise<FeedLists>
+  readonly lists: (environmentId: string, local: boolean, known: HubData["requests"]) => Promise<FeedLists>
 }
 
 export const auth = (d: Server) => ({
@@ -81,6 +71,7 @@ const sharedWatched = (host: FeedHost): WatchedState => ({
 })
 
 const sharedHub = (host: FeedHost): HubData => ({
+  requests: [],
   attention: VIEW.attention.parse(host.read(VIEW.attention.key)),
   automations: VIEW.hub.parse(host.read(VIEW.hub.key))?.automations ?? [],
 })
@@ -89,6 +80,7 @@ export class VibestFeed {
   state: WatchedState
   hub: HubData
   written: (Published & { readonly hub: HubData; readonly counts: string }) | null = null
+  revision = 0
   stopped = false
   order: ListOrder | null = null
 
@@ -118,8 +110,16 @@ export class VibestFeed {
   set(state: WatchedState, hub = this.hub): void {
     if (this.stopped) return
 
-    const next = { ...published(state), hub, counts: JSON.stringify(hubCounts(hub, state)) }
     const before = this.written
+    const asking = new Set(hub.requests.map(sessionKey))
+
+    const sessions = state.sessions.map((agent) =>
+      asking.has(sessionKey(agent.session))
+        ? { ...agent, session: { ...agent.session, needs: "answer" as const } }
+        : agent,
+    )
+
+    const next = { ...published({ ...state, sessions }), hub, counts: JSON.stringify(hubCounts(hub, state)) }
 
     if (next.view !== before?.view) this.host.write(STATE, next.view)
 
@@ -133,8 +133,10 @@ export class VibestFeed {
 
     if (hub.attention !== before?.hub.attention) this.host.write(VIEW.attention.key, JSON.stringify(hub.attention))
 
-    if (hub.automations !== before?.hub.automations)
-      this.host.write(VIEW.hub.key, JSON.stringify({ automations: hub.automations }))
+    if (hub.requests !== before?.hub.requests) this.revision += 1
+
+    if (hub.automations !== before?.hub.automations || hub.requests !== before?.hub.requests)
+      this.host.write(VIEW.hub.key, JSON.stringify({ automations: hub.automations, revision: this.revision }))
 
     if (next.counts !== before?.counts) this.host.write(VIEW.hubCounts.key, next.counts)
 
@@ -152,7 +154,7 @@ export class VibestFeed {
       const peer = this.state.environments.find((e) => e.environmentId === id)
 
       const lists = await Promise.all([
-        this.host.lists(id, local),
+        this.host.lists(id, local, this.hub.requests),
         !local && (!peer?.here || peer.status !== "connected") ? this.host.inventory() : undefined,
       ]).then(
         ([rows, inventory]) => ({ ...rows, peer: inventory?.data.find((e) => e.environmentId === id) }),
@@ -232,7 +234,6 @@ export class VibestFeed {
           if (frame.error) return this.set({ ...state, note: RECONNECTING })
 
           for (const item of frame.result ?? []) {
-            if (REQUEST_EVENTS.has(item.type)) this.host.write(REQUESTS_CHANGED, item.eventId)
             const { apply, read } = order.arrive(item)
 
             state = apply.reduce((next, event) => applyEvent(next, event, now), state)

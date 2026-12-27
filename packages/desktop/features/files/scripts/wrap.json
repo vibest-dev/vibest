@@ -85,7 +85,7 @@
     {
       "t": 3.1,
       "type": "tap",
-      "key": "files-actions-item0",
+      "key": "files-wrap",
       "wait_s": 2
     },
     {
@@ -95,5 +95,5 @@
       "wait_s": 2
     }
   ],
-  "expect": ["any(.elements[]; .key == \"files-actions-item0\" and .label == \"Enable soft wrap\")"]
+  "expect": ["any(.elements[]; .key == \"files-wrap\" and .label == \"Enable soft wrap\")"]
 }
