@@ -16,6 +16,8 @@ use vibest_ui::{choose, icons};
 use crate::field::{self, name};
 use crate::line::keeps_first;
 
+/// In a narrower field the button is its arrow alone: a letter or two of the model say nothing.
+const WORDS_FROM: f32 = 160.0;
 /// More models than these are chosen from a list that is searched by typing.
 const FEW: usize = 8;
 const WIDTH: f32 = 220.0;
@@ -32,7 +34,7 @@ fn key(pane: &str) -> String {
 }
 
 /// Says the model and the effort, and opens the menu where they can be changed.
-pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
+pub fn button(app: &App, cx: &Cx<App>, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     let runs = app[&STORE].runs(pane)?;
     if runs.model.is_none() && !runs.can_change {
         return None;
@@ -57,14 +59,13 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        // The arrow stays on the button where that has no room for more.
-        .justify_end()
-        .radius(RADIUS_MD)
-        .child(says);
+        .radius(RADIUS_MD);
     if !runs.can_change {
-        return Some(words);
+        return Some(words.child(says));
     }
+    let is_arrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < WORDS_FROM);
     let trigger = words
+        .children((is_arrow != Some(true)).then_some(says))
         .key(name("runs", pane))
         .label(format!("Model and effort: {}", said(&runs)))
         .focusable(true)
@@ -170,9 +171,13 @@ fn choose_model(app: &mut App, pane: &str) {
     choose::choose_over(app, name("runs", pane), name("frame", pane), choices);
 }
 
-/// How full the context of the agent is, as a ring that says it in words under the pointer.
-pub fn context(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
-    let used = app[&STORE].used(pane)?;
+/// How full the context of the agent is, as a ring that says it in words under the pointer. Its line is there before the
+/// ring, so that the field over it does not move when the ring comes.
+pub fn context(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
+    let line = row().w_full().h(SIZE_ICON).px(CONTROL_INSET_X).justify_end();
+    let Some(used) = app[&STORE].used(pane) else {
+        return line;
+    };
     let ring = ProgressCircle::new(used.share)
         .size(SIZE_ICON)
         .color(p.muted_foreground)
@@ -181,6 +186,5 @@ pub fn context(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
         .build(k);
     // Beside it nothing is covered: over it are the model and the button that stops the agent.
     let ring = ring.key(format!("chat-context-{pane}")).help(used.words);
-    let ring = ring.help_side(Side::Left);
-    Some(row().w_full().px(CONTROL_INSET_X).justify_end().child(ring))
+    line.child(ring.help_side(Side::Left))
 }

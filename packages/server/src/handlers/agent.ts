@@ -1,5 +1,6 @@
 import { Agents } from "@vibest/core/agent/registry"
 import { Mcp } from "@vibest/core/mcp"
+import { Defaults } from "@vibest/core/plugin"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
@@ -13,6 +14,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
   Effect.gen(function* () {
     const agents = yield* Agents.Service
     const mcp = yield* Mcp.Service
+    const defaults = yield* Defaults
     const sessions = yield* Session.Service
     const { ownProject, sessionInOwnProject } = yield* CallerChecks.Service
     const sessionStore = yield* SessionStore.Service
@@ -22,10 +24,12 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
         Effect.gen(function* () {
           const configured = yield* mcp.list()
           const configuredByName = new Map(configured.map((server) => [String(server.name), server]))
+          const { defaultVibestAgent: first } = yield* defaults
+          const listed = agents.all.toSorted((a, b) => Number(b.id === first) - Number(a.id === first))
 
           return {
             ...pageReply({
-              data: agents.all.map(({ id, description, plugin, harness, provider, model, mcpServers, warnings }) => {
+              data: listed.map(({ id, description, plugin, harness, provider, model, mcpServers, warnings }) => {
                 const combinedWarnings = [...(warnings ?? [])]
 
                 if (mcpServers !== undefined) {
