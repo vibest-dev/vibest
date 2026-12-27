@@ -1,0 +1,37 @@
+walk/walk_pass6.py
+  s_044549727d43c4::t_87e5a3d42f4f41 1-151
+walk/walk.sh
+  s_044549727d43c4::t_d0330b2d36bb79 89,170-171
+  s_3dda705fa74e8f::t_944276a17eecd4 172
+.github/workflows/walk-r22.yml
+  s_044549727d43c4::t_18ade882b55de5 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9afa58535bd9bc4a44b149af5f731630a7788d57",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_3dda705fa74e8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16f38a36-f3d3-4386-a064-a7c90eb53345",
+        "model": "unknown"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_18ade882b55de5": 3,
+    "t_87e5a3d42f4f41": 3,
+    "t_d0330b2d36bb79": 3
+  }
+}
