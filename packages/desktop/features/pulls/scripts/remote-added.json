@@ -2,8 +2,25 @@
   "fixture": "../state/fixtures/machines.json",
   "programs": [
     {
-      "words": ["gh"],
-      "stdout": "{\"data\":{\"r0\":{\"open\":{\"totalCount\":1,\"nodes\":[{\"number\":7,\"title\":\"Say when the shop opens\",\"url\":\"https://github.com/acme/notes/pull/7\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":2,\"deletions\":1,\"updatedAt\":\"2026-12-23T12:00:00Z\",\"headRefName\":\"hours\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]},\"merged\":{\"totalCount\":0,\"nodes\":[]},\"closed\":{\"totalCount\":0,\"nodes\":[]}}}}"
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"acme\", name: \"notes\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":1,\"nodes\":[{\"number\":7,\"title\":\"Say when the shop opens\",\"url\":\"https://github.com/acme/notes/pull/7\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":2,\"deletions\":1,\"updatedAt\":\"2026-12-23T12:00:00Z\",\"headRefName\":\"hours\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"acme\", name: \"notes\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"acme\", name: \"notes\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
     }
   ],
   "after": {
