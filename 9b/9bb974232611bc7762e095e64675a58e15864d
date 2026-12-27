@@ -1,0 +1,29 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/question-answer.ts
+  s_9090c830a5173a::t_8d8ea5a0c4b63e 18
+apps/vibest-herdr-app-layout/src/shared/hub-data.ts
+  s_9090c830a5173a::t_55e1b106d008b2 26
+apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts
+  s_9090c830a5173a::t_3cd2c3018edccc 2,45
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.test.ts
+  s_9090c830a5173a::t_b24743b26be293 366
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/question-answer.test.ts
+  s_9090c830a5173a::t_b37460b3913aa0 11
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/agent-questions.ts
+  s_9090c830a5173a::t_7b70e62e1b708b 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9b9bb974232611bc7762e095e64675a58e15864d",
+  "prompts": {},
+  "sessions": {
+    "s_9090c830a5173a": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "056e653b-dff8-49ac-a208-a97ab5fc5022",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
