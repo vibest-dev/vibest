@@ -2,11 +2,13 @@
 python3 walk.py <Vibest.app> <world.json>, through steps-restart.json with the vibestd that real.ts has started. README.md has the
 form of a step."""
 import json
+import re
 import signal
 import socket
 import subprocess as sp
 import sys
 import time
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import data
@@ -17,6 +19,7 @@ HOME = Path("/tmp/walk-home")
 SOCKET = "/tmp/walk.sock"
 SCALE = 2
 CLIENT = next(Path(sys.argv[1], "Contents/MacOS").iterdir())
+EARLIER = list(HERE.parent.glob("earlier/out/Vibest.app/Contents/MacOS/*"))
 KEYS = {name: code for code, name in enumerate(
     "a s d f h g z x c v § b q w e r y t 1 2 3 4 6 5 = 9 7 - 8 0 ] o u [ i p Enter l j ' k ; \\ , / n m . Tab Space ` Backspace".split())}
 KEYS |= {"Escape": 53, "Delete": 117, "Left": 123, "Right": 124, "Down": 125, "Up": 126}
@@ -37,12 +40,13 @@ def steps(file, names):
 
 
 def is_meant(key, wanted):
-    """With a * at its end the wanted key is only the beginning of one."""
-    return key.startswith(wanted[:-1]) if wanted.endswith("*") else key == wanted
+    """A * in the wanted key stands for anything."""
+    return fnmatchcase(key, wanted) if "*" in wanted else key == wanted
 
 
 class Window:
-    def __init__(self, name, args, env):
+    def __init__(self, name, args, env, client=CLIENT):
+        self.client = client
         self.log = (OUT / f"{name}.log").open("w")
         self.args, self.env = args, env
         self.open()
@@ -50,7 +54,7 @@ class Window:
 
     def open(self):
         Path(SOCKET).unlink(missing_ok=True)
-        self.process = sp.Popen([CLIENT, *self.args, "--inspect-socket", SOCKET], env=self.env, stdout=self.log, stderr=self.log)
+        self.process = sp.Popen([self.client, *self.args, "--inspect-socket", SOCKET], env=self.env, stdout=self.log, stderr=self.log)
         for _ in range(80):
             try:
                 self.rest()
@@ -64,11 +68,16 @@ class Window:
         hand("front", str(self.process.pid))
         time.sleep(1)
 
-    def reopen(self):
-        """Quits as a person does, and opens the client again."""
+    def reopen(self, theme=None):
+        """Quits as a person does, and opens the client again; after an earlier one that of today."""
+        if theme:
+            self.args = ["--theme", theme]
         self.act("key", KEYS["q"], ["cmd"])
         self.process.wait(20)
         time.sleep(1)
+        if self.client != CLIENT:
+            sp.run(["cp", self.env["VIBEST_HOME"] + "/desktop/state.json", OUT / "state-earlier.json"], check=True)
+        self.client = CLIENT
         self.open()
 
     def ask(self, method, **params):
@@ -99,20 +108,23 @@ class Window:
         if self.mouse.stdout.readline().strip() != "ok":
             raise RuntimeError(f"the hand stopped at {what}")
 
-    def rect(self, key):
+    def rect(self, wanted, name="key", is_last=False):
         for _ in range(10):
-            found = [one["rect"] for one in self.tree()["elements"] if is_meant(one.get("key") or "", key)]
+            found = [one["rect"] for one in self.tree()["elements"] if is_meant(one.get(name) or "", wanted)]
             if found:
-                return found[0]
+                return found[-1 if is_last else 0]
             time.sleep(0.3)
-        raise LookupError(f"{key} is not there")
+        raise LookupError(f"{wanted} is not there")
 
-    def point(self, event, key="key"):
+    def point(self, event, key="key", at="at"):
         """Where on the screen this is."""
         if key in event:
-            x, y, w, h = self.rect(event[key])
-            across, down = event.get("at", [0.5, 0.5])
+            name = "text" if key in ("words", "to_words") else "key"
+            x, y, w, h = self.rect(event[key], name, event.get("last", False))
+            across, down = event.get(at, [0.5, 0.5])
             x, y = x + w * across, y + h * down
+        elif key == "key" and "words" in event:
+            return self.point(event, "words")
         else:
             x, y = event["x"], event["y"]
         if not (0 <= x <= self.place[2] and 0 <= y <= self.place[3]):
@@ -121,18 +133,28 @@ class Window:
 
     def play(self, event):
         kind = event["type"]
+        if "unless" in event and any(is_meant(one.get("key") or "", event["unless"]) for one in self.tree()["elements"]):
+            return
         if kind == "wait":
             self.act("wait", event["s"])
         elif kind == "reopen":
-            self.reopen()
+            self.reopen(event.get("theme"))
         elif kind == "type":
             self.act("type", event["text"])
         elif kind == "key":
             self.act("key", KEYS[event["name"]], [one for one in ("cmd", "shift", "alt", "ctrl") if event.get(one)])
+        elif kind == "copied":
+            copied = sp.run(["pbpaste"], capture_output=True, text=True).stdout
+            if not event.get("keep"):
+                sp.run(["pbcopy"], input="", text=True, check=True)
+            wanted = "\n+".join(event.get("match") or [re.escape(one) for one in event["text"].splitlines() if one])
+            if not re.fullmatch(wanted, copied):
+                raise ValueError(f"copied is {copied!r}, not {wanted!r}")
+            print(f"       copied: {copied!r}")
         elif kind == "drag":
-            x, y = self.point({name: event[name] for name in ("key", "x", "y") if name in event})
-            if "to" in event:
-                to = self.point(event, "to")
+            x, y = self.point(event)
+            if "to" in event or "to_words" in event:
+                to = self.point(event, "to" if "to" in event else "to_words", "to_at")
             else:
                 to = x + event.get("dx", 0), y + event.get("dy", 0)
             self.act("move", x, y, 0.4)
@@ -188,8 +210,8 @@ def lights(window, name, picture, keys):
             print(f"       what is drawn in it: middle {ink['y']:.2f}, {ink['y'] - middle:+.2f} points, {ink['h']:.1f} high")
 
 
-def walk(theme, all_steps, args, env):
-    window = Window(theme, args, env)
+def walk(theme, all_steps, args, env, client=CLIENT):
+    window = Window(theme, args, env, client)
     video = sp.Popen(["screencapture", "-v", "-k", "-x", "-R" + ",".join(f"{one:.0f}" for one in window.place), OUT / f"{theme}.mov"],
                      stdin=sp.DEVNULL)
     time.sleep(2)
@@ -240,7 +262,7 @@ if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     if len(sys.argv) > 2:
         world = json.loads(Path(sys.argv[2]).read_text())
-        walk("restart", steps("steps-restart.json", world["names"]), ["--theme", "light"], world["env"])
+        walk("restart", steps("steps-restart.json", world["names"]), ["--theme", "light"], world["env"], EARLIER[0])
     else:
         (HOME / "Library").mkdir(parents=True, exist_ok=True)
         env = {"HOME": str(HOME), "VIBEST_HOME": str(HOME / ".vibest"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": "/tmp"}

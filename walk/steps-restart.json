@@ -1,224 +1,361 @@
 [
   {
-    "name": "shop",
+    "name": "earlier-client",
     "events": [
       {
         "type": "wait",
-        "s": 2
-      },
-      {
-        "type": "move",
-        "x": 630,
-        "y": 459
+        "s": 3
       }
     ],
     "expect": [
-      "any(.elements[]; .key == \"project-github.com/me/shop\")",
-      "any(.elements[]; .key == \"session-row-{shop 1}\")",
-      "any(.elements[]; .key == \"session-row-{shop 2}\")",
-      "any(.elements[]; .key == \"session-row-{shop 3}\")",
-      "any(.elements[]; .key == \"project-github.com/me/docs\")",
-      "any(.elements[]; .key == \"project-github.com/me/notes\")"
-    ],
-    "lights": ["toggle-sidebar"]
+      "any(.elements[]; .key == \"panel-name-{docs 1}\")",
+      "any(.elements[]; .key == \"sidebar-edge\" and (.rect[0] - 308 | fabs) < 1)",
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"project-github.com/me/notes\"][1] < $at[\"project-github.com/me/docs\"][1] and $at[\"project-github.com/me/docs\"][1] < $at[\"project-github.com/me/shop\"][1]",
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{shop 3}\"][1] < $at[\"session-row-{shop 1}\"][1] and $at[\"session-row-{shop 1}\"][1] < $at[\"session-row-{shop 2}\"][1]"
+    ]
   },
   {
-    "name": "selected",
-    "events": [
-      {
-        "type": "tap",
-        "key": "project-github.com/me/shop"
-      },
-      {
-        "type": "move",
-        "x": 630,
-        "y": 459
-      },
-      {
-        "type": "tap",
-        "key": "project-github.com/me/shop"
-      },
-      {
-        "type": "tap",
-        "key": "session-row-{shop 2}"
-      },
-      {
-        "type": "move",
-        "x": 630,
-        "y": 459
-      }
-    ],
-    "expect": [
-      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
-      "any(.elements[]; .key == \"session-row-{shop 2}\" and .itemSelected)"
-    ],
-    "lights": ["toggle-sidebar", "panel-name-{shop 2}", "tab-overview", "toggle-panel"]
-  },
-  {
-    "name": "wider",
+    "name": "earlier-client-arranged",
     "events": [
       {
         "type": "drag",
         "key": "sidebar-edge",
-        "dx": 74
+        "dx": 12
       },
       {
-        "type": "move",
-        "x": 630,
-        "y": 459
-      }
-    ],
-    "expect": ["any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)"],
-    "lights": ["toggle-sidebar", "panel-name-{shop 2}", "tab-overview", "toggle-panel"]
-  },
-  {
-    "name": "new-session-menu",
-    "events": [
-      {
-        "type": "tap",
-        "key": "new-session-github.com/me/shop"
-      }
-    ],
-    "expect": ["any(.elements[]; .key == \"new-terminal\")"]
-  },
-  {
-    "name": "opened-shell",
-    "events": [
-      {
-        "type": "tap",
-        "key": "new-terminal"
+        "type": "drag",
+        "key": "session-row-{shop 1}",
+        "to": "session-row-{shop 2}",
+        "to_at": [0.5, 0.9]
       },
       {
         "type": "wait",
         "s": 1
       },
       {
-        "type": "move",
-        "x": 630,
-        "y": 459
-      }
-    ],
-    "expect": [
-      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1",
-      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-terminal:\"))] | length == 1",
-      "any(.elements[]; ((.key // \"\") | startswith(\"session-row-terminal:\")) and .itemSelected)"
-    ]
-  },
-  {
-    "name": "shell-then-agent",
-    "events": [
-      {
         "type": "tap",
-        "key": "session-row-{shop 2}"
+        "key": "session-row-{shop 1}"
       },
       {
-        "type": "move",
-        "x": 630,
-        "y": 459
-      }
-    ],
-    "expect": [
-      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
-      "any(.elements[]; .key == \"session-row-{shop 2}\" and .itemSelected)",
-      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1"
-    ]
-  },
-  {
-    "name": "docs-beside-shop",
-    "events": [
-      {
-        "type": "secondary-click",
-        "key": "project-github.com/me/docs"
+        "type": "wait",
+        "s": 1
       },
       {
         "type": "tap",
-        "key": "project-menu-right"
-      },
-      {
-        "type": "move",
-        "x": 630,
-        "y": 459
-      }
-    ],
-    "expect": [
-      "any(.elements[]; .key == \"panel-of-github.com/me/docs\")",
-      "any(.elements[]; .key == \"project-pane-github.com/me/shop\")",
-      "any(.elements[]; .key == \"project-pane-github.com/me/docs\")",
-      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2",
-      "first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect) as $a | any(.elements[]; .key == \"project-pane-github.com/me/docs\" and (.rect[0] - $a[0] - $a[2] - 4 | fabs) < 0.1)"
-    ]
-  },
-  {
-    "name": "before-restart",
-    "events": [
-      {
-        "type": "drag",
-        "key": "project-edge-*",
-        "dx": -55
-      },
-      {
-        "type": "move",
-        "x": 630,
-        "y": 459
-      }
-    ],
-    "expect": [
-      "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)",
-      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1",
-      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
-      "any(.elements[]; .key == \"panel-of-github.com/me/docs\")",
-      "any(.elements[]; .key == \"project-pane-github.com/me/shop\")",
-      "any(.elements[]; .key == \"project-pane-github.com/me/docs\")",
-      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2",
-      "first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect) as $a | any(.elements[]; .key == \"project-pane-github.com/me/docs\" and (.rect[0] - $a[0] - $a[2] - 4 | fabs) < 0.1)",
-      "first(.elements[] | select(.key == \"project-pane-github.com/me/docs\") | .rect[2]) > first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect[2]) + 60"
-    ]
-  },
-  {
-    "name": "after-restart",
-    "events": [
-      {
-        "type": "reopen"
+        "key": "pane-chat-{shop 1}"
       },
       {
         "type": "wait",
         "s": 2
       },
       {
-        "type": "move",
-        "x": 630,
-        "y": 459
+        "type": "tap",
+        "key": "chat-field-{shop 1}"
+      },
+      {
+        "type": "type",
+        "text": "Half a letter"
+      },
+      {
+        "type": "wait",
+        "s": 1
       }
     ],
     "expect": [
-      "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)",
-      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1",
-      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
-      "any(.elements[]; .key == \"panel-of-github.com/me/docs\")",
-      "any(.elements[]; .key == \"project-pane-github.com/me/shop\")",
-      "any(.elements[]; .key == \"project-pane-github.com/me/docs\")",
-      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2",
-      "first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect) as $a | any(.elements[]; .key == \"project-pane-github.com/me/docs\" and (.rect[0] - $a[0] - $a[2] - 4 | fabs) < 0.1)",
-      "first(.elements[] | select(.key == \"project-pane-github.com/me/docs\") | .rect[2]) > first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect[2]) + 60"
+      "any(.elements[]; .key == \"sidebar-edge\" and (.rect[0] - 320 | fabs) < 1)",
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{shop 3}\"][1] < $at[\"session-row-{shop 2}\"][1] and $at[\"session-row-{shop 2}\"][1] < $at[\"session-row-{shop 1}\"][1]",
+      "any(.elements[]; .key == \"pane-terminal-{shop 1}\")",
+      "any(.elements[]; .text == \"Half a letter\")"
     ]
   },
   {
-    "name": "restored-shell",
+    "name": "earlier-client-left",
     "events": [
       {
         "type": "tap",
-        "key": "session-row-terminal:*"
+        "key": "session-row-{docs 1}"
       },
       {
-        "type": "move",
-        "x": 630,
-        "y": 459
+        "type": "wait",
+        "s": 2
+      }
+    ],
+    "expect": ["any(.elements[]; .key == \"panel-name-{docs 1}\")"]
+  },
+  {
+    "name": "first-start-with-its-state",
+    "events": [
+      {
+        "type": "reopen"
+      },
+      {
+        "type": "wait",
+        "s": 3
+      }
+    ],
+    "lights": ["toggle-sidebar"],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/shop\")",
+      "any(.elements[]; .key == \"project-github.com/me/docs\")",
+      "any(.elements[]; .key == \"project-github.com/me/notes\")"
+    ]
+  },
+  {
+    "name": "letter-kept",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop",
+        "unless": "session-row-{shop 1}"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{shop 1}"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "pane-chat-{shop 1}"
+      },
+      {
+        "type": "wait",
+        "s": 1
       }
     ],
     "expect": [
-      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1",
-      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-terminal:\"))] | length == 1",
-      "any(.elements[]; .key == \"panel-of-github.com/me/shop\")"
+      "any(.elements[]; .key == \"session-row-{shop 1}\")",
+      "any(.elements[]; .key == \"session-row-{shop 2}\")",
+      "any(.elements[]; .key == \"session-row-{shop 3}\")",
+      "any(.elements[]; .text == \"Half a letter\")",
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"chat-frame-{shop 1}\"] as $frame | [$at[\"chat-add-{shop 1}\"], $at[\"chat-button-{shop 1}\"]] | all(.[1] >= $frame[1] and .[1] + .[3] <= $frame[1] + $frame[3])",
+      "any(.elements[]; .text == \"Say hello to the shop.\")"
     ]
+  },
+  {
+    "name": "arranged-anew",
+    "events": [
+      {
+        "type": "drag",
+        "key": "sidebar-edge",
+        "dx": 64
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{shop 2}",
+        "to": "session-row-{shop 1}",
+        "to_at": [0.5, 0.5],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1.5
+      }
+    ],
+    "lights": ["toggle-sidebar"],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{shop 1}\")",
+      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
+      "[.elements[] | select(.key // \"\" | test(\"^split-row-[0-9]+$\"))] | length == 1",
+      "any(.elements[]; .text == \"Half a letter\")"
+    ]
+  },
+  {
+    "name": "opened-again",
+    "events": [
+      {
+        "type": "reopen"
+      },
+      {
+        "type": "wait",
+        "s": 3
+      }
+    ],
+    "lights": ["toggle-sidebar"],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{shop 1}\")",
+      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
+      "[.elements[] | select(.key // \"\" | test(\"^split-row-[0-9]+$\"))] | length == 1",
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)",
+      "any(.elements[]; .text == \"Half a letter\")",
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"chat-frame-{shop 1}\"] as $frame | [$at[\"chat-add-{shop 1}\"], $at[\"chat-button-{shop 1}\"]] | all(.[1] >= $frame[1] and .[1] + .[3] <= $frame[1] + $frame[3])"
+    ]
+  },
+  {
+    "name": "rows-of-two-projects",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop",
+        "unless": "session-row-{shop 3}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/docs",
+        "unless": "session-row-{docs 1}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{shop 3}",
+        "to": "session-row-{docs 1}",
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 2
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{shop 3}\")",
+      "any(.elements[]; .key == \"panel-name-{docs 1}\")",
+      "[.elements[] | select(.key // \"\" | test(\"^split-row-[0-9]+$\"))] | length == 2"
+    ]
+  },
+  {
+    "name": "project-pinned",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "project-github.com/me/notes"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": ["any(.elements[]; .text == \"Pinned\")"]
+  },
+  {
+    "name": "opened-again-in-the-dark",
+    "events": [
+      {
+        "type": "reopen",
+        "theme": "dark"
+      },
+      {
+        "type": "wait",
+        "s": 3
+      }
+    ],
+    "lights": ["toggle-sidebar"],
+    "expect": [
+      "any(.elements[]; .text == \"Pinned\")",
+      "any(.elements[]; .key == \"panel-name-{shop 3}\")",
+      "any(.elements[]; .key == \"panel-name-{docs 1}\")",
+      "[.elements[] | select(.key // \"\" | test(\"^split-row-[0-9]+$\"))] | length == 2",
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)"
+    ]
+  },
+  {
+    "name": "pane-out",
+    "events": [
+      {
+        "type": "drag",
+        "key": "panel-name-{shop 3}",
+        "to": "project-github.com/me/shop",
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1.5
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"panel-name-{shop 3}\")",
+      "any(.elements[]; .key == \"session-row-{shop 3}\")",
+      "[.elements[] | select(.key // \"\" | test(\"^split-row-[0-9]+$\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "unpinned",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "project-github.com/me/notes"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": ["all(.elements[]; .text != \"Pinned\")"]
+  },
+  {
+    "name": "sidebar-hidden",
+    "events": [
+      {
+        "type": "tap",
+        "key": "toggle-sidebar"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "lights": ["toggle-sidebar"]
+  },
+  {
+    "name": "opened-again-without-it",
+    "events": [
+      {
+        "type": "reopen"
+      },
+      {
+        "type": "wait",
+        "s": 3
+      }
+    ],
+    "lights": ["toggle-sidebar"],
+    "expect": ["all(.elements[]; .key != \"sidebar-drawer\")"]
+  },
+  {
+    "name": "sidebar-slid-out",
+    "events": [
+      {
+        "type": "move",
+        "x": 2,
+        "y": 400
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "lights": ["toggle-sidebar"],
+    "expect": ["any(.elements[]; .key == \"sidebar-drawer\")"]
   }
 ]

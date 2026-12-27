@@ -78,6 +78,38 @@ def terminal(address, title, program, argv):
     }
 
 
+def chat():
+    """The conversation of the agent that asks: answers to the client's calls, and what an answer of the person changes."""
+    one, at = an("ses", 3), NOW - 20 * MINUTE
+    path = f"/api/experimental/session/{one}"
+    listed = lambda *data: {"data": list(data), "cursor": {}}
+    meta = {"harness": "claude", "executionId": 1}
+    says = "Two of the cards could work from Monday.\n\nVisa costs less, and Maestro is what most people here have.\n\n```sh\nshop cards add visa\nshop cards test\n```"
+    question = {
+        "id": "req_1", "title": "Questions", "metadata": {"kind": "question"}, "facts": [],
+        "fields": [{"key": "q0", "type": "string", "description": "Which card do we accept first?", "required": True, "custom": True,
+                    "options": [{"value": word, "label": word} for word in ("Visa", "Maestro")]}],
+    }
+    event = lambda number, kind, data: {"type": kind, "data": data, "eventId": an("evt", number), "createdAt": NOW, "environmentId": ENV}
+    status = {"environmentId": ENV, "sessionId": one, "status": "working", "git": None}
+    return {
+        "answers": {
+            f"GET {path}/message": listed(
+                {"id": "c1:2", "role": "assistant", "metadata": meta | {"time": at + 9_000}, "parts": [{"type": "text", "text": says}]},
+                {"id": "c1:1", "role": "user", "metadata": meta | {"time": at}, "parts": [{"type": "text", "text": "Take cards at the till."}]},
+            ),
+            f"GET {path}/inbox": listed(), f"GET {path}/permission": listed(), f"GET {path}/form": listed(question),
+            f"GET {path}/context/usage": {"data": {"window": {"measured": 84_300, "limit": 200_000}}},
+            f"POST {path}/form/req_1/reply": {},
+        },
+        "after": {f"POST {path}/form/req_1/reply": [
+            {"answers": {f"GET {path}/form": listed()}},
+            event(901, "form.replied", {"sessionId": one, "formId": "req_1", "answer": {"q0": "Maestro"}}),
+            event(902, "session.status", {"status": status}),
+        ]},
+    }
+
+
 def fixture(theme):
     here = [one for one in AGENTS if "environmentId" not in one[5]]
     there = [one for one in AGENTS if one[5].get("environmentId") == MINI]
@@ -100,7 +132,7 @@ def fixture(theme):
         "attention": {ENV: [asked]},
         "core": [terminal("t900", "dev server", "node", ["node", "server.js"]), terminal("t901", "zsh", "zsh", ["-zsh"])],
         "terminals": wrote | {"t900": "$ node server.js\r\nready\r\n", "t901": "shop % "},
-    }
+    } | chat()
 
 
 def names():

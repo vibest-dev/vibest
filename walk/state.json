@@ -1,0 +1,146 @@
+{
+  "page": {
+    "project": "github.com/me/docs"
+  },
+  "arrangements": [],
+  "tabs": {
+    "byProject": {
+      "github.com/me/docs": {
+        "layout": {
+          "tree": {
+            "root": {
+              "pane": "0"
+            },
+            "used": ["0"],
+            "zoomed": false
+          },
+          "places": {
+            "0": {
+              "tabs": [
+                {
+                  "kind": "session",
+                  "environmentId": "{environment}",
+                  "sessionId": "{id of docs 1}",
+                  "title": "docs 1",
+                  "topLevel": true,
+                  "running": true
+                }
+              ],
+              "selected": 0
+            }
+          }
+        },
+        "mru": ["{docs 1}"]
+      },
+      "github.com/me/shop": {
+        "layout": {
+          "tree": {
+            "root": {
+              "split": {
+                "axis": "row",
+                "parts": [
+                  {
+                    "share": 0.5,
+                    "node": {
+                      "pane": "0"
+                    }
+                  },
+                  {
+                    "share": 0.5,
+                    "node": {
+                      "pane": "1"
+                    }
+                  }
+                ]
+              }
+            },
+            "used": ["0", "1"],
+            "zoomed": false
+          },
+          "places": {
+            "0": {
+              "tabs": [
+                {
+                  "kind": "session",
+                  "environmentId": "{environment}",
+                  "sessionId": "{id of shop 1}",
+                  "title": "shop 1",
+                  "topLevel": true,
+                  "running": true
+                }
+              ],
+              "selected": 0,
+              "arranged": true
+            },
+            "1": {
+              "tabs": [
+                {
+                  "kind": "session",
+                  "environmentId": "{environment}",
+                  "sessionId": "{id of shop 2}",
+                  "title": "shop 2",
+                  "topLevel": true,
+                  "running": true
+                },
+                {
+                  "kind": "session",
+                  "environmentId": "{environment}",
+                  "sessionId": "{id of shop 3}",
+                  "title": "shop 3",
+                  "topLevel": true,
+                  "running": true
+                }
+              ],
+              "selected": 0,
+              "arranged": true
+            }
+          }
+        },
+        "mru": ["{shop 2}", "{shop 1}", "{shop 3}"]
+      }
+    }
+  },
+  "terminalNumbers": {},
+  "chats": [],
+  "panels": {
+    "github.com/me/shop": {
+      "badges": {
+        "agents": 0,
+        "issues": 0
+      },
+      "tree": {
+        "root": {
+          "pane": "0"
+        },
+        "used": ["0"],
+        "zoomed": false
+      },
+      "places": {
+        "0": {
+          "tabs": ["overview", "agents", "issues", "files", "changes", "prs"],
+          "selected": 1,
+          "filesTreeOpen": true,
+          "mdSource": false
+        }
+      },
+      "preview": null,
+      "issuesView": "board",
+      "flipped": []
+    }
+  },
+  "panelMode": "split",
+  "mainShare": 0.6,
+  "sidebarOpen": true,
+  "sidebarWidth": 300,
+  "projectOrder": ["github.com/me/notes", "github.com/me/docs", "github.com/me/shop"],
+  "groupOrder-github.com/me/shop": ["{shop 3}", "{shop 1}", "{shop 2}"],
+  "openProjectGroups": ["github.com/me/docs", "github.com/me/shop"],
+  "window": {
+    "x": 120,
+    "y": 80,
+    "width": 1200,
+    "height": 760,
+    "fullScreen": false,
+    "display": null
+  }
+}

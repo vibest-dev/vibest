@@ -4,6 +4,7 @@ set -euo pipefail
 sw_vers; uname -m
 ditto -x -k app/*.zip app/out
 xattr -dr com.apple.quarantine app/out 2> /dev/null || true
+[ ! -d earlier ] || ditto -x -k earlier/*.zip earlier/out
 cd walk
 mkdir -p out
 clang -fobjc-arc -framework AppKit display.m -o display
