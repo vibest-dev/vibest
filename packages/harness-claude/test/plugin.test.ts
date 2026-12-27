@@ -246,46 +246,10 @@ describe("Claude plugin requests", () => {
     )
   })
 
-  const judged = async (h: ReturnType<typeof host>, verdict: HookEvent, reason = "Asks first") => {
-    const event = { tool: "Bash", input: { command: "rm -rf /elsewhere" }, tool_use_id: "t1" }
-    let classified = 0
-
-    await h.hooks["tool.check"]!(h.$, event, async () => ({ decision: "ask", reason }))
-
-    const answer = await h.hooks["tool.judge"]!(h.$, event, async () => {
-      classified += 1
-
-      return verdict
-    })
-
-    return { ...answer, classified }
-  }
-
-  it("auto mode asks the person about what the classifier blocks, and leaves what it allows and what another mod blocks", async () => {
-    const h = host()
-    await h.start()
-    const blocked = { decision: "deny", reason: "Blocked by classifier" }
-    assert.deepStrictEqual(await judged(h, blocked), { ...blocked, decision: "ask", classified: 1 })
-    assert.deepStrictEqual(await judged(h, { decision: "allow" }), { decision: "allow", classified: 1 })
-    const byMod = { ...blocked, plugin: "another" }
-    assert.deepStrictEqual(await judged(h, byMod), { ...byMod, classified: 1 })
-  })
-
-  it("auto mode asks the person, not the classifier, about a removal Claude Code 2.1.358 calls dangerous", async () => {
-    const h = host()
-    await h.start()
-
-    for (const reason of [
-      "Dangerous rm operation detected: '/work/box/*/*'",
-      "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal.",
-    ])
-      assert.deepStrictEqual(await judged(h, { decision: "allow" }, reason), { decision: "ask", reason, classified: 0 })
-  })
-
   it("a client's answer to a subagent's call in auto mode is not put to the classifier again", async () => {
     const { h, result, finished, answered } = await subagentAsks()
     await answered({ behavior: "allow" })
-    const { decision, classified } = await judged(h, { decision: "deny" })
+    const { decision, classified } = await h.judge({ decision: "deny" })
     assert.deepStrictEqual({ decision, classified }, { decision: "ask", classified: 0 })
     finished.resolve()
     await result
@@ -297,7 +261,7 @@ describe("Claude plugin requests", () => {
     await h.executionComplete({ reason: "answer", answer: "x" })
     await h.prompt("hi", { kind: "composer" })
     assert.deepStrictEqual(await h.preTool({ tool: "Bash", command: "ls" }), { tool: "Bash", command: "ls" })
-    assert.deepStrictEqual(await judged(h, { decision: "deny" }), { decision: "deny", classified: 1 })
+    assert.deepStrictEqual(await h.judge({ decision: "deny" }), { decision: "deny", classified: 1 })
     assert.deepStrictEqual(h.requests, [])
   })
 

@@ -36,7 +36,8 @@ the clients for the person's answer, and the module runs the same command for a 
   `PreToolUse` hooks run again for the second try. A subagent's plan is answered in the terminal alone.
 - **Auto mode.** `tool.judge` fires before Claude asks its classifier. What the classifier blocks becomes a question to the
   person, and so does a call that Claude Code itself calls a possible dangerous removal, without asking the classifier: the
-  module knows it by Claude's words in the reason that `tool.check` heard, and keeps no list of commands. What another
+  module knows it by Claude's words in the reason that `tool.check` heard, and keeps no list of commands. Where that reason
+  only lists the parts of a command that need approval, the module asks Claude about each with `$.tool.check`. What another
   mod blocks stays blocked. The launcher sets `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT`, without which Claude ignores a
   hook's yes to such a removal in auto mode and refuses it after two minutes. Alone that variable would leave the removal
   to the classifier, so the `SessionStart` hook takes it out of Claude's shell commands: a `claude` started there has no
@@ -125,7 +126,7 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
 chunk on unchanged and reports the text the main loop writes, and of its thinking only that it thinks. It is added in
 `session.start`, not in `register`: a name Claude does not know in `register` refuses the whole module, and the guard with
-it. There it costs only the live text.
+it. There it costs only the live text. `tool.judge` stands in `register` all the same: Claude Code 2.1.333 never calls one added later.
 
 **Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
 `tool.call` listener can refuse calls but grants no approvals; the `PermissionRequest` hook passes on only what the person

@@ -907,7 +907,7 @@ export function register(on: On) {
 
     if (subagentCalls.get(event.tool_use_id)?.decision !== undefined) return { decision: "ask", reason: ANSWERED }
 
-    return judged(asked.get(event.tool_use_id)?.reason, () => next(event))
+    return judged(asked.get(event.tool_use_id)?.reason, nativeHost($).reasonFor, () => next(event))
   })
 
   on("classic.PermissionRequest", async ($, event, next) => {

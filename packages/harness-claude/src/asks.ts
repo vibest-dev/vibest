@@ -20,8 +20,19 @@ type Verdict = EventResult<"tool.judge">
 
 const DANGEROUS_REMOVAL = /dangerous r(m|emoval)/i
 
-export const judged = async (reason: string | undefined, classify: () => Promise<Verdict>): Promise<Verdict> => {
-  if (reason !== undefined && DANGEROUS_REMOVAL.test(reason)) return { decision: "ask", reason }
+const PARTS = /parts require approval: (.+)$/s
+
+export const judged = async (
+  reason: string | undefined,
+  reasonFor: (command: string) => Promise<string | undefined>,
+  classify: () => Promise<Verdict>,
+): Promise<Verdict> => {
+  const parts = PARTS.exec(reason ?? "")?.[1]?.split(", ") ?? []
+  const reasons = [reason, ...(await Promise.all(parts.map(reasonFor)))]
+  const removal = reasons.find((each) => each !== undefined && DANGEROUS_REMOVAL.test(each))
+
+  if (removal !== undefined) return { decision: "ask", reason: removal }
+
   const verdict = await classify()
 
   return verdict.decision === "deny" && verdict.plugin === undefined ? { ...verdict, decision: "ask" } : verdict
