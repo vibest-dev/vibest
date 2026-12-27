@@ -237,8 +237,16 @@ describe("Claude transcript paging", () => {
 
         const use = (id: string) => ({ type: "tool_use", id, name: "AskUserQuestion", input: { questions: [] } })
 
+        const saidOf = (id: string) => ({ questions: [], answers: { Which: `said ${id}` } })
+
         const answers = (id: string) =>
-          record(`r-${id}`, `c-${id}`, "user", [{ type: "tool_result", tool_use_id: id, content: `said ${id}` }])
+          `${JSON.stringify({
+            uuid: `r-${id}`,
+            parentUuid: `c-${id}`,
+            type: "user",
+            message: { content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] },
+            toolUseResult: saidOf(id),
+          })}\n`
 
         file.text =
           record("u", null, "user", "ask three") +
@@ -253,7 +261,7 @@ describe("Claude transcript paging", () => {
         const { parts } = yield* get((yield* list()).messages[1]!.id)
         const tools = parts.filter((part) => part.type === "dynamic-tool")
 
-        for (const tool of tools) assert.deepInclude(tool, { output: `said ${tool.toolCallId}` })
+        for (const tool of tools) assert.deepInclude(tool, { output: saidOf(tool.toolCallId) })
 
         assert.lengthOf(tools, 3)
       }).pipe(Effect.provide(transcript)),

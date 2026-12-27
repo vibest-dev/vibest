@@ -64,8 +64,8 @@ interface Turn {
 interface Tool {
   readonly name: string
   readonly input: Readonly<Record<string, number>>
-  readonly output?: (success: Fields, args: Fields) => string
-  readonly detail?: (success: Fields) => Schema.Json
+  readonly output?: (success: Fields) => string
+  readonly detail?: (success: Fields, args: Fields) => Schema.Json
   readonly files?: (success: Fields, pictures: Pictures) => ReadonlyArray<T.Attached>
 }
 
@@ -90,21 +90,20 @@ const todoList = (success: Fields) => ({
 const questionsIn = (args: Fields) =>
   args.inners(2).map((asked) => ({
     id: asked.text(1),
-    question: asked.text(2),
+    prompt: asked.text(2),
     options: asked.inners(3).map((option) => ({ id: option.text(1), label: option.text(2) })),
   }))
 
-const answers = (success: Fields, args: Fields) =>
-  questionsIn(args)
-    .map(({ id, question, options }) => {
-      const answer = success.inners(1).find((each) => each.text(1) === id)
-      const ids = answer?.bytes(2).map((chosen) => decoder.decode(chosen)) ?? []
-      const labels = options.filter((option) => ids.includes(option.id)).map(({ label }) => label)
-      const own = answer?.text(3) ?? ""
+const answers = (success: Fields, args: Fields) => ({
+  answers: questionsIn(args).map(({ id, prompt, options }) => {
+    const answer = success.inners(1).find((each) => each.text(1) === id)
+    const ids = answer?.bytes(2).map((chosen) => decoder.decode(chosen)) ?? []
+    const labels = options.filter((option) => ids.includes(option.id)).map(({ label }) => label)
+    const own = answer?.text(3) ?? ""
 
-      return `"${question}"="${[...labels, ...(own === "" ? [] : [own])].join(", ")}"`
-    })
-    .join("\n")
+    return { question: prompt, chosen: [...labels, ...(own === "" ? [] : [own])] }
+  }),
+})
 
 const printed = (success: Fields) => success.text(10) || success.text(5)
 
@@ -139,7 +138,7 @@ const TOOLS = new Map<number, Tool>([
   [17, { name: "CreatePlan", input: { name: 4, plan: 1 } }],
   [18, { name: "WebSearch", input: { query: 1 } }],
   [19, { name: "Task", input: { description: 1, prompt: 2 } }],
-  [ASK, { name: "AskQuestion", input: { title: 1 }, output: answers }],
+  [ASK, { name: "AskQuestion", input: { title: 1 }, detail: answers }],
   [24, { name: "Fetch", input: { url: 1 } }],
   [37, { name: "WebFetch", input: { url: 1 } }],
   [1000, { name: "Execute", input: {} }],
@@ -323,8 +322,8 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
       transcript.resolve(toolCallId, {
         at,
         failed: success === undefined,
-        output: () => (success && tool.output?.(success, args)) ?? "",
-        detail: success && tool.detail?.(success),
+        output: () => (success && tool.output?.(success)) ?? "",
+        detail: success && tool.detail?.(success, args),
         files: (success && tool.files?.(success, pictures)) ?? [],
         exitCode: exitCodeOf(field, result),
       })
