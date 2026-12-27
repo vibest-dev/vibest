@@ -43,8 +43,8 @@ use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
 use vibest_api::types::{AgentPageDataItem, HarnessModel};
 use vibest_kernel::Slot;
-use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
+use vibest_state::agents::{Doing, Statuses};
 use vibest_state::chat::Views;
 use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
@@ -172,6 +172,7 @@ pub struct Store {
     display: Value,
     /// What tells terminals apart whose program has no name.
     numbers: Numbers,
+    doing: Doing,
     /// What brings a tab back that was put away.
     statuses: Statuses,
     /// The start pages of the projects on screen.
@@ -281,6 +282,7 @@ impl Store {
             terminals: None,
             display: Value::Null,
             numbers: Numbers::default(),
+            doing: Doing::default(),
             statuses: Statuses::default(),
             starts: vec![],
             chosen: Chosen::default(),
@@ -483,6 +485,7 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
+        self.doing = Doing::of(&self.snapshot.state);
         self.follow_remotes();
         self.sort_groups();
         for group in &self.groups {

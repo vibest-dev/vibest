@@ -7,7 +7,7 @@ use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::Area;
-use vibest_ui::parts::{DRAWER, bar, empty_state, icon_button, pane};
+use vibest_ui::parts::{bar, empty_state, icon_button, pane};
 use vibest_ui::split::{divider, place};
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP_TIGHT, SIZE_BAR};
 use vibest_ui::theme::Palette;
@@ -128,15 +128,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         });
         let contents = col().child(heading).child(body).children(veil);
         let frame = if is_full { contents } else { pane(&k, contents) };
+        let name = format!("terminal-panel-{}-{id}", group.key);
+        let hit = name.clone();
         let frame = frame.absolute(x, y).size(wide, tall).on_any_press(
-            move |app: &mut App, _: PointerButton, at: PointerEvent, tx: &mut Tx| {
-                let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
-                if is_inside && !is_looking(app) && !tx.is_hovered(DRAWER) {
+            move |app: &mut App, _: PointerButton, _: PointerEvent, tx: &mut Tx| {
+                if tx.is_hovered(&hit) && !is_looking(app) {
                     use_panel(app, selected.as_ref());
                 }
             },
         );
-        let name = format!("terminal-panel-{}-{id}", group.key);
         let frame = if !is_full && !zoomed {
             split::target(
                 app,

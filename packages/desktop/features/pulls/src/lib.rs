@@ -11,7 +11,7 @@ mod list;
 mod next;
 mod page;
 
-use rune::{Color, Cx, El, TextEdit, Transition, Tx, col, text};
+use rune::{Color, Cx, El, TextEdit, Tx, col, text};
 use rune_kit::diff::{DiffState, parse};
 use rune_kit::{KitCx as _, MenuState};
 use vibest_client::files_page::no_folder;
@@ -23,7 +23,9 @@ use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{PullRow, is_no_failure};
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::unread_tone;
+use vibest_ui::prose::selectable;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
@@ -120,17 +122,17 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         (Some(_), Some(pull)) => page::view(app, cx, id, pull, &k, &p),
         (Some((_, github)), None) => list::view(app, id, github.repositories.len() > 1, &k, &p),
     };
-    col()
-        .key("prs")
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .padding(EDGE)
-        .child(shown)
-        // Another page of the panel is there at once.
-        .mount_whole()
-        .transition(Transition::none())
+    // Another page of the panel is there at once.
+    at_once(
+        col()
+            .key("prs")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .padding(EDGE)
+            .child(at_once(shown)),
+    )
 }
 
 /// The colour of why GitHub gave no answer.
@@ -143,5 +145,5 @@ fn notice_tone(app: &App, notice: &str, p: &Palette) -> Color {
 /// Says what there is instead of pull requests.
 fn note(words: &str, tone: Color) -> El {
     let words = text(words).font(TEXT_SM).color(tone).wrap().w_full().key("prs-note");
-    col().w_full().padding(CONTROL_INSET_X).child(words)
+    col().w_full().padding(CONTROL_INSET_X).child(selectable(words))
 }

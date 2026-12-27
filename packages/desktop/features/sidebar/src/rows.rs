@@ -12,7 +12,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::machine_links::MachineLinkRow;
-use vibest_state::model::{AgentStatus, environment_down, environment_place, loudest, shown_status};
+use vibest_state::model::{environment_place, loudest};
 use vibest_state::splits::Item;
 use vibest_ui::parts::{sidebar_row, sidebar_selected, status_word};
 use vibest_ui::split::{Moved, between, movable};
@@ -24,6 +24,8 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{apps, hover, icons};
 
 const INSET: f32 = SPACING_1_5 / 2.;
+/// The least that the name of the pane in use gets on the row of several projects.
+const FOCUS_ROOM: f32 = 56.;
 
 pub fn key(item: &Item) -> String {
     match item {
@@ -50,10 +52,12 @@ enum Line {
     Mixed(Item),
     Member(Item, bool),
     Preview(Item),
+    /// One pane of the joined view whose card is open.
     Pane(RowId),
+    /// A row of the folded project whose card is open that stands beside rows of other projects.
+    Beside(RowId),
     Machine(MachineLinkRow),
     Unread(usize, String),
-    Related,
     New(ProjectKey),
 }
 
@@ -63,10 +67,9 @@ impl Line {
             Self::Project(section, _) => row_key(&section.project),
             Self::Mixed(item) | Self::Member(item, _) => key(item),
             Self::Preview(item) => format!("preview-{}", key(item)),
-            Self::Pane(row) => format!("preview-pane-{row}"),
+            Self::Pane(row) | Self::Beside(row) => format!("preview-pane-{row}"),
             Self::Machine(link) => format!("machine-{}", link.environment_id),
             Self::Unread(i, _) => format!("notice-{i}"),
-            Self::Related => "related".into(),
             Self::New(project) => format!("new-{project}"),
         }
     }
@@ -107,13 +110,10 @@ pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &
     list("project-rows", lines, k)
 }
 
-pub fn preview(section: &Section, related: Vec<Item>, k: &Rc<Kit>) -> El {
-    let mut lines: Vec<_> = section.local.iter().cloned().map(Line::Preview).collect();
-    if !related.is_empty() {
-        lines.push(Line::Related);
-        lines.extend(related.into_iter().map(Line::Preview));
-    }
-    lines.push(Line::New(section.project.clone()));
+pub fn preview(section: &Section, beside: Vec<RowId>, k: &Rc<Kit>) -> El {
+    let local = section.local.iter().cloned().map(Line::Preview);
+    let lines = local.chain(beside.into_iter().map(Line::Beside));
+    let lines = lines.chain([Line::New(section.project.clone())]).collect();
     list("preview-rows", lines, k)
 }
 
@@ -154,7 +154,6 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
             );
         }
         Line::Unread(_, line) => return Some(super::machines::unread_row(line.clone(), k)),
-        Line::Related => return Some(name("Side by side", &p).font(TEXT_XS)),
         Line::New(project) => {
             return Some(
                 row()
@@ -167,7 +166,7 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
         Line::Mixed(item) => (item_row(app, item, line, k)?, false, false, false),
         Line::Member(item, last) => (item_row(app, item, line, k)?, true, false, *last),
         Line::Preview(item) => return Some(col().pb(ROW_GAP).child(item_row(app, item, line, k)?)),
-        Line::Pane(row) => {
+        Line::Pane(row) | Line::Beside(row) => {
             return Some(
                 col()
                     .pb(ROW_GAP)
@@ -235,7 +234,7 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
             .child(name(&group.label, &p).grow(1.))
             .label(format!("{} · {label}", group.label))
             .child(add)
-            .children(status_word(status(store, item), &p))
+            .children(status_word(store.item_status(item), &p))
             .on_press(move |app: &mut App| app[&STORE].select_tab(&clicked, &chosen))
             .on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &rename.0, &rename.1, tx));
         Moved::Item(item.clone())
@@ -265,7 +264,7 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
                     .map(|machine| name(machine, &p).font(TEXT_XS).color(p.dim)),
             )
             .child(icon(arrow, SIZE_ICON_SM).color(p.dim));
-        let summary = loudest(section.local.iter().map(|item| status(store, item)));
+        let summary = loudest(section.local.iter().map(|item| store.item_status(item)));
         line = line
             .child(title)
             .child(add)
@@ -290,18 +289,6 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
             }
         },
     ))
-}
-
-fn status(store: &Store, item: &Item) -> AgentStatus {
-    let state = &store.snapshot().state;
-    let members = store.item_rows(item);
-    let children = state
-        .sessions
-        .iter()
-        .filter(|s| s.started_by().is_some())
-        .filter(|s| state.root_of(s).is_some_and(|root| members.contains(&&root.key())))
-        .map(shown_status);
-    loudest(members.iter().filter_map(|key| store.status_of(key)).chain(children))
 }
 
 /// Fan the coloured backs about their bottom centres, leaving the front icon upright.
@@ -339,16 +326,16 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     let row = &tab.row;
     let program = (rows.program)(store, group, row);
     let owner = project.clone();
-    let state = &store.snapshot().state;
-    let member = matches!(kind, Line::Pane(_));
+    let member = matches!(kind, Line::Pane(_) | Line::Beside(_));
     let preview = matches!(kind, Line::Preview(_));
+    let used = store.sidebar_item();
     let selected = if member {
-        store.split_of(row)?.layout.focused() == row
+        used.is_some() && store.focused_row() == Some(row)
     } else {
-        store.sidebar_item().as_ref() == Some(item)
+        used.as_ref() == Some(item)
     };
-    let down = environment_down(state, tab.environment_id()).is_some();
-    let ink = if down || store.has_ended(row) {
+    let why = store.why_still(row);
+    let ink = if why.is_some() {
         p.dim
     } else if selected {
         p.foreground
@@ -407,16 +394,20 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     {
         return Some(line.child(field));
     }
-    let machine = environment_place(state, tab.environment_id())
+    let machine = environment_place(&store.snapshot().state, tab.environment_id())
         .label
         .filter(|label| label != tab.environment_id());
     let words = if member {
-        let split = store.split_of(row)?;
-        let project = (store.item_projects(&split.item()).len() > 1).then_some(group.label.as_str());
-        let other = machine
-            .as_deref()
-            .filter(|_| tab.environment_id() != split.anchor.environment_id());
-        let detail = project.into_iter().chain(other).collect::<Vec<_>>().join(" · ");
+        let detail = if matches!(kind, Line::Beside(_)) {
+            "Side by side".to_owned()
+        } else {
+            let split = store.split_of(row)?;
+            let project = (store.item_projects(&split.item()).len() > 1).then_some(group.label.as_str());
+            let other = machine
+                .as_deref()
+                .filter(|_| tab.environment_id() != split.anchor.environment_id());
+            project.into_iter().chain(other).collect::<Vec<_>>().join(" · ")
+        };
         col()
             .grow(1.)
             .shrink()
@@ -425,13 +416,28 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
             .children(
                 (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(p.muted_foreground).truncate_fade()),
             )
+    } else if matches!(kind, Line::Mixed(_)) {
+        let used = store.item_split(item)?.layout.focused();
+        let (_, used) = store.displayed(used)?;
+        // The pane in use is named where there is room for it. Without, its name wraps to a line that is not seen.
+        rune::row()
+            .grow(1.)
+            .shrink()
+            .min_w(0.)
+            .h(TEXT_SM.line_height)
+            .flex_wrap()
+            .gap(INLINE_GAP)
+            .clip_soft(0.)
+            .child(name(&title, &p).color(ink).max_w_full())
+            .child(
+                name(used.label(), &p)
+                    .color(p.muted_foreground)
+                    .flex_basis(FOCUS_ROOM)
+                    .grow(1.),
+            )
     } else {
         name(&title, &p).color(ink).grow(1.)
     };
-    let machine_text = machine
-        .as_deref()
-        .filter(|_| !member)
-        .map(|label| text(label).font(TEXT_XS).color(p.dim).truncate_fade().max_w(88.));
     let chosen = item.clone();
     let asked = item.clone();
     let clicked = project.clone();
@@ -444,13 +450,16 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         description.push_str(" on ");
         description.push_str(&machine);
     }
+    if let Some(why) = why {
+        description.push_str(": ");
+        description.push_str(&why);
+    }
     line = line
         .label(description.as_str())
         .a11y_selected(selected)
         .focus_selected(selected)
         .child(words)
-        .children(machine_text)
-        .children(status_word(status(store, item), &p))
+        .children(status_word(store.item_status(item), &p))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             hover::press(app, tx);
             match &chosen {

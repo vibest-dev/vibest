@@ -1,0 +1,62 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.2,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.75,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 1.05,
+      "type": "move",
+      "x": 685,
+      "y": 670
+    },
+    {
+      "t": 1.4,
+      "type": "move",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 2,
+      "type": "move",
+      "key": "preview-session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 2.25,
+      "type": "secondary-click",
+      "key": "preview-session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 2.8,
+      "type": "tap",
+      "key": "tab-menu-put-away"
+    },
+    {
+      "t": 3.35,
+      "type": "move",
+      "x": 685,
+      "y": 670
+    },
+    {
+      "t": 4,
+      "type": "move",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 4.75,
+      "type": "move",
+      "key": "project-github.com/acme/vibest"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"attention\" and .itemSelected)",
+    "any(.elements[]; .key == \"preview-session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
+    "all(.elements[]; .key != \"preview-session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")"
+  ]
+}

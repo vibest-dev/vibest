@@ -19,6 +19,7 @@ use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
 use vibest_ui::parts::{status_word, tone};
+use vibest_ui::prose::selectable;
 use vibest_ui::style::{
     CARD_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TILE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
     TEXT_XS,
@@ -260,7 +261,7 @@ impl Drawing<'_> {
             }
             Said::Plan(plan) => {
                 let key = format!("opened-{part}");
-                markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k).build(self.k)
+                selectable(markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k).build(self.k))
             }
             Said::Words(words) if words.is_empty() => text("No output").font(TEXT_XS).color(p.muted_foreground),
             Said::Words(words) => line::words(words).color(p.foreground),

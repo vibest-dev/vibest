@@ -6,7 +6,7 @@ use vibest_client::store::{Renaming, STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::model::{Session, environment_down, environment_place};
+use vibest_state::model::{Session, environment_place};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::splits::Item;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
@@ -165,9 +165,8 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
         Some(label) => format!("{name} on {label}"),
         None => name,
     };
-    match environment_down(state, on) {
+    match store.why_still(&key) {
         Some(why) => format!("{name}: {why}"),
-        None if store.has_ended(&key) => format!("{name}: ended"),
         None => name,
     }
 }

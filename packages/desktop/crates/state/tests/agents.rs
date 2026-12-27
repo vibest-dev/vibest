@@ -1,10 +1,10 @@
 use serde_json::{Value, json};
 use vibest_api::types::{ProjectInfo, SessionHandoffInput, SessionNeeds};
-use vibest_state::agents::{Statuses, agent_after, agent_order, agent_status, pane_status};
+use vibest_state::agents::{Statuses, agent_after, agent_order, agent_status};
 use vibest_state::groups::{ProjectGroup, group_agents, main_session, project_groups};
 use vibest_state::handoff::Handoff;
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::model::{AgentStatus, Session, running_agents};
+use vibest_state::model::{AgentStatus, Session, running_agents, shown_status};
 use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions, LiveTerminal, TabEntry};
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 use vibest_state::watch::{empty_state, projects_read, sessions_read};
@@ -152,7 +152,7 @@ fn an_open_attention_item_changes_nothing_on_the_tab_and_in_the_conversation() {
         let agent = &mut groups[0].sessions[0];
         agent.status = status;
         agent.session.needs = Some(Some(SessionNeeds::Answer));
-        assert_eq!(pane_status(&groups, None, &pane(1)), Some(status));
+        assert_eq!(shown_status(&groups[0].sessions[0]), status);
         assert_eq!(agent_status(&groups, &pane(1)), Some(status));
     }
 }

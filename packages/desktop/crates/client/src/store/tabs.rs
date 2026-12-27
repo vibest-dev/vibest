@@ -22,7 +22,9 @@ impl Store {
     }
 
     pub fn group_rows(&self, project: &ProjectKey) -> Vec<&TabEntry> {
-        self.entries(project).iter().filter(|tab| tab.in_sidebar()).collect()
+        self.all_tabs(project)
+            .filter(|tab| tab.in_sidebar() || self.split_of(&tab.row).is_some_and(|split| split.anchor == tab.row))
+            .collect()
     }
 
     /// A helper is represented by the row of the conversation that started it.

@@ -18,6 +18,10 @@ copy, paste and select all, hide, minimize and quit, and `cmd-,` for settings. I
 backspace move and delete by word and line, and `ctrl-v` pastes a picture; every other key goes to its program. Enter,
 Escape, Tab and the arrows work inside an open list, menu, form or field.
 
+What is there to read can be selected with the pointer, over several paragraphs too, and copied: messages, questions,
+issues, pull requests, diffs, files, documents, runs and errors. Names on buttons, tabs, rows and headings cannot. A block
+of code in a text has a copy button in its corner while the pointer is on it.
+
 Everything else is done by pointer, and what has no button is in the menu bar: another session, project or agent, what needs
 you next, finding in a terminal or a file, and the zoom, which makes everything larger or smaller, the text of the
 terminals too. An item that does nothing where you are is grey. A question that would lose something asks first.

@@ -5,7 +5,7 @@
 //! done with a project here: opening it, adding it, starting a session in it, archiving it.
 
 use rune::{Cx, El, FileDialogOptions, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, context_menu};
+use rune_kit::{HoverCard, Kit, KitCx as _, Menu, MenuEntry, MenuItem, Placement, context_menu};
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
@@ -19,6 +19,7 @@ use vibest_state::identity::ProjectKey;
 use vibest_state::mark::COLORS;
 use vibest_state::model::{HERE, project_status};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
@@ -237,6 +238,16 @@ pub(super) fn open_menu(app: &mut App, project: &ProjectKey, at: PointerPress, t
     });
 }
 
+/// The entries of a project's only row, in the menu of the project.
+fn of_row(menu: Menu, entries: Vec<MenuEntry>) -> Menu {
+    entries.into_iter().fold(menu, |menu, entry| match entry {
+        MenuEntry::Item(item) => menu.item(item.on_select(|app: &mut App| app[&SIDEBAR].menu = None)),
+        MenuEntry::Separator => menu.separator(),
+        MenuEntry::Label(label) => menu.group_label(label),
+        MenuEntry::Custom(content) => menu.custom(content),
+    })
+}
+
 /// The menu of the right mouse button on a project.
 pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(open) = &app[&SIDEBAR].menu else { return };
@@ -252,19 +263,13 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .item(item("new", "New session…", |app, project, _| {
             app[&STORE].open_start(project, None);
         }));
+    let mut ends = vec![];
     if let ([tab], Some(rows)) = (store.group_rows(&open.project).as_slice(), app[&SIDEBAR].rows)
         && store.split_of(&tab.row).is_none()
     {
-        let entries = (rows.menu)(app, &open.project, &Item::Row(tab.key()), cx.window_size());
-        menu = menu.separator();
-        for entry in entries {
-            menu = match entry {
-                MenuEntry::Item(item) => menu.item(item.on_select(|app: &mut App| app[&SIDEBAR].menu = None)),
-                MenuEntry::Separator => menu.separator(),
-                MenuEntry::Label(label) => menu.group_label(label),
-                MenuEntry::Custom(content) => menu.custom(content),
-            };
-        }
+        let (does, last) = (rows.menu)(app, &open.project, &Item::Row(tab.key()), cx.window_size());
+        menu = of_row(menu.separator(), does);
+        ends = last;
     } else if let Some(used) = store.focused_row()
         && let Some(row) = store.free_row(&group.key)
     {
@@ -301,9 +306,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 menu.shows_colors = shows;
             }
         });
-    let anchor = menu
-        .item(colors)
-        .separator()
+    let anchor = of_row(menu.item(colors).separator(), ends)
         .item(item("archive", "Archive project", |app, project, _| {
             archive(app, project, false)
         }))
@@ -366,17 +369,17 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .find(|member| member.place.environment_id == tab.environment_id())
                 .and_then(|member| member.place.label.as_deref())
                 .unwrap_or(HERE);
+            let mut about = format!("{} · {machine}", program.name);
+            if let Some(why) = store.why_still(row) {
+                about.push('\n');
+                about.push_str(&why);
+            }
             let body = col()
                 .w_full()
                 .padding(SPACING_1_5)
                 .gap(INLINE_GAP_TIGHT)
                 .child(text(tab.label()).font(TEXT_SM_MEDIUM).color(p.foreground).wrap())
-                .child(
-                    text(format!("{} · {machine}", program.name))
-                        .font(TEXT_XS)
-                        .color(p.muted_foreground)
-                        .wrap(),
-                );
+                .child(text(about).font(TEXT_XS).color(p.muted_foreground).wrap());
             (ROW_WIDTH, body)
         } else {
             let body = col()
@@ -395,19 +398,16 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         let body = if store.expanded(&section.project) || section.local.is_empty() {
             summary(app, group, &k)
         } else {
-            let related = sections
-                .iter()
-                .flat_map(|s| s.mixed.iter())
-                .filter(|item| store.item_projects(item).iter().any(|g| g.key == section.project))
-                .cloned()
-                .collect::<Vec<_>>();
+            let mixed: Vec<_> = sections.iter().flat_map(|s| &s.mixed).collect();
+            let beside = store.all_tabs(&section.project).map(TabEntry::key);
+            let beside = beside.filter(|row| mixed.contains(&&store.item_of(row))).collect();
             col()
                 .key("project-preview")
                 .w_full()
                 .max_h(room)
                 .padding(INLINE_GAP_TIGHT)
                 .scroll(ScrollSpec::default())
-                .child(rows::preview(section, related, &k))
+                .child(rows::preview(section, beside, &k))
         };
         (CARD_WIDTH, body)
     } else {
