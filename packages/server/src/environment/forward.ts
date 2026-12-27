@@ -153,7 +153,7 @@ export const middleware = (callerOf: CallerOf) =>
           const item = Option.getOrUndefined(Option.flatMap(parsed(trimmed), decodeEventItem))
 
           if (item === undefined) return line
-          const next = yield* PeerEvent.project(environments, environmentId, item)
+          const [next = item] = yield* PeerEvent.project(environments, environmentId, [item])
           const space = rest.startsWith(" ") ? " " : ""
 
           return `${line.slice(0, at + marker.length)}${space}${JSON.stringify(encodeEventItem(next))}`

@@ -27,14 +27,6 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/serv
 const make = Effect.gen(function* () {
   const environments = yield* Environments.Service
 
-  const relayed = (
-    environmentId: Environment.Id,
-    item: EventStream.Item,
-  ): Effect.Effect<EventStream.Item | undefined> =>
-    item.type.startsWith("environment.")
-      ? Effect.succeed(undefined)
-      : PeerEvent.project(environments, environmentId, item)
-
   const open = (
     item: (change: EventStream.Change) => Effect.Effect<EventStream.Item>,
     types: ReadonlyArray<string> | undefined,
@@ -48,9 +40,11 @@ const make = Effect.gen(function* () {
 
       const follow = (environmentId: Environment.Id, link: Link.Link) =>
         link.events(types).pipe(
-          Stream.runForEach((event) =>
-            Effect.flatMap(relayed(environmentId, event), (shownItem) =>
-              shownItem === undefined ? Effect.void : Queue.offer(out, frame(shownItem)),
+          Stream.filter((event) => !event.type.startsWith("environment.")),
+          Stream.buffer({ capacity: RELAY_BACKLOG }),
+          Stream.runForEachArray((events) =>
+            Effect.flatMap(PeerEvent.project(environments, environmentId, events), (shown) =>
+              Queue.offerAll(out, shown.map(frame)),
             ),
           ),
           Effect.tap(() => Effect.logWarning("an environment's event stream ended; reconnecting", { environmentId })),

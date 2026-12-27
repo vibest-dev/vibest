@@ -26,7 +26,7 @@ const completed = {
 describe("session references across environments", () => {
   it.effect("a relayed fact carries its owner beside the bare aggregate, session id and reply", () =>
     Effect.gen(function* () {
-      const shown = yield* PeerEvent.project(noViews, PEER, completed)
+      const [shown] = yield* PeerEvent.project(noViews, PEER, [completed])
       assert.deepStrictEqual(shown, { ...completed, environmentId: PEER })
     }),
   )
@@ -46,7 +46,7 @@ describe("session references across environments", () => {
       } satisfies EventStream.Item
 
       const item = Schema.decodeUnknownSync(Schema.toCodecJson(EventStream.Item))(linked)
-      const shown = yield* PeerEvent.project(noViews, PEER, item)
+      const [shown] = yield* PeerEvent.project(noViews, PEER, [item])
       assert.deepStrictEqual(shown, { ...linked, environmentId: PEER })
     }),
   )
@@ -60,8 +60,8 @@ describe("session references across environments", () => {
         git: null,
       } satisfies Session.Status
 
-      const shown = yield* PeerEvent.project(noViews, PEER, { ...stamp, type: "session.status", data: { status } })
-      assert.ok(shown.type === "session.status")
+      const [shown] = yield* PeerEvent.project(noViews, PEER, [{ ...stamp, type: "session.status", data: { status } }])
+      assert.ok(shown?.type === "session.status")
       assert.strictEqual(shown.environmentId, PEER)
       assert.deepStrictEqual(Schema.decodeUnknownSync(Session.Statuses)({ [ID]: shown.data.status }), {
         [ID]: { ...status, environmentId: PEER },
@@ -70,7 +70,7 @@ describe("session references across environments", () => {
   )
 
   it.effect(
-    "a session update projects the terminal once and preserves the parent, explicit edges and free-form data",
+    "session updates that wait together look up their terminals once and preserve the order, the parent, explicit edges and free-form data",
     () =>
       Effect.gen(function* () {
         const session: Session.Info = {
@@ -112,22 +112,27 @@ describe("session references across environments", () => {
         const calls: Array<Environment.Id> = []
         const terminal = { runtime: "runtime", target: { id: "mirrored" } }
         const item = { ...stamp, type: "session.updated", data: { session } } satisfies EventStream.Item
+        const renamed = { ...item, data: { session: { ...session, sessionId: OTHER, title: OTHER } } }
 
         const shown = yield* PeerEvent.project(
           {
             viewSessions: (owner, rows) => {
               calls.push(owner)
-              assert.deepStrictEqual(rows, [session])
+              assert.deepStrictEqual(rows, [session, renamed.data.session])
 
               return Effect.succeed(rows.map((row) => ({ ...row, terminal })))
             },
           },
           PEER,
-          item,
+          [item, completed, renamed],
         )
 
         assert.deepStrictEqual(calls, [PEER])
-        assert.deepStrictEqual(shown, { ...item, environmentId: PEER, data: { session: { ...session, terminal } } })
+        assert.deepStrictEqual(shown, [
+          { ...item, environmentId: PEER, data: { session: { ...session, terminal } } },
+          { ...completed, environmentId: PEER },
+          { ...renamed, environmentId: PEER, data: { session: { ...renamed.data.session, terminal } } },
+        ])
       }),
   )
 

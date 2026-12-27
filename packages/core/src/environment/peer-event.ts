@@ -9,10 +9,14 @@ export * as PeerEvent from "./peer-event.ts"
 export const project = Effect.fn("PeerEvent.project")(function* (
   environments: Pick<Environments.Interface, "viewSessions">,
   environmentId: Environment.Id,
-  item: EventStream.Item,
+  items: ReadonlyArray<EventStream.Item>,
 ) {
-  if (item.type !== "session.updated") return EventStream.onEnvironment(item, environmentId)
-  const [session] = yield* environments.viewSessions(environmentId, [item.data.session])
+  const sessions = items.flatMap((item) => (item.type === "session.updated" ? [item.data.session] : []))
+  const views = (sessions.length === 0 ? [] : yield* environments.viewSessions(environmentId, sessions)).values()
 
-  return EventStream.onEnvironment(item, environmentId, session)
+  return items.map((item) =>
+    item.type === "session.updated"
+      ? EventStream.onEnvironment(item, environmentId, views.next().value)
+      : EventStream.onEnvironment(item, environmentId),
+  )
 })
