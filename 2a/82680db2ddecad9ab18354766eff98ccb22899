@@ -1,0 +1,33 @@
+e2e/src/scenarios/hc-terminals.ts
+  s_fb409922849ace::t_96cdf66bfd7959 295
+  s_fb409922849ace::t_dfed4041eaa983 7
+e2e/src/scenarios/exits.ts
+  s_fb409922849ace::t_7b7785d628dab7 6
+  s_fb409922849ace::t_76a76706acc289 297
+e2e/src/world.ts
+  s_fb409922849ace::t_3a164f4f167241 158-169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2a82680db2ddecad9ab18354766eff98ccb22899",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_3a164f4f167241": 7,
+    "t_76a76706acc289": 7,
+    "t_7b7785d628dab7": 7,
+    "t_8fbf0a9b45c3a8": 7,
+    "t_96cdf66bfd7959": 7,
+    "t_dfed4041eaa983": 7
+  }
+}
