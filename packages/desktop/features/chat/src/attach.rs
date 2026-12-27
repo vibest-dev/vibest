@@ -5,10 +5,9 @@ use std::path::PathBuf;
 
 use rune::{ClipboardContent, El, FileDialogOptions, PointerEvent, Tx, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
-use vibest_client::attached::read;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::composer::{Attached, attach};
+use vibest_state::composer::Attached;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::parts::file_glyph;
 use vibest_ui::style::{
@@ -66,51 +65,30 @@ pub fn drops(page: El, pane: &str) -> El {
 }
 
 /// Takes files and a picture from the clipboard; false for words, which the field takes itself.
-pub fn paste(app: &mut App, pane: &str, content: &ClipboardContent) -> bool {
+pub fn paste(app: &mut App, pane: &str, content: &ClipboardContent, tx: &mut Tx) -> bool {
     if !content.files().is_empty() {
         add(app, pane, content.files().to_vec());
         return true;
     }
     let picture = content.image().filter(|_| content.text().is_empty());
     let Some(picture) = picture else { return false };
-    let files = &mut app[&DRAFTS].of(pane).files;
-    let picture = Attached {
-        name: format!("picture-{}.png", files.len() + 1),
-        bytes: picture.png().into(),
-    };
-    if let Err(why) = attach(files, picture) {
-        app[&DRAFTS].refusals.push(why);
-    }
+    app[&DRAFTS].of(pane).adding.picture(picture.png().into());
+    poll(app, tx);
     true
 }
 
 fn add(app: &mut App, pane: &str, files: Vec<PathBuf>) {
-    let job = read(&app[&STORE], files);
-    app[&DRAFTS].of(pane).reading.push(job);
+    let work = app[&STORE].work().clone();
+    app[&DRAFTS].of(pane).adding.files(files, &work);
 }
 
-/// Puts the files that were read with their messages, and says which could not go there; false when there was nothing.
+/// Puts what was added and is read with its message, and says what could not go there; false when there was nothing.
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
-    let drafts = &app[&DRAFTS];
-    let is_read = drafts
-        .by_pane
-        .values()
-        .any(|draft| draft.reading.iter().any(|job| job.is_ready()));
-    if !is_read && drafts.refusals.is_empty() {
+    if !app[&DRAFTS].by_pane.values().any(|draft| draft.adding.is_ready()) {
         return false;
     }
-    let drafts = &mut app[&DRAFTS];
-    let mut refusals = std::mem::take(&mut drafts.refusals);
-    for draft in drafts.by_pane.values_mut() {
-        for mut job in std::mem::take(&mut draft.reading) {
-            let Some(read) = job.take() else {
-                draft.reading.push(job);
-                continue;
-            };
-            let added = read.into_iter().map(|file| attach(&mut draft.files, file?));
-            refusals.extend(added.filter_map(Result::err));
-        }
-    }
+    let drafts = app[&DRAFTS].by_pane.values_mut();
+    let refusals: Vec<String> = drafts.flat_map(|draft| draft.adding.put(&mut draft.files)).collect();
     if !refusals.is_empty() {
         messages::failed(app, "Couldn't add all files", refusals.join("\n"), tx);
     }
