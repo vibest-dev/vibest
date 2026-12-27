@@ -1,0 +1,33 @@
+packages/mcp/src/index.ts
+  s_9828eb3d269b60::t_c0663ebf9d71cd 185-188
+packages/mcp/test/stdio-pool-events.test.ts
+  s_9828eb3d269b60::t_0810ecdc083cff 14-23
+  s_9828eb3d269b60::t_3bd316a30f0cf4 903-906,908-917,919-920,927-973,975-977
+  s_9828eb3d269b60::t_db9aef2f62059e 907,918,921-926,974
+packages/mcp/src/pool.ts
+  s_9828eb3d269b60::t_6ad62210487a3e 75,249,252,257-258,261-266,396,627-632
+  s_9828eb3d269b60::t_4d4e94532c61d3 633
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "acfbe35349d697caad51b4032d71b1210a9c4f38",
+  "prompts": {},
+  "sessions": {
+    "s_9828eb3d269b60": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f537dc04-a553-4523-8afa-fd3701489af9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0810ecdc083cff": 4,
+    "t_3bd316a30f0cf4": 4,
+    "t_6ad62210487a3e": 4,
+    "t_c0663ebf9d71cd": 4,
+    "t_db9aef2f62059e": 4
+  }
+}
