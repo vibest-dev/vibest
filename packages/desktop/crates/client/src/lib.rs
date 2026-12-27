@@ -8,15 +8,16 @@
 //!   something failed.
 //!   - The page: `page`, `open`, `groups`, `group`, `project`, `favicon`, `snapshot`, `open_asks`.
 //!   - Projects beside each other: `group` is the one in use, which the panel, the commands and the menus are about.
-//!     `shown_projects` and `shown_layouts` are what is on screen; `use_project`, `put_project`, `take_out_project` and
+//!     `shown_projects` is what is on screen; `use_project`, `put_project`, `take_out_project` and
 //!     `arrange_projects` change it. `tab_in` and `start_in` tell what each of them shows.
-//!   - Tabs and panes: `tabs`, `tab`, `select_tab`, `step_tab`, `move_tab`, `put_away`, `splits`, `shown_layout`,
-//!     `arrange_panes`, `change_splits`, `pane_title`, `session`, `session_at`, `status_of`, `tab_status`, `place_of`,
-//!     `step_agent`, `keep_beside`, `send_back`.
-//!   - Terminals: `new_terminal`, `split`, `new_terminal_beside`, `run_line`, `pin`, `folder_of`. `close_shown`,
-//!     `close_tabs` and `close_pane` answer a [`store::Closing`] when there is something to ask first, for `close`.
+//!   - The rows of a project: `group_rows`, `step_group_row`, `move_group_row`, `place_group_row`, `put_away`.
+//!   - Panels: `terminal_layout`, `tab` in the one in use, `select_tab`, `drop_terminal`, `close_terminal_panel`,
+//!     `shown_layout`, `arrange_panes`, `session`, `session_at`, `status_of`, `place_of`, `step_agent`, `keep_beside`,
+//!     `send_back`.
+//!   - Terminals: `new_terminal`, `split`, `new_terminal_beside`, `run_line`, `pin`, `folder_of`. `close_shown`
+//!     and `close_tabs` answer a [`store::Closing`] when there is something to ask first, for `close`.
 //!     `close_awaited` closes what was asked for and is not there yet.
-//!     `renaming_shown`, `renaming_tab` and `renaming_pane` answer a [`store::Renaming`] for `rename`.
+//!     `renaming_shown` and `renaming_tab` answer a [`store::Renaming`] for `rename`.
 //!   - Sessions: `open_start`, `open_start_with` for an issue, a pull request or a branch, `start`, `start_agent`
 //!     for the start page, `launch_from_menu`, `open_session`.
 //!   - Conversations: `show_chat` reads the one of a session, `shown_chats`, `chat` is what was read, `read_older_chat`,

@@ -6,10 +6,11 @@ works with vibest 0.0.6 or later; how it is built and tried is in its [README](.
 
 ## Window
 
-One window: the sidebar, the open project's tabs with what is in them, and the project's panel. The sidebar and the
-panel hide, the panel can fill the window, and a drag changes their widths. In a narrow window first the sidebar gives
-way, then the conversation and the panel, and every button stays inside. Closing the window hides it and quitting ends
-the app; both leave every terminal and agent running. The next start shows the same page, tabs, splits and widths.
+One window: the sidebar with the sessions of each project, the panels that show them, and the project's right side. The
+sidebar and the right side hide, the right side can fill the window, and a drag changes their widths. In a narrow window
+first the sidebar gives way, then the conversation and the right side, and every button stays inside. Closing the window
+hides it and quitting ends the app; both leave every terminal and agent running. The next start shows the same page,
+sessions, panels and widths.
 
 The app has two shortcuts of its own: Cmd+B shows or hides the sidebar, and Cmd+Shift+B shows or hides the panel.
 Both are in View and work while typing in a field or terminal. Shortcuts are fixed. The standard Mac keys work too:
@@ -17,7 +18,7 @@ copy, paste and select all, hide, minimize and quit, and `cmd-,` for settings. I
 backspace move and delete by word and line, and `ctrl-v` pastes a picture; every other key goes to its program. Enter,
 Escape, Tab and the arrows work inside an open list, menu, form or field.
 
-Everything else is done by pointer, and what has no button is in the menu bar: another tab, project or agent, what needs
+Everything else is done by pointer, and what has no button is in the menu bar: another session, project or agent, what needs
 you next, finding in a terminal or a file, and the zoom, which makes everything larger or smaller, the text of the
 terminals too. An item that does nothing where you are is grey. A question that would lose something asks first.
 
@@ -34,58 +35,60 @@ window catches up by itself.
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
-that needs a login offers the command. A project under the pointer shows a card with its machines, folders and agents,
-and a button that opens its start page. Pressing a project or a pull request’s Changes dismisses its card until the
-pointer leaves and comes back.
+that needs a login offers the command. A press on a project opens it with the list of its sessions and terminals, and
+another press closes the list. An open project under the pointer shows a card with its machines, folders and agents, a
+closed one its list. Pressing a project or a pull request’s Changes dismisses its card until the pointer leaves and
+comes back.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
-project starts a session in it, copies its path, opens it in the Finder, closes the tabs that can be closed, gives it a
+project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
 colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
 
-## Tabs and splits
+## Sessions and panels
 
-The sessions a person started and the terminals of the open project, each in a tab; those that do not fit are counted
-and in a list. A tab shows its agent's status, its name and the machine it is on, and says why it cannot be shown. It is
-moved by a drag, renamed, put away and brought back. Closing a terminal asks first while a program runs in it. A session
-is stopped from the menu of its tab, which names the agents that stop with it; the tab of one that ended stays until it
-is closed. Archiving a session from the menu of its tab, pane or Agents row asks first, saying that it ends for good
+The sessions a person started and the terminals of a project stand under it in the sidebar, each in a row. A row shows
+the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by a drag, renamed,
+put away and brought back from New session. Closing a terminal asks first while a program runs in it. A session is
+stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays until it is
+closed. Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good
 while its messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal;
 helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
-path, and the archived session leaves the lists and tabs.
+path, and the archived session leaves the lists.
 
-The plus button beside the tabs offers a terminal and the harnesses that are installed, on each machine of the project,
-and opens what is chosen in a new tab. "Start with a task…" there, and "New session" in the menu File, open the start page instead: it
-takes a task, with files and pictures as in a conversation, and starts a session with the harness, the role, the model,
-on the machine and in the project chosen there. A role that names a harness and a model brings them along. The page stays
-in the panel it was opened in, also while another one is in use, and its session comes there. A draft stays with its
-project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the task written,
-and the tab takes that name; a session started from an issue is linked to it.
+New session under the rows offers a terminal and the harnesses that are installed, on each machine of the project, and
+shows what is chosen in the panel last used. "Start with a task…" there, and "New session" in the menu File, open the
+start page instead: it takes a task, with files and pictures as in a conversation, and starts a session with the harness,
+the role, the model, on the machine and in the project chosen there. A role that names a harness and a model brings them
+along. The page stays in the panel it was opened in, also while another one is in use, and its session comes there. A
+draft stays with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it
+with the task written, and the session takes that name; a session started from an issue is linked to it.
 
-Each terminal panel has its own tabs, plus button and maximize button. Drag a tab to an edge to make another panel,
-or onto another row or the middle of a panel to join it. Drag the free part of a row to move the panel or swap two
-panels. An empty panel goes away. Drag a divider to resize. “Open to the right” and “Open below” move the tab there,
-or open a terminal there if it is the only tab. Choosing an agent shows its tab where it is, or opens it in the last
-panel used in that project.
+Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
+terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it in the panel last used,
+or goes to the panel that shows it already. Drag a row to an edge of a panel to make another panel there, or to its middle
+to show it in that panel. Drag the name above a panel to move the panel, or to the middle of another to swap the two.
+Closing a panel ends nothing: what it showed stays in the sidebar. Drag a divider to resize. “Open to the right” and “Open
+below” in the menu of a row put it beside the panel in use, or open a terminal there if that panel shows it already.
 
-With several terminal panels in view, all but the last one used look fainter, including their tabs and conversations.
+With several panels in view, all but the last one used look fainter, including their names and conversations.
 Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
 The right side never fades. Set `paneFade` to change the strength (0.3 by default, 0 to turn it off).
 
-A tab stays in its project. Drag a project from the sidebar to an edge to show the two projects together. Drag the
-same sidebar row again to move the whole project, or drop it in the middle of another to swap them. The × beside
-the project controls removes it from this view
-without ending anything. Selecting a project changes the right side to match. Returning to a project brings back the
-others shown with it. After an update, each terminal of an old split tab gets a panel in the same position; the other
-tabs go in the first panel.
+A session stays in its project. Drag a project from the sidebar to an edge to show the two projects together, or one of
+its rows, which then shows there. Drag the same project again to move it, or drop it in the middle of another to swap
+them. The × above the only panel of a project removes the project from this view without ending anything. Selecting a
+project changes the right side to match. Returning to a project brings back the others shown with it. After an update,
+each terminal of an old split tab gets a panel in the same position.
 
-Click a helper in Agents to open its tab. To see its terminal without leaving the conversation, choose “Look into it”
-from its menu. From there it can be stopped, kept as a tab or beside the conversation, and later sent back.
-A helper started on another machine appears under its parent when both machines have the project. An older vibestd
-does not report the parent, so the helper has a tab as if you had started it. Stopping an agent stops its helpers on
-the same machine, not those on other machines.
+A helper has no row of its own. Click it in Agents to show it in the panel last used, or where it is shown already; the
+row of the session that started it stays marked, and the name of that session above the panel leads back to it. To see
+its terminal without leaving the conversation, choose “Look into it” from its menu. From there it can be stopped, opened
+in the panel or beside the conversation, and later sent back. A helper started on another machine appears under its
+parent when both machines have the project. An older vibestd does not report the parent, so the helper has a row as if
+you had started it. Stopping an agent stops its helpers on the same machine, not those on other machines.
 
-“Hand off…” in the menu of an agent card or session tab offers the programs on that session’s machine and the models
-they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
+“Hand off…” in the menu of an agent card or the row of a session offers the programs on that session’s machine and the
+models they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
 reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
 picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
 The session and its folder stay the same. A helper switches when its replacement is ready; moving a root session stops
