@@ -72,9 +72,9 @@ impl Store {
     }
 
     /// A machine that is away says nothing: what its agents asked stays as it was, not closed.
-    fn keeps_asked(&self, panes: &[String], pane: &String) -> bool {
+    fn keeps_asked(&self, panes: &[String], pane: &str) -> bool {
         let is_away = environment_of(pane).is_some_and(|on| is_disconnected(&self.snapshot.state, on));
-        is_away || panes.contains(pane)
+        is_away || panes.iter().any(|waiting| waiting == pane)
     }
 
     fn waiting_panes(&self) -> Vec<String> {
