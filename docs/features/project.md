@@ -73,9 +73,9 @@ A session's activity does not change the issue status.
 ## P16. Project pull requests in herdr-app
 
 A project whose repository is on GitHub has a **PRs** tab under **+**; other projects never show it. The list groups
-pull requests into Open, Draft, Merged and Closed, skipping empty groups, each folded until opened, with its count
-beside it. Per repository, GitHub returns the newest 100 open pull requests (Open and Draft share that page), 100 merged
-and 100 closed. A cut-off Merged or Closed group shows a count such as "100 of 640", a cut-off Open or Draft group
+pull requests into Open, Draft, Merged and Closed, skipping empty groups, each with its count
+beside it. Open starts expanded, the others folded. Per repository, GitHub returns the newest 100 open pull requests
+(Open and Draft share that page), 100 merged and 100 closed. A cut-off Merged or Closed group shows a count such as "100 of 640", a cut-off Open or Draft group
 shows "n+", and a search or filter says only the newest were searched. A row shows the pull request icon in its state colour, the title (struck through once merged or closed), the
 number, `+added -deleted` and its age. Search matches the title or number; **Filter** narrows by status, blockers
 (failing checks, merge conflicts, changes requested) and agent (the session whose worktree has the head branch).
@@ -84,9 +84,11 @@ Click a row to open the pull request in a preview panel tab; double-click the ta
 state, number, Copy link, Open on GitHub and Refresh; the title; the author and head → base branches, each copyable; and
 Description, Changes (hover for the changed files with per-file counts), Commits, Checks and Reviews.
 
-The tab runs read-only GitHub CLI commands on the project's machine, refreshing on open, on demand and every minute
+The tab reads with GitHub CLI commands on the project's machine, refreshing on open, on demand and every minute
 while visible. A missing CLI, missing login, being offline and GitHub not answering
-("GitHub did not answer") each have their own message. There are no GitHub write actions.
+("GitHub did not answer") each have their own message. It writes to GitHub in two cases only, each when you press it:
+"Ready for review" ends a draft that has no conflicts and no failing checks, and "Merge" asks once, and merges as the
+repository allows.
 
 ## P11. Attention queue
 
