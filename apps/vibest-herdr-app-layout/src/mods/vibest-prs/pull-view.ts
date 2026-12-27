@@ -90,6 +90,7 @@ const filePath = (t: Theme, path: string): Element => {
         .min_w(0)
         .text_color(t.dim)
         .truncate()
+        .text_ellipsis_start()
         .child(parts.length > 0 ? `${parts.join("/")}/` : ""),
     )
     .child(div().flex_shrink_0().max_w_full().truncate().text_color(t.foreground).child(name))
@@ -209,7 +210,7 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
 
     return section === "changes" && ui.section !== "changes" && detail.files.length > 0
       ? HoverCard.new("pull-changes-card")
-          .anchor("bottom_left")
+          .anchor("top_left")
           .open_delay(CARD_DELAY)
           .close_delay(0)
           .trigger(el)
