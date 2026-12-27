@@ -1,4 +1,4 @@
-import { type NativeModule, requireNativeModule, type SharedObject } from "expo"
+import { requireNativeModule, type SharedObject } from "expo"
 
 export interface Path {
   readonly selected: boolean
@@ -15,7 +15,8 @@ export interface Line extends SharedObject {
   readonly paths: () => readonly Path[]
 }
 
-interface VibestIroh extends NativeModule<{ networkBack: () => void }> {
+interface VibestIroh {
+  readonly addListener: (event: "networkBack", listener: () => void) => { readonly remove: () => void }
   readonly newKey: () => Uint8Array
   readonly dial: (
     key: Uint8Array,
