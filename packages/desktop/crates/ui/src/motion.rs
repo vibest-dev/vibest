@@ -45,7 +45,7 @@ pub fn fade() -> Transition {
 
 /// How what stands at the window's left edge comes and goes: from beyond it, in step with the panes.
 pub fn from_left() -> Transition {
-    Transition::move_edge(Edge::Left)
+    Transition::move_edge(Edge::Leading)
         .springs(SpringPair::new(PANEL, PANEL))
         .fade_last(0.01)
 }
