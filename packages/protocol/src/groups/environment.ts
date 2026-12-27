@@ -11,16 +11,17 @@ import {
   GuestNotFound,
 } from "@vibest/schema/environment"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 export const GUEST_PATH = "/api/environment/guest"
 
-const endpoints = HttpApiGroup.make("server.environment").add(
+export const EnvironmentGroup = callerGroup(
+  "environment",
+  "Other environments this vibestd reaches over ssh or by invite code: list, add, invite, revoke, load, connect, upgrade, remove",
   HttpApiEndpoint.get("environment.list", "/api/environment", {
     success: Page("EnvironmentPage", Environment.Info, {
       environmentId: Environment.Id,
@@ -87,16 +88,3 @@ const endpoints = HttpApiGroup.make("server.environment").add(
     error: [Forbidden, EnvironmentNotFound],
   }).pipe(described("Remove environment", "agent", { here: "link" })),
 )
-
-export type EnvironmentEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const EnvironmentGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "environment",
-      description:
-        "Other environments this vibestd reaches over ssh or by invite code: list, add, invite, revoke, load, connect, upgrade, remove",
-    }),
-  )

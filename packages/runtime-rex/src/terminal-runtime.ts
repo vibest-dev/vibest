@@ -1,21 +1,9 @@
 import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
-import { launchLine, typedLine } from "@vibest/plugin/builtin/launch"
+import { inLoginShell, isInteractiveShell, launchLine, programName, typedLine } from "@vibest/plugin/builtin/launch"
 import { Host } from "@vibest/plugin/host"
 import { REX_CALLER_ENV as CALLER_ENV } from "@vibest/schema/caller-env"
-import {
-  Clock,
-  Deferred,
-  Duration,
-  Effect,
-  FileSystem,
-  Option,
-  Path,
-  Schedule,
-  Schema,
-  type Scope,
-  Stream,
-} from "effect"
+import { Clock, Duration, Effect, FileSystem, Option, Path, Schedule, Schema, type Scope, Stream } from "effect"
 
 import { API_REVISION, type Connection, type Pushed, type RexError, RexConnector } from "./client.ts"
 import { keyEvents } from "./keys.ts"
@@ -49,8 +37,6 @@ export const TYPED_LAUNCH_MS = 120_000
 
 const LABEL_LIMIT = 128
 
-const SHELL_WAIT = Duration.seconds(30)
-
 const FOLLOW_BACKOFF = Host.reconnectSchedule({ first: Duration.millis(500), max: Duration.seconds(30) })
 
 const keyOf = (terminal: RexTerminal) => `${terminal.session}\0${terminal.block}`
@@ -58,11 +44,7 @@ const keyOf = (terminal: RexTerminal) => `${terminal.session}\0${terminal.block}
 export const agentStateOf = (state: string | undefined): AgentStatus =>
   state === undefined ? "unknown" : RuntimeApi.reportedStatus(state)
 
-const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
-
 const LOGIN_WRAPPERS = new Set(["login"])
-
-const programName = (name: string) => name.replace(/^-/, "").replace(/^.*\//, "")
 
 export interface Foreground {
   readonly name: string
@@ -73,22 +55,10 @@ export const atShell = (foreground: Foreground | null | undefined): boolean =>
   foreground !== null &&
   foreground !== undefined &&
   foreground.script === undefined &&
-  INTERACTIVE_SHELLS.has(programName(foreground.name))
+  isInteractiveShell(foreground.name)
 
 const beforeTheProgram = (foreground: Foreground | null | undefined) =>
   foreground === null || foreground === undefined || LOGIN_WRAPPERS.has(programName(foreground.name))
-
-const POSIX_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
-
-export const inLoginShell = (shell: string, argv: ReadonlyArray<string>): ReadonlyArray<string> => {
-  const name = programName(shell)
-
-  if (POSIX_SHELLS.has(name)) return [shell, "-lic", '"$@"; exec "$0" -li', shell, ...argv]
-
-  if (name === "fish") return [shell, "-lic", "command $argv[2..]; exec $argv[1] -li", shell, ...argv]
-
-  return ["/bin/sh", "-c", '"$@"; exec "$0" -i', shell, ...argv]
-}
 
 export const withEnv = (env: Readonly<Record<string, string>>, argv: ReadonlyArray<string>) => {
   const pairs = Object.entries(env).map(([key, value]) => `${key}=${value}`)
@@ -226,7 +196,7 @@ export const make = (options: {
     const busy = new Set<string>()
     const known = new Map<string, RexTerminal>()
     const typedAt = new Map<string, number>()
-    const waiting = new Map<string, Set<Deferred.Deferred<void>>>()
+    const waiters = RuntimeApi.makeShellWaiters()
     let following = false
 
     const tooOld = (revision: number) =>
@@ -254,15 +224,12 @@ export const make = (options: {
       reason: `connecting to the Rex server at ${options.socket}`,
     })
 
-    const wake = (key: string) =>
-      Effect.forEach(waiting.get(key) ?? [], (waiter) => Deferred.succeed(waiter, undefined), { discard: true })
-
     const exited = (terminal: RexTerminal) => {
       const key = keyOf(terminal)
       busy.delete(key)
       typedAt.delete(key)
 
-      return wake(key).pipe(Effect.andThen(events.publish({ type: "exited", terminal })))
+      return waiters.wake(key).pipe(Effect.andThen(events.publish({ type: "exited", terminal })))
     }
 
     const foregroundChanged = (terminal: RexTerminal, foreground: Foreground | null | undefined) => {
@@ -276,7 +243,7 @@ export const make = (options: {
         return Effect.void
       }
 
-      return busy.has(key) ? exited(terminal) : wake(key)
+      return busy.has(key) ? exited(terminal) : waiters.wake(key)
     }
 
     const onBlockEvent = (sessionId: string, event: typeof BlockEvent.Type) => {
@@ -656,53 +623,26 @@ export const make = (options: {
         Effect.catchIf(isMissing, () => Effect.void),
       )
 
-    const backToShell = (connection: Connection, terminal: RexTerminal) =>
-      Deferred.make<void>().pipe(
-        Effect.flatMap((back) => {
-          const key = keyOf(terminal)
-          const waiters = waiting.get(key) ?? new Set()
-          waiting.set(key, waiters.add(back))
-
-          return Effect.gen(function* () {
-            const p = yield* processOf(connection, terminal)
-
-            if (p.last_exit !== null)
-              return yield* new RuntimeApi.RuntimeError({
-                code: "not_found",
-                message: `the program of ${formatRexTerminal(terminal)} has ended and left no shell`,
-              })
-
-            if (atShell(p.foreground)) return
-            yield* Deferred.await(back).pipe(
-              Effect.timeoutOrElse({
-                duration: SHELL_WAIT,
-                orElse: () =>
-                  Effect.fail(
-                    new RuntimeApi.RuntimeError({
-                      code: "busy",
-                      message: `terminal ${formatRexTerminal(terminal)} did not come back to its shell within ${Duration.format(SHELL_WAIT)}`,
-                    }),
-                  ),
-              }),
-            )
-          }).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                waiters.delete(back)
-
-                if (waiters.size === 0 && waiting.get(key) === waiters) waiting.delete(key)
-              }),
-            ),
-          )
-        }),
-      )
-
     const run: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["run"]> = (terminal, launch) =>
       withConnection((connection) =>
         Effect.gen(function* () {
-          yield* backToShell(connection, terminal)
-          const line = yield* written(typedLine(launch))
           const key = keyOf(terminal)
+          const name = formatRexTerminal(terminal)
+          yield* waiters.wait(
+            key,
+            name,
+            processOf(connection, terminal).pipe(
+              Effect.flatMap((p) =>
+                p.last_exit === null
+                  ? Effect.succeed(atShell(p.foreground))
+                  : new RuntimeApi.RuntimeError({
+                      code: "not_found",
+                      message: `the program of ${name} has ended and left no shell`,
+                    }),
+              ),
+            ),
+          )
+          const line = yield* written(typedLine(launch))
           typedAt.set(key, yield* Clock.currentTimeMillis)
           yield* typeText(connection, terminal, line, []).pipe(
             Effect.tapError(() => Effect.sync(() => typedAt.delete(key))),

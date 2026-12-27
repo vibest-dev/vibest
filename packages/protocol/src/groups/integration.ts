@@ -8,16 +8,17 @@ import {
   OAuthCompleteInput,
   ServiceUnavailable,
 } from "@vibest/schema/provider"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const attemptParams = { integrationId: Integration.ID, attemptId: Integration.AttemptID }
 
-const endpoints = HttpApiGroup.make("server.integration").add(
+export const IntegrationGroup = callerGroup(
+  "integration",
+  "Integrations and signing in to them with a key or OAuth",
   HttpApiEndpoint.get("integration.list", "/api/integration", {
     success: Page("IntegrationPage", Integration.Info),
     error: [Forbidden, InvalidRequest, ServiceUnavailable],
@@ -77,15 +78,3 @@ const endpoints = HttpApiGroup.make("server.integration").add(
     }),
   ),
 )
-
-export type IntegrationEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const IntegrationGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "integration",
-      description: "Integrations and signing in to them with a key or OAuth",
-    }),
-  )

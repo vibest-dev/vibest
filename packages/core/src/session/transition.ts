@@ -3,6 +3,13 @@ import { SessionEvent } from "@vibest/schema/session-event"
 
 import type { ExecutionEnd } from "../database/rows.ts"
 
+export const EXECUTION_ENDED = [
+  SessionEvent.ExecutionCompleted,
+  SessionEvent.ExecutionFailed,
+  SessionEvent.ExecutionInterrupted,
+  SessionEvent.ExecutionUnresolved,
+] as const
+
 export type ExecutionRow = {
   readonly id: number
   readonly process: number | null

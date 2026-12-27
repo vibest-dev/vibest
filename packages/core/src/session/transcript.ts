@@ -17,6 +17,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { Attachments, saidIn } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
 import { deliveredIn, inTurns, isRootFirstInput, ROUNDED_UP, withIdles } from "./transcript-turns.ts"
+import { EXECUTION_ENDED } from "./transition.ts"
 
 export * as Transcript from "./transcript.ts"
 
@@ -84,14 +85,7 @@ const unsupported = (harness: string, why: string): T.MessagePage => ({
   cursor: {},
 })
 
-const CHANGES_MESSAGES = [
-  SessionEvent.ExecutionAllocated,
-  SessionEvent.ExecutionCompleted,
-  SessionEvent.ExecutionFailed,
-  SessionEvent.ExecutionInterrupted,
-  SessionEvent.ExecutionUnresolved,
-  SessionEvent.InboxDelivered,
-]
+const CHANGES_MESSAGES = [SessionEvent.ExecutionAllocated, ...EXECUTION_ENDED, SessionEvent.InboxDelivered]
 
 const NOT_FOUND = "Vibest did not find the record of this conversation on the computer where the agent runs"
 

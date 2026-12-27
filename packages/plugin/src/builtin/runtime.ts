@@ -1,6 +1,6 @@
 import { AgentStatus } from "@vibest/schema/session"
 import { formatTerminalTarget } from "@vibest/schema/terminal"
-import { type Duration, Effect, Option, PubSub, Queue, Ref, Schema, Stream } from "effect"
+import { Deferred, Duration, Effect, Option, PubSub, Queue, Ref, Schema, Stream } from "effect"
 
 import type { Transform } from "./registration.ts"
 
@@ -103,6 +103,51 @@ export const makeEvents = <T = TerminalTarget>(initial: RuntimeStatus): Effect.E
       pause: (delay) => Effect.raceFirst(Effect.sleep(delay), Queue.take(wake)),
     }
   })
+
+const SHELL_WAIT = Duration.seconds(30)
+
+export const makeShellWaiters = () => {
+  const waiting = new Map<string, Set<Deferred.Deferred<void>>>()
+
+  return {
+    wake: (key: string) =>
+      Effect.forEach(waiting.get(key) ?? [], (waiter) => Deferred.succeed(waiter, undefined), { discard: true }),
+    wait: (key: string, label: string, ready: Effect.Effect<boolean, RuntimeError>) =>
+      Effect.acquireUseRelease(
+        Effect.sync(() => {
+          const back = Deferred.makeUnsafe<void>()
+          const waiters = waiting.get(key) ?? new Set()
+          waiting.set(key, waiters.add(back))
+
+          return back
+        }),
+        (back) =>
+          Effect.flatMap(ready, (atShell) =>
+            atShell
+              ? Effect.void
+              : Deferred.await(back).pipe(
+                  Effect.timeoutOrElse({
+                    duration: SHELL_WAIT,
+                    orElse: () =>
+                      new RuntimeError({
+                        code: "busy",
+                        message: `terminal ${label} did not come back to its shell within ${Duration.format(SHELL_WAIT)}`,
+                      }),
+                  }),
+                ),
+          ),
+        (back) =>
+          Effect.sync(() => {
+            const waiters = waiting.get(key)
+            waiters?.delete(back)
+
+            if (waiters?.size === 0) waiting.delete(key)
+          }),
+      ),
+  }
+}
+
+export type ShellWaiters = ReturnType<typeof makeShellWaiters>
 
 type CallerValues = Readonly<Record<string, string | undefined>>
 

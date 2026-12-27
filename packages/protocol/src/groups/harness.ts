@@ -9,14 +9,16 @@ import {
   HarnessUnavailable,
 } from "@vibest/schema/session"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { described, protocolGroup } from "../endpoint.ts"
 import { Forbidden, InvalidRequest } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { CallerMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
-const endpoints = HttpApiGroup.make("server.harness").add(
+export const HarnessGroup = protocolGroup(
+  "harness",
+  "Harnesses, the coding CLIs (claude, pi, agy, grok): which can start, their models, their setup",
   HttpApiEndpoint.get("harness.list", "/api/harness", {
     success: Page("HarnessPage", HarnessInfo),
     error: [Forbidden, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
@@ -68,13 +70,4 @@ const endpoints = HttpApiGroup.make("server.harness").add(
   })
     .middleware(CallerMiddleware)
     .pipe(described("Apply a reviewed harness setup", "agent")),
-)
-
-export type HarnessEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const HarnessGroup = endpoints.middleware(ProtocolMiddleware).annotateMerge(
-  OpenApi.annotations({
-    title: "harness",
-    description: "Harnesses, the coding CLIs (claude, pi, agy, grok): which can start, their models, their setup",
-  }),
 )

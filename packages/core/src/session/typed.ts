@@ -1,6 +1,5 @@
 import { Layout } from "@vibest/schema/layout"
 import { type InboxRow, NotReady, type Session } from "@vibest/schema/session"
-import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
 
@@ -16,6 +15,7 @@ import { fromUser } from "../runtime/batch.ts"
 import { agentState, atRest, type Runtime, RuntimeError, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { SessionStore } from "./store.ts"
+import { EXECUTION_ENDED } from "./transition.ts"
 
 export * as Typed from "./typed.ts"
 
@@ -63,18 +63,10 @@ export const make = Effect.gen(function* () {
   const reactor = yield* Reactor.make
   const typedByVibest = new Map<string, number>()
 
-  yield* reactor.on(
-    [
-      SessionEvent.ExecutionCompleted,
-      SessionEvent.ExecutionFailed,
-      SessionEvent.ExecutionInterrupted,
-      SessionEvent.ExecutionUnresolved,
-    ],
-    (event) =>
-      Effect.sync(() => {
-        if (typedByVibest.get(event.data.sessionId) === event.data.executionId)
-          typedByVibest.delete(event.data.sessionId)
-      }),
+  yield* reactor.on(EXECUTION_ENDED, (event) =>
+    Effect.sync(() => {
+      if (typedByVibest.get(event.data.sessionId) === event.data.executionId) typedByVibest.delete(event.data.sessionId)
+    }),
   )
 
   const agentSeen = Effect.fn("Typed.agentSeen")(function* (h: Runtime, terminal: Terminal, session: SessionRow) {

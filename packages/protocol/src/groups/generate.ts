@@ -7,13 +7,14 @@ import {
   ServiceUnavailable,
   ModelUnsupported,
 } from "@vibest/schema/provider"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
-const endpoints = HttpApiGroup.make("server.generate").add(
+export const GenerateGroup = callerGroup(
+  "generate",
+  "Experimental: ask a decision model typed questions about some input",
   HttpApiEndpoint.post("experimental.generate.decisions", "/api/experimental/generate/decisions", {
     payload: DecisionRequest,
     success: Generate.DecisionResult,
@@ -26,15 +27,3 @@ const endpoints = HttpApiGroup.make("server.generate").add(
     }),
   ),
 )
-
-export type GenerateEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const GenerateGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "generate",
-      description: "Experimental: ask a decision model typed questions about some input",
-    }),
-  )

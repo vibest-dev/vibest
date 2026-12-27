@@ -9,9 +9,11 @@ import type { HarnessesDomain } from "../src/plugin/domains.ts"
 import { onEnvironment } from "../src/project/info.ts"
 import type { ProjectStore } from "../src/project/store.ts"
 import type { Interface as Sessions } from "../src/session.ts"
+import type { Delivery } from "../src/session/delivery.ts"
 import type { SessionStore } from "../src/session/store.ts"
 
 declare const sessions: Sessions
+declare const delivery: Delivery.Interface
 declare const projectStore: ProjectStore.Interface
 declare const sessionStore: SessionStore.Interface
 declare const harnesses: HarnessesDomain
@@ -71,7 +73,7 @@ sessions.stop(reference, { type: "user" })
 sessions.interrupt(reference)
 
 // @ts-expect-error a session reference is not an exact session id
-sessions.refused(reference, [])
+delivery.refused(reference, [])
 
 // @ts-expect-error a raw string is not a project id
 projectStore.projectRow(project)

@@ -7,6 +7,7 @@ import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Inbox } from "@vibest/core/inbox"
+import { Delivery } from "@vibest/core/session/delivery"
 import { executionEndFrom } from "@vibest/core/session/replies"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Clock, Effect, Fiber, type Schema } from "effect"
@@ -303,19 +304,20 @@ describe("observed execution end", () => {
     "a forced archive closes the execution the user typed while it waited for the interrupt",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
+      const delivery = yield* Delivery.Service
       const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working" }))
       const held = yield* herdr.hold("send", id)
       const removing = yield* Effect.forkChild(sessions.archive(id))
       yield* held.reached
       yield* writeEnd(id, "pi", { type: "execution.end", reply: "", interrupted: true })
-      yield* sessions.userPrompt(id, "typed during the archive")
+      yield* delivery.userPrompt(id, "typed during the archive")
       assert.isDefined(yield* sessionStore.openExecution(id))
       yield* held.release()
       yield* Fiber.join(removing)
       assert.isUndefined(yield* sessionStore.openExecution(id))
       assert.notStrictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
-      yield* sessions.userPrompt(id, "typed after the archive")
+      yield* delivery.userPrompt(id, "typed after the archive")
       assert.isUndefined(yield* sessionStore.openExecution(id))
     }),
     { hooked: ["pi"] },

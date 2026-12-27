@@ -27,11 +27,6 @@ export const withHeaders = <A, E, R>(
   headers: Readonly<Record<string, string>>,
 ): Effect.Effect<A, E, R> => Effect.provideService(effect, RequestHeaders, headers)
 
-export const withStreamHeaders = <A, E, R>(
-  stream: Stream.Stream<A, E, R>,
-  headers: Readonly<Record<string, string>>,
-): Stream.Stream<A, E, R> => Stream.provideService(stream, RequestHeaders, headers)
-
 export const applyRequestHeaders = (client: HttpClient.HttpClient): HttpClient.HttpClient =>
   HttpClient.mapRequestEffect(client, (request) =>
     Effect.map(RequestHeaders, (extra) => {
