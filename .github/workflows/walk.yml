@@ -1,0 +1,44 @@
+# Walk of Grok Build and Antigravity questions, before and after the change.
+# Never merge this branch.
+name: Walk
+on:
+  push:
+    branches: ["walk/**"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: cp walk.sh /tmp/walk.sh && bash /tmp/walk.sh after
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-after
+          path: walk-out/
+          if-no-files-found: ignore
+  before:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: cp walk.sh /tmp/walk.sh && bash /tmp/walk.sh before
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-before
+          path: walk-out/
+          if-no-files-found: ignore
