@@ -1,0 +1,23 @@
+.github/workflows/walk-changes-head.yml
+  s_fb409922849ace::t_8bb6e6532c0aaa 51
+walk/model.mjs
+  s_fb409922849ace::t_c0e8980b46ec8c 30-31,107-111,155-157,172-175,178-181,252-255,484-487,501-508,519-525,533-535,549-550,554-565,570-582,585-596
+walk/registry.mjs
+  s_fb409922849ace::t_a8c01176eff218 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "286c1c7edc5ecd1f8c71104c568eb5cb4c0116e9",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "unknown"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
