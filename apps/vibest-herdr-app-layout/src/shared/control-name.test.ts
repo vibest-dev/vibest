@@ -45,7 +45,7 @@ describe("accessible control names", () => {
   it("never speaks fallback session or environment IDs", () => {
     const entry = { title: "ses_1", sessionId: "ses_1", environmentId: "remote" }
 
-    expect(environmentName({ environmentId: "remote", label: "remote" }, "Local")).toBe("Remote environment")
+    expect(environmentName({ environmentId: "remote", label: "remote" })).toBe("Remote environment")
     expect(sessionName(entry, entry.environmentId)).toBe("Untitled session")
     expect(sessionName(entry, "Studio (remote)")).toBe("Untitled session on Studio")
   })

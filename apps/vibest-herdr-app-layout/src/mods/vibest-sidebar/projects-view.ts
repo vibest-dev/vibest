@@ -157,7 +157,7 @@ export class ProjectsView {
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.projectLabel)),
         ),
       )
-      .child(div().child([...this.program(row), environmentName(row, "This computer")].join(" · ")))
+      .child(div().child([...this.program(row), environmentName(row)].join(" · ")))
       .when(row.down !== null, (el) => el.child(div().child(row.down!)))
   }
 
@@ -208,7 +208,7 @@ export class ProjectsView {
               this.filled(
                 this.button(`folded-${row.key}`, row.controlName, row.active, (cx) => this.ui.openRow(row, cx)),
                 row,
-                several ? environmentName(row, "This computer") : null,
+                several ? environmentName(row) : null,
               ),
             ),
           ),
