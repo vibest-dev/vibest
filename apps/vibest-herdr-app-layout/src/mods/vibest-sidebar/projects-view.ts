@@ -2,33 +2,37 @@ import type { MachineLinkRow } from "@vibest/state/machine-links"
 import { projectCard } from "@vibest/state/project-card"
 import { type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
+import type { ProjectRow, SessionRow, SidebarRow } from "@vibest/state/sidebar-rows"
 import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
 import { h_flex, HoverCard, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { home } from "herdr"
 
-import { actionPill } from "../../shared/card.ts"
-import { openProjectContextMenu } from "../../shared/context-menu.ts"
-import { controlName, projectName } from "../../shared/control-name.ts"
+import { actionPill, chevron } from "../../shared/card.ts"
+import { openProjectContextMenu, openTopbarTabContextMenu } from "../../shared/context-menu.ts"
+import { controlName, projectName, sessionName, withControlNames } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
+import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
-import { openProject, openProjectNewMenu, type Selected, showHub, statusText } from "../../shared/session-ui.ts"
+import { openProject, openProjectNewMenu, showHub, statusText } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CLEAR, RADIUS } from "../../shared/tokens.ts"
+import { CARD_STACK_GAP, CLEAR, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
+import { toolTile } from "../../shared/tool-tile.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
   readonly lastHovered: string | null
-  readonly selected: Selected | null
   readonly tiles: ProjectTiles
   readonly hints: boolean
   hover(id: string): (on: boolean, cx: Context) => void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
+  fold(projectKey: string, folded: boolean): void
+  openSession(row: SessionRow, cx: Context): void
   readonly copiedLogin: string | null
   copyLogin(command: string, cx: Context): void
   upgrade(argv: readonly string[]): void
@@ -39,6 +43,17 @@ const CARD_WIDTH = 280
 const CARD_DELAY = 500
 const LINK_ROW = 44
 const HEADER = 32
+const HARNESS_TILE = 18
+const FRAME_BORDER = 1
+const FRAME_INSET = 16
+
+type Named<Row> = Row & { readonly controlName: string }
+
+const rowName = (row: SidebarRow): string => {
+  if (row.kind === "project") return controlName("Project", projectName(row.group))
+
+  return harnessTitle(sessionName(row, row.label), row.harness === null ? null : harnessVisual(row.harness, []))
+}
 
 export class ProjectsView {
   constructor(
@@ -46,7 +61,14 @@ export class ProjectsView {
     readonly ui: ProjectsUi,
   ) {}
 
-  row(id: string, name: string, height: number, on: boolean, onClick: (cx: Context) => void): Element {
+  row(
+    id: string,
+    name: string,
+    height: number,
+    on: boolean,
+    onClick: (cx: Context) => void,
+    hover = this.t.hover,
+  ): Element {
     const t = this.t
 
     return button(id, name)
@@ -60,7 +82,7 @@ export class ProjectsView {
       .border(1)
       .border_color(on ? t.border : CLEAR)
       .when(on, (el) => el.bg(t.selected).shadow_xs())
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(!on, (el) => el.hover((s) => s.bg(hover)))
       .cursor_pointer()
       .on_click((_, cx) => onClick(cx))
       .on_hover(this.ui.hover(id))
@@ -130,32 +152,63 @@ export class ProjectsView {
       )
   }
 
-  group(g: ProjectGroup, index: number): Element {
+  frame(framed: boolean, row: Element): Element {
+    const t = this.t
+
+    if (!framed) return row
+
+    return v_flex()
+      .flex_none()
+      .mx(4)
+      .rounded_t(RADIUS)
+      .border_t(FRAME_BORDER)
+      .border_l(FRAME_BORDER)
+      .border_r(FRAME_BORDER)
+      .border_color(t.border)
+      .bg(t.hover)
+      .child(row)
+  }
+
+  project(line: Named<ProjectRow>): Element {
     const t = this.t
     const ui = this.ui
+    const { group: g, index, fold, framed, active: on } = line
     const id = `group-${g.key}`
-    const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
-    const status = projectStatus(g.sessions, 0)
-    const label = statusText(t, status)
+    const label = statusText(t, line.status)
+    const title = this.title(g.label, true).font_medium()
 
-    const project = projectName(g)
+    const open = (cx: Context): void => (fold === null ? openProject(g, cx) : ui.fold(g.key, fold === "open"))
 
-    const row = this.row(id, controlName("Project", project), ROW, on, (cx) => openProject(g, cx))
+    const row = this.row(id, line.controlName, ROW, on, open, framed ? t.border : t.hover)
+      .when(framed, (el) => el.mx(-FRAME_BORDER).mt(-FRAME_BORDER))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
-        openProjectContextMenu(g)
+        openProjectContextMenu(g, line.loneAgent)
       })
       .child(this.mark(g, null, on ? t.selected : t.chrome))
-      .child(this.title(g.label, true).font_medium())
+      .child(
+        fold === null
+          ? title
+          : h_flex()
+              .flex_1()
+              .min_w(0)
+              .gap(INLINE_GAP_TIGHT)
+              .items_center()
+              .child(title.flex_initial())
+              .child(chevron(fold === "open").text_color(t.dim)),
+      )
 
     const withCard = (trigger: Element): Element =>
-      HoverCard.new(`project-card-${g.key}`)
-        .anchor("left_center")
-        .open_delay(CARD_DELAY)
-        .close_delay(0)
-        .trigger(trigger)
-        .content(ui.lastHovered === id ? this.card(g) : div())
+      this.frame(
+        framed,
+        HoverCard.new(`project-card-${g.key}`)
+          .anchor("left_center")
+          .open_delay(CARD_DELAY)
+          .close_delay(0)
+          .trigger(trigger)
+          .content(ui.lastHovered === id ? this.card(g) : div()),
+      )
 
     if (ui.hints && index < 9) {
       return withCard(
@@ -173,11 +226,48 @@ export class ProjectsView {
       row
         .when(hovered, (el) =>
           el.child(
-            iconButton(t, `new-${g.key}`, "plus", controlName("New session in", project), () => openProjectNewMenu(g)),
+            iconButton(t, `new-${g.key}`, "plus", controlName("New session in", projectName(g)), () =>
+              openProjectNewMenu(g),
+            ),
           ),
         )
         .when(!hovered && label !== null, (el) => el.child(label!)),
     )
+  }
+
+  session(row: Named<SessionRow>): Element {
+    const t = this.t
+    const label = statusText(t, row.status)
+
+    return this.row(`row-${row.key}`, row.controlName, ROW, row.active, (cx) => this.ui.openSession(row, cx), t.border)
+      .mx(0)
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation()
+        openTopbarTabContextMenu(row, row.controlName)
+      })
+      .tooltip(row.down === null ? row.controlName : `${row.controlName}: ${row.down}`)
+      .child(toolTile(harnessVisual(row.harness ?? "", []).icon, HARNESS_TILE))
+      .child(this.title(row.title, row.active))
+      .when(label !== null, (el) => el.child(label!))
+      .when(row.down !== null, (el) => el.opacity(0.6))
+  }
+
+  member(row: Named<SessionRow>, last: boolean): Element {
+    const t = this.t
+
+    return v_flex()
+      .flex_none()
+      .mx(4)
+      .mt(-CARD_STACK_GAP)
+      .pt(CARD_STACK_GAP)
+      .pl(FRAME_INSET)
+      .pr(CARD_STACK_GAP)
+      .border_l(FRAME_BORDER)
+      .border_r(FRAME_BORDER)
+      .border_color(t.border)
+      .bg(t.hover)
+      .when(last, (el) => el.pb(CARD_STACK_GAP).border_b(FRAME_BORDER).rounded_b(RADIUS))
+      .child(this.session(row))
   }
 
   hubRow(page: HubPage, label: string, on: boolean, count: number, loud: boolean): Element {
@@ -254,7 +344,7 @@ export class ProjectsView {
       )
   }
 
-  section(groups: readonly ProjectGroup[], links: readonly MachineLinkRow[], note: string) {
+  section(rows: readonly SidebarRow[], links: readonly MachineLinkRow[], note: string) {
     const t = this.t
 
     const empty =
@@ -262,7 +352,9 @@ export class ProjectsView {
         ? [readable("projects-empty", "No vibest projects yet.").mx(4).px(8).pt(8).text_size(BODY).text_color(t.muted)]
         : []
 
-    const projectRows = groups.length === 0 ? empty : groups.map((g, i) => this.group(g, i))
+    const projectRows = withControlNames(rows, rowName).map((row) =>
+      row.kind === "project" ? this.project(row) : this.member(row, row.last),
+    )
 
     return {
       header: h_flex()
@@ -277,7 +369,7 @@ export class ProjectsView {
         .child(div().flex_none().text_size(SECTION).font_semibold().text_color(t.muted).child("Projects"))
         .child(readable("project-note", note).flex_1().min_w(0).truncate().text_right().justify_end())
         .child(iconButton(t, "project-new", "plus", "Add project", () => this.ui.addProject())),
-      projectRows,
+      projectRows: rows.length === 0 ? empty : projectRows,
       links: links.map((row) => this.link(row)),
     }
   }

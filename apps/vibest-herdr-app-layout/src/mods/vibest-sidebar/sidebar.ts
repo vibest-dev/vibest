@@ -1,4 +1,5 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { SidebarRow } from "@vibest/state/sidebar-rows"
 import { type ScrollHandle, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 import { spaces } from "herdr"
@@ -51,19 +52,25 @@ export const followSwitch = (groups: readonly ProjectGroup[], cx: Context): void
   if (choice === "space") selectSpace(key)
 }
 
-export const listRevealIndex = (
-  projectCount: number,
-  linkCount: number,
-  projectIndex: number,
-  spaceActiveAt: number,
-): number => sidebarRevealIndex(projectCount, linkCount, projectIndex, viewMode() === "space" ? spaceActiveAt : -1)
+export interface Reveal {
+  readonly key: string | null
+  readonly index: number
+}
 
-export const revealed = (scroll: ScrollHandle, revealedAt: number, revealIndex: number): number => {
-  if (revealIndex === revealedAt) return revealedAt
+export const listReveal = (rows: readonly SidebarRow[], linkCount: number, spaceActiveAt: number): Reveal => {
+  const active = rows.findIndex((row) => row.active)
+  const space = viewMode() === "space" ? spaceActiveAt : -1
 
-  if (revealIndex >= 0) scroll.scroll_to_item(revealIndex)
+  return {
+    key: rows[active]?.key ?? (space < 0 ? null : `space:${space}`),
+    index: sidebarRevealIndex(rows.length, linkCount, active, space),
+  }
+}
 
-  return revealIndex
+export const revealed = (scroll: ScrollHandle, shownKey: string | null, reveal: Reveal): string | null => {
+  if (reveal.key !== shownKey && reveal.index >= 0) scroll.scroll_to_item(reveal.index)
+
+  return reveal.key
 }
 
 export class SidebarView {

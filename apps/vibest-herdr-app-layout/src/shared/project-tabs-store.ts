@@ -144,11 +144,14 @@ export const focusedVibestSession = (
 ): FocusedVibestSession | null =>
   heldSession(groups) ?? resolveFocusedVibestSession(groups, sessions, allPanes, activeFocus())
 
-export interface SyncProjectTabsInput {
+export interface LiveProjectTabsInput {
   readonly groups: readonly ProjectGroup[]
-  readonly sessions: readonly VibestSession[]
   readonly pendingEnvironments: ReadonlySet<string> | null
   readonly downEnvironments: ReadonlySet<string>
+}
+
+export interface SyncProjectTabsInput extends LiveProjectTabsInput {
+  readonly sessions: readonly VibestSession[]
   readonly panes: readonly PaneInfo[]
   readonly pageActive: boolean
 }
@@ -161,7 +164,7 @@ export interface SyncedProjectTabs {
 const sameSync = (a: SyncState, b: SyncState): boolean =>
   a.pendingFullKey === b.pendingFullKey && a.pendingUntil === b.pendingUntil && a.observedFullKey === b.observedFullKey
 
-export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs => {
+export const liveProjectTabs = (input: LiveProjectTabsInput): ProjectTabsState => {
   const liveSessions: LiveProjectSession[] = []
 
   for (const group of input.groups) {
@@ -180,10 +183,15 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   }
 
   const { pendingEnvironments, downEnvironments } = input
+
+  return pruneProjectTabs(readProjectTabs(), { sessions: liveSessions, pendingEnvironments, downEnvironments })
+}
+
+export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs => {
   const now = Date.now()
   const before = readProjectTabs()
 
-  let next = pruneProjectTabs(before, { sessions: liveSessions, pendingEnvironments, downEnvironments })
+  let next = liveProjectTabs(input)
 
   const syncBefore = readSyncState()
   let syncNext = syncBefore

@@ -3,6 +3,7 @@ import { PANEL_LABELS } from "@vibest/state/panel-tabs"
 import { agentTree, hasRepositories, type ProjectGroup } from "@vibest/state/project-groups"
 import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
 import { archiveNote, archivePrompt, archiveRefusedPrompt, hasOwnWorktree } from "@vibest/state/session-archive"
+import type { SessionRow } from "@vibest/state/sidebar-rows"
 import {
   runningAgents,
   runningInHc,
@@ -71,18 +72,24 @@ const openContextMenu = (items: readonly ContextMenuItem[], subject: string): vo
   })
 }
 
-export const openProjectContextMenu = (group: ProjectGroup): void => {
-  const list = projectTabList(readProjectTabs(), group.key)
-  const closableCount = list.entries.filter(isClosableEntry).length
-  const isMac = window()?.platform === "macos"
-
-  openContextMenu(projectContextItems({ group, closableCount, isMac }), projectName(group))
-}
-
 const sessionTerminal = (sessionId: string): AgentRowInput["terminal"] => {
   const found = terminals().find((t) => t.labels?.["vibest.session"] === sessionId)
 
   return found ? { address: found.address, pinned: found.pinned } : null
+}
+
+export const openProjectContextMenu = (group: ProjectGroup, loneAgent: SessionRow | null): void => {
+  const list = projectTabList(readProjectTabs(), group.key)
+  const closableCount = loneAgent ? 0 : list.entries.filter(isClosableEntry).length
+  const isMac = window()?.platform === "macos"
+  const items = projectContextItems({ group, closableCount, isMac })
+
+  if (loneAgent === null) return openContextMenu(items, projectName(group))
+
+  const terminal = sessionTerminal(loneAgent.sessionId)
+  const agentItems = topbarTabContextItems({ tab: loneAgent, spaceTabCount: 0, terminal })
+
+  openContextMenu([...agentItems, { kind: "separator" }, ...items], projectName(group))
 }
 
 export const openAgentRowMenu = (session: VibestSession): void => {

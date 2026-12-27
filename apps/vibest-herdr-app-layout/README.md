@@ -6,7 +6,12 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 ## What it shows
 
 - **Projects** on the left: vibest projects from every connected machine. The same repository on several machines
-  shows as one project.
+  shows as one project. A project with two or more running conversations holds them as rows: its program, its name and
+  its status. Click the project's name to fold or unfold it, and a row to open that conversation. A folded project keeps
+  the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
+  none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
+  agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
+  stays, dimmed.
 - **Spaces** under them: plain herdr spaces for quick terminals.
 - **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
   project's last conversation shows its start page. A tab's menu pins, hands off, stops and archives its agent. A
@@ -147,6 +152,11 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 `vibest.environment.state`, `vibest.environment.harnesses`, `vibest.environment.issues`, `vibest.environment.replies`,
 `vibest.attention`, `vibest.hub` and `vibest.hub-counts`. Write only changed values after startup: herdr-app saves them all on every write.
 Request IDs, commands, file contents and unsent answers stay in memory. The feed shares only the badge count, the session’s need for an answer and a revision number. Attention reads the requests again when the revision changes.
+
+Which rows the sidebar has, what a folded project keeps and which status it shows is one pure function, `sidebarRows` in
+`packages/state/src/sidebar-rows.ts`. It works from the project's stored tabs, brought up to date with the same function
+as the top bar's (`liveProjectTabs`), and the sidebar never writes them. The unfolded projects are stored as a list of
+project keys in `vibest.open-projects`; without it every project is folded.
 
 Key sessions by `(environmentId, sessionId)`, never by display name. See [startFeed](src/shared/vibest-source.ts)
 for per-environment reads and [ListOrder](../../packages/state/src/watch-state.ts) for buffering and replay.

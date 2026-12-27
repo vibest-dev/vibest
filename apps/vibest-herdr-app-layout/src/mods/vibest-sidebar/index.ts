@@ -11,14 +11,14 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
-import { followSwitch, listRevealIndex, revealed, SidebarView, sidebarCommand } from "./sidebar.ts"
+import { followSwitch, listReveal, type Reveal, revealed, SidebarView, sidebarCommand } from "./sidebar.ts"
 import Spaces from "./spaces.js"
 
 export default class Sidebar extends View {
   projects: Projects
   spaces: Spaces
   scroll: ScrollHandle
-  revealedAt: number
+  revealedKey: string | null
   listHeight: number
   cx: AsyncContext
   moving = new Set<string>()
@@ -27,7 +27,7 @@ export default class Sidebar extends View {
     this.projects = new Projects()
     this.projects.init(cx)
     this.scroll = ScrollHandle.new()
-    this.revealedAt = -1
+    this.revealedKey = null
     this.listHeight = 0
     this.cx = cx
 
@@ -67,18 +67,13 @@ export default class Sidebar extends View {
     const frame = this.projects.sync()
     const spaceList = this.spaces.render()
 
-    const revealIndex = listRevealIndex(
-      frame.groups.length,
-      frame.linkRows.length,
-      frame.projectIndex,
-      spaceList.activeAt,
-    )
+    const reveal = listReveal(frame.rows, frame.linkRows.length, spaceList.activeAt)
 
-    this.revealedAt = revealed(this.scroll, this.revealedAt, revealIndex)
+    this.revealedKey = revealed(this.scroll, this.revealedKey, reveal)
 
     const theme = themeColors()
     const projectsView = new ProjectsView(theme, this.projects)
-    const parts = projectsView.section(frame.groups, frame.linkRows, frame.note)
+    const parts = projectsView.section(frame.rows, frame.linkRows, frame.note)
 
     const counts = viewState.hubCounts.get()
     const page = hubPage()
@@ -95,19 +90,19 @@ export default class Sidebar extends View {
       parts.links,
       spaceList,
       this.scroll,
-      (height, cx) => this.resized(height, revealIndex, cx),
+      (height, cx) => this.resized(height, reveal, cx),
       (held, cx) => this.projects.watchCtrl(held, cx),
     )
   }
 
-  resized(height: number, revealIndex: number, cx: Context): void {
+  resized(height: number, reveal: Reveal, cx: Context): void {
     if (height === this.listHeight) return
 
     this.listHeight = height
 
-    if (revealIndex < 0) return
+    if (reveal.index < 0) return
 
-    this.scroll.scroll_to_item(revealIndex)
+    this.scroll.scroll_to_item(reveal.index)
     cx.notify()
   }
 }
