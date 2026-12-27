@@ -1,0 +1,85 @@
+packages/runtime-herdr-core/src/machines.ts
+  s_496e594eadb9dd::t_fff9a90793af7d 349
+  s_496e594eadb9dd::t_10b97de178303a 325-326
+  s_496e594eadb9dd::t_8d1a7ec655a319 381
+  s_496e594eadb9dd::t_847a7f13c5392d 3
+  s_496e594eadb9dd::t_d33d453e97deb0 308-315
+  s_496e594eadb9dd::t_b4579434a32594 374-380,382-399
+  s_496e594eadb9dd::t_23fc8ce49032b6 327
+packages/runtime-herdr-core/src/terminal-runtime.ts
+  s_496e594eadb9dd::t_c4af0d7451caf5 209
+  s_496e594eadb9dd::t_a7c2cfc45a5678 183
+  s_496e594eadb9dd::t_62046787f3a809 370-374
+  s_496e594eadb9dd::t_75c2c0634405ce 383-384
+  s_496e594eadb9dd::t_2022cf3301463a 179-182,184-185
+  s_496e594eadb9dd::t_97e9b079344b80 385
+packages/runtime-herdr-core/src/plugin.ts
+  s_496e594eadb9dd::t_8e50d0d7229a94 53
+packages/runtime-herdr-core/test/machines.test.ts
+  s_496e594eadb9dd::t_84c59045187c0f 585
+  s_496e594eadb9dd::t_617efa4c19336c 600-601
+  s_496e594eadb9dd::t_eb4af637ce3bde 13-14
+  s_496e594eadb9dd::t_c6d5128b280e97 586
+  s_496e594eadb9dd::t_c6c8f79c6b33ef 79-80
+  s_496e594eadb9dd::t_33be7dd8e61d9c 2,8-9,17-21,39-44,85,93,552-571,576,581,592,596,605-607,620-639
+  s_496e594eadb9dd::t_c2bc3545040af7 6
+  s_496e594eadb9dd::t_44f593548a432f 590
+  s_496e594eadb9dd::t_05da0f90d263d9 45
+  s_496e594eadb9dd::t_70fccd0f8b4e9b 572-575
+  s_496e594eadb9dd::t_0151dcd5ab8b04 577-580
+  s_496e594eadb9dd::t_4b97d93087a0dc 582-584
+  s_496e594eadb9dd::t_79d7766f529116 587-589
+  s_496e594eadb9dd::t_bc49f2f72b1573 591
+  s_496e594eadb9dd::t_a539df2de51f02 593-595
+  s_496e594eadb9dd::t_46adda503190fe 597-599
+  s_496e594eadb9dd::t_1c4f1ace657fe3 602-604
+  s_496e594eadb9dd::t_64abe10a0a9b65 608-610,617-619
+docs/design/runtime-herdr-core.md
+  s_496e594eadb9dd::t_2a89ca3232e6de 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "cf4be3891ecdc920b87b18607255768f683801e0",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_10b97de178303a": 6,
+    "t_2022cf3301463a": 6,
+    "t_23fc8ce49032b6": 6,
+    "t_2a89ca3232e6de": 6,
+    "t_33be7dd8e61d9c": 6,
+    "t_37700a04620fc6": 6,
+    "t_44f593548a432f": 6,
+    "t_617efa4c19336c": 6,
+    "t_62046787f3a809": 6,
+    "t_75c2c0634405ce": 6,
+    "t_847a7f13c5392d": 6,
+    "t_84c59045187c0f": 6,
+    "t_8d1a7ec655a319": 6,
+    "t_8e50d0d7229a94": 6,
+    "t_900f8f2de0decd": 6,
+    "t_97e9b079344b80": 6,
+    "t_a7c2cfc45a5678": 6,
+    "t_b4579434a32594": 6,
+    "t_c2bc3545040af7": 6,
+    "t_c4af0d7451caf5": 6,
+    "t_c6c8f79c6b33ef": 6,
+    "t_c6d5128b280e97": 6,
+    "t_d33d453e97deb0": 6,
+    "t_d5fff7a64dc670": 6,
+    "t_decc6ac1d267e7": 6,
+    "t_e4217c41d3c70d": 6,
+    "t_eb4af637ce3bde": 6,
+    "t_fff9a90793af7d": 6
+  }
+}
