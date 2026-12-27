@@ -1,0 +1,37 @@
+packages/desktop/features/panes/src/start.rs
+  s_fb409922849ace::t_807818f9e880cf 184
+  s_fb409922849ace::t_97b00218624601 192
+  s_fb409922849ace::t_d657413d76542e 13
+packages/desktop/features/panes/scripts/start-roles.json
+  s_fb409922849ace::t_415a4d5fdefd49 4
+  s_fb409922849ace::t_7bd13799fc026f 82
+  s_fb409922849ace::t_89cb8733a74dd1 10-11
+  s_fb409922849ace::t_0c60fb9fa854a8 5-9,12-21,27-28,75-81,83-94,99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "bfbf151ffb82888faf028c4e31eb20aff9a211aa",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_415a4d5fdefd49": 6,
+    "t_7bd13799fc026f": 6,
+    "t_807818f9e880cf": 6,
+    "t_89cb8733a74dd1": 6,
+    "t_943297b539d535": 6,
+    "t_9471285f115ee5": 6,
+    "t_97b00218624601": 6,
+    "t_b91c87532357ed": 6,
+    "t_d657413d76542e": 6
+  }
+}
