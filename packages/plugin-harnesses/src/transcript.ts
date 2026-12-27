@@ -1,3 +1,4 @@
+import { HarnessTools } from "@vibest/schema/harness-tools"
 import { Text } from "@vibest/schema/text"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Option, Predicate, Schema } from "effect"
@@ -46,13 +47,6 @@ const NAMES = new Map([
   ["update_steps", TODOS],
 ])
 
-const TODO_MARKS = new Map([
-  ["done", "✓"],
-  ["completed", "✓"],
-  ["in_progress", "→"],
-  ["cancelled", "✕"],
-])
-
 const TODO_TEXT = 60
 
 const Todo = Schema.Struct({
@@ -68,8 +62,6 @@ const decodeTodos = Schema.decodeUnknownOption(
     merge: Schema.optional(Schema.Boolean),
   }),
 )
-
-const READABLE = new Set(["Question", "Plan", TODOS])
 
 const MCP = /^mcp__(.+?)__(.+)$/
 
@@ -89,9 +81,6 @@ const todosIn = (toolName: string, value: Schema.Json | undefined): Todos | unde
   return list?.map(({ title, content, status = "pending" }) => ({ text: title ?? content ?? "", status }))
 }
 
-const todoLines = (todos: Todos) =>
-  todos.map(({ text, status }) => `${TODO_MARKS.get(status) ?? "○"} ${text}`).join("\n")
-
 const todoTitle = (todos: Todos) => {
   const current =
     todos.find(({ status }) => status === "in_progress") ?? todos.find(({ status }) => status === "pending")
@@ -101,6 +90,15 @@ const todoTitle = (todos: Todos) => {
 
   return `${TODOS} · ${text} · ${todos.indexOf(current) + 1} of ${todos.length}`
 }
+
+const recordedBy = (tool: HarnessTools.Tool | undefined, detail: Schema.Json | undefined) =>
+  tool?.output &&
+  Option.getOrElse(Schema.decodeUnknownOption(tool.output)(detail), () =>
+    Predicate.isString(detail) ? detail : undefined,
+  )
+
+const givenTo = (tool: HarnessTools.Tool | undefined, input: Schema.Json) =>
+  tool?.input === undefined ? input : Option.getOrElse(Schema.decodeUnknownOption(tool.input)(input), () => input)
 
 const kindOf = ({ kinds }: Dialect, toolName: string) => kinds[toolName] ?? "other"
 
@@ -225,16 +223,19 @@ export const transcriptBuilder = (dialect: Dialect) => {
     return assistant.parts
   }
 
-  const stepOf = (at: At, { ref, toolCallId, toolName, input }: Call) =>
-    T.toolCall({
+  const stepOf = (at: At, { ref, toolCallId, toolName, input }: Call) => {
+    const tool = HarnessTools.toolOf(harness, toolName)
+
+    return T.toolCall({
       ref,
       toolCallId,
       toolName,
       kind: kindOf(dialect, toolName),
       title: titleOf(dialect, toolName, input),
-      input: READABLE.has(nameOf(toolName)) ? input : undefined,
+      input: tool === undefined ? undefined : givenTo(tool, input),
       startedAt: timeOf(at),
     })
+  }
 
   const call = (ref: string, at: At, made: Call) => {
     const part = stepOf(at, made)
@@ -257,11 +258,12 @@ export const transcriptBuilder = (dialect: Dialect) => {
     const edits = failed ? [] : editsOf({ toolName, input, detail, output })
     const launch = failed ? undefined : launchOf(input, output)
     const todos = failed ? undefined : (todosIn(toolName, detail) ?? todosIn(toolName, input))
-    const readable = todos === undefined ? output : () => todoLines(todos)
+    const tool = HarnessTools.toolOf(harness, toolName)
 
     const ended = {
       failed,
-      output: READABLE.has(nameOf(toolName)) ? readable() : undefined,
+      output: failed ? undefined : recordedBy(tool, detail),
+      errorText: failed && tool !== undefined ? output() : undefined,
       endedAt: timeOf(at),
       ...(exitCode !== 0 && { exitCode }),
       ...(todos !== undefined && { title: todoTitle(todos) }),
