@@ -122,6 +122,6 @@
     "any(.elements[]; .key == \"pane-terminal-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm\")",
     "any(.elements[]; .key == \"attention\")",
     "all(.elements[]; .key != \"attention-count\")",
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm\" and .itemSelected and .opacity == 1)"
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .itemSelected and .opacity == 1)"
   ]
 }

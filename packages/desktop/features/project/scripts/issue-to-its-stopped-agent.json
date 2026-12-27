@@ -88,7 +88,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000027FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000027FixtureFixture\")",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000027FixtureFixture\")",
     "any(.elements[]; .key == \"page-iss_000000000002FixtureFixture\")"
   ]

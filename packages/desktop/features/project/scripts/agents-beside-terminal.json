@@ -37,12 +37,7 @@
     {
       "t": 2.1,
       "type": "tap",
-      "key": "tabs-after"
-    },
-    {
-      "t": 2.6,
-      "type": "tap",
-      "key": "listed-terminal:00000000-0000-4000-8000-000000000001/t90"
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
     }
   ],
   "expect": [
