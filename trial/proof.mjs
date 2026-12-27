@@ -272,6 +272,11 @@ await step("conversation", async () => {
 })
 
 await step("used code", async () => {
+  if (!android) {
+    await device.stop()
+    await device.start()
+  }
+
   await device.open(first.link)
   note("a used code says so", await maestro("used-code", { PICTURE: "used-code" }))
   await device.stop()
