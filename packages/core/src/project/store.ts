@@ -10,7 +10,7 @@ import { type RepositoryRow } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { identifierSequence } from "../identifier.ts"
 import { Projectors } from "../reactor.ts"
-import { projectsFrom } from "./info.ts"
+import { projectsFrom, type StoredProjectRow } from "./info.ts"
 import { projectSql, repositoriesOf, unarchive } from "./sql.ts"
 
 export * as ProjectStore from "./store.ts"
@@ -121,11 +121,7 @@ export const make = Effect.gen(function* () {
     ),
 
     pageProjects: Effect.fn("ProjectStore.pageProjects")((includeArchived: boolean, page: PageRequest) =>
-      sql<{
-        projectId: string
-        directory: string
-        archivedAt: number | null
-      }>`SELECT id AS project_id, directory, archived_at
+      sql<StoredProjectRow>`SELECT id AS project_id, directory, archived_at
         FROM project WHERE directory IS NOT NULL ${includeArchived ? sql`` : sql`AND archived_at IS NULL`}
         ${page.after === undefined ? sql`` : sql`AND id > ${page.after[0]!}`}
         ORDER BY id LIMIT ${page.limit + 1}`.pipe(
@@ -150,21 +146,13 @@ export const make = Effect.gen(function* () {
     ),
 
     activeProjects: Effect.fn("ProjectStore.activeProjects")((id?: Project.Id) =>
-      sql<{
-        projectId: string
-        directory: string
-        archivedAt: number | null
-      }>`SELECT id AS project_id, directory, archived_at
+      sql<StoredProjectRow>`SELECT id AS project_id, directory, archived_at
           FROM project WHERE directory IS NOT NULL AND archived_at IS NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
           ORDER BY rowid`.pipe(Effect.map(projectsFrom), Effect.orDie),
     ),
 
     projectRow: Effect.fn("ProjectStore.projectRow")((id: Project.Id) =>
-      sql<{
-        projectId: string
-        directory: string
-        archivedAt: number | null
-      }>`SELECT id AS project_id, directory, archived_at
+      sql<StoredProjectRow>`SELECT id AS project_id, directory, archived_at
           FROM project WHERE directory IS NOT NULL AND id = ${id}`.pipe(
         Effect.map((rows) => projectsFrom(rows)[0]),
         Effect.orDie,
