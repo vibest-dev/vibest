@@ -10,6 +10,7 @@ import { checking, focused, notify, openOverlay, pickFolder, run, spaces, termin
 
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
+import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
@@ -290,7 +291,7 @@ export class Projects implements ProjectsUi {
       }),
       openProjects: viewState.openProjects.get(),
       terminals: checking() ? [] : openTerminals(groups),
-      pinnedTerminals: new Set(terminals().flatMap((terminal) => (terminal.pinned ? [terminal.address] : []))),
+      pinnedTerminals: pinnedTerminals(terminals()),
       selected: this.selected,
     })
 
