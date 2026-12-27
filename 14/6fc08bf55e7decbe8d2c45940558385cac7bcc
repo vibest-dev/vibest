@@ -1,0 +1,60 @@
+walk/setup_r31.sh
+  s_044549727d43c4::t_9d2481b642836d 1-193
+walk/r31_part4_names.py
+  s_044549727d43c4::t_97a7598ead6dd9 1-19,33,35-79,84,86-91,93-120,125-126,128,130-136
+  s_044549727d43c4::t_d2743c2d7cc30f 80-83,85,92,121-124,127,129
+  s_044549727d43c4::t_4777370b611a5c 20-32,34
+walk/model_r31.mjs
+  s_044549727d43c4::t_f7e9d6e75f8400 1-254
+.github/workflows/walk-r31.yml
+  s_044549727d43c4::t_0ef5ce1c3b5e69 1-304
+walk/r31_common.py
+  s_044549727d43c4::t_8dd0f854fff15b 165-166,168
+  s_044549727d43c4::t_cecfa40d7b530b 1-164,167,169-199
+walk/r31_part1_changes.py
+  s_044549727d43c4::t_1bf0c8baef54f9 1-106
+walk/r31_part5_prs.py
+  s_044549727d43c4::t_bdb4eb18d15714 81-89
+  s_044549727d43c4::t_99dc8d2ca8d586 1-80,90-131,133,147-149,151-204
+  s_044549727d43c4::t_9f672623fb3290 132,134-146,150
+walk/r31_part3_single.py
+  s_044549727d43c4::t_d9f5ada6a4ff43 37,39-46
+  s_044549727d43c4::t_eb482df318a3a4 1-36,38,47-95
+walk/r31_part2_attention.py
+  s_044549727d43c4::t_3745f8cae13aff 1-21,24-25,46-60,62-167
+  s_044549727d43c4::t_ed4370f436f08a 22-23,26-45,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "146fc08bf55e7decbe8d2c45940558385cac7bcc",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0ef5ce1c3b5e69": 29,
+    "t_1bf0c8baef54f9": 29,
+    "t_3745f8cae13aff": 29,
+    "t_4777370b611a5c": 29,
+    "t_8dd0f854fff15b": 29,
+    "t_97a7598ead6dd9": 29,
+    "t_99dc8d2ca8d586": 29,
+    "t_9d2481b642836d": 29,
+    "t_9f672623fb3290": 29,
+    "t_bdb4eb18d15714": 29,
+    "t_cecfa40d7b530b": 29,
+    "t_d2743c2d7cc30f": 29,
+    "t_d9f5ada6a4ff43": 29,
+    "t_eb482df318a3a4": 29,
+    "t_ed4370f436f08a": 29,
+    "t_f7e9d6e75f8400": 29
+  }
+}
