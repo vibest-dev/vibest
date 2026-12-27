@@ -24,6 +24,7 @@ import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu
 import { button, readable } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
+import { searchContents } from "../../shared/git-search.ts"
 import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
@@ -90,7 +91,7 @@ export default class Files extends View {
   filter = ""
   searching = false
   contents = false
-  search = new ContentSearch()
+  search: ContentSearch
   goTo: { path: string; line: number } | null = null
   crumbs = new Breadcrumbs()
   mdSource = false
@@ -106,7 +107,7 @@ export default class Files extends View {
     this.editorFocused = false
     this.filter = ""
     this.contents = false
-    this.search = new ContentSearch()
+    this.search = new ContentSearch((cwd, on, words, roots) => searchContents(exec, cwd, on, words, roots))
     this.goTo = null
     this.mdSource = false
     this.softWrap = true
@@ -670,7 +671,7 @@ export default class Files extends View {
 
   treePanel(t: Theme, file: PanelFile | null): Element {
     const folder = this.folder
-    const filtering = this.filter.trim() !== ""
+    const filtering = this.filter.trim() !== "" && folder.where.cwd !== null
     const empty = folder.error || (folder.loading ? "Loading files…" : folder.where.cwd ? "No files" : "No folder")
 
     return v_flex()
