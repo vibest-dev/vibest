@@ -1,0 +1,39 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/permission": {
+      "data": [
+        {
+          "id": "req_1",
+          "action": "read",
+          "title": "/work/src/retry.ts",
+          "detail": "{\n  \"file_path\": \"/work/src/retry.ts\"\n}",
+          "facts": [],
+          "always": null,
+          "subagent": "Explore"
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/form": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-ses_000000000020FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"A helper of Stuck (Explore) wants to read a file\")",
+    "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
+  ]
+}
