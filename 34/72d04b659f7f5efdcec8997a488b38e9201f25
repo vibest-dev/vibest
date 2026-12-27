@@ -1,0 +1,39 @@
+apps/vibest-herdr-app-layout/README.md
+  s_68a889615ba304::t_b679852bb97e09 216-217
+apps/vibest-herdr-app-layout/src/mods/vibest-files/folder.ts
+  s_68a889615ba304::t_6f2243e7964dfd 233
+  s_68a889615ba304::t_f910740c9f5f9d 243
+apps/vibest-herdr-app-layout/src/shared/row-selection.ts
+  s_68a889615ba304::t_f468477069423b 17
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/index.ts
+  s_68a889615ba304::t_49d805b46edfb9 204-212
+  s_d832c306d0989a::t_001a6620b4e67b 203
+apps/vibest-herdr-app-layout/src/shared/row-selection.test.ts
+  s_68a889615ba304::t_20a8e089d0f8d4 37
+apps/vibest-herdr-app-layout/src/shared/row-list.ts
+  s_68a889615ba304::t_93eed3729276ea 95-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3472d04b659f7f5efdcec8997a488b38e9201f25",
+  "prompts": {},
+  "sessions": {
+    "s_68a889615ba304": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd4dd8ab-06a1-40e0-a109-1f6e588b7eaf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_d832c306d0989a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be10960b-0199-400d-a238-47254dc0932c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
