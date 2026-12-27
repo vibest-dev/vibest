@@ -124,7 +124,7 @@ export interface HarnessRequest {
 }
 
 export interface HarnessDefinition {
-  readonly planTool?: string
+  readonly asksForPlan?: (event: Schema.JsonObject) => boolean
   readonly id: string
   readonly binary: string
   readonly integration?: string

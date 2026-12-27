@@ -250,7 +250,8 @@ const make = Effect.gen(function* () {
     raw: string,
   ) {
     if (adapter.delivery !== "typed") return undefined
-    const plans = adapter.planTool !== undefined && jsonObject(raw)?.toolName === adapter.planTool
+    const event = jsonObject(raw)
+    const plans = event !== undefined && adapter.asksForPlan?.(event) === true
 
     if (!plans && (yield* requestOf(adapter, raw))?.asks == null) return undefined
 
