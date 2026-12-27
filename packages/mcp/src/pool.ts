@@ -6,7 +6,6 @@ import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { FileSystem, Path } from "effect"
 import {
   Cause,
   Context,
@@ -16,8 +15,10 @@ import {
   Equal,
   Exit,
   FiberSet,
+  FileSystem,
   Hash,
   Layer,
+  Path,
   RcMap,
   Scope,
   Semaphore,
@@ -26,7 +27,9 @@ import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
-import { McpConnection } from "./connection.ts"
+import { McpClient } from "./client.ts"
+import { ConnectError, NeedsAuthError, SessionExpiredError } from "./errors.ts"
+import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpSecrets } from "./secrets.ts"
 
 export * as McpPool from "./pool.ts"
@@ -34,16 +37,48 @@ export * as McpPool from "./pool.ts"
 export const DEFAULT_GLOBAL_IDLE_TIMEOUT_MS = 180_000
 export const DEFAULT_WORKSPACE_IDLE_TIMEOUT_MS = 60_000
 
+export type Failure = Extract<Mcp.Status, { readonly type: "failed" | "needs_auth" }>
+
+export type Kind = "tools" | "resources"
+
+export interface Events {
+  readonly connecting: Effect.Effect<void>
+  readonly connected: Effect.Effect<void>
+  readonly failed: (failure: Failure, answered: boolean) => Effect.Effect<void>
+  readonly settled: Effect.Effect<void>
+  readonly closed: (reason: string) => Effect.Effect<void>
+  readonly changed: (kind: Kind) => Effect.Effect<void>
+}
+
 export interface Selection {
   readonly key: string
   readonly authProvider: Effect.Effect<AuthProvider | undefined, never, Scope.Scope>
 }
 
-export interface Input extends Omit<McpConnection.Input, "services" | "endpointLocks"> {
+export interface Input {
+  readonly name: string
+  readonly config: Mcp.ServerConfig
+  readonly directory: string
+  readonly clientInfo?: Implementation | undefined
+  readonly mcpEvents?: boolean | undefined
   readonly select: Effect.Effect<Selection>
+  readonly lock: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>
+  readonly events: Events
 }
 
-export interface PooledConnection extends McpConnection.Connection {
+interface DirectConnection {
+  readonly client: McpClient.Connection | undefined
+  readonly tools: ReadonlyArray<McpClient.Tool> | undefined
+  readonly toolsMeta: McpClient.ToolListMeta | undefined
+  readonly start: Effect.Effect<void>
+  readonly stop: Effect.Effect<void>
+  readonly recovering: <A, E extends Error>(
+    client: McpClient.Connection,
+    run: (client: McpClient.Connection) => Effect.Effect<A, E>,
+  ) => Effect.Effect<A, E>
+}
+
+export interface PooledConnection extends DirectConnection {
   readonly pinStream: () => Effect.Effect<void, never, Scope.Scope>
 }
 
@@ -61,30 +96,22 @@ export const key = (input: {
   readonly clientInfo?: Implementation | undefined
   readonly mcpEvents?: boolean | undefined
 }): string => {
-  const config = input.config
-  const common = [config.protocol ?? "auto", config.timeout ?? null, input.clientInfo ?? null, input.mcpEvents === true]
-
-  if (config.type === "remote") {
-    return JSON.stringify([
-      "remote",
-      config.url,
-      McpSecrets.fingerprintSecret(config.headers),
-      McpSecrets.fingerprintSecret(config.bearerToken),
-      config.oauth
-        ? { ...config.oauth, clientSecret: McpSecrets.fingerprintSecret(config.oauth.clientSecret) }
-        : (config.oauth ?? null),
-      config.codemode !== false,
-      input.credentialId ?? null,
-      ...common,
-    ])
-  }
+  const { config } = input
 
   return JSON.stringify([
-    "local",
-    config.command,
-    input.cwd ?? null,
-    McpSecrets.fingerprintSecret(config.environment),
-    ...common,
+    ...McpMetadataCache.serverIdentity({ config, resolvedCwd: input.cwd, credentialId: input.credentialId }),
+    ...(config.type === "remote"
+      ? [
+          config.oauth
+            ? { ...config.oauth, clientSecret: McpSecrets.fingerprintSecret(config.oauth.clientSecret) }
+            : (config.oauth ?? null),
+          config.codemode !== false,
+        ]
+      : []),
+    config.protocol ?? "auto",
+    config.timeout ?? null,
+    input.clientInfo ?? null,
+    input.mcpEvents === true,
   ])
 }
 
@@ -96,13 +123,45 @@ export const defaultIdleTimeoutMs = (config: Mcp.ServerConfig): number => {
   return DEFAULT_GLOBAL_IDLE_TIMEOUT_MS
 }
 
+type DirectServices =
+  | App.Service
+  | ChildProcessSpawner.ChildProcessSpawner
+  | FileSystem.FileSystem
+  | Path.Path
+  | Processes.Service
+  | Secret.Service
+  | SecureRandom.SecureRandom
+
+interface DirectEvents extends Events {
+  readonly legacy?: ((version: string | undefined) => Effect.Effect<void>) | undefined
+}
+
+interface DirectInput {
+  readonly name: string
+  readonly config: Mcp.ServerConfig
+  readonly directory: string
+  readonly shared: boolean
+  readonly clientInfo?: Implementation | undefined
+  readonly mcpEvents?: boolean | undefined
+  readonly authProvider: Effect.Effect<AuthProvider | undefined, never, Scope.Scope>
+  readonly lock: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>
+  readonly events: DirectEvents
+}
+
+interface DirectState {
+  scope: Scope.Closeable | undefined
+  client: McpClient.Connection | undefined
+  tools: ReadonlyArray<McpClient.Tool> | undefined
+  toolsMeta: McpClient.ToolListMeta | undefined
+}
+
 interface Holder {
   readonly authProvider: Effect.Effect<AuthProvider | undefined, never, Scope.Scope>
   readonly closed: (reason: string) => void
-  readonly changed: (kind: McpConnection.Kind) => void
+  readonly changed: (kind: Kind) => void
 }
 
-type Outcome = "connected" | "private" | McpConnection.Failure
+type Outcome = "connected" | "private" | Failure
 
 class SlotKey implements Equal.Equal {
   constructor(
@@ -121,26 +180,28 @@ class SlotKey implements Equal.Equal {
 }
 
 interface Slot {
-  readonly connection: McpConnection.Connection
+  readonly connection: DirectConnection
   readonly holders: Set<Holder>
   readonly lock: Semaphore.Semaphore
   readonly outcome: Deferred.Deferred<Outcome>
-  connected: boolean
+  readonly state: { connected: boolean }
 }
 
 interface PooledConnectionState {
   claim: Scope.Closeable | undefined
   holder: Holder | undefined
-  shared: McpConnection.Connection | undefined
+  shared: DirectConnection | undefined
   sharedKey: SlotKey | undefined
-  own: McpConnection.Connection | undefined
+  own: DirectConnection | undefined
   selected: Selection | undefined
 }
 
 const idleTimeToLive = (slotKey: SlotKey) => Duration.millis(Math.max(0, defaultIdleTimeoutMs(slotKey.input.config)))
 
 export const make = Effect.fn("McpPool.make")(function* (options?: { readonly baseFetch?: FetchLike }) {
+  const poolScope = yield* Effect.scope
   const run = yield* FiberSet.makeRuntime<never, void, never>()
+  const random = yield* SecureRandom.SecureRandom
 
   const services = Context.pick(
     App.Service,
@@ -151,18 +212,191 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
     Processes.Service,
     Secret.Service,
     SecureRandom.SecureRandom,
-  )(yield* Effect.context<McpConnection.Services>())
+  )(yield* Effect.context<DirectServices>())
 
   const endpointLocks = KeyedMutex.makeUnsafe<string>()
   const unpoolable = new Set<string>()
   const legacy = new Set<string>()
+
+  const makeDirect = (input: DirectInput): Effect.Effect<DirectConnection, never, Scope.Scope> =>
+    Effect.gen(function* () {
+      const parentScope = yield* Effect.scope
+
+      const state: DirectState = {
+        scope: undefined,
+        client: undefined,
+        tools: undefined,
+        toolsMeta: undefined,
+      }
+
+      const whenLive =
+        (client: McpClient.Connection) =>
+        <E>(effect: Effect.Effect<void, E>) =>
+          run(Effect.suspend(() => (state.client === client ? effect : Effect.void)).pipe(input.lock, Effect.ignore))
+
+      const refreshToolsFor = (client: McpClient.Connection) =>
+        client.tools().pipe(
+          Effect.map((listed) => {
+            state.tools = listed.tools
+            state.toolsMeta = {
+              ...(listed.cacheScope !== undefined && { cacheScope: listed.cacheScope }),
+              ...(listed.ttlMs !== undefined && { ttlMs: listed.ttlMs }),
+            }
+          }),
+        )
+
+      const stop: Effect.Effect<void> = Effect.gen(function* () {
+        const scope = state.scope
+
+        if (!scope) return
+        state.scope = undefined
+        state.client = undefined
+        state.tools = undefined
+        state.toolsMeta = undefined
+        yield* Scope.close(scope, Exit.void)
+        yield* input.events.changed("tools")
+        yield* input.events.changed("resources")
+      })
+
+      const recover = (client: McpClient.Connection) =>
+        Effect.gen(function* () {
+          if (state.client !== client) return
+          yield* Effect.logInfo("mcp session expired, reconnecting", { server: input.name })
+          yield* stop
+          yield* start
+        }).pipe(input.lock)
+
+      const recovering = <A, E extends Error>(
+        client: McpClient.Connection,
+        call: (client: McpClient.Connection) => Effect.Effect<A, E>,
+      ) =>
+        call(client).pipe(
+          Effect.catchIf(
+            (error) => error instanceof SessionExpiredError,
+            (error) =>
+              recover(client).pipe(Effect.flatMap(() => (state.client ? call(state.client) : Effect.fail(error)))),
+          ),
+        )
+
+      const watch = (client: McpClient.Connection) => {
+        const live = whenLive(client)
+        client.onClose((reason) => live(input.events.closed(reason)))
+        client.onSessionExpired(() => run(recover(client)))
+        client.onToolsChanged(() => live(refreshToolsFor(client).pipe(Effect.andThen(input.events.changed("tools")))))
+        client.onResourcesChanged(() => live(input.events.changed("resources")))
+      }
+
+      const start: Effect.Effect<void> = Effect.flatMap(random.uuidV4(), (connectionID) =>
+        Effect.gen(function* () {
+          yield* input.events.connecting
+
+          if (input.config.type === "remote" && !URL.canParse(input.config.url)) {
+            return yield* input.events.failed(
+              { type: "failed", error: `Invalid MCP server URL: ${input.config.url}` },
+              false,
+            )
+          }
+
+          const scope = yield* Scope.fork(parentScope)
+          state.scope = scope
+          const authProvider = yield* input.authProvider.pipe(Scope.provide(scope))
+          const config = input.config
+
+          const result = yield* McpClient.connect({
+            server: input.name,
+            config,
+            directory: input.directory,
+            authProvider,
+            baseFetch: options?.baseFetch,
+            clientInfo: input.clientInfo,
+            roots: !input.shared,
+            events: input.mcpEvents,
+          }).pipe(
+            Effect.flatMap(
+              (
+                client,
+              ): Effect.Effect<
+                {
+                  readonly client: McpClient.Connection
+                  readonly listed?: McpClient.ToolListResult
+                },
+                Error
+              > =>
+                input.shared && !client.modern
+                  ? Effect.succeed({ client })
+                  : client.tools().pipe(Effect.map((listed) => ({ client, listed }))),
+            ),
+            Effect.provide(services),
+            Scope.provide(scope),
+            (effect) =>
+              config.type === "remote" && !input.shared ? endpointLocks.withLock(config.url)(effect) : effect,
+            Effect.exit,
+          )
+
+          if (Exit.isSuccess(result) && !result.value.listed) {
+            yield* Scope.close(scope, Exit.void)
+            state.scope = undefined
+
+            return yield* input.events.legacy?.(result.value.client.protocolVersion) ?? Effect.void
+          }
+
+          if (Exit.isSuccess(result)) {
+            state.client = result.value.client
+            state.tools = result.value.listed?.tools
+            state.toolsMeta = result.value.listed
+              ? {
+                  ...(result.value.listed.cacheScope !== undefined && { cacheScope: result.value.listed.cacheScope }),
+                  ...(result.value.listed.ttlMs !== undefined && { ttlMs: result.value.listed.ttlMs }),
+                }
+              : undefined
+            watch(result.value.client)
+            yield* input.events.connected
+
+            return
+          }
+
+          yield* Scope.close(scope, Exit.void)
+          state.scope = undefined
+          const error = Cause.squash(result.cause)
+
+          yield* input.events.failed(
+            error instanceof NeedsAuthError
+              ? {
+                  type: "needs_auth",
+                  error: error.message,
+                  ...(error.requiredScope !== undefined && { requiredScope: error.requiredScope }),
+                }
+              : { type: "failed", error: error instanceof Error ? error.message : String(error) },
+            error instanceof ConnectError && error.answered === true,
+          )
+        }).pipe(
+          Effect.ensuring(input.events.settled),
+          Effect.annotateLogs({ server: input.name, directory: input.directory, connectionID }),
+        ),
+      )
+
+      return {
+        get client() {
+          return state.client
+        },
+        get tools() {
+          return state.tools
+        },
+        get toolsMeta() {
+          return state.toolsMeta
+        },
+        start,
+        stop,
+        recovering,
+      }
+    })
 
   const connect = (slot: Slot, forget: Effect.Effect<void>) =>
     Effect.gen(function* () {
       yield* slot.connection.start
 
       if (!slot.connection.client) return
-      slot.connected = true
+      slot.state.connected = true
       yield* Deferred.succeed(slot.outcome, "connected")
     }).pipe(
       slot.lock.withPermit,
@@ -174,9 +408,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
     )
 
   const open = Effect.fnUntraced(function* (slotKey: SlotKey) {
-    const scope = yield* Effect.scope
     const input = slotKey.input
-
     const retirement = { retired: false }
 
     const retire = Effect.sync(() => {
@@ -191,66 +423,57 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       )
     })
 
-    const slot: Slot = {
-      holders: new Set(),
-      lock: Semaphore.makeUnsafe(1),
-      outcome: Deferred.makeUnsafe(),
-      connected: false,
-      connection: McpConnection.make({
-        name: input.name,
-        config: input.config,
-        directory: input.directory,
-        shared: true,
-        clientInfo: input.clientInfo,
-        services,
-        mcpEvents: input.mcpEvents,
-        authProvider: Effect.suspend(() => (slot.holders.values().next().value ?? slotKey).authProvider),
-        baseFetch: input.baseFetch ?? options?.baseFetch,
-        scope,
-        lock: (effect) => slot.lock.withPermit(effect),
-        callbacks: (effect) => {
-          run(effect)
-        },
-        fork: (effect) => {
-          run(effect)
-        },
-        endpointLocks,
-        events: {
-          connecting: Effect.void,
-          connected: Effect.void,
-          failed: (failure, answered) =>
-            Effect.gen(function* () {
-              yield* forget
+    const holders = new Set<Holder>()
+    const lock = Semaphore.makeUnsafe(1)
+    const outcome = Deferred.makeUnsafe<Outcome>()
+    const slotState = { connected: false }
 
-              if (answered) unpoolable.add(slotKey.key)
-              yield* Deferred.succeed(slot.outcome, answered ? "private" : failure)
-            }),
-          legacy: () =>
-            Effect.gen(function* () {
-              yield* forget
-              unpoolable.add(slotKey.key)
-              legacy.add(slotKey.key)
-              yield* Deferred.succeed(slot.outcome, "private")
-            }),
-          settled: Effect.void,
-          closed: (reason) =>
-            Effect.gen(function* () {
-              yield* forget
-              const holders = Array.from(slot.holders)
-              slot.holders.clear()
-              yield* slot.connection.stop
+    const connection: DirectConnection = yield* makeDirect({
+      name: input.name,
+      config: input.config,
+      directory: input.directory,
+      shared: true,
+      clientInfo: input.clientInfo,
+      mcpEvents: input.mcpEvents,
+      authProvider: Effect.suspend(() => (holders.values().next().value ?? slotKey).authProvider),
+      lock: (effect) => lock.withPermit(effect),
+      events: {
+        connecting: Effect.void,
+        connected: Effect.void,
+        failed: (failure, answered) =>
+          Effect.gen(function* () {
+            yield* forget
 
-              for (const holder of holders) holder.closed(reason)
-            }),
-          changed: (kind) =>
-            Effect.sync(() => {
-              if (slot.connected) {
-                for (const holder of slot.holders) holder.changed(kind)
-              }
-            }),
-        },
-      }),
-    }
+            if (answered) unpoolable.add(slotKey.key)
+            yield* Deferred.succeed(outcome, answered ? "private" : failure)
+          }),
+        legacy: () =>
+          Effect.gen(function* () {
+            yield* forget
+            unpoolable.add(slotKey.key)
+            legacy.add(slotKey.key)
+            yield* Deferred.succeed(outcome, "private")
+          }),
+        settled: Effect.void,
+        closed: (reason) =>
+          Effect.gen(function* () {
+            yield* forget
+            const current = Array.from(holders)
+            holders.clear()
+            yield* connection.stop
+
+            for (const holder of current) holder.closed(reason)
+          }),
+        changed: (kind) =>
+          Effect.sync(() => {
+            if (slotState.connected) {
+              for (const holder of holders) holder.changed(kind)
+            }
+          }),
+      },
+    })
+
+    const slot: Slot = { connection, holders, lock, outcome, state: slotState }
 
     yield* Effect.addFinalizer(() => slot.connection.stop.pipe(slot.lock.withPermit))
     yield* Effect.forkScoped(connect(slot, forget))
@@ -293,24 +516,23 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       selected: undefined,
     }
 
-    const privately = (config: Mcp.ServerConfig) =>
-      McpConnection.make({
-        ...input,
-        config,
-        services,
-        endpointLocks,
-        baseFetch: input.baseFetch ?? options?.baseFetch,
-        authProvider: Effect.suspend(() => state.selected?.authProvider ?? input.authProvider),
-      })
+    const ownFor = (protocol?: "legacy") =>
+      makeDirect({
+        name: input.name,
+        config: protocol ? { ...input.config, protocol } : input.config,
+        directory: input.directory,
+        shared: false,
+        clientInfo: input.clientInfo,
+        mcpEvents: input.mcpEvents,
+        authProvider: Effect.suspend(() => state.selected?.authProvider ?? Effect.succeed(undefined)),
+        lock: input.lock,
+        events: input.events,
+      }).pipe(Scope.provide(poolScope))
 
-    const configured = privately(input.config)
-    const older = privately({ ...input.config, protocol: "legacy" })
-    const live = () => state.shared ?? state.own ?? configured
+    const live = () => state.shared ?? state.own
 
     const current = (holder: Holder, effect: () => Effect.Effect<void>) =>
-      input.callbacks(
-        Effect.suspend(() => (state.holder === holder ? effect() : Effect.void)).pipe(input.lock, Effect.ignore),
-      )
+      run(Effect.suspend(() => (state.holder === holder ? effect() : Effect.void)).pipe(input.lock, Effect.ignore))
 
     const clear = Effect.suspend(() => {
       const claim = state.claim
@@ -325,7 +547,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
     const join = (selected: Selection) =>
       Effect.gen(function* () {
         yield* input.events.connecting
-        const claim = yield* Scope.fork(input.scope)
+        const claim = yield* Scope.fork(poolScope)
 
         const holder: Holder = {
           authProvider: selected.authProvider,
@@ -365,30 +587,41 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
 
     return {
       get client() {
-        return live().client
+        return live()?.client
       },
       get tools() {
-        return live().tools
+        return live()?.tools
       },
       get toolsMeta() {
-        return live().toolsMeta
+        return live()?.toolsMeta
       },
       start: Effect.gen(function* () {
         const selected = yield* input.select
         state.selected = selected
 
         if (input.config.pool !== false && !unpoolable.has(selected.key) && (yield* join(selected))) return
-        state.own = legacy.has(selected.key) ? older : configured
+
+        if (state.own) yield* state.own.stop
+        state.own = yield* ownFor(legacy.has(selected.key) ? "legacy" : undefined)
         yield* state.own.start
       }),
       stop: Effect.gen(function* () {
-        if (!state.claim) return yield* (state.own ?? configured).stop
+        if (!state.claim) {
+          const own = state.own
+          state.own = undefined
+
+          return own ? yield* own.stop : undefined
+        }
+
         yield* clear
         yield* input.events.changed("tools")
         yield* input.events.changed("resources")
       }),
-      recovering: (client, request) =>
-        state.shared ? state.shared.recovering(client, request) : (state.own ?? configured).recovering(client, request),
+      recovering: (client, request) => {
+        const target = state.shared ?? state.own
+
+        return target ? target.recovering(client, request) : request(client)
+      },
       pinStream: () =>
         Effect.suspend(() => (state.sharedKey ? RcMap.getOption(slots, state.sharedKey) : Effect.void)).pipe(
           Effect.asVoid,
