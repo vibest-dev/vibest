@@ -73,13 +73,5 @@ pub fn view(app: &App, cx: &Cx<App>, pane: &str) -> Option<El> {
             .fill(p.raised)
             .child(area)
     });
-    Some(
-        col()
-            .w_full()
-            .shrink()
-            .min_h(0.0)
-            .gap(INLINE_GAP)
-            .child(card)
-            .children(words),
-    )
+    request::card(app, cx, &place, words)
 }

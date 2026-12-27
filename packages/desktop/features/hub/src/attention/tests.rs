@@ -94,7 +94,7 @@ fn ask(id: &str) -> Value {
 /// The field of the form of this request, once it was read.
 async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &AskKey) -> String {
     until(woken, || {
-        shown.follow(store);
+        shown.follow(store, false);
         matches!(shown.forms.get(key), Some(Form::Filled(_)))
     })
     .await;

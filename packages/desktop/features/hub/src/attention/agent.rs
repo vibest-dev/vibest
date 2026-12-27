@@ -2,7 +2,7 @@
 //! with.
 
 use rune::{Cx, El, Tx, col, row, text};
-use rune_kit::{ControlSize, Kit, KitCx as _};
+use rune_kit::{ControlSize, Kit};
 use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::App;
 use vibest_state::agents::pane_of;
