@@ -1,0 +1,98 @@
+packages/state/test/vibest-model.test.ts
+  s_15a93171e0ad52::t_57e204e5e97493 51-62
+  s_15a93171e0ad52::t_a026f0194e2629 14-15
+packages/state/src/issues.ts
+  s_15a93171e0ad52::t_7565fdd8e8f2e8 93-94,96
+docs/features/environments.md
+  s_15a93171e0ad52::t_6bf53a728d3f94 225-226
+  s_15a93171e0ad52::t_36bcbd60430caf 224
+apps/vibest-herdr-app-layout/src/shared/session-ui.ts
+  s_15a93171e0ad52::t_f4c3a7d2a26fbf 269
+  s_15a93171e0ad52::t_70eca7047d6b2b 272
+packages/state/src/vibest-model.ts
+  s_15a93171e0ad52::t_4ab60e2a268d71 56-58
+  s_15a93171e0ad52::t_0e28c2c2a75727 135-139
+  s_15a93171e0ad52::t_ce2ed12d4229f3 47
+apps/vibest-herdr-app-layout/src/mods/vibest-start/index.ts
+  s_15a93171e0ad52::t_e1e23777c826de 27
+  s_15a93171e0ad52::t_c43b9c13ac78a7 269
+  s_15a93171e0ad52::t_dd6b76ffcb1fc9 4
+  s_15a93171e0ad52::t_aaa39195fae293 291
+  s_15a93171e0ad52::t_aa025ba9b5380b 406-410
+  s_15a93171e0ad52::t_cb51e23d1d5120 2
+  s_15a93171e0ad52::t_a4b3cfbf8c5e6c 111,114
+  s_15a93171e0ad52::t_a9a25305069a46 422
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.ts
+  s_15a93171e0ad52::t_514f0cfec9f217 5
+  s_15a93171e0ad52::t_ff1f7c0a26f1ed 117-122
+packages/state/src/project-card.ts
+  s_15a93171e0ad52::t_4799b8ebe4fdbf 40,43
+  s_15a93171e0ad52::t_0d5fddafa244da 63-68
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.test.ts
+  s_15a93171e0ad52::t_e5b63be41cacdb 41
+apps/vibest-herdr-app-layout/README.md
+  s_15a93171e0ad52::t_fe905e1d08955b 17-18
+packages/state/test/project-card.test.ts
+  s_15a93171e0ad52::t_cbe39e264d8ee8 98-103
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/agents-panel.ts
+  s_15a93171e0ad52::t_d14a90f5cc1937 125
+  s_15a93171e0ad52::t_98ac638a7bd3c1 95
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.ts
+  s_15a93171e0ad52::t_0652e785df9893 74
+  s_15a93171e0ad52::t_5c7729ef7c5390 75-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "20a3e8f6bdd7f968231a1513b14338af382521ac",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0652e785df9893": 13,
+    "t_09e9898b62a247": 13,
+    "t_0d5fddafa244da": 13,
+    "t_0e28c2c2a75727": 13,
+    "t_0ee9813d3966ed": 13,
+    "t_2a2893525bd6c1": 13,
+    "t_36bcbd60430caf": 13,
+    "t_4799b8ebe4fdbf": 13,
+    "t_4ab60e2a268d71": 13,
+    "t_514f0cfec9f217": 13,
+    "t_57e204e5e97493": 13,
+    "t_6bf53a728d3f94": 13,
+    "t_70eca7047d6b2b": 13,
+    "t_7565fdd8e8f2e8": 13,
+    "t_868a51bfa6a7e5": 13,
+    "t_98ac638a7bd3c1": 13,
+    "t_a026f0194e2629": 13,
+    "t_a4b3cfbf8c5e6c": 13,
+    "t_a9a25305069a46": 13,
+    "t_aa025ba9b5380b": 13,
+    "t_aaa39195fae293": 13,
+    "t_b1d30892816fa4": 13,
+    "t_c43b9c13ac78a7": 13,
+    "t_cb4c153aea9bd8": 13,
+    "t_cb51e23d1d5120": 13,
+    "t_cbe39e264d8ee8": 13,
+    "t_cd0acdee0f3af4": 13,
+    "t_ce2ed12d4229f3": 13,
+    "t_d14a90f5cc1937": 13,
+    "t_dc52b42246d499": 13,
+    "t_dd6b76ffcb1fc9": 13,
+    "t_e1e23777c826de": 13,
+    "t_e5b63be41cacdb": 13,
+    "t_f02f176f5944d0": 13,
+    "t_f4c3a7d2a26fbf": 13,
+    "t_fe905e1d08955b": 13,
+    "t_ff1f7c0a26f1ed": 13
+  }
+}
