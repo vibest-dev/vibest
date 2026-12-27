@@ -146,7 +146,7 @@ def start_asker():
     env["PI_SKIP_VERSION_CHECK"] = "1"
     env["PI_OFFLINE"] = "1"
     started = subprocess.run(
-        ["vibest", "--harness", "pi", "--detach", "--", "Open the plan."],
+        ["vibest", "--harness", "pi", "--runtime", "herdr", "--detach", "--", "Open the plan."],
         cwd=SHOP,
         env=env,
         capture_output=True,

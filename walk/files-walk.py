@@ -1,6 +1,6 @@
 import json, os, subprocess, time, traceback
 
-from ui import HOME, OUT, click, click_name, find_window, place, pt, row, see, sh, shot, start_app, win
+from ui import HOME, OUT, click, click_name, find_window, place, pt, row, see, sh, shot, start_app, wake, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]
@@ -87,31 +87,50 @@ def ocr_at(picture, needle):
     return None
 
 
+OPENED = 0
+
+
+def named(name):
+    rows = [r for r in wake() if r["name"] == name and r["x"] - win["x"] > 255]
+    return rows[0] if rows else None
+
+
+def click_ocr(picture, *needles):
+    for needle in needles:
+        hit = ocr_at(picture, needle)
+        if hit:
+            click(hit)
+            return True
+    return False
+
+
 def open_tab(name):
-    shot(f"{PHASE}-look-{name}", keep=True)
-    try:
-        click(see(name, wait=4))
+    global OPENED
+    OPENED += 1
+    tag = f"{PHASE}-open{OPENED}-{name}"
+    shot(f"{tag}-look", keep=True)
+    found = named(name)
+    if found:
+        click(found)
+        time.sleep(0.8)
         return
-    except LookupError:
-        pass
-    try:
-        add = see("Add panel tab", wait=4)
-    except LookupError:
+    add = named("Add panel tab")
+    if not add:
         add = {"name": "Add panel tab", "x": win["x"] + win["w"] - 62, "y": win["y"] + 27, "w": 24, "h": 24, "role": "button", "on": False}
-        issues = ocr_at(f"{PHASE}-look-{name}", "Issues")
+        issues = ocr_at(f"{tag}-look", "Issues")
         if issues:
             add = {"name": "Add panel tab", "x": issues["x"] + issues["w"] + 18, "y": issues["y"], "w": 24, "h": 24, "role": "button", "on": False}
     click(add)
     time.sleep(0.6)
-    shot(f"{PHASE}-add-{name}", keep=True)
-    item = ocr_at(f"{PHASE}-add-{name}", name)
+    shot(f"{tag}-add", keep=True)
+    item = ocr_at(f"{tag}-add", name)
     if not item:
-        issues = ocr_at(f"{PHASE}-look-{name}", "Issues")
+        issues = ocr_at(f"{tag}-look", "Issues")
         if issues:
             click({"name": "Add panel tab", "x": issues["x"] + issues["w"] + 18, "y": issues["y"], "w": 24, "h": 24, "role": "button", "on": False})
             time.sleep(0.6)
-            shot(f"{PHASE}-add-{name}-again", keep=True)
-            item = ocr_at(f"{PHASE}-add-{name}-again", name)
+            shot(f"{tag}-add-again", keep=True)
+            item = ocr_at(f"{tag}-add-again", name)
     if item:
         click(item)
         time.sleep(0.8)
@@ -166,14 +185,30 @@ def walk():
     time.sleep(1)
     shot(f"{PHASE}-02-files", keep=True)
     text = words_of(f"{PHASE}-02-files")
-    if "new" not in text.lower() and "part-0" not in text.lower():
+    if not ocr_at(f"{PHASE}-02-files", "Files") and "uncommitted" not in text.lower():
+        open_tab("Files")
+        time.sleep(1)
+        shot(f"{PHASE}-02-files", keep=True)
+        text = words_of(f"{PHASE}-02-files")
+        if not ocr_at(f"{PHASE}-02-files", "Files") and "uncommitted" not in text.lower():
+            failed.append("files tab")
+    if "new" not in text.lower() and "part-0" not in text.lower() and "part-o" not in text.lower():
         failed.append("files list")
+    opened = False
     try:
         click(see("new", start=True, wait=4))
         time.sleep(0.6)
         click(see("part-0", start=True, wait=4))
         time.sleep(0.8)
+        opened = True
     except LookupError:
+        shot(f"{PHASE}-02-files-tree", keep=True)
+        if click_ocr(f"{PHASE}-02-files-tree", "new"):
+            time.sleep(0.6)
+            shot(f"{PHASE}-02-files-new", keep=True)
+            opened = click_ocr(f"{PHASE}-02-files-new", "part-0", "part-o")
+            time.sleep(0.8)
+    if not opened:
         failed.append("open part-0")
     shot(f"{PHASE}-03-part-0", keep=True)
     text = words_of(f"{PHASE}-03-part-0")
