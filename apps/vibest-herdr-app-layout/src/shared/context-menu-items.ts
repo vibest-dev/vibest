@@ -261,7 +261,6 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
 
   if (tab.kind === "space-tab") {
     const items: ContextMenuItem[] = [
-      ...(terminal === null ? [] : [pinItem(terminal)]),
       {
         kind: "action",
         id: "space-rename-tab",
@@ -270,6 +269,7 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
         action: { kind: "rename-tab", tabId: tab.tabId },
       },
       { kind: "separator" },
+      ...(terminal === null ? [] : [pinItem(terminal), { kind: "separator" } as const]),
       {
         kind: "action",
         id: "space-close-tab",

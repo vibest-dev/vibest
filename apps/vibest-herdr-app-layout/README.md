@@ -11,8 +11,9 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
   none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
-  stays, dimmed. Hover a project for its **+**; a project without a conversation always shows it. Rest the pointer on a row for its whole name, its program and its machine, and on a folded project for
-  the list of its conversations, where a click opens one.
+  stays, dimmed. Hover a project for its **+**; a project without a conversation always shows it. Rest
+  the pointer on a row for its whole name, its program and its machine, and on a folded project for the list of its
+  conversations, where a click opens one.
   A project's plain terminals stand after its agents, those opened in the desktop client too. **Terminal** in the new
   session menu opens one in the project's folder; the row's menu pins, renames and closes it. A project with a terminal is
   always a group, so that the terminal has its row.

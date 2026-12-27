@@ -239,6 +239,7 @@ export default class VibestNewMenu extends View {
     },
     cx: Context,
     items: readonly MenuAction[],
+    initial: MenuAction | undefined,
     onTerminal: () => void,
     shortcuts: readonly (() => void)[],
   ): void {
@@ -262,7 +263,7 @@ export default class VibestNewMenu extends View {
     }
 
     if (e.key === "enter") {
-      const selected = this.hovered ? items.find((item) => item.id === this.hovered) : items[0]
+      const selected = this.hovered ? items.find((item) => item.id === this.hovered) : initial
 
       selected?.trigger()
 
@@ -394,7 +395,7 @@ export default class VibestNewMenu extends View {
 
     return menuSurface(t, v_flex().id("vibest-new-menu").min_h(0).w_full().h(height))
       .track_focus(this.handle)
-      .on_key_down((e, cx) => this.handleKey(e, cx, items, () => this.startSpaceTerminal(spaceId), shortcuts))
+      .on_key_down((e, cx) => this.handleKey(e, cx, items, items[0], () => this.startSpaceTerminal(spaceId), shortcuts))
       .child(this.terminalRow(t, () => this.startSpaceTerminal(spaceId)))
       .child(menuHeading(t, "Start an agent"))
       .child(
@@ -494,22 +495,23 @@ export default class VibestNewMenu extends View {
     const height = menuHeight(rows.length + (statusLine ? 1 : 0), hasMachinePicker)
 
     const items: MenuAction[] = [
+      { id: "new-menu-terminal", trigger: () => this.startTerminal() },
       ...usable.map((row) => ({
         id: `new-menu-harness-${row.harness}`,
         trigger: () => this.startAgent(row.harness),
       })),
       { id: "new-menu-task", trigger: () => this.startWithTask() },
-      { id: "new-menu-terminal", trigger: () => this.startTerminal() },
     ]
 
     const shortcuts = usable.map((row) => () => this.startAgent(row.harness))
 
     return menuSurface(t, v_flex().id("vibest-new-menu").min_h(0).w_full().h(height))
       .track_focus(this.handle)
-      .on_key_down((e, cx) => this.handleKey(e, cx, items, () => this.startTerminal(), shortcuts))
+      .on_key_down((e, cx) => this.handleKey(e, cx, items, items[1], () => this.startTerminal(), shortcuts))
       .when(hasMachinePicker, (el) =>
         el.child(this.machineBar(t, places)).child(menuSeparator(t, "new-menu-machines-separator")),
       )
+      .child(this.terminalRow(t, () => this.startTerminal()))
       .child(menuHeading(t, "Start an agent"))
       .child(
         v_flex()
@@ -552,6 +554,5 @@ export default class VibestNewMenu extends View {
           () => this.startWithTask(),
         ),
       )
-      .child(this.terminalRow(t, () => this.startTerminal()))
   }
 }

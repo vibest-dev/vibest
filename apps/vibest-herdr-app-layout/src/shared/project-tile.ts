@@ -54,12 +54,12 @@ export class ProjectTiles {
     }
   }
 
-  tile(g: ProjectGroup, badge: Color | null, ring: Color, status?: string): Element {
+  tile(g: ProjectGroup, badge: Color | null, ring: Color, status?: string, size?: number): Element {
     const choice = viewState.projectMarks.get()[g.key]
     const mark = chosenMark(g.label, choice)
 
     if (!lettersOn()) return markDot(mark.color, badge, ring, status)
 
-    return appTile(mark, choice ? null : this.favicon(g), badge, ring, status)
+    return appTile(mark, choice ? null : this.favicon(g), badge, ring, status, size)
   }
 }

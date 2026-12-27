@@ -168,7 +168,7 @@ describe("vibest-context-menu items", () => {
       terminal: { address: "t1", pinned: true },
     })
 
-    expect(labels(projectTerminal)).toEqual(["Unpin", "Rename tab…", "---", "Close tab"])
+    expect(labels(projectTerminal)).toEqual(["Rename tab…", "---", "Unpin", "---", "Close tab"])
   })
 
   it("builds right-panel tab and file tab menu items", () => {
