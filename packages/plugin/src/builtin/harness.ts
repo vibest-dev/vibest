@@ -134,6 +134,7 @@ export interface HarnessDefinition {
     | {
         readonly keys: ReadonlyArray<string>
         readonly stopped?: (screen: string) => boolean
+        readonly questionKeys?: ReadonlyArray<string>
         readonly question?: (screen: string, count: number) => number | undefined
       }
   readonly planWaits?: (screen: string) => boolean

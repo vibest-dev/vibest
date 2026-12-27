@@ -79,7 +79,7 @@ export const grok: Harness.HarnessDefinition = {
   delivery: "typed",
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
-  interrupt: { keys: ["ctrl+c"] },
+  interrupt: { keys: ["ctrl+c"], questionKeys: ["esc", "ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   unreported: ["/compact"],
   failureStatus: "blocked",

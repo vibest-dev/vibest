@@ -21,8 +21,8 @@ const options = {
 }
 
 const order = [
-  { question: "Size", options: ["Small", "Large"], is_multi_select: false },
-  { question: "Toppings", options: ["Cheese", "Olives", "Peppers"], is_multi_select: true },
+  { question: "What size?", options: ["Small", "Large"], is_multi_select: false },
+  { question: "Which toppings?", options: ["Cheese", "Olives", "Peppers"], is_multi_select: true },
 ]
 
 const dialog = (page: number, count: number) =>
@@ -87,8 +87,13 @@ const asking = Effect.fnUntraced(function* (harness: "grok" | "agy", count: numb
     all.slice(before).filter((call) => call.terminal === terminal),
   )
 
-  const key = harness === "agy" ? "esc" : "ctrl+c"
-  const presses = Effect.map(sent, (all) => all.filter(({ keys }) => keys?.[0] === key).length)
+  const keys = Effect.map(sent, (all) => all.flatMap(({ keys }) => (keys ? [keys] : [])))
+
+  const presses = Effect.map(
+    keys,
+    (all) => all.filter((batch) => batch.includes("esc") || batch.includes("ctrl+c")).length,
+  )
+
   const typed = Effect.map(sent, (all) => all.flatMap(({ text }) => text ?? []))
 
   const reply = user["experimental.session.form.reply"]({
@@ -103,7 +108,7 @@ const asking = Effect.fnUntraced(function* (harness: "grok" | "agy", count: numb
   const cancel = user["experimental.session.form.cancel"]({ params, query: {} })
   const closed = until(listed, (forms) => forms.length === 0)
 
-  return { id, hook, show, presses, typed, listed, reply, unauthorized, cancel, closed, sessions, sessionStore }
+  return { id, hook, show, keys, presses, typed, listed, reply, unauthorized, cancel, closed, sessions, sessionStore }
 })
 
 for (const harness of ["grok", "agy"] as const) {
@@ -117,16 +122,23 @@ for (const harness of ["grok", "agy"] as const) {
         yield* untilVirtual(q.presses, (n) => n === 1)
         yield* TestClock.adjust("500 millis")
         assert.strictEqual(yield* q.presses, 1)
-        const skips = harness === "agy" ? count : 1
+        const skips = harness === "agy" ? count : 0
 
         if (skips > 1) {
           yield* q.show("blocked", dialog(2, count))
           yield* untilVirtual(q.presses, (n) => n === 2)
         }
 
-        yield* q.hook("PostToolUse")
-        yield* q.show("working")
-        yield* untilVirtual(q.presses, (n) => n === skips + 1)
+        if (harness === "agy") {
+          yield* q.hook("PostToolUse")
+          yield* q.show("working")
+          yield* untilVirtual(q.presses, (n) => n === skips + 1)
+        } else {
+          yield* q.show("working")
+          yield* TestClock.adjust("500 millis")
+          assert.deepStrictEqual(yield* q.keys, [["esc", "ctrl+c"]])
+        }
+
         assert.isEmpty(yield* q.typed)
         yield* q.show("idle", "⎿  Interrupted · What should Antigravity CLI do instead?")
 
@@ -145,7 +157,7 @@ for (const harness of ["grok", "agy"] as const) {
           assert.isEmpty(yield* q.typed)
         } else {
           assert.deepStrictEqual(yield* untilVirtual(q.typed, (all) => all.length > 0), [
-            action === "one" ? "Large" : "Size: Large. Toppings: Cheese, Peppers.",
+            action === "one" ? "Large" : "What size? Large. Which toppings? Cheese, Peppers.",
           ])
         }
 
@@ -179,9 +191,7 @@ test(
     yield* q.sessions.send(q.id, "for later")
     const answering = yield* Effect.forkChild(q.reply)
     yield* untilVirtual(q.presses, (n) => n === 1)
-    yield* q.hook("PostToolUse")
-    yield* q.show("working")
-    yield* untilVirtual(q.presses, (n) => n === 2)
+    assert.deepStrictEqual(yield* q.keys, [["esc", "ctrl+c"]])
     assert.isEmpty(yield* q.typed)
     yield* q.show("idle")
     yield* (yield* Integration.Service).executionEnd(

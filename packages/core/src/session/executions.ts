@@ -48,11 +48,13 @@ export const make = Effect.gen(function* () {
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
+    const closed = dialog !== undefined && (yield* dialog.closed)
+    const direct = dialog && !closed && interrupt !== "integration" ? interrupt?.questionKeys : undefined
 
     const stop =
       interrupt === undefined || interrupt === "integration"
         ? Effect.void
-        : h.send(terminal, { keys: interrupt.keys }).pipe(
+        : h.send(terminal, { keys: direct ?? interrupt.keys }).pipe(
             Effect.catchIf(
               (e) => e.code !== "unreachable",
               () => Effect.void,
@@ -88,9 +90,9 @@ export const make = Effect.gen(function* () {
             let current = first
 
             const advance = Effect.gen(function* () {
-              const closed = dialog !== undefined && (yield* dialog.closed)
-              const seen = closed ? undefined : yield* agentState(h, terminal)
-              const interruptTurn = closed || seen === "working"
+              const dismissed = dialog !== undefined && (yield* dialog.closed)
+              const seen = dismissed ? undefined : yield* agentState(h, terminal)
+              const interruptTurn = dismissed || seen === "working"
 
               if (!interruptTurn) {
                 if (dialog === undefined) return seen !== "blocked"
@@ -133,12 +135,11 @@ export const make = Effect.gen(function* () {
 
     if (interrupt === "integration") yield* inbox.interrupt(session.id, open)
 
-    const closed = dialog !== undefined && (yield* dialog.closed)
     const first = yield* page
 
     const stopped = yield* awaitEvent(
       stop.pipe(
-        Effect.andThen(closed ? Effect.void : stopPastQuestion(open, first ?? 1)),
+        Effect.andThen(closed || direct !== undefined ? Effect.void : stopPastQuestion(open, first ?? 1)),
         Effect.andThen(endOnScreen(open)),
         Effect.andThen(ended),
         Effect.map((done) => (done ? Option.some(true) : Option.none())),
