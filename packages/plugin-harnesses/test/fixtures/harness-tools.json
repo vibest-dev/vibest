@@ -1,0 +1,361 @@
+[
+  {
+    "harness": "claude",
+    "toolName": "AskUserQuestion",
+    "input": {
+      "questions": [
+        {
+          "question": "Where should the delivery day show?",
+          "header": "Delivery day",
+          "options": [
+            {
+              "label": "On the invoice",
+              "description": "People see it when they pay"
+            },
+            {
+              "label": "At the checkout",
+              "description": "People see it before they pay"
+            }
+          ],
+          "multiSelect": false
+        },
+        {
+          "question": "Whom do we tell?",
+          "header": "News",
+          "options": [
+            {
+              "label": "The shop",
+              "description": "By mail"
+            },
+            {
+              "label": "The warehouse",
+              "description": "By phone"
+            }
+          ],
+          "multiSelect": true
+        }
+      ]
+    },
+    "output": {
+      "questions": [
+        {
+          "question": "Where should the delivery day show?",
+          "header": "Delivery day",
+          "options": [
+            {
+              "label": "On the invoice",
+              "description": "People see it when they pay"
+            },
+            {
+              "label": "At the checkout",
+              "description": "People see it before they pay"
+            }
+          ],
+          "multiSelect": false
+        },
+        {
+          "question": "Whom do we tell?",
+          "header": "News",
+          "options": [
+            {
+              "label": "The shop",
+              "description": "By mail"
+            },
+            {
+              "label": "The warehouse",
+              "description": "By phone"
+            }
+          ],
+          "multiSelect": true
+        }
+      ],
+      "answers": {
+        "Where should the delivery day show?": "At the checkout",
+        "Whom do we tell?": "The shop, The warehouse"
+      },
+      "annotations": {
+        "Where should the delivery day show?": {
+          "notes": "Say \"about\" before the day"
+        }
+      }
+    }
+  },
+  {
+    "harness": "claude",
+    "toolName": "ExitPlanMode",
+    "input": {
+      "plan": "# Show the delivery day\n\n1. Ask the warehouse for the day.\n2. Show it at the checkout.",
+      "planFilePath": "/home/runner/.claude/plans/delivery-day.md"
+    },
+    "output": {
+      "plan": "# Show the delivery day\n\n1. Ask the warehouse for the day.\n2. Show it at the checkout.",
+      "filePath": "/home/runner/.claude/plans/delivery-day.md"
+    }
+  },
+  {
+    "harness": "claude",
+    "toolName": "TodoWrite",
+    "input": {
+      "todos": [
+        {
+          "content": "Ask for all stock at once",
+          "status": "completed",
+          "activeForm": "Asking for all stock at once"
+        },
+        {
+          "content": "Measure the checkout",
+          "status": "in_progress",
+          "activeForm": "Measuring the checkout"
+        },
+        {
+          "content": "Tell the shop",
+          "status": "pending",
+          "activeForm": "Telling the shop"
+        }
+      ]
+    },
+    "output": {
+      "newTodos": [
+        {
+          "content": "Ask for all stock at once",
+          "status": "completed",
+          "activeForm": "Asking for all stock at once"
+        },
+        {
+          "content": "Measure the checkout",
+          "status": "in_progress",
+          "activeForm": "Measuring the checkout"
+        },
+        {
+          "content": "Tell the shop",
+          "status": "pending",
+          "activeForm": "Telling the shop"
+        }
+      ]
+    }
+  },
+  {
+    "harness": "opencode",
+    "toolName": "question",
+    "input": {
+      "questions": [
+        {
+          "question": "Where should the delivery day show?",
+          "header": "Delivery day",
+          "options": [
+            {
+              "label": "On the invoice",
+              "description": "People see it when they pay"
+            },
+            {
+              "label": "At the checkout",
+              "description": "People see it before they pay"
+            }
+          ]
+        },
+        {
+          "question": "Whom do we tell?",
+          "header": "News",
+          "options": [
+            {
+              "label": "The shop",
+              "description": "By mail"
+            },
+            {
+              "label": "The warehouse",
+              "description": "By phone"
+            }
+          ],
+          "multiple": true
+        }
+      ]
+    },
+    "output": {
+      "answers": [["At the checkout"], ["The shop", "The warehouse"]]
+    }
+  },
+  {
+    "harness": "opencode",
+    "toolName": "todowrite",
+    "input": {
+      "todos": [
+        {
+          "content": "Ask for all stock at once",
+          "status": "completed"
+        },
+        {
+          "content": "Measure the checkout",
+          "status": "in_progress"
+        },
+        {
+          "content": "Tell the shop",
+          "status": "pending"
+        }
+      ]
+    },
+    "output": {
+      "todos": [
+        {
+          "content": "Ask for all stock at once",
+          "status": "completed"
+        },
+        {
+          "content": "Measure the checkout",
+          "status": "in_progress"
+        },
+        {
+          "content": "Tell the shop",
+          "status": "pending"
+        }
+      ]
+    }
+  },
+  {
+    "harness": "grok",
+    "toolName": "AskQuestion",
+    "input": {
+      "title": "Delivery day",
+      "questions": [
+        {
+          "id": "q0",
+          "prompt": "Where should the delivery day show?",
+          "options": [
+            {
+              "id": "o0",
+              "label": "On the invoice"
+            },
+            {
+              "id": "o1",
+              "label": "At the checkout"
+            }
+          ]
+        },
+        {
+          "id": "q1",
+          "prompt": "Whom do we tell?",
+          "options": [
+            {
+              "id": "o0",
+              "label": "The shop"
+            },
+            {
+              "id": "o1",
+              "label": "The warehouse"
+            }
+          ]
+        }
+      ]
+    },
+    "output": {
+      "answers": [
+        {
+          "question": "Where should the delivery day show?",
+          "chosen": ["At the checkout"]
+        },
+        {
+          "question": "Whom do we tell?",
+          "chosen": ["The shop", "The warehouse", "The baker"]
+        }
+      ]
+    }
+  },
+  {
+    "harness": "grok",
+    "toolName": "CreatePlan",
+    "input": {
+      "name": "Show the delivery day",
+      "plan": "# Show the delivery day\n\n1. Ask the warehouse for the day.\n2. Show it at the checkout."
+    },
+    "output": null
+  },
+  {
+    "harness": "grok",
+    "toolName": "UpdateTodos",
+    "input": {},
+    "output": {
+      "todos": [
+        {
+          "content": "Ask for all stock at once",
+          "status": "completed"
+        },
+        {
+          "content": "Measure the checkout",
+          "status": "in_progress"
+        },
+        {
+          "content": "Tell the shop",
+          "status": "pending"
+        }
+      ]
+    }
+  },
+  {
+    "harness": "agy",
+    "toolName": "ask_question",
+    "input": {
+      "questions": [
+        {
+          "question": "Where should the delivery day show?",
+          "options": ["On the invoice", "At the checkout"],
+          "is_multi_select": false
+        },
+        {
+          "question": "Whom do we tell?",
+          "options": ["The shop", "The warehouse"],
+          "is_multi_select": true
+        }
+      ]
+    },
+    "output": {
+      "answers": ["At the checkout", "The shop, The warehouse"]
+    }
+  },
+  {
+    "harness": "agy",
+    "toolName": "update_steps",
+    "input": {
+      "steps": [
+        {
+          "status": "done",
+          "title": "Ask for all stock at once"
+        },
+        {
+          "status": "in_progress",
+          "title": "Measure the checkout"
+        },
+        {
+          "status": "pending",
+          "title": "Tell the shop"
+        }
+      ]
+    },
+    "output": null
+  },
+  {
+    "harness": "pi",
+    "toolName": "todo",
+    "input": {
+      "action": "add",
+      "text": "Tell the shop"
+    },
+    "output": {
+      "todos": [
+        {
+          "id": 1,
+          "text": "Ask for all stock at once",
+          "done": true
+        },
+        {
+          "id": 2,
+          "text": "Measure the checkout",
+          "done": false
+        },
+        {
+          "id": 3,
+          "text": "Tell the shop",
+          "done": false
+        }
+      ]
+    }
+  }
+]
