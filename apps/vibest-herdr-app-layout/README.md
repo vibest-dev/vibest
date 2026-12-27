@@ -325,7 +325,8 @@ In the vibest layout, holding `ctrl` and pressing `tab` opens the project switch
 one per project, most recently opened first, with the previous project picked. `tab` and `shift-tab` move the pick
 while `ctrl` stays held; releasing `ctrl` (or `enter`, or a click) opens the picked project, and `escape` closes it
 with no change. A card shows the project's name, how many sessions need you, work or wait, the newest session, and the
-first lines of the newest reply. The switcher hands the pick to `vibest-sidebar` through the shared values
-`vibest.switcher-open`, `vibest.switcher-steps` and `vibest.project-switch` (`switcher-signal.ts`).
+first lines of the newest reply. The switcher hands the pick to `vibest-sidebar` as its command
+`switcher-closed:<project>` and reads `tab` presses that reached the main window from the shared value
+`vibest.switcher-steps` (`switcher-signal.ts`).
 
 To switch to the next layout on macOS, press `cmd-shift-l`. To remove the layout, delete the copied files.
