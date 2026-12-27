@@ -183,11 +183,17 @@ pub fn roles(app: &App, project: &str) -> Vec<MenuEntry> {
     let chosen = chosen.map(|role| role.agent_id.as_str());
     let rows = store.roles(project).iter().map(|role| {
         let (project, picked) = (project.to_string(), role.agent_id.clone());
-        let kept = kept_role(store.roles(&project), &picked).map(String::from);
+        let is_default = kept_role(store.roles(&project), &picked).is_none();
         let row = MenuItem::new(role.agent_id.as_str())
             .key(format!("role-{picked}"))
             .radio(chosen == Some(picked.as_str()))
-            .on_select(move |app: &mut App| app[&STORE].choose_role(&project, kept.as_deref()));
+            .on_select(move |app: &mut App| {
+                let store = &mut app[&STORE];
+                store.choose_role(&project, Some(&picked));
+                if is_default {
+                    store.choose_role(&project, None);
+                }
+            });
         row.description(&role.description).help(&role.description)
     });
     rows.map(MenuEntry::item).collect()
