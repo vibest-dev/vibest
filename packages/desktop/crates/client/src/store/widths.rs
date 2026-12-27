@@ -62,7 +62,7 @@ pub fn share_out(window: f32, (chosen, is_open): (f32, bool), share: Option<(f32
     }
 }
 
-fn minimum(side: Side) -> f32 {
+pub(super) fn minimum(side: Side) -> f32 {
     if side == Side::Right { 200. } else { 100. }
 }
 

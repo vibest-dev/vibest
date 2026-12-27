@@ -1,14 +1,14 @@
 //! Moving a pane or a whole item in the middle.
 use crate::{PANES, contents, focus, peek};
-use rune::{Cx, El, Tx, el};
+use rune::{Cx, El, PointerEvent, Tx, el};
 use vibest_client::store::STORE;
+use vibest_client::store::drops::{Landing, Spot};
 use vibest_kernel::App;
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_state::splits::Item;
-use vibest_ui::split::{Moved, Offer, takes};
+use vibest_ui::split::{Moved, Over, lands};
 use vibest_ui::style::SPACING_1_5;
-use vibest_ui::theme::Palette;
 
 /// The terminal itself adds another four points around the text.
 pub const TERMINAL_INSET: f32 = SPACING_1_5;
@@ -65,65 +65,60 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> 
     )
 }
 
-fn source(app: &App, moved: &Moved) -> Option<Item> {
-    Some(match moved {
-        Moved::Project(project) => Item::Row(app[&STORE].free_row(project)?),
-        Moved::Pane(row) => Item::Row(row.clone()),
-        Moved::Item(item) => item.clone(),
-    })
+fn words(app: &App, moved: &Moved, landing: &Landing) -> String {
+    let Landing::Pane { item, side, .. } = landing else {
+        return "Open here".into();
+    };
+    let words = match (moved, side) {
+        (Moved::Pane(_), Some(_)) => "Move here",
+        (Moved::Pane(_), None) => "Change places",
+        (Moved::Project(_), Some(_)) => "Open beside",
+        (Moved::Project(_), None) => "Open instead",
+        (Moved::Item(_), Some(_)) => "Open here",
+        (Moved::Item(_), None) => "Show here",
+    };
+    let brought = match (moved, item) {
+        (Moved::Project(_), Item::Row(row)) => app[&STORE].terminal_at(row),
+        _ => None,
+    };
+    match brought {
+        Some((_, name)) => format!("{words}: {name}"),
+        None => words.into(),
+    }
 }
 
-pub fn target(app: &App, frame: El, name: &str, leaf: Option<&RowId>, window: (f32, f32), p: &Palette) -> El {
-    let over = leaf.cloned();
-    let onto = over.clone();
-    takes(
-        app,
+/// Lets this pane take what is dragged. It shows this row, or a start page.
+pub fn target(frame: El, row: Option<&RowId>, window: (f32, f32)) -> El {
+    let row = row.cloned();
+    let landing = move |app: &App, moved: &Moved, at: PointerEvent| {
+        let spot = Spot::Pane {
+            row: row.as_ref(),
+            at: (at.x, at.y),
+            size: (at.w, at.h),
+        };
+        app[&STORE].landing_of(moved, &spot, window)
+    };
+    let dropped = landing.clone();
+    lands(
         frame,
-        name,
-        p,
-        move |app, moved: &Moved, at| {
-            let store = &app[&STORE];
-            let incoming = source(app, moved)?;
-            let Some(target) = over.as_ref() else {
-                return Some(Offer {
-                    side: None,
-                    words: "Open here".into(),
-                    landing: None,
-                });
+        move |app, moved, at| {
+            let landing = landing(app, moved, at);
+            let area = match &landing {
+                Landing::Refused => return Over::Refused(at.window_x, at.window_y),
+                Landing::Pane { area, .. } => *area,
+                Landing::Shown(_) => [at.window_x - at.x, at.window_y - at.y, at.w, at.h],
+                _ => return Over::Nothing,
             };
-            if incoming == store.item_of(target) || matches!(moved,Moved::Pane(row) if row==target) {
-                return None;
-            }
-            let side = Side::middle((at.x, at.y), (at.w, at.h), store.active_split().is_some());
-            let bounds = store.landing(&incoming, target, side, window, 100.)?;
-            let words = match (moved, side) {
-                (Moved::Pane(_), Some(_)) => "Move here",
-                (Moved::Pane(_), None) => "Change places",
-                (Moved::Project(_), Some(_)) => "Open beside",
-                (Moved::Project(_), None) => "Open instead",
-                (Moved::Item(_), Some(_)) => "Open here",
-                (Moved::Item(_), None) => "Show here",
-            };
-            let words = match (moved, &incoming) {
-                (Moved::Project(_), Item::Row(row)) => format!("{words}: {}", store.terminal_at(row)?.1),
-                _ => words.to_string(),
-            };
-            Some(Offer {
-                side,
-                words,
-                landing: Some(bounds),
-            })
+            Over::Landing(area, words(app, moved, &landing))
         },
-        move |app, moved, side, tx| {
-            let Some(item) = source(app, moved) else { return };
-            // A terminal that stays mounted must not reclaim focus before the incoming one is drawn.
-            tx.blur();
-            if let Some(row) = &onto {
-                app[&STORE].put(item, row, side);
-            } else {
-                app[&STORE].show_item(item);
+        move |app, moved, at, tx| {
+            let landing = dropped(app, moved, at);
+            if matches!(landing, Landing::Pane { .. } | Landing::Shown(_)) {
+                // A terminal that stays mounted must not reclaim focus before the incoming one is drawn.
+                tx.blur();
+                app[&STORE].land(landing);
+                focus(app, tx);
             }
-            focus(app, tx);
         },
     )
 }

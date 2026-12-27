@@ -1,7 +1,7 @@
 //! The order includes every item; only the viewport builds icons, text, handlers and animation.
 
 use super::{
-    ROW, ROW_GAP, SIDE, SIDEBAR, name,
+    ROW, ROW_GAP, SIDE, SIDEBAR, drag, name,
     projects::{open_menu, row_key, tile, toggle},
 };
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
@@ -15,7 +15,7 @@ use vibest_state::machine_links::MachineLinkRow;
 use vibest_state::model::{AgentStatus, environment_down, environment_place, loudest, shown_status};
 use vibest_state::splits::Item;
 use vibest_ui::parts::{sidebar_row, sidebar_selected, status_word};
-use vibest_ui::split::{Moved, between, movable};
+use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
     SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_SM_SEMIBOLD, TEXT_XS,
@@ -45,7 +45,7 @@ pub fn selected(store: &Store) -> Option<String> {
     store.group().map(|g| row_key(&g.key))
 }
 
-enum Line {
+pub(super) enum Line {
     Project(Section, bool),
     Mixed(Item),
     Member(Item, bool),
@@ -58,7 +58,7 @@ enum Line {
 }
 
 impl Line {
-    fn id(&self) -> String {
+    pub(super) fn id(&self) -> String {
         match self {
             Self::Project(section, _) => row_key(&section.project),
             Self::Mixed(item) | Self::Member(item, _) => key(item),
@@ -72,7 +72,7 @@ impl Line {
     }
 }
 
-pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &Rc<Kit>) -> El {
+pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, window: (f32, f32), k: &Rc<Kit>) -> El {
     let store = &app[&STORE];
     let active = store.sidebar_item();
     let mut lines = vec![];
@@ -104,7 +104,7 @@ pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &
     }
     lines.extend(links.into_iter().map(Line::Machine));
     lines.extend(unread.into_iter().enumerate().map(|(i, line)| Line::Unread(i, line)));
-    list("project-rows", lines, k)
+    list("project-rows", lines, Some(window), k)
 }
 
 pub fn preview(section: &Section, related: Vec<Item>, k: &Rc<Kit>) -> El {
@@ -114,18 +114,20 @@ pub fn preview(section: &Section, related: Vec<Item>, k: &Rc<Kit>) -> El {
         lines.extend(related.into_iter().map(Line::Preview));
     }
     lines.push(Line::New(section.project.clone()));
-    list("preview-rows", lines, k)
+    list("preview-rows", lines, None, k)
 }
 
 pub fn panes(store: &Store, item: &Item, k: &Rc<Kit>) -> El {
     list(
         "split-members",
         store.item_rows(item).into_iter().cloned().map(Line::Pane).collect(),
+        None,
         k,
     )
 }
 
-fn list(id: &str, lines: Vec<Line>, k: &Rc<Kit>) -> El {
+/// With the size of the window its lines take what is dragged.
+fn list(id: &str, lines: Vec<Line>, window: Option<(f32, f32)>, k: &Rc<Kit>) -> El {
     let k = k.clone();
     let rows = Rc::new(lines);
     let keys = rows.clone();
@@ -137,7 +139,13 @@ fn list(id: &str, lines: Vec<Line>, k: &Rc<Kit>) -> El {
             rows.len(),
             ROW + ROW_GAP,
             move |_: &App, i| format!("line-{}", keys[i].id()).into(),
-            move |app: &App, i| draw(app, &rows[i], &k).unwrap_or_else(el),
+            move |app: &App, i| {
+                let line = draw(app, &rows[i], &k).unwrap_or_else(el);
+                match window {
+                    Some(window) => drag::target(line, &rows, i, window),
+                    None => line,
+                }
+            },
         )
         .virtual_overscan(0., 0.)
         .whole_rows()
@@ -277,19 +285,7 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
         line = sidebar_selected(line, k).a11y_selected(true).focus_selected(true);
     }
     let line = movable(hover::trigger(line, id.clone(), 0.4, 0.3), source, &group.label);
-    let accepts = project.clone();
-    Some(between(
-        app,
-        line,
-        id,
-        &p,
-        move |_, moved: &Moved| matches!(moved,Moved::Project(key) if *key!=accepts),
-        move |app, moved, after| {
-            if let Moved::Project(key) = moved {
-                app[&STORE].place_group(key, &project, after)
-            }
-        },
-    ))
+    Some(mark(app, line, &id, &p))
 }
 
 fn status(store: &Store, item: &Item) -> AgentStatus {
@@ -476,18 +472,5 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         line = line.on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &renamed.0, &renamed.1, tx));
     }
     let line = movable(line, Moved::Item(item.clone()), &title);
-    let (target, accepts) = (row.clone(), project.clone());
-    let (to, project) = (row.clone(), project.clone());
-    Some(between(
-        app,
-        line,
-        key(item),
-        &p,
-        move |app, moved: &Moved| matches!(moved,Moved::Item(Item::Row(row)) if row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].all_tabs(&accepts).any(|tab|&tab.row==row)),
-        move |app, moved, after| {
-            if let Moved::Item(Item::Row(row)) = moved {
-                app[&STORE].place_group_row(&project, row, &to, after)
-            }
-        },
-    ))
+    Some(mark(app, line, &key(item), &p))
 }

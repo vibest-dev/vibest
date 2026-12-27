@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+mod drag;
 mod machines;
 mod projects;
 mod rows;
@@ -107,7 +108,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         true => machine_link_rows(&state.environments),
         false => vec![],
     };
-    let rows = rows::projects(app, links, unread, &k);
+    let rows = rows::projects(app, links, unread, cx.window_size(), &k);
     let list = col()
         .key("sidebar-lists")
         .label("Projects")

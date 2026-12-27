@@ -114,7 +114,6 @@ fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
             }
             Some(split::Offer {
                 side,
-                landing: None,
                 words: match (moved, side) {
                     (Moved::Place(_), None) => "Swap",
                     (Moved::Tab(_), None) => "Move tab here",

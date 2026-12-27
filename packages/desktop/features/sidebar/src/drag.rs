@@ -1,0 +1,90 @@
+//! What a line of the sidebar does with a row or a project that is dragged over it.
+
+use std::rc::Rc;
+
+use rune::{El, PointerEvent, Tx};
+use vibest_client::store::drops::{Landing, Spot};
+use vibest_client::store::{STORE, Store};
+use vibest_kernel::App;
+use vibest_state::identity::ProjectKey;
+use vibest_state::splits::Item;
+use vibest_ui::split::{Moved, Over, lands};
+
+use super::rows::Line;
+use super::{ROW, ROW_GAP};
+
+/// The project whose lines this is one of.
+fn owner<'a>(store: &'a Store, line: &'a Line) -> Option<&'a ProjectKey> {
+    match line {
+        Line::Project(section, _) => Some(&section.project),
+        Line::Mixed(item) | Line::Member(item, _) => Some(store.item_entry(item)?.0),
+        _ => None,
+    }
+}
+
+fn item(line: &Line) -> Option<&Item> {
+    match line {
+        Line::Project(section, _) if section.single => section.local.first(),
+        Line::Mixed(item) | Line::Member(item, _) => Some(item),
+        _ => None,
+    }
+}
+
+/// What a drop at this point of a line does, and what shows it.
+fn answer(
+    app: &App,
+    lines: &[Line],
+    at: usize,
+    moved: &Moved,
+    point: PointerEvent,
+    window: (f32, f32),
+) -> (Landing, Over) {
+    let store = &app[&STORE];
+    let refused = Over::Refused(point.window_x, point.window_y);
+    let Some(project) = owner(store, &lines[at]) else {
+        return (Landing::Refused, refused);
+    };
+    let is_other = |line: &Line| owner(store, line) != Some(project);
+    let first = lines[..at].iter().rposition(is_other).map_or(0, |before| before + 1);
+    let last = lines[at..]
+        .iter()
+        .position(is_other)
+        .map_or(lines.len(), |after| at + after)
+        - 1;
+    let from_top = (at - first) as f32 * (ROW + ROW_GAP) + point.y;
+    let spot = Spot::Line {
+        project,
+        item: item(&lines[at]),
+        ends: (point.y, ROW - point.y),
+        below: from_top > (last + 1 - first) as f32 * (ROW + ROW_GAP) / 2.,
+    };
+    let landing = store.landing_of(moved, &spot, window);
+    let over = match &landing {
+        Landing::Row { after, .. } => Over::Insert(lines[at].id(), *after),
+        Landing::Project { after, .. } => Over::Insert(lines[if *after { last } else { first }].id(), *after),
+        Landing::Pane { .. } => Over::Join(lines[at].id(), point.window_x, point.window_y),
+        Landing::Refused => refused,
+        Landing::Stay | Landing::Shown(_) => Over::Nothing,
+    };
+    (landing, over)
+}
+
+/// Lets a line take what is dragged. A pane passes through it: outside the middle it is taken out.
+pub fn target(line: El, lines: &Rc<Vec<Line>>, at: usize, window: (f32, f32)) -> El {
+    if !matches!(lines[at], Line::Project(..) | Line::Mixed(_) | Line::Member(..)) {
+        return line;
+    }
+    let (shown, dropped) = (lines.clone(), lines.clone());
+    lands(
+        line,
+        move |app, moved, point| answer(app, &shown, at, moved, point, window).1,
+        move |app: &mut App, moved, point, tx: &mut Tx| {
+            let (landing, _) = answer(app, &dropped, at, moved, point, window);
+            if matches!(landing, Landing::Pane { .. }) {
+                tx.blur();
+            }
+            app[&STORE].land(landing);
+        },
+    )
+    .accepts_payload(|_: &App, payload| !matches!(payload.downcast_ref::<Moved>(), Some(Moved::Pane(_))))
+}
