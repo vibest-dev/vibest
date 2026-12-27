@@ -152,6 +152,7 @@ export const make = Effect.gen(function* () {
     [SESSION_ID_ENV]: session.id,
     VIBEST_HOME: layout.home,
     [SECRETS_KEY_ENV]: "",
+    DISABLE_AUTO_UPDATE: "true",
   })
 
   const issuesOf = Effect.fn("Launcher.issuesOf")(function* (session: SessionRow) {
