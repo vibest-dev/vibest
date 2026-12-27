@@ -1,0 +1,33 @@
+packages/protocol/test/transport.test.ts
+  s_36fe52ae56ff65::t_0a7b7835c47469 4,8-9,115-142
+  s_36fe52ae56ff65::t_f4f205ce882779 143
+packages/protocol/src/endpoint.ts
+  s_36fe52ae56ff65::t_ad6ed2edcaf7d8 119-122
+  s_36fe52ae56ff65::t_be7fadfa3dc660 82-86,97-102,106,108,114
+  s_36fe52ae56ff65::t_33a4d3309d2f1c 112,118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c93d95e78e1515ef34dca7afaac5a7958bf66677",
+  "prompts": {},
+  "sessions": {
+    "s_36fe52ae56ff65": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "8e840e8b-2ed0-4187-9f03-91916119377f",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0a7b7835c47469": 3,
+    "t_33a4d3309d2f1c": 3,
+    "t_ad6ed2edcaf7d8": 3,
+    "t_b4593900732a0b": 3,
+    "t_bb95bf00e81444": 3,
+    "t_be7fadfa3dc660": 3,
+    "t_c7a4f3690f4994": 3
+  }
+}
