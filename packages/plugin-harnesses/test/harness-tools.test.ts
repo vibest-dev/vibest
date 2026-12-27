@@ -124,6 +124,15 @@ describe("the questions, plans and to-dos of each program", () => {
     assert.sameMembers([...new Set(examples.map(({ harness, toolName }) => `${harness} ${toolName}`))], typed)
   })
 
+  it("a field its type does not name is left out of the input, and an input that does not fit stays as it was", () => {
+    const plan = examplesOf("claude").find(({ toolName }) => toolName === "ExitPlanMode")!
+    const allowedPrompts = [{ tool: "Bash", prompt: "run the tests" }]
+    isCarried(claudeMessages(claudeRecords({ ...plan, input: { ...(plan.input as object), allowedPrompts } })), [plan])
+
+    const other = { ...examplesOf("claude")[0]!, input: { questions: "Which wait?" } }
+    isCarried(claudeMessages(claudeRecords(other)), [other])
+  })
+
   it("agy: a long answer is whole in a message and in a list", () => {
     const [asked] = examplesOf("agy")
     const example = { ...asked!, output: { answers: ["Say ".concat("about ".repeat(2000), "Friday"), "The shop"] } }
