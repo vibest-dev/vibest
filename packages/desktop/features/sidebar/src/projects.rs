@@ -26,8 +26,8 @@ use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{machine_icon, status_word};
 use vibest_ui::style::{
-    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_DOT, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, TEXT_SM_MEDIUM,
-    TEXT_XS,
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_DOT, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_3,
+    TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -38,6 +38,8 @@ use super::{SIDEBAR, name, pins, rows};
 const CARD_WIDTH: f32 = 280.;
 const ROW_WIDTH: f32 = 240.;
 const CARD_LIMIT: f32 = 424.;
+/// From a row to its card, which leaves the edge free that sets the sidebar's width. That ends 11 points past a row.
+const CARD_GAP: f32 = SPACING_3;
 
 /// The id of the project that a folder has become, or why it did not.
 pub type Added = Result<String, String>;
@@ -426,6 +428,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     HoverCard::new("project-card")
         .anchor_key(anchor.to_owned())
         .placement(Placement::Right)
+        .gutter(CARD_GAP)
         .width(width)
         .open(true)
         .on_hover_tx(hover::content)
