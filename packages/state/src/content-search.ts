@@ -23,18 +23,17 @@ const contentHit = (row: string, query: string): ContentHit | null => {
 
   if (path === undefined || number === undefined || rest === undefined) return null
 
-  const text = rest.trim()
-  const at = Math.max(0, text.toLowerCase().indexOf(query))
+  const at = Math.max(0, rest.toLowerCase().indexOf(query))
   const end = at + query.length
 
   return {
     path: path.replace(/^\.\//, ""),
     line: Number(number),
-    before: Text.cap(Array.from(text.slice(0, at)).reverse(), BEFORE)
+    before: Text.cap(Array.from(rest.slice(0, at).trimStart()).reverse(), BEFORE)
       .shown.reverse()
       .join(""),
-    match: text.slice(at, end),
-    after: Text.cap(Array.from(text.slice(end)), AFTER).shown.join(""),
+    match: rest.slice(at, end),
+    after: Text.cap(Array.from(rest.slice(end).trimEnd()), AFTER).shown.join(""),
   }
 }
 
@@ -60,4 +59,14 @@ export const lineRange = (text: string, line: number) => {
   const start = lines.slice(0, line - 1).reduce((sum, each) => sum + each.length + 1, 0)
 
   return { start: Math.min(start, text.length), end: Math.min(start + (lines[line - 1]?.length ?? 0), text.length) }
+}
+
+export const hitRange = (text: string, { line, before, match }: ContentHit) => {
+  const whole = lineRange(text, line)
+  const at = text.slice(whole.start, whole.end).indexOf(before + match)
+
+  if (at === -1) return whole
+  const start = whole.start + at + before.length
+
+  return { start, end: start + match.length }
 }

@@ -1,5 +1,5 @@
 import { Text } from "@vibest/schema/text"
-import { CONTENT_LIMIT, type ContentHit, lineRange } from "@vibest/state/content-search"
+import { type ContentHit, hitRange } from "@vibest/state/content-search"
 import { filterRepoFiles, isImageFile, isMutedTreeEntry, libraryRoots, relativeFilePath } from "@vibest/state/file-meta"
 import { PER_FOLDER, REPO_FILES_LIMIT, TOTAL } from "@vibest/state/file-tree"
 import { markdownDocument } from "@vibest/state/markdown"
@@ -44,12 +44,12 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
+import { hitRows } from "./hit-rows.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
-import type { TreeRow } from "./rows.ts"
+import { TREE_ROW_H, type TreeRow } from "./rows.ts"
 import { ContentSearch } from "./search.ts"
 
 const TOOLBAR_H = 44
-const TREE_ROW_H = 29
 const TREE_INDENT = 16
 const FILTER_LIMIT = 80
 
@@ -92,7 +92,7 @@ export default class Files extends View {
   searching = false
   contents = false
   search: ContentSearch
-  goTo: { path: string; line: number } | null = null
+  goTo: ContentHit | null = null
   path = ""
   crumbs = new Breadcrumbs()
   mdSource = false
@@ -327,10 +327,10 @@ export default class Files extends View {
     })
   }
 
-  openHit({ path, line }: ContentHit, cx: Context, keep = false): void {
-    const file = this.folder.file(this.fullPath(path))
+  openHit(hit: ContentHit, cx: Context, keep = false): void {
+    const file = this.folder.standing(this.fullPath(hit.path))
 
-    this.goTo = { path: file.path, line }
+    this.goTo = { ...hit, path: file.path }
 
     if (isMarkdown(file.path) && !this.mdSource) this.toggleMarkdownMode(file, cx)
 
@@ -344,7 +344,8 @@ export default class Files extends View {
 
     if (!this.goTo || this.path !== this.goTo.path || state === null || rawText === null) return
 
-    state.set_selected_range(lineRange(rawText, this.goTo.line))
+    state.set_selected_range(hitRange(rawText, this.goTo))
+    state.focus()
     this.goTo = null
   }
 
@@ -378,61 +379,6 @@ export default class Files extends View {
             .child(label)
         }),
       )
-  }
-
-  hitRows(t: Theme): Element[] {
-    const { found, failed } = this.search
-
-    const note = (text: string) =>
-      readable("files-search-note", text).px(ROW_X).py(ROW_Y).text_size(META).text_color(t.dim)
-
-    if (failed !== "") return [note(failed)]
-
-    if (found === null) return [note("Searching files…")]
-
-    const { hits, more } = found
-    const rows: Element[] = []
-
-    if (more)
-      rows.push(note(hits.length === CONTENT_LIMIT ? `First ${CONTENT_LIMIT} matches` : "Some matches aren’t shown"))
-    else if (hits.length === 0) rows.push(note("No matching lines"))
-
-    hits.forEach((hit, at) => {
-      const { path, line, before, match, after } = hit
-
-      if (path !== hits[at - 1]?.path)
-        rows.push(
-          h_flex()
-            .id(`files-hits-${path}`)
-            .h(TREE_ROW_H)
-            .flex_none()
-            .px(ROW_X)
-            .gap(6)
-            .items_center()
-            .child(fileGlyph(t, path))
-            .child(div().flex_1().min_w(0).truncate().text_ellipsis_start().child(path)),
-        )
-
-      rows.push(
-        button(`files-hit-${at}`, `${path}:${line} ${before}${match}${after}`)
-          .h(TREE_ROW_H)
-          .flex_none()
-          .px(ROW_X)
-          .items_center()
-          .rounded(RADIUS)
-          .cursor_pointer()
-          .text_size(META)
-          .tooltip(before + match + after)
-          .hover((s) => s.bg(t.hover))
-          .on_click((event, cx) => this.openHit(hit, cx, event.click_count === 2))
-          .child(div().flex_none().mr(8).text_color(t.muted).child(String(line)))
-          .child(div().min_w(0).truncate().text_ellipsis_start().child(before))
-          .child(div().flex_none().font_semibold().bg(t.selection).child(match))
-          .child(div().flex_1().min_w(0).truncate().child(after)),
-      )
-    })
-
-    return rows
   }
 
   toolbar(file: PanelFile | null, treeVisible: boolean, t: Theme): Element {
@@ -741,7 +687,11 @@ export default class Files extends View {
             .min_h(0)
             .overflow_y_scrollbar()
             .p(PANE_INSET)
-            .children(this.contents ? this.hitRows(t) : this.filteredRows(t, file)),
+            .children(
+              this.contents
+                ? hitRows(t, this.search, (hit, cx, keep) => this.openHit(hit, cx, keep))
+                : this.filteredRows(t, file),
+            ),
         ),
       )
       .when(!filtering && (folder.error !== null || folder.rows.length === 0), (el) =>

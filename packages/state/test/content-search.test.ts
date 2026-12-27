@@ -1,4 +1,4 @@
-import { CONTENT_LIMIT, contentMatches, lineRange } from "@vibest/state/content-search"
+import { CONTENT_LIMIT, contentMatches, hitRange, lineRange } from "@vibest/state/content-search"
 import { describe, expect, test } from "vitest"
 
 const parts = (output: string, query: string) =>
@@ -41,4 +41,15 @@ describe("contentMatches", () => {
 test("lineRange is where the line stands in the text", () => {
   expect(lineRange("one\n取货\nthree", 2)).toEqual({ start: 4, end: 6 })
   expect(lineRange("one", 9)).toEqual({ start: 3, end: 3 })
+})
+
+test("hitRange is where the found words stand in the text", () => {
+  const [hit] = contentMatches("sign\x002\x00  Pickup after 18:00\n", "18:00").hits
+
+  expect(hitRange("one\n  Pickup after 18:00\n", hit!)).toEqual({ start: 19, end: 24 })
+  expect(hitRange("one\nchanged since", hit!)).toEqual({ start: 4, end: 17 })
+
+  const [spaced] = contentMatches("sign\x001\x00  if (ready) {\n", "  if").hits
+
+  expect(hitRange("  if (ready) {", spaced!)).toEqual({ start: 0, end: 4 })
 })
