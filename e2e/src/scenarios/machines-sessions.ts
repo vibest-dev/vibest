@@ -62,9 +62,15 @@ const checks: ReadonlyArray<Check> = [
             120_000,
           )
 
-        const listed = await asPerson("ls", ...onB)
-        expect(listed.includes(id8), `a person's ls of B at the second A: ${listed}`)
+        const lists = async (...args: ReadonlyArray<string>) =>
+          (
+            JSON.parse(await asPerson("ls", ...args)) as { data: Array<{ sessionId: string; environmentId: string }> }
+          ).data.some((each) => each.sessionId === id8 && each.environmentId === s!.bId)
+
+        expect(await lists(...onB), "a person's ls of B at the second A leaves the agent out")
+        expect(!(await lists()), "a person's ls of the second A itself lists the agent on B")
         await replied("m3")
+        await asPerson("read", id8, ...onB)
         await asPerson("send", id8, ...onB, "--", ask("m3again"))
         await replied("m3again")
 

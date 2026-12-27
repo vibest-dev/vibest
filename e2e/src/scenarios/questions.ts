@@ -12,7 +12,7 @@ import { terminalControls } from "./terminal.ts"
 type Tool = { readonly function: { readonly name: string } }
 
 const askingModel = (tool: RegExp, ...inputs: ReadonlyArray<Parameters<typeof toolCall>[2]>) => {
-  const told: Array<string> = []
+  const told: Array<{ readonly role: string; readonly text: string }> = []
   const offered: Array<string> = []
 
   const server = Bun.serve({
@@ -27,11 +27,11 @@ const askingModel = (tool: RegExp, ...inputs: ReadonlyArray<Parameters<typeof to
 
       if (asking) offered.splice(0, 1, JSON.stringify(asking))
 
-      const last = text(messages.at(-1))
-      const asks = last.includes("ask-now")
+      const last = messages.at(-1)
+      const asks = text(last).includes("ask-now")
       const answered = asking !== undefined && !asks
 
-      if (answered) told.push(last)
+      if (answered) told.push({ role: last?.role ?? "", text: text(last) })
 
       const input = inputs[messages.filter(({ role }) => role === "tool").length] ?? {}
 
@@ -49,7 +49,7 @@ const askingModel = (tool: RegExp, ...inputs: ReadonlyArray<Parameters<typeof to
 
 const wentOn =
   (w: World, id: string, model: ReturnType<typeof askingModel>, asked: ReturnType<typeof askedOf>) =>
-  async (count: number, question: string) => {
+  async (count: number, question: string, as: "tool" | "user") => {
     await until("the agent went on with the answer", () => model.told.length === count, 30_000)
     await until(
       "the execution ended",
@@ -63,7 +63,10 @@ const wentOn =
     )
     await asked.none(question)
 
-    return model.told.at(-1)!
+    const { role, text: words } = model.told.at(-1)!
+    expect(role === as, `the answer came as a message of ${role}, not of ${as}: ${words}`)
+
+    return words
   }
 
 const grokAsks = (question: string) => ({
@@ -157,7 +160,7 @@ const checks: ReadonlyArray<Check> = [
           await asked.answer(["Yes"])
           await asked.shown("Which name?")
           await asked.answer(["Ada"])
-          const outside = await told(1, "The old file goes.")
+          const outside = await told(1, "The old file goes.", "tool")
           expect(outside === '{"color":"Blue","sure":true,"name":"Ada"}', `answered through the api: ${outside}`)
 
           await w.ok(["send", id, "--", "ask-now"], at)
@@ -168,7 +171,7 @@ const checks: ReadonlyArray<Check> = [
           await asked.shown("Which name?")
           await terminal.typeText(id, "Grace")
           await terminal.pressKeys(id, ["enter"])
-          const inside = await told(2, "The old file goes.")
+          const inside = await told(2, "The old file goes.", "tool")
           expect(inside === '{"color":"Blue","sure":false,"name":"Grace"}', `answered in the terminal: ${inside}`)
         } finally {
           await asked.note("the end")
@@ -185,7 +188,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S96-grok",
     covers: ["S96"],
     title:
-      "Grok Build (fake model) asks its question tool: the question is listed with its choices while its dialog is open and the session needs an answer; an answer in the terminal empties the list and Grok goes on with it; an answer through the api closes the dialog and reaches Grok as the person's next message; the session needs nothing after either",
+      "Grok Build (fake model) asks its question tool: the question is listed with its choices while its dialog is open and the session needs an answer; an answer in the terminal empties the list and Grok goes on with it as the tool's result; an answer through the api closes the dialog, stops the turn and reaches Grok as the person's next message, the chosen label alone; the session needs no answer after either",
     run: async (w, evidence) => {
       needs("hc", "grok", "pi")
       const model = askingModel(/question/i, grokAsks("Which color?"), grokAsks("Which frame?"))
@@ -229,14 +232,14 @@ const checks: ReadonlyArray<Check> = [
             `the choices listed: ${JSON.stringify(form)}`,
           )
           await terminal.pressKeys(id, ["down", "enter"])
-          const inside = await told(1, "Which color?")
+          const inside = await told(1, "Which color?", "tool")
           expect(/blue/i.test(inside), `answered in the terminal: ${inside}`)
 
           await w.ok(["send", id, "--", "ask-now"], at)
           await asked.shown("Which frame?")
-          await asked.answer(["Blue"])
-          const outside = await told(2, "Which frame?")
-          expect(outside.includes("Blue"), `answered through the api: ${outside}`)
+          await asked.answer(["Red"])
+          const outside = await told(2, "Which frame?", "user")
+          expect(outside.replace(/<\/?user_query>/g, "").trim() === "Red", `answered through the api: ${outside}`)
         } finally {
           await asked.note(`the end: ${JSON.stringify({ told: model.told, offered: model.offered })}`)
           await asked.write(evidence, "S96-grok")
