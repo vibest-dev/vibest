@@ -2,8 +2,6 @@ export * as Mcp from "./index.ts"
 
 export { McpClient } from "./client.ts"
 
-export { McpConnection } from "./connection.ts"
-
 export { McpCredential } from "./credential.ts"
 
 export * from "./errors.ts"

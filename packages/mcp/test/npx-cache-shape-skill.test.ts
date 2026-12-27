@@ -124,6 +124,22 @@ describe("McpMetadataCache", () => {
           expect(changedFp).not.toBe(remoteFp)
           expect(yield* freshStore.get("shared-remote", changedFp)).toBeUndefined()
 
+          const includedFp = McpMetadataCache.computeFingerprint({
+            config: { ...remoteConfig, includeTools: ["ping"] },
+            credentialId: "cred-1",
+          })
+
+          const excludedFp = McpMetadataCache.computeFingerprint({
+            config: { ...remoteConfig, excludeTools: ["ping"] },
+            credentialId: "cred-1",
+          })
+
+          expect(includedFp).not.toBe(remoteFp)
+          expect(excludedFp).not.toBe(remoteFp)
+          expect(excludedFp).not.toBe(includedFp)
+          expect(yield* freshStore.get("shared-remote", includedFp)).toBeUndefined()
+          expect(yield* freshStore.get("shared-remote", excludedFp)).toBeUndefined()
+
           yield* store.set("shared-remote", remoteConfig, {
             fingerprint: remoteFp,
             cachedAt: Date.now(),
