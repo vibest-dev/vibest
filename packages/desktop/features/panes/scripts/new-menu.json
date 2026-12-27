@@ -14,7 +14,7 @@
   "expect": [
     "any(.elements[]; .key == \"new-terminal\")",
     "any(.elements[]; .key == \"harness-pi\" and .disabled != true)",
-    "any(.elements[]; .key == \"harness-claude\")",
+    "all(.elements[]; .key != \"harness-claude\")",
     "any(.elements[]; .key == \"machine-00000000-0000-4000-8000-000000000002\")",
     "any(.elements[]; .key == \"start-with-task\")"
   ]
