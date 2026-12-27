@@ -20,13 +20,14 @@ release. Each release lists what broke, who is affected and how to migrate under
 - The Herdr layout can archive and hand off agents, start with a task and show the count in the Dock (#1731)
 - The Herdr layout takes your changes to a merged pull request (#1732)
 - See what agents are waiting for, answer forms and follow issues in the Herdr layout (#1734)
-- Shorten the coordinator text: evidence from agents, no built-in agent named (#1748)
-- List the runs a session started (#1749)
-- Chat with every agent: read, answer and steer its conversation from a client (#1741)
+- Shorten the coordinator's instructions (#1748)
+- List the workflow runs a session started, experimental (#1749)
 - Name a new agent after its first words (#1764)
 - Answer Grok Build and Antigravity choice questions in Attention and chat (#1780)
 - Answer permissions, questions and plans in Herdr Attention (#1776)
-- A scheduled agent no longer waits forever when it asks something (#1785)
+- Vibest needs less memory after heavy use (#1768)
+- List the conversations of a project in the sidebar instead of in tabs (#1788)
+- Show cards for the rows of the sidebar and list the terminals of a project (#1790)
 
 **Fixed**
 
@@ -41,7 +42,7 @@ release. Each release lists what broke, who is affected and how to migrate under
 - Stop ends the turn while an agent asks in its terminal, and a failed turn reads as an error in every program (#1766)
 - An agent hears when the background agent of its helper waits for you (#1782)
 - See every agent on a computer you are connected to, whoever started it (#1787)
-- Reduce vibestd memory and latency (#1768)
+- A scheduled agent no longer waits forever when it asks something (#1785)
 
 Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.8...v0.0.9
 
