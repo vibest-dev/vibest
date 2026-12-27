@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, ScrollSpec, Transition, Tx, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::library_page::LibraryPage;
 use vibest_client::preview::is_markdown;
@@ -17,10 +17,11 @@ use vibest_state::library::{
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, file_badge, icon_button, unread_tone};
+use vibest_ui::motion::at_once;
+use vibest_ui::parts::{chevron, file_badge, icon_button, list_row, unread_tone};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON_SM,
+    SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -140,12 +141,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(title)
         .children(message)
         .children(cards)
-        .children(list)
-        // Another page of the panel is there at once.
-        .mount_whole()
-        .transition(Transition::none());
+        .children(list);
     let project = app[&STORE].group().map_or("", |group| group.key.as_str());
-    k.scroll_bar(vibest_ui::reading::remember(page, project, "library"))
+    // Another page of the panel is there at once.
+    k.scroll_bar(vibest_ui::reading::remember(at_once(page), project, "library"))
 }
 
 /// One of the newest files: how it begins, its name and its age.
@@ -222,19 +221,12 @@ fn listed(library: &Library, entry: &LibraryEntry, k: &Kit) -> El {
         file_size(entry.size)
     };
     let is_open = library.open.contains(&key);
-    let row = dragged(row(), &library.page, &entry.path)
+    let row = dragged(list_row(false, &p), &library.page, &entry.path)
         .key(key.clone())
         .label(file_name(&entry.path))
         .focusable(true)
         .help(entry.path.as_str())
-        .w_full()
-        .h(LIST_ROW_HEIGHT)
-        .pl(LIST_ROW_PADDING + depth * SPACING_4)
-        .pr(LIST_ROW_PADDING)
-        .gap(INLINE_GAP)
-        .center_y()
-        .radius(LIST_ROW_ROUNDED)
-        .hover_fill(p.accent);
+        .pl(LIST_ROW_PADDING + depth * SPACING_4);
     let (path, is_folder) = (entry.path.clone(), entry.dir);
     let row = match is_folder {
         true => row
