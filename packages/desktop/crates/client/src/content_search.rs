@@ -12,12 +12,32 @@ use crate::folder::WALK;
 use crate::store::Store;
 use crate::work::{Job, blocking};
 
-const SEARCH: &str = r#"query=$1; shift
+const SEARCH: &str = r#"export words=$1; shift
 if [ "$1" = . ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  exec git --no-optional-locks -c core.fsmonitor=false grep --untracked --exclude-standard --no-color -IinFz -e "$query" -- .
+  exec git --no-optional-locks -c core.fsmonitor=false grep --untracked --exclude-standard --no-color -IinFz -e "$words" -- .
 fi"#;
 
 type Answer = Result<Matches, String>;
+
+fn script(local: bool) -> String {
+    // The words are not on find's command line: it would read ";" and "{}" as its own.
+    let script = format!(
+        r#"{SEARCH}
+exec {WALK} -exec sh -c 'exec grep -IHinF --null -e "$words" "$@"' grep {{}} +"#
+    );
+    if local {
+        return script;
+    }
+    // POSIX sh reports only head's status. Send the matches to stdout and capture grep's status separately.
+    format!(
+        r#"exec 3>&1
+status=$(exec 4>&1; {{ (
+{script}
+); echo $? >&4; }} | head -n {} >&3)
+exit "$status""#,
+        LIMIT + 1
+    )
+}
 
 pub enum Search {
     Running(Job<Answer>, Option<Answer>),
@@ -33,21 +53,7 @@ impl Search {
         };
         let exec = store.exec().clone();
         let local = root.on.is_none() && store.recorded.is_none();
-        let mut script = format!(
-            r#"{SEARCH}
-exec {WALK} -exec grep -IHinF --null -e "$query" {{}} +"#
-        );
-        if !local {
-            // POSIX sh reports only head's status. Send the matches to stdout and capture grep's status separately.
-            script = format!(
-                r#"exec 3>&1
-status=$(exec 4>&1; {{ (
-{script}
-); echo $? >&4; }} | head -n {} >&3)
-exit "$status""#,
-                LIMIT + 1
-            );
-        }
+        let script = script(local);
         let mut argv = vec!["sh", "-c", &script, "search", query];
         let workspace = root.project.is_none();
         if workspace {
@@ -140,4 +146,30 @@ async fn first_lines(command: Command) -> std::io::Result<Output> {
         answer.code = child.0.wait()?.code();
     }
     Ok(answer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_that_find_reads_as_its_own_are_found_without_git_and_in_the_library() {
+        let folder = std::env::temp_dir().join(format!("vibest-search-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("notes.md"), "a; {} b\n").unwrap();
+        for local in [true, false] {
+            for query in [";", "{}"] {
+                for root in [".", "notes.md"] {
+                    let output = std::process::Command::new("sh")
+                        .args(["-c", &script(local), "search", query, root])
+                        .current_dir(&folder)
+                        .output()
+                        .unwrap();
+                    let found = Matches::read(&String::from_utf8_lossy(&output.stdout), query, false);
+                    assert_eq!(found.hits.len(), 1, "{query} in {root}, local: {local}");
+                }
+            }
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }
