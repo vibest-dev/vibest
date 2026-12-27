@@ -1,0 +1,1056 @@
+[
+  {
+    "name": "shop",
+    "events": [
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/shop\")",
+      "any(.elements[]; .key == \"session-row-{Plan the summer sale}\")",
+      "any(.elements[]; .key == \"session-row-{Fix the retry test}\")",
+      "any(.elements[]; .key == \"session-row-{Which card do we accept?}\")",
+      "any(.elements[]; .key == \"session-row-{Move the pictures}\")",
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")",
+      "any(.elements[]; .key == \"session-row-{dev server}\")",
+      "any(.elements[]; .key == \"session-row-{shell}\")",
+      "all(.elements[]; .key != \"session-row-{Compare the prices}\")",
+      "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[1]) + first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[3]) / 2 == 24"
+    ],
+    "lights": [
+      "toggle-sidebar",
+      "tab-overview",
+      "toggle-panel"
+    ]
+  },
+  {
+    "name": "root",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Plan the summer sale}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Plan the summer sale}\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Plan the summer sale}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ],
+    "lights": [
+      "toggle-sidebar",
+      "panel-name-{Plan the summer sale}",
+      "tab-overview",
+      "toggle-panel"
+    ]
+  },
+  {
+    "name": "sidebar-wider",
+    "events": [
+      {
+        "type": "drag",
+        "key": "sidebar-edge",
+        "dx": 74
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)",
+      "any(.elements[]; .key == \"session-row-{Plan the summer sale}\" and .itemSelected)"
+    ],
+    "lights": [
+      "toggle-sidebar",
+      "panel-name-{Plan the summer sale}",
+      "tab-overview",
+      "toggle-panel"
+    ]
+  },
+  {
+    "name": "sidebar-hidden",
+    "events": [
+      {
+        "type": "tap",
+        "key": "toggle-sidebar"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{Plan the summer sale}\")",
+      "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[1]) + first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[3]) / 2 == 24",
+      "[.elements[] | select((.key // \"\") | startswith(\"session-row-\") or startswith(\"project-github\"))] | length == 0"
+    ],
+    "lights": [
+      "toggle-sidebar",
+      "panel-name-{Plan the summer sale}",
+      "tab-overview",
+      "toggle-panel"
+    ]
+  },
+  {
+    "name": "floats",
+    "events": [
+      {
+        "type": "move",
+        "x": 2,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "first(.elements[] | select(.key == \"sidebar-drawer\") | .rect) as $r | $r[0] == 4 and $r[1] == 4",
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
+      "first(.elements[] | select(.key == \"main\") | .rect[0]) == 4",
+      "any(.elements[]; .key == \"session-row-{Plan the summer sale}\")",
+      "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[1]) + first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[3]) / 2 == 24"
+    ],
+    "lights": [
+      "toggle-sidebar",
+      "toggle-panel"
+    ]
+  },
+  {
+    "name": "floats-with-a-menu",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Which card do we accept?}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-drawer\")",
+      "any(.elements[]; .key == \"tab-menu-pin\")"
+    ]
+  },
+  {
+    "name": "floats-no-more",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"sidebar-drawer\")",
+      "all(.elements[]; .key != \"tab-menu-pin\")",
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)"
+    ]
+  },
+  {
+    "name": "row-out-of-the-floating-sidebar",
+    "events": [
+      {
+        "type": "move",
+        "x": 2,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "down",
+        "key": "session-row-{Fix the retry test}"
+      },
+      {
+        "type": "move",
+        "x": 340,
+        "y": 440
+      },
+      {
+        "type": "move",
+        "x": 560,
+        "y": 455
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"sidebar-drawer\")",
+      "any(.elements[]; .key == \"drop\")"
+    ]
+  },
+  {
+    "name": "dropped-on-the-page",
+    "events": [
+      {
+        "type": "up"
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"sidebar-drawer\")",
+      "any(.elements[]; .key == \"pane-{Plan the summer sale}\")",
+      "any(.elements[]; .key == \"pane-{Fix the retry test}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2"
+    ]
+  },
+  {
+    "name": "sidebar-docked",
+    "events": [
+      {
+        "type": "key",
+        "name": "b",
+        "cmd": true
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.4
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)",
+      "any(.elements[]; .key == \"split-row-1\" and .itemSelected)",
+      "all(.elements[]; .key != \"session-row-{Plan the summer sale}\")",
+      "all(.elements[]; .key != \"session-row-{Fix the retry test}\")"
+    ],
+    "lights": [
+      "toggle-sidebar",
+      "tab-overview",
+      "toggle-panel"
+    ]
+  },
+  {
+    "name": "separated",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-1"
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"split-row-1\")",
+      "any(.elements[]; .key == \"session-row-{Plan the summer sale}\")",
+      "any(.elements[]; .key == \"session-row-{Fix the retry test}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "helper",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Plan the summer sale}"
+      },
+      {
+        "type": "tap",
+        "key": "tab-agents"
+      },
+      {
+        "type": "tap",
+        "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"back-to-starter\")",
+      "any(.elements[]; .key == \"panel-name-{Compare the prices}\")",
+      "any(.elements[]; .key == \"session-row-{Plan the summer sale}\" and .itemSelected)",
+      "all(.elements[]; .key != \"session-row-{Compare the prices}\")"
+    ]
+  },
+  {
+    "name": "back-to-root",
+    "events": [
+      {
+        "type": "tap",
+        "key": "back-to-starter"
+      },
+      {
+        "type": "tap",
+        "key": "tab-overview"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{Plan the summer sale}\")",
+      "all(.elements[]; .key != \"back-to-starter\")"
+    ]
+  },
+  {
+    "name": "remote-root",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{Try it on the mini}\")",
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\" and .itemSelected)",
+      "any(.elements[]; .text == \"mac-mini\")"
+    ]
+  },
+  {
+    "name": "running-program",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{dev server}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{dev server}\")",
+      "any(.elements[]; .key == \"session-row-{dev server}\" and .itemSelected)"
+    ]
+  },
+  {
+    "name": "shell",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{shell}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{shell}\")",
+      "any(.elements[]; .key == \"session-row-{shell}\" and .itemSelected)"
+    ]
+  },
+  {
+    "name": "waiting",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Which card do we accept?}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Which card do we accept?}\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Which card do we accept?}\")"
+    ]
+  },
+  {
+    "name": "failed",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Move the pictures}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Move the pictures}\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Move the pictures}\")"
+    ]
+  },
+  {
+    "name": "row-menu",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Which card do we accept?}"
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"tab-menu-rename\")",
+      "any(.elements[]; .key == \"tab-menu-pin\")",
+      "any(.elements[]; .key == \"tab-menu-copy-id\")"
+    ]
+  },
+  {
+    "name": "pinned",
+    "events": [
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Which card do we accept?}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1]), first(.elements[] | select(.key == \"project-github.com/me/shop\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Plan the summer sale}\") | .rect[1])] | . == sort and length == 5",
+      "all(.elements[]; .key != \"tab-menu-pin\")"
+    ]
+  },
+  {
+    "name": "pinned-terminal",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "session-row-{dev server}"
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Which card do we accept?}\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{dev server}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1])] | . == sort and length == 4"
+    ]
+  },
+  {
+    "name": "pins-in-another-order",
+    "events": [
+      {
+        "type": "drag",
+        "key": "session-row-{dev server}",
+        "dy": -55
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{dev server}\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Which card do we accept?}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1])] | . == sort and length == 4"
+    ]
+  },
+  {
+    "name": "unpinned",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "session-row-{dev server}"
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Which card do we accept?}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1]), first(.elements[] | select(.key == \"project-github.com/me/shop\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Plan the summer sale}\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{dev server}\") | .rect[1])] | . == sort and length == 6"
+    ]
+  },
+  {
+    "name": "root-again",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Plan the summer sale}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Plan the summer sale}\" and .itemSelected)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "renamed",
+    "events": [
+      {
+        "type": "double-click",
+        "key": "panel-name-{Plan the summer sale}"
+      },
+      {
+        "type": "type",
+        "text": "Plan the winter sale"
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Plan the summer sale}\" and (.label | contains(\"Plan the winter sale\")))",
+      "any(.elements[]; .key == \"panel-name-{Plan the summer sale}\" and .label == \"Plan the winter sale\")"
+    ]
+  },
+  {
+    "name": "held-over-a-row",
+    "events": [
+      {
+        "type": "down",
+        "key": "session-row-{Fix the retry test}"
+      },
+      {
+        "type": "move",
+        "x": 150,
+        "y": 300
+      },
+      {
+        "type": "move",
+        "key": "session-row-{Plan the summer sale}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"side-by-side\")",
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "cancelled-drag",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "up"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"side-by-side\")",
+      "all(.elements[]; .key != \"split-row-1\")",
+      "any(.elements[]; .key == \"session-row-{Fix the retry test}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "joined-in-the-sidebar",
+    "events": [
+      {
+        "type": "drag",
+        "key": "session-row-{Fix the retry test}",
+        "to": "session-row-{Plan the summer sale}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"split-row-1\" and .itemSelected)",
+      "all(.elements[]; .key != \"session-row-{Plan the summer sale}\")",
+      "all(.elements[]; .key != \"session-row-{Fix the retry test}\")",
+      "any(.elements[]; .key == \"pane-{Plan the summer sale}\")",
+      "any(.elements[]; .key == \"pane-{Fix the retry test}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2"
+    ]
+  },
+  {
+    "name": "card-of-a-joined-row",
+    "events": [
+      {
+        "type": "move",
+        "key": "split-row-1"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-card-card\")",
+      "any(.elements[]; .text == \"Fix the retry test\" and .rect[0] > 300)"
+    ]
+  },
+  {
+    "name": "docs-beside-them",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/docs"
+      },
+      {
+        "type": "tap",
+        "key": "split-row-1"
+      },
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Rewrite the first page}"
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-open-below"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"split-row-1\")",
+      "any(.elements[]; .text == \"shop + docs\")",
+      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 3"
+    ]
+  },
+  {
+    "name": "resized",
+    "events": [
+      {
+        "type": "drag",
+        "key": "pane-edge-0",
+        "dx": -40,
+        "dy": -60
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 3"
+    ]
+  },
+  {
+    "name": "another-row-alone",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{shell}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{shell}\" and .itemSelected)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "all-three-again",
+    "events": [
+      {
+        "type": "tap",
+        "key": "split-row-1"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"split-row-1\" and .itemSelected)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 3"
+    ]
+  },
+  {
+    "name": "joined-row-pinned",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-1"
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Which card do we accept?}\") | .rect[1]), first(.elements[] | select(.key == \"split-row-1\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1])] | . == sort and length == 4"
+    ]
+  },
+  {
+    "name": "taken-out",
+    "events": [
+      {
+        "type": "drag",
+        "key": "panel-name-{Rewrite the first page}",
+        "to": "project-github.com/me/docs"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"split-row-1\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2",
+      "any(.elements[]; .key == \"session-row-{Rewrite the first page}\")"
+    ]
+  },
+  {
+    "name": "separated-pinned",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-1"
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"split-row-1\")",
+      "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Which card do we accept?}\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Plan the summer sale}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1]), first(.elements[] | select(.key == \"project-github.com/me/shop\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Fix the retry test}\") | .rect[1])] | . == sort and length == 6"
+    ]
+  },
+  {
+    "name": "refused-drop",
+    "events": [
+      {
+        "type": "down",
+        "key": "session-row-{Fix the retry test}"
+      },
+      {
+        "type": "move",
+        "x": 200,
+        "y": 120
+      },
+      {
+        "type": "move",
+        "x": 120,
+        "y": 60
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .text == \"Can't drop here\")"
+    ]
+  },
+  {
+    "name": "refused-drop-ended",
+    "events": [
+      {
+        "type": "up"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .text != \"Can't drop here\")",
+      "all(.elements[]; .key != \"split-row-1\")"
+    ]
+  },
+  {
+    "name": "folded-shop",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/docs"
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"session-row-{Move the pictures}\")",
+      "all(.elements[]; .key != \"session-row-{Rewrite the first page}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "preview-docs",
+    "events": [
+      {
+        "type": "move",
+        "key": "project-github.com/me/docs"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-preview\")",
+      "any(.elements[]; .text == \"Rewrite the first page\" and .rect[0] > 300)"
+    ]
+  },
+  {
+    "name": "project-menu",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "project-github.com/me/docs"
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-menu-new\")"
+    ]
+  },
+  {
+    "name": "docs",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/docs"
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Rewrite the first page}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Rewrite the first page}\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Rewrite the first page}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "notes",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/notes"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/notes\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Sort the notes of May}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "market",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/market"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 001}\")",
+      "any(.elements[]; .key == \"session-row-{Stall 004}\")"
+    ]
+  },
+  {
+    "name": "market-first",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Stall 001}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 001}\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Stall 001}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"session-row-\"))] | length < 45"
+    ]
+  },
+  {
+    "name": "market-middle-by-name",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "type",
+        "text": "Stall 050"
+      },
+      {
+        "type": "wait",
+        "s": 0.4
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      },
+      {
+        "type": "wait",
+        "s": 0.4
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 050}\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Stall 050}\")",
+      "first(.elements[] | select(.key == \"sidebar-lists\") | .rect) as $l | any(.elements[]; .key == \"session-row-{Stall 050}\" and .rect[1] >= $l[1] and .rect[1] + .rect[3] <= $l[1] + $l[3])"
+    ]
+  },
+  {
+    "name": "market-next",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "tab.next"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 049}\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Stall 049}\")"
+    ]
+  },
+  {
+    "name": "market-last",
+    "events": [
+      {
+        "type": "wheel",
+        "x": 120,
+        "y": 560,
+        "dy": -6000
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Stall 011}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Stall 011}\" and .itemSelected)",
+      "any(.elements[]; .key == \"panel-name-{Stall 011}\")",
+      "all(.elements[]; .key != \"session-row-{Stall 001}\")",
+      "all(.elements[]; .key != \"session-row-{Stall 049}\")"
+    ]
+  }
+]

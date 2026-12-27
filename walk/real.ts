@@ -130,7 +130,7 @@ try {
   // What an earlier client saved, when there is one.
   const state = Bun.file(`${import.meta.dir}/state.json`)
 
-  if (await state.exists()) {
+  if (!process.env.FRESH && (await state.exists())) {
     const text = (await state.text()).replace(/\{([^{}"\n]+)\}/g, (all, name: string) => names[name] ?? all)
     await Bun.write(`${slot.vibestHome}/desktop/state.json`, text)
   }
@@ -144,9 +144,10 @@ try {
   process.exitCode = await walk.exited
   console.log("docs afterwards:", await slot.vibest(slot.repo("docs"), ["attention", "ls", "--all"]))
   console.log(await slot.vibest(slot.repo("docs"), ["ls", "--stopped"]))
-  await Bun.$`cp ${slot.vibestHome}/desktop/state.json ${import.meta.dir}/out/state-afterwards.json`.nothrow()
+  const out = `${import.meta.dir}/${process.env.OUT ?? "out"}/`
+  await Bun.$`cp ${slot.vibestHome}/desktop/state.json ${out}state-afterwards.json`.nothrow()
   // The copy that the new sidebar makes of what an earlier client saved.
-  await Bun.$`cp ${slot.vibestHome}/desktop/state.before-sidebar.json ${import.meta.dir}/out/`.nothrow()
+  await Bun.$`cp ${slot.vibestHome}/desktop/state.before-sidebar.json ${out}`.nothrow()
 } finally {
   model?.stop()
   await slot.remove()

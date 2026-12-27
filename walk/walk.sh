@@ -7,6 +7,8 @@ xattr -dr com.apple.quarantine app/out 2> /dev/null || true
 [ ! -d earlier ] || ditto -x -k earlier/*.zip earlier/out
 cd walk
 mkdir -p out
+# The film of macOS 15 is made of pictures.
+[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] || command -v ffmpeg > /dev/null || brew install --quiet ffmpeg > /dev/null
 clang -fobjc-arc -framework AppKit display.m -o display
 swiftc -O -swift-version 5 hand.swift -o hand
 ./hand rights

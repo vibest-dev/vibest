@@ -2,11 +2,15 @@
 python3 walk.py <Vibest.app> <world.json>, through steps-restart.json with the vibestd that real.ts has started. README.md has the
 form of a step."""
 import json
+import os
+import platform
 import re
+import shutil
 import signal
 import socket
 import subprocess as sp
 import sys
+import threading
 import time
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -14,8 +18,8 @@ from pathlib import Path
 import data
 
 HERE = Path(__file__).parent
-OUT = HERE / "out"
-HOME = Path("/tmp/walk-home")
+OUT = HERE / os.environ.get("OUT", "out")
+HOME = Path("/tmp/walk-home-" + OUT.name)
 SOCKET = "/tmp/walk.sock"
 SCALE = 2
 CLIENT = next(Path(sys.argv[1], "Contents/MacOS").iterdir())
@@ -23,6 +27,8 @@ EARLIER = list(HERE.parent.glob("earlier/out/Vibest.app/Contents/MacOS/*"))
 KEYS = {name: code for code, name in enumerate(
     "a s d f h g z x c v § b q w e r y t 1 2 3 4 6 5 = 9 7 - 8 0 ] o u [ i p Enter l j ' k ; \\ , / n m . Tab Space ` Backspace".split())}
 KEYS |= {"Escape": 53, "Delete": 117, "Left": 123, "Right": 124, "Down": 125, "Up": 126}
+# The commands that a played script runs by name, where the menu bar has them.
+MENUS = {"go-to.open": ("Window", "Go to…"), "tab.next": ("Window", "Next session or terminal")}
 results = []
 
 
@@ -143,6 +149,8 @@ class Window:
             self.act("type", event["text"])
         elif kind == "key":
             self.act("key", KEYS[event["name"]], [one for one in ("cmd", "shift", "alt", "ctrl") if event.get(one)])
+        elif kind == "menu":
+            self.act("menu", self.process.pid, *MENUS[event["menu"]])
         elif kind == "copied":
             copied = sp.run(["pbpaste"], capture_output=True, text=True).stdout
             if not event.get("keep"):
@@ -194,6 +202,40 @@ def hand(*what):
     return sp.run([HERE / "hand", *what], check=True, capture_output=True, text=True).stdout.strip()
 
 
+class Film(threading.Thread):
+    """The window in motion. The screencapture of macOS 15 keeps only the first picture of a film: there it is made of pictures."""
+
+    def __init__(self, name, place):
+        super().__init__(daemon=True)
+        self.file = OUT / f"{name}.mov"
+        self.place = "-R" + ",".join(f"{one:.0f}" for one in place)
+        self.is_over = threading.Event()
+        self.start()
+
+    def run(self):
+        if int(platform.mac_ver()[0].split(".")[0]) >= 26:
+            film = sp.Popen(["screencapture", "-v", "-k", "-x", self.place, self.file], stdin=sp.DEVNULL)
+            self.is_over.wait()
+            film.send_signal(signal.SIGINT)
+            film.wait(20)
+            return
+        pictures = Path(f"/tmp/film-{self.file.stem}")
+        pictures.mkdir(parents=True)
+        many, since = 0, time.monotonic()
+        while not self.is_over.wait(0.05):
+            sp.run(["screencapture", "-x", "-C", "-t", "jpg", self.place, pictures / f"{many:06}.jpg"], check=True)
+            many += 1
+        rate = many / (time.monotonic() - since)
+        sp.run(["ffmpeg", "-v", "error", "-y", "-framerate", f"{rate:.3f}", "-i", pictures / "%06d.jpg", "-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2",
+                "-c:v", "libx264", "-crf", "26", "-pix_fmt", "yuv420p", self.file], check=True)
+        shutil.rmtree(pictures)
+        print(f"film: {many} pictures, {rate:.1f} a second")
+
+    def end(self):
+        self.is_over.set()
+        self.join(600)
+
+
 def lights(window, name, picture, keys):
     """How far the middle of the three buttons is from the middle of each element, and of what is drawn in it."""
     rects = [window.rect(key) for key in keys]
@@ -202,6 +244,7 @@ def lights(window, name, picture, keys):
     if not all(buttons):
         return told(False, f"{name}: the three buttons are not all seen: {found}")
     middle = sum(one["y"] for one in buttons) / 3
+    told(abs(middle - 24) <= 0.5, f"{name}: the three buttons are at {middle:.2f}, not at 24" if abs(middle - 24) > 0.5 else f"{name}: the three buttons are at {middle:.2f}")
     print(f"       {name}: buttons at y {[one['y'] for one in buttons]}, x {[one['x'] for one in buttons]}, {buttons[0]['w']} wide")
     for key, rect, ink in zip(keys, rects, found["ink"]):
         box = rect[1] + rect[3] / 2
@@ -212,8 +255,7 @@ def lights(window, name, picture, keys):
 
 def walk(theme, all_steps, args, env, client=CLIENT):
     window = Window(theme, args, env, client)
-    video = sp.Popen(["screencapture", "-v", "-k", "-x", "-R" + ",".join(f"{one:.0f}" for one in window.place), OUT / f"{theme}.mov"],
-                     stdin=sp.DEVNULL)
+    film = Film(theme, window.place)
     time.sleep(2)
     try:
         for number, step in enumerate(all_steps, 1):
@@ -238,18 +280,14 @@ def walk(theme, all_steps, args, env, client=CLIENT):
                 window.picture(OUT / f"{name}-stopped.png")
                 (OUT / f"{name}-stopped.tree.json").write_text(json.dumps(window.tree()))
     finally:
-        video.send_signal(signal.SIGINT)
-        try:
-            print("video:", video.wait(20))
-        except sp.TimeoutExpired:
-            video.kill()
-            told(False, "the video did not end")
+        film.end()
         window.close()
 
 
 def made_up(theme, all_steps):
     """The fixture, with the answers that the steps need."""
-    fixture = data.fixture(theme)
+    given = os.environ.get("FIXTURE")
+    fixture = json.loads((HERE / given).read_text()) | {"settings": {"colorMode": theme}} if given else data.fixture(theme)
     for step in all_steps:
         for part in ("answers", "after"):
             fixture.setdefault(part, {}).update(step.get(part, {}))
@@ -258,15 +296,24 @@ def made_up(theme, all_steps):
     return ["--fixture", file]
 
 
+def names_in(fixture):
+    """What the agents of a given fixture are called, as data.names()."""
+    lists = [step["lists"] for step in json.loads((HERE / fixture).read_text())["steps"] if "lists" in step]
+    all_sessions = [one for each in lists for one in each["sessions"]]
+    return data.names() | {one["title"]: f"session:{one['environmentId']}:{one['sessionId']}" for one in all_sessions}
+
+
 if __name__ == "__main__":
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    file = os.environ.get("STEPS")
     if len(sys.argv) > 2:
         world = json.loads(Path(sys.argv[2]).read_text())
-        walk("restart", steps("steps-restart.json", world["names"]), ["--theme", "light"], world["env"], EARLIER[0])
+        first = CLIENT if os.environ.get("FRESH") else EARLIER[0]
+        walk("restart", steps(file or "steps-restart.json", world["names"]), ["--theme", "light"], world["env"], first)
     else:
         (HOME / "Library").mkdir(parents=True, exist_ok=True)
         env = {"HOME": str(HOME), "VIBEST_HOME": str(HOME / ".vibest"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": "/tmp"}
-        all_steps = steps("steps.json", data.names())
+        all_steps = steps(file or "steps.json", names_in(os.environ["FIXTURE"]) if "FIXTURE" in os.environ else data.names())
         for theme in ("light", "dark"):
             walk(theme, all_steps, made_up(theme, all_steps), env)
     (OUT / "results.txt").write_text("\n".join(results) + "\n")

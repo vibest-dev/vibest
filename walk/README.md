@@ -30,4 +30,7 @@ A step:
   `agent-{helper}`, the session `session:{helper}`. The model answers "How do I publish the shop?" with a block of code. A project is `github.com/me/shop` in both.
 - `expect`: what has to be true of the tree afterwards, for `jq`.
 - `lights`: keys of elements whose middle has to be at the height of the three window buttons, within half a point.
+- `menu`, an event: the command of that name, pressed in the menu bar.
+- `steps-author.json` with `fixture-author.json`, and `steps-restart-author.json`, come from the author of the sidebar. `STEPS`, `FIXTURE`
+  and `OUT` name the files of a walk; with `FRESH` there is no earlier client.
 - `answers`, `after`: what vibestd answers to a click and what then changes, as in a played script.

@@ -67,6 +67,19 @@ case "play":  // One act a line, as a JSON list; "ok" when it is over.
         case "key":  // code, names of what is held with it
             press(CGKeyCode(number(1)), (act[2] as! [String]).reduce(into: []) { $0.formUnion(flags[$1]!) }, nil)
         case "wait": usleep(UInt32(number(1) * 1e6))
+        case "menu":  // pid, menu, item
+            func value(_ of: AXUIElement, _ name: String) -> CFTypeRef? {
+                var found: CFTypeRef?
+                AXUIElementCopyAttributeValue(of, name as CFString, &found)
+                return found
+            }
+            func inside(_ of: AXUIElement) -> [AXUIElement] { value(of, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
+            func titled(_ title: String, _ all: [AXUIElement]) -> AXUIElement? {
+                all.first { value($0, kAXTitleAttribute) as? String == title }
+            }
+            let bar = value(AXUIElementCreateApplication(pid_t(number(1))), kAXMenuBarAttribute).map { inside($0 as! AXUIElement) } ?? []
+            guard let menu = titled(act[2] as! String, bar), let item = titled(act[3] as! String, inside(menu).flatMap(inside)),
+                AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else { fail("no menu item: \(line)") }
         default: fail("unknown: \(line)")
         }
         print("ok")
