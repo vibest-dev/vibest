@@ -1,4 +1,5 @@
-import json, os, subprocess, time, traceback
+import json, os, pty, subprocess, threading, time, traceback
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from ui import *
 
@@ -102,13 +103,103 @@ root = Column([
 """
 
 
+asker = {"id": None}
+
+
+def start_model():
+    class Reply(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b'{"data":[{"id":"m","object":"model"}]}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(length)
+            body = (
+                'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":null}]}\n\n'
+                'data: {"id":"x","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}\n\n'
+                "data: [DONE]\n\n"
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Reply)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return f"http://127.0.0.1:{server.server_port}/v1"
+
+
+def start_asker():
+    url = start_model()
+    folder = "/tmp/walk/pi"
+    os.makedirs(folder, exist_ok=True)
+    with open(f"{folder}/settings.json", "w") as out:
+        json.dump({"defaultProvider": "fake", "defaultModel": "m"}, out)
+    with open(f"{folder}/models.json", "w") as out:
+        json.dump(
+            {
+                "providers": {
+                    "fake": {
+                        "baseUrl": url,
+                        "apiKey": "fake",
+                        "api": "openai-completions",
+                        "models": [{"id": "m", "contextWindow": 100000, "maxTokens": 1000}],
+                    }
+                }
+            },
+            out,
+        )
+    with open(f"{folder}/trust.json", "w") as out:
+        json.dump({os.path.realpath(SHOP): True}, out)
+    env = os.environ.copy()
+    env["PI_CODING_AGENT_DIR"] = folder
+    pid, _fd = pty.fork()
+    if pid == 0:
+        os.chdir(SHOP)
+        os.execvpe("vibest", ["vibest", "--harness", "pi", "Wait for the walk."], env)
+    end = time.time() + 20
+    while time.time() < end:
+        code, said = shell("vibest ls --full", cwd=SHOP, wait=10)
+        sid = None
+        try:
+            parsed = json.loads(said)
+            rows = parsed.get("data") if isinstance(parsed, dict) else parsed
+            for row in rows if isinstance(rows, list) else []:
+                if isinstance(row, dict) and row.get("sessionId"):
+                    sid = row["sessionId"]
+                    break
+        except json.JSONDecodeError:
+            found = [part for part in said.replace('"', " ").split() if part.startswith("ses_")]
+            sid = found[0] if found else None
+        if sid:
+            asker["id"] = sid
+            note("   asker " + sid)
+            return sid
+        time.sleep(1)
+    failed.append("start asker")
+    note("   asker missing")
+    return None
+
+
 def open_item(summary, ui):
     path = f"/tmp/walk/{summary[:12].replace(' ', '-')}.a2ui"
     with open(path, "w") as out:
         out.write(ui)
-    code, said = shell(f"vibest attention open {json.dumps(summary)} --ui {path}", cwd=SHOP)
+    prefix = f"VIBEST_SESSION_ID={asker['id']} " if asker["id"] else ""
+    code, said = shell(f"{prefix}vibest attention open {json.dumps(summary)} --ui {path}", cwd=SHOP)
     if code:
         failed.append("open " + summary[:24])
+    if '"sessionId":null' in said.replace(" ", ""):
+        failed.append("item has no session")
     return said
 
 
@@ -118,6 +209,7 @@ def walk():
     shell("git init -q -b main && echo '# shop' > README.md && git add README.md && git -c user.name=Sam -c user.email=sam@fernway.example commit -q -m Start", cwd=SHOP)
     shell("vibest server start")
     shell("vibest project add", cwd=SHOP)
+    start_asker()
     start_app()
     place()
     wide, high = map(int, pt("screen").split())

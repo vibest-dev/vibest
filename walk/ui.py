@@ -237,3 +237,40 @@ def side(words, wait=20):
 
 def middle():
     return sorted({r["name"][:90] for r in ax() if r["x"] - win["x"] > 255})
+
+
+def wake():
+    spots = [
+        (win["w"] - 36, 27),
+        (win["w"] - 70, 27),
+        (win["w"] - 180, 27),
+        (win["w"] - 70, 40),
+        (win["w"] - 180, 80),
+        (win["w"] - 220, 160),
+        (win["w"] - 220, 280),
+        (win["w"] - 220, 360),
+        (win["w"] - 220, 440),
+        (win["w"] - 120, 520),
+    ]
+    passing(spots, ("Library", "Add panel tab", "Refresh library", "Sort by Name", "interrupted", "Copy details", "Agents", "Files", "Changes"))
+    return ax()
+
+
+def panel_spots():
+    spots = []
+    left = 760 if win["w"] > 1100 else max(280, win["w"] // 2)
+    for y in (27, 40, 90, 180, 280, 360, 440, 540, 660):
+        for x in range(left, win["w"] - 16, 90):
+            spots.append((x, y))
+    return spots
+
+
+def see(name, start=False, wait=12):
+    rows = [r for r in wake() if (r["name"].startswith(name) if start else r["name"] == name) and r["x"] - win["x"] > 255]
+    if rows:
+        return rows[0]
+    return hunt(name, panel_spots(), start=start, wait=wait)
+
+
+def click_name(name, start=False, wait=12):
+    click(see(name, start=start, wait=wait))
