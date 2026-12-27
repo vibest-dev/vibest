@@ -2,7 +2,6 @@ import type { AgentStatus } from "@vibest/schema/session"
 import { panelChild } from "@vibest/state/panel-state"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
 import {
-  afterHold,
   closeStartPage,
   followedTop,
   type HeldConversation,
@@ -56,7 +55,7 @@ import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, readPanel, setPanelMode, updatePanel } from "./panel-tabs.ts"
-import { type ProjectPage, shownAfter } from "./project-page.ts"
+import { afterHeld, type ProjectPage, shownAfter } from "./project-page.ts"
 import {
   feed,
   hubPage,
@@ -777,6 +776,14 @@ export const closeActiveTab = (
   }
 }
 
+const bring = (terminal: string, s: VibestSession, focus: boolean, moving: Set<string>, cx: Context): void => {
+  moving.add(terminal)
+  moveIntoProject(terminal, s, cx)
+
+  if (focus) focusWhenShown(terminal, s, cx)
+  cx.timer.after(FOCUS_MS * FOCUS_TRIES, () => moving.delete(terminal))
+}
+
 const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
   const placedSessions = groups.flatMap((g) =>
     g.sessions.flatMap((s) =>
@@ -801,29 +808,22 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
     else if (!moving.has(step.terminal)) {
       const s = placedSessions.find((p) => p.terminal === step.terminal)?.session
 
-      if (s === undefined) continue
-
-      const shown = activeFocus()?.terminal === step.terminal
-
-      moving.add(step.terminal)
-      moveIntoProject(step.terminal, s, cx)
-
-      if (shown) focusWhenShown(step.terminal, s, cx)
-      cx.timer.after(FOCUS_MS * FOCUS_TRIES, () => moving.delete(step.terminal))
+      if (s !== undefined) bring(step.terminal, s, activeFocus()?.terminal === step.terminal, moving, cx)
     }
   }
 }
 
-const followHeld = (groups: readonly ProjectGroup[], cx: Context): void => {
+const followHeld = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
   const held = heldConversation()
   const group = groups.find((g) => g.key === held?.key)
 
   if (!held || !group || hubPage() !== null) return
 
-  const next = afterHold(group, held.session, (terminal) => paneOf(terminal) !== undefined)
+  const next = afterHeld(group, held.session, (terminal) => paneOf(terminal)?.tab, activeTab(spaces()))
 
   if (next === "start") newTop(group, false, held.session.environmentId)
-  else if (next?.address) showMain(next.address, group, next, cx)
+  else if (next?.here) showMain(next.terminal, group, next.session, cx)
+  else if (next && !moving.has(next.terminal)) bring(next.terminal, next.session, true, moving, cx)
 }
 
 const followStart = (groups: readonly ProjectGroup[]): StartRequest | null => {
@@ -850,7 +850,7 @@ export const followProjects = (groups: readonly ProjectGroup[], moving: Set<stri
     if (wanted?.address) showMain(wanted.address, group, wanted, cx)
   }
 
-  followHeld(groups, cx)
+  followHeld(groups, moving, cx)
 }
 
 export const followNavigation = (

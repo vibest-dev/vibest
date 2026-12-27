@@ -1,5 +1,6 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import {
+  afterHold,
   type HeldConversation,
   type OpenSpace,
   projectAfterLastTab,
@@ -41,6 +42,23 @@ export const shownAfter = (
   if (projectKey && tabId) return { projectKey, session, spaceId: space.id, tabId }
 
   return before?.spaceId === space.id ? before : null
+}
+
+export const afterHeld = (
+  group: ProjectGroup,
+  held: SessionRef,
+  tabOf: (terminal: string) => string | undefined,
+  activeTab: string | null,
+) => {
+  const session = afterHold(group, held, (terminal) => tabOf(terminal) !== undefined)
+
+  if (session === null) return null
+
+  if (session === "start") return "start"
+
+  const terminal = session.address
+
+  return terminal === null ? null : { session, terminal, here: tabOf(terminal) === activeTab }
 }
 
 interface WindowNow {

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest"
 import { resolveSelection } from "./focus-target.ts"
 import { projectGroups } from "./hc-tabs.ts"
 import { PROJECT_HOME } from "./layout-tree.ts"
-import { leftProject, pageOverTab, ProjectPage, shownAfter } from "./project-page.ts"
+import { afterHeld, leftProject, pageOverTab, ProjectPage, shownAfter } from "./project-page.ts"
 
 it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", (from) => {
   const sessions = ["pi", "grok"].map((harness) =>
@@ -279,6 +279,19 @@ it("keeps New session under Attention, and closes it when another tab is chosen"
   expect(settle(tops, ["mine", "other"], "t1")).toBe("held under Attention")
   cover(false)
   expect(settle(tops, ["mine", "other"], "t1")).toBe("other")
+})
+
+it("leaves the hold of a conversation only once its new tab is the active one", () => {
+  const mine = conversation("mine", "t3")
+  const group = { ...base, tops: [mine, other] }
+  const tabs = new Map([["t2", "other"]])
+  const step = (active: string | null) => afterHeld(group, mine.session, (terminal) => tabs.get(terminal), active)
+
+  expect(step(null)).toBeNull()
+  tabs.set("t3", "mine")
+  expect(step(null)).toMatchObject({ session: mine, here: false })
+  expect(step("other")).toMatchObject({ session: mine, here: false })
+  expect(step("mine")).toMatchObject({ session: mine, here: true })
 })
 
 it("moves a page to the active tab only when the tab under it is gone", () => {
