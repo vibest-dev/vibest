@@ -13,7 +13,7 @@ const HELPERS = [
     harness: "claude",
     branch: "fix/cart-stock",
     prompt: "Checkout is slow. The cart asks for the stock of one plant at a time. Ask for all of them at once.",
-    steps: ["cat src/cart.js src/stock.js", "npm test", "vibest issue update 1 --status in_review"],
+    steps: ["cat src/cart.js src/stock.js", "npm test", "vibest issue update 1 --status done"],
     report: "Ten plants now take 0.3 seconds instead of 3, and all tests pass. The branch is fix/cart-stock.",
   },
   {
@@ -22,7 +22,7 @@ const HELPERS = [
     harness: "pi",
     branch: "fix/payment-session",
     prompt: "Checkout is slow. The payment signs in again for every order. Keep the session.",
-    steps: ["cat src/payment.js", "npm test", "vibest issue update 2 --status in_review"],
+    steps: ["cat src/payment.js", "npm test", "vibest issue update 2 --status done"],
     report: "The payment keeps its session, which saves one request for each order. The branch is fix/payment-session.",
   },
   {
@@ -111,7 +111,7 @@ Two are done, and all tests pass:
 - Cart: 0.3 seconds instead of 3
 - Payment: one request less
 
-Delivery day has a question for you: should the day show in the cart?
+Delivery day has a question for you: should the day show in the cart or at the checkout?
 
 The other five are still at work. I'll tell you when they are done.`
 
@@ -141,7 +141,7 @@ const next = (all, system) => {
     return { hold: true }
   }
 
-  if (PLAN.test(said.at(-1) ?? "")) return { say: ANSWER, wait: 600 }
+  if (PLAN.test(said.at(-1) ?? "")) return { say: ANSWER, wait: 9000 }
 
   const other = OTHERS.find(([asked]) => said.some((s) => asked.test(s)))
 

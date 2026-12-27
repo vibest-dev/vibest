@@ -43,7 +43,7 @@ def scene_is_ready():
     end = time.time() + 240
     while time.time() < end:
         now = states()
-        done = all(now.get(t, (0, 0))[1] == "completed" for t in ("Cart", "Payment", "Faster checkout"))
+        done = all(now.get(t, (0, 0))[1] == "completed" for t in ("Cart", "Payment", "Fast checkout"))
         busy = all(now.get(t, (0,))[0] == "running" for t in ("Checkout page", "Order emails", "Speed test", "Catalog", "Load test"))
         if done and busy and now.get("Delivery day", (0, 0, None))[2]:
             break
@@ -99,7 +99,7 @@ def _():
 
 @step("3 the conversations")
 def _():
-    start("shop", "claude", "Faster checkout\nCheckout takes 5 seconds. Find the causes and have them fixed, one agent for each.")
+    start("shop", "claude", "Fast checkout\nCheckout takes 5 seconds. Find the causes and have them fixed, one agent for each.")
     scene_is_ready()
     # Names can be read only while nothing on the screen moves, so the conversation that rests is opened before others work.
     click(row("Project shop"), dx=60)
@@ -115,15 +115,15 @@ def _():
 
 @step("4 the window")
 def _():
-    resize("sidebar", 245)
-    resize("right-panel", 420)
+    resize("sidebar", 236)
+    resize("right-panel", 415)
     for project, member in (("api", "Price list"), ("shop", "Plant photos")):
         for _ in range(3):
             if any(member in r["name"] for r in side_rows()):
                 break
             click(row(f"Project {project}"), dx=60)
             away()
-    click(side("Faster checkout"))
+    click(side("Fast checkout"))
     time.sleep(2)
     click(at("Agents"))
     time.sleep(1)
@@ -135,15 +135,16 @@ def _():
 def _():
     go(win["x"] + 430, win["y"] + 400)
     pt("path", "down", "up")
+    time.sleep(90)
     typed(QUESTION)
     key(ENTER)
-    time.sleep(8)
+    time.sleep(18)
     shot("3-answer")
 
 
 @step("6 the picture")
 def _():
-    for side_px, right_px in ((245, 420), (240, 425), (250, 415)):
+    for side_px, right_px in ((230, 415), (234, 415), (238, 415)):
         resize("sidebar", side_px)
         resize("right-panel", right_px)
         time.sleep(3)

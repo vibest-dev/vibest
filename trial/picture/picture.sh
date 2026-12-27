@@ -47,8 +47,8 @@ put(".pi/agent/settings.json", {"defaultProvider": "local", "defaultModel": "loc
 put(".pi/agent/trust.json", {f: True for f in folders})
 put(".config/opencode/opencode.json", {"providers": {"local": {"name": "Local", "package": "@opencode/ai/providers/openai-compatible", "settings": {"baseURL": f"{url}/v1", "apiKey": "none"}, "models": {"local": {"name": "Local"}}}}, "model": "local/local"})
 put(".grok/config.toml", f'[models]\ndefault = "local"\n[model.local]\nmodel = "local"\nname = "Local"\nbase_url = "{url}/v1"\napi_key = "none"\napi_backend = "chat_completions"\n')
-put(".claude.json", {"hasCompletedOnboarding": True, "lastOnboardingVersion": "2.1.337", "hasSeenAutoModeEntryWarning": True, "hasResetAutoModeOptInForDefaultOffer": True, "hasSeenAutoModeOutsideReadPrompt": True, "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []}, "projects": {f: {"hasTrustDialogAccepted": True} for f in folders}})
-put(".claude/settings.json", {"env": {"ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY": key, "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}, "disableAutoMode": "disable", "permissions": quiet})
+put(".claude.json", {"theme": "light", "hasCompletedOnboarding": True, "lastOnboardingVersion": "2.1.337", "hasSeenAutoModeEntryWarning": True, "hasResetAutoModeOptInForDefaultOffer": True, "hasSeenAutoModeOutsideReadPrompt": True, "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []}, "projects": {f: {"hasTrustDialogAccepted": True} for f in folders}})
+put(".claude/settings.json", {"theme": "light", "env": {"ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY": key, "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}, "disableAutoMode": "disable", "permissions": quiet})
 END
 profile="$HOME/.bash_profile"
 for f in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do [ -e "$f" ] && profile=$f && break; done
