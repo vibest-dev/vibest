@@ -107,7 +107,8 @@ it does not fit, or would change nothing, the window says "Can't drop here".
   together have a row of their own above the project of the one that was dropped on.
 - **A row onto the middle of the window.** With one panel it goes to the nearest side. With several, the outer third of a
   panel opens it on that side and the centre shows it in place of that panel, whose row goes back to the sidebar. At a side
-  that was chosen a panel may be as small as 100 by 80 points. A row that is in view already cannot be dropped there again.
+  that was chosen a panel may be as small as 100 by 80 points. A row that is in view already cannot be dropped there again. On a page
+  that starts a session the row opens alone.
 - **A joined row** moves whole, with the proportions of its panels.
 - **A project.** With one session it is that session, as what is dragged and as what is dropped on; its outer nine points
   change the order of the projects. The header of a project with several rows changes that order in the sidebar, and in the
