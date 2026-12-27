@@ -1,0 +1,19 @@
+packages/core/src/session/delivery.ts
+  s_675f270862b075::t_013cc2cef70066 190-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f98806f53b8d2df7d8b5cce4b75f5c3b7d43afba",
+  "prompts": {},
+  "sessions": {
+    "s_675f270862b075": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "bee87795-cda7-49db-8d71-d78b32b3f0ae",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
