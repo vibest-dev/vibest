@@ -41,7 +41,6 @@ export class LibraryFiles {
   recent: readonly LibraryEntry[] = []
   rows: readonly LibraryEntry[] = []
   message = LOADING
-  selected = 0
   private readonly folders = new Map<string, readonly LibraryEntry[]>()
   private open: ReadonlySet<string> = new Set()
   private openPaths = ""
@@ -68,10 +67,6 @@ export class LibraryFiles {
     this.recent = recentFiles(await this.read(NEWEST_FILES, ANY_DEPTH, libraryRoots))
   }
 
-  select(index: number): void {
-    this.selected = Math.max(0, Math.min(index, this.rows.length - 1))
-  }
-
   sortBy(sort: LibrarySort): void {
     this.sort = sort
     this.arrange()
@@ -92,9 +87,7 @@ export class LibraryFiles {
   }
 
   private arrange(): void {
-    const path = this.rows[this.selected]?.path
     this.rows = libraryRows([...this.folders.values()].flat(), this.open, this.sort)
-    this.select(this.rows.findIndex((entry) => entry.path === path))
     this.message = this.rows.length === 0 ? "No project files yet." : ""
   }
 

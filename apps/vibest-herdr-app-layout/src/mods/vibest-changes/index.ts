@@ -7,12 +7,10 @@ import {
   filesToCommit,
   type GroupKind,
   hunkLines,
-  keptSelection,
   newFileLines,
   nextTarget,
   type RepositoryBranches,
   repositoryOptions,
-  type Selection,
   shownBranch,
   shownLines,
   type Target,
@@ -32,12 +30,14 @@ import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
+import { RowList } from "../../shared/row-list.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { commitRefusal } from "./commit.ts"
 import { ListFold, listRoom } from "./list-room.ts"
+import { type ChangeRow, changeRowKey, changeRows, type FileRow, keptFile } from "./rows.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
@@ -82,7 +82,10 @@ export default class Changes extends View {
   lists: RepositoryBranches[] = []
   shown: Shown | null = null
   groups: FileGroup[] = []
-  open: Selection | null = null
+  rows: readonly ChangeRow[] = []
+  rowList: RowList<ChangeRow>
+  writing = false
+  open: FileRow | null = null
   base: string | null = null
   diff: Diff = diffOf([])
   folded = new Set<GroupKind>()
@@ -100,6 +103,7 @@ export default class Changes extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.cx = cx
+    this.rowList = new RowList(cx.focus_handle(), changeRowKey)
     this.feed = new SharedVibestState()
     this.message = TextareaState.new({ placeholder: "Commit message", rows: 1 })
     this.message.set_auto_grow(1, MESSAGE_ROWS)
@@ -107,8 +111,14 @@ export default class Changes extends View {
     this.message.on("submit", (e, submitted) => {
       if (!e.shift) this.commit(submitted)
     })
-    this.message.on("focus", () => setPanelFocus(CHILD, true))
-    this.message.on("blur", () => setPanelFocus(CHILD, false))
+    this.message.on("focus", () => {
+      this.writing = true
+      setPanelFocus(CHILD, true)
+    })
+    this.message.on("blur", () => {
+      this.writing = false
+      setPanelFocus(CHILD, this.rowList.focused)
+    })
 
     if (checking()) return
 
@@ -120,6 +130,7 @@ export default class Changes extends View {
   close(): void {
     this.unwatch()
     this.message.release()
+    this.rowList.close()
     setPanelFocus(CHILD, false)
   }
 
@@ -143,13 +154,18 @@ export default class Changes extends View {
     this.unwatch()
     this.lists = []
     this.shown = null
-    this.groups = []
+    this.setGroups([])
     this.open = null
     this.setLines([])
     this.loading = false
     this.error = null
     this.refused = null
     this.at = 0
+  }
+
+  setGroups(groups: FileGroup[]): void {
+    this.groups = groups
+    this.rows = changeRows(groups, this.folded)
   }
 
   refresh(): void {
@@ -206,14 +222,16 @@ export default class Changes extends View {
 
         this.lists = lists
         this.shown = { key: branch.key, ...where, commits: commits?.range ?? null, unpushed: unpushed.trim() !== "0" }
-        this.groups = fileGroups(
-          staged,
-          unstaged,
-          commits === null || base === null ? null : { count: commits.count, base, files: committed },
+        this.setGroups(
+          fileGroups(
+            staged,
+            unstaged,
+            commits === null || base === null ? null : { count: commits.count, base, files: committed },
+          ),
         )
         this.base = base
         this.findPull()
-        this.open = keptSelection(this.groups, this.open)
+        this.open = keptFile(this.groups, this.open)
 
         if (this.open === null) this.setLines([])
         else await this.load(this.open, target)
@@ -250,18 +268,18 @@ export default class Changes extends View {
     return group === "commits" ? (this.shown?.commits ?? []) : []
   }
 
-  async load(open: Selection, target: Target): Promise<void> {
+  async load(open: FileRow, target: Target): Promise<void> {
     const shown = this.shown
-    const file = this.groups.find((g) => g.kind === open.group)?.files.find((f) => f.path === open.path)
+    const { file } = open
 
-    if (shown === null || file === undefined) return
+    if (shown === null) return
 
     const lines = file.fresh
       ? newFileLines(await readTextFile(`${shown.path}/${file.path}`, { on: shown.on }).catch((): null => null))
       : hunkLines(
           await git(shown.path, shown.on, [
             "diff",
-            ...this.against(open.group),
+            ...this.against(open.kind),
             "--no-ext-diff",
             "--no-textconv",
             "--no-color",
@@ -344,10 +362,10 @@ export default class Changes extends View {
     cx.notify()
   }
 
-  pickFile(open: Selection, cx: Context): void {
+  pickFile(open: FileRow, cx: Context): void {
     const target = this.target
 
-    if (target === null || (this.open?.group === open.group && this.open.path === open.path)) return
+    if (target === null || (this.open !== null && changeRowKey(this.open) === changeRowKey(open))) return
 
     this.open = open
     this.setLines([])
@@ -522,6 +540,7 @@ export default class Changes extends View {
   render(): Element {
     if (!checking()) {
       this.follow(worktreePlace(this.feed.state))
+      setPanelFocus(CHILD, this.rowList.focused || this.writing)
 
       if (this.errands.someEnded(this.feed.state)) this.readAgain()
 
@@ -544,7 +563,8 @@ export default class Changes extends View {
       hasProject: this.target !== null,
       options,
       shown: options.find((o) => o.key === this.shown?.key) ?? null,
-      groups: this.groups,
+      rows: this.rows,
+      rowList: this.rowList,
       noBase: this.shown !== null && this.base === null,
       open: this.open,
       diff: this.diff,
@@ -569,6 +589,7 @@ export default class Changes extends View {
       pickFile: (open, cx) => this.pickFile(open, cx),
       toggleGroup: (kind, cx) => {
         if (!this.folded.delete(kind)) this.folded.add(kind)
+        this.setGroups(this.groups)
         cx.notify()
       },
       showList: (listShown, cx) => {

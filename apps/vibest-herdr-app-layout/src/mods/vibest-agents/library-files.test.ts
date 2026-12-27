@@ -76,24 +76,6 @@ describe("the Library of a project folder with 30,000 files", () => {
     sort.mockRestore()
   })
 
-  it("keeps the selection on its row when folders open and columns sort, and within the list", async () => {
-    const { files } = projectFolder()
-    const selected = () => files.rows[files.selected]?.path
-
-    await files.follow(open())?.()
-    expect(selected()).toBe("artifacts")
-    files.select(files.selected - 1)
-    expect(selected()).toBe("artifacts")
-    files.select(files.selected + 1)
-    expect(selected()).toBe("memory")
-    await files.follow(open("artifacts"))?.()
-    expect(selected()).toBe("memory")
-    files.sortBy({ column: "name", descending: true })
-    expect(selected()).toBe("memory")
-    files.select(100)
-    expect(selected()).toBe(files.rows.at(-1)?.path)
-  })
-
   it("sorts what it has read when a column is clicked", async () => {
     const { files, work } = projectFolder()
 
