@@ -1,0 +1,144 @@
+packages/desktop/apps/desktop/src/lib.rs
+  s_d832c306d0989a::t_a3a3e2685a1794 133-148
+  s_d832c306d0989a::t_4b0dff26008e22 13
+packages/desktop/crates/ui/src/messages.rs
+  s_d832c306d0989a::t_dfb0afd24430c0 23
+  s_d832c306d0989a::t_d1d277697d5c33 301-302
+  s_d832c306d0989a::t_a294af47170341 303-306
+packages/desktop/apps/desktop/src/shell/banner.rs
+  s_d832c306d0989a::t_20dbde320058f0 141
+  s_d832c306d0989a::t_762ff0f5b79b9f 16
+packages/desktop/crates/ui/src/prose.rs
+  s_d832c306d0989a::t_89d9d078192b41 1-84,86-110,113-114
+  s_d832c306d0989a::t_a6e8c77b4f5845 111-112
+  s_d832c306d0989a::t_fc692983c88484 85
+packages/desktop/crates/ui/src/parts.rs
+  s_d832c306d0989a::t_985de5b085110e 395
+  s_d832c306d0989a::t_efa1659c682c7d 250
+  s_d832c306d0989a::t_bc980534e072ee 24
+  s_d832c306d0989a::t_d95eab37e5d9c4 260
+packages/desktop/crates/ui/src/lib.rs
+  s_d832c306d0989a::t_f2226c2cccf7fb 23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3b3babbee789275d3eaef461fabf0d6515f2bf19",
+  "prompts": {},
+  "sessions": {
+    "s_d832c306d0989a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be10960b-0199-400d-a238-47254dc0932c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0027b9ef9ab2b6": 3,
+    "t_05aa4e37cf1d80": 3,
+    "t_0677ef53008f07": 3,
+    "t_06dda710033dc8": 3,
+    "t_0962d7adc1769e": 3,
+    "t_0b2897f53f158a": 3,
+    "t_0d85de90f56e91": 3,
+    "t_0e09e39c727d6a": 3,
+    "t_0f63d49173720e": 3,
+    "t_1008893abfdfc6": 3,
+    "t_20dbde320058f0": 3,
+    "t_27228dbeb63745": 3,
+    "t_27f2343c0f9061": 3,
+    "t_287c600a45991d": 3,
+    "t_29d3eefcfb201e": 3,
+    "t_2f909e1447d292": 3,
+    "t_3b1344df4ebdd0": 3,
+    "t_403dbb10cd948a": 3,
+    "t_414dff3913d9a2": 3,
+    "t_43d298b7117975": 3,
+    "t_48976d4f46f97e": 3,
+    "t_4ae01a35020da4": 3,
+    "t_4b0dff26008e22": 3,
+    "t_4be4a69f56352f": 3,
+    "t_4e92a80a2501a1": 3,
+    "t_4ec4e0e7a8ae66": 3,
+    "t_5025115ea5a22d": 3,
+    "t_5233bc13efcb83": 4,
+    "t_563b711df26019": 3,
+    "t_59147ef8a4a86b": 3,
+    "t_5a5d361b33a8f9": 3,
+    "t_5dffe87e34140d": 3,
+    "t_60a9509b91be4b": 3,
+    "t_6149efc8e1d25c": 3,
+    "t_62b5a5b91164f4": 3,
+    "t_63287ef4a2d1f6": 3,
+    "t_654feb84a79b08": 3,
+    "t_6696a62c7c2fed": 3,
+    "t_6929ec851afe7b": 3,
+    "t_6a315251057791": 3,
+    "t_73106abdface3f": 3,
+    "t_762ff0f5b79b9f": 3,
+    "t_77c17e2f79056b": 3,
+    "t_7960a4e732b142": 3,
+    "t_85d2edc52e43d4": 3,
+    "t_8670f701962ba0": 3,
+    "t_896fb88c87fe7a": 3,
+    "t_89d9d078192b41": 3,
+    "t_8a9fd34d66f2ee": 3,
+    "t_8fed0cf12a16f3": 3,
+    "t_9098d0fe920bb6": 3,
+    "t_9299f0ef4874de": 3,
+    "t_9464f16d589528": 3,
+    "t_9713b72601552f": 3,
+    "t_985de5b085110e": 3,
+    "t_9980193eb5eb13": 3,
+    "t_9b9c52a1fc31b4": 3,
+    "t_9d8ec099f4e17a": 3,
+    "t_9db7216e0d3320": 3,
+    "t_a10abf6f51cedf": 3,
+    "t_a3297cba170b74": 3,
+    "t_a3a3e2685a1794": 3,
+    "t_a49e7be56293fa": 3,
+    "t_a6e8c77b4f5845": 3,
+    "t_a7fe2c2e3f2a86": 3,
+    "t_a942ff2c3baebe": 3,
+    "t_aeb8c10288ac36": 3,
+    "t_b093ffe9b80eff": 3,
+    "t_b1cbd4ddd31146": 3,
+    "t_b5850f71af2378": 3,
+    "t_b9c0ca95751370": 3,
+    "t_bbb6e3e7f5d456": 3,
+    "t_bc980534e072ee": 3,
+    "t_bd9ed9d8979881": 3,
+    "t_bdd50ebac1fae9": 4,
+    "t_be2510dd7bbb13": 3,
+    "t_c10e7cff4e6d14": 3,
+    "t_c3e6a1847399c7": 3,
+    "t_c9446946404f71": 3,
+    "t_cabb486d4e4260": 3,
+    "t_cb58280f28c2a7": 3,
+    "t_d1d277697d5c33": 3,
+    "t_d58b5178e32c98": 3,
+    "t_d95eab37e5d9c4": 3,
+    "t_da4688cf37812e": 3,
+    "t_dc28e3bdc8ac8e": 3,
+    "t_de2eacc49e25d2": 3,
+    "t_df50a83e8169b3": 3,
+    "t_dfb0afd24430c0": 3,
+    "t_dfc82ee40c61c9": 3,
+    "t_e5e00286ff7b24": 3,
+    "t_e6022e2a4394d0": 3,
+    "t_e904a20e29179c": 3,
+    "t_ec6af755e4dad3": 3,
+    "t_efa1659c682c7d": 3,
+    "t_f114a4bd245df5": 3,
+    "t_f1d88545dd2a95": 3,
+    "t_f2226c2cccf7fb": 3,
+    "t_f7432d1a29050a": 3,
+    "t_f95f531ef0d37a": 3,
+    "t_fadbe85842b1b0": 3,
+    "t_fb4ce41247f5ff": 3,
+    "t_fb6f63df8ecd28": 3,
+    "t_fe14d07139ba2d": 3
+  }
+}
