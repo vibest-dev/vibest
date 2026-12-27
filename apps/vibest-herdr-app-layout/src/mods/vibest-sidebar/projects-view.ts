@@ -33,6 +33,7 @@ import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import { hoverOnGround, rowText, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
+import { holdSidebar } from "./edge.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
