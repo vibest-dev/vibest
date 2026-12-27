@@ -177,7 +177,6 @@ export class Library {
     return h_flex()
       .id(folderKey(entry.path))
       .when(selected, (row) => row.bg(t.selected))
-      .accessibility_label(controlName(entry.dir ? (expanded ? "Collapse" : "Expand") : "Open", entry.path))
       .w_full()
       .h(ROW_HEIGHT)
       .flex_none()
@@ -284,6 +283,11 @@ export class Library {
                 label: "Project files",
                 rows,
                 height: ROW_HEIGHT,
+                name: (entry) =>
+                  controlName(
+                    entry.dir ? (flipped.has(folderKey(entry.path)) ? "Collapse" : "Expand") : "Open",
+                    entry.path,
+                  ),
                 draw: (entry, selected) => this.row(t, entry, flipped.has(folderKey(entry.path)), selected),
                 activate: (entry, cx) => {
                   if (entry.dir) toggle(folderKey(entry.path), cx)

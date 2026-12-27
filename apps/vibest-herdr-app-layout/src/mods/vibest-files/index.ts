@@ -404,7 +404,6 @@ export default class Files extends View {
 
     return h_flex()
       .id(`file-${path}`)
-      .accessibility_label(path)
       .w_full()
       .h(TREE_ROW_H)
       .flex_none()
@@ -607,6 +606,7 @@ export default class Files extends View {
                 label: "Files",
                 rows: folder.rows,
                 height: TREE_ROW_H,
+                name: (row) => row.path,
                 draw: (row, selected) => this.row(t, row, file, selected),
                 activate: ({ path, dir }, cx, doubleClick) =>
                   dir ? folder.toggle(path, cx) : showPanelFile(folder.file(this.fullPath(path)), doubleClick),

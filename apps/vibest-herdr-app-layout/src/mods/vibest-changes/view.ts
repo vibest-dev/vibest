@@ -13,7 +13,6 @@ import {
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill, chevron } from "../../shared/card.ts"
-import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -31,7 +30,7 @@ import {
   RADIUS,
 } from "../../shared/tokens.ts"
 import { LIST_MIN_W } from "./list-room.ts"
-import type { ChangeRow, FileRow, GroupRow } from "./rows.ts"
+import { type ChangeRow, changeRowName, type FileRow, type GroupRow, statusName } from "./rows.ts"
 
 const HEADER_H = 36
 const BRANCH_SHRINK = 1000
@@ -181,10 +180,9 @@ const lineCounts = (t: Theme, el: Element, add: number, del: number): Element =>
     .when(add > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi2).child(`+${add}`)))
     .when(del > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi1).child(`−${del}`)))
 
-const listRow = (t: Theme, id: string, name: string, selected: boolean, open = false): Element =>
+const listRow = (t: Theme, id: string, selected: boolean, open = false): Element =>
   h_flex()
     .id(id)
-    .accessibility_label(name)
     .w_full()
     .h(FILE_ROW_H)
     .flex_none()
@@ -202,7 +200,7 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow, sel
 
   return lineCounts(
     t,
-    listRow(t, `changes-group-${group.kind}`, controlName(folded ? "Expand" : "Collapse", group.title), selected)
+    listRow(t, `changes-group-${group.kind}`, selected)
       .tooltip(group.title)
       .text_size(META)
       .child(chevron(!folded).text_color(t.dim))
@@ -219,7 +217,7 @@ const fileRow = (t: Theme, ui: ChangesUi, { kind, file: f }: FileRow, selected: 
   const name = parts.pop() ?? f.path
   const open = ui.open?.kind === kind && ui.open.file.path === f.path
 
-  const row = listRow(t, `change-${kind}-${f.path}`, controlName("Show diff for", f.path), selected, open)
+  const row = listRow(t, `change-${kind}-${f.path}`, selected, open)
     .tooltip(f.path)
     .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
     .child(
@@ -238,8 +236,6 @@ const fileRow = (t: Theme, ui: ChangesUi, { kind, file: f }: FileRow, selected: 
 
   return lineCounts(t, row, f.add, f.del)
 }
-
-const statusName = { A: "Added", M: "Modified", D: "Deleted", U: "Unmerged" } as const
 
 const fileHeader = (t: Theme, file: ChangedFile): Element =>
   h_flex()
@@ -265,6 +261,7 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
         label: "Changed files",
         rows: ui.rows,
         height: FILE_ROW_H,
+        name: (row) => changeRowName(row, ui.folded),
         draw: (row, selected) => ("group" in row ? groupHeader(t, ui, row, selected) : fileRow(t, ui, row, selected)),
         activate: (row, cx) => ("group" in row ? ui.toggleGroup(row.group.kind, cx) : ui.pickFile(row, cx)),
       }),
