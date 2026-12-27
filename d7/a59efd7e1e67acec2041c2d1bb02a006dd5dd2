@@ -1,0 +1,37 @@
+walk/walk_signs.py
+  s_044549727d43c4::t_099adf8a10ecfb 19,224,226,228,233-234,237
+walk/walk_second.py
+  s_044549727d43c4::t_70e1b6b7ab00aa 38-39,42,45,48-49,105
+walk/model.mjs
+  s_044549727d43c4::t_94e04ad7966b5b 434-438
+walk/walk.sh
+  s_044549727d43c4::t_3a406b0f621bb6 95-96,114,144
+walk/walk_morning.py
+  s_044549727d43c4::t_3e4d3e322d8515 17,56,59,62,76,78,81-84,248-251,259-260
+walk/common.py
+  s_044549727d43c4::t_413c579038180b 326-353,356-359,361
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d7a59efd7e1e67acec2041c2d1bb02a006dd5dd2",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_099adf8a10ecfb": 1,
+    "t_3a406b0f621bb6": 1,
+    "t_3e4d3e322d8515": 1,
+    "t_413c579038180b": 1,
+    "t_70e1b6b7ab00aa": 1,
+    "t_94e04ad7966b5b": 1
+  }
+}
