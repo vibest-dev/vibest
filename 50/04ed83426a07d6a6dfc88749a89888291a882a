@@ -1,0 +1,25 @@
+walk/gui_driver.py
+  s_7331c6d3e5c802::t_ed9816e1c29eab 54
+walk/walk_herdr_app.py
+  s_7331c6d3e5c802::t_59d0f2c2758939 355-357,360-363,383-385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5004ed83426a07d6a6dfc88749a89888291a882a",
+  "prompts": {},
+  "sessions": {
+    "s_7331c6d3e5c802": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "1b20cce4-2011-4fa8-8b42-75f8975a9c5f",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_59d0f2c2758939": 2,
+    "t_ed9816e1c29eab": 2
+  }
+}
