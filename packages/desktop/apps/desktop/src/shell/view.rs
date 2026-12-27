@@ -67,11 +67,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .h_full()
         .fill(p.sidebar)
         .system_material(SystemMaterial::Sidebar)
-        .child(sidebar_toggle(cx, is_open))
         .children(drawer)
-        .child(page)
-        // Before the page it lost a resting pointer once the sidebar had come, which then went and came again and again.
-        .child(reveal::edge());
+        // Between these two and the page nothing comes and goes: Rune would take what they cover for hovered.
+        .child(sidebar_toggle(cx, is_open))
+        .child(reveal::edge())
+        .child(page);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
     lands(
