@@ -1,0 +1,24 @@
+CHANGELOG.md
+  s_594816f01c7ca3::t_36e7f4f8be3083 27
+  s_594816f01c7ca3::t_d2a71d9f1bbc85 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "142b18e36b37230560ffee6937f15d0b8411f534",
+  "prompts": {},
+  "sessions": {
+    "s_594816f01c7ca3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6105b0a3-5902-41d8-9bb3-e5a73235db5a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_36e7f4f8be3083": 7,
+    "t_d2a71d9f1bbc85": 7
+  }
+}
