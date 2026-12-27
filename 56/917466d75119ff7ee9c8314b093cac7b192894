@@ -1,0 +1,38 @@
+docs/design/runtime-herdr-core.md
+  s_496e594eadb9dd::t_2889c26b1f32a6 13
+packages/runtime-herdr-core/src/terminal-runtime.ts
+  s_496e594eadb9dd::t_7878e6e2b94fcb 181-182
+  s_496e594eadb9dd::t_42862ebe9cae12 284
+  s_496e594eadb9dd::t_6fd8a06af3df79 319
+  s_496e594eadb9dd::t_68f4a3dcdc85d0 318
+  s_496e594eadb9dd::t_64fed4571a59cd 185
+packages/runtime-herdr-core/test/machines.test.ts
+  s_496e594eadb9dd::t_231f671d8f36e3 560-590,596,693-714
+  s_496e594eadb9dd::t_adf0ac8324239e 715-719
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "56917466d75119ff7ee9c8314b093cac7b192894",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_231f671d8f36e3": 8,
+    "t_2889c26b1f32a6": 8,
+    "t_42862ebe9cae12": 8,
+    "t_64fed4571a59cd": 8,
+    "t_68f4a3dcdc85d0": 8,
+    "t_6fd8a06af3df79": 8,
+    "t_707ccaec7fa72b": 8,
+    "t_7878e6e2b94fcb": 8
+  }
+}
