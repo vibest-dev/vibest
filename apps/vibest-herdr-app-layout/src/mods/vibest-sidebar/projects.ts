@@ -231,6 +231,11 @@ export class Projects implements ProjectsUi {
     }
   }
 
+  closeCard(cx: Context): void {
+    this.lastHovered = null
+    cx.notify()
+  }
+
   watchCtrl(held: boolean, cx: Context): void {
     if (!held) {
       this.ctrlAt = null
