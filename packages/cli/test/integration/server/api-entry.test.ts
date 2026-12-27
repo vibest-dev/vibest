@@ -8,6 +8,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { SessionId } from "@vibest/schema/id"
+import { Layout } from "@vibest/schema/layout"
 import { Effect, Fiber, FileSystem, Predicate, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -57,6 +58,50 @@ describe("vibest.sock", () => {
         }),
       ],
     },
+  )
+
+  test(
+    "S69: a session a person opens is the coordinator unless a role is picked; one started with session.run is general",
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const raw = yield* client
+      const repo = yield* makeRepository
+      const c = yield* asCli(raw, repo)
+      const agent = yield* asEntry(raw, repo)
+      const open = { harness: "pi", callerEnv: {}, focus: false, runtime: "herdr" }
+
+      const agentOf = (started: { readonly sessionId: SessionId }) =>
+        Effect.map(store.getSession(started.sessionId), (session) => session?.agent)
+
+      const opened = yield* c["server.session"]["session.launch"]({ headers: {}, payload: open })
+
+      const picked = yield* c["server.session"]["session.launch"]({
+        headers: {},
+        payload: { ...open, agent: "planner" },
+      })
+
+      const ran = yield* agent["server.session"]["session.run"]({
+        payload: { harness: "pi", callerEnv: {}, prompt: "do it" },
+      })
+
+      assert.strictEqual(yield* agentOf(opened), "coordinator")
+      assert.strictEqual(yield* agentOf(picked), "planner")
+      assert.strictEqual(yield* agentOf(ran), "general")
+    }),
+  )
+
+  test(
+    "S69: agent.list names first the role a session opened by a person gets",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const layout = yield* Layout
+      const c = yield* asCli(yield* client, yield* makeRepository)
+      const first = Effect.map(c["server.agent"]["agent.list"](), ({ data }) => data[0]?.agentId)
+
+      assert.strictEqual(yield* first, "coordinator")
+      yield* fs.writeFileString(layout.config, '{ "defaultVibestAgent": "reviewer" }')
+      assert.strictEqual(yield* first, "reviewer")
+    }),
   )
 
   const seenPrompt = { prompt: "" }
