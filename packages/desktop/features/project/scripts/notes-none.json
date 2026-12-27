@@ -23,5 +23,5 @@
       "key": "panel-add-item0"
     }
   ],
-  "expect": ["any(.elements[]; .text == \"No notes yet.\")"]
+  "expect": ["any(.elements[]; .text == \"No notes yet\")"]
 }

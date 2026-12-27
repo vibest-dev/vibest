@@ -16,21 +16,20 @@ use vibest_state::workflow::{
 use vibest_ui::dialog;
 use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_tone, written};
 use vibest_ui::style::{
-    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_READ, SPACING_3, SPACING_4, TAB_HEIGHT,
-    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM, markdown_look,
+    BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ, SIZE_TILE_SM,
+    SIZE_TOOLBAR, SPACING_3, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    markdown_look,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
 
-use crate::agents::{AGENT_TILE, can_open};
+use crate::agents::can_open;
 use crate::issue_card::open_link;
+use crate::scrolls;
 use crate::workflows::{UNFOLDED, WORKFLOWS, agent, counted, run_state, step_state, toggle};
-use crate::{PANEL_INSET, scrolls};
 
-/// How wide the names of a record are, and how much further in those of a part of it stand.
+/// How wide the names of a record are.
 const NAMES: f32 = 88.0;
-const DEEPER: f32 = 12.0;
-const SIGN: f32 = 16.0;
 const AGE: f32 = 52.0;
 /// What a column of a Markdown table takes beside its words.
 const CELL_PAD: f32 = 24.0;
@@ -58,7 +57,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         let down = environment_down(&app[&STORE].snapshot().state, &at.environment_id);
         let words = down.as_deref().or_else(|| workflows.problem(at));
         let words = pane_text(words.unwrap_or("Loading workflow…"), &p);
-        return col().w_full().px(PANEL_INSET).child(bar(&k)).child(words);
+        return col().w_full().px(EDGE).child(bar(&k)).child(words);
     };
     let page = Page {
         app,
@@ -89,8 +88,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .px(PANEL_INSET)
-        .pb(PANEL_INSET)
+        .px(EDGE)
+        .pb(EDGE)
         .child(page.header(run))
         .children(page.away().map(|away| away.key("workflow-away")))
         .child(body)
@@ -102,12 +101,7 @@ fn bar(k: &Kit) -> El {
         .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Overview))
         .build(k)
         .key("workflow-back");
-    row()
-        .w_full()
-        .h(TAB_HEIGHT + EDGE)
-        .center_y()
-        .gap(INLINE_GAP)
-        .child(back)
+    row().w_full().h(SIZE_TOOLBAR).center_y().gap(INLINE_GAP).child(back)
 }
 
 fn ask_to_stop(app: &mut App, at: &WorkflowRef, working: usize) {
@@ -157,7 +151,7 @@ impl Page<'_> {
         bar(k)
             .child(step_mark(state, p))
             .child(text(state.word()).font(TEXT_SM_MEDIUM).color(step_tone(state, p)))
-            .child(text(run.took(self.now)).font(TEXT_XS).color(p.dim))
+            .child(text(run.took(self.now)).font(TEXT_XS).color(p.muted_foreground))
             .child(spacer())
             .children(stop)
     }
@@ -180,7 +174,8 @@ impl Page<'_> {
             .w_full();
         let creator = agent(store, &self.at.environment_id, &run.creator_session_id);
         let name = creator.map_or("Session", |session| session.session.title.as_str());
-        let tile = creator.map(|session| apps::tile(apps::row_of(&session.session.harness), AGENT_TILE, None, self.k));
+        let tile =
+            creator.map(|session| apps::tile(apps::row_of(&session.session.harness), SIZE_TILE_SM, None, self.k));
         let who = row()
             .key("workflow-creator")
             .label(name)
@@ -202,12 +197,12 @@ impl Page<'_> {
             .w_full()
             .gap(INLINE_GAP_TIGHT)
             .center_y()
-            .child(text("Started by").font(TEXT_XS).color(p.dim))
+            .child(text("Started by").font(TEXT_XS).color(p.muted_foreground))
             .child(who)
             .child(
                 text(format!("· {}", clock(millis(&run.created_at))))
                     .font(TEXT_XS)
-                    .color(p.dim),
+                    .color(p.muted_foreground),
             );
         col()
             .w_full()
@@ -221,7 +216,7 @@ impl Page<'_> {
     fn result(&self, run: &Run) -> Option<El> {
         let p = self.p;
         let section = col().w_full().px(CONTROL_INSET_X).gap(INLINE_GAP_TIGHT);
-        let note = |words: &str| text(words).font(TEXT_XS).color(p.dim).wrap().w_full();
+        let note = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
         match run.status {
             Status::Running => None,
             Status::Stopped => Some(
@@ -267,11 +262,11 @@ impl Page<'_> {
 
     fn record(&self, key: &str, at: usize, rows: &[Row], room: f32) -> El {
         let rows = rows.iter().enumerate().map(|(row, field)| {
-            let indent = field.depth as f32 * DEEPER;
+            let indent = field.depth as f32 * SPACING_3;
             let value = self.words(&format!("{key}-{row}"), &field.value, room - NAMES - INLINE_GAP);
             self.field(&field.name, indent, col().children(value))
         });
-        let line = (at > 0).then(|| col().w_full().h(1.0).fill(self.p.border));
+        let line = (at > 0).then(|| col().w_full().h(BORDER_LINE).fill(self.p.border));
         col().w_full().children(line).children(rows)
     }
 
@@ -386,12 +381,14 @@ impl Page<'_> {
                     row()
                         .px(CONTROL_INSET_X)
                         .py(INLINE_GAP_TIGHT)
-                        .child(text(began).font(TEXT_XS).color(p.dim)),
+                        .child(text(began).font(TEXT_XS).color(p.muted_foreground)),
                 )
                 .children(steps.iter().map(|step| self.step(step)).collect::<Vec<_>>())
         });
         let more = (run.status == Status::Running).then(|| {
-            let words = text("More steps appear here as they begin.").font(TEXT_XS).color(p.dim);
+            let words = text("More steps appear here as they begin.")
+                .font(TEXT_XS)
+                .color(p.muted_foreground);
             let line = row().key("workflow-more").px(CONTROL_INSET_X);
             line.child(words.wrap().w_full())
         });
@@ -419,11 +416,18 @@ impl Page<'_> {
                 row()
                     .min_w(AGE)
                     .justify_end()
-                    .child(text(step.took(self.now)).font(TEXT_XS).color(p.dim)),
+                    .child(text(step.took(self.now)).font(TEXT_XS).color(p.muted_foreground)),
             )
             .child(chevron(is_open, p));
         let line = step.line().filter(|_| !is_open);
-        let line = line.map(|line| text(line).font(TEXT_XS).color(p.dim).w_full().truncate().key("line"));
+        let line = line.map(|line| {
+            text(line)
+                .font(TEXT_XS)
+                .color(p.muted_foreground)
+                .w_full()
+                .truncate()
+                .key("line")
+        });
         let toggled = step.workflow_step_id.clone();
         let head = row()
             .key(format!("workflow-step-{}", step.workflow_step_id))
@@ -437,7 +441,13 @@ impl Page<'_> {
             .hover_fill(p.accent)
             .expanded(is_open)
             .focusable(true)
-            .child(row().w(SIGN).h(TEXT_SM.line_height).center().child(step_mark(state, p)))
+            .child(
+                row()
+                    .w(SIZE_ICON)
+                    .h(TEXT_SM.line_height)
+                    .center()
+                    .child(step_mark(state, p)),
+            )
             .child(col().grow(1.0).shrink().min_w(0.0).child(top).children(line))
             .on_press(move |app: &mut App| toggle(app, &toggled));
         let body = is_open.then(|| self.opened(step).key("body"));
@@ -448,7 +458,7 @@ impl Page<'_> {
     /// The task of a step, what it handed in, and the way to its agent.
     fn opened(&self, step: &Step) -> El {
         let p = self.p;
-        let inset = CONTROL_INSET_X + SIGN + INLINE_GAP;
+        let inset = CONTROL_INSET_X + SIZE_ICON + INLINE_GAP;
         let room = self.room - inset - SPACING_3;
         let task = step.task.as_deref().map(|task| {
             let task = text(task).font(TEXT_SM).color(p.muted_foreground);

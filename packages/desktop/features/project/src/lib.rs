@@ -59,13 +59,6 @@ pub const STORIES: &[Story] = &[
     }),
 ];
 
-const PANEL_INSET: f32 = 6.0;
-const SECTION_GAP: f32 = 8.0;
-const CARD_STACK_GAP: f32 = 4.0;
-const CARD_PART_GAP: f32 = 4.0;
-const TAG_HEIGHT: f32 = 20.0;
-const TAG_INSET_X: f32 = 6.0;
-
 /// What the pages need of other features.
 #[derive(Clone, Copy)]
 pub struct Others {

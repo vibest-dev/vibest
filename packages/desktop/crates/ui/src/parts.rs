@@ -22,10 +22,10 @@ use crate::icons;
 use crate::look::tint;
 use crate::motion;
 use crate::style::{
-    BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y,
-    EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_DISABLED, RADIUS_LG, RADIUS_MD, ROW_HEIGHT,
-    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
-    shadow_pane,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, CARD_PADDING,
+    CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, OPACITY_DISABLED,
+    RADIUS_LG, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR, SIZE_ICON_SM, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -143,7 +143,7 @@ pub fn danger(button: Button, k: &Kit) -> Button {
 /// The chevron of a fold, which turns as the fold opens.
 pub fn chevron(open: bool, p: &Palette) -> El {
     icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM)
-        .color(p.dim)
+        .color(p.muted_foreground)
         .rotate(if open { FRAC_PI_2 } else { 0.0 })
         .rotate_motion(motion::glide(motion::BASE))
 }
@@ -229,7 +229,7 @@ pub fn step_mark(state: StepState, p: &Palette) -> El {
 pub fn step_tone(state: StepState, p: &Palette) -> Color {
     match state.agent() {
         Some(status) => tone(status, p),
-        None if state == StepState::Failed => p.destructive,
+        None if state == StepState::Failed => p.destructive_foreground,
         None => p.muted_foreground,
     }
 }
@@ -243,39 +243,34 @@ pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
         .h_full()
         .center()
         .gap(INLINE_GAP)
-        .px(CARD_INSET_X)
+        .px(SPACING_4)
         .children([
-            words(title).font(TEXT_LG_SEMIBOLD).color(p.foreground),
-            words(description).font(TEXT_XS).color(p.muted_foreground),
+            words(title).font(TEXT_BASE_SEMIBOLD).color(p.foreground),
+            words(description).font(TEXT_SM).color(p.muted_foreground),
         ])
 }
 
 /// The heading of a group in a list.
-pub fn section_label(label: &str, tone: Color) -> El {
+pub fn section_label(label: &str, p: &Palette) -> El {
     row()
-        .h(ROW_HEIGHT)
-        .px(CARD_INSET_X)
+        .h(LIST_ROW_HEIGHT)
+        .px(LIST_ROW_PADDING)
         .center_y()
-        .child(text(label).font(TEXT_XS_MEDIUM).color(tone).truncate())
+        .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground).truncate())
 }
 
 /// A surface that stands out from its pane.
 pub fn raised(el: El, p: &Palette) -> El {
-    el.radius(RADIUS_MD).border(1.0, p.border).fill(p.card)
+    el.radius(CARD_ROUNDED).border(BORDER_LINE, p.border).fill(p.card)
 }
 
 pub fn card(p: &Palette) -> El {
-    raised(col(), p).px(CARD_INSET_X).py(CARD_INSET_Y)
+    raised(col(), p).padding(CARD_PADDING)
 }
 
 /// A row of a list with the ring of the keyboard inside its edge. Rune draws none of its own in a list.
 pub fn ringed(row: El, p: &Palette) -> El {
     row.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring)
-}
-
-/// What a button or a tag on a hovered surface turns to under the pointer.
-pub fn hover_fill(p: &Palette) -> Color {
-    p.selected
 }
 
 /// An issue status's icon in its colour.
@@ -285,7 +280,7 @@ pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
 }
 
 /// A word on a ground of its colour.
-fn tinted(word: &str, tone: Color, k: &Kit) -> Badge {
+pub fn tinted(word: &str, tone: Color, k: &Kit) -> Badge {
     Badge::new(word)
         .colors(tone.alpha(tint(k.dark)), tone, None)
         .font(BADGE_TYPOGRAPHY)

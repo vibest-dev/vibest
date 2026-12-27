@@ -12,14 +12,11 @@ use vibest_state::panel_tabs::{PanelFile, WorkflowRef};
 use vibest_state::workflow::{Run, RunWords as _, Status, Step, StepState, counts};
 use vibest_ui::messages;
 use vibest_ui::parts::{raised, section_label, step_mark, step_tone};
-use vibest_ui::style::{INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON_SM, SPACING_1, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
-
-use crate::{CARD_PART_GAP, CARD_STACK_GAP};
 
 /// So many runs show until the person asks for the rest.
 const FIRST_RUNS: usize = 3;
-const ROW: f32 = 28.0;
 
 pub(crate) static WORKFLOWS: Slot<Workflows> = Slot::new();
 /// The open steps by their ids, and the sessions whose runs all show by their keys.
@@ -85,13 +82,16 @@ pub(crate) fn counted(store: &Store, environment_id: &str, run: &Run, p: &Palett
         .flat_map(|(at, (state, words))| {
             let color = match state {
                 StepState::Failed | StepState::NeedsYou => step_tone(state, p),
-                _ => p.dim,
+                _ => p.muted_foreground,
             };
-            let dot = (at > 0).then(|| text("·").font(TEXT_XS).color(p.dim).key(format!("dot-{state:?}")));
+            let dot = (at > 0).then(|| {
+                let dot = text("·").font(TEXT_XS).color(p.muted_foreground);
+                dot.key(format!("dot-{state:?}"))
+            });
             let words = text(words).font(TEXT_XS).color(color).key(format!("count-{state:?}"));
             dot.into_iter().chain([words])
         });
-    row().gap(CARD_PART_GAP).children(said.collect::<Vec<_>>())
+    row().gap(SPACING_1).children(said.collect::<Vec<_>>())
 }
 
 /// Opens the page of a run in a tab of the panel.
@@ -125,26 +125,30 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
         row()
             .key("overview-workflows-more")
             .w_full()
-            .h(ROW)
-            .px(INLINE_GAP)
+            .h(LIST_ROW_HEIGHT)
+            .px(SPACING_1)
             .center_y()
-            .radius(RADIUS_XS)
+            .radius(RADIUS_SM)
             .hover(p.accent)
             .focusable(true)
-            .child(text(format!("Show {hidden} more")).font(TEXT_XS).color(p.dim))
+            .child(
+                text(format!("Show {hidden} more"))
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground),
+            )
             .on_press(move |app: &mut App| toggle(app, &key))
     });
     let card = raised(col(), p)
         .w_full()
-        .padding(CARD_PART_GAP)
+        .padding(SPACING_1)
         .children(rows)
         .children(more);
     Some(
         col()
             .key("overview-workflows")
             .w_full()
-            .gap(CARD_STACK_GAP)
-            .child(section_label("Workflows", p.muted_foreground))
+            .gap(SPACING_1)
+            .child(section_label("Workflows", p))
             .child(card),
     )
 }
@@ -159,7 +163,7 @@ fn line(store: &Store, environment_id: &str, run: &Run, now: i64, p: &Palette) -
     };
     let head = row()
         .w_full()
-        .h(ROW)
+        .h(LIST_ROW_HEIGHT)
         .gap(INLINE_GAP)
         .center_y()
         .child(step_mark(state, p))
@@ -171,20 +175,20 @@ fn line(store: &Store, environment_id: &str, run: &Run, now: i64, p: &Palette) -
                 .truncate(),
         )
         .child(text(state.word()).font(TEXT_XS).color(step_tone(state, p)))
-        .child(text(run.took(now)).font(TEXT_XS).color(p.dim));
+        .child(text(run.took(now)).font(TEXT_XS).color(p.muted_foreground));
     let below = (run.status == Status::Running && !run.steps.is_empty()).then(|| {
         row()
             .w_full()
             .pl(SIZE_ICON_SM + INLINE_GAP)
-            .pb(CARD_PART_GAP)
+            .pb(SPACING_1)
             .child(counted(store, environment_id, run, p))
     });
     col()
         .key(format!("overview-workflow-{}", run.workflow_run_id))
         .label(run.heading())
         .w_full()
-        .px(INLINE_GAP)
-        .radius(RADIUS_XS)
+        .px(SPACING_1)
+        .radius(RADIUS_SM)
         .hover(p.accent)
         .focusable(true)
         .child(head)

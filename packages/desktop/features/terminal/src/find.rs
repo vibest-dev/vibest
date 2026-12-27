@@ -12,17 +12,15 @@ use vibest_kernel::App;
 use vibest_terminal::session::Command;
 use vibest_terminal::vt::SearchProgress;
 use vibest_ui::icons;
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, RADIUS_MD, SIZE_ICON, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, RADIUS_LG, SIZE_ICON, SIZE_TOOLBAR, SPACING_2, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{TERMINALS, key, send};
 
 const LABEL: &str = "Find in terminal";
 const WIDTH: f32 = 460.0;
-const HEIGHT: f32 = 38.0;
-const INSET: f32 = 8.0;
 /// Where the pane's other notes start while the bar is open.
-pub(crate) const BELOW: f32 = INSET + HEIGHT + 6.0;
+pub(crate) const BELOW: f32 = EDGE + SIZE_TOOLBAR + SPACING_2;
 
 /// The find bar of a terminal. Closed, it keeps its text.
 #[derive(Default)]
@@ -152,15 +150,15 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
         .on_press(move |app: &mut App, tx: &mut Tx| close(app, &closes, tx))
         .build(k)
         .key("close");
-    let wide = WIDTH.min(width - 2.0 * INSET);
+    let wide = WIDTH.min(width - 2.0 * EDGE);
     let bar = row()
         .key("find")
-        .absolute(width - INSET - wide, INSET)
-        .size(wide, HEIGHT)
+        .absolute(width - EDGE - wide, EDGE)
+        .size(wide, SIZE_TOOLBAR)
         .center_y()
         .gap(INLINE_GAP)
-        .pl(CONTROL_INSET_X)
-        .pr(4.0)
+        .pl(SPACING_2)
+        .pr(BAR_PAD)
         .preserve_focus_on_press(true)
         .child(field)
         .children(count)
@@ -172,7 +170,7 @@ pub(crate) fn bar(id: &str, find: &Find, progress: SearchProgress, width: f32, p
                 .child(step(false))
                 .child(done),
         );
-    popover::raised(k, bar, RADIUS_MD)
+    popover::raised(k, bar, RADIUS_LG)
 }
 
 #[cfg(test)]
