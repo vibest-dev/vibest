@@ -1,14 +1,15 @@
 import { Credential, CredentialSummary, ServiceUnavailable } from "@vibest/schema/provider"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const credentialParam = { credentialId: Credential.ID }
 
-const endpoints = HttpApiGroup.make("server.credential").add(
+export const CredentialGroup = callerGroup(
+  "credential",
+  "Stored integration credentials: list, activate, remove",
   HttpApiEndpoint.get("credential.list", "/api/credential", {
     success: Page("CredentialPage", CredentialSummary),
     error: [Forbidden, ServiceUnavailable],
@@ -28,12 +29,3 @@ const endpoints = HttpApiGroup.make("server.credential").add(
     error: [Forbidden, ServiceUnavailable],
   }).pipe(described("Remove credential", "agent", { description: "Remove a stored integration credential." })),
 )
-
-export type CredentialEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const CredentialGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({ title: "credential", description: "Stored integration credentials: list, activate, remove" }),
-  )

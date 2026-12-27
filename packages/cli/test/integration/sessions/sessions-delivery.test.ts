@@ -19,6 +19,7 @@ import { Integration } from "@vibest/core/harness/integration"
 import { Harnesses } from "@vibest/core/harness/registry"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
 import { Session } from "@vibest/core/session"
+import { Delivery } from "@vibest/core/session/delivery"
 import { unwrapped } from "@vibest/core/session/replies"
 import { shownTail } from "@vibest/core/session/screen"
 import { SessionStore } from "@vibest/core/session/store"
@@ -108,7 +109,7 @@ describe.concurrent("Session", () => {
       yield* first.release()
       yield* second.reached
       assert.notStrictEqual(executionStateOf((yield* (yield* SessionStore.Service).getSession(id))!), "open")
-      yield* sessions.userPrompt(id, "typed during the ready wait")
+      yield* (yield* Delivery.Service).userPrompt(id, "typed during the ready wait")
 
       const working = sql<{
         input: string
@@ -139,7 +140,7 @@ describe.concurrent("Session", () => {
       const held = yield* herdr.hold("send", id)
       yield* sessions.send(id, "next")
       yield* held.reached
-      yield* sessions.userPrompt(id, "echo of the paste")
+      yield* (yield* Delivery.Service).userPrompt(id, "echo of the paste")
       assert.deepStrictEqual(
         yield* sql<{
           input: string
@@ -171,7 +172,7 @@ describe.concurrent("Session", () => {
       const held = yield* herdr.hold("state", id)
       const checking = yield* Effect.forkChild(sessions.check(id))
       yield* held.reached
-      yield* sessions.userPrompt(id, "step in")
+      yield* (yield* Delivery.Service).userPrompt(id, "step in")
       assert.deepStrictEqual(
         yield* sql<{
           input: string
@@ -211,7 +212,7 @@ describe.concurrent("Session", () => {
       )
       yield* sessions.send(id, "next")
       yield* until(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "open")
-      yield* sessions.userPrompt(id, "next")
+      yield* (yield* Delivery.Service).userPrompt(id, "next")
       yield* writeEnd(id, "pi", { reply: "status: completed\nsummary: landed" }, 120_000)
       yield* untilVirtual(sessionStore.getSession(id), (w) => (w ? executionStateOf(w) : undefined) === "completed")
       yield* untilVirtual(
@@ -327,7 +328,7 @@ describe.concurrent("Session", () => {
       const held = yield* herdr.hold("send", id)
       yield* sessions.send(id, "next")
       yield* held.reached
-      yield* sessions.userPrompt(id, "next")
+      yield* (yield* Delivery.Service).userPrompt(id, "next")
       yield* writeEnd(id, "pi", { reply: "status: completed\nsummary: landed" }, 5_000)
       yield* held.release("busy")
 
@@ -573,7 +574,7 @@ describe.concurrent("Session", () => {
       yield* until(herdr.callsTo("send"), (calls) => calls.some((c) => c.text?.includes("next") === true))
       assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+a", "ctrl+k"]])
       const typed = (yield* herdr.callsTo("send")).find((c) => c.text?.includes("next") === true)?.text
-      yield* sessions.userPrompt(id, typed!)
+      yield* (yield* Delivery.Service).userPrompt(id, typed!)
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
       const echoed = yield* Effect.forkChild(sessions.interrupt(id))
       yield* untilVirtual(keysTo, (keys) => keys.length === 3)
@@ -585,7 +586,7 @@ describe.concurrent("Session", () => {
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* settled
-      yield* sessions.userPrompt(id, "typed by the person")
+      yield* (yield* Delivery.Service).userPrompt(id, "typed by the person")
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
       const second = yield* Effect.forkChild(sessions.interrupt(id))
       yield* untilVirtual(keysTo, (keys) => keys.length === 5)
@@ -606,16 +607,12 @@ describe.concurrent("Session", () => {
     "the user typing into a session's terminal leaves its open item open",
     Effect.gen(function* () {
       const attention = yield* AttentionStore.Service
-      const { id, row, sessions } = yield* idleSession(yield* makeRepository)
-
-      const asker = {
-        type: "session",
-        environmentId: (yield* SessionStore.Service).environmentId,
-        sessionId: id,
-      } as const
+      const { id, row } = yield* idleSession(yield* makeRepository)
+      const environmentId = (yield* SessionStore.Service).environmentId
+      const asker = { type: "session", environmentId, sessionId: id } as const
 
       const asked = yield* attention.open(row.projectId, id, { summary: "approve the plan?" }, asker)
-      assert.isDefined(yield* sessions.userPrompt(id, "yes, approved"))
+      assert.isDefined(yield* (yield* Delivery.Service).userPrompt(id, "yes, approved"))
       assert.deepStrictEqual(yield* attention.get(row.projectId, asked.attentionId), asked)
     }),
   )
@@ -916,7 +913,7 @@ describe.concurrent("Session", () => {
       const held = yield* herdr.hold("state", id)
       yield* sessions.send(id, "queued")
       yield* held.reached
-      yield* sessions.userPrompt(id, "typed just before exit")
+      yield* (yield* Delivery.Service).userPrompt(id, "typed just before exit")
       const typed = yield* sessionStore.openExecution(id)
       assert.isDefined(typed)
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, alive: false }))

@@ -39,7 +39,9 @@ import * as PlanReview from "./plan-review.ts"
 import { SessionRequests } from "./requests.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Screen } from "./screen.ts"
+import { Sends } from "./sends.ts"
 import { SessionStore } from "./store.ts"
+import { EXECUTION_ENDED } from "./transition.ts"
 import { CONFIRM_TIMEOUT, confirmLeft, shows } from "./typed.ts"
 
 export * as Reconcile from "./reconcile.ts"
@@ -368,18 +370,11 @@ export const make = Effect.gen(function* () {
   yield* reactor.on([SessionEvent.InboxDeliveryStarted], (event) =>
     event.data.executionId === undefined ? armClaim(SessionId.make(event.data.sessionId)) : Effect.void,
   )
-  yield* reactor.on(
-    [
-      SessionEvent.ExecutionCompleted,
-      SessionEvent.ExecutionFailed,
-      SessionEvent.ExecutionInterrupted,
-      SessionEvent.ExecutionUnresolved,
-    ],
-    (event) =>
-      Effect.gen(function* () {
-        if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0)
-          yield* armClaim(SessionId.make(event.data.sessionId))
-      }),
+  yield* reactor.on(EXECUTION_ENDED, (event) =>
+    Effect.gen(function* () {
+      if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0)
+        yield* armClaim(SessionId.make(event.data.sessionId))
+    }),
   )
   yield* reactor.on(
     [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
@@ -472,6 +467,7 @@ export const node = LayerNode.make({
     Runtimes.node,
     Screen.node,
     Secret.node,
+    Sends.node,
     SessionLive.node,
     SessionLocks.node,
     SessionRequests.node,

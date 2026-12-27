@@ -2,15 +2,14 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import { ToolOutput } from "@vibest/core/tool-output"
-import type { CallerIdentity } from "@vibest/protocol/middleware"
 import { Output } from "@vibest/protocol/output"
 import { MINIMAL_ANSWER, PREFER_HEADER } from "@vibest/schema/headers"
 import { Spilled } from "@vibest/schema/spill"
 import { SchemaType } from "@vibest/util/schema-type"
-import { Data, Effect, Predicate, Schema } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 
-import { reader, resolveCaller, userProject } from "../gates.ts"
+import type { CallerOf } from "../gates.ts"
 import { Requests } from "../requests.ts"
 
 const decoder = new TextDecoder()
@@ -34,14 +33,7 @@ const outputTypes = (): ReadonlyMap<string, string> => {
 
 const preferences = (value: string | undefined) => (value ?? "").split(",").map((part) => part.trim())
 
-type CallerOf = (
-  sessionStore: SessionStore.Interface,
-  remoteStore: RemoteStore.Interface,
-  request: HttpServerRequest.HttpServerRequest,
-  method: string,
-) => Effect.Effect<CallerIdentity, unknown>
-
-const make = (callerOf: CallerOf) =>
+export const middleware = (callerOf: CallerOf) =>
   HttpRouter.middleware(
     Effect.gen(function* () {
       const toolOutput = yield* ToolOutput.Service
@@ -92,11 +84,3 @@ const make = (callerOf: CallerOf) =>
         })
     }),
   )
-
-export const middleware = make((sessionStore, remoteStore, request, method) =>
-  resolveCaller(sessionStore, remoteStore, request.headers, method),
-)
-
-export const tcpMiddleware = make((_sessionStore, _remoteStore, request) =>
-  Effect.succeed(Data.taggedEnum<CallerIdentity>().Tcp(userProject(reader(request.headers)))),
-)

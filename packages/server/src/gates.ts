@@ -211,6 +211,18 @@ const generationMismatch = (read: Read, version: string): Rejected | undefined =
 
 export const protocolRejected = (method: string, rejected: Rejected) => new ProtocolRejected({ ...rejected, method })
 
+export const checkLocalProtocol = (
+  sent: string | undefined,
+  version: string,
+  integration?: string,
+): Rejected | undefined =>
+  sent === String(PROTOCOL)
+    ? undefined
+    : {
+        ...protocolMismatch(sent === undefined ? undefined : Number(sent), PROTOCOL, version, integration),
+        callerProtocol: sent ?? null,
+      }
+
 export const checkProtocol = (
   sessionStore: Pick<SessionStore.Interface, "noteIntegration">,
   read: Read,
@@ -220,19 +232,7 @@ export const checkProtocol = (
     if (read(VIA_HEADER) !== undefined) return generationMismatch(read, version)
     yield* noteIntegration(sessionStore, read)
 
-    const sent = read(PROTOCOL_HEADER)
-
-    if (sent === String(PROTOCOL)) return undefined
-
-    return {
-      ...protocolMismatch(
-        sent === undefined ? undefined : Number(sent),
-        PROTOCOL,
-        version,
-        integrationOf(read)?.version,
-      ),
-      callerProtocol: sent ?? null,
-    } satisfies Rejected
+    return checkLocalProtocol(read(PROTOCOL_HEADER), version, integrationOf(read)?.version)
   })
 
 export const userProject = (read: Read) => {
@@ -240,6 +240,21 @@ export const userProject = (read: Read) => {
 
   return projectId === undefined || projectId === "" ? {} : { projectId }
 }
+
+export const tcpCallerIdentity = (headers: Headers.Headers): CallerIdentity => Callers.Tcp(userProject(reader(headers)))
+
+export type CallerOf = (
+  sessionStore: SessionStore.Interface,
+  remoteStore: RemoteStore.Interface,
+  request: HttpServerRequest.HttpServerRequest,
+  method: string,
+) => Effect.Effect<CallerIdentity, InvalidCaller | SessionNotFound>
+
+export const unixCallerOf: CallerOf = (sessionStore, remoteStore, request, method) =>
+  resolveCaller(sessionStore, remoteStore, request.headers, method)
+
+export const tcpCallerOf: CallerOf = (_sessionStore, _remoteStore, request) =>
+  Effect.succeed(tcpCallerIdentity(request.headers))
 
 export const resolveCaller = (
   sessionStore: SessionStore.Interface,

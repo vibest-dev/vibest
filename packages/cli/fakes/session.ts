@@ -32,6 +32,7 @@ import { Runtimes, make as makeRuntimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
+import { Delivery } from "@vibest/core/session/delivery"
 import { HarnessStates } from "@vibest/core/session/harness-state"
 import { Infos } from "@vibest/core/session/infos"
 import { SessionLive } from "@vibest/core/session/live"
@@ -561,19 +562,21 @@ const heldServices = Effect.gen(function* () {
   ]
 })
 
-export const restartSessions = Effect.gen(function* () {
+const restartContext = Effect.gen(function* () {
   const held = [
     ...(yield* heldServices),
     Plugins.node.replace(Layer.succeed(Plugins.Service, yield* Plugins.Service)),
     Runtimes.node.replace(Layer.succeed(Runtimes.Service, yield* Runtimes.Service)),
   ]
 
-  const fresh = yield* Layer.build(
-    Layer.fresh(LayerNode.compile(LayerNode.group([Session.node]), { replacements: held })),
+  return yield* Layer.build(
+    Layer.fresh(LayerNode.compile(LayerNode.group([Session.node, Delivery.node]), { replacements: held })),
   )
-
-  return Context.get(fresh, Session.Service)
 })
+
+export const restartSessions = Effect.map(restartContext, (fresh) => Context.get(fresh, Session.Service))
+
+export const restartDelivery = Effect.map(restartContext, (fresh) => Context.get(fresh, Delivery.Service))
 
 export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
   Effect.gen(function* () {

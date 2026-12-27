@@ -15,6 +15,7 @@ import { Drain } from "../runtime/drain.ts"
 import { agentState, alive, busy, RuntimeError, type Runtime } from "../runtime/registry.ts"
 import { detailOf } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
+import { EXECUTION_ENDED } from "../session/transition.ts"
 import { Spill } from "../spill.ts"
 import { type Arrival, content, headed, spillFile, spillNotice, spills, WAKE_LINE } from "./spill.ts"
 import { InboxStore } from "./store.ts"
@@ -160,15 +161,7 @@ export const layer = Layer.effect(
         ),
       )
 
-    yield* reactor.on(
-      [
-        SessionEvent.ExecutionCompleted,
-        SessionEvent.ExecutionFailed,
-        SessionEvent.ExecutionInterrupted,
-        SessionEvent.ExecutionUnresolved,
-      ],
-      (event) => wake(event.data.sessionId),
-    )
+    yield* reactor.on(EXECUTION_ENDED, (event) => wake(event.data.sessionId))
     yield* reactor.on([SessionEvent.InboxEnqueued, SessionEvent.InboxDeliveryChanged], (event) =>
       wake(event.data.sessionId),
     )
