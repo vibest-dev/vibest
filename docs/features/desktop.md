@@ -140,6 +140,8 @@ into the message.
 A slash at the start of the field lists the commands and skills of the harness, by the letters after it: the arrows
 choose one, Enter or Tab writes it into the field, and Enter sends it as any message: it waits its turn, can be taken
 back, and says why when it did not work. One that works only in the terminal says so in the list and cannot be chosen.
+Grok Build and Antigravity do not say which commands they have: there a command stays in the field, with a button to the
+terminal. A path such as `/etc/hosts` is a message.
 
 ## Panel
 

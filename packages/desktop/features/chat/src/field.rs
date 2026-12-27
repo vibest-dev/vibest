@@ -387,13 +387,19 @@ pub fn take_words(app: &mut App, pane: &str) -> Option<String> {
 }
 
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
-/// is no session to send it to. While the agent asks something, the words are the answer.
+/// is no session to send it to, and when it is a command that only the terminal takes. While the agent asks something, the
+/// words are the answer.
 fn send(app: &mut App, pane: &str, tx: &mut Tx) {
     if !can_go(app, pane) {
         return;
     }
     if words(app, pane).is_some() {
         request::answer(app, pane, tx);
+        return;
+    }
+    let text = app[&DRAFTS].of(pane).edit.text.trim().to_string();
+    if let Some(command) = app[&STORE].only_in_terminal(pane, &text) {
+        commands::refuse(app, pane, command, tx);
         return;
     }
     let letter = app[&DRAFTS].of(pane).take();
