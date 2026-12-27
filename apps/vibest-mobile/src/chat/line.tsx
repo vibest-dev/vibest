@@ -16,7 +16,6 @@ import { Elapsed } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Message } from "./message.tsx"
-import { useAnswers } from "./part.ts"
 import { PicturesRow } from "./picture.tsx"
 import { Spinner } from "./spinner.tsx"
 import { Fold, StepRow, Still } from "./step.tsx"
@@ -173,13 +172,11 @@ function GroupLine({ row, title, running }: { row: Row; title: string; running: 
 }
 
 function Worked({ row, line }: { row: Row; line: Extract<Line, { readonly type: "worked" }> }) {
-  const answers = useAnswers(line.asked)
-
   return (
     <GroupLine
       row={row}
       running={false}
-      title={[line.went, answers === "" ? line.steps : answers].filter((part) => part !== null).join(" · ")}
+      title={[line.went, line.answers === "" ? line.steps : line.answers].filter((part) => part !== null).join(" · ")}
     />
   )
 }

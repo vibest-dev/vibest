@@ -22,7 +22,7 @@ appId: dev.vibest.mobile
 - tapOn:
     id: progress
 - extendedWaitUntil:
-    visible: To-dos · 2 of 5
+    visible: To-dos · 3 of 5
     timeout: 30000
 - waitForAnimationToEnd:
     timeout: 3000

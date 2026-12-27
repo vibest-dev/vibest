@@ -14,7 +14,7 @@ export type Line =
       readonly type: "worked"
       readonly went: string | null
       readonly steps: string
-      readonly asked: readonly Step[]
+      readonly answers: string
     }
   | { readonly type: "pictures"; readonly folds: readonly string[]; readonly files: readonly Attached[] }
   | { readonly type: "failed"; readonly why: string }
@@ -93,7 +93,10 @@ const wentOf = ({ outcome }: Turn, took: string | null) =>
 
 const isWork = (item: Item): item is Step => item.type === "step" && !item.own
 
-const hasAsked = ({ state, title }: Step) => state === "done" && /^Question( · |$)/.test(title)
+const answersOf = ({ state, content }: Step): readonly string[] =>
+  state === "done" && content?.type === "answers"
+    ? content.answers.flatMap(({ answer }) => (answer === "" ? [] : [answer]))
+    : []
 
 const groupKey = ({ id }: Item) => `${id}/group`
 
@@ -160,7 +163,7 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>): readonly Row[] 
           type: "worked",
           went: wentOf(turn, took),
           steps: count(steps.length, "step"),
-          asked: steps.filter(hasAsked),
+          answers: steps.flatMap(answersOf).join(", "),
         },
       })
 

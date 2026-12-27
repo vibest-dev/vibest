@@ -1,6 +1,8 @@
 import type { InboxItem } from "@vibest/schema/inbox-item"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 
+import { contentOf, type StepContent } from "./step-content.ts"
+
 export type ShownActor =
   | { readonly type: "person" }
   | {
@@ -46,6 +48,8 @@ export interface Step {
   readonly type: "step"
   readonly id: string
   readonly place: Place
+  readonly harness: string
+  readonly content: StepContent | null
   readonly size: number
   readonly state: StepState
   readonly kind: Schema.ToolKind
@@ -163,17 +167,20 @@ const stateOf = (state: Schema.ToolPart["state"], ended: boolean): StepState => 
   }
 }
 
-const stepOf = (part: Schema.ToolPart, messageId: string, ended: boolean, own: boolean): Step => {
+const stepOf = (part: Schema.ToolPart, { id: messageId, metadata, role }: Schema.Message, ended: boolean): Step => {
+  const { harness } = metadata
   const { ref, size, title, kind = "other", startedAt, endedAt, exitCode } = part.callProviderMetadata.vibest
 
   return {
     type: "step",
     id: part.toolCallId,
     place: { messageId, part: ref },
+    harness,
+    content: contentOf(harness, part),
     size,
     state: stateOf(part.state, ended),
     kind,
-    own,
+    own: role === "user",
     title: title === "" ? part.toolName : title,
     startedAt: startedAt ?? null,
     endedAt: endedAt ?? null,
@@ -257,7 +264,7 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
         break
 
       case "dynamic-tool":
-        items.push(stepOf(part, message.id, endedAt !== null, mine))
+        items.push(stepOf(part, message, endedAt !== null))
 
         break
       case "file":

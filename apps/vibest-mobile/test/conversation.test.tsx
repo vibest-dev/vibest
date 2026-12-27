@@ -106,7 +106,7 @@ describe("the conversation of an agent", () => {
     const user = userEvent.setup()
 
     open(DEMO.release)
-    await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 2 of 5"))
+    await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 3 of 5"))
     expect(await screen.findByText("Write the notes")).toBeTruthy()
     expect(screen.getByText("Its helpers")).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "Live state" })).toHaveLength(2)
@@ -115,7 +115,7 @@ describe("the conversation of an agent", () => {
 
   it("opens a list of to-dos in the conversation", async () => {
     open(DEMO.release)
-    await userEvent.setup().click(await button("To-dos · Read each change before it goes in · 2 of 5"))
+    await userEvent.setup().click(await button("To-dos · Read each change before it goes in · 3 of 5"))
     expect(await screen.findByText("Write the notes")).toBeTruthy()
   })
 

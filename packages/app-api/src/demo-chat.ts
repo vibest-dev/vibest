@@ -391,20 +391,26 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, p
 
     if (form === undefined) return [404, {}]
     const { answer } = decodeFilled(body)
-    const saidTo = (key: string) => [answer[key] ?? []].flat().join(", ")
+    const saidTo = (key: string) => [answer[key] ?? []].flat().map(String)
 
     push(info.sessionId, { type: "form.replied", data: { sessionId: info.sessionId, formId, answer } })
 
     if (form.metadata.kind === "question") {
-      const said = form.fields.map(({ key, description = key }) => [description, saidTo(key)] as const)
+      const questions = form.fields.map(({ key, title = "", description = key, options = [] }) => ({
+        question: description,
+        header: title,
+        options: options.map((option) => ({ label: option.label, description: option.description ?? "" })),
+      }))
 
-      add(story, tell.ask(said))
-      goOn(story, said.map(([, words]) => words).join("; "))
-    } else if (saidTo("choice") !== "deny") {
+      const answers = form.fields.map(({ key }) => saidTo(key))
+
+      add(story, tell.ask(questions, answers))
+      goOn(story, answers.map((said) => said.join(", ")).join("; "))
+    } else if (answer["choice"] !== "deny") {
       add(story, tell.plan(form.description ?? ""))
       goOn(story, "the plan")
     } else if (answer["message"] === undefined) end(story, "interrupted", null)
-    else goOn(story, saidTo("message"))
+    else goOn(story, saidTo("message").join(", "))
 
     return NOTHING
   }

@@ -198,7 +198,7 @@ function KeptStep({ step, line }: { step: Step; line: StepLine }) {
   const press = async () => {
     if (loading) return
 
-    if (!isOpen) {
+    if (!isOpen && step.content?.type === "plan") {
       setLoading(true)
       await load(step.place, step.state)
       setLoading(false)

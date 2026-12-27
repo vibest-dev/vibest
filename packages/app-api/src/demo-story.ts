@@ -1,4 +1,5 @@
 import type { Form } from "@vibest/schema/form"
+import type { HarnessTools } from "@vibest/schema/harness-tools"
 import type { InboxItem } from "@vibest/schema/inbox-item"
 import type { Permission } from "@vibest/schema/permission"
 import type { AgentStatus, Session } from "@vibest/schema/session"
@@ -47,6 +48,10 @@ interface TurnFacts extends TurnEnd {
   readonly said: readonly Delivered[]
   readonly runs?: boolean
 }
+
+type OpenCode = typeof HarnessTools.TOOLS.opencode.question
+
+type ClaudeTodos = typeof HarnessTools.TOOLS.claude.TodoWrite.input
 
 const SECOND = 1000
 
@@ -120,7 +125,7 @@ export const storyteller = (full: Map<string, Part>) => {
         after = [],
       }: {
         input?: Transcript.ToolPart["input"]
-        output?: string
+        output?: Transcript.ToolPart["input"]
         failed?: boolean
         goesOn?: boolean
         takes?: number
@@ -168,15 +173,11 @@ export const storyteller = (full: Map<string, Part>) => {
     search: (pattern: string) => step("Grep", "search", pattern),
     look: (query: string) => step("WebSearch", "web", query, { takes: 3 }),
     use: (toolName: string, title: string, output = "") => step(toolName, "other", title, { output, takes: 1 }),
-    ask: (answered: ReadonlyArray<readonly [question: string, answer: string]>) => {
-      const answers = answered.map(([question, answer]) => `"${question}"="${answer}"`).join(", ")
-
-      return step("question", "other", "Question", {
-        input: { questions: answered.map(([question]) => ({ question })) },
-        output: `User has answered your questions: ${answers}. You can now continue.`,
-      })
-    },
-    plan: (plan: string) => step("ExitPlanMode", "other", "Plan", { input: { plan } }),
+    ask: (questions: OpenCode["input"]["Type"]["questions"], answers: OpenCode["output"]["Type"]["answers"]) =>
+      step("question", "other", "Question", { input: { questions }, output: { answers } }),
+    plan: (plan: string) => step("ExitPlanMode", "other", "Plan", { input: { plan }, output: { plan } }),
+    todos: (title: string, todos: ClaudeTodos["Type"]["todos"]) =>
+      step("TodoWrite", "other", title, { input: { todos }, output: { newTodos: todos } }),
     edit: (path: string, patch: string) => {
       const after = diffOf(patch).map(({ added, removed }) => ({
         type: "data-vibest-edit" as const,

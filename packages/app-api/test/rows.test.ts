@@ -22,6 +22,24 @@ const tool = (id: string, kind: Transcript.ToolKind, title: string, state = "out
   return state === "output-available" ? { ...part, state, output: null } : { ...part, state: "input-available" }
 }
 
+const question = (id: string, answer: string, failed = false): Transcript.Part => {
+  const input = { questions: [{ question: "Which?", options: [] }] }
+
+  const call = {
+    ref: id,
+    toolCallId: id,
+    toolName: "AskUserQuestion",
+    kind: "other",
+    title: "Question",
+    input,
+  } as const
+
+  return Transcript.toolResult(Transcript.toolCall(call), {
+    failed,
+    output: { ...input, answers: { "Which?": answer } },
+  })
+}
+
 const text = (value: string): Transcript.Part => ({ type: "text", text: value })
 
 const picture = (ref: string): Transcript.Part => Transcript.file(ref, { mediaType: "image/png", url: "", size: 9 })
@@ -73,7 +91,7 @@ describe("the lines of a turn", () => {
     const folded = turnRows(over, NONE)
 
     expect(keys(folded)).toEqual(["m", "turn-1/worked", "a/4", "turn-1/end"])
-    expect(folded[1]!.line).toEqual({ type: "worked", went: "20s", steps: "2 steps", asked: [] })
+    expect(folded[1]!.line).toEqual({ type: "worked", went: "20s", steps: "2 steps", answers: "" })
     expect(folded[3]!.line).toEqual({
       type: "ended",
       took: null,
@@ -90,15 +108,15 @@ describe("the lines of a turn", () => {
   it("knows the questions a finished turn asked the person, but not one that was refused", () => {
     const asked = [
       tool("s1", "command", "ls"),
-      tool("s2", "other", "Question"),
-      tool("s3", "other", "Question · Where should it live?"),
-      tool("s4", "other", "Question", "output-error"),
-      tool("s5", "other", "Questions of the day"),
+      question("s2", "On our server"),
+      question("s3", "Friday"),
+      question("s4", "", true),
+      tool("s5", "other", "Question"),
     ]
 
     expect(turnRows(turn(asked, ended(20_000)), NONE)[1]!.line).toMatchObject({
       steps: "5 steps",
-      asked: [{ id: "s2" }, { id: "s3" }],
+      answers: "On our server, Friday",
     })
   })
 
