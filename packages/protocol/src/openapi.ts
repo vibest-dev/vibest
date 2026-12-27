@@ -1,4 +1,3 @@
-import { HarnessTools } from "@vibest/schema/harness-tools"
 import {
   APP_HEADER,
   AUTHORIZATION_HEADER,
@@ -14,7 +13,7 @@ import {
 } from "@vibest/schema/headers"
 import { ID } from "@vibest/schema/id"
 import { Spilled } from "@vibest/schema/spill"
-import { Context, type JsonSchema, Option, Schema } from "effect"
+import { Context, Option, Schema } from "effect"
 import { HttpApi, type HttpApiGroup, type HttpApiMiddleware, OpenApi } from "effect/http-api"
 
 import { AccessAnnotation, type AccessLevel, type Here, HereAnnotation } from "./endpoint.ts"
@@ -83,9 +82,6 @@ const declared = <Id extends string, Groups extends HttpApiGroup.Constraint>(api
 
   return operations
 }
-
-const opened = (schema: JsonSchema.JsonSchema): JsonSchema.JsonSchema =>
-  JSON.parse(JSON.stringify(schema, (key, value) => (key === "additionalProperties" ? undefined : value)))
 
 const spilled = JSON.parse(JSON.stringify(Schema.toJsonSchemaDocument(Spilled, { onExcessProperty: "error" }).schema))
 
@@ -166,15 +162,7 @@ export const withContract =
       paths,
       components: {
         ...spec.components,
-        schemas: {
-          ...Object.fromEntries(
-            Object.entries(spec.components?.schemas ?? {}).map(([name, schema]) => [
-              name,
-              HarnessTools.OPEN.has(name) ? opened(schema) : schema,
-            ]),
-          ),
-          Spilled: spilled,
-        },
+        schemas: { ...spec.components?.schemas, Spilled: spilled },
         securitySchemes: { ...spec.components?.securitySchemes, bearer, cookie },
       },
     }

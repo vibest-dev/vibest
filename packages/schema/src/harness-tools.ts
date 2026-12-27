@@ -1,11 +1,8 @@
-import { Predicate, Schema, SchemaAST } from "effect"
+import { Predicate, Schema } from "effect"
 
 export * as HarnessTools from "./harness-tools.ts"
 
 const named = <S extends Schema.Top>(identifier: string, schema: S) => schema.annotate({ identifier })
-
-const given = <S extends Schema.Top>(identifier: string, schema: S) =>
-  schema.annotate({ identifier, description: "What the program was given; it may have more fields than these" })
 
 const ClaudeQuestion = Schema.Struct({
   question: Schema.String,
@@ -29,7 +26,7 @@ const ClaudeTodo = Schema.Struct({
 const claude = {
   AskUserQuestion: {
     kind: "question",
-    input: given("ClaudeAskUserQuestionInput", Schema.Struct({ questions: Schema.Array(ClaudeQuestion) })),
+    input: named("ClaudeAskUserQuestionInput", Schema.Struct({ questions: Schema.Array(ClaudeQuestion) })),
     output: named(
       "ClaudeAskUserQuestionOutput",
       Schema.Struct({
@@ -55,7 +52,7 @@ const claude = {
   },
   ExitPlanMode: {
     kind: "plan",
-    input: given(
+    input: named(
       "ClaudeExitPlanModeInput",
       Schema.Struct({ plan: Schema.optionalKey(Schema.String), planFilePath: Schema.optionalKey(Schema.String) }),
     ),
@@ -70,7 +67,7 @@ const claude = {
   },
   TodoWrite: {
     kind: "todos",
-    input: given("ClaudeTodoWriteInput", Schema.Struct({ todos: Schema.Array(ClaudeTodo) })),
+    input: named("ClaudeTodoWriteInput", Schema.Struct({ todos: Schema.Array(ClaudeTodo) })),
     output: named("ClaudeTodoWriteOutput", Schema.Struct({ newTodos: Schema.Array(ClaudeTodo) })),
   },
 } as const
@@ -87,7 +84,7 @@ const OpenCodeTodos = Schema.Struct({
 const opencode = {
   question: {
     kind: "question",
-    input: given(
+    input: named(
       "OpenCodeQuestionInput",
       Schema.Struct({
         questions: Schema.Array(
@@ -111,7 +108,7 @@ const opencode = {
   },
   todowrite: {
     kind: "todos",
-    input: given("OpenCodeTodoWriteInput", OpenCodeTodos),
+    input: named("OpenCodeTodoWriteInput", OpenCodeTodos),
     output: named("OpenCodeTodoWriteOutput", OpenCodeTodos),
   },
 } as const
@@ -143,7 +140,7 @@ const GrokTodosGiven = Schema.Struct({
 const grok = {
   AskQuestion: {
     kind: "question",
-    input: given(
+    input: named(
       "GrokAskQuestionInput",
       Schema.Struct({
         title: Schema.optionalKey(Schema.String),
@@ -171,19 +168,19 @@ const grok = {
   },
   CreatePlan: {
     kind: "plan",
-    input: given(
+    input: named(
       "GrokCreatePlanInput",
       Schema.Struct({ name: Schema.optionalKey(Schema.String), plan: Schema.optionalKey(Schema.String) }),
     ),
   },
-  UpdateTodos: { ...grokTodos, input: given("GrokUpdateTodosInput", GrokTodosGiven) },
+  UpdateTodos: { ...grokTodos, input: named("GrokUpdateTodosInput", GrokTodosGiven) },
   ReadTodos: grokTodos,
 } as const
 
 const agy = {
   ask_question: {
     kind: "question",
-    input: given(
+    input: named(
       "AgyAskQuestionInput",
       Schema.Struct({
         questions: Schema.Array(
@@ -207,7 +204,7 @@ const agy = {
   },
   update_steps: {
     kind: "todos",
-    input: given(
+    input: named(
       "AgyUpdateStepsInput",
       Schema.Struct({
         steps: Schema.Array(
@@ -221,7 +218,7 @@ const agy = {
 const pi = {
   todo: {
     kind: "todos",
-    input: given(
+    input: named(
       "PiTodoInput",
       Schema.Struct({
         action: Schema.String,
@@ -269,9 +266,3 @@ export const PLANS = new Set(every.flatMap(({ toolName, tool }) => (tool.kind ==
 export const SCHEMAS = [
   ...new Set(every.flatMap(({ tool }) => [tool.input, tool.output].filter(Predicate.isNotUndefined))),
 ]
-
-export const OPEN = new Set(
-  [ClaudeQuestion, ClaudeTodo, ...every.flatMap(({ tool }) => (tool.input === undefined ? [] : [tool.input]))].map(
-    ({ ast }) => SchemaAST.resolveIdentifier(ast),
-  ),
-)

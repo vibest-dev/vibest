@@ -97,6 +97,9 @@ const recordedBy = (tool: HarnessTools.Tool | undefined, detail: Schema.Json | u
     Predicate.isString(detail) ? detail : undefined,
   )
 
+const givenTo = (tool: HarnessTools.Tool | undefined, input: Schema.Json) =>
+  tool?.input === undefined ? input : Option.getOrElse(Schema.decodeUnknownOption(tool.input)(input), () => input)
+
 const kindOf = ({ kinds }: Dialect, toolName: string) => kinds[toolName] ?? "other"
 
 export const titleOf = (dialect: Dialect, toolName: string, input: Schema.Json) => {
@@ -220,16 +223,19 @@ export const transcriptBuilder = (dialect: Dialect) => {
     return assistant.parts
   }
 
-  const stepOf = (at: At, { ref, toolCallId, toolName, input }: Call) =>
-    T.toolCall({
+  const stepOf = (at: At, { ref, toolCallId, toolName, input }: Call) => {
+    const tool = HarnessTools.toolOf(harness, toolName)
+
+    return T.toolCall({
       ref,
       toolCallId,
       toolName,
       kind: kindOf(dialect, toolName),
       title: titleOf(dialect, toolName, input),
-      input: HarnessTools.toolOf(harness, toolName) === undefined ? undefined : input,
+      input: tool === undefined ? undefined : givenTo(tool, input),
       startedAt: timeOf(at),
     })
+  }
 
   const call = (ref: string, at: At, made: Call) => {
     const part = stepOf(at, made)
