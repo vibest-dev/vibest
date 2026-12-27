@@ -1,7 +1,7 @@
 import { InMemoryTransport, isInitializeRequest, isJSONRPCRequest } from "@modelcontextprotocol/client"
 import { App } from "@vibest/core/app"
 import { fakeRandom } from "@vibest/core/fakes/secure-random"
-import { Effect, FileSystem, Layer, Path } from "effect"
+import { Effect, Layer } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { McpClient } from "../src/client.ts"
@@ -40,8 +40,6 @@ describe("MCP initialize handshake", () => {
       ).pipe(
         Effect.provide(
           Layer.mergeAll(
-            FileSystem.layerNoop({}),
-            Path.layer,
             noProcess.layer,
             noSecrets,
             fakeRandom,

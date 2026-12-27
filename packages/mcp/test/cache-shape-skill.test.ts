@@ -7,61 +7,17 @@ import { ToolOutput } from "@vibest/core/tool-output"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp } from "@vibest/schema/mcp"
 import { SchemaType } from "@vibest/util/schema-type"
-import { ConfigProvider, Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Digest } from "effect/crypto"
 import { describe, expect, it } from "vitest"
 
 import { Mcp as McpRuntime } from "../src/index.ts"
 import { McpMetadataCache } from "../src/metadata-cache.ts"
-import { NpxResolver } from "../src/npx-resolver.ts"
 import { noProcess, noSecrets, testMcpEnv, withTempDirAsync } from "./support.ts"
 
 const files = Layer.mergeAll(BunFileSystem.layer, BunPath.layer)
 
 const decodeServerName = Schema.decodeUnknownSync(Mcp.ServerName)
-
-describe("NpxResolver", () => {
-  it("starts npm's cached copy only for an exact version; a tag, a range or no version stays with npx", async () => {
-    await withTempDirAsync("vibest-mcp-unit-", async (root) => {
-      const env = Layer.merge(files, ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: root })))
-      const pkgDir = path.join(root, ".npm", "_npx", "hash123", "node_modules", "@acme", "mcp-demo")
-      fs.mkdirSync(path.join(pkgDir, "bin"), { recursive: true })
-      const binFile = path.join(pkgDir, "bin", "cli.js")
-      fs.writeFileSync(binFile, "#!/usr/bin/env node\nconsole.log('ok')\n", "utf8")
-
-      const install = (version: string) =>
-        fs.writeFileSync(
-          path.join(pkgDir, "package.json"),
-          JSON.stringify({ name: "@acme/mcp-demo", version, bin: { "mcp-demo": "./bin/cli.js" } }),
-          "utf8",
-        )
-
-      const rewrite = (command: string, args: ReadonlyArray<string>) =>
-        Effect.runPromise(NpxResolver.rewriteCommand({ command, args }).pipe(Effect.provide(env)))
-
-      const pinned = ["-y", "@acme/mcp-demo@1.2.3", "--port", "8080"]
-
-      install("1.2.3")
-      expect(await rewrite("npx", pinned)).toEqual({
-        command: "node",
-        args: [binFile, "--port", "8080"],
-        resolved: true,
-      })
-      expect(
-        await rewrite("npm", ["exec", "--yes", "--package", "@acme/mcp-demo@1.2.3", "--", "mcp-demo", "--flag"]),
-      ).toEqual({ command: "node", args: [binFile, "--flag"], resolved: true })
-
-      for (const spec of ["@acme/mcp-demo", "@acme/mcp-demo@latest", "@acme/mcp-demo@^1.2.0"]) {
-        const args = ["-y", spec, "--port", "8080"]
-
-        expect(await rewrite("npx", args)).toEqual({ command: "npx", args, resolved: false })
-      }
-
-      install("1.2.4")
-      expect(await rewrite("npx", pinned)).toEqual({ command: "npx", args: pinned, resolved: false })
-    })
-  })
-})
 
 describe("McpMetadataCache", () => {
   it("never persists private, ttlMs:0, or unfixed-cwd local servers to disk, while persisting shared entries", async () => {
