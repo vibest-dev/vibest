@@ -23,6 +23,7 @@ type Reply =
 const fakeModel = () => {
   const waiting: Array<(reply: Reply) => void> = []
   const requests: Array<string> = []
+  const received: Array<string> = []
   const stages: Array<{ at: number; event: string }> = []
   const classifier = { verdict: "<severity>5</severity>" }
   let sequence = 0
@@ -138,6 +139,7 @@ const fakeModel = () => {
     idleTimeout: 0,
     fetch: async (req) => {
       const url = new URL(req.url)
+      received.push(`${req.method} ${url.pathname}`)
       const openAI = url.pathname.endsWith("/chat/completions")
 
       if (!openAI && !url.pathname.endsWith("/messages")) return Response.json({ input_tokens: 1 })
@@ -174,6 +176,7 @@ const fakeModel = () => {
     url: "http://127.0.0.1:" + server.port,
     waiting,
     requests,
+    received,
     stages,
     classifier,
     next: async (reply: Reply) => {
@@ -372,11 +375,11 @@ export const statusCore = async (
     await w.stopServer()
     await hc("server", "stop").catch((error) => console.error("Failed to stop isolated herdr-core:", error))
     await w.copyEvidence(path.join(w.root, "status-output"), path.join(evidence, `${id}-pty`))
-    await fs.rm(plugin)
+    await fs.rm(plugin, { force: true })
   }
 }
 
-const piWorker = async (
+export const piWorker = async (
   w: World,
   model: ReturnType<typeof fakeModel>,
   worker: (harness: string, flags: Array<string>) => Promise<string>,
