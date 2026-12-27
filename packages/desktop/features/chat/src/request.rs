@@ -537,12 +537,12 @@ impl Drawn<'_> {
             .control_size(ControlSize::Small)
             .on_press(move |app: &mut App| app[&CARDS].plan = Some(pane.clone()))
             .build(self.k)
-            .key(self.name("read-plan"))
-            .ml(-BUTTON_XS_PADDING);
+            .key(self.name("read-plan"));
         [self.title(title), col().w_full().children(first)]
             .into_iter()
             .chain(self.facts(&form.facts))
-            .chain([self.offered(Some(read))])
+            // The words of the first button stand under the words above it.
+            .chain([self.offered(Some(read)).ml(-BUTTON_XS_PADDING)])
             .collect()
     }
 
