@@ -29,6 +29,7 @@ import {
   queuedFrom,
   queueSend,
   type Said,
+  sendWhere,
   type Sent,
   tellSenders,
   textOf,
@@ -195,6 +196,17 @@ export const make = Effect.gen(function* () {
 
     pendingInbox: Effect.fn("InboxStore.pendingInbox")((sessionId: string) =>
       findSend(sql, sessionId, "pending").pipe(Effect.orDie),
+    ),
+
+    hasPendingSend: Effect.fn("InboxStore.hasPendingSend")((sessionId: string, ids?: ReadonlyArray<number>) =>
+      ids !== undefined && ids.length === 0
+        ? Effect.succeed(false)
+        : sql<{ id: number }>`SELECT m.id FROM inbox m
+            WHERE ${sendWhere(sql, sessionId, "pending")} ${ids === undefined ? sql`` : sql`AND ${sql.in("m.id", ids)}`}
+            LIMIT 1`.pipe(
+            Effect.map((rows) => rows.length > 0),
+            Effect.orDie,
+          ),
     ),
 
     undelivered: Effect.fn("InboxStore.undelivered")((sessionId: string, id: number) =>

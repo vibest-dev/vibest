@@ -1,12 +1,16 @@
 //! Matching lines, in file order, as written by git grep or grep --null.
 
 pub const LIMIT: usize = 100;
+/// How many letters before a match are kept: more than the widest list shows.
+const BEFORE: usize = 120;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub path: String,
     pub line: usize,
     pub snippet: String,
+    /// Where the match ends in the snippet.
+    pub end: usize,
 }
 
 #[derive(Debug, Default)]
@@ -40,13 +44,16 @@ impl Matches {
             }
             let path = path.strip_prefix("./").unwrap_or(path);
             let text = text.trim();
-            let at = text.to_lowercase().find(&query).unwrap_or_default();
-            let start = text.floor_char_boundary(at.saturating_sub(12).min(text.len()));
-            let snippet = text[start..].chars().take(160).collect();
+            let at = text.floor_char_boundary(text.to_lowercase().find(&query).unwrap_or_default());
+            let before = text[..at].char_indices().rev().take(BEFORE).last();
+            let start = before.map_or(0, |(start, _)| start);
+            let snippet: String = text[start..].chars().take(BEFORE + 160).collect();
+            let end = snippet.floor_char_boundary(at - start + query.len());
             hits.push(Hit {
                 path: path.into(),
                 line,
                 snippet,
+                end,
             });
         }
         Self { hits, more: truncated }
@@ -94,10 +101,24 @@ mod tests {
     }
 
     #[test]
+    fn a_line_keeps_its_start_and_the_end_of_its_match() {
+        let found = Matches::read(
+            "sign\x001\0  Pickup available at 17:00\nsign\x002\0取货时间到 17:00 为止\n",
+            "17:00",
+            false,
+        );
+        let parts: Vec<_> = found.hits.iter().map(|hit| hit.snippet.split_at(hit.end)).collect();
+        assert_eq!(
+            parts,
+            [("Pickup available at 17:00", ""), ("取货时间到 17:00", " 为止")]
+        );
+    }
+
+    #[test]
     fn only_an_extra_line_or_a_cut_answer_means_there_is_more() {
         let row = format!("file\0\x31\0{}needle\n", "字".repeat(200));
         let full = Matches::read(&row.repeat(LIMIT), "needle", false);
-        assert_eq!(full.hits[0].snippet, "字字字字needle");
+        assert_eq!(full.hits[0].snippet, "字".repeat(BEFORE) + "needle");
         assert!(!full.more);
         let longer = Matches::read(&row.repeat(LIMIT + 1), "needle", false);
         assert_eq!(longer.hits.len(), LIMIT);

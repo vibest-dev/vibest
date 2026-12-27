@@ -20,7 +20,6 @@ import {
   runtimeOf,
   terminalOf,
   exitedAt,
-  archived,
   limitFailure,
   type ExecutionFailure,
   type LimitAbout,
@@ -64,6 +63,7 @@ export type StartNow = {
   readonly splitFrom?: SessionId | undefined
   readonly env?: Readonly<Record<string, string>> | undefined
   readonly target?: string | undefined
+  readonly onPlaced?: Effect.Effect<void> | undefined
 }
 
 export const make = Effect.gen(function* () {
@@ -86,7 +86,7 @@ export const make = Effect.gen(function* () {
   const git = yield* Git.Service
   const location = yield* WorktreeLocation.Service
   const vibest = yield* VibestCommand
-  const { launched } = yield* Executions.Service
+  const { launched, awaitCandidate } = yield* Executions.Service
   const { openFirst } = yield* Typed.Service
   const locks = yield* SessionLocks.Service
   const self = yield* Identity.Service
@@ -328,12 +328,22 @@ export const make = Effect.gen(function* () {
         ? Effect.void
         : Effect.flatMap(openFirst(session.id, first.onHandover), (opened) => Ref.set(execution, opened))
 
+    const ready = (h: Runtime, row: SessionRow, terminal: Terminal) =>
+      Effect.gen(function* () {
+        const process = row.process?.id
+
+        if (process !== undefined)
+          yield* awaitCandidate(h, terminal, yield* harnesses.get(harnessIdOf(row)), row, process)
+
+        return Pickup.Taken()
+      })
+
     const deliver = (h: Runtime, row: SessionRow, terminal: Terminal) =>
-      Effect.flatMap(Ref.get(execution), (opened) =>
-        opened === undefined || first === undefined
-          ? Effect.succeed(Pickup.Taken())
-          : launched(h, row, terminal, opened, first.text),
-      )
+      first === undefined
+        ? ready(h, row, terminal)
+        : Effect.flatMap(Ref.get(execution), (opened) =>
+            opened === undefined ? Effect.succeed(Pickup.Taken()) : launched(h, row, terminal, opened, first.text),
+          )
 
     const abandoned = (cause: Cause.Cause<unknown>): Effect.Effect<void> =>
       Effect.gen(function* () {
@@ -358,11 +368,29 @@ export const make = Effect.gen(function* () {
       Effect.catch(() => Effect.flatMap(Path.Path, (p) => Effect.succeed(p.basename(root)))),
     )
 
+  const projectNameCache = () => {
+    const names = new Map<string, string>()
+
+    return (root: string) => {
+      const hit = names.get(root)
+
+      return hit !== undefined
+        ? Effect.succeed(hit)
+        : projectName(root).pipe(Effect.tap((name) => Effect.sync(() => void names.set(root, name))))
+    }
+  }
+
   const liveCount = (projectId: string) =>
-    sessionStore.listSessions({ projectId }).pipe(Effect.map((rows) => rows.filter((row) => !archived(row)).length))
+    sessionStore.listSessions({ projectId, archived: false }).pipe(Effect.map((rows) => rows.length))
 
   const show = Effect.fn("Launcher.show")(
-    function* (h: Runtime, session: SessionRow, terminal: Terminal, root: string) {
+    function* (
+      h: Runtime,
+      session: SessionRow,
+      terminal: Terminal,
+      root: string,
+      known?: { project?: string; live?: number },
+    ) {
       if (h.present === undefined) return
       yield* h.present(terminal, {
         agent: session.agent,
@@ -370,8 +398,8 @@ export const make = Effect.gen(function* () {
         title: session.title,
         definition: session.agent,
         session: session.id,
-        project: yield* projectName(root),
-        live: String(yield* liveCount(session.projectId)),
+        project: known?.project ?? (yield* projectName(root)),
+        live: String(known?.live ?? (yield* liveCount(session.projectId))),
       })
     },
     (effect) => Effect.ignore(effect),
@@ -486,19 +514,23 @@ export const make = Effect.gen(function* () {
   const recount = Effect.fn("Launcher.recount")(function* (kind: string, projectId: string) {
     const h = runtimes.find(kind)
 
-    if (h === undefined) return
+    if (h === undefined || h.present === undefined) return
 
-    const rows = (yield* sessionStore.listSessions({ projectId })).filter(
-      (row) => runtimeOf(row) === kind && !archived(row),
-    )
+    const liveRows = yield* sessionStore.listSessions({ projectId, archived: false })
+    const live = liveRows.length
+    const rows = liveRows.filter((row) => runtimeOf(row) === kind)
+
+    if (rows.length === 0) return
 
     const stored = yield* storedDirectory(projectId)
+    const nameOf = projectNameCache()
 
     for (const session of rows) {
       const terminal = terminalOf(session)
 
       if (terminal === null) continue
-      yield* show(h, session, terminal.target, stored ?? (yield* projectRoot(yield* worktreeOf(session))).root)
+      const root = stored ?? (yield* projectRoot(yield* worktreeOf(session))).root
+      yield* show(h, session, terminal.target, root, { project: yield* nameOf(root), live })
     }
   }, provided)
 
@@ -512,7 +544,7 @@ export const make = Effect.gen(function* () {
   }, provided)
 
   const start = Effect.fn("Launcher.start")(
-    function* (h: Runtime, session: SessionRow, first: FirstInput, now: StartNow = {}) {
+    function* (h: Runtime, session: SessionRow, first: FirstInput | undefined, now: StartNow = {}) {
       const { root, cwd } = yield* locate(session)
       const beside = now.splitFrom === undefined ? undefined : yield* splitRow(now.splitFrom)
       const near = beside === undefined ? undefined : terminalOf(beside)?.target
@@ -530,7 +562,10 @@ export const make = Effect.gen(function* () {
             ...(beside !== undefined && { split: true }),
           }),
           (terminal) => closeGone(h, terminal).pipe(Effect.ignore),
-        ).pipe(Effect.tap((terminal) => show(h, session, terminal, root))),
+        ).pipe(
+          Effect.tap(() => now.onPlaced ?? Effect.void),
+          Effect.tap((terminal) => show(h, session, terminal, root)),
+        ),
       )
 
       const pickup = yield* plan.deliver(h, session, terminal)
@@ -565,25 +600,35 @@ export const make = Effect.gen(function* () {
   )
 
   const republish = Effect.fn("Launcher.republish")(function* () {
-    const rows = (yield* sessionStore.listSessions()).filter((row) => !archived(row) && terminalOf(row) !== null)
+    const byProject = Map.groupBy(yield* sessionStore.listSessions({ archived: false }), (row) => row.projectId)
+    const nameOf = projectNameCache()
+    let labelled = 0
 
-    const labelled = yield* Effect.forEach(rows, (session) =>
-      Effect.gen(function* () {
+    for (const [projectId, projectRows] of byProject) {
+      const live = projectRows.length
+      let stored: string | null | undefined
+
+      for (const session of projectRows) {
         const terminal = terminalOf(session)
+        const h = terminal === null ? undefined : runtimes.find(terminal.runtime)
 
-        if (terminal === null) return 0
-        const h = runtimes.find(terminal.runtime)
+        if (terminal === null || h === undefined) continue
 
-        if (h === undefined) return 0
-        const stored = yield* storedDirectory(session.projectId)
-        const root = stored ?? (yield* projectRoot(yield* worktreeOf(session))).root
-        yield* show(h, session, terminal.target, root)
+        if (h.present === undefined) {
+          labelled++
+          continue
+        }
 
-        return 1
-      }).pipe(Effect.orElseSucceed(() => 0)),
-    )
+        yield* Effect.gen(function* () {
+          if (stored === undefined) stored = (yield* storedDirectory(projectId)) ?? null
+          const root = stored ?? (yield* projectRoot(yield* worktreeOf(session))).root
+          yield* show(h, session, terminal.target, root, { project: yield* nameOf(root), live })
+          labelled++
+        }).pipe(Effect.ignore)
+      }
+    }
 
-    return labelled.reduce((sum, n) => sum + n, 0)
+    return labelled
   }, provided)
 
   const plainFolder = (directory: string) => provided(outsideGit(directory))

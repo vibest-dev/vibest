@@ -2,6 +2,7 @@ import net from "net"
 
 import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
+import type { OpenRequest } from "@vibest/state/asked"
 import type { HubAutomation } from "@vibest/state/automations"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import { withRemoteHelpers } from "@vibest/state/project-groups"
@@ -19,6 +20,7 @@ import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr
 
 import { leadingInHc } from "./hc-tabs.ts"
 import { httpClient } from "./http-client.ts"
+import { openRequests } from "./hub-data.ts"
 import { refusalFrom, VibestdError } from "./refusal.ts"
 import { type OperationId, type Payload, type RequestArgs, requestFor, type Success } from "./vibest-api.ts"
 import {
@@ -98,6 +100,20 @@ export const sessionRequests = async ({ sessionId, environmentId }: SessionRef) 
   return [...(permissions?.data ?? []), ...(forms?.data ?? [])]
 }
 
+export type SessionAnswer =
+  | Payload<"experimental.session.permission.reply">
+  | Payload<"experimental.session.form.reply">
+
+export const answerSession = async (
+  { sessionId, environmentId, requestId }: OpenRequest,
+  payload: SessionAnswer,
+): Promise<void> => {
+  if ("decision" in payload)
+    await call("experimental.session.permission.reply", { environmentId, params: { sessionId, requestId }, payload })
+  else
+    await call("experimental.session.form.reply", { environmentId, params: { sessionId, formId: requestId }, payload })
+}
+
 export const sendMessage = async ({ sessionId, environmentId }: SessionRef, text: string): Promise<void> => {
   await call("session.send", { params: { sessionId }, payload: { text }, environmentId })
 }
@@ -130,6 +146,8 @@ export const linkIssue = async (
 ): Promise<void> => {
   await call("issue.update", { params: { issueId }, payload: { addSessions: [session] }, projectId, environmentId })
 }
+
+export const agentRoles = async (environmentId: string) => (await call("agent.list", { environmentId }))?.data ?? []
 
 export const harnessModels = async (harness: string, environmentId: string) =>
   (await call("harness.models", { params: { harness }, environmentId }))?.data ?? []
@@ -255,7 +273,7 @@ export const stepAutomation = async (step: AutomationStep, { automationId, envir
   else await call("automation.runNow", request)
 }
 
-const lists = async (environmentId: string, local: boolean): Promise<FeedLists> => {
+const lists = async (environmentId: string, local: boolean, known: readonly OpenRequest[]): Promise<FeedLists> => {
   const [projects, sessions, statuses, harnesses, ping, attention, automations] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
     everyPage((cursor) =>
@@ -272,6 +290,7 @@ const lists = async (environmentId: string, local: boolean): Promise<FeedLists> 
     projects,
     sessions,
     statuses: Object.values(statuses ?? {}),
+    requests: await openRequests(environmentId, sessions, Object.values(statuses ?? {}), sessionRequests, known),
     harnesses: harnesses?.data ?? [],
     ...(ping !== undefined && { localKind: ping?.kind ?? null, vibestdVersion: ping?.version }),
     attention,

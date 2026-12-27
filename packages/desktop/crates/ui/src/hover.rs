@@ -10,6 +10,8 @@ pub(crate) static CARD: Slot<Option<Card>> = Slot::new();
 pub(crate) struct Card {
     key: String,
     state: TooltipState,
+    /// A menu opened from it is open.
+    is_held: bool,
 }
 
 pub fn current(app: &App) -> Option<&str> {
@@ -44,6 +46,7 @@ pub fn trigger(el: El, key: String, delay: f64, grace: f64) -> El {
                 app[&CARD] = Some(Card {
                     key: key.clone(),
                     state: TooltipState::new(delay, grace),
+                    is_held: false,
                 });
             }
             step(app, TooltipEvent::TriggerEnter { now }, tx);
@@ -70,8 +73,25 @@ pub fn content(app: &mut App, over: bool, tx: &mut Tx) {
     );
 }
 
+/// Keeps the card under the pointer until [`release`]. A menu opened from it takes the pointer, and hangs on a button in it.
+pub fn hold(app: &mut App) {
+    if let Some(card) = &mut app[&CARD] {
+        card.is_held = card.state.is_open() && card.state.next_due().is_none();
+    }
+}
+
+/// Lets go of a card that was kept: without the pointer it closes.
+pub fn release(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    match &mut app[&CARD] {
+        Some(card) if card.is_held => card.is_held = false,
+        _ => return false,
+    }
+    poll(app, now, tx)
+}
+
 pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
-    let due = app[&CARD].as_ref().and_then(|card| card.state.next_due());
+    let card = app[&CARD].as_ref().filter(|card| !card.is_held);
+    let due = card.and_then(|card| card.state.next_due());
     if due.is_none_or(|at| now + 1e-3 < at) {
         return false;
     }

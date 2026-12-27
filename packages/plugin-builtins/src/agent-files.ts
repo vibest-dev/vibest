@@ -2,7 +2,11 @@ import { Plugin } from "@vibest/plugin/builtin"
 import { Effect, FileSystem, Path } from "effect"
 import { Digest } from "effect/crypto"
 
-import { type AgentFile, agentsFrom } from "./agent-file.ts"
+import type { AgentFile, agentsFrom } from "./agent-file.ts"
+
+type LoadedAgents = ReturnType<typeof agentsFrom>
+
+const EMPTY_AGENTS: LoadedAgents = { definitions: [], invalid: [] }
 
 interface Snapshot {
   readonly files: ReadonlyArray<AgentFile>
@@ -38,27 +42,36 @@ export const agentFilesPlugin = (home: string) =>
       Effect.catch((error) => Effect.succeed({ files: lastRead, unreadable: error.message })),
     )
 
-    const pluginFor = (snapshot: Snapshot) =>
+    const pluginFor = (loaded: LoadedAgents, unreadable?: string) =>
       Plugin.define({
         id: "vibest.agent-files",
         effect: (ctx) =>
           ctx.agent.transform((editor) => {
-            if (snapshot.unreadable !== undefined)
-              editor.invalid({ source: folder, error: `the folder cannot be read: ${snapshot.unreadable}` })
-            const { definitions, invalid } = agentsFrom(snapshot.files)
+            if (unreadable !== undefined)
+              editor.invalid({ source: folder, error: `the folder cannot be read: ${unreadable}` })
 
-            for (const definition of definitions) editor.add(definition)
+            for (const definition of loaded.definitions) editor.add(definition)
 
-            for (const agent of invalid) editor.invalid(agent)
+            for (const agent of loaded.invalid) editor.invalid(agent)
           }),
       })
+
+    const parseAgents = (files: ReadonlyArray<AgentFile>): Effect.Effect<LoadedAgents> =>
+      files.length === 0
+        ? Effect.succeed(EMPTY_AGENTS)
+        : Effect.promise(() => import("./agent-file.ts")).pipe(Effect.map((mod) => mod.agentsFrom(files)))
 
     const revise = Effect.gen(function* () {
       const snapshot = yield* read
       const hex = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(JSON.stringify(snapshot)))
+      const loaded = yield* parseAgents(snapshot.files)
 
-      return { revision: hex.slice(0, 12), plugin: pluginFor(snapshot) }
-    }).pipe(Effect.orElseSucceed(() => ({ revision: "unhashed", plugin: pluginFor({ files: lastRead }) })))
+      return { revision: hex.slice(0, 12), plugin: pluginFor(loaded, snapshot.unreadable) }
+    }).pipe(
+      Effect.catch(() =>
+        Effect.map(parseAgents(lastRead), (loaded) => ({ revision: "unhashed", plugin: pluginFor(loaded) })),
+      ),
+    )
 
-    return { plugin: pluginFor({ files: [] }), revise }
+    return { plugin: pluginFor(EMPTY_AGENTS), revise }
   })

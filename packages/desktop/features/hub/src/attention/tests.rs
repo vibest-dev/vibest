@@ -106,7 +106,7 @@ async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &Ask
 
 fn drawn(shown: &Attention, key: &AskKey) -> Drawn {
     match shown.forms.get(key) {
-        Some(Form::Filled(filled)) => filled.drawn().unwrap(),
+        Some(Form::Filled(filled)) => filled.drawn(),
         _ => panic!("the form is not there"),
     }
 }
@@ -118,19 +118,27 @@ fn reply(shown: &Attention, key: &AskKey) -> String {
     dock.buttons[0].reply.clone().unwrap()
 }
 
+fn is_closed(page: &Attention) -> bool {
+    page.shown.as_ref().is_some_and(|shown| shown.is_closed)
+}
+
 #[tokio::test]
-async fn a_form_answers_the_session_that_asks() {
-    let vibestd = focus();
-    let id = "att_000000000002FixtureFixture";
-    let (store, woken) = asking(&vibestd, &json!([ask(id)])).await;
-    let (mut shown, key) = (Attention::default(), (HERE.to_owned(), id.to_owned()));
-    let field = written(&mut shown, &store, &woken, &key).await;
-    *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
-    let message = reply(&shown, &key);
-    shown.send(&store, &key, "prj_00000000000cFixtureFixture", Some(message));
-    until(&woken, || shown.sent[0].job.is_ready()).await;
-    let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
-    assert_eq!(sent, [Some(json!({ "attentionId": id, "message": "Use main." }))]);
+async fn a_form_answers_the_session_that_asks_whether_it_runs_or_not() {
+    let stopped = focus();
+    let none = page(&json!([]));
+    stopped.data().answers.insert(format!("GET /api/session {HERE}"), none);
+    for vibestd in [focus(), stopped] {
+        let id = "att_000000000002FixtureFixture";
+        let (store, woken) = asking(&vibestd, &json!([ask(id)])).await;
+        let (mut shown, key) = (Attention::default(), (HERE.to_owned(), id.to_owned()));
+        let field = written(&mut shown, &store, &woken, &key).await;
+        *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
+        let message = reply(&shown, &key);
+        shown.send(&store, &key, "prj_00000000000cFixtureFixture", Some(message));
+        until(&woken, || shown.sent[0].job.is_ready()).await;
+        let sent: Vec<_> = vibestd.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
+        assert_eq!(sent, [Some(json!({ "attentionId": id, "message": "Use main." }))]);
+    }
 }
 
 #[tokio::test]
@@ -146,10 +154,7 @@ async fn a_newer_request_leaves_the_form_that_is_being_filled_in() {
     let (store, _woken) = asking(&vibestd, &json!([ask(newer), ask(first)])).await;
     shown.follow(&store);
     let open = store.waiting();
-    assert_eq!(
-        chosen(&open, shown.selected.as_ref()).map(waiting_key),
-        Some(key.clone())
-    );
+    assert_eq!(chosen(&open, shown.key()).map(waiting_key), Some(key.clone()));
     assert_eq!(reply(&shown, &key), "Use main.");
 }
 
@@ -164,18 +169,18 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
     let mut shown = Attention::default();
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
-    assert!(shown.kept(&open).is_none());
+    assert!(!is_closed(&shown));
     shown.follow(&closed);
-    assert_eq!(shown.kept(&closed).as_ref().map(key_of), Some(key.clone()));
+    assert!(is_closed(&shown) && shown.key() == Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
     shown.select(other.clone());
     shown.follow(&closed);
-    assert!(shown.kept(&closed).is_none() && !shown.forms.contains_key(&key));
+    assert!(!is_closed(&shown) && !shown.forms.contains_key(&key));
 
     let mut shown = Attention::default();
     written(&mut shown, &open, &woken, &key).await;
     shown.follow(&closed);
-    assert_eq!(shown.selected, Some(other));
+    assert_eq!(shown.key(), Some(&other));
 }
 
 #[tokio::test]
@@ -195,6 +200,6 @@ async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
         shown.follow(&closed);
         closed.open(Page::Attention);
         shown.follow(&closed);
-        assert_eq!(shown.selected, Some(selected));
+        assert_eq!(shown.key(), Some(&selected));
     }
 }

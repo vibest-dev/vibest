@@ -21,7 +21,7 @@ use vibest_feature_terminal::{Font, Settings, on_ime, on_window_focus, open, rea
 use vibest_kernel::{App, Builder, Command, Slot};
 use vibest_terminal::cores::Cores;
 use vibest_terminal::session::Terminal;
-use vibest_ui::style::{EDGE, GAP, RADIUS};
+use vibest_ui::style::{EDGE, GAP, RADIUS_MD};
 use vibest_ui::theme::{DARK, Palette};
 use vibest_ui::{dialog, look};
 
@@ -116,14 +116,14 @@ fn page(app: &App, cx: &mut Cx<App>) -> El {
                 None => (EDGE, EDGE, full),
                 Some(at) => (EDGE + column + GAP, EDGE + at as f32 * (part + GAP), part),
             };
-            let pane = el().absolute(x, y).size(column, tall).radius(RADIUS).clip_soft(0.0);
+            let pane = el().absolute(x, y).size(column, tall).radius(RADIUS_MD).clip_soft(0.0);
             pane.child(view(app, cx, id, (column, tall), (true, PanelMode::Split)))
         });
         let panes: Vec<El> = panes.collect();
         let page = app.listen(el().size(width, height)).children(panes);
         let page = match window.glass && !cx.system_reduced_transparency() {
             true => page.system_material(SystemMaterial::Sidebar),
-            false => page.fill(p.chrome),
+            false => page.fill(p.sidebar),
         };
         page.children(app.layers(cx))
     })

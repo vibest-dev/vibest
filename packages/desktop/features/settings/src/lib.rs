@@ -14,27 +14,29 @@ mod rows;
 
 use std::collections::BTreeMap;
 
-use rune::{Color, Cx, El, ScrollSpec, Transition, col, row, text};
+use rune::{Cx, El, ScrollSpec, col, row, text};
 use rune_kit::{Callout, Kit, KitCx as _, NumberFieldState};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
-use vibest_ui::parts::raised;
+use vibest_ui::motion::at_once;
 use vibest_ui::stories::Story;
-use vibest_ui::style::{BODY, CARD_INSET_X, EDGE, RADIUS, TAB_HEIGHT, TITLE};
+use vibest_ui::style::{
+    EDGE, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_3, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM,
+};
 use vibest_ui::theme::Palette;
 
 use crate::rows::Row;
 
-const PAGE_X: f32 = 16.0;
+const PAGE_X: f32 = SPACING_4;
 const NAMES_WIDTH: f32 = 160.0;
-const NAMES_GAP: f32 = 2.0;
+const NAMES_GAP: f32 = SPACING_0_5;
 /// With less room, as with a large zoom, the names of the pages stand over the page.
 const NARROW: f32 = 640.0;
 const ROOM: &str = "settings-room";
 /// Wider than this a control is too far from its name.
-const PAGE_MAX: f32 = 720.0;
-const GROUP_GAP: f32 = 24.0;
+const PAGE_MAX: f32 = SIZE_READ;
+const GROUP_GAP: f32 = SPACING_6;
 
 /// A part of a page: its heading and its rows.
 type Group = (&'static str, Vec<Row>);
@@ -103,7 +105,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         true => bar.pl(PAGE_X),
         false => bar,
     };
-    let title = text("Settings").font(TITLE).color(p.foreground).truncate();
+    let title = text("Settings").font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
     let mistakes = app[&FILES].mistakes();
     let mistakes = (!mistakes.is_empty()).then(|| {
         let callout = Callout::warning()
@@ -127,11 +129,14 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .pb(PAGE_X)
         .pr(PAGE_X)
         .child(col().w_full().max_w(PAGE_MAX).gap(GROUP_GAP).children(groups))
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .transition(Transition::none());
+        .scroll(ScrollSpec::default());
     let is_narrow = cx.layout_size(ROOM).is_some_and(|[room, _]| room < NARROW);
-    let page = col().grow(1.0).shrink().min_w(0.0).min_h(0.0).child(k.scroll_bar(page));
+    let page = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .min_h(0.0)
+        .child(k.scroll_bar(at_once(page)));
     let (body, page) = match is_narrow {
         true => (col().gap(EDGE), page.w_full()),
         false => (row().gap(GROUP_GAP), page.h_full()),
@@ -160,19 +165,20 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 fn names(shown: usize, is_narrow: bool, p: &Palette) -> El {
     let names = PAGES.iter().enumerate().map(|(at, (name, _))| {
         let is_on = at == shown;
-        let tone = if is_on { p.foreground } else { p.muted };
+        let tone = if is_on { p.foreground } else { p.muted_foreground };
         let row = row()
             .key(format!("settings-{}", name.to_lowercase()))
             .role("tab")
             .focusable(true)
             .focus_selected(is_on)
             .h(TAB_HEIGHT)
-            .px(CARD_INSET_X)
+            .px(SPACING_3)
             .center_y()
-            .child(text(*name).font(BODY).color(tone).truncate());
+            .radius(RADIUS_MD)
+            .child(text(*name).font(TEXT_SM).color(tone).truncate());
         let row = match is_on {
-            true => raised(row, p),
-            false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
+            true => row.fill(p.selected),
+            false => row.hover_fill(p.accent),
         };
         let row = if is_narrow { row } else { row.w_full() };
         row.on_press(move |app: &mut App| app[&OPEN].page = at)

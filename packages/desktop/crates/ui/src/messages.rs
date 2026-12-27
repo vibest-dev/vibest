@@ -1,6 +1,6 @@
 //! From OpenCode, packages/desktop/crates/opencode-ui/src/toast/{mod,state,view}.rs at 43d7c61db (MIT); changed: the
-//! messages of the present client (apps/vibest-desktop/crates/app/src/ui/overlay/toast.rs at 1761c6f50) on glass, as
-//! state of the kernel's app; without a pulse, uploads, quotes, progress and the web.
+//! messages of the present client (apps/vibest-desktop/crates/app/src/ui/overlay/toast.rs at 1761c6f50), as state
+//! of the kernel's app; without a pulse, uploads, quotes, progress and the web.
 //!
 //! Short messages in the corner of the window. The newest is in front, and up to two more look out behind it. While the
 //! pointer is on them they stand apart and none goes away.
@@ -20,15 +20,16 @@ use vibest_kernel::{App, Slot};
 
 use crate::feedback::{shaken, tick};
 use crate::icons;
-use crate::style::{BODY, BODY_MEDIUM, INLINE_GAP, RADIUS};
+use crate::prose::readable;
+use crate::style::{
+    INLINE_GAP, SPACING_0_5, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TOAST_PADDING, TOAST_ROUNDED, TOAST_WIDTH,
+};
 use crate::theme::Palette;
 
 /// How long a message stays, in seconds.
 const DURATION: f64 = 5.0;
-const WIDTH: f32 = 340.0;
 /// From the window's right and bottom edge.
-const INSET: f32 = 16.0;
-const PADDING: f32 = 12.0;
+const INSET: f32 = SPACING_4;
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6d73_6773);
 
 const MOVE: Anim = Anim::new(Curve::tween(MOVE_SECS, Easing::cubic(0.2, 0.0, 0.0, 1.0)));
@@ -204,7 +205,7 @@ fn inset((wide, high): (f32, f32), height: f32, mut places: Vec<[f32; 4]>) -> f3
     places.sort_by(|a, b| b[1].total_cmp(&a[1]));
     let mut end = high - INSET;
     for [x, y, w, h] in places {
-        if x + w > wide - INSET - WIDTH && y < end && y + h > end - height {
+        if x + w > wide - INSET - TOAST_WIDTH && y < end && y + h > end - height {
             end = y - INLINE_GAP;
         }
     }
@@ -227,7 +228,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .transition(comes())
         .role("region")
         .label("Notifications")
-        .w(WIDTH)
+        .w(TOAST_WIDTH)
         .on_hover_change(on_hover);
     let mut reach = 1.0_f32;
     for (order, entry) in messages.entries().iter().enumerate() {
@@ -239,7 +240,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         }
         let mut card = card(app, entry, at.content, cx, &k)
             .key(key_of(entry.id))
-            .w(WIDTH)
+            .w(TOAST_WIDTH)
             .pin(Some(0.0), None, None, Some(0.0))
             .paint_order(order as i16);
         if !at.content {
@@ -270,33 +271,39 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
     let (id, message) = (entry.id, &entry.options);
     let p = k.ext::<Palette>();
     let mark = match message.kind {
-        Kind::Info => tick(&glyphs::INFO).color(p.muted),
+        Kind::Info => tick(&glyphs::INFO).color(p.muted_foreground),
         Kind::Done => tick(&icons::CIRCLE_CHECK).color(p.done),
         Kind::Warning => tick(&glyphs::WARNING).color(p.blocked),
-        Kind::Failed => tick(&glyphs::CIRCLE_X).color(p.blocked),
+        Kind::Failed => tick(&glyphs::CIRCLE_X).color(p.destructive_foreground),
     };
-    let title = match message.text {
-        Some(_) => BODY_MEDIUM,
-        None => BODY,
-    };
-    let more = message.more.as_ref().map(|more| more(app, cx).mt(INLINE_GAP));
-    let words = message
-        .text
-        .as_ref()
-        .map(|words| text(words.as_str()).font(BODY).color(p.muted).wrap_anywhere().w_full());
+    let more = message.more.as_ref().map(|more| more(app, cx).mt(SPACING_1_5));
+    let words = message.text.as_ref().map(|words| {
+        text(words.as_str())
+            .font(TEXT_SM)
+            .color(p.muted_foreground)
+            .wrap_anywhere()
+            .w_full()
+    });
     let words = col()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
+        .gap(SPACING_0_5)
         .child(
             text(message.title.as_str())
-                .font(title)
+                .font(TEXT_SM_MEDIUM)
                 .color(p.foreground)
                 .wrap_anywhere()
                 .w_full(),
         )
         .children(words)
         .children(more);
+    // One that leads somewhere is pressed.
+    let words = if message.press.is_none() {
+        readable(words)
+    } else {
+        words
+    };
     let close = IconButton::new(&icons::X)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
@@ -307,18 +314,18 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
     let said = row()
         .w_full()
         .items_start()
-        .gap(PADDING)
+        .gap(INLINE_GAP)
         .opacity(if shows { 1.0 } else { 0.0 })
         .opacity_motion(CONTENT_FADE)
-        .child(row().h(BODY.line_height).center_y().child(mark))
+        .child(row().h(TEXT_SM.line_height).center_y().child(mark))
         .child(words)
         .child(close);
     let said = match message.kind {
         Kind::Failed => shaken(col().key("refusal").w_full().child(said)),
         _ => said,
     };
-    let card = popover::raised(k, col().role("group").label(message.title.as_str()), RADIUS)
-        .padding(PADDING)
+    let card = popover::raised(k, col().role("group").label(message.title.as_str()), TOAST_ROUNDED)
+        .padding(TOAST_PADDING)
         .child(said);
     match message.press.clone() {
         Some(press) => card.focusable(true).on_press(move |app: &mut App, tx: &mut Tx| {

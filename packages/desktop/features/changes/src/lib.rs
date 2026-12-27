@@ -14,7 +14,7 @@ mod list;
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, Image, TextEdit, Transition, Tx, col, row, text};
+use rune::{Color, Cx, El, Image, TextEdit, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _, MenuState};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::changes_page::{ChangesPage, News};
@@ -23,17 +23,18 @@ use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
-use vibest_state::model::ThemeColor;
-use vibest_ui::beside::{ListWidth, beside, list_button};
+use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
-use vibest_ui::parts::{icon_button, pill, themed};
-use vibest_ui::style::{BODY, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META};
+use vibest_ui::motion::at_once;
+use vibest_ui::parts::{self, icon_button, pill};
+use vibest_ui::prose::selectable;
+use vibest_ui::style::{
+    BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 
-const HEADER: f32 = 36.0;
-const NOTE_INSET_Y: f32 = 10.0;
 /// The buttons at the lower edge of the page.
 const FOOT: &str = "changes-foot";
 
@@ -105,6 +106,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                 }
                 messages::done(app, "Committed", tx);
             }
+            News::Sent => app[&CHANGES].comments.fold(),
             News::NotSent(why) => {
                 failed(app, "Couldn't send the comments", why, tx);
             }
@@ -131,14 +133,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .shrink()
         .min_h(0.0)
         .child(header(app, &k, &p))
-        .children(stale(&changes.page, &p))
-        // Another page of the panel is there at once.
-        .mount_whole()
-        .transition(Transition::none());
+        .children(stale(app, &p));
+    // Another page of the panel is there at once.
+    let page = at_once(page);
     let foot = col().key(FOOT).w_full().children(comments::bar(app, &k, &p));
     let rows = list::rows(changes);
     if rows.is_empty() {
-        let note = text(note(app)).font(BODY).color(p.dim).wrap().w_full();
+        let (words, has_failed) = note(app);
+        let tone = match has_failed {
+            true => unread_tone(app, &p),
+            false => p.muted_foreground,
+        };
+        let note = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         let start = branches::without_worktree(changes).map(|branch| {
             let branch = branch.to_string();
             let start = pill("Start an agent", false);
@@ -150,17 +156,22 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .grow(1.0)
             .items_start()
             .px(EDGE + INLINE_GAP)
-            .py(NOTE_INSET_Y)
+            .py(EDGE)
             .gap(INLINE_GAP)
             .child(note.key("changes-note"))
             .children(start);
         return page.child(note).child(foot);
     }
-    let diff = diff::view(app, &k, &p).key("changes-diff");
-    let list = has_list(app).then(|| list::view(rows, &k));
-    let shown = beside(diff, list, "changes-list-edge", changes.list_width, |app| {
-        &mut app[&CHANGES].list_width
-    });
+    let narrow = narrow(cx, "changes", true);
+    let shown = if narrow && has_list(app) {
+        list::view(rows, true, &k)
+    } else {
+        let diff = diff::view(app, &k, &p).key("changes-diff");
+        let list = has_list(app).then(|| list::view(rows, false, &k));
+        beside(diff, list, "changes-list-edge", changes.list_width, |app| {
+            &mut app[&CHANGES].list_width
+        })
+    };
     page.child(shown).child(foot.children(commit::bar(app, &k, &p)))
 }
 
@@ -195,33 +206,42 @@ fn header(app: &App, k: &Kit, p: &Palette) -> El {
     });
     row()
         .w_full()
-        .h(HEADER)
+        .h(SIZE_TOOLBAR)
         .px(EDGE)
         .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
+        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .children(controls)
 }
 
-/// Why there are no files.
-fn note(app: &App) -> String {
+/// Why there are no files, and whether that is because they could not be read.
+fn note(app: &App) -> (String, bool) {
     let page = &app[&CHANGES].page;
-    match (page.target(), page.problem(), page.read()) {
+    let words = match (page.target(), page.problem(), page.read()) {
         (None, ..) => no_folder(&app[&STORE]).unwrap_or_else(|| "Open a project to see its changes".into()),
         (_, Some(NO_REPOSITORY), None) => NO_REPOSITORY.into(),
-        (_, Some(problem), None) => unreadable("this branch's changes", problem),
+        (_, Some(problem), None) => return (unreadable("this branch's changes", problem), true),
         (_, _, None) => "Loading changes…".into(),
         (_, _, Some(read)) if read.base.is_none() => list::NO_BASE.into(),
         _ => "No changes on this branch".into(),
-    }
+    };
+    (words, false)
+}
+
+/// The colour of why git gave no answer, on the machine that was asked.
+fn unread_tone(app: &App, p: &Palette) -> Color {
+    let target = app[&CHANGES].page.target();
+    let on = target.and_then(|target| target.place.on.as_deref());
+    parts::unread_tone(app[&STORE].is_away(on), p)
 }
 
 /// Says that the files below are those of the last time git answered.
-fn stale(page: &ChangesPage, p: &Palette) -> Option<El> {
+fn stale(app: &App, p: &Palette) -> Option<El> {
+    let page = &app[&CHANGES].page;
     let problem = page.problem().filter(|_| page.read().is_some())?;
     let words = format!("These changes may be out of date. {}", problem.trim());
-    let words = text(words).font(META).color(themed(ThemeColor::Ansi3, p));
+    let words = text(words).font(TEXT_XS).color(unread_tone(app, p));
     let line = col().px(EDGE + CONTROL_INSET_X).py(INLINE_GAP_TIGHT);
-    Some(line.key("changes-stale").child(words.wrap().w_full()))
+    Some(line.key("changes-stale").child(selectable(words.wrap().w_full())))
 }
 
 fn unreadable(what: &str, problem: &str) -> String {

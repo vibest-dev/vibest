@@ -14,7 +14,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-start\" and .itemSelected)",
+    "any(.elements[]; .key == \"start-page-h/cards\")",
     "any(.elements[]; .focused and (.path | tostring | contains(\"start-field\")))"
   ]
 }

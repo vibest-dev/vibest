@@ -3,7 +3,8 @@
   "programs": [
     {
       "words": ["gh", "repos/acme/vibest/pulls/31"],
-      "code": 1
+      "code": 1,
+      "stderr": "gh: Server Error (HTTP 502)\n"
     },
     {
       "words": [
@@ -39,15 +40,9 @@
       "key": "project-github.com/acme/vibest"
     },
     {
-      "t": 0.6,
-      "type": "tap",
-      "key": "panel-add-button",
-      "wait_s": 2
-    },
-    {
       "t": 1.1,
       "type": "tap",
-      "key": "panel-add-item4",
+      "key": "tab-prs",
       "wait_s": 2
     },
     {
@@ -65,6 +60,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"pull-missing\")",
+    "any(.elements[]; .text == \"Can't read this diff. Server Error (HTTP 502)\")",
     "any(.elements[]; .key == \"pull-file-app/cart.go\")",
     "any(.elements[]; (.text // \"\") | contains(\"Showing the first 2 of 240 files.\"))"
   ]

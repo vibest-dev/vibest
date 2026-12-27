@@ -111,6 +111,7 @@ export const make = Effect.gen(function* () {
 
     activeEvents: Effect.fn("AutomationStore.activeEvents")(queries.activeEvents, Effect.orDie),
 
+    hasUnfinishedRun: Effect.fn("AutomationStore.hasUnfinishedRun")(queries.hasUnfinishedRun, Effect.orDie),
     hasPendingInboxMessage: Effect.fn("AutomationStore.hasPendingInboxMessage")(
       queries.hasPendingInboxMessage,
       Effect.orDie,

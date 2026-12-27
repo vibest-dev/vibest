@@ -59,10 +59,11 @@ describe("HarnessAdapter", () => {
     assert.strictEqual(run.stdout.toString().trim(), "/opt/vibest/bin:/usr/bin:/bin")
   })
 
-  it("claude starts with the variable that returns it to its start directory after each command, new or resumed", () => {
+  it("claude starts with the variables that return it to its start directory after each command and keep a dangerous removal's question open, new or resumed", () => {
     for (const resume of [false, true])
       assert.deepStrictEqual(Harness.harnessEnv(claude, { ...input, resume }).launchEnv, {
         CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1",
+        CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT: "1",
       })
   })
 
@@ -731,5 +732,16 @@ describe("a 0.0.2-beta.17 execution end", () => {
     } finally {
       transcripts.delete(transcript)
     }
+  })
+})
+
+describe("a Grok Build call that asks to leave plan mode", () => {
+  it("is exit_plan_mode, or SwitchMode while in plan mode", () => {
+    const asks = (toolName: string, permissionMode: string) => grok.asksForPlan?.({ toolName, permissionMode })
+
+    assert.isTrue(asks("exit_plan_mode", "plan"))
+    assert.isTrue(asks("SwitchMode", "plan"))
+    assert.isFalse(asks("SwitchMode", "bypassPermissions"))
+    assert.isFalse(asks("read_file", "plan"))
   })
 })

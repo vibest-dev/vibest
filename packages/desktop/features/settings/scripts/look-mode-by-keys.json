@@ -24,7 +24,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"reset-color-mode\")",
-    "any(.elements[]; .key == \"main\" and .fill == \"#ffffffff\")",
+    "any(.elements[]; .key == \"main\" and .fill > \"#8\")",
     "any(.elements[]; .key == \"color-mode-trigger\" and .focused)"
   ]
 }

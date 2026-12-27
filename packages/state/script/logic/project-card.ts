@@ -24,6 +24,16 @@ export const projectCards = () => [
     home,
   }),
   card("the card says that agents wait for the person", { scenario: "focus", project: "h/focus", home }),
+  card("the card says only who waits for the person while no agent works", {
+    scenario: "machines",
+    project: "git.example.com/shop/api+git.example.com/shop/web",
+    home,
+  }),
+  card("the card counts the open agents as idle while none works or waits for the person", {
+    scenario: "focus",
+    project: "h/idle",
+    home,
+  }),
   card("no agent runs in the project", { scenario: "machines", project: "h/tool", home }),
   tail("a short folder is written whole", { folder: "~/code/shop" }),
   tail("a long one shows its last two parts", {

@@ -5,7 +5,9 @@
 
 use std::time::Duration;
 
-use rune::{Anim, Curve, Easing, Spring, SpringPair, Transition};
+use rune::{Anim, Curve, Easing, El, Spring, SpringPair, Transition};
+
+use crate::style::SPACING_2;
 
 /// Colours, and text that takes another's place, in seconds.
 pub const FAST: f32 = 0.12;
@@ -31,7 +33,17 @@ pub const fn glide(seconds: f32) -> Anim {
     Anim::new(Curve::tween(seconds, GLIDE))
 }
 
+/// What takes another's place whole, without a moment in which both are there: a page, or the name over a conversation.
+pub fn at_once(el: El) -> El {
+    el.mount_whole().transition(Transition::none())
+}
+
 /// How a row, a menu or a dialog comes and goes.
 pub fn fade() -> Transition {
     Transition::opacity().springs(SpringPair::new(Spring::new(BASE, 0.0), Spring::new(FAST, 0.0)))
+}
+
+/// How a sheet over the window comes and goes: from a little above its place.
+pub fn sheet() -> Transition {
+    fade().combined(Transition::offset(0.0, -SPACING_2))
 }

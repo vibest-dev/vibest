@@ -90,6 +90,84 @@
           "runCount": 1,
           "lastRunAt": 3,
           "lastOutcome": "fired"
+        },
+        {
+          "automationId": "aut_000000000004FixtureFixture",
+          "name": "Check the backup",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000001fFixtureFixture"
+          },
+          "timeZone": "UTC",
+          "failures": 0,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "trigger": {
+            "type": "at",
+            "at": "2026-01-02T09:00:00Z"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "The demo starts."
+          },
+          "status": "done",
+          "runCount": 1,
+          "lastRunAt": 4,
+          "lastOutcome": "fired"
+        },
+        {
+          "automationId": "aut_000000000005FixtureFixture",
+          "name": "Ask for the numbers",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000001fFixtureFixture"
+          },
+          "timeZone": "UTC",
+          "failures": 0,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "trigger": {
+            "type": "at",
+            "at": "2026-01-02T09:00:00Z"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "The demo starts."
+          },
+          "status": "done",
+          "runCount": 1,
+          "lastRunAt": 5,
+          "lastOutcome": "fired"
+        },
+        {
+          "automationId": "aut_000000000006FixtureFixture",
+          "name": "Remind me of the call",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000001fFixtureFixture"
+          },
+          "timeZone": "UTC",
+          "failures": 0,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "trigger": {
+            "type": "at",
+            "at": "2026-01-02T09:00:00Z"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "The demo starts."
+          },
+          "status": "done",
+          "runCount": 1,
+          "lastRunAt": 6,
+          "lastOutcome": "fired"
         }
       ],
       "cursor": {}

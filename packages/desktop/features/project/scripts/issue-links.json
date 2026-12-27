@@ -31,8 +31,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"issue-chip-iss_000000000002FixtureFixture-0\")",
-    "any(.elements[]; .key == \"issue-chip-iss_000000000002FixtureFixture-1\")",
-    "any(.elements[]; .key == \"issue-chip-iss_000000000002FixtureFixture-2\")"
+    "any(.elements[]; .text == \"2 links\")",
+    "any(.elements[]; .text == \"#7\")",
+    "all(.elements[]; .text != \"report.pdf\")"
   ]
 }

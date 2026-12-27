@@ -12,11 +12,11 @@ use vibest_state::confirm_text::{confirm_title, name_list};
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::model::{HERE_WITHIN, out_of_core};
 use vibest_state::project_tabs::{TabEntry, terminal_tab_key};
-use vibest_state::split_layout::{Side, SplitLayout, environment_of, terminal_of};
+use vibest_state::split_layout::{Side, environment_of, terminal_of};
 use vibest_state::terminal_tabs::{self, CoreTerminals};
 use vibest_terminal::hc::{Core, Events, Stream};
 
-use super::{Beside, Event, Store, session_of};
+use super::{Beside, Event, Store};
 use crate::cores::Cores;
 use crate::live::RETRY;
 use crate::work::{Wake, blocking};
@@ -40,13 +40,8 @@ pub struct Closing {
 pub struct Renaming {
     pub title: &'static str,
     pub now: String,
-    of: Named,
-}
-
-#[derive(Clone, Debug)]
-enum Named {
-    Tab { project: String, key: String },
-    Pane(String),
+    project: String,
+    key: String,
 }
 
 /// What herdr-core says about its terminals. The window takes a copy when it says something new.
@@ -144,15 +139,14 @@ impl Store {
 
     /// The folder a pane is in, and its machine as herdr-core knows it; None when it is out of reach.
     pub fn folder_of(&self, pane: &str) -> Option<(String, Option<String>)> {
-        let group = self.group()?;
-        let mut members = group.members.iter();
+        let mut members = self.groups.iter().flat_map(|group| &group.members);
         let place = &members
             .find(|member| Some(member.place.environment_id.as_str()) == environment_of(pane))?
             .place;
         if place.label.is_some() && place.machine.is_none() {
             return None;
         }
-        let started = || Some(session_of(group, pane)?.session.directory.as_str().to_string());
+        let started = || Some(self.session_at(pane)?.session.directory.as_str().to_string());
         Some((self.folder_in(pane).or_else(started)?, place.machine.clone()))
     }
 
@@ -168,12 +162,11 @@ impl Store {
         let Some(member) = there.or(group.members.first()).cloned() else {
             return;
         };
-        let beside = self.shown_layout().filter(|_| {
+        let beside = self.shown_key().filter(|_| {
             let on_screen = self.group().is_some_and(|group| group.key == project);
             on_screen && line.is_none()
         });
-        let folder = beside.and_then(|layout| {
-            let pane = layout.focused();
+        let folder = beside.as_deref().and_then(|pane| {
             let is_there = environment_of(pane) == Some(member.place.environment_id.as_str());
             self.folder_in(pane).filter(|_| is_there)
         });
@@ -282,7 +275,7 @@ impl Store {
     /// Closes tabs. A session runs on, and a main one keeps its tab; the terminals end. None when that is done, else what
     /// to ask first.
     pub fn close_tabs(&mut self, project: &str, keys: &[String]) -> Option<Closing> {
-        let tabs = self.tabs(project).iter();
+        let tabs = self.all_tabs(project);
         let tabs: Vec<&TabEntry> = tabs.filter(|tab| tab.closable() && keys.contains(&tab.key())).collect();
         let title = match tabs.as_slice() {
             [tab] => confirm_title("Close", tab.label()),
@@ -290,36 +283,11 @@ impl Store {
         };
         let sessions = tabs.iter().filter(|tab| matches!(tab, TabEntry::Session { .. }));
         let sessions = sessions.map(|tab| tab.key()).collect();
-        let layouts = tabs.iter().map(|tab| self.splits.of(&tab.key()));
-        let addresses = layouts.flat_map(|layout| {
-            let terminals = layout.recent().filter_map(terminal_of);
-            terminals.map(String::from).collect::<Vec<_>>()
-        });
-        let addresses = addresses.collect();
+        let addresses = tabs
+            .iter()
+            .filter_map(|tab| terminal_of(&tab.key()).map(String::from))
+            .collect();
         self.end(title, addresses, project, sessions)
-    }
-
-    /// Closes a pane of the tab on screen, and with the last one the tab. Without a name it is the one with the keyboard.
-    /// The same answer as of `close_tabs`.
-    pub fn close_pane(&mut self, pane: Option<&str>) -> Option<Closing> {
-        let (project, key) = self.shown()?;
-        let layout = self.splits.of(&key);
-        let pane = pane.unwrap_or(layout.focused());
-        if !self.tab()?.closes(pane) {
-            return None;
-        }
-        if !layout.is_split() {
-            return self.close_shown();
-        }
-        if let Some(address) = terminal_of(pane) {
-            return self.end("Close this pane?".into(), vec![address.into()], &project, vec![]);
-        }
-        // A session runs on; the tab goes on as the terminal used before it.
-        let close = |layout: &mut SplitLayout| {
-            layout.close(pane);
-        };
-        self.change_splits(|splits| splits.change(&key, close));
-        None
     }
 
     /// Ends terminals at once when no program runs in one. Their tabs and panes go once the core says that they ended, as
@@ -386,28 +354,12 @@ impl Store {
     }
 
     pub fn renaming_tab(&self, project: &str, key: &str) -> Option<Renaming> {
-        let tab = self.tabs(project).iter().find(|tab| tab.key() == key)?;
+        let tab = self.all_tabs(project).find(|tab| tab.key() == key)?;
         Some(Renaming {
             title: "Rename tab",
             now: tab.label().to_string(),
-            of: Named::Tab {
-                project: project.into(),
-                key: key.into(),
-            },
-        })
-    }
-
-    /// The name of a pane of the tab on screen, the one with the keyboard when none is given; of the tab itself while it
-    /// is not split.
-    pub fn renaming_pane(&self, pane: Option<&str>) -> Option<Renaming> {
-        let Some(layout) = self.shown_layout().filter(SplitLayout::is_split) else {
-            return self.renaming_shown();
-        };
-        let pane = pane.unwrap_or(layout.focused());
-        Some(Renaming {
-            title: "Rename pane",
-            now: self.pane_title(&layout, pane).to_string(),
-            of: Named::Pane(pane.into()),
+            project: project.into(),
+            key: key.into(),
         })
     }
 
@@ -417,10 +369,7 @@ impl Store {
             return;
         }
         let name = Some(name).filter(|name| !name.is_empty());
-        match renaming.of {
-            Named::Tab { project, key } => self.rename_tab(&project, &key, name),
-            Named::Pane(pane) => self.arrange_panes(|layout| layout.give_name(&pane, name)),
-        }
+        self.rename_tab(&renaming.project, &renaming.key, name);
     }
 
     /// The project and the key of the tab on screen.

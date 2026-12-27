@@ -1,0 +1,60 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000020FixtureFixture/form": {
+      "data": [
+        {
+          "id": "req_1",
+          "title": "Plan",
+          "description": "# Wait before a retry\n\nWait 100 ms, then twice as long.",
+          "metadata": {
+            "kind": "plan"
+          },
+          "facts": [],
+          "fields": [
+            {
+              "key": "choice",
+              "type": "string",
+              "required": true,
+              "options": [
+                {
+                  "value": "yes",
+                  "label": "Yes"
+                },
+                {
+                  "value": "no",
+                  "label": "No"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-ses_000000000020FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Plan\")",
+    "any(.elements[]; .key == \"chat-option-yes-attention:session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\")",
+    "any(.elements[]; .key == \"chat-option-no-attention:session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\")"
+  ],
+  "settings": {
+    "colorMode": "light"
+  }
+}

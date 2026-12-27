@@ -70,12 +70,11 @@ it("counts terminal questions and unseen failures once, leaving out failed helpe
 
   const state = { ...emptyState(""), sessions, environments: [environmentOf(MINI, "Mini", "unreachable")] }
 
-  expect(waitingAgents(state, [ask]).map(({ session }) => session.sessionId)).toEqual([
-    "waiting",
-    "helper",
-    "failure",
-    "failed-turn",
-  ])
+  expect(
+    waitingAgents(state, [ask, { ...ask, sessionId: "helper", attentionId: "att_2" }]).map(
+      ({ session }) => session.sessionId,
+    ),
+  ).toEqual(["waiting", "helper", "failure", "failed-turn"])
 })
 
 it("does not count a failed helper as a root when its archived starter disappears from the tree", () => {
@@ -133,13 +132,11 @@ describe("focusOf", () => {
 })
 
 describe("a failed agent in the Overview", () => {
-  it("stopped with an error, and why, until it was seen, also with an open attention item", () => {
-    const execution = {
-      executionId: 1,
-      outcome: "failed",
-      summary: "\nusage limit reached\nTry again later",
-      endedAt: 1,
-    } as const
+  it.each([
+    ["usage limit reached", "usage limit reached"],
+    ["\nusage limit reached\nTry again later", "usage limit reached…"],
+  ])("shows the failure until seen, even with an open attention item: %j", (summary, detail) => {
+    const execution = { executionId: 1, outcome: "failed", summary, endedAt: 1 } as const
 
     const lines = (needs: "answer" | "look" | null) =>
       focusOf(
@@ -148,7 +145,7 @@ describe("a failed agent in the Overview", () => {
         [],
       ).needsYou.map((item) => [item.title, item.detail])
 
-    expect(lines("look")).toEqual([["Coordinator stopped with an error", "usage limit reached…"]])
+    expect(lines("look")).toEqual([["Coordinator stopped with an error", detail]])
     expect(lines("answer")).toEqual(lines("look"))
     expect(lines(null)).toEqual([])
   })

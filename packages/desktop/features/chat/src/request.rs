@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
+use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::diff;
 use rune_kit::headless::Dialog;
 use rune_kit::markdown::{Block, parse};
@@ -19,27 +19,29 @@ use vibest_api::manual::FormValue;
 use vibest_api::types::{SessionForm, SessionPermission, SessionStepKind as Kind};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::asked::{Ask, Offer, Question, Reply, fill, kind_of};
+use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind_of};
 use vibest_ui::parts::{icon_button, pill};
+use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
-    BODY, BODY_MEDIUM, CARD_INSET_X, HEADING, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, RADIUS,
+    BUTTON_XS_PADDING, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2,
+    SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
+use crate::asking;
 use crate::field::{self, DRAFTS};
 use crate::line::markdown;
 use crate::step::{DIFF_MAX, output};
 
 /// The lines of a plan the card shows after its title.
 const PLAN_LINES: usize = 3;
-const PLAN_WIDTH: f32 = 720.0;
 const PLAN_HEIGHT: f32 = 560.0;
 
-static CARDS: Slot<Cards> = Slot::new();
+pub static CARDS: Slot<Cards> = Slot::new();
 
 #[derive(Default)]
-struct Cards {
+pub struct Cards {
     /// The card of each pane whose agent asks something.
     open: HashMap<String, Card>,
     /// The pane whose plan is read.
@@ -93,19 +95,43 @@ pub fn entry(app: &App, pane: &str) -> String {
     }
 }
 
-/// Keeps the card of the oldest request; what was written for one that is gone goes with it.
-pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
-    let Some(asks) = app[&STORE].chat(pane).map(|chat| &chat.asks) else {
-        return false;
+/// Keeps the card of the oldest request; what was written for one that is gone goes with it. Whether something changed,
+/// and the words of the page Attention for a request that was answered elsewhere.
+pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> (bool, Option<String>) {
+    let asks = match asking::pane_at(pane) {
+        Some(at) => app[&STORE].all_asked(at),
+        None => match app[&STORE].chat(pane) {
+            Some(chat) => &chat.asks,
+            None => return (false, None),
+        },
     };
     let (many, old) = (asks.len(), app[&CARDS].open.get(pane));
     let is_same = old.map(|card| card.ask.id()) == asks.first().map(Ask::id);
     if is_same && old.is_none_or(|card| card.many == many) {
-        return false;
+        return (false, None);
+    }
+    let is_attention = asking::pane_at(pane).is_some();
+    // How the answer of this page fared: None when it sent none, or it did not get through.
+    let sent = asking::pane_at(pane)
+        .zip(old)
+        .and_then(|(at, old)| app[&STORE].replied(at, old.ask.id()));
+    // What becomes of the words is known once the answer has arrived or not.
+    if !is_same && sent == Some(false) {
+        return (false, None);
     }
     let had_keyboard = old.is_some_and(|card| card.has_keyboard);
     let said = old.filter(|_| !is_same).and_then(|card| card.said.clone());
     let card = asks.first().filter(|_| !is_same).map(|ask| Card::new(ask.clone()));
+    // On the page Attention the words are for one request: the next one starts with an empty field.
+    let mut lost = None;
+    if let Some(old) = old.filter(|_| is_attention && !is_same) {
+        let field = app[&DRAFTS]
+            .by_pane
+            .get(pane)
+            .map_or("", |draft| draft.edit.text.as_str());
+        lost = old.unsent(field).filter(|_| sent != Some(true));
+        app[&DRAFTS].of(pane).write(String::new());
+    }
     let cards = &mut app[&CARDS];
     if !is_same {
         cards.open.remove(pane);
@@ -128,11 +154,12 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
         if let Some(said) = said {
             draft.answered(&said);
         }
-        if is_new {
+        // What is written on the page Attention is never a message.
+        if is_new && !is_attention {
             draft.asked();
         }
     }
-    true
+    (true, lost)
 }
 
 /// Closes the card of a pane whose conversation is gone.
@@ -175,6 +202,17 @@ impl Card {
             said: None,
             ask,
         }
+    }
+
+    /// What the person wrote for the request, in the order of its questions; `field` holds that of the one on the page.
+    fn unsent(&self, field: &str) -> Option<String> {
+        let own = self.taken.iter().enumerate();
+        let own = own.map(|(at, (_, own))| if at == self.at { field } else { own });
+        // A permission has no questions.
+        let own = own.chain(self.taken.is_empty().then_some(field));
+        let words = own.map(str::trim).filter(|words| !words.is_empty());
+        let words = words.collect::<Vec<_>>().join("\n\n");
+        (!words.is_empty()).then_some(words)
     }
 
     /// The offer that the words of the field go with.
@@ -297,7 +335,7 @@ fn reply(app: &mut App, pane: &str, reply: Reply, said: Option<String>) {
     if let Some(card) = app[&CARDS].open.get_mut(pane) {
         card.said = said;
         let id = card.ask.id().to_owned();
-        app[&STORE].reply(pane, &id, reply);
+        app[&STORE].reply(asking::pane_at(pane).unwrap_or(pane), &id, reply);
     }
 }
 
@@ -311,6 +349,7 @@ pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
     let Some(question) = questions.get(card.at) else {
         return card.with_words().map(|_| match card.ask.plan() {
             Some(_) => "Or say what to change",
+            None if asking::pane_at(pane).is_some() => "What should it do instead?",
             None => "Or tell the agent what to do instead",
         });
     };
@@ -398,7 +437,12 @@ fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key != Key::Enter || event.mods != rune::Mods::NONE || !is_on_card {
         return false;
     }
-    let mut offers = app[&CARDS].open.get(pane).into_iter().flat_map(|card| &card.offers);
+    let card = app[&CARDS].open.get(pane);
+    // On the page Attention a plan is answered by a press of one of its buttons only.
+    if asking::pane_at(pane).is_some() && card.is_some_and(|card| card.ask.plan().is_some()) {
+        return false;
+    }
+    let mut offers = card.into_iter().flat_map(|card| &card.offers);
     match offers.find(|offer| offer.is_narrowest).cloned() {
         Some(yes) => give(app, pane, &yes),
         None => go_on(app, pane, tx),
@@ -407,12 +451,13 @@ fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
-pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
+/// `field` is where the answer is written, when the card has it over its buttons rather than under it.
+pub fn card(app: &App, cx: &Cx<App>, pane: &str, field: Option<El>) -> Option<El> {
     let card = app[&CARDS].open.get(pane)?;
     let many = card.many;
     let k = &cx.kit();
     let p = &k.ext::<Palette>();
-    let say = |words: String| text(words).font(META).color(p.muted);
+    let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
     let many = (many > 1).then(|| say(format!("1 of {many}")));
     let who = card.ask.subagent().map(|agent| say(format!("{agent} asks")));
     let top = (many.is_some() || who.is_some()).then(|| {
@@ -420,14 +465,20 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
         top.children(many).children(who)
     });
     let drawn = Drawn { app, pane, card, k, p };
-    let body = match &card.ask {
+    let mut body = match &card.ask {
         Ask::Permission(asked) => drawn.permission(asked),
         Ask::Form(form) if card.ask.plan().is_some() => drawn.plan(form),
         Ask::Form(_) => drawn.questions(),
     };
-    let [pressed, left, held] = std::array::from_fn(|_| pane.to_owned());
+    let buttons = body.pop();
+    let [pressed, left, held, clicked] = std::array::from_fn(|_| pane.to_owned());
+    // Its text can be selected, and a click on that gives the card the keyboard all the same.
+    let body = readable(col().w_full().gap(INLINE_GAP).children(top).children(body))
+        .key(format!("chat-asked-{pane}"))
+        .label("The agent asks")
+        .on_background_press(move |_: &mut App, tx: &mut Tx| tx.focus(key(&clicked), tx.by_keys()));
     // The conversation goes on under it.
-    let card = popover::raised(k, col(), RADIUS)
+    let card = popover::raised(k, col(), CARD_ROUNDED)
         .key(key(pane))
         .label("The agent asks")
         .role("group")
@@ -450,11 +501,12 @@ pub fn card(app: &App, cx: &mut Cx<App>, pane: &str) -> Option<El> {
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec::default())
-        .px(CARD_INSET_X)
-        .py(INLINE_GAP)
+        .px(SPACING_3)
+        .py(SPACING_2)
         .gap(INLINE_GAP)
-        .children(top)
-        .children(body)
+        .child(body)
+        .children(field)
+        .children(buttons)
         .transition(motion::fade());
     Some(card)
 }
@@ -473,12 +525,15 @@ impl Drawn<'_> {
     }
 
     fn title(&self, title: &str) -> El {
-        text(title).font(BODY_MEDIUM).color(self.p.foreground).wrap_anywhere()
+        text(title)
+            .font(TEXT_SM_MEDIUM)
+            .color(self.p.foreground)
+            .wrap_anywhere()
     }
 
     /// A path from the session's folder on, as the steps say it.
     fn local<'t>(&self, title: &'t str) -> &'t str {
-        let session = self.app[&STORE].session_at(self.pane);
+        let session = self.app[&STORE].session_at(asking::pane_at(self.pane).unwrap_or(self.pane));
         let path = session.and_then(|session| title.strip_prefix(session.session.directory.as_str()));
         path.and_then(|path| path.strip_prefix('/')).unwrap_or(title)
     }
@@ -488,14 +543,16 @@ impl Drawn<'_> {
             "" => &asked.action,
             title => title,
         };
+        let title = self.not_said_above(asked, title);
         // The title is whole, also a long path: it wraps.
-        let sign = icon(glyph(kind_of(asked)), INLINE_ICON).color(self.p.blocked);
+        let sign = icon(glyph(kind_of(asked)), SIZE_ICON).color(self.p.blocked);
         let head = row()
             .w_full()
             .items_start()
             .gap(INLINE_GAP)
-            .child(row().h(BODY.line_height).center_y().child(sign))
+            .child(row().h(TEXT_SM.line_height).center_y().child(sign))
             .child(self.title(title).grow(1.0).shrink().min_w(0.0));
+        let head = (!title.is_empty()).then_some(head);
         let detail = match &self.card.edit {
             Some(edit) => {
                 let name = self.name("edit");
@@ -515,19 +572,32 @@ impl Drawn<'_> {
             None if asked.detail.is_empty() || asked.detail == asked.title => None,
             None => Some(output(&self.name("asked"), &self.card.detail, self.k)),
         };
-        [head]
-            .into_iter()
+        head.into_iter()
             .chain(detail)
             .chain(self.facts(&asked.facts))
             .chain([self.offered(None)])
             .collect()
     }
 
+    /// The title without the name of a tool that the headline of the page Attention has said, over the card.
+    fn not_said_above<'t>(&self, asked: &SessionPermission, title: &'t str) -> &'t str {
+        let session = asking::pane_at(self.pane).and_then(|pane| self.app[&STORE].session_at(pane));
+        let Some(session) = session.filter(|_| kind_of(asked) == Kind::Other) else {
+            return title;
+        };
+        let line = said(session, Some(&self.card.ask)).line;
+        match title.split_once(" · ") {
+            Some((name, rest)) if line.ends_with(name) => rest,
+            None if line.ends_with(title) => "",
+            _ => title,
+        }
+    }
+
     fn plan(&self, form: &SessionForm) -> Vec<El> {
         let mut lines = self.card.plan.iter().map(String::as_str);
         let title = lines.next().unwrap_or_default();
         let first = lines.take(PLAN_LINES);
-        let first = first.map(|line| text(line).font(BODY).color(self.p.muted).truncate());
+        let first = first.map(|line| text(line).font(TEXT_SM).color(self.p.muted_foreground).truncate());
         let pane = self.pane.to_owned();
         let read = Button::new("Read plan")
             .variant(ButtonVariant::GhostMuted)
@@ -538,15 +608,19 @@ impl Drawn<'_> {
         [self.title(title), col().w_full().children(first)]
             .into_iter()
             .chain(self.facts(&form.facts))
-            .chain([self.offered(Some(read))])
+            // The words of the first button stand under the words above it.
+            .chain([self.offered(Some(read)).ml(-BUTTON_XS_PADDING)])
             .collect()
     }
 
     /// What else a yes allows, a line each.
     fn facts(&self, facts: &[String]) -> Option<El> {
-        let lines = facts
-            .iter()
-            .map(|fact| text(fact.as_str()).font(META).color(self.p.dim).wrap_anywhere());
+        let lines = facts.iter().map(|fact| {
+            text(fact.as_str())
+                .font(TEXT_XS)
+                .color(self.p.muted_foreground)
+                .wrap_anywhere()
+        });
         (!facts.is_empty()).then(|| col().w_full().children(lines))
     }
 
@@ -573,7 +647,7 @@ impl Drawn<'_> {
         let chosen = self.card.chosen(at, question);
         let many = questions.len();
         let header = question.header;
-        let header = header.map(|header| text(header).font(META).color(self.p.muted).key("header"));
+        let header = header.map(|header| text(header).font(TEXT_XS).color(self.p.muted_foreground).key("header"));
         let picks = |choice: usize| {
             let pane = self.pane.to_owned();
             move |app: &mut App| {
@@ -625,7 +699,7 @@ impl Drawn<'_> {
             .build(k)
             .key(self.name("next"));
         let place = (many > 1).then(|| format!("Question {} of {many}", at + 1));
-        let place = place.map(|place| text(place).font(META).color(self.p.dim));
+        let place = place.map(|place| text(place).font(TEXT_XS).color(self.p.muted_foreground));
         let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place).key("foot");
         let question = self.title(question.words).key("question");
@@ -648,13 +722,14 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let window = cx.window_size();
-    let (width, height) = (PLAN_WIDTH.min(window.0 * 0.9), PLAN_HEIGHT.min(window.1 * 0.8));
+    let (width, height) = (SIZE_READ.min(window.0 * 0.9), PLAN_HEIGHT.min(window.1 * 0.8));
     let head = row()
         .w_full()
-        .px(CARD_INSET_X)
-        .py(INLINE_GAP)
+        .pl(SPACING_4)
+        .pr(SPACING_3)
+        .py(SPACING_3)
         .center_y()
-        .child(text("Plan").font(HEADING).color(p.foreground))
+        .child(text("Plan").font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .child(spacer())
         .child(
             icon_button(&icons::X, "Close", false)
@@ -662,12 +737,8 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .build(&k)
                 .key("chat-plan-close"),
         );
-    let words = markdown(app, pane, "plan", plan, p.foreground, false, &k).build(&k);
-    let words = col()
-        .w_full()
-        .px(2.0 * CARD_INSET_X)
-        .pb(2.0 * CARD_INSET_X)
-        .child(words);
+    let words = selectable(markdown(app, pane, "plan", plan, p.foreground, false, &k).build(&k));
+    let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")
         .w_full()
@@ -677,7 +748,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .scroll(ScrollSpec::default())
         .child(words);
     let sheet = col().size(width, height).child(head).child(k.scroll_bar(words));
-    let sheet = popover::raised(&k, sheet, RADIUS).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    let sheet = popover::raised(&k, sheet, RADIUS_XL).transition(motion::sheet());
     Dialog::new("chat-plan")
         .open(true)
         .modal(true)
@@ -701,76 +772,4 @@ fn glyph(kind: Kind) -> &'static Icon {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    /// A card with one choice first, and then a question that takes several.
-    fn asks_two() -> Card {
-        let options = json!([{ "value": "yes", "label": "Yes" }, { "value": "no", "label": "No" }]);
-        let fields = ["string", "multiselect"].iter().enumerate().map(|(at, kind)| {
-            json!({ "key": format!("q{at}"), "type": kind, "title": "Go on?", "options": options, "custom": true })
-        });
-        let form = json!({ "id": "r", "title": "Questions", "metadata": { "kind": "question" }, "facts": [],
-            "fields": fields.collect::<Vec<_>>() });
-        Card::new(Ask::Form(serde_json::from_value(form).unwrap()))
-    }
-
-    #[test]
-    fn each_question_is_answered_with_its_own_choice_or_words() {
-        let mut card = asks_two();
-        assert_eq!(card.answers(), None);
-        card.choose(0);
-        // Writing gives the one choice back.
-        card.wrote();
-        assert_eq!(card.answers(), None);
-        card.keep(Some("Later".into()));
-        card.at = 1;
-        assert_eq!(card.answers(), None, "the one on the page has no answer");
-        card.choose(1);
-        card.wrote();
-        card.keep(Some("Ask Kim".into()));
-        let first = |words: &str| ("q0".to_string(), FormValue::String(words.into()));
-        let both = FormValue::Strings(vec!["no".into(), "Ask Kim".into()]);
-        let second = ("q1".to_string(), both);
-        assert_eq!(card.answers(), Some(vec![first("Later"), second.clone()]));
-        // A choice that is taken after the words counts, and they stay with their question.
-        card.at = 0;
-        card.choose(0);
-        assert_eq!(card.answers(), Some(vec![first("yes"), second]));
-        assert_eq!(card.taken[0].1, "Later");
-    }
-
-    /// agy closes its plan only with words.
-    #[test]
-    fn a_question_without_choices_waits_for_words() {
-        let field = json!({ "key": "q0", "type": "string", "title": "Plan", "required": true, "custom": true });
-        let form = json!({ "id": "r", "title": "Plan", "metadata": { "kind": "question" }, "facts": [],
-            "fields": [field] });
-        let mut card = Card::new(Ask::Form(serde_json::from_value(form).unwrap()));
-        assert!(card.offers.is_empty(), "no press closes it without words");
-        assert_eq!(card.filled(0, &card.ask.questions()[0]), None);
-        card.taken[0].1 = "Add a test".into();
-        let words = FormValue::String("Add a test".into());
-        assert_eq!(card.filled(0, &card.ask.questions()[0]), Some(("q0".into(), words)));
-    }
-
-    #[test]
-    fn an_edit_shows_its_lines_without_a_place() {
-        let edit = edited("--- /work/a.md\n+++ /work/a.md\n@@ -1,3 +1,3 @@\n ```\n-a\n+b\n ```");
-        assert_eq!(edit.as_deref(), Some("````diff\n ```\n-a\n+b\n ```\n````"));
-        assert_eq!(edited("the whole new file"), None);
-    }
-
-    #[test]
-    fn a_plan_reads_without_the_marks_of_markdown() {
-        let plan = "# Wait\n\n1. Change `wait()`.\n2. Change **2**\n   to **2000**.\n\n- Done\n\n```ts\nwait(2)\n```";
-        let mut lines = vec![];
-        read(&parse(plan), &mut lines);
-        assert_eq!(
-            lines,
-            ["Wait", "1. Change wait().", "2. Change 2 to 2000.", "• Done", "wait(2)"]
-        );
-    }
-}
+mod tests;

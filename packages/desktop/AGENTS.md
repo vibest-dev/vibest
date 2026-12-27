@@ -39,8 +39,8 @@ pub fn register(app: &mut Builder) {
   `app[&TABS]`. Changing a slot draws again what was drawn from it.
 - What a person can have done is a command, once: the palette, the menu bar and the keys all read that table. One without
   a button is an item of the menu bar.
-- The keys are fixed: `.keys(&["cmd+m"])` is for what every Mac app has and for what writes in a terminal, and nothing else
-  gets one. Every other key goes to the program in the terminal, and so does one whose command cannot run now.
+- The only app shortcuts are Cmd+B for the sidebar and Cmd+Shift+B for the panel. Other fixed keys are for standard
+  Mac commands and terminal editing. Unbound keys and keys whose commands cannot run go to the terminal program.
 - What is drawn over the page is a layer, which adds to the list that the menus of `rune_kit` also add to. A dialog has
   `El::modal` and a menu `El::on_escape`, so that Rune keeps the keyboard in it, closes it on Escape and gives the
   keyboard back.
@@ -64,13 +64,14 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     row()
         .gap(INLINE_GAP)
         .child(icon_button(&icons::PLUS, "New tab", false).on_press(new_tab).build(&k).key("new-tab"))
-        .child(text("Tabs").font(BODY).color(p.muted))
+        .child(text("Tabs").font(TEXT_SM).color(p.muted_foreground))
 }
 ```
 
-- `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of the theme
-  file. Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
+- `k` is what the controls of `rune_kit` are built with, and `p` has the colours of the theme by the names of `DESIGN.md`.
+  Text styles and sizes are constants in `style`, times and springs in `motion`, icons in `icons`,
   and the cards of harnesses and programs in `apps`.
+- Colours, sizes and text styles come from `/DESIGN.md`: change one there and run `pnpm --filter @vibest/ui design`.
 - `parts` has what the kit has not: a pane, a card, the marks of agents, issues, machines and files. A `pill`, `solid` or
   `danger` is a `Button` with our look.
 - A button with an icon alone has its words as a tooltip through `icon_button` or `.help(..)`.
@@ -80,7 +81,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
   from a list by typing: `choose::choose`. A page of its own over the page is a `Layer::Sheet`.
 - A menu's button is drawn in the page with `Menu::build_trigger`, and the menu itself in `Layer::Menu` with
   `Menu::build_overlay`. What scrolls goes through `k.scroll_bar(..)`.
-- Glass is under what floats, from `rune_kit::popover::raised` and the menus. It is solid with "Reduce transparency".
+- What floats is opaque and has one shadow, from `rune_kit::popover::raised` and the menus.
 
 ## Copied code
 
@@ -154,7 +155,8 @@ shortest.
   has it, such as the `plus` on each line of a diff, the first is taken; `df0.n2/gutter/plus` names the line too. A key
   with a name is written `Enter`, `Escape`, `Tab`, `Left`; Rune does not know `enter`.
 - `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
-  `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`.
+  `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`. `"at": 2.7` takes the tree and
+  the picture at that time instead, such as 0.1 s after a tap that has to show something at once.
 - On every script and story, Rune may have no `warnings`, such as text that runs past its box, and what a person can click
   or type into has a `.key(..)`, a role and a name: its own text, or `.label(..)` where it shows none, such as an icon
   button or a field. Tab reaches every button (`.focusable(true)` on what is not one of the kit's), where Enter and Space
@@ -196,10 +198,5 @@ rune inspect --socket /tmp/desktop.sock snap window.png
 - `cargo fmt` here, and `pnpm exec oxfmt` for the other files. A file of Rust has at most 800 lines.
 - The job `desktop` of `.github/workflows/ci.yml` checks the rest on Linux: clippy without warnings, tests, licences and the
   scripts. A file outside this folder that the code starts to read goes on its list of paths, in the job `changes`.
-- `bash scripts/rune.sh` comes before the first `cargo`: it makes `vendor/rune`, the one crate of Rune that
-  `vendor/rune.patch` changes, and cargo stops without it. The scripts here and the workflow run it by themselves. Rune is
-  changed only there, only for a fault that a person sees and our code cannot reach, and only until Rune has the repair:
-  Chinese text on light paper was drawn as heavy as white text. After raising Rune's revision, run it: a patch that no
-  longer fits stops it.
 - A new dependency is a line in the root `Cargo.toml` and `cargo metadata` for the lock file. After a merge conflict in
   `Cargo.lock`, take the base's and run `cargo metadata` again.

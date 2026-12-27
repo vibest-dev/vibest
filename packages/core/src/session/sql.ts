@@ -229,6 +229,14 @@ export const openExecution = (sql: SqlClient.SqlClient, sessionId: string) =>
     Effect.map((rows) => rows[0]?.id),
   )
 
+export const unattended = (sql: SqlClient.SqlClient, sessionId: string) =>
+  sql<{ request: string; execution: number }>`SELECT substr(request_id, instr(request_id, 'aut:')) AS request,
+      recipient_execution_id AS execution FROM inbox
+    WHERE recipient_session_id = ${sessionId}
+      AND ((run_project_id IS NOT NULL AND request_id LIKE 'aut:%') OR request_id LIKE 'plan:%:aut:%')
+      AND recipient_execution_id = (SELECT max(id) FROM execution WHERE session_id = ${sessionId})
+    LIMIT 1`.pipe(Effect.map((rows) => rows[0]))
+
 export const wasTaken = (sql: SqlClient.SqlClient, id: string, execution: number) =>
   sql<{ taken: number }>`SELECT (started_at IS NOT NULL OR typed IS NOT NULL) AS taken
     FROM execution WHERE session_id = ${id} AND id = ${execution}`.pipe(Effect.map((rows) => rows[0]?.taken === 1))
@@ -327,42 +335,60 @@ export const sessionSql = (
 
   const running = sql`p_ended IS NULL`
 
+  const selectColumns = sql`s.id, s.project_id, s.agent, s.title,
+    s.created_at, s.ended_at, s.active_at, s.parent_session_id, s.needs_look,
+    s.origin_environment_id, s.origin_session_id,
+    EXISTS (SELECT 1 FROM attention a WHERE a.session_id = s.id AND a.resolved_at IS NULL) AS asks,
+    s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
+    p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
+    p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
+    p.ended_at AS p_ended, p.end_reason AS p_end_reason,
+    o.id AS o_id, o.process_id AS o_process, o.allocated_at AS o_allocated, o.started_at AS o_at,
+    l.id AS l_id, l.process_id AS l_process, l.outcome AS l_outcome, l.started_at AS l_at,
+    l.ended_at AS l_ended, l.reply AS l_reply, l.failure AS l_failure, l.failure_kind AS l_failure_kind`
+
   const selectRaw = (
     where: ReadonlyArray<Statement.Fragment>,
     filter?: Statement.Fragment,
     process?: number,
     page?: PageRequest,
-  ) =>
-    sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id, s.agent, s.title,
-        s.created_at, s.ended_at, s.active_at, s.parent_session_id, s.needs_look,
-        s.origin_environment_id, s.origin_session_id,
-        EXISTS (SELECT 1 FROM attention a WHERE a.session_id = s.id AND a.resolved_at IS NULL) AS asks,
-        s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
-        p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
-        p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
-        p.ended_at AS p_ended, p.end_reason AS p_end_reason,
-        o.id AS o_id, o.process_id AS o_process, o.allocated_at AS o_allocated, o.started_at AS o_at,
-        l.id AS l_id, l.process_id AS l_process, l.outcome AS l_outcome, l.started_at AS l_at,
-        l.ended_at AS l_ended, l.reply AS l_reply, l.failure AS l_failure, l.failure_kind AS l_failure_kind
-      FROM session s LEFT JOIN process p ON p.session_id = s.id
-          AND p.id = ${process === undefined ? sql`s.process_id` : process}
+  ) => {
+    const processRef = process === undefined ? sql`s.process_id` : sql`${process}`
+    const whereClause = where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`
+    const joinProcess = sql`LEFT JOIN process p ON p.session_id = s.id AND p.id = ${processRef}`
+
+    const detailJoins = sql`${joinProcess}
         LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
         LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
-          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
-      ${where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`})
-    ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id
-    ${pageLimit(sql, page)}`
+          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)`
+
+    if (filter === undefined && page === undefined)
+      return sql<SessionColumns>`SELECT ${selectColumns} FROM session s ${detailJoins} ${whereClause} ORDER BY s.created_at, s.id`
+
+    const pageCte =
+      filter === undefined
+        ? sql`SELECT s.id FROM session s ${whereClause} ORDER BY s.created_at, s.id ${pageLimit(sql, page)}`
+        : sql`SELECT id FROM (SELECT s.id, s.created_at, s.ended_at, p.id AS p_id, p.ended_at AS p_ended
+              FROM session s ${joinProcess} ${whereClause})
+            WHERE ${filter} ORDER BY created_at, id ${pageLimit(sql, page)}`
+
+    return sql<SessionColumns>`WITH page AS (${pageCte})
+      SELECT ${selectColumns} FROM page JOIN session s ON s.id = page.id ${detailJoins} ORDER BY s.created_at, s.id`
+  }
 
   const briefs = (ids: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       if (ids.length === 0) return new Map<string, SessionBrief>()
 
-      const rows = yield* sql<{ id: string; task: string | null }>`SELECT s.id,
+      const rows = yield* sql<{ id: string; directory: string; task: string | null }>`SELECT s.id, s.directory,
           (SELECT i.text FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task
         FROM session s WHERE ${sql.in("s.id", ids)}`
 
       return new Map(
-        rows.map((row): [string, SessionBrief] => [row.id, { task: row.task === null ? null : unwrapped(row.task) }]),
+        rows.map((row): [string, SessionBrief] => [
+          row.id,
+          { directory: row.directory, task: row.task === null ? null : unwrapped(row.task) },
+        ]),
       )
     })
 

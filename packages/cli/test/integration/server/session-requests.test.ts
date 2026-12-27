@@ -3,7 +3,7 @@ import { asCli, asSession, client, failureTag, test } from "@vibest/cli/fakes/rp
 import { runWorking, sqlNotices } from "@vibest/cli/fakes/sessions-helpers"
 import { withHeaders } from "@vibest/client/unix-http"
 import { HARNESSES, PI } from "@vibest/core/fakes/harnesses"
-import { settled, until, untilVirtual } from "@vibest/core/fakes/observe"
+import { settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import type { HarnessDefinition } from "@vibest/core/plugin/domains"
 import { SessionStore } from "@vibest/core/session/store"
@@ -12,6 +12,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { SessionId } from "@vibest/schema/id"
 import type { Permission } from "@vibest/schema/permission"
 import { Effect, Fiber, Stream } from "effect"
+import { TestClock } from "effect/testing"
 
 const asking: HarnessDefinition = {
   ...PI,
@@ -180,6 +181,66 @@ test(
     yield* terminalSays("blocked")
     const [, plain] = yield* notices(2)
     assert.match(plain!, /^ses_\w+ \(task\) \(pi\) is reported blocked by its terminal runtime since \d\d:\d\d$/)
+  }),
+  { harnesses: [asking, ...HARNESSES.filter((harness) => harness.id !== "pi")] },
+)
+
+test(
+  "the parent reads once what a background agent of a session asks the user, also when the session's own turn has ended, and nothing when no question is open then",
+  Effect.gen(function* () {
+    const herdr = yield* FakeRuntime
+    const repo = yield* makeRepository
+    const { id, sessions, sessionStore } = yield* runWorking(repo)
+    const running = String(yield* sessionStore.currentProcessId(id))
+    const api = yield* client
+    const user = (yield* asCli(api, repo))["server.session"]
+    const report = reporting(api, id, running)
+
+    const terminalSays = (status: "working" | "blocked") =>
+      herdr.updateAgent(id, (agent) => ({ ...agent, status })).pipe(Effect.andThen(sessions.check(id)))
+
+    const asks = (command: string) =>
+      Effect.gen(function* () {
+        const asked = yield* Effect.forkScoped(report("ask", command))
+        yield* until(
+          user["experimental.session.permission.list"]({ params: { sessionId: id } }),
+          ({ data }) => data.length === 1,
+        )
+        yield* terminalSays("blocked")
+
+        return report("settled", command).pipe(
+          Effect.andThen(Fiber.join(asked)),
+          Effect.andThen(terminalSays("working")),
+        )
+      })
+
+    const notices = Effect.gen(function* () {
+      yield* settled
+      yield* TestClock.adjust("4 seconds")
+      yield* settled
+
+      return yield* sqlNotices(id)
+    })
+
+    const answerFirst = yield* asks("npm test")
+    assert.lengthOf(yield* notices, 1)
+    yield* writeEnd(id, "pi", { reply: "Waiting for the background agent" })
+    yield* sessions.check(id)
+    assert.isUndefined(yield* sessionStore.openExecution(id))
+    assert.lengthOf(yield* notices, 1)
+    yield* answerFirst
+
+    const answerSecond = yield* asks("npm run build")
+    const [, told, ...more] = yield* notices
+    assert.match(
+      told!,
+      /^ses_\w+ \(task\) waits for the user since \d\d:\d\d: bash "npm run build"\. Only the user can answer, in its pane or in the app\.$/,
+    )
+    assert.isEmpty(more)
+    yield* answerSecond
+
+    yield* terminalSays("blocked")
+    assert.lengthOf(yield* notices, 2)
   }),
   { harnesses: [asking, ...HARNESSES.filter((harness) => harness.id !== "pi")] },
 )

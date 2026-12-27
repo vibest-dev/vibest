@@ -6,7 +6,13 @@ import {
 } from "@vibest/core/agent/mcp-scope"
 import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
-import { knownProject, locateOrFolder, locateProject, resolveProject } from "@vibest/core/project/identity"
+import {
+  type Located,
+  knownProject,
+  locateOrFolder,
+  locateProject,
+  resolveProject,
+} from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
@@ -94,13 +100,20 @@ export const make = Effect.gen(function* () {
   const folderAt = (directory: string) =>
     provided(locateOrFolder(projectStore, directory)).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
 
+  const attach = <A, E>(at: Located, effect: Effect.Effect<A, E>) =>
+    Effect.map(effect, (found) => ({
+      ...found,
+      inspected:
+        at.projectRepositories === undefined ? undefined : { root: at.root, repositories: at.projectRepositories },
+    }))
+
   const openAt = (directory: string) =>
-    folderAt(directory).pipe(Effect.flatMap((at) => resolveProject(projectStore, at)))
+    folderAt(directory).pipe(Effect.flatMap((at) => attach(at, resolveProject(projectStore, at))))
 
   const knownAt = (directory: string) =>
     provided(locateProject(projectStore, directory)).pipe(
       Effect.catchTag("PlatformError", (e) => Effect.die(e)),
-      Effect.flatMap((at) => knownProject(projectStore, at)),
+      Effect.flatMap((at) => attach(at, knownProject(projectStore, at))),
     )
 
   const callProject = Effect.flatMap(Caller, (c) => {

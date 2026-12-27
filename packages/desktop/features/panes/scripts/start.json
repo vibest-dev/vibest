@@ -37,5 +37,8 @@
       "name": "Enter"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"tab-start\" and .itemSelected)", "any(.elements[]; .text == \"Starting Pi…\")"]
+  "expect": [
+    "any(.elements[]; .key == \"start-page-github.com/acme/vibest\")",
+    "any(.elements[]; .text == \"Starting Pi…\")"
+  ]
 }

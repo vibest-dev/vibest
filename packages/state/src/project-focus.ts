@@ -109,7 +109,11 @@ export const waitsForYou = (status: AgentStatus): boolean => status === "blocked
 export const isAsking = (agent: VibestSession): boolean =>
   agent.session.needs === "answer" || agent.status === "blocked"
 
-export const waitingAgents = (state: VibestState, attention: readonly VibestAttention[]): VibestSession[] => {
+export const waitingAgents = (
+  state: VibestState,
+  attention: readonly VibestAttention[],
+  requests?: ReadonlySet<string>,
+): VibestSession[] => {
   const listed = new Set<string>()
 
   for (const { environmentId, sessionId, resolvedAt } of attention) {
@@ -119,15 +123,19 @@ export const waitingAgents = (state: VibestState, attention: readonly VibestAtte
   return state.sessions.filter((agent) => {
     const { session } = agent
 
-    if (listed.has(sessionKey(session)) || isDisconnected(state, session.environmentId)) return false
+    if (isDisconnected(state, session.environmentId)) return false
 
-    if ((session.parentSessionId !== null || session.remoteParent) && !isAsking(agent)) return false
+    if (agent.status === "blocked" || requests?.has(sessionKey(session))) return true
+
+    if (listed.has(sessionKey(session))) return false
+
+    if (session.needs === "answer") return true
+
+    if (session.parentSessionId !== null || session.remoteParent) return false
 
     if (session.needs === undefined) return waitsForYou(shownStatus(agent))
 
-    if (session.needs === "look") return shownStatus(agent) === "error" || failureOf(session) !== null
-
-    return session.needs === "answer"
+    return session.needs === "look" && (shownStatus(agent) === "error" || failureOf(session) !== null)
   })
 }
 

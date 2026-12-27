@@ -5,7 +5,6 @@
 set -euo pipefail
 shopt -s nullglob
 cd "$(dirname "$0")/.."
-bash scripts/rune.sh
 
 cargo build --locked --quiet
 desktop=${CARGO_TARGET_DIR:-target}/debug/vibest-desktop
@@ -29,6 +28,11 @@ faults='.warnings + [.accessibility | recurse(.children[]?) | (.actions // []) a
 faultless() {
   [ "$(jq -c "$faults" "$1")" = "[]" ] || { jq "$faults" "$1"; failed=1; }
 }
+# A debug build draws a change that its handler kept from being drawn (Tx::live_only) all the same, and only says so.
+drawn() {
+  "$desktop" "$@" --settle --scale 2 --snap "$out.png" --tree "$out.tree.json" 2>&1 | tee "$out.txt" || return 1
+  ! grep -q 'called Tx::live_only, but' "$out.txt" || failed=1
+}
 for file; do
   folder=$(dirname "$(dirname "$file")")
   out=captures/$(basename "$folder")-$(basename "$file" .json)
@@ -42,8 +46,8 @@ for file; do
     terminals: ((.[0].terminals // {}) + (.[1].terminals // {}))
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
   scene=$(jq -r '.scene // empty' "$file")
-  "$desktop" --fixture "$out.fixture.json" ${scene:+--scene "$scene"} --script "$file" --settle --scale 2 \
-    --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
+  at=$(jq -r '.at // empty' "$file")
+  drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} ${at:+--at "$at"} --script "$file" || { failed=1; continue; }
   while IFS= read -r wanted; do
     jq -e "$wanted" "$out.tree.json" > /dev/null || { echo "  not so: $wanted"; failed=1; }
   done < <(jq -r '.expect[]' "$file")
@@ -53,8 +57,7 @@ for story in $stories; do
   for theme in light dark; do
     out=captures/story-$story-$theme
     echo "$out"
-    "$desktop" --fixture "$fixture" --scene "$story" --theme "$theme" --settle --scale 2 \
-      --snap "$out.png" --tree "$out.tree.json" || { failed=1; continue; }
+    drawn --fixture "$fixture" --scene "$story" --theme "$theme" || { failed=1; continue; }
     faultless "$out.tree.json"
   done
 done

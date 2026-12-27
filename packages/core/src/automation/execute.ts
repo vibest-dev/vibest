@@ -326,12 +326,13 @@ export const make = Effect.gen(function* () {
 
       const target = checked.success
 
+      const previous = options?.event || options?.manual ? null : row.lastMessageId
+
       if (
-        !options?.event &&
-        !options?.manual &&
-        target.type === "send" &&
-        row.lastMessageId !== null &&
-        (yield* store.hasPendingInboxMessage(target.sessionId, row.lastMessageId, info.actor))
+        previous !== null &&
+        (yield* target.type === "send"
+          ? store.hasPendingInboxMessage(target.sessionId, previous, info.actor)
+          : store.hasUnfinishedRun(info.projectId, previous))
       ) {
         const ended = yield* Clock.currentTimeMillis
 

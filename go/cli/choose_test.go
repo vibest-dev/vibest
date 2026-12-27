@@ -57,7 +57,7 @@ func anyLine(lines []string, match func(string) bool) bool {
 	return false
 }
 
-const agentPage = `{"data":[{"agentId":"reviewer","description":"reviews","plugin":"p"},{"agentId":"general","description":"does the work itself","plugin":"vibest.agent"},{"agentId":"coordinator","description":"directs the work","plugin":"vibest.agent"}],"cursor":{},"invalid":[]}`
+const agentPage = `{"data":[{"agentId":"coordinator","description":"directs the work","plugin":"vibest.agent"},{"agentId":"general","description":"does the work itself","plugin":"vibest.agent"},{"agentId":"reviewer","description":"reviews","plugin":"p"}],"cursor":{},"invalid":[]}`
 
 type scriptedHandler func(method, path, body string) (int, string)
 

@@ -2,18 +2,13 @@
   "fixture": "../state/fixtures/focus.json",
   "events": [
     {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-h/cards"
-    },
-    {
       "t": 0.6,
       "menu": "panel.toggle"
     },
     {
       "t": 1.1,
       "type": "secondary-click",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
     },
     {
       "t": 1.6,
@@ -23,7 +18,7 @@
     {
       "t": 2.1,
       "type": "tap",
-      "key": "tabs-away"
+      "key": "new-session-h/cards"
     },
     {
       "t": 2.6,
@@ -32,7 +27,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .itemSelected)",
-    "all(.elements[]; .key != \"tabs-away\")"
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\")"
   ]
 }

@@ -117,6 +117,8 @@ const project = (
     })),
   })
 
+const MAIN = "Plan the release"
+
 const session = (
   projectId: string,
   environmentId: string,
@@ -130,13 +132,13 @@ const session = (
     sessionId,
     projectId,
     environmentId,
-    parentSessionId: name === "entry" ? null : `${projectId}-entry`,
+    parentSessionId: name === MAIN ? null : `${projectId}-entry`,
     title: name,
-    agent: name === "entry" ? "coordinator" : "general",
+    agent: name === MAIN ? "coordinator" : "general",
     createdAt: now - ago * MIN,
     activeAt: now - ago * MIN,
     status,
-    branch: name === "entry" ? "main" : `feat/${name.toLowerCase().replaceAll(" ", "-")}`,
+    branch: name === MAIN ? "main" : `feat/${name.toLowerCase().replaceAll(" ", "-")}`,
   })
 
 export const mockState = (now: number): VibestState => ({
@@ -155,14 +157,14 @@ export const mockState = (now: number): VibestState => ({
     project("p-notes", LOCAL, "/Users/me/notes", [null]),
   ],
   sessions: [
-    session("p-vibest", LOCAL, "entry", "working", 1, now, "p-vibest-entry"),
+    session("p-vibest", LOCAL, MAIN, "working", 1, now, "p-vibest-entry"),
     session("p-vibest", LOCAL, "Fix slow session list", "working", 3, now),
     session("p-vibest", LOCAL, "Review web hub PR", "idle", 12, now),
-    session("m-vibest", MINI, "entry", "idle", 40, now, "m-vibest-entry"),
+    session("m-vibest", MINI, MAIN, "idle", 40, now, "m-vibest-entry"),
     session("m-vibest", MINI, "Loopback WebSocket for Watch", "working", 2, now),
-    session("p-fork", LOCAL, "entry", "idle", 300, now, "p-fork-entry"),
-    session("p-shop", LOCAL, "entry", "idle", 30, now, "p-shop-entry"),
+    session("p-fork", LOCAL, MAIN, "idle", 300, now, "p-fork-entry"),
+    session("p-shop", LOCAL, MAIN, "idle", 30, now, "p-shop-entry"),
     session("p-shop", LOCAL, "Checkout page copy", "blocked", 5, now),
-    session("p-notes", LOCAL, "entry", "idle", 600, now, "p-notes-entry"),
+    session("p-notes", LOCAL, MAIN, "idle", 600, now, "p-notes-entry"),
   ],
 })

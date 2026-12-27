@@ -19,10 +19,13 @@ use vibest_feature_hub as hub;
 use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
+use vibest_ui::parts::LIGHTS_GAP;
+use vibest_ui::prose::copy_selected;
+use vibest_ui::style::{BAR_PAD, EDGE, SIZE_BAR};
 use vibest_ui::{look, stories, tile};
 
-const TITLEBAR: f32 = 52.0;
-const TRAFFIC_LIGHTS: (f32, f32) = (15.0, 19.0);
+const TITLEBAR: f32 = EDGE * 2. + BAR_PAD + SIZE_BAR;
+const TRAFFIC_LIGHTS: (f32, f32) = (EDGE + LIGHTS_GAP, (TITLEBAR - Chrome::TRAFFIC_LIGHT) / 2.);
 
 /// Every part of the app, in the order in which a list shows their commands.
 const PARTS: &[fn(&mut Builder)] = &[
@@ -55,6 +58,7 @@ pub fn run() {
             shell::STORIES,
             finder::STORIES,
             vibest_feature_project::STORIES,
+            vibest_feature_project::WORKFLOW_STORIES,
             hub::STORIES,
             settings::STORIES,
             terminal::stories::STORIES,
@@ -127,6 +131,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         // Enter presses the button that has the keyboard, as Space does.
         cx.press_on_return();
         app.listen(col().w_full().h_full())
+            .on_key_preview(copy_selected)
             .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {
                 if !is_within {
                     vibest_feature_panes::focus(app, tx);

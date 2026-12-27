@@ -66,7 +66,7 @@
     }
   ],
   "expect": [
-    "[.elements[] | select(.key == \"start-field\" or .key == \"start-add\") | {(.key): .rect}] | add | .[\"start-field\"][0] == .[\"start-add\"][0] and .[\"start-field\"][1] + .[\"start-field\"][3] <= .[\"start-add\"][1]",
+    "[.elements[] | select(.key == \"start-field-github.com/acme/vibest\" or .key == \"start-add-github.com/acme/vibest\") | {(.key): .rect}] | add | .[\"start-field-github.com/acme/vibest\"][0] == .[\"start-add-github.com/acme/vibest\"][0] and .[\"start-field-github.com/acme/vibest\"][1] + .[\"start-field-github.com/acme/vibest\"][3] <= .[\"start-add-github.com/acme/vibest\"][1]",
     "any(.elements[]; .key == \"start-role\" and .label == \"Choose role: reviewer\")",
     "any(.elements[]; .label == \"Model and effort: Opus 5.6\")",
     "any(.elements[]; .text == \"Read the last change\")",

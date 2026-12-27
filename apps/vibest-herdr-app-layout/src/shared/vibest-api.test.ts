@@ -51,6 +51,29 @@ it("routes what the panes do to a session on its owner", () => {
   expect(target("harness.models", { params: { harness: "pi" } })).toBe("/api/harness/pi/model")
 })
 
+it("answers the exact request on the session's environment", () => {
+  const sessionId = "ses_1"
+  const environmentId = MINI
+  const headers = { [ENVIRONMENT_ID_HEADER]: MINI, "content-type": "application/json" }
+  const params = { sessionId, formId: "r1" }
+  const payload = { answer: { q: ["a", "b"] } }
+  const reject = { decision: "reject", message: "Use the index" } as const
+  expect(
+    requestFor({}, "experimental.session.permission.reply", {
+      environmentId,
+      params: { sessionId, requestId: "r2" },
+      payload: reject,
+    }),
+  ).toEqual({
+    path: "/api/experimental/session/ses_1/permission/r2/reply",
+    init: { method: "POST", headers, body: JSON.stringify(reject) },
+  })
+  expect(requestFor({}, "experimental.session.form.reply", { environmentId, params, payload })).toEqual({
+    path: "/api/experimental/session/ses_1/form/r1/reply",
+    init: { method: "POST", headers, body: JSON.stringify(payload) },
+  })
+})
+
 it("routes a root launch by project and environment and keeps the owner out of its payload", () => {
   const payload = { harness: "pi", runtime: "hc", focus: false, harnessSession: "new" } as const
   expect(requestFor({}, "session.launch", { projectId: "prj_1", environmentId: MINI, payload })).toEqual({
@@ -61,6 +84,16 @@ it("routes a root launch by project and environment and keeps the owner out of i
       body: JSON.stringify(payload),
     },
   })
+})
+
+it("reads the roles of the machine a session starts on and sends the picked one with the launch", () => {
+  expect(requestFor({}, "agent.list", { environmentId: MINI })).toEqual({
+    path: "/api/agent",
+    init: { method: "GET", headers: { [ENVIRONMENT_ID_HEADER]: MINI } },
+  })
+  const payload = { harness: "pi", agent: "planner", runtime: "hc", focus: false, harnessSession: "new" } as const
+  const { init } = requestFor({}, "session.launch", { projectId: "prj_1", environmentId: MINI, payload })
+  expect(JSON.parse(init.body ?? "")).toEqual(payload)
 })
 
 it("uses the selected owner for the same bare session id, and no target for the local inventory", () => {

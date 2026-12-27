@@ -18,7 +18,7 @@ use vibest_ui::apps::{self, Badge, program, row_of};
 use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::icons;
 use vibest_ui::parts::{status_word, tone};
-use vibest_ui::style::{CHROME_ICON, INLINE_GAP, META};
+use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -37,8 +37,8 @@ pub fn choices(app: &App) -> Choices {
                 .iter()
                 .map(|of| (rank_of(shown_status(of)), session(store, group, of))),
         );
-        for tab in store.tabs(&group.key) {
-            terminals.extend(in_tab(store, group, tab));
+        for tab in store.all_tabs(&group.key) {
+            terminals.extend(terminal(store, group, tab));
         }
     }
     sessions.sort_by_key(|(rank, _)| *rank);
@@ -54,7 +54,8 @@ pub fn choices(app: &App) -> Choices {
         let run = move |app: &mut App, tx: &mut Tx| {
             app.run(name, tx);
         };
-        Choice::new(name, label, run).lead(move |_, k| icon(glyph, CHROME_ICON).color(k.ext::<Palette>().muted))
+        Choice::new(name, label, run)
+            .lead(move |_, k| icon(glyph, SIZE_ICON).color(k.ext::<Palette>().muted_foreground))
     });
     let earlier = earlier_agents(store.groups())
         .into_iter()
@@ -75,7 +76,7 @@ pub fn choices(app: &App) -> Choices {
 
 /// The project or the machine a row is of, at its end.
 fn place(name: &str, p: &Palette) -> El {
-    text(name).font(META).color(p.dim)
+    text(name).font(TEXT_XS).color(p.muted_foreground)
 }
 
 /// Whether the window shows this tab, or this project without one.
@@ -139,30 +140,22 @@ fn session(store: &Store, group: &ProjectGroup, of: &Session) -> Choice {
         })
 }
 
-/// The terminals in the panes of a tab. The first pane has the tab's name.
-fn in_tab(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Vec<Choice> {
-    let layout = store.splits().of(&tab.key());
-    let is_shown = is_here(store, group, Some(&tab.key()));
-    let panes = layout.panes().into_iter().filter_map(|(pane, _)| {
-        let address = terminal_of(pane)?;
-        let opens_tab = tab.key() == pane;
-        let label = match opens_tab {
-            true => tab.label(),
-            false => Some(store.pane_title(&layout, pane)).filter(|title| !title.is_empty())?,
-        };
-        let argv = store.terminals().and_then(|terminals| terminals.argv(address));
-        let runs = program(argv.unwrap_or_default());
-        let (project, key, name) = (group.key.clone(), pane.to_string(), group.full_name());
-        let choice = Choice::new(&key, label, {
-            let key = key.clone();
-            move |app, _| app[&STORE].open_terminal(&project, &key)
-        });
-        let choice = choice
-            .words(&name)
-            .here(is_shown && layout.focused() == pane)
-            .lead(move |_, k| apps::tile(runs, TILE, None, k))
-            .end(move |_, k| place(&name, &k.ext::<Palette>()));
-        Some(choice)
+fn terminal(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Option<Choice> {
+    let pane = tab.key();
+    let address = terminal_of(&pane)?;
+    let is_shown = is_here(store, group, Some(&pane));
+    let label = tab.label();
+    let argv = store.terminals().and_then(|terminals| terminals.argv(address));
+    let runs = program(argv.unwrap_or_default());
+    let (project, key, name) = (group.key.clone(), pane.to_string(), group.full_name());
+    let choice = Choice::new(&key, label, {
+        let key = key.clone();
+        move |app, _| app[&STORE].open_terminal(&project, &key)
     });
-    panes.collect()
+    let choice = choice
+        .words(&name)
+        .here(is_shown)
+        .lead(move |_, k| apps::tile(runs, TILE, None, k))
+        .end(move |_, k| place(&name, &k.ext::<Palette>()));
+    Some(choice)
 }

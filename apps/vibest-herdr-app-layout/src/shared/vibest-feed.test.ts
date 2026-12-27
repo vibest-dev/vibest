@@ -7,7 +7,7 @@ import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
 import type { HubLists } from "./hub-data.ts"
-import { VibestFeed, type FeedHost, HARNESSES, ISSUES, REPLIES, REQUESTS_CHANGED, STATE } from "./vibest-feed.ts"
+import { VibestFeed, type FeedHost, HARNESSES, ISSUES, REPLIES, STATE } from "./vibest-feed.ts"
 import { VIEW } from "./view-state-slots.ts"
 
 const NO_LISTS: Lists & HubLists = {
@@ -363,10 +363,43 @@ it("reads attention and automations with the lists, then writes only what a row 
   await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
   expect(written).toEqual(new Set([STATE]))
   written.clear()
-  const request = row({ type: "form.cancelled", data: { sessionId: "s1", formId: "r1" } })
-  more(new TextEncoder().encode(`data: ${request}\n\n`))
-  await expect.poll(() => stored.get(REQUESTS_CHANGED)).toBe("evt_2")
-  expect(written).toEqual(new Set([REQUESTS_CHANGED]))
+
+  const form = {
+    id: "req_private_form",
+    title: "Private question",
+    fields: [],
+    metadata: { kind: "question" },
+    facts: [],
+  } as const
+
+  const created = row({ type: "form.created", data: { sessionId: "s1", form } })
+  more(new TextEncoder().encode(`data: ${created}\n\n`))
+  const counts = () => VIEW.hubCounts.parse(stored.get(VIEW.hubCounts.key) ?? "").attention
+  await expect.poll(counts).toBe(2)
+  expect([...stored.values()].join(" ")).not.toContain(form.title)
+  expect([...stored.values()].join(" ")).not.toContain(form.id)
+  expect(viewOf(host.read(STATE), "").sessions[0].session.needs).toBe("answer")
+  expect(written).toEqual(new Set([STATE, VIEW.hub.key, VIEW.hubCounts.key]))
+  const cancelled = row({ type: "form.cancelled", data: { sessionId: "s1", formId: form.id } })
+  more(new TextEncoder().encode(`data: ${cancelled}\n\n`))
+  await expect.poll(counts).toBe(1)
+
+  const permission = {
+    id: "req_private_edit",
+    title: "Private file",
+    action: "edit",
+    detail: "private file contents",
+    facts: ["private fact"],
+    always: "private suggestion",
+  }
+
+  const asked = row({ type: "permission.asked", data: { sessionId: "s1", permission } })
+  more(new TextEncoder().encode(`data: ${asked}\n\n`))
+  await expect.poll(counts).toBe(2)
+  expect([...stored.values()].join(" ").toLowerCase()).not.toContain("private")
+  const replied = row({ type: "permission.replied", data: { sessionId: "s1", requestId: permission.id } })
+  more(new TextEncoder().encode(`data: ${replied}\n\n`))
+  await expect.poll(counts).toBe(1)
 
   more(
     new TextEncoder().encode(

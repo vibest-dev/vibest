@@ -4,6 +4,7 @@ import { Effect, Predicate, type Schema } from "effect"
 import { noProvider, opt } from "./models.ts"
 import { text } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
+import { grokRequest } from "./typed-request.ts"
 
 const MODEL_LINE = /^\s*(?:([*-])\s+)?(\S+)(?:\s+\(([^)]*)\))?$/
 
@@ -76,9 +77,11 @@ export const grok: Harness.HarnessDefinition = {
   id: "grok",
   binary: "grok",
   delivery: "typed",
+  asksForPlan: (event) =>
+    event.toolName === "exit_plan_mode" || (event.toolName === "SwitchMode" && event.permissionMode === "plan"),
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
-  interrupt: { keys: ["ctrl+c"] },
+  interrupt: { keys: ["ctrl+c"], questionKeys: () => ["esc", "ctrl+c"] },
   clearKeys: ["ctrl+a", "ctrl+k"],
   unreported: ["/compact"],
   failureStatus: "blocked",
@@ -104,6 +107,7 @@ export const grok: Harness.HarnessDefinition = {
       ? { text: event.prompt }
       : undefined,
   executionEnd: (event) => Effect.succeed(grokExecutionEnd(event)),
+  request: (event) => Effect.succeed(grokRequest(event)),
   guardCall: grokGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
 }

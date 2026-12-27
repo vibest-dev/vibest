@@ -1,7 +1,7 @@
 import type { Actor } from "@vibest/schema/event"
 import type { AgentStatus, Git } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
+import { Context, Effect, Equal, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
 
 import { executionStateOf, type SessionRow } from "../database/rows.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -46,7 +46,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
 export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
-  const gits = new Map<string, Git | null>()
+  const gits = new Map<string, { readonly state: Git | null; readonly epoch: number | undefined }>()
   const asking = new Set<string>()
   const handing = new Set<string>()
   const compacting = new Set<string>()
@@ -139,13 +139,22 @@ export const make = Effect.gen(function* () {
   )
 
   const git = Effect.fn("SessionLive.git")((id: string): Effect.Effect<Git | null | undefined> =>
-    Effect.sync(() => gits.get(id)),
+    Effect.sync(() => gits.get(id)?.state),
   )
 
-  const setGit = Effect.fn("SessionLive.setGit")((id: string, state: Git | null) =>
-    Effect.sync(() => {
-      gits.set(id, state)
-    }),
+  const setGit = Effect.fn("SessionLive.setGit")(
+    (id: string, state: Git | null, epoch?: number): Effect.Effect<boolean> =>
+      Effect.sync(() => {
+        const current = gits.get(id)
+
+        if (epoch !== undefined && current?.epoch !== undefined && epoch < current.epoch) return false
+        const nextEpoch = epoch ?? current?.epoch
+        const changed = current === undefined || !Equal.equals(current.state, state)
+
+        if (changed || nextEpoch !== current.epoch) gits.set(id, { state, epoch: nextEpoch })
+
+        return changed
+      }),
   )
 
   const isAsking = Effect.fn("SessionLive.isAsking")((id: string) => Effect.sync(() => asking.has(id)))

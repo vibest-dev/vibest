@@ -17,6 +17,7 @@
     "any(.elements[]; .key == \"tab-chat\")",
     "any(.elements[]; .key == \"page-Agents\")",
     "all(.elements[]; .key != \"panel\")",
-    "[.elements[] | select(.key == \"tab-chat\" or .key == \"tab-agents\" or .key == \"tab-issues\") | .rect[2]] == [140, 140, 140]"
+    "[.elements[] | select(.key == \"tab-chat\" or .key == \"tab-agents\" or .key == \"tab-issues\") | .rect[2]] == [75, 105, 95]",
+    "first(.elements[] | select(.key == \"tab-agents\") | .rect) as $tab | any(.elements[]; .key == \"tab-agents-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])"
   ]
 }

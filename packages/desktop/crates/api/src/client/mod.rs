@@ -9,6 +9,7 @@ mod files;
 mod issue;
 mod project;
 mod session;
+mod workflow;
 
 use std::{fmt, sync::Arc};
 

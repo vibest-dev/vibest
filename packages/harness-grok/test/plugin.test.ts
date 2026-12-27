@@ -31,9 +31,9 @@ describe("@vibest/harness-grok", () => {
   const tmp = path.join(dir, "tmp")
   fs.mkdirSync(tmp)
 
-  const run = (event: string, env: Record<string, string>, stdin = "{}") =>
+  const run = (event: string, env: Record<string, string>, stdin = "{}", matcher?: string) =>
     new Promise<{ readonly code: number; readonly stdout: string }>((resolve, reject) => {
-      const hook = hooks[event]![0]!.hooks[0]!
+      const hook = hooks[event]!.find((entry) => matcher === undefined || entry.matcher === matcher)!.hooks[0]!
       const args = hook.args.map((arg) => arg.replace("$" + "{GROK_PLUGIN_ROOT}", dir))
 
       const child = childProcess.spawn(hook.command, args, {
@@ -67,6 +67,8 @@ describe("@vibest/harness-grok", () => {
       "SessionStart",
       "UserPromptSubmit",
       "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
       "Stop",
       "StopFailure",
       "StopCancelled",
@@ -104,6 +106,23 @@ describe("@vibest/harness-grok", () => {
     assert.strictEqual(recorded[0]!.headers["vibest-session-id"], `${agent.VIBEST_SESSION_ID};process=7`)
     assert.isUndefined(recorded[0]!.headers["vibest-project-id"])
     assert.strictEqual(recorded[0]!.headers["vibest-harness"], "grok")
+  })
+
+  it("reports its own questions before the dialog and on submission or failure without answering Grok", async () => {
+    recorded.length = 0
+    respond(() => ({ status: 204 }))
+    const env = { ...agent, VIBEST_PROCESS_ID: "10" }
+    const toolName = "ask_user_question"
+
+    for (const name of ["PreToolUse", "PostToolUse", "PostToolUseFailure"]) {
+      const input = event(name, "main", { toolName, toolUseId: "call" })
+      assert.deepStrictEqual(await run(name, env, input, toolName), { code: 0, stdout: "" })
+      assert.strictEqual(recorded.at(-1)?.body, input)
+      assert.strictEqual(recorded.at(-1)?.path, "/api/hook/grok/request")
+      await run(name, env, event(name, "sub", { toolName }), toolName)
+    }
+
+    assert.lengthOf(recorded, 3)
   })
 
   it("answers deny itself, naming why, when vibestd rejects, cannot be reached or vibest cannot run", async () => {
