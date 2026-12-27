@@ -170,3 +170,15 @@ it("keeps a closed draft apart from the next question in the same session", asyn
   expect(draft.status).toBe("closed")
   expect(draft.filled).toBe(true)
 })
+
+it("keeps the typed words when the same agent asks the same thing again under a new id", () => {
+  const draft = new QuestionAnswer(ref, question)
+  draft.write(question.fields[0], "Still here")
+  draft.choose(question.fields[1], "a")
+  const again = { ...ref, requestId: "r2" }
+  const request = { ...question, id: "r2" }
+  expect(draft.isAskedAgain(again, request)).toBe(true)
+  expect(draft.isAskedAgain({ ...again, sessionId: "ses_2" }, request)).toBe(false)
+  expect(draft.isAskedAgain(again, permission)).toBe(false)
+  expect(new QuestionAnswer(again, request, draft).form.answer).toEqual({ where: "Still here", which: ["a"] })
+})

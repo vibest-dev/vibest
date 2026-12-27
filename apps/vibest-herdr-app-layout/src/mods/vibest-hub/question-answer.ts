@@ -1,4 +1,5 @@
 import type { OpenRequest, Request } from "@vibest/state/asked"
+import { sameSession } from "@vibest/state/vibest-model"
 
 import { VibestdError } from "../../shared/refusal.ts"
 import type { answerSession, SessionAnswer } from "../../shared/vibest-source.ts"
@@ -50,6 +51,7 @@ export class QuestionAnswer {
   constructor(
     readonly ref: OpenRequest,
     readonly request: Request,
+    before?: QuestionAnswer,
   ) {
     for (const field of fieldsOfRequest(request)) {
       if (field.default === undefined) continue
@@ -57,6 +59,23 @@ export class QuestionAnswer {
       if (field.type === "string" && !field.options) this.words.set(field.key, field.default)
       else this.choices.set(field.key, [field.default].flat())
     }
+
+    if (!before) return
+
+    this.choices.clear()
+    this.words.clear()
+
+    for (const [key, choice] of before.choices) this.choices.set(key, choice)
+
+    for (const [key, words] of before.words) this.words.set(key, words)
+  }
+
+  isAskedAgain(ref: OpenRequest, request: Request): boolean {
+    return (
+      this.filled &&
+      sameSession(this.ref, ref) &&
+      JSON.stringify({ ...this.request, id: "" }) === JSON.stringify({ ...request, id: "" })
+    )
   }
 
   get planButtons() {
