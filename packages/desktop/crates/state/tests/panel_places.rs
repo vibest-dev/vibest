@@ -1,6 +1,6 @@
 use serde_json::json;
 use vibest_state::panel_state::{FIRST, Moved, PanelItem, PanelState, Panels, TabDrop, project_panel};
-use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab, WorkflowRef};
 use vibest_state::split_layout::Side;
 
 const AGENTS: PanelItem = PanelItem::Tab(PanelTab::Agents);
@@ -74,6 +74,29 @@ fn the_page_of_an_issue_is_a_tab_that_leads_back_to_issues() {
     assert_eq!(saved.focused().active(), &issue(2));
     panel.close_item(&issue(2));
     assert_eq!(panel.focused().active(), &ISSUES);
+}
+
+#[test]
+fn the_page_of_a_run_stays_when_the_person_works_in_another_folder() {
+    let at = WorkflowRef {
+        environment_id: "mini".into(),
+        run_id: "wfr_1".into(),
+        creator_session_id: "ses_1".into(),
+        title: "Review".into(),
+    };
+    let run = PanelItem::File(PanelFile {
+        path: at.run_id.clone(),
+        workflow: Some(at.into()),
+        ..PanelFile::default()
+    });
+    let folders = ["/work", "/work/trees/film"];
+    let mut panel = PanelState::default();
+    panel.open_item(file("/work/a.md"), false);
+    panel.work_in(None, Some(folders[1]), &folders);
+    assert_eq!(panel.layout.place_of(&file("/work/a.md")), None);
+    panel.open_item(run.clone(), false);
+    panel.work_in(None, Some(folders[1]), &folders);
+    assert!(panel.layout.place_of(&run).is_some());
 }
 
 #[test]

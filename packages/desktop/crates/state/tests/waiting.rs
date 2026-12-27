@@ -133,15 +133,18 @@ fn an_agent_says_what_it_asks() {
         (change, Some("src/a.md".into()), Some(shown)),
         "what was there is not known"
     );
-    let other = words(session, &permission("mcp__github__create_issue", "Retry", ""));
-    assert_eq!(
-        other,
-        (
-            "Agent 1 wants to use github: create issue".into(),
-            Some("Retry".into()),
-            None
-        )
-    );
+    // The server's title of such a tool is its name, and what it is about when its input says that.
+    let input = "{\n  \"title\": \"Retry\"\n}";
+    let shown = format!("```\n{input}\n```");
+    for (title, why) in [
+        ("github: create issue", None),
+        ("github: create issue · Retry", None),
+        ("github: create issue · Ask again later", Some("Ask again later".into())),
+    ] {
+        let other = words(session, &permission("mcp__github__create_issue", title, input));
+        let wants = "Agent 1 wants to use github: create issue".into();
+        assert_eq!(other, (wants, why, Some(shown.clone())));
+    }
 
     let options = ["Yes", "No"].map(|label| json!({ "value": label, "label": label }));
     let question =
