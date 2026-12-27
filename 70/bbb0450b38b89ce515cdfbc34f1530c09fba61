@@ -1,0 +1,30 @@
+packages/cli/fakes/session.ts
+  s_496e594eadb9dd::t_f6e40459781e97 570-571,576-579,582
+  s_496e594eadb9dd::t_6e79b720bf4002 588-600
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "70bbb0450b38b89ce515cdfbc34f1530c09fba61",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_193870e5f17ba7": 15,
+    "t_1d667e9a426d16": 15,
+    "t_3c63691e9a6227": 14,
+    "t_6e79b720bf4002": 14,
+    "t_728f36494e418c": 14,
+    "t_8efcde47c35015": 14,
+    "t_f6e40459781e97": 14,
+    "t_fa4160bfbb1f18": 14
+  }
+}
