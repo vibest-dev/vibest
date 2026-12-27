@@ -1,25 +1,36 @@
 packages/core/src/inbox/service.ts
   s_d3c2e3734b81bb::t_a3b3751b3354e7 18,164
+  s_d3c2e3734b81bb::t_1f559b2f658ef7 18,164
 packages/core/src/session.ts
   s_d3c2e3734b81bb::t_b37d2752eddf65 34,75,152-153
+  s_d3c2e3734b81bb::t_d12c41157660a2 34,75,152-153
 packages/core/src/session/delivery.ts
   s_d3c2e3734b81bb::t_b4ca2f7c39fe77 236
+  s_d3c2e3734b81bb::t_b58157c27cd311 236
 packages/core/src/session/plan-review.ts
   s_d3c2e3734b81bb::t_ec63b08d474abb 7,21,55
+  s_d3c2e3734b81bb::t_90f7aa713b81f1 7,21,55
 packages/core/src/session/reconcile.ts
   s_d3c2e3734b81bb::t_f8de88ecacda41 42,44,373-377,470
+  s_d3c2e3734b81bb::t_fafab31293ba9f 42,44,373-377,470
 packages/core/src/session/sql.ts
   s_d3c2e3734b81bb::t_c6bac6852d428c 34,725
+  s_d3c2e3734b81bb::t_874c6fc5c1c160 34,725
 packages/core/src/session/transcript.ts
   s_d3c2e3734b81bb::t_fa7849dc14817a 20,88
+  s_d3c2e3734b81bb::t_930399e4c79309 20,88
 packages/core/src/session/transition.ts
   s_d3c2e3734b81bb::t_9aa3c0773b8f15 6-12
+  s_d3c2e3734b81bb::t_f9ff193d02f293 6-12
 packages/core/src/session/typed.ts
   s_d3c2e3734b81bb::t_7d1fe3dd4a92fc 18,66-69
+  s_d3c2e3734b81bb::t_d9b0963d9245d3 18,66-69
 packages/core/src/session/writing.ts
   s_d3c2e3734b81bb::t_175a551c47369f 11,137-146
+  s_d3c2e3734b81bb::t_2d732fcda75e13 11,137-146
 packages/core/src/workflow/engine.ts
   s_d3c2e3734b81bb::t_e937362edf323e 42,454
+  s_d3c2e3734b81bb::t_f58ca56f591497 42,454
 ---
 {
   "schema_version": "authorship/3.0.0",
