@@ -1,5 +1,4 @@
 import { LOCAL, mockState, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import { projectGroups } from "@vibest/state/project-groups"
 import {
   afterHold,
   closeStartPage,
@@ -8,12 +7,13 @@ import {
   type ShownConversation,
   type StartRequest,
 } from "@vibest/state/project-page"
-import type { VibestSession } from "@vibest/state/vibest-model"
+import type { VibestSession, VibestState } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import { resolveSelection } from "./focus-target.ts"
+import { projectGroups } from "./hc-tabs.ts"
 import { PROJECT_HOME } from "./layout-tree.ts"
-import { ProjectPage } from "./project-page.ts"
+import { leftProject, ProjectPage } from "./project-page.ts"
 
 it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", (from) => {
   const sessions = ["pi", "grok"].map((harness) =>
@@ -153,4 +153,29 @@ describe.each([
     expect(settle(mine("t1"), tabs, null)).toBe("waiting")
     expect(settle(others, tabs, null)).toBe(others.length === 0 ? "start form" : "other")
   })
+})
+
+it("stays on its project and conversation when agents of two projects restart before vibestd is listed again", () => {
+  const listed = (address: (projectId: string) => string | null): VibestState => ({
+    ...mockState(1),
+    note: "Reconnecting to vibest…",
+    projects: ["bakery", "shop"].map((projectId) => projectOf({ projectId, directory: `/${projectId}` })),
+    sessions: ["bakery", "shop"].map((projectId) => ({
+      ...sessionOf({ projectId, sessionId: projectId, title: projectId, address: "old" }),
+      address: address(projectId),
+    })),
+  })
+
+  const gone = projectGroups(listed(() => null))
+  const { session } = gone[0]!.tops[0]!
+  const shown = { projectKey: gone[0]!.key, spaceId: "bakery", tabId: "tab", session }
+  const shopOnly = [{ id: "shop", active: true, tabs: [{ id: "shop-tab" }] }]
+
+  expect(leftProject(shown, gone, shopOnly, "Reconnecting to vibest…")).toBe(gone[0])
+  expect(leftProject({ ...shown, session: null }, gone, shopOnly, "Reconnecting to vibest…")).toBeNull()
+
+  const back = projectGroups(listed((projectId) => `new-${projectId}`))
+
+  expect(afterHold(gone[0]!, session, () => false)).toBeNull()
+  expect(afterHold(back[0]!, session, () => true)).toBe(back[0]!.tops[0])
 })

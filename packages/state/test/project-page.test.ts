@@ -47,7 +47,7 @@ it("keeps the choice of an open start page among the computers the project is on
     originTab: null,
   }
 
-  const added = startAmong(open, [place("here"), place("studio")])
+  const added = startAmong(open, [place("studio"), place("here")])
 
   expect(added).toMatchObject({ environmentId: "here", places: [{}, {}] })
   expect(startAmong({ ...added, environmentId: "studio" }, [place("here")]).environmentId).toBe("here")

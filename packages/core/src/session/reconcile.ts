@@ -5,7 +5,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref, Schema } from "effect"
+import { Clock, Context, Duration, Effect, Fiber, Layer, Option, Predicate, Ref, Schema } from "effect"
 
 import { type BoundProcess, Bus, RuntimeChanged, TerminalExited, TerminalState } from "../bus.ts"
 import {
@@ -467,7 +467,7 @@ export const make = Effect.gen(function* () {
       : Effect.void,
   )
 
-  yield* Effect.forkIn(
+  const first = yield* Effect.forkIn(
     plugins.settled.pipe(
       Effect.andThen(endStrays),
       Effect.andThen(armClaims),
@@ -478,7 +478,12 @@ export const make = Effect.gen(function* () {
     scope,
   )
 
-  return { check: checkLocked, compaction, reconciles: Effect.sync(() => reconciles) }
+  return {
+    check: checkLocked,
+    compaction,
+    firstDone: Effect.asVoid(Fiber.await(first)),
+    reconciles: Effect.sync(() => reconciles),
+  }
 })
 
 export type Interface = Effect.Success<typeof make>

@@ -191,6 +191,126 @@ describe("conversations read from a harness's database", () => {
       }).pipe(Effect.provide(memorySqlOnly)),
   )
 
+  it.effect("Grok: a question recorded beside its turn's steps is shown in that turn", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)`
+      yield* sql`CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB)`
+
+      const options = [
+        { id: "red", label: "Red" },
+        { id: "blue", label: "Blue" },
+      ]
+
+      const args = { questions: [{ id: "color", prompt: "Which color?", options }] }
+      const ofTool = { toolName: "AskQuestion" }
+
+      const user = (requestId?: string) => ({
+        content: [{ type: "text", text: "Ask me" }],
+        providerOptions: { cursor: { ...(requestId !== undefined && { requestId }) } },
+      })
+
+      const asked = (toolCallId: string, result: string, outputDigest?: Schema.Json) => [
+        { content: [{ type: "tool-call", ...ofTool, toolCallId, args }] },
+        {
+          content: [{ type: "tool-result", ...ofTool, toolCallId, result }],
+          providerOptions: {
+            cursor: {
+              highLevelToolCallResult: {
+                isError: outputDigest === undefined,
+                ...(outputDigest !== undefined && { outputDigest }),
+              },
+            },
+          },
+        },
+      ]
+
+      const chose = (answer: Schema.JsonObject) => ({ success: { answers: [{ questionId: "color", ...answer }] } })
+
+      const records = [
+        user(),
+        ...asked("unlinked", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        user("r1"),
+        ...asked("stepped", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        ...asked("beside", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        user("r2"),
+        ...asked("unseen", "Wrote green", chose({ selectedOptionIds: [], words: "green" })),
+        ...asked("cut", "Interrupted"),
+      ]
+
+      const option = (id: string, label: string): Fields => [
+        [1, id],
+        [2, label],
+      ]
+
+      const question: Fields = [
+        [1, "color"],
+        [2, "Which color?"],
+        [3, option("red", "Red")],
+        [3, option("blue", "Blue")],
+      ]
+
+      const answer: Fields = [
+        [1, "color"],
+        [2, "blue"],
+      ]
+
+      const call: Fields = [
+        [
+          23,
+          [
+            [1, [[2, question]]],
+            [2, [[1, [[1, answer]]]]],
+          ],
+        ],
+        [57, "stepped"],
+      ]
+
+      const first = records.length
+      const turn = (...fields: Fields): Fields => [[1, [[1, blobId(first)], ...fields]]]
+
+      const blobs: ReadonlyArray<Exclude<Value, number>> = [
+        ...records.map((record) => JSON.stringify(record)),
+        [[1, "Ask me"]],
+        [[1, [[1, "Looking."]]]],
+        [[2, call]],
+        [[2, [[1, blobId(first)]]]],
+        turn([2, blobId(first + 1)], [2, blobId(first + 2)], [3, "r1"]),
+        turn([3, "r2"]),
+        [
+          ...records.map((_, n): readonly [number, Value] => [1, blobId(n)]),
+          [8, blobId(first + 3)],
+          [8, blobId(first + 4)],
+          [8, blobId(first + 5)],
+        ],
+      ]
+
+      yield* Effect.forEach(
+        blobs,
+        (value, n) =>
+          sql`INSERT INTO cursorDiskKV VALUES (${`agentKv:blob:${Hex.encode(blobId(n))}`}, ${bytesOf(value)})`,
+      )
+      yield* sql`INSERT INTO ItemTable VALUES ('agentHost:sessionManifest', ${JSON.stringify({ manifestVersion: 1, latestRootBlobIdHex: Hex.encode(blobId(blobs.length - 1)) })})`
+
+      const shown = (chosen: string) =>
+        `tool:AskQuestion:output-available:${JSON.stringify({ answers: [{ question: "Which color?", chosen: [chosen] }] })}:Question`
+
+      assert.deepStrictEqual(conversation(yield* readFrom(grokReader(opened(sql)), "", "c1", 0)), [
+        ["user", ["text:!Ask me", "tool:Shell:input-available::Ask me"]],
+        ["user", ["text:Ask me"]],
+        ["assistant", ["text:Looking.", shown("Blue"), shown("Red")]],
+        ["user", ["text:Ask me"]],
+        [
+          "assistant",
+          [
+            `tool:AskQuestion:output-available:${JSON.stringify("Wrote green")}:Question`,
+            "tool:AskQuestion:output-error:Interrupted:Question",
+          ],
+        ],
+      ])
+    }).pipe(Effect.provide(memorySqlOnly)),
+  )
+
   it.effect(
     "Grok: turns with their steps, tool results, an edit's lines, a command the person ran, a compaction, and only what came since a place, from both kinds of session file",
     () =>
