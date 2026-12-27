@@ -1,0 +1,61 @@
+packages/plugin-harnesses/test/store-transcripts.test.ts
+  s_fb409922849ace::t_ebbeed646f7e35 230
+  s_fb409922849ace::t_1cf9779b66ad2b 194-210,212-219,221-229,231-237,241-246,250-265,267-274
+  s_fb409922849ace::t_cb29fc53729ba6 211
+  s_fb409922849ace::t_5c9074169aeab0 220
+  s_fb409922849ace::t_6a269c60d4548b 238-240
+  s_fb409922849ace::t_701401480372d2 247-249
+  s_fb409922849ace::t_f50dee9fa4bfb9 266
+packages/plugin-harnesses/src/grok-transcript.ts
+  s_fb409922849ace::t_313a80a83d692b 65
+  s_fb409922849ace::t_bfdc93d79400df 45,49-59
+  s_fb409922849ace::t_0c426437c5be89 551
+  s_fb409922849ace::t_b8a562d350a8d1 2
+  s_fb409922849ace::t_35e56046745ac0 66-80
+  s_fb409922849ace::t_c1bda25f79d401 137
+  s_fb409922849ace::t_bbfc4265557b3d 257
+  s_fb409922849ace::t_329ef60839e2b7 4
+  s_fb409922849ace::t_f265e7f711c866 136,138-148,150-151
+  s_fb409922849ace::t_ec90ccce78a8c8 534-548
+  s_fb409922849ace::t_1e77beca0923d0 251-256,258-286,549,556
+  s_fb409922849ace::t_2a80d1d1f1a08f 154,287-289,324,340,492-494,550,552,554
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "375a0a653fc37f473c5ae1b8a8ad6b59bcd2cb79",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0c426437c5be89": 18,
+    "t_101a5a99af0abd": 18,
+    "t_1a728f4bc3bde5": 18,
+    "t_1cf9779b66ad2b": 18,
+    "t_1e77beca0923d0": 18,
+    "t_313a80a83d692b": 18,
+    "t_329ef60839e2b7": 18,
+    "t_35e56046745ac0": 18,
+    "t_3bd9e507435cee": 18,
+    "t_879e7704b98e0f": 18,
+    "t_972e8da30bc731": 18,
+    "t_a22825fa5f391f": 18,
+    "t_abd0a08f7deb5f": 18,
+    "t_b8a562d350a8d1": 18,
+    "t_bbfc4265557b3d": 18,
+    "t_bfdc93d79400df": 18,
+    "t_c1bda25f79d401": 18,
+    "t_cb29fc53729ba6": 18,
+    "t_ebbeed646f7e35": 18,
+    "t_ec90ccce78a8c8": 18,
+    "t_f265e7f711c866": 18
+  }
+}
