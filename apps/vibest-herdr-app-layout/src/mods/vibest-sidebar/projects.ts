@@ -15,7 +15,6 @@ import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   closeActiveTab,
   focusProjectTab,
-  newTop,
   openProject,
   type Selected,
   selected,
@@ -120,8 +119,7 @@ export class Projects implements ProjectsUi {
 
     this.addedProjectId = null
 
-    if (group.tops.length === 0) newTop(group, false)
-    else openProject(group, this.cx)
+    openProject(group, this.cx)
   }
 
   archiveGroup(group: ProjectGroup, force = false): void {
