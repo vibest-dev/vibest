@@ -5,11 +5,15 @@ import { SIGNAL } from "./view-state-slots.ts"
 const OPEN_MENU_KEY = SIGNAL.openMenu
 const HERDR_MENU = "menu"
 
-export const openMenu = (spec: OverlaySpec): void => {
+export const openMenu = ({ at = "pointer", ...spec }: OverlaySpec): void => {
   const menu = `${spec.mod}:${Date.now()}:${Math.random()}`
 
   setShared(OPEN_MENU_KEY, menu)
-  openOverlay({ ...spec, props: { ...spec.props, menu } })
+  openOverlay({
+    ...spec,
+    at: at === "pointer" ? window.mouse_position() : at,
+    props: { ...spec.props, menu },
+  })
 }
 
 export const replacedMenu = (menu: string | undefined): boolean => menu !== undefined && shared(OPEN_MENU_KEY) !== menu

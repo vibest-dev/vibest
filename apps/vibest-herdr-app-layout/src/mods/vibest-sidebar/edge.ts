@@ -9,13 +9,14 @@ import { RADIUS } from "../../shared/tokens.ts"
 import { SIGNAL } from "../../shared/view-state-slots.ts"
 import { EdgeTiming } from "./edge-timing.ts"
 
+const zoom = (): number => Number(settings().zoom ?? 1)
+
 export const holdSidebar = (over: boolean): void => {
   if (Boolean(shared(SIGNAL.sidebarCard)) !== over) setShared(SIGNAL.sidebarCard, over || null)
 }
 
 export class EdgeSidebar {
   private x: number | null = null
-  private bottom = 0
   private overlay: string | null = null
   private readonly timing: EdgeTiming
 
@@ -44,13 +45,10 @@ export class EdgeSidebar {
       .on_window_mouse_up("left", () => endClickedMenu())
   }
 
-  private follow({ position, local_position, pressed_button }: MouseMoveEvent, sidebar: LayoutNode): void {
+  private follow({ position, pressed_button }: MouseMoveEvent, sidebar: LayoutNode): void {
     if (pressed_button) return
 
-    const zoom = Number(settings().zoom ?? 1)
-
-    this.x = position.x / zoom
-    this.bottom = (position.y - local_position.y) / zoom
+    this.x = position.x / zoom()
     this.look(sidebar)
   }
 
@@ -71,7 +69,7 @@ export class EdgeSidebar {
       layout: { ...sidebar, hidden: false, radius: RADIUS },
       at: { x: FLOAT_GAP, y: FLOAT_GAP },
       width: sidebar?.size?.px,
-      height: this.bottom - 2 * FLOAT_GAP,
+      height: window.viewport_size().height / zoom() - 2 * FLOAT_GAP,
     })
   }
 
