@@ -169,32 +169,20 @@ func chooseAgent(client *api.Client, ui Ui, prompt string) (api.AgentPageDataIte
 	if err := client.GetJSON(api.EndpointAgentList.Path, &page); err != nil {
 		return api.AgentPageDataItem{}, err
 	}
-	order := []string{"coordinator", "general"}
-	for _, row := range page.Data {
-		order = append(order, row.AgentId)
-	}
-	var rows []api.AgentPageDataItem
-	var ids []string
-	width := 0
-	for _, id := range order {
-		for _, row := range page.Data {
-			if row.AgentId == id && !slices.Contains(ids, id) {
-				ids = append(ids, id)
-				rows = append(rows, row)
-				width = max(width, utf8.RuneCountInString(id))
-			}
-		}
-	}
-	if len(rows) == 0 {
+	if len(page.Data) == 0 {
 		return api.AgentPageDataItem{}, nil
 	}
-	labels := make([]string, len(rows))
-	for i, row := range rows {
+	width := 0
+	for _, row := range page.Data {
+		width = max(width, utf8.RuneCountInString(row.AgentId))
+	}
+	labels := make([]string, len(page.Data))
+	for i, row := range page.Data {
 		labels[i] = row.AgentId + strings.Repeat(" ", width+3-utf8.RuneCountInString(row.AgentId)) + row.Description
 	}
 	index, ok := ui.AskDefault(prompt, labels, 0)
 	if !ok {
 		return api.AgentPageDataItem{}, errors.New(launchFailed("no agent chosen; pass --agent"))
 	}
-	return rows[index], nil
+	return page.Data[index], nil
 }

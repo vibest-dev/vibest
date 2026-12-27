@@ -147,6 +147,8 @@ export const linkIssue = async (
   await call("issue.update", { params: { issueId }, payload: { addSessions: [session] }, projectId, environmentId })
 }
 
+export const agentRoles = async (environmentId: string) => (await call("agent.list", { environmentId }))?.data ?? []
+
 export const harnessModels = async (harness: string, environmentId: string) =>
   (await call("harness.models", { params: { harness }, environmentId }))?.data ?? []
 

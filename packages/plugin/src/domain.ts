@@ -55,7 +55,7 @@ export type IssueRef = PluginContext.IssueRef
 
 export type SessionCarrier = PluginContext.SessionCarrier
 
-export type AgentChooseBefore = Writable<typeof AgentChoice.Type, "agent">
+export type AgentChooseBefore = Writable<typeof AgentChoice.Type, "agent"> & { readonly entry?: boolean }
 
 export type SessionStartBefore = Writable<
   typeof SessionStart.Type,
