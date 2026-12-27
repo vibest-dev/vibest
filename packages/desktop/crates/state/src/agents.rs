@@ -16,7 +16,10 @@ pub fn pane_of(session: &Session) -> String {
 
 /// The session in a pane; None for a terminal, and for a session that is not among these.
 pub fn session_in<'a>(sessions: impl IntoIterator<Item = &'a Session>, pane: &str) -> Option<&'a Session> {
-    sessions.into_iter().find(|session| pane_of(session) == pane)
+    let (on, id) = pane.strip_prefix("session:")?.split_once(':')?;
+    sessions
+        .into_iter()
+        .find(|session| session.id() == id && session.environment_id() == on)
 }
 
 /// The main sessions in the order of the projects, the pinned ones first. Those that were put away are left out.
