@@ -1,0 +1,28 @@
+walk/Dockerfile.base
+  s_34fd1977dd7dc3::t_ac88482972fec6 4
+.github/workflows/walk-r20.yml
+  s_34fd1977dd7dc3::t_67f7a083f08361 17
+walk/run_containers.sh
+  s_34fd1977dd7dc3::t_a88daa085ed91b 186,196-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a4c44d129b9c250fda389e6baa50dec2a28c246a",
+  "prompts": {},
+  "sessions": {
+    "s_34fd1977dd7dc3": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2c1c4915-35de-43dd-968e-8b01a1172ad3",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_67f7a083f08361": 3,
+    "t_a88daa085ed91b": 3,
+    "t_ac88482972fec6": 3
+  }
+}
