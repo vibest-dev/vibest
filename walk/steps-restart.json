@@ -1,40 +1,181 @@
 [
   {
-    "name": "as-it-opens",
+    "name": "shop",
     "events": [
       {
         "type": "wait",
         "s": 2
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
       }
     ],
     "expect": [
       "any(.elements[]; .key == \"project-github.com/me/shop\")",
-      "any(.elements[]; .key == \"session-row-{shop 1}\")"
-    ]
+      "any(.elements[]; .key == \"session-row-{shop 1}\")",
+      "any(.elements[]; .key == \"session-row-{shop 2}\")",
+      "any(.elements[]; .key == \"session-row-{shop 3}\")",
+      "any(.elements[]; .key == \"project-github.com/me/docs\")",
+      "any(.elements[]; .key == \"project-github.com/me/notes\")"
+    ],
+    "lights": ["toggle-sidebar"]
   },
   {
-    "name": "another-agent-opened",
+    "name": "selected",
     "events": [
       {
         "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "tap",
         "key": "session-row-{shop 2}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
       }
     ],
-    "expect": ["any(.elements[]; .key == \"panel-name-{shop 2}\")"]
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
+      "any(.elements[]; .key == \"session-row-{shop 2}\" and .itemSelected)"
+    ],
+    "lights": ["toggle-sidebar", "panel-name-{shop 2}", "tab-overview", "toggle-panel"]
   },
   {
-    "name": "sidebar-wider",
+    "name": "wider",
     "events": [
       {
         "type": "drag",
         "key": "sidebar-edge",
         "dx": 74
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
       }
     ],
-    "expect": ["any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)"]
+    "expect": ["any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)"],
+    "lights": ["toggle-sidebar", "panel-name-{shop 2}", "tab-overview", "toggle-panel"]
   },
   {
-    "name": "quit-and-opened-again",
+    "name": "new-session-menu",
+    "events": [
+      {
+        "type": "tap",
+        "key": "new-session-github.com/me/shop"
+      }
+    ],
+    "expect": ["any(.elements[]; .key == \"new-terminal\")"]
+  },
+  {
+    "name": "opened-shell",
+    "events": [
+      {
+        "type": "tap",
+        "key": "new-terminal"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-terminal:\"))] | length == 1",
+      "any(.elements[]; ((.key // \"\") | startswith(\"session-row-terminal:\")) and .itemSelected)"
+    ]
+  },
+  {
+    "name": "shell-then-agent",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{shop 2}"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
+      "any(.elements[]; .key == \"session-row-{shop 2}\" and .itemSelected)",
+      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "docs-beside-shop",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "project-github.com/me/docs"
+      },
+      {
+        "type": "tap",
+        "key": "project-menu-right"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"panel-of-github.com/me/docs\")",
+      "any(.elements[]; .key == \"project-pane-github.com/me/shop\")",
+      "any(.elements[]; .key == \"project-pane-github.com/me/docs\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2",
+      "first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect) as $a | any(.elements[]; .key == \"project-pane-github.com/me/docs\" and (.rect[0] - $a[0] - $a[2] - 4 | fabs) < 0.1)"
+    ]
+  },
+  {
+    "name": "before-restart",
+    "events": [
+      {
+        "type": "drag",
+        "key": "project-edge-*",
+        "dx": -55
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)",
+      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1",
+      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
+      "any(.elements[]; .key == \"panel-of-github.com/me/docs\")",
+      "any(.elements[]; .key == \"project-pane-github.com/me/shop\")",
+      "any(.elements[]; .key == \"project-pane-github.com/me/docs\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2",
+      "first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect) as $a | any(.elements[]; .key == \"project-pane-github.com/me/docs\" and (.rect[0] - $a[0] - $a[2] - 4 | fabs) < 0.1)",
+      "first(.elements[] | select(.key == \"project-pane-github.com/me/docs\") | .rect[2]) > first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect[2]) + 60"
+    ]
+  },
+  {
+    "name": "after-restart",
     "events": [
       {
         "type": "reopen"
@@ -42,11 +183,42 @@
       {
         "type": "wait",
         "s": 2
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
       }
     ],
     "expect": [
       "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)",
-      "any(.elements[]; .key == \"panel-name-{shop 2}\")"
+      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1",
+      "any(.elements[]; .key == \"panel-name-{shop 2}\")",
+      "any(.elements[]; .key == \"panel-of-github.com/me/docs\")",
+      "any(.elements[]; .key == \"project-pane-github.com/me/shop\")",
+      "any(.elements[]; .key == \"project-pane-github.com/me/docs\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 2",
+      "first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect) as $a | any(.elements[]; .key == \"project-pane-github.com/me/docs\" and (.rect[0] - $a[0] - $a[2] - 4 | fabs) < 0.1)",
+      "first(.elements[] | select(.key == \"project-pane-github.com/me/docs\") | .rect[2]) > first(.elements[] | select(.key == \"project-pane-github.com/me/shop\") | .rect[2]) + 60"
+    ]
+  },
+  {
+    "name": "restored-shell",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-terminal:*"
+      },
+      {
+        "type": "move",
+        "x": 630,
+        "y": 459
+      }
+    ],
+    "expect": [
+      "[.elements[] | select((.key // \"\") | startswith(\"session-row-terminal:\"))] | length == 1",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-terminal:\"))] | length == 1",
+      "any(.elements[]; .key == \"panel-of-github.com/me/shop\")"
     ]
   }
 ]
