@@ -155,14 +155,50 @@
               "type": "dynamic-tool",
               "toolName": "TodoWrite",
               "toolCallId": "toolu_04",
-              "input": null,
+              "input": {
+                "todos": [
+                  {
+                    "content": "Find the wait",
+                    "status": "completed",
+                    "activeForm": "Finding the wait"
+                  },
+                  {
+                    "content": "Cover a wait of zero",
+                    "status": "in_progress",
+                    "activeForm": "Covering a wait of zero"
+                  },
+                  {
+                    "content": "Open a pull request",
+                    "status": "pending",
+                    "activeForm": "Opening a pull request"
+                  }
+                ]
+              },
               "state": "output-available",
-              "output": null,
+              "output": {
+                "newTodos": [
+                  {
+                    "content": "Find the wait",
+                    "status": "completed",
+                    "activeForm": "Finding the wait"
+                  },
+                  {
+                    "content": "Cover a wait of zero",
+                    "status": "in_progress",
+                    "activeForm": "Covering a wait of zero"
+                  },
+                  {
+                    "content": "Open a pull request",
+                    "status": "pending",
+                    "activeForm": "Opening a pull request"
+                  }
+                ]
+              },
               "callProviderMetadata": {
                 "vibest": {
                   "ref": "c41:3000",
                   "size": 210,
-                  "title": "To-dos · Cover a wait of zero · 2 of 3",
+                  "title": "TodoWrite",
                   "kind": "other",
                   "startedAt": 1799999885000,
                   "endedAt": 1799999885000
@@ -221,93 +257,6 @@
         }
       ],
       "cursor": {}
-    },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A612": {
-      "data": {
-        "id": "c41:612",
-        "role": "assistant",
-        "metadata": {
-          "harness": "claude",
-          "time": 1799999871000,
-          "executionId": 4
-        },
-        "parts": [
-          {
-            "type": "text",
-            "text": "I run the test first."
-          },
-          {
-            "type": "dynamic-tool",
-            "toolName": "Bash",
-            "toolCallId": "toolu_01",
-            "input": null,
-            "state": "output-error",
-            "errorText": "failed",
-            "callProviderMetadata": {
-              "vibest": {
-                "ref": "c41:1040",
-                "size": 912,
-                "title": "Run the retry test",
-                "kind": "command",
-                "startedAt": 1799999872000,
-                "endedAt": 1799999877000,
-                "exitCode": 1
-              }
-            }
-          },
-          {
-            "type": "dynamic-tool",
-            "toolName": "Edit",
-            "toolCallId": "toolu_02",
-            "input": {
-              "path": "src/retry.ts"
-            },
-            "state": "output-available",
-            "output": null,
-            "callProviderMetadata": {
-              "vibest": {
-                "ref": "c41:2210",
-                "size": 154,
-                "title": "src/retry.ts",
-                "kind": "edit",
-                "startedAt": 1799999883000,
-                "endedAt": 1799999884000
-              }
-            }
-          },
-          {
-            "type": "data-vibest-edit",
-            "data": {
-              "toolCallId": "toolu_02",
-              "path": "src/retry.ts",
-              "added": 1,
-              "removed": 1
-            }
-          },
-          {
-            "type": "dynamic-tool",
-            "toolName": "TodoWrite",
-            "toolCallId": "toolu_04",
-            "input": {},
-            "state": "output-available",
-            "output": "✓ Find the wait\n→ Cover a wait of zero\n○ Open a pull request",
-            "callProviderMetadata": {
-              "vibest": {
-                "ref": "c41:3000",
-                "size": 210,
-                "title": "To-dos · Cover a wait of zero · 2 of 3",
-                "kind": "other",
-                "startedAt": 1799999885000,
-                "endedAt": 1799999885000
-              }
-            }
-          },
-          {
-            "type": "text",
-            "text": "Fixed: the wait was in **seconds**, not in milliseconds."
-          }
-        ]
-      }
     }
   },
   "events": [

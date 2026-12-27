@@ -5,6 +5,7 @@
 
 mod asking;
 mod attach;
+mod cards;
 mod commands;
 mod conversation;
 mod field;

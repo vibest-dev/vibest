@@ -14,9 +14,10 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
+use crate::cards::Card;
 use crate::conversation::{CHATS, show_step};
 use crate::rows::worked_key;
-use crate::turns::{Item, Message, Sender, StepState, TODOS, Turn};
+use crate::turns::{Item, Message, Sender, StepState, Turn};
 
 /// The to-do an agent is at: "Run the tests · 2 of 5" follows the name of the step while one is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,14 +50,17 @@ pub fn todo(turns: &[Turn]) -> Option<Todo> {
         asked < 2
     });
     let mut lists = newer.filter_map(|(turn, item)| match item {
-        Item::Step(step) if step.state == StepState::Done => Some((turn, step, step.title.strip_prefix(TODOS)?)),
+        Item::Step(step) if step.state == StepState::Done => match &step.card {
+            Some(card @ Card::Todos(_)) => Some((turn, step, card)),
+            _ => None,
+        },
         _ => None,
     });
-    let (turn, step, open) = lists.next()?;
-    let (what, place) = open.strip_prefix(" · ")?.rsplit_once(" · ")?;
+    let (turn, step, card) = lists.next()?;
+    let (what, place) = card.todo()?;
     Some(Todo {
-        what: what.into(),
-        place: place.into(),
+        what,
+        place,
         step: step.id.clone(),
         folded: turn.ended_at.map(|_| worked_key(&turn.id)),
     })
@@ -127,25 +131,33 @@ mod tests {
     use vibest_api::types::SessionStepKind;
 
     use super::*;
+    use crate::cards::{self, TodoState};
     use crate::turns::Step;
 
     #[test]
     fn the_newest_list_says_the_to_do_that_is_open() {
-        let step = |id: &str, title: &str, state| {
+        let list = |todos: &[(&str, TodoState)]| {
+            let todos = todos.iter().map(|(text, state)| cards::Todo {
+                text: text.to_string(),
+                state: *state,
+            });
+            Some(Card::Todos(todos.collect()))
+        };
+        let step = |id: &str, card: Option<Card>, state| {
             Item::Step(Step {
                 id: id.into(),
                 part: id.into(),
                 state,
                 kind: SessionStepKind::Other,
                 is_own: false,
-                title: title.into(),
+                title: "To-dos".into(),
                 started_at: None,
                 ended_at: None,
                 exit_code: None,
                 lines: (0, 0),
                 files: vec![],
                 agent: None,
-                answer: None,
+                card,
             })
         };
         let turn = |id: &str, ended_at, items| Turn {
@@ -155,20 +167,19 @@ mod tests {
             ..Turn::default()
         };
         let (done, running) = (StepState::Done, StepState::Running);
-        let first = turn("t1", Some(9), vec![step("a", "To-dos · Read it · now · 1 of 5", done)]);
+        let read_first = list(&[("Read it", TodoState::Now), ("Run the tests", TodoState::Open)]);
+        let first = turn("t1", Some(9), vec![step("a", read_first, done)]);
         let said = Todo {
-            what: "Read it · now".into(),
-            place: "1 of 5".into(),
+            what: "Read it".into(),
+            place: "1 of 2".into(),
             step: "a".into(),
             folded: Some("t1/worked".into()),
         };
         assert_eq!(todo(std::slice::from_ref(&first)), Some(said.clone()));
         let next = |items| [first.clone(), turn("t2", None, items)];
-        let written = step("b", "To-dos", running);
-        assert_eq!(
-            todo(&next(vec![step("c", "pnpm test", done), written])),
-            Some(said.clone())
-        );
+        let run_next = list(&[("Read it", TodoState::Done), ("Run the tests", TodoState::Open)]);
+        let written = step("b", run_next.clone(), running);
+        assert_eq!(todo(&next(vec![step("c", None, done), written])), Some(said.clone()));
         let asks = |from| {
             Item::Message(Message {
                 id: "m".into(),
@@ -189,12 +200,9 @@ mod tests {
             None,
             "the agent has left it behind"
         );
-        let second = todo(&next(vec![step("b", "To-dos · Run the tests · 2 of 5", done)])).unwrap();
-        assert_eq!((second.place.as_str(), second.folded), ("2 of 5", None));
-        assert_eq!(
-            todo(&next(vec![step("b", "To-dos", done)])),
-            None,
-            "all of them are done"
-        );
+        let second = todo(&next(vec![step("b", run_next, done)])).unwrap();
+        assert_eq!((second.place.as_str(), second.folded), ("2 of 2", None));
+        let all = list(&[("Read it", TodoState::Done), ("Run the tests", TodoState::Cancelled)]);
+        assert_eq!(todo(&next(vec![step("b", all, done)])), None, "all of them are done");
     }
 }
