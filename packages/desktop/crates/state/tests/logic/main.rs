@@ -108,7 +108,12 @@ fn check(module: &str, answer: fn(&str, &Value) -> Value) {
         {
             continue;
         }
-        let (expected, got) = (normal(own_words(case.answer)), normal(answer(&case.call, &case.input)));
+        let expected = if module == "project_tabs" {
+            project_tabs::expected(case.answer, &case.input, &case.call)
+        } else {
+            case.answer
+        };
+        let (expected, got) = (normal(own_words(expected)), normal(answer(&case.call, &case.input)));
         if got != expected {
             wrong.push(format!(
                 "{}: {}\n  expected {expected}\n  got      {got}",

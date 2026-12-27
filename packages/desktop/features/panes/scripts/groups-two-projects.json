@@ -26,8 +26,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"project-pane-github.com/acme/vibest\")",
-    "any(.elements[]; .key == \"project-pane-github.com/acme/notebook\")",
+    "any(.elements[]; .key == \"terminal-panel-github.com/acme/vibest-0\")",
+    "any(.elements[]; .key == \"terminal-panel-github.com/acme/notebook-0\")",
     "any(.elements[]; .key == \"pane-close-github.com/acme/notebook-0\")"
   ]
 }

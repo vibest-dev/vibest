@@ -254,8 +254,8 @@ impl Panes {
 }
 
 /// A menu and the button that opens it have the same name, in each of the projects on screen.
-fn menu(project: &ProjectKey, id: &str, of: &MenuOf) -> Menu {
-    let named = |name: &str| Menu::new(format!("{name}-menu-{project}-{id}"));
+fn menu(project: &ProjectKey, of: &MenuOf) -> Menu {
+    let named = |name: &str| Menu::new(format!("{name}-menu-{project}"));
     match of {
         MenuOf::New(owner) => Menu::new(format!("new-session-menu-{owner}")),
         MenuOf::Tab(_, _, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
@@ -267,11 +267,11 @@ fn menu(project: &ProjectKey, id: &str, of: &MenuOf) -> Menu {
 }
 
 /// Makes a button in a project open a menu. The press makes that project the one in use, which the menu is about.
-pub(crate) fn opens(app: &App, project: &ProjectKey, id: &str, of: MenuOf, button: El, k: &Kit) -> El {
+pub(crate) fn opens(app: &App, project: &ProjectKey, of: MenuOf, button: El, k: &Kit) -> El {
     let is_used = matches!(of, MenuOf::New(_)) || app[&STORE].group().is_some_and(|used| &used.key == project);
-    menu(project, id, &of)
+    menu(project, &of)
         .trigger(button)
-        .open(is_used && app[&STORE].focused_row(project) == id && app[&PANES].is_open(&of))
+        .open(is_used && app[&PANES].is_open(&of))
         .on_toggle(move |app: &mut App| {
             hover::hold(app);
             app[&PANES].open_menu(of.clone());
@@ -298,15 +298,12 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         MenuOf::Role => start::roles(app, project),
         MenuOf::Machine => start::machines(app),
     };
-    let menu = entries.into_iter().fold(
-        menu(project, app[&STORE].focused_row(project), of),
-        |menu, entry| match entry {
-            MenuEntry::Item(item) => menu.item(*item),
-            MenuEntry::Separator => menu.separator(),
-            MenuEntry::Label(words) => menu.group_label(words),
-            MenuEntry::Custom(el) => menu.custom(el),
-        },
-    );
+    let menu = entries.into_iter().fold(menu(project, of), |menu, entry| match entry {
+        MenuEntry::Item(item) => menu.item(*item),
+        MenuEntry::Separator => menu.separator(),
+        MenuEntry::Label(words) => menu.group_label(words),
+        MenuEntry::Custom(el) => menu.custom(el),
+    });
     menu.open_state(&panes.menu, |app: &mut App| &mut app[&PANES].menu)
         .build_overlay(&k, over);
 }

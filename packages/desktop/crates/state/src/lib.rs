@@ -10,7 +10,6 @@
 
 pub mod agent_tree;
 pub mod agents;
-pub mod arrangements;
 pub mod asked;
 pub mod attention;
 pub mod automations;
@@ -54,6 +53,7 @@ pub mod right_clicks;
 pub mod runs;
 pub mod session_archive;
 pub mod split_layout;
+pub mod splits;
 pub mod start;
 pub mod terminal_tabs;
 pub mod watch;

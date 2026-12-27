@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 use vibest_state::identity::{ProjectKey, RowId};
 
-use vibest_state::places::{Moved, TabDrop};
-use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry};
+use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions, LiveTerminal, TabEntry};
 use vibest_state::split_layout::{Area, Axis, Node, Side, SplitLayout};
+use vibest_state::splits::{Item, Splits};
 
 /// Each pane with its place in hundredths of the tab: x, y, width, height.
 fn places(layout: &SplitLayout) -> Vec<(&str, [i32; 4])> {
@@ -199,7 +199,7 @@ fn live(terminals: &[&str]) -> LiveSessions {
     }
 }
 
-fn follow(tabs: &mut ProjectTabs, live: LiveSessions) -> Vec<RowId> {
+fn follow(tabs: &mut Inventory, live: LiveSessions) -> Vec<RowId> {
     tabs.prune(&live);
     tabs.by_project
         .get(&ProjectKey::repository("shop"))
@@ -228,85 +228,31 @@ fn only_a_running_main_session_keeps_its_own_pane() {
 }
 
 #[test]
-fn a_row_joins_another_or_stands_beside_it_and_disappears_with_its_last_tab() {
-    let mut tabs = ProjectTabs::default();
-    let [t1, t2] = ["t1", "t2"].map(|id| RowId::terminal("e1", id));
-    follow(&mut tabs, live(&["t1", "t2"]));
-    let list = tabs.by_project.get_mut(&ProjectKey::repository("shop")).unwrap();
-    let a = list.entry(&t1).unwrap().clone();
-    let b = list.entry(&t2).unwrap().clone();
-    let layout = &mut list.layout;
-    layout.move_tab(&b, "0", TabDrop::Edge(Side::Down));
-    layout.move_tab(&a, "1", TabDrop::Row(0));
-    assert_eq!(layout.focused().tabs, [a.clone(), b.clone()]);
-    layout.drop_on(&Moved::Tab(a), "0", None);
-    layout.drop_on(&Moved::Tab(b), "0", None);
-    assert!(!layout.tree.is_split());
-    assert_eq!(layout.focused().active().key(), t2);
-}
-
-#[test]
-fn dropping_a_hidden_choice_on_the_left_keeps_the_conversation_on_the_right() {
-    let mut tabs = ProjectTabs::default();
-    follow(&mut tabs, live(&["t1", "t2"]));
-    let list = tabs.by_project.get_mut(&ProjectKey::repository("shop")).unwrap();
-    let right = list.entry(&RowId::terminal("e1", "t2")).unwrap().clone();
-    list.layout.move_tab(&right, "0", TabDrop::Edge(Side::Right));
-    assert_eq!(list.layout.tree.focused(), "1");
-    assert_eq!(list.layout.places["0"].active().key(), session());
-    let hidden = RowId::terminal("e1", "t1");
-    list.select(hidden.clone(), Some("0"));
-    assert_eq!(list.layout.tree.focused(), "0");
-    assert_eq!(list.layout.places["0"].active().key(), hidden);
-    assert_eq!(list.layout.places["1"].active(), &right);
-}
-
-#[test]
-fn a_sidebar_choice_uses_the_current_panel_unless_another_one_already_shows_it() {
-    let mut tabs = ProjectTabs::default();
-    follow(&mut tabs, live(&["t1", "t2"]));
-    let list = tabs.by_project.get_mut(&ProjectKey::repository("shop")).unwrap();
-    let [main, hidden, second] = [session(), RowId::terminal("e1", "t1"), RowId::terminal("e1", "t2")]
-        .map(|key| list.entry(&key).unwrap().clone());
-    list.layout.move_tab(&second, "0", TabDrop::Edge(Side::Right));
-    tabs.activate(&ProjectKey::repository("shop"), hidden.clone(), 12);
-    assert_eq!(
-        tabs.by_project[&ProjectKey::repository("shop")]
-            .layout
-            .focused()
-            .active(),
-        &hidden
-    );
-    assert_eq!(
-        tabs.by_project[&ProjectKey::repository("shop")].layout.tree.focused(),
-        "1"
-    );
-    tabs.activate(&ProjectKey::repository("shop"), main.clone(), 12);
-    let list = tabs.by_project.get_mut(&ProjectKey::repository("shop")).unwrap();
-    assert_eq!(list.layout.tree.focused(), "0");
-    assert_eq!(list.layout.places["1"].active(), &hidden);
-    list.layout.tree.toggle_zoom("1");
-    list.close_panel("1");
-    assert_eq!(list.layout.tree.zoomed(), None);
-    assert_eq!(list.layout.focused().active(), &main);
-    assert_eq!(list.entries().count(), 3);
-}
-
-#[test]
-fn a_saved_split_keeps_its_selection_and_name() {
-    let mut tabs = ProjectTabs::default();
-    follow(&mut tabs, live(&["t1", "t2"]));
+fn showing_another_row_does_not_take_its_place_from_a_joined_pair() {
+    let mut tabs = Inventory::default();
     let project = ProjectKey::repository("shop");
-    let shell = RowId::terminal("e1", "t2");
-    tabs.rename(&project, &shell, Some("server".into()));
-    let list = tabs.by_project.get_mut(&project).unwrap();
-    let tab = list.entry(&shell).unwrap().clone();
-    list.layout.move_tab(&tab, "0", TabDrop::Edge(Side::Down));
-    let mut tabs: ProjectTabs = serde_json::from_value(serde_json::json!(tabs)).unwrap();
+    let mut splits = Splits::default();
+    let [main, left, right]: [RowId; 3] = follow(&mut tabs, live(&["t1", "t2"])).try_into().unwrap();
+    let item = splits
+        .put(Item::Row(right.clone()), &main, Some(Side::Right), 0.5)
+        .unwrap();
+    tabs.rename(&project, &left, Some("server".into()));
+    let hidden = tabs.find(&left).unwrap().1.clone();
+    tabs.activate(&project, hidden);
+    let tabs: Inventory = serde_json::from_value(serde_json::json!(tabs)).unwrap();
     assert_eq!(tabs.last_active(&project).unwrap().label(), "server");
+    assert_eq!(splits.focused(&item), Some(&right));
+    assert_eq!(splits.item(&main), item);
+    // Dropping it in place of the left one preserves the right one; nothing closes.
+    splits.put(Item::Row(left.clone()), &main, None, 0.5);
+    assert!(splits.containing(&main).is_none());
+    assert_eq!(splits.focused(&item), Some(&left));
+    assert_eq!(splits.item(&right), item);
     assert_eq!(tabs.by_project[&project].entries().count(), 3);
-    follow(&mut tabs, live(&["t1"]));
-    assert!(!tabs.by_project[&project].layout.tree.is_split());
+    splits.at(&left).unwrap().layout.toggle_zoom(&left);
+    assert_eq!(splits.detach(&left), Some(right.clone()));
+    assert!(splits.containing(&right).is_none());
+    assert!(tabs.find(&left).is_some());
 }
 
 #[test]
@@ -331,13 +277,13 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
     };
     let all = ["t1", "t2", "t3"];
 
-    let mut tabs = ProjectTabs::default();
+    let mut tabs = Inventory::default();
     follow(&mut tabs, live(&all));
     let chosen = tabs.by_project[&ProjectKey::repository("shop")]
         .entry(&t2)
         .unwrap()
         .clone();
-    tabs.activate(&ProjectKey::repository("shop"), chosen, 12);
+    tabs.activate(&ProjectKey::repository("shop"), chosen);
     let row = follow(&mut tabs, named(live(&all)));
     assert_eq!(
         row,
@@ -348,36 +294,40 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
     assert_eq!(row, [session(), t1, s2.clone(), t3]);
     assert_eq!(tabs.last_active(&ProjectKey::repository("shop")).unwrap().key(), s2);
 
-    let mut tabs = ProjectTabs::default();
+    let mut tabs = Inventory::default();
     follow(&mut tabs, live(&all));
     tabs.rename(&ProjectKey::repository("shop"), &t2, Some("review".into()));
-    let list = tabs.by_project.get_mut(&ProjectKey::repository("shop")).unwrap();
-    let b = list.entry(&t2).unwrap().clone();
-    list.layout.move_tab(&b, "0", TabDrop::Edge(Side::Right));
+    let mut splits = Splits::default();
+    let item = splits
+        .put(Item::Row(t2.clone()), &session(), Some(Side::Right), 0.5)
+        .unwrap();
     follow(&mut tabs, listed(&all));
     for _ in 0..2 {
-        follow(&mut tabs, named(listed(&all)));
+        for change in tabs.prune(&named(listed(&all))) {
+            if let vibest_state::project_tabs::Change::HandOver(from, to) = change {
+                splits.hand_over(&from, &to);
+            }
+        }
     }
-    let list = &tabs.by_project[&ProjectKey::repository("shop")];
-    assert_eq!(list.layout.focused().active().key(), s2);
-    assert_eq!(list.layout.focused().active().label(), "review");
-    assert_eq!(list.entries().count(), 4);
-    assert_eq!(list.layout.places["0"].tabs.len(), 3);
+    assert_eq!(splits.focused(&item), Some(&s2));
+    assert_eq!(tabs.find(&s2).unwrap().1.label(), "review");
+    assert_eq!(tabs.by_project[&ProjectKey::repository("shop")].entries().count(), 4);
 }
 
 #[test]
 fn a_session_that_ended_keeps_its_panel_until_closed() {
-    let mut tabs = ProjectTabs::default();
+    let mut tabs = Inventory::default();
     follow(&mut tabs, live(&["t1"]));
-    let list = tabs.by_project.get_mut(&ProjectKey::repository("shop")).unwrap();
-    let agent = list.entry(&session()).unwrap().clone();
-    list.layout.move_tab(&agent, "0", TabDrop::Edge(Side::Up));
+    let mut splits = Splits::default();
+    let shell = RowId::terminal("e1", "t1");
+    splits.put(Item::Row(session()), &shell, Some(Side::Up), 0.5);
     let mut ended = live(&["t1"]);
     ended.sessions.clear();
-    follow(&mut tabs, ended);
-    assert!(tabs.by_project[&ProjectKey::repository("shop")].layout.tree.is_split());
-    tabs.close(&ProjectKey::repository("shop"), &session());
-    assert!(!tabs.by_project[&ProjectKey::repository("shop")].layout.tree.is_split());
+    assert!(tabs.prune(&ended).is_empty());
+    assert!(!tabs.find(&session()).unwrap().1.running);
+    assert!(splits.containing(&session()).is_some());
+    assert_eq!(splits.detach(&session()), Some(shell));
+    assert!(tabs.find(&session()).is_some());
 }
 
 #[test]

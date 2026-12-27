@@ -1,5 +1,7 @@
 //! Weighted rows and columns, shared by the middle of the window and the right-hand panel.
 
+pub(crate) mod blocks;
+
 use std::borrow::Borrow;
 
 use serde::{Deserialize, Serialize};
@@ -132,17 +134,13 @@ const NEAR: f32 = 0.25;
 /// Shares that differ by less are the same.
 const SAME: f32 = 0.001;
 
-/// A tree borrows its leaf ids: plain text for panel places, value identities for projects and rows.
+/// A tree borrows its leaf ids: plain text for panel places, value identities for rows.
 pub trait Leaf: Clone + PartialEq<Self::Id> + Borrow<Self::Id> {
     type Id: ?Sized + Eq + ToOwned<Owned = Self>;
 }
 
 impl Leaf for String {
     type Id = str;
-}
-
-impl Leaf for crate::identity::ProjectKey {
-    type Id = Self;
 }
 
 impl Leaf for crate::identity::RowId {
@@ -345,6 +343,20 @@ impl<K: Leaf> SplitLayout<K> {
             self.zoomed = false;
             self.used.extend(other.used);
         }
+    }
+
+    /// Exchanges one leaf for a whole tree, keeping its share and the incoming focus order.
+    pub(crate) fn replace(&mut self, target: &K::Id, other: Self) {
+        let Some(path) = self.root.way(target) else { return };
+        let mut node = &mut self.root;
+        for at in path {
+            let Node::Split { parts, .. } = node else { return };
+            node = &mut parts[at].node;
+        }
+        *node = other.root;
+        self.used.retain(|pane| pane != target);
+        self.used.extend(other.used);
+        self.zoomed = false;
     }
 
     /// Closes a pane; the pane used before it gets the keyboard. False when it is the last one and the tab closes.

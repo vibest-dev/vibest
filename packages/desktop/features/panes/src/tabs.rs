@@ -7,8 +7,8 @@ use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, environment_down, environment_place};
-use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
+use vibest_state::splits::Item;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
 use vibest_ui::parts::{icon_button, status_word};
 use vibest_ui::split::{between, movable};
@@ -21,8 +21,8 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{hover, icons};
 
 use crate::peek::pane_of;
-use crate::split::Moved;
 use crate::{MenuOf, PANES, close, new_menu, opens};
+use vibest_ui::split::Moved;
 
 const BACK_WIDTH: f32 = 180.;
 /// A narrower header has room for its name and buttons only. The row in the sidebar leads back to the starter as well.
@@ -47,25 +47,33 @@ fn machine(store: &Store, tab: &TabEntry, p: &Palette) -> Option<El> {
         .map(|name| label(&name, p).font(TEXT_XS).color(p.muted_foreground).max_w(88.))
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El, wide: f32, ends: Vec<El>) -> El {
+pub fn view(
+    app: &App,
+    cx: &mut Cx<App>,
+    group: &ProjectGroup,
+    leaf: Option<&RowId>,
+    bar: El,
+    wide: f32,
+    ends: Vec<El>,
+) -> El {
     let store = &app[&STORE];
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let project = &group.key;
-    let layout = store.terminal_layout(project);
-    let start = store.start_at(project, id).is_some();
-    let tab = layout.and_then(|layout| layout.places[id].current()).filter(|_| !start);
-    let is_split = layout.is_some_and(|layout| layout.tree.is_split() && layout.tree.zoomed().is_none());
-    let moves = |part: El| match is_split {
-        true => movable(
-            part,
-            Moved {
-                project: project.clone(),
-                part: Part::Place(id.into()),
-            },
-            "Move panel",
-        ),
-        false => part,
+    let start = store.start_at(project, leaf).is_some();
+    let tab = leaf
+        .and_then(|row| store.displayed(row))
+        .map(|(_, entry)| entry)
+        .filter(|_| !start);
+    let drag = leaf.filter(|_| {
+        store
+            .active_split()
+            .is_some_and(|split| split.layout.zoomed().is_none())
+            && !store.panel_mode().is_full()
+    });
+    let moves = |part: El| match drag {
+        Some(row) => movable(part, Moved::Pane(row.clone()), "Move panel"),
+        None => part,
     };
     let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP);
     let title = if let Some(tab) = tab {
@@ -110,8 +118,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
                 app[&PANES].open_menu(MenuOf::StartTab(at.x, at.y))
             })
     };
-    bar.key(format!("panel-header-{project}-{id}"))
-        .gap(INLINE_GAP_TIGHT)
+    bar.gap(INLINE_GAP_TIGHT)
         .child(moves(title))
         .children(tab.and_then(|tab| switch(app, &tab.key(), &k)))
         .children(ends)
@@ -211,14 +218,7 @@ pub fn group_items(app: &App, group: &ProjectGroup, k: &Kit, expanded: bool) -> 
         .focusable(true)
         .child(icon(&icons::PLUS, SIZE_TILE_SM).color(p.muted_foreground))
         .child(label("New session", &p).color(p.muted_foreground));
-    rows.push(opens(
-        app,
-        project,
-        store.focused_row(project),
-        MenuOf::New(project.clone()),
-        add,
-        k,
-    ));
+    rows.push(opens(app, project, MenuOf::New(project.clone()), add, k));
     rows
 }
 
@@ -249,10 +249,7 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
     });
     let chosen = (group.key.clone(), key.clone());
     let renamed = chosen.clone();
-    let moved = Moved {
-        project: group.key.clone(),
-        part: Part::Tab(tab.clone()),
-    };
+    let moved = Moved::Item(store.item_of(&key));
     let about = about(store, group, tab);
     let owner = group.key.clone();
     let card = sidebar_line(&p)
@@ -291,20 +288,17 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
         card
     };
     let (project, to) = (group.key.clone(), tab.key());
-    let (accepts, target) = (project.clone(), tab.clone());
+    let target = tab.key();
+    let accepts = project.clone();
     between(
         app,
         movable(card, moved, tab.label()),
         to.to_string(),
         &p,
-        move |moved: &Moved| {
-            moved.project == accepts
-                && matches!(&moved.part, Part::Tab(row)
-            if row != &target && std::mem::discriminant(&row.row) == std::mem::discriminant(&target.row))
-        },
+        move |app, moved: &Moved| matches!(moved,Moved::Item(Item::Row(row)) if row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].tabs(&accepts).iter().any(|tab|&tab.row==row)),
         move |app, moved, after| {
-            if let Part::Tab(row) = &moved.part {
-                app[&STORE].place_group_row(&project, &row.key(), &to, after);
+            if let Moved::Item(Item::Row(row)) = moved {
+                app[&STORE].place_group_row(&project, row, &to, after);
             }
         },
     )

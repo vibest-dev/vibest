@@ -23,7 +23,7 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
 use vibest_ui::parts::{machine_icon, status_word, written};
-use vibest_ui::split::{MovedProject, between, movable};
+use vibest_ui::split::{Moved, between, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, SIZE_DOT, SIZE_ICON_SM, SIZE_POPOVER, SIZE_TILE, SPACING_2,
     TEXT_SM_MEDIUM, TEXT_XS,
@@ -192,7 +192,7 @@ fn archive(app: &mut App, project: &ProjectKey, force: bool) {
 
 fn archived(app: &mut App, mut archiving: Archiving, tx: &mut Tx) {
     let Some((machine, error)) = archiving.job.take().flatten() else {
-        if *app[&STORE].page() == Page::Project(archiving.project) {
+        if app[&STORE].group().is_some_and(|g| g.key == archiving.project) {
             app[&STORE].open(Page::Home);
         }
         return;
@@ -240,8 +240,11 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .item(item("new", "New session…", |app, project, _| {
             app[&STORE].open_start(project, None);
         }));
-    let used = store.group().filter(|used| used.key != group.key);
-    if let Some(used) = used.map(|used| used.key.clone()) {
+    if let Some(used) = store
+        .focused_row()
+        .filter(|_| store.free_row(&group.key).is_some())
+        .cloned()
+    {
         let beside = |name, label, side| {
             let used = used.clone();
             item(name, label, move |app, project, _| {
@@ -499,14 +502,18 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .radius(RADIUS_LG)
         .fill(p.card)
         .border(BORDER_LINE, p.border)
-        .child(movable(head, MovedProject(group.key.clone()), &group.label))
+        .child(movable(head, Moved::Project(group.key.clone()), &group.label))
         .children(rows);
     between(
         app,
         card,
         row_key(&project),
         &p,
-        move |moved: &MovedProject| moved.0 != accepts,
-        move |app, moved, after| app[&STORE].place_group(&moved.0, &project, after),
+        move |_, moved: &Moved| matches!(moved,Moved::Project(key) if *key!=accepts),
+        move |app, moved, after| {
+            if let Moved::Project(key) = moved {
+                app[&STORE].place_group(key, &project, after)
+            }
+        },
     )
 }

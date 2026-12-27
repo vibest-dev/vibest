@@ -40,8 +40,12 @@ pub(crate) enum Over {
 
 pub(crate) static OVER: Slot<Option<Over>> = Slot::new();
 
-/// A project dragged from the sidebar.
-pub struct MovedProject(pub vibest_state::identity::ProjectKey);
+/// Only a pane header moves a single member out of a joined item.
+pub enum Moved {
+    Project(vibest_state::identity::ProjectKey),
+    Item(vibest_state::splits::Item),
+    Pane(vibest_state::identity::RowId),
+}
 
 /// Lets the person drag this to another place, with these words beside the pointer. A click stays a click, and Escape ends
 /// the drag without a change.
@@ -97,7 +101,7 @@ pub fn between<T: Any + Send + Sync>(
     target: El,
     key: String,
     p: &Palette,
-    accepts: impl Fn(&T) -> bool + 'static,
+    accepts: impl Fn(&App, &T) -> bool + 'static,
     place: impl Fn(&mut App, &T, bool) + 'static,
 ) -> El {
     let line = match &app[&OVER] {
@@ -111,7 +115,7 @@ pub fn between<T: Any + Send + Sync>(
     };
     target
         .children(line)
-        .accepts_payload(move |_: &App, payload| payload.downcast_ref::<T>().is_some_and(&accepts))
+        .accepts_payload(move |app: &App, payload| payload.downcast_ref::<T>().is_some_and(|moved| accepts(app, moved)))
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
             let line = hover.point().map(|at| Over::Insert(key.clone(), at.y >= at.h / 2.));
             feedback(app, hover, line, tx);

@@ -5,7 +5,7 @@ use vibest_state::groups::{ProjectGroup, group_agents, main_session, project_gro
 use vibest_state::handoff::Handoff;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, running_agents};
-use vibest_state::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry};
+use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions, LiveTerminal, TabEntry};
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 use vibest_state::watch::{empty_state, projects_read, sessions_read};
 
@@ -74,8 +74,8 @@ fn live(number: u8) -> LiveSession {
 #[test]
 fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
     let groups = groups();
-    let mut tabs = ProjectTabs::default();
-    let order = |tabs: &ProjectTabs| {
+    let mut tabs = Inventory::default();
+    let order = |tabs: &Inventory| {
         let agents = agent_order(&groups, tabs, |of| *of == pane(4));
         agents.iter().map(|agent| agent.id().to_string()).collect::<Vec<_>>()
     };
@@ -91,7 +91,7 @@ fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
 #[test]
 fn the_next_agent_comes_after_the_one_on_screen_and_the_row_goes_round() {
     let groups = groups();
-    let agents = agent_order(&groups, &ProjectTabs::default(), |_| false);
+    let agents = agent_order(&groups, &Inventory::default(), |_| false);
     let helper = session(3, Some(2));
     let from = |group: usize, session: &Session, by| agent_after(&agents, Some((&groups[group], session)), by);
     assert_eq!(from(0, agents[0], 1), 1);
@@ -117,13 +117,13 @@ fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person(
         title: "Terminal 1".into(),
         session_id: None,
     };
-    let mut tabs = ProjectTabs::default();
+    let mut tabs = Inventory::default();
     tabs.prune(&LiveSessions {
         sessions: vec![live(1), live(2)],
         terminals: Some(vec![shell.clone()]),
         ..LiveSessions::default()
     });
-    let away = |tabs: &ProjectTabs| {
+    let away = |tabs: &Inventory| {
         let away = tabs.by_project[&ProjectKey::repository("shop")].away.iter();
         away.map(TabEntry::key).collect::<Vec<_>>()
     };

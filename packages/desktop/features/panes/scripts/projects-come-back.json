@@ -28,9 +28,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"project-pane-h/cards\")",
-    "any(.elements[]; .key == \"project-pane-h/focus\")",
-    "all(.elements[]; .key != \"project-pane-h/quiet\")",
+    "any(.elements[]; .key == \"terminal-panel-h/cards-0\")",
+    "any(.elements[]; .key == \"terminal-panel-h/focus-0\")",
+    "all(.elements[]; .key != \"terminal-panel-h/quiet-0\")",
     "any(.elements[]; .key == \"panel-of-h/cards\")"
   ]
 }

@@ -1,30 +1,25 @@
 //! Moving a tab or its whole panel, and the terminal under the row.
-use crate::{contents, focus, peek, projects};
+use crate::{PANES, contents, focus, peek};
 use rune::{Cx, El, Tx, el};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::places::Moved as Part;
-use vibest_state::project_tabs::TabEntry;
+use vibest_state::identity::RowId;
 use vibest_state::split_layout::{Side, SplitLayout};
-use vibest_ui::split::takes;
+use vibest_state::splits::Item;
+use vibest_ui::split::{Moved, takes};
 use vibest_ui::style::SPACING_1_5;
 use vibest_ui::theme::Palette;
 
-pub struct Moved {
-    pub project: ProjectKey,
-    pub part: Part<TabEntry>,
-}
 /// The terminal itself adds another four points around the text.
 pub const TERMINAL_INSET: f32 = SPACING_1_5;
 
 /// How the project in use is arranged, when it has more than one pane.
-pub fn layout(app: &App) -> Option<SplitLayout> {
-    app[&STORE].shown_layout().cloned().filter(SplitLayout::is_split)
+pub fn layout(app: &App) -> Option<SplitLayout<RowId>> {
+    app[&STORE].shown_layout().filter(SplitLayout::is_split)
 }
 
 /// Rearranges the project in use, and gives the keyboard to the pane that has it then.
-pub fn arrange(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut SplitLayout)) {
+pub fn arrange(app: &mut App, tx: &mut Tx, change: impl FnOnce(&mut SplitLayout<RowId>)) {
     app[&STORE].arrange_panes(change);
     app[&STORE].set_in_panel(false);
     focus(app, tx);
@@ -45,9 +40,7 @@ pub fn go(app: &mut App, side: Side, swap: bool, tx: &mut Tx) {
 /// Moves the divider nearest the pane with the keyboard to that side.
 pub fn resize(app: &mut App, side: Side, by: f32) {
     let Some(layout) = layout(app) else { return };
-    let Some((width, height)) = projects::room(app) else {
-        return;
-    };
+    let (width, height) = app[&PANES].room;
     let along = match side {
         Side::Left | Side::Right => width,
         Side::Up | Side::Down => height,
@@ -56,7 +49,7 @@ pub fn resize(app: &mut App, side: Side, by: f32) {
 }
 
 /// Lets one pane fill the project in use, or shows them all again.
-pub fn zoom(app: &mut App, pane: &str, tx: &mut Tx) {
+pub fn zoom(app: &mut App, pane: &RowId, tx: &mut Tx) {
     arrange(app, tx, |shown| shown.toggle_zoom(pane));
 }
 
@@ -72,39 +65,44 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> 
     )
 }
 
-pub fn target(app: &App, frame: El, project: &ProjectKey, id: &str, p: &Palette) -> El {
-    let (project, over, onto) = (project.clone(), id.to_string(), id.to_string());
-    let owner = project.clone();
+fn source(app: &App, moved: &Moved) -> Option<Item> {
+    Some(match moved {
+        Moved::Project(project) => Item::Row(app[&STORE].free_row(project)?),
+        Moved::Pane(row) => Item::Row(row.clone()),
+        Moved::Item(item) => item.clone(),
+    })
+}
+
+pub fn target(app: &App, frame: El, name: &str, leaf: Option<&RowId>, p: &Palette) -> El {
+    let over = leaf.cloned();
+    let onto = over.clone();
     takes(
         app,
         frame,
-        &format!("terminal-panel-{project}-{id}"),
+        name,
         p,
         move |app, moved: &Moved, side| {
-            if project != moved.project {
-                return (side.is_some() && matches!(moved.part, Part::Tab(_))).then_some("Open project beside");
+            let incoming = source(app, moved)?;
+            let Some(target) = over.as_ref() else {
+                return Some("Open here");
+            };
+            let store = &app[&STORE];
+            if let Moved::Pane(row) = moved {
+                return (row != target).then_some(if side.is_some() { "Move here" } else { "Change places" });
             }
-            let layout = app[&STORE].terminal_layout(&project)?;
-            if let (Part::Tab(tab), None) = (&moved.part, side) {
-                return (layout.places[&over].current() != Some(tab)).then_some("Show here");
-            }
-            if !layout.accepts(&moved.part, &over, side) {
+            if incoming == store.item_of(target) {
                 return None;
             }
-            Some(match (&moved.part, side) {
-                (Part::Place(_), None) => "Change places",
-                (Part::Place(_), _) => "Move here",
-                (Part::Tab(_), _) => "Open here",
-            })
+            Some(if side.is_some() { "Open here" } else { "Show here" })
         },
         move |app, moved, side, tx| {
-            if owner != moved.project
-                && let Part::Tab(tab) = &moved.part
+            let Some(item) = source(app, moved) else { return };
+            if let Some(row) = &onto
+                && (side.is_some() || app[&STORE].active_split().is_some())
             {
-                app[&STORE].put_project(&moved.project, &owner, side);
-                app[&STORE].select_tab(&moved.project, &tab.key());
+                app[&STORE].put(item, row, side);
             } else {
-                app[&STORE].drop_terminal(&moved.project, &moved.part, &onto, side);
+                app[&STORE].show_item(item);
             }
             focus(app, tx);
         },

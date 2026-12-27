@@ -233,7 +233,8 @@ async fn the_window_comes_back_as_it_was() {
     before.keep("agentFolds", ["a"]);
     let mut after = store().await;
     after.restore(before.saved());
-    assert_eq!(after.page(), &Page::Project(last));
+    assert_eq!(after.group().unwrap().key, last);
+    assert_eq!(after.page(), before.page());
     assert!(after.shows(PanelTab::Agents) && after.shows(PanelTab::Overview));
     assert_eq!(after.kept::<Vec<String>>("agentFolds"), Some(vec!["a".to_string()]));
     assert_eq!(after.saved(), before.saved());

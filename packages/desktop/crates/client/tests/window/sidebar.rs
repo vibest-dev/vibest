@@ -23,21 +23,77 @@ async fn row_commands_follow_the_sidebar_order_across_panels() {
     };
     let [a, b, c]: [RowId; 3] = order(&store).try_into().unwrap();
     store.select_tab(project, &a);
-    let right = store.group_rows(project)[2].clone();
-    store.drop_terminal(
-        project,
-        &vibest_state::places::Moved::Tab(right),
-        FIRST,
-        Some(vibest_state::split_layout::Side::Right),
-    );
+    store.put(store.item_of(&c), &a, Some(vibest_state::split_layout::Side::Right));
     store.place_group_row(project, &b, &a, false);
     store.step_group_row(1);
     assert_eq!(store.shown_key().as_ref(), Some(&b));
     store.step_group_row(-1);
     assert_eq!(store.shown_key().as_ref(), Some(&c));
     store.move_group_row(-1);
+    assert_eq!(store.focused_row(), Some(&c));
     assert_eq!(order(&store), [b, c, a]);
-    assert_eq!(store.focused_row(project), "1");
+}
+
+#[tokio::test]
+async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_restart() {
+    let mut data = fixture("focus");
+    let sessions = &mut data["steps"][2]["lists"]["sessions"];
+    let sample = sessions[0].clone();
+    let on = sample["environmentId"].as_str().unwrap();
+    let cards = ProjectKey::repository("h/cards");
+    let rows = (1..=100)
+        .map(|n| {
+            let mut session = sample.clone();
+            session["sessionId"] = json!(format!("ses_{n:012x}FixtureFixture"));
+            session["parentSessionId"] = Value::Null;
+            session["title"] = json!(format!("Stall {n:03}"));
+            if n > 10 {
+                session["state"] = json!("stopped");
+                session["terminal"] = Value::Null;
+            } else {
+                session["terminal"]["target"]["address"] = json!(format!("t{n}"));
+            }
+            session
+        })
+        .collect();
+    *sessions = Value::Array(rows);
+    let service = FakeVibestd::from_state_fixture(&data);
+    let (mut before, woken) = store_over(&service, &json!([])).await;
+    until(&woken, || {
+        before.poll();
+        before.group_of(&cards).unwrap().earlier.len() == 90
+    })
+    .await;
+    let order = |store: &Store| {
+        store
+            .group_rows(&cards)
+            .into_iter()
+            .map(|tab| tab.key())
+            .collect::<Vec<_>>()
+    };
+    let home = order(&before);
+    assert_eq!(home.len(), 100);
+    let last = RowId::session(on, "ses_000000000064FixtureFixture");
+    before.select_tab(&cards, &last);
+    assert_eq!(before.shown_key(), Some(last.clone()));
+    assert!(before.is_chat(&last));
+    before.open(Page::Attention);
+    let restarted = FakeVibestd::from_state_fixture(&data);
+    let (mut after, woken) = store_over(&restarted, &json!([])).await;
+    after.restore(before.saved());
+    until(&woken, || {
+        after.poll();
+        after.group_of(&cards).unwrap().earlier.len() == 90
+    })
+    .await;
+    assert!(after.leave_page());
+    assert_eq!(after.shown_key(), Some(last.clone()));
+    assert_eq!(order(&after), home);
+    after.put_away(&cards, &last);
+    assert_ne!(after.shown_key().as_ref(), Some(&last));
+    assert_eq!(order(&after).len(), 99);
+    after.select_tab(&cards, &last);
+    assert_eq!(order(&after), home);
 }
 
 #[tokio::test]
@@ -65,7 +121,8 @@ async fn a_project_that_got_a_remote_keeps_its_page_and_its_tabs() {
 async fn a_page_without_a_project_leads_back_to_the_one_before() {
     let mut store = store().await;
     let last = Page::Project(store.groups().last().unwrap().key.clone());
-    store.open(last.clone());
+    store.open(last);
+    let last = store.page().clone();
     assert!(!store.leave_page());
     store.open(Page::Settings);
     store.open(Page::Attention);
@@ -78,9 +135,10 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
     let mut store = store().await;
     let first = store.groups()[0].key.clone();
     let file = json!({
-        "page": { "project": first },
-        "arrangements": store.saved()["arrangements"],
-        "tabs": store.saved()["tabs"],
+        "page": store.page(),
+        "splits": [],
+        "presenting": [],
+        "inventory": store.saved()["inventory"],
         "terminalNumbers": store.saved()["terminalNumbers"],
         "chats": store.saved()["chats"],
         "start": store.saved()["start"],
@@ -93,7 +151,7 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
         "of a later version": [1],
     });
     store.restore(file.as_object().unwrap().clone());
-    assert_eq!(store.page(), &Page::Project(first));
+    assert_eq!(store.group().unwrap().key, first);
     assert!(!store.sidebar_open());
     assert_eq!(Value::Object(store.saved()), file);
 }
@@ -142,8 +200,10 @@ async fn the_old_layout_goes_but_not_the_words_or_the_project_panel() {
             | "openProjectGroups"
             | "sidebarOpen"
             | "sidebarWidth"
-            | "splits"
+            | "tabs"
+            | "arrangements"
     )));
+    assert_eq!(saved["splits"], json!([]));
     let drafts: Vec<_> = window
         .take_returned()
         .into_iter()

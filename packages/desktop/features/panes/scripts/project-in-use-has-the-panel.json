@@ -30,7 +30,7 @@
   "expect": [
     "any(.elements[]; .key == \"panel-of-h/cards\")",
     "all(.elements[]; .key != \"panel-of-h/focus\")",
-    "any(.elements[]; .key == \"project-pane-h/focus\")",
+    "any(.elements[]; .key == \"terminal-panel-h/focus-0\")",
     "any(.elements[]; .text == \"cards\" and (.path | contains(\"/overview-context/context-project/\")))",
     "[.elements[] | select(.key == \"context-project\" or .key == \"context-machine\") ] | sort_by(.rect[1]) | map(.key) == [\"context-project\", \"context-machine\"]",
     "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 8 | fabs) < 0.1)",

@@ -1,51 +1,35 @@
-//! From apps/vibest-desktop/crates/app/src/store/mod.rs; changed: this part in a file of its own.
-//!
-//! The panels of a project and their tabs.
+//! Opening a session or a terminal. A helper normally takes its starter's place until the person goes back.
 
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
-use vibest_state::places::Moved;
-use vibest_state::project_tabs::{PROJECT_TABS_MAX, TabEntry, TerminalLayout};
-use vibest_state::split_layout::{Side, SplitLayout};
+use vibest_state::project_tabs::TabEntry;
+use vibest_state::split_layout::Side;
 use vibest_state::terminal_tabs::CoreTerminals;
 
 use super::{Beside, Event, Page, PanelMode, Store, pane_of, session_of};
 
 impl Store {
-    pub fn terminal_layout(&self, project: &ProjectKey) -> Option<&TerminalLayout> {
-        Some(&self.tabs.by_project.get(project)?.layout)
-    }
-    pub fn focused_row(&self, project: &ProjectKey) -> &str {
-        self.terminal_layout(project)
-            .map_or(vibest_state::places::FIRST, |layout| layout.tree.focused())
-    }
     pub fn tabs(&self, project: &ProjectKey) -> &[TabEntry] {
-        self.terminal_layout(project)
-            .map_or(&[], |layout| layout.focused().tabs.as_slice())
-    }
-    pub fn all_tabs(&self, project: &ProjectKey) -> impl Iterator<Item = &TabEntry> {
-        self.tabs
+        self.inventory
             .by_project
             .get(project)
-            .into_iter()
-            .flat_map(|list| list.entries())
+            .map_or(&[], |list| list.rows.as_slice())
     }
-    /// The project's sidebar is independent of how its panels happen to be split.
+
+    pub fn all_tabs(&self, project: &ProjectKey) -> impl Iterator<Item = &TabEntry> {
+        self.tabs(project).iter()
+    }
+
     pub fn group_rows(&self, project: &ProjectKey) -> Vec<&TabEntry> {
-        let order = self.sidebar.home(project).map_or(&[][..], |home| home.rows.as_slice());
-        let mut rows: Vec<_> = self
-            .all_tabs(project)
-            .filter(|tab| tab.top_level || tab.row.address().is_some())
-            .collect();
-        rows.sort_by_cached_key(|tab| {
-            let key = tab.key();
-            (
-                tab.row.address().is_some(),
-                order.iter().position(|used| used == &key).unwrap_or(usize::MAX),
-            )
-        });
-        rows
+        let Some(home) = self.sidebar.home(project) else {
+            return vec![];
+        };
+        let tabs = self.tabs(project);
+        home.rows
+            .iter()
+            .filter_map(|row| tabs.iter().find(|entry| &entry.row == row))
+            .collect()
     }
 
     /// A helper is represented by the row of the conversation that started it.
@@ -56,65 +40,90 @@ impl Store {
     }
 
     pub fn place_group_row(&mut self, project: &ProjectKey, key: &RowId, target: &RowId, after: bool) {
-        let mut order: Vec<_> = self.group_rows(project).into_iter().map(TabEntry::key).collect();
-        order.retain(|entry| entry != key);
-        if let Some(at) = order.iter().position(|entry| entry == target) {
-            order.insert(at + usize::from(after), key.to_owned());
-            self.sidebar.ensure(project).rows = order;
+        let order = &mut self.sidebar.ensure(project).rows;
+        let Some(from) = order.iter().position(|entry| entry == key) else {
+            return;
+        };
+        let Some(at) = order.iter().position(|entry| entry == target) else {
+            return;
+        };
+        if from != at && key.address().is_some() == target.address().is_some() {
+            let row = order.remove(from);
+            order.insert(at - usize::from(from < at) + usize::from(after), row);
         }
     }
 
-    pub fn row_of(&self, project: &ProjectKey, key: &RowId) -> Option<&str> {
-        self.tabs.by_project.get(project)?.place(key)
-    }
-
-    /// The tabs of a project that the person put away.
     pub fn away(&self, project: &ProjectKey) -> &[TabEntry] {
-        self.tabs
+        self.inventory
             .by_project
             .get(project)
             .map_or(&[], |list| list.away.as_slice())
     }
 
-    /// The tab on screen; None while the start page is, and in a project without tabs.
-    pub fn tab(&self) -> Option<&TabEntry> {
-        self.tab_in(&self.group()?.key)
+    pub fn displayed(&self, row: &RowId) -> Option<(&ProjectKey, &TabEntry)> {
+        let visible = self
+            .presenting
+            .iter()
+            .find(|(root, _)| root == row)
+            .map(|(_, helper)| helper);
+        visible
+            .and_then(|helper| self.inventory.find(helper))
+            .or_else(|| self.inventory.find(row))
     }
 
-    /// The tab that this project shows; None while its start page is there, and without tabs.
+    pub fn leaf(&self, pane: &RowId) -> RowId {
+        self.presenting
+            .iter()
+            .find(|(_, helper)| helper == pane)
+            .map_or(pane, |(root, _)| root)
+            .clone()
+    }
+
+    pub fn tab(&self) -> Option<&TabEntry> {
+        if self.start().is_some() {
+            return None;
+        }
+        Some(self.displayed(self.focused_row()?)?.1)
+    }
+
     pub fn tab_in(&self, project: &ProjectKey) -> Option<&TabEntry> {
-        let tab = self.tabs.last_active(project);
-        tab.filter(|_| self.start_in(project).is_none())
+        let row = self.row_in(project)?;
+        if self.start_at(project, Some(row)).is_some() {
+            return None;
+        }
+        Some(self.displayed(row)?.1)
+    }
+
+    pub(super) fn row_in(&self, project: &ProjectKey) -> Option<&RowId> {
+        self.focused_row()
+            .filter(|row| self.inventory.find(row).is_some_and(|(owner, _)| owner == project))
+            .or_else(|| self.inventory.last_active(project).map(|entry| &entry.row))
     }
 
     pub fn terminals(&self) -> Option<&CoreTerminals> {
         self.terminals.as_ref()
     }
 
-    pub fn shown_layout(&self) -> Option<&SplitLayout> {
-        self.tab().filter(|_| self.panel_mode != PanelMode::Panel)?;
-        Some(&self.terminal_layout(&self.group()?.key)?.tree)
-    }
     pub fn shown_key(&self) -> Option<RowId> {
         self.tab()
             .filter(|_| self.panel_mode != PanelMode::Panel)
             .map(TabEntry::key)
     }
+
     pub fn terminal_at(&self, pane: &RowId) -> Option<(&ProjectKey, String)> {
-        self.tabs
-            .by_project
-            .iter()
-            .find_map(|(project, list)| Some((project, list.entry(pane)?.label().to_string())))
+        self.inventory
+            .find(pane)
+            .map(|(project, entry)| (project, entry.label().to_owned()))
     }
+
     pub fn beside(&self, side: Side) -> Option<Beside> {
         Some(Beside {
             project: self.group()?.key.clone(),
-            pane: self.tab()?.key(),
+            pane: self.shown_key()?,
             side,
         })
     }
 
-    /// The conversation of the selected terminal.
     pub fn session(&self) -> Option<&Session> {
         self.session_in(self.group()?, self.tab()?)
     }
@@ -140,7 +149,8 @@ impl Store {
             row: session.key(),
             title: session.session.title.clone(),
             name: None,
-            top_level: group.tops.iter().any(|top| top.is(environment_id, session_id)),
+            top_level: group.tops.iter().any(|top| top.is(environment_id, session_id))
+                || !session.is_live() && self.snapshot.state.starter(session).is_none(),
             running: session.is_live(),
         };
         let (project, key) = (group.key.clone(), entry.key());
@@ -154,77 +164,44 @@ impl Store {
     }
 
     pub fn focus_terminal(&mut self, key: &RowId) {
-        if let Some(project) = self.group().map(|g| g.key.clone())
-            && let Some(id) = self.row_of(&project, key).map(str::to_owned)
-        {
-            self.arrange_panes(|tree| tree.focus(&id));
-        }
-    }
-    pub fn arrange_panes(&mut self, change: impl FnOnce(&mut SplitLayout)) {
-        if let Some(project) = self.group().map(|g| g.key.clone())
-            && let Some(list) = self.tabs.by_project.get_mut(&project)
-        {
-            let before = list.layout.tree.focused().to_string();
-            change(&mut list.layout.tree);
-            if list.layout.tree.focused() != before {
-                self.derive_project();
-            }
-        }
-    }
-    pub fn show_place(&mut self, to: &Beside) {
-        self.select_tab(&to.project, &to.pane);
-    }
-    pub fn seat(&mut self, pane: &RowId, to: &Beside) {
-        let Some(target) = self.row_of(&to.project, &to.pane).map(str::to_owned) else {
-            return;
-        };
-        if self.row_of(&to.project, pane).is_none()
-            && let Some(session) = self.session_at(pane).cloned()
-        {
-            self.open_session(session.environment_id(), session.id());
-            self.show_place(to);
-        }
-        if let Some(tab) = self
-            .tabs
-            .by_project
-            .get(&to.project)
-            .and_then(|list| list.entry(pane))
-            .cloned()
-        {
-            self.drop_terminal(&to.project, &Moved::Tab(tab), &target, Some(to.side));
-        }
-    }
-    pub fn close_terminal_panel(&mut self, project: &ProjectKey, id: &str) {
-        if let Some(list) = self.tabs.by_project.get_mut(project)
-            && list.layout.tree.is_split()
-        {
-            list.close_panel(id);
-            self.show(Page::Project(project.clone()));
-        } else {
-            self.take_out_project(project);
-        }
+        self.focus_row(&self.leaf(key));
     }
 
-    pub fn drop_terminal(&mut self, project: &ProjectKey, moved: &Moved<TabEntry>, target: &str, side: Option<Side>) {
-        if let Some(list) = self.tabs.by_project.get_mut(project) {
-            if let (Moved::Tab(tab), None) = (moved, side) {
-                list.select(tab.key(), Some(target));
-            } else {
-                list.layout.drop_on(moved, target, side);
-            }
-            list.layout.focused_mut().options.arranged = true;
-            let page = Page::Project(project.clone());
-            match moved {
-                Moved::Tab(_) => self.open(page),
-                Moved::Place(_) => self.show(page),
-            }
+    pub fn show_place(&mut self, to: &Beside) {
+        self.focus_terminal(&to.pane);
+    }
+
+    pub fn seat(&mut self, pane: &RowId, to: &Beside) {
+        let target = self.leaf(&to.pane);
+        if self.inventory.find(&target).is_none() {
+            return;
         }
+        if self.inventory.find(pane).is_none() {
+            let Some((on, id)) = pane.session_ids() else { return };
+            let Some((project, entry)) = self.reveal_session(on, id) else {
+                return;
+            };
+            self.inventory.activate(&project, entry);
+        }
+        self.presenting.retain(|(_, helper)| helper != pane);
+        self.put(self.item_of(pane), &target, Some(to.side));
     }
 
     pub(super) fn activate(&mut self, project: ProjectKey, entry: TabEntry) {
-        self.tabs.activate(&project, entry, PROJECT_TABS_MAX);
-        self.show_conversation();
-        self.open(Page::Project(project));
+        let key = entry.key();
+        let root = if self.split_of(&key).is_some() {
+            key.clone()
+        } else {
+            self.group_row_key(key.clone())
+        };
+        self.inventory.activate(&project, entry);
+        self.presenting.retain(|(was, _)| was != &root);
+        if root != key {
+            self.presenting.push((root.clone(), key));
+        }
+        self.focus_row(&root);
+        self.close_page_in_use(&project);
+        self.derive_project();
     }
 
     /// Makes room for the conversation beside a panel in full screen.
@@ -236,8 +213,11 @@ impl Store {
 
     /// Shows an open tab, by its key.
     pub fn select_tab(&mut self, project: &ProjectKey, key: &RowId) {
-        let list = self.tabs.by_project.get(project);
+        let list = self.inventory.by_project.get(project);
         if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
+            if key.session_ids().is_some() && self.has_ended(key) {
+                self.views.show(key, true);
+            }
             self.activate(project.clone(), entry);
         }
     }
@@ -265,7 +245,11 @@ impl Store {
     /// runs on.
     pub fn put_away(&mut self, project: &ProjectKey, key: &RowId) {
         let shown = self.tab().is_some_and(|tab| &tab.row == key);
-        self.tabs.put_away(project, key);
+        self.detach(key);
+        self.inventory.put_away(project, key);
+        if shown && self.focused_row() == Some(key) {
+            self.open(Page::Project(project.clone()));
+        }
         self.offer_start();
         self.derive_project();
         if shown {
@@ -291,7 +275,9 @@ impl Store {
 
     /// Closes the tab of a session, which runs on. The tab of a running main session stays.
     pub fn close_tab(&mut self, project: &ProjectKey, key: &RowId) {
-        if self.tabs.close(project, key).is_some() {
+        if self.inventory.close(project, key).is_some() {
+            self.detach(key);
+            self.open(Page::Project(project.clone()));
             self.events.push(Event::TerminalChosen);
         }
         self.offer_start();
@@ -300,6 +286,6 @@ impl Store {
 
     /// Gives a tab the person's name for it; None takes it back.
     pub fn rename_tab(&mut self, project: &ProjectKey, key: &RowId, name: Option<String>) {
-        self.tabs.rename(project, key, name);
+        self.inventory.rename(project, key, name);
     }
 }

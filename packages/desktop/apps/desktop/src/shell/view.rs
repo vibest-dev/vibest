@@ -118,15 +118,7 @@ fn share(store: &Store) -> Option<(f32, f32)> {
 
 /// The name of a page. The projects beside each other are one, whichever of them is in use.
 fn page_key(store: &Store) -> String {
-    let shown = store.shown_projects();
-    let first = shown.as_ref().and_then(|shown| {
-        let projects = shown.panes().into_iter().map(|(project, _)| project);
-        projects.min()
-    });
-    match first {
-        Some(project) => format!("page-of-{project}"),
-        None => format!("page-{:?}", store.page()),
-    }
+    format!("page-{:?}", store.page())
 }
 
 fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
@@ -155,7 +147,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
             let tabs = vibest_feature_project::tabs(app, cx, first, id, true, true);
             main(col().child(hears_clicks(tabs)).child(projects(cx, bar())))
         }
-        // Each project has a pane of its own.
+        // The joined item shares one room.
         _ => {
             let main = col().key("main").grow(1.0).shrink().min_w(0.0).h_full();
             main.child(projects(cx, first))

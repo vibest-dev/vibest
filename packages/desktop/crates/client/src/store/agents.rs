@@ -75,7 +75,7 @@ impl Store {
     /// Each pane owns a row, so removing an archived tab leaves its neighbours in place.
     pub(super) fn drop_archived(&mut self) {
         let mut removed = vec![];
-        for (project, list) in &self.tabs.by_project {
+        for (project, list) in &self.inventory.by_project {
             for entry in list.entries().chain(&list.away) {
                 let key = entry.key();
                 if key
@@ -88,7 +88,8 @@ impl Store {
         }
         let shown = self.shown_key();
         for (project, key) in removed {
-            self.tabs.remove(&project, &key);
+            self.inventory.remove(&project, &key);
+            self.track(vec![vibest_state::project_tabs::Change::Gone(key.clone())]);
             if shown.as_ref() == Some(&key) {
                 self.events.push(Event::TerminalChosen);
             }
@@ -102,13 +103,13 @@ impl Store {
 
     /// Whether a session has a tab or a pane.
     pub fn has_place(&self, pane: &RowId) -> bool {
-        let mut lists = self.tabs.by_project.values();
+        let mut lists = self.inventory.by_project.values();
         lists.any(|list| list.entry(pane).is_some())
     }
 
     fn agents(&self) -> Vec<&Session> {
         let pinned = |pane: &RowId| self.pinned(pane) == Some(true);
-        agent_order(&self.groups, &self.tabs, pinned)
+        agent_order(&self.groups, &self.inventory, pinned)
     }
 
     /// Shows the agent `by` places after the one on screen.
@@ -123,7 +124,7 @@ impl Store {
     /// Whether a helper of the project on screen can be kept beside the pane with the keyboard: it has no place yet.
     pub fn can_keep(&self, pane: &RowId) -> bool {
         let listed = self.group().is_some_and(|group| session_of(group, pane).is_some());
-        listed && self.tab().is_some() && !self.has_place(pane)
+        listed && self.tab().is_some() && self.split_of(pane).is_none() && self.shown_key().as_ref() != Some(pane)
     }
 
     /// Shows a session that has no place yet beside the pane with the keyboard.
@@ -145,8 +146,10 @@ impl Store {
         let Some(parent) = self.parent_of(pane).cloned() else {
             return;
         };
+        self.detach(pane);
+        self.presenting.retain(|(_, helper)| helper != pane);
         for group in &self.groups {
-            self.tabs.close(&group.key, pane);
+            self.inventory.close(&group.key, pane);
         }
         self.derive();
         self.open_session(parent.environment_id(), parent.id());

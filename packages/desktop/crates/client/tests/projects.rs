@@ -17,9 +17,9 @@ use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Page, Store};
 use vibest_state::model::Session;
-use vibest_state::places::Moved;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
+use vibest_state::splits::Item;
 
 use playing::{store_running, until};
 
@@ -36,8 +36,11 @@ async fn store(vibestd: &FakeVibestd) -> (Store, Arc<Notify>) {
 async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were() {
     let mut store = store(&vibestd()).await.0;
     let shown = |store: &Store| {
-        let projects = store.shown_projects().unwrap();
-        let places = projects.shown().into_iter().map(|(project, _)| project.clone());
+        let projects = store.shown_layout().unwrap();
+        let places = projects
+            .shown()
+            .into_iter()
+            .map(|(row, _)| store.displayed(row).unwrap().0.clone());
         (places.collect::<Vec<_>>(), store.group().unwrap().key.clone())
     };
     let of = |projects: &[&str], used: &str| {
@@ -50,18 +53,18 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
     assert_eq!(store.main_share(), (0.5, 0.));
     store.put_project(
         &ProjectKey::repository("h/focus"),
-        &ProjectKey::repository("h/cards"),
+        &store.focused_row().unwrap().clone(),
         Some(Side::Right),
     );
     store.put_project(
         &ProjectKey::repository("h/idle"),
-        &ProjectKey::repository("h/focus"),
+        &store.focused_row().unwrap().clone(),
         Some(Side::Down),
     );
     let all = ["h/cards", "h/focus", "h/idle"];
     assert_eq!(shown(&store), of(&all, "h/idle"));
     // The panel follows the one in use, and its edge belongs to all of them.
-    store.use_project(&ProjectKey::repository("h/cards"));
+    store.focus_row(&store.tab_in(&ProjectKey::repository("h/cards")).unwrap().key());
     assert_eq!(shown(&store), of(&all, "h/cards"));
     assert_eq!(
         store.project().unwrap().member.project.id(),
@@ -77,8 +80,50 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
     after.open(Page::Project(ProjectKey::repository("h/focus")));
     assert_eq!(shown(&after), of(&all, "h/focus"));
     assert_eq!(after.main_share(), (0.7, 0.));
-    after.take_out_project(&ProjectKey::repository("h/focus"));
+    after.detach(&after.focused_row().unwrap().clone());
     assert_eq!(shown(&after), of(&["h/cards", "h/idle"], "h/cards"));
+}
+
+#[tokio::test]
+async fn two_pairs_from_the_same_projects_and_a_standalone_session_recall_independently() {
+    let mut before = store(&vibestd()).await.0;
+    let (cards, focus) = (ProjectKey::repository("h/cards"), ProjectKey::repository("h/focus"));
+    let rows = |key| {
+        before
+            .group_rows(key)
+            .into_iter()
+            .map(TabEntry::key)
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (rows(&cards), rows(&focus));
+    before.put(Item::Row(b[0].clone()), &a[0], Some(Side::Right));
+    before.set_main_share(0.65);
+    before.arrange_panes(|tree| tree.toggle_zoom(&a[0]));
+    let first = before.item_of(&a[0]);
+    before.put(Item::Row(a[1].clone()), &b[1], Some(Side::Down));
+    let second = before.item_of(&b[1]);
+    assert_ne!(first, second);
+    before.select_tab(&cards, &a[2]);
+    assert_eq!(before.shown_terminals(), [a[2].clone()]);
+    let mut after = store(&vibestd()).await.0;
+    after.restore(before.saved());
+    assert_eq!(after.shown_terminals(), [a[2].clone()]);
+    after.show_item(first);
+    assert_eq!(after.shown_terminals(), [a[0].clone()]);
+    assert_eq!(after.main_share(), (0.65, 0.));
+    after.focus_row(&b[0]);
+    assert_eq!(after.group().unwrap().key, focus);
+    assert_eq!(after.shown_terminals(), [b[0].clone()]);
+    after.arrange_panes(|tree| tree.toggle_zoom(&b[0]));
+    assert_eq!(after.shown_terminals(), [a[0].clone(), b[0].clone()]);
+    after.show_item(second);
+    assert_eq!(after.group().unwrap().key, cards);
+    assert_eq!(after.shown_terminals(), [b[1].clone(), a[1].clone()]);
+    let id = after.active_split().unwrap().id;
+    after.separate(id);
+    assert_eq!(after.shown_terminals(), [a[1].clone()]);
+    assert_eq!(after.item_of(&b[1]), Item::Row(b[1].clone()));
+    assert_eq!(after.item_of(&a[0]), after.item_of(&b[0]));
 }
 
 #[tokio::test]
@@ -88,7 +133,7 @@ async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_sessi
     store.open(Page::Project(ProjectKey::repository("h/focus")));
     store.put_project(
         &ProjectKey::repository("h/cards"),
-        &ProjectKey::repository("h/focus"),
+        &store.focused_row().unwrap().clone(),
         Some(Side::Left),
     );
     store.open_start(&ProjectKey::repository("h/cards"), None);
@@ -114,7 +159,7 @@ async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_sessi
         None,
         "Couldn't start Pi".into(),
     );
-    store.use_project(&ProjectKey::repository("h/focus"));
+    store.focus_row(&store.tab_in(&ProjectKey::repository("h/focus")).unwrap().key());
     assert_eq!(store.starting_in(&ProjectKey::repository("h/cards")), Some("pi"));
     until(&woken, || {
         store.poll();
@@ -129,7 +174,7 @@ async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_sessi
     assert_eq!(tab.session_ids().unwrap().1, started);
     // Opened by its tab, a project shows that and not its start page.
     store.open_start(&ProjectKey::repository("h/focus"), None);
-    store.use_project(&ProjectKey::repository("h/cards"));
+    store.focus_row(&store.tab_in(&ProjectKey::repository("h/cards")).unwrap().key());
     assert!(store.start_in(&ProjectKey::repository("h/focus")).is_some());
     store.open(Page::Project(ProjectKey::repository("h/focus")));
     assert!(store.start().is_none());
@@ -148,20 +193,14 @@ async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
         group.tops[1].environment_id().to_string(),
         group.tops[1].id().to_string(),
     );
-    let more = group
-        .listed()
-        .filter(|session| ![&first, &second].contains(&&key(session)));
-    let more: Vec<_> = more.map(|session| session.id().to_string()).collect();
-    // The first conversation on the left. On the right another one, over the one that the start page gives way to.
+    let beside = group.tops[2].key();
+    // A start over the first session will give way to the second; a third stays beside it.
     store.select_tab(cards, &first);
-    let left = store.focused_row(cards).to_string();
-    let tab = store.all_tabs(cards).find(|tab| tab.key() == second).unwrap().clone();
-    store.drop_terminal(cards, &Moved::Tab(tab), &left, Some(Side::Right));
-    store.open_session(&on, &more[0]);
-    let right = store.focused_row(cards).to_string();
-    let beside = store.tab().unwrap().key();
+    let left = first.clone();
+    store.put(Item::Row(beside.clone()), &left, Some(Side::Right));
+    let right = beside.clone();
     store.select_tab(cards, &first);
-    assert_eq!(store.focused_row(cards), left);
+    assert_eq!(store.focused_row(), Some(&left));
     assert_eq!(store.shown_terminals(), [first, beside.clone()]);
 
     store.open_start(cards, None);
@@ -170,12 +209,12 @@ async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
     store.focus_terminal(&beside);
     assert!(store.start().is_none());
     assert_eq!(store.tab().map(TabEntry::key), Some(beside.clone()));
-    assert!(store.start_at(cards, &left).is_some());
-    assert!(store.start_at(cards, &right).is_none());
+    assert!(store.start_at(cards, Some(&left)).is_some());
+    assert!(store.start_at(cards, Some(&right)).is_none());
     assert_eq!(store.shown_terminals(), std::slice::from_ref(&beside));
-    // Another conversation in the panel in use leaves the page where it is.
-    store.open_session(&on, &more[1]);
-    assert!(store.start_at(cards, &left).is_some());
+    // A trip to a standalone row leaves the start page in the remembered split.
+    store.select_tab(cards, &second);
+    assert!(store.start_at(cards, Some(&left)).is_some());
     store.select_tab(cards, &beside);
 
     store.arrange_panes(|panels| panels.focus(&left));
@@ -196,10 +235,10 @@ async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
     store.focus_terminal(&beside);
     until(&woken, || {
         store.poll();
-        store.start_at(cards, &left).is_none()
+        store.start_at(cards, Some(&left)).is_none()
     })
     .await;
-    assert_eq!(store.focused_row(cards), right);
+    assert_eq!(store.focused_row(), Some(&right));
     assert_eq!(store.shown_terminals(), [second, beside]);
 }
 
@@ -208,17 +247,17 @@ async fn a_start_page_moves_with_its_panel_and_outlasts_the_one_beside_it() {
     let cards = &ProjectKey::repository("h/cards");
     let mut store = store(&vibestd()).await.0;
     store.open(Page::Project(cards.clone()));
-    let page = store.focused_row(cards).to_string();
+    let page = store.focused_row().unwrap().clone();
     let shown = store.tab().unwrap().key();
     let other = store.all_tabs(cards).find(|tab| tab.key() != shown).unwrap().clone();
-    store.drop_terminal(cards, &Moved::Tab(other), &page, Some(Side::Right));
-    let beside = store.focused_row(cards).to_string();
+    store.put(Item::Row(other.key()), &page, Some(Side::Right));
+    let beside = store.focused_row().unwrap().clone();
     store.arrange_panes(|panels| panels.focus(&page));
     store.open_start(cards, None);
 
-    store.drop_terminal(cards, &Moved::Place(page.clone()), &beside, Some(Side::Right));
-    assert!(store.start_at(cards, &page).is_some());
-    store.close_terminal_panel(cards, &beside);
-    assert!(store.start_at(cards, &page).is_some());
-    assert_eq!(store.focused_row(cards), page);
+    store.put(Item::Row(page.clone()), &beside, Some(Side::Right));
+    assert!(store.start_at(cards, Some(&page)).is_some());
+    store.detach(&beside);
+    assert!(store.start_at(cards, Some(&page)).is_some());
+    assert_eq!(store.focused_row(), Some(&page));
 }

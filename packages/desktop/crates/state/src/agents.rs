@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use crate::groups::{ProjectGroup, group_agents};
 use crate::identity::RowId;
 use crate::model::{AgentStatus, Session, Watched, environment_down, live_status, shown_status};
-use crate::project_tabs::{ProjectTabs, TabEntry};
+use crate::project_tabs::{Inventory, TabEntry};
 use crate::terminal_tabs::CoreTerminals;
 use crate::watch::pending_environments;
 
@@ -23,7 +23,7 @@ pub fn session_in<'a>(sessions: impl IntoIterator<Item = &'a Session>, pane: &Ro
 /// The main sessions in the order of the projects, the pinned ones first. Those that were put away are left out.
 pub fn agent_order<'a>(
     groups: &'a [ProjectGroup],
-    tabs: &ProjectTabs,
+    tabs: &Inventory,
     pinned: impl Fn(&RowId) -> bool,
 ) -> Vec<&'a Session> {
     let is_away = |group: &ProjectGroup, session: &Session| {
@@ -92,7 +92,7 @@ pub struct Statuses(HashMap<RowId, AgentStatus>);
 impl Statuses {
     /// Puts the tabs back that were put away and in which something calls for the person since the last time. What was
     /// so before the first time is no news, and a helper calls for the session that started it.
-    pub fn follow(&mut self, tabs: &mut ProjectTabs, groups: &[ProjectGroup], terminals: Option<&CoreTerminals>) {
+    pub fn follow(&mut self, tabs: &mut Inventory, groups: &[ProjectGroup], terminals: Option<&CoreTerminals>) {
         let status = |pane: &RowId| match pane.address() {
             Some(address) => terminals?.status(address),
             // Until vibest has read what a session is doing, it is as before.

@@ -140,8 +140,15 @@ impl Store {
     /// The conversation's share of the room that it and the panel have beside the open sidebar, and how wide it is at least
     /// while the panel keeps its own. Projects beside each other have an edge of the panel of their own.
     pub fn main_share(&self) -> (f32, f32) {
-        let edge = self.group().and_then(|group| self.arrangements.edge(&group.key));
-        edge.unwrap_or((self.main_share, 0.))
+        let Some(split) = self.active_split() else {
+            return (self.main_share, 0.);
+        };
+        let least = if split.makes_room {
+            406. * self.columns(split) as f32
+        } else {
+            0.
+        };
+        (split.share, least)
     }
 
     pub fn sidebar_open(&self) -> bool {
@@ -163,7 +170,6 @@ impl Store {
             PanelMode::Hidden => PanelMode::Split,
             mode => mode,
         };
-        self.page = Page::Project(project);
     }
 
     /// Opens a file at these lines.
@@ -308,8 +314,12 @@ impl Store {
     }
 
     pub fn set_main_share(&mut self, share: f32) {
-        let project = self.group().map(|group| group.key.clone());
-        if !project.is_some_and(|project| self.arrangements.set_share(&project, share)) {
+        if let Some(row) = self.focused_row().cloned()
+            && let Some(split) = self.splits.at(&row)
+        {
+            split.share = share;
+            split.makes_room = false;
+        } else {
             self.main_share = share;
         }
     }

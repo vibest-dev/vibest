@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use vibest_state::identity::{ProjectKey, RowId};
 
 use super::{SIDEBAR_WIDTH, Store};
+use vibest_state::project_tabs::Inventory;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Sidebar {
@@ -46,6 +47,39 @@ impl Sidebar {
             rows: vec![],
         });
         &mut self.projects[index]
+    }
+
+    pub fn hand_over(&mut self, from: &RowId, to: &RowId) {
+        for home in &mut self.projects {
+            if home.rows.contains(from) {
+                home.rows.retain(|row| row != to);
+                for row in home.rows.iter_mut().filter(|row| *row == from) {
+                    row.clone_from(to);
+                }
+            }
+        }
+    }
+
+    pub fn follow_rows(&mut self, inventory: &Inventory) {
+        for home in &mut self.projects {
+            let Some(list) = inventory.by_project.get(&home.project) else {
+                home.rows.clear();
+                continue;
+            };
+            let entries = list
+                .rows
+                .iter()
+                .chain(&list.away)
+                .filter(|entry| entry.top_level || entry.row.address().is_some());
+            let mut remaining: std::collections::HashSet<_> = entries.clone().map(|entry| &entry.row).collect();
+            home.rows.retain(|row| remaining.remove(row));
+            home.rows.extend(
+                entries
+                    .filter(|entry| remaining.contains(&entry.row))
+                    .map(|entry| entry.key()),
+            );
+            home.rows.sort_by_key(|entry| entry.address().is_some());
+        }
     }
 
     pub fn follow(&mut self, from: &ProjectKey, to: &ProjectKey) {

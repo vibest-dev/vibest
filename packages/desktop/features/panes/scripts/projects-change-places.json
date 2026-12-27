@@ -19,12 +19,12 @@
     {
       "t": 1.6,
       "type": "drag",
-      "key": "project-h/cards",
-      "to": "project-pane-h/focus",
+      "key": "panel-header-h/cards-0",
+      "to": "terminal-panel-h/focus-0",
       "dur": 0.3
     }
   ],
   "expect": [
-    "first(.elements[] | select(.key == \"project-pane-h/focus\") | .rect[0]) < first(.elements[] | select(.key == \"project-pane-h/cards\") | .rect[0])"
+    "first(.elements[] | select(.key == \"terminal-panel-h/focus-0\") | .rect[0]) < first(.elements[] | select(.key == \"terminal-panel-h/cards-0\") | .rect[0])"
   ]
 }

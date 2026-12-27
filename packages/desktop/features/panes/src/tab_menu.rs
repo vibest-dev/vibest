@@ -52,9 +52,6 @@ pub fn register(app: &mut Builder) {
 /// The menu of a session's or a terminal's tab.
 pub fn entries(app: &App, project: &ProjectKey, key: &RowId) -> Vec<MenuEntry> {
     let store = &app[&STORE];
-    let Some(layout) = store.terminal_layout(project) else {
-        return vec![];
-    };
     let Some(tab) = store.all_tabs(project).find(|tab| &tab.row == key) else {
         return vec![];
     };
@@ -63,7 +60,9 @@ pub fn entries(app: &App, project: &ProjectKey, key: &RowId) -> Vec<MenuEntry> {
     let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
         tabs::rename(app, &renamed.0, &renamed.1);
     })];
-    entries.extend(splits(project, tab, layout.focused().current()));
+    if let Some((target, shown)) = store.group().zip(store.tab()) {
+        entries.extend(splits(&target.key, tab, shown));
+    }
     entries.push(MenuEntry::Separator);
     entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
         app[&STORE].put_away(&put_away.0, &put_away.1);
@@ -141,7 +140,7 @@ pub fn close_start() -> MenuEntry {
     item("close", &icons::X, "Close tab", |app, _| app[&STORE].close_start())
 }
 
-fn splits(project: &ProjectKey, tab: &TabEntry, shown: Option<&TabEntry>) -> [MenuEntry; 2] {
+fn splits(project: &ProjectKey, tab: &TabEntry, shown: &TabEntry) -> [MenuEntry; 2] {
     [
         ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
         ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),
@@ -150,7 +149,7 @@ fn splits(project: &ProjectKey, tab: &TabEntry, shown: Option<&TabEntry>) -> [Me
         let key = tab.key();
         let to = Beside {
             project: project.clone(),
-            pane: shown.unwrap_or(tab).key(),
+            pane: shown.key(),
             side,
         };
         let on = tab.environment_id().to_owned();
