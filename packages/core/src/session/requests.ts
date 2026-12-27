@@ -99,16 +99,26 @@ export const layer = Layer.effect(
       return request ?? (yield* new Form.FormNotFound({ sessionId: id, formId }))
     })
 
-    const give = (request: Open, answer: Schema.Json, over: Effect.Effect<unknown>) => {
-      request.over = over
+    const give = (request: Open, answer: Schema.Json | undefined, over: Effect.Effect<unknown>) =>
+      Deferred.completeWith(
+        request.answered,
+        Effect.sync(() => {
+          request.over = over
 
-      return Deferred.succeed(request.answered, answer)
-    }
+          return answer
+        }),
+      )
 
-    const settle = (sessionId: Session.Id, call: string) => {
+    const settle = (sessionId: Session.Id, call: string, cancelled: boolean) => {
       const settled = [...open.values()].find((request) => request.sessionId === sessionId && request.call === call)
 
-      return settled === undefined ? Effect.void : Deferred.succeed(settled.answered, undefined)
+      if (settled === undefined) return Effect.void
+
+      return give(
+        settled,
+        undefined,
+        cancelled ? bus.publish(Form.Event.Cancelled, { sessionId, formId: settled.requestId }) : settled.over,
+      )
     }
 
     const told = (sessionId: Session.Id, requestId: string, asks: Harness.HarnessAsks) =>
@@ -149,7 +159,7 @@ export const layer = Layer.effect(
 
     return Service.of({
       report: Effect.fn("SessionRequests.report")((id, { call, asks }) =>
-        asks === undefined ? Effect.as(settle(id, call), undefined) : ask(id, call, asks),
+        asks == null ? Effect.as(settle(id, call, asks === null), undefined) : ask(id, call, asks),
       ),
       list: Effect.fn("SessionRequests.list")((id) =>
         Effect.map(requireSession(sessionStore, id), () =>

@@ -1,0 +1,112 @@
+import type { Harness } from "@vibest/plugin/builtin"
+import { Option, Schema } from "effect"
+
+import { record, text } from "./subscriptions/index.ts"
+
+const grokQuestions = Schema.decodeUnknownOption(
+  Schema.NonEmptyArray(
+    Schema.Struct({
+      prompt: Schema.String,
+      options: Schema.NonEmptyArray(Schema.Struct({ label: Schema.String })),
+      allow_multiple: Schema.optional(Schema.Boolean),
+    }),
+  ),
+)
+
+const agyQuestions = Schema.decodeUnknownOption(
+  Schema.NonEmptyArray(
+    Schema.Struct({
+      question: Schema.String,
+      options: Schema.NonEmptyArray(Schema.String),
+      is_multi_select: Schema.optional(Schema.Boolean),
+    }),
+  ),
+)
+
+interface Question {
+  readonly question: string
+  readonly options: ReadonlyArray<string>
+  readonly multiple: boolean
+}
+
+const questions = (call: string, asked: ReadonlyArray<Question>, title = "Questions"): Harness.HarnessRequest => ({
+  call,
+  asks: {
+    type: "form",
+    form: {
+      title,
+      metadata: { kind: "question" },
+      facts: [],
+      fields: asked.map(({ question, options, multiple }, n) => ({
+        key: `q${n}`,
+        description: question,
+        type: multiple ? "multiselect" : "string",
+        required: true,
+        options: options.map((label) => ({ value: label, label })),
+      })),
+    },
+    answer: (answer) =>
+      asked
+        .map(({ question }, n) => {
+          const chosen = [answer[`q${n}`]].flat().join(", ")
+
+          if (asked.length === 1) return chosen
+
+          return `${question}${/[?:？：]$/.test(question) ? "" : ":"} ${chosen}.`
+        })
+        .join(" "),
+    cancelled: () => null,
+  },
+})
+
+export const grokRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
+  const call = text(event.toolUseId)
+
+  if (event.toolName !== "ask_user_question" || !call) return undefined
+
+  if (event.hook_event_name === "PostToolUseFailure") return { call, asks: null }
+
+  if (event.hook_event_name === "PostToolUse")
+    return record(event.toolResult)?.rejected ? { call, asks: null } : { call }
+
+  if (event.hook_event_name !== "PreToolUse") return undefined
+  const input = record(event.toolInput)
+  const asked = Option.getOrUndefined(grokQuestions(input?.questions))
+
+  return (
+    asked &&
+    questions(
+      call,
+      asked.map(({ prompt, options, allow_multiple }) => ({
+        question: prompt,
+        options: options.map(({ label }) => label),
+        multiple: allow_multiple === true,
+      })),
+      text(input?.title),
+    )
+  )
+}
+
+export const agyRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
+  const tool = record(event.toolCall)
+  const call = text(tool?.id)
+
+  if (tool?.name !== "ask_question" || !call) return undefined
+
+  if (event.hookEventName === "PostToolUse") return { call }
+
+  if (event.hookEventName !== "PreToolUse") return undefined
+  const asked = Option.getOrUndefined(agyQuestions(record(tool.args)?.questions))
+
+  return (
+    asked &&
+    questions(
+      call,
+      asked.map(({ question, options, is_multi_select }) => ({
+        question,
+        options,
+        multiple: is_multi_select === true,
+      })),
+    )
+  )
+}

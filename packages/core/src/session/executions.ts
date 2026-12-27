@@ -14,7 +14,7 @@ import { agentState, alive, type Runtime, type Terminal } from "../runtime/regis
 import { SessionLive } from "./live.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
-import { notReadyMessage, Pickup, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
+import { notReadyMessage, Pickup, READY_TIMEOUT, shows, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
 
 export * as Executions from "./executions.ts"
 
@@ -39,6 +39,7 @@ export const make = Effect.gen(function* () {
     session: SessionRow,
     terminal: Terminal,
     actor?: Actor,
+    questions?: number,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
@@ -54,6 +55,7 @@ export const make = Effect.gen(function* () {
           )
 
     const seesStop = interrupt === "integration" ? undefined : interrupt?.stopped
+    const question = interrupt === "integration" ? undefined : interrupt?.question
 
     const endOnScreen = (execution: number) =>
       seesStop === undefined
@@ -66,18 +68,29 @@ export const make = Effect.gen(function* () {
             Effect.forkScoped,
           )
 
-    const stopPastQuestion = (execution: number) =>
-      session.status !== "blocked" || interrupt === undefined || interrupt === "integration"
+    const stopPastQuestion = (execution: number, first: number) =>
+      (session.status !== "blocked" && questions === undefined) ||
+      interrupt === undefined ||
+      interrupt === "integration"
         ? Effect.void
-        : agentState(h, terminal).pipe(
-            Effect.repeat({ until: (seen) => seen !== "blocked", schedule: QUESTION_POLL }),
-            Effect.flatMap((seen) =>
-              seen === "working" ? sessionStore.openExecution(session.id) : Effect.succeed(undefined),
-            ),
-            Effect.flatMap((now) => (now === execution ? stop : Effect.void)),
-            Effect.ignore,
-            Effect.forkScoped,
-          )
+        : Effect.gen(function* () {
+            if (question !== undefined && questions !== undefined) {
+              for (let index = first + 1; index <= questions; index++) {
+                yield* shows(h, terminal, (screen) => question(screen, questions) === index).pipe(
+                  Effect.repeat({ until: (shown) => shown, schedule: QUESTION_POLL }),
+                )
+
+                if ((yield* sessionStore.openExecution(session.id)) !== execution) return
+                yield* stop
+              }
+            }
+
+            const seen = yield* agentState(h, terminal).pipe(
+              Effect.repeat({ until: (state) => state !== "blocked", schedule: QUESTION_POLL }),
+            )
+
+            if (seen === "working" && (yield* sessionStore.openExecution(session.id)) === execution) yield* stop
+          }).pipe(Effect.ignore, Effect.forkScoped)
 
     const open = yield* sessionStore.openExecution(session.id)
 
@@ -101,9 +114,14 @@ export const make = Effect.gen(function* () {
 
     if (interrupt === "integration") yield* inbox.interrupt(session.id, open)
 
+    const first =
+      questions !== undefined && questions > 1 && question !== undefined
+        ? question(yield* h.read(terminal, 0).pipe(Effect.orElseSucceed(() => "")), questions)
+        : undefined
+
     const stopped = yield* awaitEvent(
       stop.pipe(
-        Effect.andThen(stopPastQuestion(open)),
+        Effect.andThen(stopPastQuestion(open, first ?? 1)),
         Effect.andThen(endOnScreen(open)),
         Effect.andThen(ended),
         Effect.map((done) => (done ? Option.some(true) : Option.none())),

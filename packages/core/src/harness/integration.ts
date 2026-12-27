@@ -1,7 +1,8 @@
 import { type SessionId, sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
+import { ProcessEvent } from "@vibest/schema/process-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, Layer, Option, Path } from "effect"
+import { Clock, Context, Effect, Layer, Option, Path, Predicate, Stream } from "effect"
 
 import * as Guard from "../agent/guard.ts"
 import { Bus } from "../bus.ts"
@@ -10,11 +11,15 @@ import { PlatformNode } from "../effect/platform.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
+import * as Reactor from "../reactor.ts"
 import { alive, Runtimes } from "../runtime/registry.ts"
 import { Delivery } from "../session/delivery.ts"
 import { Reconcile } from "../session/reconcile.ts"
-import { jsonObject, promptOf, executionEndOf, type ObservedEnd } from "../session/replies.ts"
+import { jsonObject, promptOf, executionEndOf, requestOf, type ObservedEnd } from "../session/replies.ts"
+import { SessionRequests } from "../session/requests.ts"
+import { Sends } from "../session/sends.ts"
 import { SessionStore } from "../session/store.ts"
+import { EXECUTION_ENDED } from "../session/transition.ts"
 import { Harnesses } from "./registry.ts"
 import { limitSeen, Subscriptions } from "./subscriptions.ts"
 
@@ -38,6 +43,56 @@ const make = Effect.gen(function* () {
   const subscriptions = yield* Subscriptions.Service
   const layout = yield* Layout
   const path = yield* Path.Path
+  const requests = yield* SessionRequests.Service
+  const sends = yield* Sends.Service
+  const scope = yield* Effect.scope
+
+  const request = Effect.fn("Integration.request")(function* (
+    id: SessionId,
+    process: number,
+    adapter: HarnessDefinition,
+    raw: string,
+  ) {
+    const reported = yield* requestOf(adapter, raw)
+
+    if (reported === undefined) return
+    const answer = requests.report(id, reported)
+
+    if (adapter.delivery !== "typed" || reported.asks?.type !== "form") return yield* answer
+    const count = reported.asks.form.fields.length
+
+    const question = Effect.gen(function* () {
+      const ends = yield* bus.subscribe([...EXECUTION_ENDED, ProcessEvent.Ended])
+      const execution = yield* sessionStore.openExecution(id)
+
+      if (execution === undefined || (yield* sessionStore.currentProcessId(id)) !== process) return
+
+      yield* Stream.fromSubscription(ends).pipe(
+        Stream.filter(
+          ({ data }) =>
+            data.sessionId === id &&
+            ("executionId" in data ? data.executionId === execution : data.processId === process),
+        ),
+        Stream.runHead,
+        Effect.andThen(requests.report(id, { call: reported.call, asks: null })),
+        Effect.forkScoped,
+      )
+      const reply = yield* answer
+
+      if (reply === undefined) return
+      yield* delivery.interrupt(id, execution, { type: "user" }, count)
+      const last = yield* sessionStore.latestReply(id)
+
+      if (last?.executionId === execution && last.outcome === "interrupted" && Predicate.isString(reply))
+        yield* sends.send(id, reply)
+    })
+
+    yield* question.pipe(
+      Effect.scoped,
+      Reactor.logFailure(`answer a question of ${id}`),
+      Effect.forkIn(scope, { startImmediately: true }),
+    )
+  })
 
   const noteConversation = (definition: HarnessDefinition, who: HookCaller, raw: string) =>
     Effect.gen(function* () {
@@ -215,7 +270,7 @@ const make = Effect.gen(function* () {
       sessionStore.noteConversation(id, conversation, process),
   )
 
-  return { executionEnd, observedEnd, prompt, ready, conversation, guard }
+  return { executionEnd, observedEnd, prompt, ready, conversation, guard, request }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -236,6 +291,8 @@ export const node = LayerNode.make({
     Runtimes.node,
     Delivery.node,
     Reconcile.node,
+    SessionRequests.node,
+    Sends.node,
     Subscriptions.node,
     PlatformNode.layout,
     PlatformNode.path,

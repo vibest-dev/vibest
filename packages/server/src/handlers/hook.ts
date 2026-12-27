@@ -2,8 +2,7 @@ import { Bus, SessionReported } from "@vibest/core/bus"
 import { type HookCaller, Integration } from "@vibest/core/harness/integration"
 import { Harnesses, unprovided } from "@vibest/core/harness/registry"
 import { SessionChat } from "@vibest/core/session/chat"
-import { guardInputOf, requestOf } from "@vibest/core/session/replies"
-import { SessionRequests } from "@vibest/core/session/requests"
+import { guardInputOf } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { SessionWriting } from "@vibest/core/session/writing"
 import { VibestApi } from "@vibest/protocol/api"
@@ -21,7 +20,6 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     const sessionStore = yield* SessionStore.Service
     const harnesses = yield* Harnesses.Service
     const integration = yield* Integration.Service
-    const requests = yield* SessionRequests.Service
     const writing = yield* SessionWriting.Service
     const chat = yield* SessionChat.Service
     const bus = yield* Bus.Service
@@ -146,8 +144,13 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
             })
 
           yield* bus.publish(SessionReported, { sessionId: row.id })
-          const asked = yield* requestOf(adapter, yield* request.text.pipe(Effect.orElseSucceed(() => "")))
-          const answer = asked && (yield* requests.report(row.id, asked))
+
+          const answer = yield* integration.request(
+            row.id,
+            process,
+            adapter,
+            yield* request.text.pipe(Effect.orElseSucceed(() => "")),
+          )
 
           return answer === undefined
             ? HttpServerResponse.empty({ status: 204 })

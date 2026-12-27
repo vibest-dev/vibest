@@ -5,6 +5,7 @@ import { agyReader } from "./agy-transcript.ts"
 import { noProvider, opt } from "./models.ts"
 import { parseJson, record } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
+import { agyRequest } from "./typed-request.ts"
 
 export const agyModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.RawModel> | undefined => {
   const start = lines.findIndex((line) => line.startsWith("{"))
@@ -198,7 +199,15 @@ const agyDefinition: Harness.HarnessDefinition = {
   promptStartsTurn: true,
   ownHarnessSessionId: false,
   systemPromptInPrompt: true,
-  interrupt: { keys: ["esc"], stopped: agyStopped },
+  interrupt: {
+    keys: ["esc"],
+    stopped: agyStopped,
+    question: (screen, count) => {
+      const page = Array.from(screen.matchAll(/Question (\d+)\/(\d+):/g)).at(-1)
+
+      return page && Number(page[2]) === count ? Number(page[1]) : undefined
+    },
+  },
   planWaits: agyPlanWaits,
   promptArgs: ["--prompt-interactive"],
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
@@ -218,6 +227,7 @@ const agyDefinition: Harness.HarnessDefinition = {
   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },
   harnessSessionIdOf: agyConversation,
   prompt: (event) => (event.hookEventName === "PreInvocation" && event.invocationNum === 0 ? {} : undefined),
+  request: (event) => Effect.succeed(agyRequest(event)),
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
 }

@@ -159,7 +159,12 @@ export const make = Effect.gen(function* () {
 
   const wake = (id: string) => wakes.wake(id, { rows: new Set(), queued: true })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: Session.Id, only?: number, actor?: Actor) {
+  const interrupt = Effect.fn("Delivery.interrupt")(function* (
+    id: Session.Id,
+    only?: number,
+    actor?: Actor,
+    questions?: number,
+  ) {
     const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
@@ -177,7 +182,7 @@ export const make = Effect.gen(function* () {
         if (terminal === undefined || !(yield* sessionStore.executionTaken(id)))
           return { message: `${id} is not working; nothing to interrupt` }
 
-        if (!(yield* interruptAgent(h, session, terminal, actor)))
+        if (!(yield* interruptAgent(h, session, terminal, actor, questions)))
           return {
             message: `${id} did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its execution is unchanged and it may still be working`,
           }

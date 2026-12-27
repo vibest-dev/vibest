@@ -1,0 +1,220 @@
+import { assert } from "@effect/vitest"
+import { asCli, asSession, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
+import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
+import { withHeaders } from "@vibest/client/unix-http"
+import { textFiles } from "@vibest/core/fakes/files"
+import { AGY } from "@vibest/core/fakes/harnesses"
+import { settled, until, untilVirtual } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
+import { Integration } from "@vibest/core/harness/integration"
+import { agy, grok } from "@vibest/plugin-harnesses"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { sessionHeaders } from "@vibest/protocol/protocol"
+import { Effect } from "effect"
+import { TestClock } from "effect/testing"
+
+const native = agy(textFiles(() => undefined))
+
+const options = {
+  harnesses: [grok, { ...AGY, interrupt: native.interrupt, request: native.request! }],
+  interruptIgnored: true,
+}
+
+const order = [
+  { question: "Size", options: ["Small", "Large"], is_multi_select: false },
+  { question: "Toppings", options: ["Cheese", "Olives", "Peppers"], is_multi_select: true },
+]
+
+const asking = Effect.fnUntraced(function* (harness: "grok" | "agy", count: number) {
+  const repo = yield* makeRepository
+  const { id, sessions, sessionStore } = yield* runWorking(repo, harness)
+  const runtime = yield* FakeRuntime
+  const terminal = (yield* runtime.terminalOf(id))!.id
+  const api = yield* client
+  const user = (yield* asCli(api, repo))["server.session"]
+  const process = yield* sessionStore.currentProcessId(id)
+  const questions = order.slice(0, count)
+
+  const hook = (event: string, call = "order") =>
+    withHeaders(
+      api["server.hook"]["hook.request"]({
+        params: { harness },
+        payload: JSON.stringify(
+          harness === "agy"
+            ? {
+                hookEventName: event,
+                toolCall: { name: "ask_question", id: call, args: { questions } },
+              }
+            : {
+                hook_event_name: event,
+                toolName: "ask_user_question",
+                toolUseId: call,
+                toolInput: {
+                  title: "Order",
+                  questions: questions.map(({ question, options, is_multi_select }) => ({
+                    prompt: question,
+                    options: options.map((label) => ({ label })),
+                    allow_multiple: is_multi_select,
+                  })),
+                },
+              },
+        ),
+      }),
+      sessionHeaders({ sessionId: id, process: String(process) }),
+    )
+
+  const listed = user["experimental.session.form.list"]({ params: { sessionId: id } }).pipe(
+    Effect.map(({ data }) => data),
+  )
+
+  assert.isUndefined(yield* hook("PreToolUse"))
+  const [form] = yield* until(listed, (forms) => forms.length === 1)
+  assert.strictEqual(form!.metadata.kind, "question")
+  assert.lengthOf(form!.fields, count)
+  const params = { sessionId: id, formId: form!.id }
+
+  const show = (status: "working" | "blocked" | "idle", screen = "") =>
+    runtime.updateAgent(id, (agent) => ({ ...agent, status, screen }))
+
+  yield* show("blocked", `Question 1/${count}: Size`)
+  yield* sessions.check(id)
+  const before = (yield* runtime.callsTo("send")).length
+
+  const sent = Effect.map(runtime.callsTo("send"), (all) =>
+    all.slice(before).filter((call) => call.terminal === terminal),
+  )
+
+  const key = harness === "agy" ? "esc" : "ctrl+c"
+  const presses = Effect.map(sent, (all) => all.filter(({ keys }) => keys?.[0] === key).length)
+  const typed = Effect.map(sent, (all) => all.flatMap(({ text }) => text ?? []))
+
+  const reply = user["experimental.session.form.reply"]({
+    params,
+    payload: {
+      answer: { q0: "Large", ...(count > 1 && { q1: ["Cheese", "Peppers"] }) },
+    },
+  })
+
+  const agent = (yield* asSession(api, id))["server.session"]
+  const unauthorized = agent["experimental.session.form.reply"]({ params, payload: { answer: { q0: "Small" } } })
+  const cancel = user["experimental.session.form.cancel"]({ params, query: {} })
+  const closed = until(listed, (forms) => forms.length === 0)
+
+  return { id, hook, show, presses, typed, listed, reply, unauthorized, cancel, closed, sessions, sessionStore }
+})
+
+for (const harness of ["grok", "agy"] as const) {
+  for (const action of ["one", "several", "dismiss"] as const) {
+    test(
+      `S96 ${harness}: ${action} closes the whole dialog and stops the turn before any answer is typed`,
+      Effect.gen(function* () {
+        const count = action === "one" ? 1 : 2
+        const q = yield* asking(harness, count)
+        yield* action === "dismiss" ? q.cancel : q.reply
+        yield* q.closed
+        yield* untilVirtual(q.presses, (n) => n === 1)
+        yield* TestClock.adjust("500 millis")
+        assert.strictEqual(yield* q.presses, 1)
+        const skips = harness === "agy" ? count : 1
+
+        if (skips > 1) {
+          yield* q.show("blocked", "Question 2/2: Toppings")
+          yield* untilVirtual(q.presses, (n) => n === 2)
+        }
+
+        yield* q.hook("PostToolUse")
+        yield* q.show("working")
+        yield* untilVirtual(q.presses, (n) => n === skips + 1)
+        assert.isEmpty(yield* q.typed)
+        yield* q.show("idle", "⎿  Interrupted · What should Antigravity CLI do instead?")
+
+        if (harness === "grok")
+          yield* (yield* Integration.Service).executionEnd(
+            { id: q.id, harness },
+            JSON.stringify({ hook_event_name: "StopCancelled", cancelledBy: "user" }),
+          )
+        yield* untilVirtual(q.sessionStore.latestReply(q.id), (last) => last?.outcome === "interrupted")
+        yield* q.sessions.check(q.id)
+
+        if (action === "dismiss") {
+          yield* settled
+          assert.isEmpty(yield* q.typed)
+        } else {
+          assert.deepStrictEqual(yield* untilVirtual(q.typed, (all) => all.length > 0), [
+            action === "one" ? "Large" : "Size: Large. Toppings: Cheese, Peppers.",
+          ])
+        }
+
+        assert.strictEqual(yield* q.presses, skips + 1)
+      }),
+      options,
+    )
+  }
+
+  test(
+    `S96 ${harness}: answering in the terminal ends only that call and the client cannot answer again`,
+    Effect.gen(function* () {
+      const q = yield* asking(harness, 1)
+      assert.strictEqual(failureTag(yield* Effect.exit(q.unauthorized)), "Forbidden")
+      yield* q.hook("PostToolUse", "other")
+      assert.lengthOf(yield* q.listed, 1)
+      yield* q.hook("PostToolUse")
+      yield* q.closed
+      assert.strictEqual(failureTag(yield* Effect.exit(q.reply)), "FormNotFound")
+      assert.strictEqual(yield* q.presses, 0)
+      assert.isEmpty(yield* q.typed)
+    }),
+    options,
+  )
+}
+
+test(
+  "S96 no answer is typed if the turn finishes before its interrupt",
+  Effect.gen(function* () {
+    const q = yield* asking("grok", 1)
+    yield* q.reply
+    yield* untilVirtual(q.presses, (n) => n === 1)
+    yield* q.show("idle")
+    yield* q.sessionStore.closeExecution(q.id, (yield* q.sessionStore.openExecution(q.id))!, "completed")
+    yield* q.sessions.check(q.id)
+    yield* settled
+    assert.strictEqual(yield* q.presses, 1)
+    assert.isEmpty(yield* q.typed)
+  }),
+  options,
+)
+
+test(
+  "S96 agy: if the terminal is already on the last question, only that one is skipped",
+  Effect.gen(function* () {
+    const q = yield* asking("agy", 2)
+    yield* q.show("blocked", "Question 2/2: Toppings")
+    yield* q.cancel
+    yield* untilVirtual(q.presses, (n) => n === 1)
+    yield* TestClock.adjust("500 millis")
+    assert.strictEqual(yield* q.presses, 1)
+    yield* q.show("working")
+    yield* untilVirtual(q.presses, (n) => n === 2)
+    yield* q.show("idle", "⎿  Interrupted · What should Antigravity CLI do instead?")
+    yield* untilVirtual(q.sessionStore.latestReply(q.id), (last) => last?.outcome === "interrupted")
+    assert.isEmpty(yield* q.typed)
+  }),
+  options,
+)
+
+for (const end of ["refused", "completed", "interrupted", "exited"] as const) {
+  test(
+    `S96 no question stays after ${end}`,
+    Effect.gen(function* () {
+      const q = yield* asking(end === "exited" ? "agy" : "grok", 1)
+
+      if (end === "refused") yield* q.hook("PostToolUseFailure")
+      else if (end === "exited") yield* q.sessionStore.endProcess(q.id, "exited")
+      else yield* q.sessionStore.closeExecution(q.id, (yield* q.sessionStore.openExecution(q.id))!, end)
+      yield* q.closed
+      assert.strictEqual(yield* q.presses, 0)
+      assert.isEmpty(yield* q.typed)
+    }),
+    options,
+  )
+}
