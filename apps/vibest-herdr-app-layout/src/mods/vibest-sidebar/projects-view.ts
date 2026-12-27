@@ -10,7 +10,7 @@ import { home } from "herdr"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { openProjectContextMenu, openTopbarTabContextMenu } from "../../shared/context-menu.ts"
-import { controlName, projectName, sessionName, withControlNames } from "../../shared/control-name.ts"
+import { controlName, environmentName, projectName, sessionName, withControlNames } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
@@ -41,6 +41,9 @@ export interface ProjectsUi {
 const ROW = 32
 const CARD_WIDTH = 280
 const CARD_DELAY = 500
+const CARD_STAY = 300
+const CARD_LIST_MAX = 320
+const CARD_ROW = 24
 const LINK_ROW = 44
 const HEADER = 32
 const HARNESS_TILE = 18
@@ -102,12 +105,8 @@ export class ProjectsView {
     return this.ui.tiles.tile(g, badge, ring, status)
   }
 
-  card(g: ProjectGroup): Element {
+  surface(): Element {
     const t = this.t
-    const card = projectCard(g, home())
-    const active = relativeTime(card.lastActive, Date.now())
-    const when = active === "now" ? "Active now" : `Active ${active} ago`
-    const tone = t[STATUS_TONE[projectStatus(g.sessions, 0)]]
 
     return v_flex()
       .w(CARD_WIDTH)
@@ -118,6 +117,84 @@ export class ProjectsView {
       .border_color(t.border)
       .bg(t.popover)
       .shadow_md()
+  }
+
+  withCard(id: string, trigger: Element, card: () => Element): Element {
+    return HoverCard.new(`card-${id}`)
+      .anchor("left_center")
+      .open_delay(CARD_DELAY)
+      .close_delay(CARD_STAY)
+      .trigger(trigger)
+      .content(this.ui.lastHovered === id ? card() : div())
+  }
+
+  tile(row: SessionRow): Element {
+    return toolTile(harnessVisual(row.harness ?? "", []).icon, HARNESS_TILE)
+  }
+
+  rowCard(row: SessionRow, pinned: boolean): Element {
+    const t = this.t
+    const label = statusText(t, row.status)
+    const program = row.harness === null ? [] : [harnessVisual(row.harness, []).label]
+
+    return this.surface()
+      .child(
+        h_flex()
+          .gap(8)
+          .items_start()
+          .child(this.tile(row))
+          .child(div().flex_1().min_w(0).text_size(BODY).font_medium().text_color(t.foreground).child(row.title))
+          .when(label !== null, (el) => el.child(label!)),
+      )
+      .child(
+        div()
+          .text_size(META)
+          .text_color(t.dim)
+          .child([...program, environmentName(row, "This computer")].join(" · ")),
+      )
+      .when(pinned, (el) =>
+        el.child(div().truncate().text_size(META).text_color(t.dim).child(`Project: ${row.projectLabel}`)),
+      )
+      .when(row.down !== null, (el) => el.child(div().text_size(META).text_color(t.muted).child(row.down!)))
+  }
+
+  foldedList(rows: readonly SessionRow[]): Element {
+    const t = this.t
+
+    return v_flex()
+      .id("folded-rows")
+      .max_h(CARD_LIST_MAX)
+      .overflow_y_scroll()
+      .children(
+        withControlNames(rows, rowName).map((row) => {
+          const label = statusText(t, row.status)
+
+          return button(`folded-${row.key}`, row.controlName)
+            .h(CARD_ROW)
+            .px(4)
+            .gap(8)
+            .items_center()
+            .rounded(RADIUS)
+            .flex_none()
+            .cursor_pointer()
+            .hover((s) => s.bg(t.hover))
+            .on_click((_e, cx) => this.ui.openSession(row, cx))
+            .child(this.tile(row))
+            .child(this.title(row.title, row.active))
+            .when(label !== null, (el) => el.child(label!))
+            .when(row.down !== null, (el) => el.opacity(0.6))
+        }),
+      )
+  }
+
+  card(g: ProjectGroup, folded: readonly SessionRow[]): Element {
+    const t = this.t
+    const card = projectCard(g, home())
+    const active = relativeTime(card.lastActive, Date.now())
+    const when = active === "now" ? "Active now" : `Active ${active} ago`
+    const tone = t[STATUS_TONE[projectStatus(g.sessions, 0)]]
+
+    return this.surface()
       .child(
         h_flex()
           .gap(8)
@@ -141,6 +218,7 @@ export class ProjectsView {
             .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
         ),
       )
+      .when(folded.length > 0, (el) => el.child(this.foldedList(folded)))
       .child(
         div()
           .pt(8)
@@ -202,12 +280,7 @@ export class ProjectsView {
     const withCard = (trigger: Element): Element =>
       this.frame(
         framed,
-        HoverCard.new(`project-card-${g.key}`)
-          .anchor("left_center")
-          .open_delay(CARD_DELAY)
-          .close_delay(0)
-          .trigger(trigger)
-          .content(ui.lastHovered === id ? this.card(g) : div()),
+        this.withCard(id, trigger, () => this.card(g, line.folded)),
       )
 
     if (ui.hints && index < 9) {
@@ -238,20 +311,21 @@ export class ProjectsView {
   session(row: Named<SessionRow>, framed: boolean): Element {
     const t = this.t
     const label = statusText(t, row.status)
-    const name = framed ? row.controlName : `${row.projectLabel} · ${row.controlName}`
+    const id = `row-${row.key}`
     const open = (cx: Context): void => this.ui.openSession(row, cx)
 
-    return this.row(`row-${row.key}`, row.controlName, ROW, row.active, open, framed ? t.border : t.hover)
+    const line = this.row(id, row.controlName, ROW, row.active, open, framed ? t.border : t.hover)
       .when(framed, (el) => el.mx(0))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openTopbarTabContextMenu(row, row.controlName)
       })
-      .tooltip(row.down === null ? name : `${name}: ${row.down}`)
-      .child(toolTile(harnessVisual(row.harness ?? "", []).icon, HARNESS_TILE))
+      .child(this.tile(row))
       .child(this.title(row.title, row.active))
       .when(label !== null, (el) => el.child(label!))
       .when(row.down !== null, (el) => el.opacity(0.6))
+
+    return this.withCard(id, line, () => this.rowCard(row, !framed))
   }
 
   member(row: Named<SessionRow>, last: boolean): Element {

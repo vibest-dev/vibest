@@ -103,6 +103,9 @@ describe("sidebarRows", () => {
       "site",
     ])
     expect(drawn(inputOf(state))).toEqual(["shop, folded, blocked", "site"])
+    expect(sidebarRows(inputOf(state)).projects[0]).toMatchObject({
+      folded: [{ title: "Plan" }, { title: "Review" }, { title: "Docs" }],
+    })
   })
 
   it("raises the project while it shows no agent of its own, as on its start page", () => {

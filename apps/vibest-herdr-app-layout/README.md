@@ -11,7 +11,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
   none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
-  stays, dimmed.
+  stays, dimmed. Rest the pointer on a row for its whole name, its program and its machine, and on a folded project for
+  the list of its conversations, where a click opens one.
 - **Pinned** above the projects, once something is pinned: Pin and Unpin are in the row's menu, and the pin is herdr's own,
   so every herdr window shows it and it ends with the terminal. A pinned conversation leaves its project; a project whose
   only conversation is pinned moves there as a whole. Pinned helpers stay in the Agents panel only.

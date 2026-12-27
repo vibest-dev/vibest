@@ -44,6 +44,7 @@ export interface ProjectRow {
   readonly status: Activity
   readonly active: boolean
   readonly loneAgent: SessionRow | null
+  readonly folded: readonly SessionRow[]
 }
 
 export type SidebarRow = ProjectRow | SessionRow
@@ -120,6 +121,7 @@ const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number
       status: projectStatus(group.sessions, 0),
       active: selected,
       loneAgent,
+      folded: [],
     }
 
     return loneAgent !== null && isPinned(input, group, loneAgent)
@@ -143,6 +145,7 @@ const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number
         status: loudest(hidden.map((row) => row.status)),
         active: selected && !rows.some((row) => row.active),
         loneAgent: null,
+        folded: open ? [] : own,
       },
       ...below,
     ],
