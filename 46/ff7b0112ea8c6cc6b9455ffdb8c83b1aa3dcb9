@@ -1,0 +1,24 @@
+packages/desktop/features/chat/src/cards.rs
+  s_b817ac30d8f1cd::t_d4c5fed195f07f 271-272,275-279,325-326,329-336,380
+  s_b817ac30d8f1cd::t_08c152ff47ef7b 323-324,343-344,365-366
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "46ff7b0112ea8c6cc6b9455ffdb8c83b1aa3dcb9",
+  "prompts": {},
+  "sessions": {
+    "s_b817ac30d8f1cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32625ac7-2a7b-4a5a-9114-ea6fe4926a50",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_08c152ff47ef7b": 2,
+    "t_d4c5fed195f07f": 2
+  }
+}
