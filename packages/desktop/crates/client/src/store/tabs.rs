@@ -8,7 +8,7 @@ use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, PanelMode, Store, pane_of, session_of};
+use super::{Beside, PanelMode, Store, session_of};
 
 impl Store {
     pub(super) fn entries(&self, project: &ProjectKey) -> &[TabEntry] {
@@ -32,7 +32,7 @@ impl Store {
     pub fn group_row_key(&self, pane: RowId) -> RowId {
         self.session_at(&pane)
             .and_then(|session| self.snapshot().state.root_of(session))
-            .map_or(pane, pane_of)
+            .map_or(pane, Session::key)
     }
 
     /// The rows that are not pinned change places among themselves, a joined one by its anchor.
@@ -87,14 +87,6 @@ impl Store {
             return None;
         }
         Some(self.displayed(self.focused_row()?)?.1)
-    }
-
-    pub fn tab_in(&self, project: &ProjectKey) -> Option<&TabEntry> {
-        let row = self.home_row(project)?;
-        if self.start_at(project, Some(row)).is_some() {
-            return None;
-        }
-        Some(self.displayed(row)?.1)
     }
 
     pub fn terminals(&self) -> Option<&CoreTerminals> {
@@ -157,10 +149,6 @@ impl Store {
         }
         Some((project, entry))
     }
-    pub fn open_terminal(&mut self, project: &ProjectKey, key: &RowId) {
-        self.select_tab(project, key);
-    }
-
     pub fn focus_terminal(&mut self, key: &RowId) {
         self.focus_row(&self.leaf(key));
     }

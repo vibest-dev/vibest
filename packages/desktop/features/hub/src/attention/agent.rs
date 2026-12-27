@@ -5,7 +5,6 @@ use rune::{Cx, El, Tx, col, text};
 use rune_kit::{ControlSize, Kit};
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
-use vibest_state::agents::pane_of;
 use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
 use vibest_state::identity::RowId;
@@ -40,14 +39,14 @@ pub(super) fn asked_by_agent(app: &App, session: &Session) -> Asked {
 }
 
 pub(super) fn asked_by_agent_in(store: &Store, session: &Session) -> Asked {
-    asked(session, store.asked(&pane_of(session)))
+    asked(session, store.asked(&session.key()))
 }
 
 /// The chosen agent: what it asks, the card to answer it with, and the way to it.
 pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, shown: &Shown, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let id = session.id();
-    let pane = pane_of(session);
+    let pane = session.key();
     let asked = asked_by_agent(app, session);
     // The card says what would run or what is asked, and what a yes allows: each stands once.
     let asking = app[&ATTENTION].asking;

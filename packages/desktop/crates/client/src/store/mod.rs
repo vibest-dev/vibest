@@ -45,7 +45,6 @@ use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
 use vibest_api::types::{AgentPageDataItem, HarnessModel};
 use vibest_kernel::Slot;
-pub use vibest_state::agents::pane_of;
 use vibest_state::agents::{Doing, Statuses};
 use vibest_state::chat::Views;
 use vibest_state::composer::Letter;
@@ -219,8 +218,6 @@ pub struct Store {
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
     pictures: HashMap<PaneId, RowId>,
-    /// The panes over all others, the last one in front.
-    covers: Vec<PaneId>,
     /// The answers to agents that were sent, by pane and request: true for those that got through.
     replies: HashMap<(RowId, String), bool>,
     /// What the views keep in state.json, by name.
@@ -309,7 +306,6 @@ impl Store {
             is_installed: true,
             recorded: None,
             pictures: HashMap::new(),
-            covers: vec![],
             kept: Saved::new(),
             recovery: saved::Recovery::default(),
             replies: HashMap::new(),
@@ -565,7 +561,7 @@ impl Store {
 
     fn derive_project(&mut self) {
         if let Some((group, session)) = self.group().zip(self.session()) {
-            let (key, pane) = (group.key.clone(), pane_of(session));
+            let (key, pane) = (group.key.clone(), session.key());
             self.last_agent.insert(key, pane);
         }
         self.project = self.group().zip(self.member()).map(|(group, member)| {
