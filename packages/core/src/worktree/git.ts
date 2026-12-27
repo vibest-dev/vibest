@@ -21,7 +21,7 @@ import { parseRemote, projectRemotes, rankedRemotes } from "../project/repositor
 
 export * as Git from "./git.ts"
 
-export const GIT_CONCURRENCY = 16
+const GIT_CONCURRENCY = 16
 export const ARCHIVE_DAYS = 90
 
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {

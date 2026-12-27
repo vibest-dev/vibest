@@ -151,7 +151,7 @@ const ownGitCheckout = (dir: string) =>
     return (yield* fs.realPath(top.value)) === (yield* fs.realPath(dir))
   })
 
-export const childRepositories = Effect.fn("Project.childRepositories")(function* (directory: string) {
+const childRepositories = Effect.fn("Project.childRepositories")(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
@@ -276,7 +276,7 @@ const dedupeRepositories = <A extends { readonly path: string }>(entries: Readon
   return [...byPath.values()]
 }
 
-const toEntries = (inspections: ReadonlyArray<Git.GitInspection>, concurrency = REPO_CONCURRENCY) =>
+const toEntries = (inspections: ReadonlyArray<Git.GitInspection>) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
     Effect.forEach(
       inspections,
@@ -285,16 +285,16 @@ const toEntries = (inspections: ReadonlyArray<Git.GitInspection>, concurrency = 
           Effect.orElseSucceed(() => inspection.mainCheckout),
           Effect.map((repoPath) => ({ path: repoPath, inspection })),
         ),
-      { concurrency },
+      { concurrency: REPO_CONCURRENCY },
     ),
   ).pipe(Effect.map(dedupeRepositories))
 
-export const inspectLiveRepositories = (directory: string, concurrency = REPO_CONCURRENCY) =>
+export const inspectLiveRepositories = (directory: string) =>
   Effect.gen(function* () {
     const git = yield* Git.Service
     const single = yield* git.inspect(directory).pipe(Effect.orElseSucceed(() => undefined))
 
-    if (single !== undefined) return yield* toEntries([single], concurrency)
+    if (single !== undefined) return yield* toEntries([single])
     const children = yield* childRepositories(directory).pipe(Effect.orElseSucceed(() => undefined))
 
     if (children === undefined || children.length === 0) return undefined
@@ -310,9 +310,8 @@ export const inspectLiveRepositories = (directory: string, concurrency = REPO_CO
               remoteUrl: (order = "ranked") => git.remoteUrl(child.path, order),
             })),
           ),
-        { concurrency },
+        { concurrency: REPO_CONCURRENCY },
       ),
-      concurrency,
     )
   })
 

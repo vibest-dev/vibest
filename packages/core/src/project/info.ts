@@ -3,7 +3,6 @@ import { Project } from "@vibest/schema/project"
 import { Effect, Schema } from "effect"
 
 import type { Interface as Projects, RecordedRepository } from "../project.ts"
-import { GIT_CONCURRENCY } from "../worktree/git.ts"
 import type { ProjectStore } from "./store.ts"
 
 export type StoredProjectRow = {
@@ -49,7 +48,7 @@ export const projectInfos =
   (projects: Projects, projectStore: ProjectStore.Interface) => (rows: ReadonlyArray<ProjectRow>) => {
     const one = projectInfo(projects, projectStore)
 
-    return Effect.forEach(rows, (row) => one(row), { concurrency: GIT_CONCURRENCY })
+    return Effect.forEach(rows, (row) => one(row), { concurrency: 8 })
   }
 
 export const onEnvironment = (info: Project.Info, environmentId: Environment.Id): Project.Info => ({

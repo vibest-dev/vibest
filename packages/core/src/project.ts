@@ -8,7 +8,7 @@ import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { PlatformNode } from "./effect/platform.ts"
 import { inspectLiveRepositories } from "./project/create.ts"
 import { RepositoryUrl, repositoryIdentity } from "./project/repository-url.ts"
-import { Git, GIT_CONCURRENCY } from "./worktree/git.ts"
+import { Git } from "./worktree/git.ts"
 
 export * as Project from "./project.ts"
 
@@ -72,11 +72,11 @@ export const layer = Layer.effect(
 
     const repositoryIdentities = Effect.fn("Project.repositoryIdentities")(
       (entries: ReadonlyArray<RecordedRepository>) =>
-        Effect.forEach(entries, (entry) => identityEntry(entry.path, entry.url), { concurrency: GIT_CONCURRENCY }),
+        Effect.forEach(entries, (entry) => identityEntry(entry.path, entry.url), { concurrency: 8 }),
     )
 
     const liveRepositories = (directory: string) =>
-      inspectLiveRepositories(directory, GIT_CONCURRENCY).pipe(
+      inspectLiveRepositories(directory).pipe(
         Effect.provideService(Git.Service, git),
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),
@@ -87,7 +87,7 @@ export const layer = Layer.effect(
                 entries.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
                 ({ path: repoPath, inspection }) =>
                   Effect.flatMap(inspection.remoteUrl("project"), (url) => identityEntry(repoPath, url)),
-                { concurrency: GIT_CONCURRENCY },
+                { concurrency: 8 },
               ),
         ),
       )
@@ -112,7 +112,7 @@ export const layer = Layer.effect(
 
             return yield* identityEntry(entry.path, url)
           }),
-        { concurrency: GIT_CONCURRENCY },
+        { concurrency: 8 },
       )
     })
 
