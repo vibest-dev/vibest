@@ -8,6 +8,7 @@ import { pendingEnvironments } from "@vibest/state/watch-state"
 import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
 
+import { awayLine } from "../../shared/away-line.ts"
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
 import { firstStartNow, inTheMiddle } from "../../shared/first-start-now.ts"
 import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
@@ -115,7 +116,9 @@ export class Projects implements ProjectsUi {
     if (focusProjectTab(row.projectKey, row.entry, projectGroups(state), state.sessions, cx)) return
 
     const live = state.sessions.find((s) => sameSession(s.session, row))
-    const note = row.down ?? (live ? hiddenTerminalNote(state, live.session) : null)
+
+    const note =
+      awayLine(state.environments, row.environmentId) ?? (live ? hiddenTerminalNote(state, live.session) : null)
 
     if (note) notify({ title: note, level: "warning" })
   }

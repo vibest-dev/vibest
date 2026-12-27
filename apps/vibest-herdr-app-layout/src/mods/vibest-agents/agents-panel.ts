@@ -1,5 +1,5 @@
 import type { AgentStatus } from "@vibest/schema/session"
-import { type PanelAgent, environmentNote, projectOfflineEnvironments } from "@vibest/state/panel-data"
+import { type PanelAgent, projectOfflineEnvironments } from "@vibest/state/panel-data"
 import { type VibestIssue, failureLine, firstBranch } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import {
@@ -14,6 +14,7 @@ import {
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
+import { awayLine } from "../../shared/away-line.ts"
 import { card } from "../../shared/card.ts"
 import { openAgentRowMenu } from "../../shared/context-menu.ts"
 import { sessionName } from "../../shared/control-name.ts"
@@ -197,7 +198,7 @@ export const agentsBody = (
           .text_size(META)
           .text_color(t.dim)
           .truncate()
-          .child(environmentNote(state.environments, m)),
+          .child(awayLine(state.environments, m.environmentId)!),
       ),
     )
 }
