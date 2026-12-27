@@ -71,7 +71,7 @@ of a rejected send. A request from a peer cannot be forwarded to a third environ
 
 A person is not separated: at every environment connected to B they see and manage the sessions of B as at B itself,
 whoever started them. With C also connected to B, `vibest ls --environment <B>` on C lists the agents A started there, and
-`result`, `read`, `send`, `stop` and `archive` reach them.
+`result`, `read`, `send`, `stop` and `archive` reach them. An agent on C gets `SessionNotFound` for them.
 
 ## M4. Removing and re-adding an environment
 
