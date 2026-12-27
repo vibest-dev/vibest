@@ -21,7 +21,7 @@ const folder = (git: boolean): string => {
 
   if (git) childProcess.execFileSync("git", ["init", "-q"], { cwd: dir })
 
-  fs.writeFileSync(path.join(dir, "notes.md"), "a; {} Pickup after 18:00\n")
+  fs.writeFileSync(path.join(dir, "notes.md"), "one\na; b\ntwo\n{} c\nthree\n")
 
   return dir
 }
@@ -36,9 +36,12 @@ it("finds words that find would read as its own, with Git, without it and in the
     [folder(false), undefined],
     [folder(false), ["notes.md"]],
   ] as const)
-    for (const words of [";", "{}"]) {
+    for (const [words, line] of [
+      [";", 2],
+      ["{}", 4],
+    ] as const) {
       const { hits } = await searchContents(run, dir, null, words, roots)
 
-      expect(hits.map((hit) => [hit.path, hit.match])).toEqual([["notes.md", words]])
+      expect(hits.map((hit) => [hit.path, hit.line, hit.match])).toEqual([["notes.md", line, words]])
     }
 })
