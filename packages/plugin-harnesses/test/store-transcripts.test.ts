@@ -274,7 +274,7 @@ describe("conversations read from a harness's database", () => {
         [[1, "Ask me"]],
         [[1, [[1, "Looking."]]]],
         [[2, call]],
-        turn(),
+        [[2, [[1, blobId(first)]]]],
         turn([2, blobId(first + 1)], [2, blobId(first + 2)], [3, "r1"]),
         turn([3, "r2"]),
         [
@@ -296,7 +296,7 @@ describe("conversations read from a harness's database", () => {
         `tool:AskQuestion:output-available:${JSON.stringify({ answers: [{ question: "Which color?", chosen: [chosen] }] })}:Question`
 
       assert.deepStrictEqual(conversation(yield* readFrom(grokReader(opened(sql)), "", "c1", 0)), [
-        ["user", ["text:Ask me"]],
+        ["user", ["text:!Ask me", "tool:Shell:input-available::Ask me"]],
         ["user", ["text:Ask me"]],
         ["assistant", ["text:Looking.", shown("Blue"), shown("Red")]],
         ["user", ["text:Ask me"]],
