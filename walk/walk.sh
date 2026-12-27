@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opens the display and walks: bash walk/walk.sh, with the zip of Vibest.app in app/.
+# Opens the display and walks: bash walk/walk.sh "python3 walk.py", or "bun real.ts", with the zip of Vibest.app in app/.
 set -euo pipefail
 sw_vers; uname -m
 ditto -x -k app/*.zip app/out
@@ -14,4 +14,4 @@ display=$!
 trap 'kill $display' EXIT
 for _ in $(seq 30); do grep -q ready out/display.txt && break; sleep 1; done
 cat out/display.txt
-python3 walk.py ../app/out/Vibest.app
+$1 "$PWD/../app/out/Vibest.app"

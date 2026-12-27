@@ -80,6 +80,10 @@ jobs:
     if: "!cancelled() && needs.find.result == 'success' && needs.build.result != 'failure'"
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [walk, restart]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -90,10 +94,16 @@ jobs:
           run-id: ${{ needs.find.outputs.run || github.run_id }}
           github-token: ${{ github.token }}
           path: app
-      - run: bash walk/walk.sh
+      - if: matrix.leg == 'restart'
+        uses: ./.github/actions/setup
+      - if: matrix.leg == 'restart'
+        uses: ./.github/actions/e2e-tools
+      - if: matrix.leg == 'restart'
+        run: pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
+      - run: bash walk/walk.sh "${{ matrix.leg == 'restart' && 'bun real.ts' || 'python3 walk.py' }}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: walk
+          name: ${{ matrix.leg }}
           path: walk/out
           retention-days: 7

@@ -1,8 +1,12 @@
-"""What the client is played with: made-up projects and agents. python3 data.py light > fixture.json"""
+"""What the client is played with: made-up projects and agents. python3 data.py light > fixture.json, python3 data.py names > names.txt
+
+The numbers stay: a new agent goes to the end, before the stalls of market.
+"""
 import json
 import sys
 
 ENV = "00000000-0000-4000-8000-000000000001"
+MINI = "00000000-0000-4000-8000-000000000002"
 NOW = 1_800_000_000_000
 MINUTE = 60_000
 
@@ -11,63 +15,102 @@ def an(kind, number):
     return f"{kind}_{number:012x}FixtureFixture"
 
 
-# A project: its name, and its agents as (title, harness, status). The first of a project is the oldest.
-SHOP = [
-    ("Plan the summer sale", "claude", "idle"),
-    ("Fix the retry test", "pi", "working"),
-    ("Which card do we accept?", "claude", "blocked"),
-    ("检查购物车 Check the cart", "grok", "done"),
-    ("Write the release notes for the shop and everything that came with it", "agy", "idle"),
+# Number, project, title, harness, status, and what else is so.
+AGENTS = [
+    (1, "shop", "Plan the summer sale", "claude", "idle", {}),
+    (2, "shop", "Fix the retry test", "pi", "working", {}),
+    (3, "shop", "Which card do we accept?", "claude", "blocked", {"needs": "answer"}),
+    (4, "shop", "检查购物车 Check the cart", "grok", "done", {}),
+    (5, "shop", "Write the release notes for the shop and everything that came with it", "agy", "idle", {}),
+    (6, "shop", "Compare the prices", "pi", "working", {"parentSessionId": an("ses", 1), "agent": "helper"}),
+    (7, "shop", "Move the pictures", "pi", "idle", {
+        "needs": "look",
+        "execution": {"executionId": 1, "outcome": "failed", "summary": "The disk is full.", "endedAt": NOW - 9 * MINUTE},
+    }),
+    (8, "shop", "Try it on the mini", "pi", "idle", {"environmentId": MINI}),
+    (9, "docs", "Rewrite the first page", "claude", "working", {}),
+    (10, "docs", "Check every link", "pi", "done", {}),
+    (11, "docs", "Pictures for the guide", "agy", "idle", {}),
+    (12, "notes", "Sort the notes of May", "pi", "idle", {}),
 ]
-DOCS = [("Rewrite the first page", "claude", "working"), ("Check every link", "pi", "done"), ("Pictures for the guide", "agy", "idle")]
-NOTES = [("Sort the notes of May", "pi", "idle")]
-MARKET = [(f"Stall {n:03}", ("pi", "claude", "grok", "agy")[n % 4], ("idle", "done", "idle", "working")[n % 4]) for n in range(1, 101)]
-PROJECTS = [("shop", SHOP), ("docs", DOCS), ("notes", NOTES), ("market", MARKET)]
+HARNESSES = ("pi", "claude", "grok", "agy")
+# The first ten of market run, the other ninety have stopped.
+for stall in range(1, 101):
+    ended = {"state": "stopped", "terminal": None} if stall > 10 else {}
+    AGENTS.append((100 + stall, "market", f"Stall {stall:03}", HARNESSES[stall % 4], "idle", ended))
+PROJECTS = {"shop": 1, "docs": 2, "notes": 3, "market": 4}
 
 
-def fixture(theme):
-    projects, sessions, statuses, terminals, asks = [], [], [], {}, []
-    for place, (name, agents) in enumerate(PROJECTS, 1):
-        project = an("prj", place)
-        folder = f"/Users/me/code/{name}"
-        projects.append({"projectId": project, "directory": folder, "archivedAt": None,
-                         "repositories": [{"path": folder, "identity": f"github.com/me/{name}"}]})
-        for title, harness, status in agents:
-            number = len(sessions) + 1
-            session = an("ses", number)
-            at = NOW - (200 - number) * MINUTE
-            sessions.append({
-                "environmentId": ENV, "sessionId": session, "projectId": project, "parentSessionId": None, "title": title,
-                "agent": "general", "harness": harness, "provider": None, "model": None, "runtime": "hc", "directory": folder,
-                "terminal": {"runtime": "hc", "target": {"address": f"t{number}"}}, "to": [], "task": None, "execution": None,
-                "state": "running", "createdAt": at, "activeAt": at,
-            })
-            statuses.append({"environmentId": ENV, "sessionId": session, "status": status,
-                             "git": {"type": "known", "branch": "main", "pushed": True, "saved": True, "why": ""}})
-            terminals[f"t{number}"] = f"\x1b[1m> {title}\x1b[0m\r\n\r\nI look at the files first.\r\n"
-            if status == "blocked":
-                asks.append({"attentionId": an("att", 1), "projectId": project, "sessionId": session, "issueId": None,
-                             "summary": title, "ui": None, "createdAt": at, "updatedAt": at, "resolvedAt": None})
-    terminals["t900"] = "$ node server.js\r\nready\r\n"
+def session(number, project, title, harness, rest):
+    # The lower the number, the older.
+    at = NOW - (300 - number) * MINUTE
     return {
-        "settings": {"colorMode": theme},
-        "steps": [
-            {"inventory": {"environmentId": ENV, "data": []}},
-            {"event": {"type": "server.connected", "data": {"stream": "s1"}, "eventId": an("evt", 1), "createdAt": 1,
-                       "environmentId": ENV}, "now": NOW},
-            {"lists": {"environmentId": ENV, "projects": projects, "sessions": sessions, "statuses": statuses, "localKind": "laptop",
-                       "harnesses": [{"harnessId": one, "binary": one, "status": {"type": "available"}, "listing": {"type": "pending"}}
-                                     for one in ("claude", "pi", "agy", "grok")]}},
-        ],
-        "attention": {ENV: asks},
-        "core": [{
-            "address": "t900", "state": "live", "created_ms": 1, "cwd": "/Users/me/code/shop", "title": "dev server", "pid": 101,
-            "foreground": {"pid": 201, "name": "node", "argv": ["node", "server.js"], "cwd": "/Users/me/code/shop"},
-            "labels": {"vibest.runtime": "hc", "vibest.project": an("prj", 1)},
-        }],
-        "terminals": terminals,
+        "environmentId": ENV, "sessionId": an("ses", number), "projectId": an("prj", PROJECTS[project]), "parentSessionId": None,
+        "title": title, "agent": "general", "harness": harness, "provider": None, "model": None, "runtime": "hc",
+        "directory": f"/Users/me/code/{project}", "terminal": {"runtime": "hc", "target": {"address": f"t{number}"}}, "to": [],
+        "task": None, "execution": None, "state": "running", "createdAt": at, "activeAt": at,
+    } | rest
+
+
+def lists(environment, projects, agents):
+    shown = [session(number, project, title, harness, rest) for number, project, title, harness, _, rest in agents]
+    return {"lists": {
+        "environmentId": environment, "localKind": "laptop", "sessions": shown,
+        "projects": [{"projectId": an("prj", number), "directory": f"/Users/me/code/{name}", "archivedAt": None,
+                      "repositories": [{"path": f"/Users/me/code/{name}", "identity": f"github.com/me/{name}"}]} for name, number in projects],
+        "statuses": [{"environmentId": environment, "sessionId": an("ses", number), "status": status,
+                      "git": {"type": "known", "branch": "main", "pushed": True, "saved": True, "why": ""}}
+                     for number, _, _, _, status, rest in agents if rest.get("state") != "stopped"],
+        "harnesses": [{"harnessId": one, "binary": one, "status": {"type": "available"}, "listing": {"type": "pending"}} for one in HARNESSES],
+    }}
+
+
+def connected(environment, number):
+    event = {"type": "server.connected", "data": {"stream": f"s{number}"}, "eventId": an("evt", number), "createdAt": number}
+    return {"event": event | {"environmentId": environment}, "now": NOW}
+
+
+def terminal(address, title, program, argv):
+    return {
+        "address": address, "state": "live", "created_ms": 1, "cwd": "/Users/me/code/shop", "title": title, "pid": 101,
+        "foreground": {"pid": 201, "name": program, "argv": argv, "cwd": "/Users/me/code/shop"},
+        "labels": {"vibest.runtime": "hc", "vibest.project": an("prj", 1)},
     }
 
 
+def fixture(theme):
+    here = [one for one in AGENTS if "environmentId" not in one[5]]
+    there = [one for one in AGENTS if one[5].get("environmentId") == MINI]
+    asked = {"attentionId": an("att", 1), "projectId": an("prj", 1), "sessionId": an("ses", 3), "issueId": None,
+             "summary": "Which card do we accept?", "ui": None, "createdAt": NOW - 20 * MINUTE, "updatedAt": NOW - 20 * MINUTE,
+             "resolvedAt": None}
+    mini = {"name": "mac-mini", "environmentId": MINI, "target": {"type": "ssh", "destination": "mac-mini"}, "status": "connected",
+            "here": [{"runtime": "hc", "visible": True, "as": "mini-hc"}]}
+    wrote = {f"t{number}": f"\x1b[1m> {title}\x1b[0m\r\n\r\nI look at the files first.\r\n" for number, _, title, *_ in AGENTS}
+    return {
+        "settings": {"colorMode": theme},
+        "steps": [
+            {"inventory": {"environmentId": ENV, "data": [mini]}},
+            connected(ENV, 1),
+            lists(ENV, PROJECTS.items(), here) | {"now": NOW},
+            connected(MINI, 2),
+            # The same repository on the other computer: a second member of the project shop.
+            lists(MINI, [("shop", 1)], there) | {"now": NOW},
+        ],
+        "attention": {ENV: [asked]},
+        "core": [terminal("t900", "dev server", "node", ["node", "server.js"]), terminal("t901", "zsh", "zsh", ["-zsh"])],
+        "terminals": wrote | {"t900": "$ node server.js\r\nready\r\n", "t901": "shop % "},
+    }
+
+
+def names():
+    """What stands between { and } in a key, and what it means."""
+    known = {title: f"session:{rest.get('environmentId', ENV)}:{an('ses', number)}" for number, _, title, _, _, rest in AGENTS}
+    return known | {"dev server": f"terminal:{ENV}/t900", "shell": f"terminal:{ENV}/t901"}
+
+
 if __name__ == "__main__":
-    json.dump(fixture(sys.argv[1]), sys.stdout, ensure_ascii=False, indent=1)
+    if sys.argv[1] == "names":
+        print("\n".join(f"{{{name}}}  {key}" for name, key in names().items()))
+    else:
+        json.dump(fixture(sys.argv[1]), sys.stdout, ensure_ascii=False, indent=1)

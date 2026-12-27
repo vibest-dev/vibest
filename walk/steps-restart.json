@@ -1,0 +1,52 @@
+[
+  {
+    "name": "as-it-opens",
+    "events": [
+      {
+        "type": "wait",
+        "s": 2
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/shop\")",
+      "any(.elements[]; .key == \"session-row-{shop 1}\")"
+    ]
+  },
+  {
+    "name": "another-agent-opened",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{shop 2}"
+      }
+    ],
+    "expect": ["any(.elements[]; .key == \"panel-name-{shop 2}\")"]
+  },
+  {
+    "name": "sidebar-wider",
+    "events": [
+      {
+        "type": "drag",
+        "key": "sidebar-edge",
+        "dx": 74
+      }
+    ],
+    "expect": ["any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)"]
+  },
+  {
+    "name": "quit-and-opened-again",
+    "events": [
+      {
+        "type": "reopen"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[0] > 300)",
+      "any(.elements[]; .key == \"panel-name-{shop 2}\")"
+    ]
+  }
+]

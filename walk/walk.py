@@ -1,4 +1,6 @@
-"""Walks through steps.json in the real window of the client: python3 walk.py <Vibest.app>. README.md has the form of a step."""
+"""Walks in the real window of the client: python3 walk.py <Vibest.app>, through steps.json with made-up data in both themes, or
+python3 walk.py <Vibest.app> <world.json>, through steps-restart.json with the vibestd that real.ts has started. README.md has the
+form of a step."""
 import json
 import signal
 import socket
@@ -26,27 +28,29 @@ def told(ok, what):
     print(results[-1], flush=True)
 
 
-def steps():
+def steps(file, names):
     """The steps, with {the title of an agent} as the end of its keys."""
-    text = (HERE / "steps.json").read_text()
-    for one in data.fixture("light")["steps"][2]["lists"]["sessions"]:
-        text = text.replace("{" + one["title"] + "}", f"session:{data.ENV}:{one['sessionId']}")
+    text = (HERE / file).read_text()
+    for name, key in names.items():
+        text = text.replace("{" + name + "}", key)
     return json.loads(text)
 
 
+def is_meant(key, wanted):
+    """With a * at its end the wanted key is only the beginning of one."""
+    return key.startswith(wanted[:-1]) if wanted.endswith("*") else key == wanted
+
+
 class Window:
-    def __init__(self, theme, all_steps):
-        fixture = data.fixture(theme)
-        for step in all_steps:
-            for part in ("answers", "after"):
-                fixture.setdefault(part, {}).update(step.get(part, {}))
-        file = Path("/tmp/walk-fixture.json")
-        file.write_text(json.dumps(fixture))
-        (HOME / "Library").mkdir(parents=True, exist_ok=True)
+    def __init__(self, name, args, env):
+        self.log = (OUT / f"{name}.log").open("w")
+        self.args, self.env = args, env
+        self.open()
+        self.mouse = sp.Popen([HERE / "hand", "play"], stdin=sp.PIPE, stdout=sp.PIPE, text=True)
+
+    def open(self):
         Path(SOCKET).unlink(missing_ok=True)
-        self.log = (OUT / f"{theme}.log").open("w")
-        env = {"HOME": str(HOME), "VIBEST_HOME": str(HOME / ".vibest"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": "/tmp"}
-        self.process = sp.Popen([CLIENT, "--fixture", file, "--inspect-socket", SOCKET], env=env, stdout=self.log, stderr=self.log)
+        self.process = sp.Popen([CLIENT, *self.args, "--inspect-socket", SOCKET], env=self.env, stdout=self.log, stderr=self.log)
         for _ in range(80):
             try:
                 self.rest()
@@ -59,7 +63,13 @@ class Window:
         self.place = json.loads(hand("window", str(self.process.pid)))
         hand("front", str(self.process.pid))
         time.sleep(1)
-        self.mouse = sp.Popen([HERE / "hand", "play"], stdin=sp.PIPE, stdout=sp.PIPE, text=True)
+
+    def reopen(self):
+        """Quits as a person does, and opens the client again."""
+        self.act("key", KEYS["q"], ["cmd"])
+        self.process.wait(20)
+        time.sleep(1)
+        self.open()
 
     def ask(self, method, **params):
         with socket.socket(socket.AF_UNIX) as line:
@@ -89,7 +99,7 @@ class Window:
             raise RuntimeError(f"the hand stopped at {what}")
 
     def rect(self, key):
-        found = [one["rect"] for one in self.tree()["elements"] if one.get("key") == key]
+        found = [one["rect"] for one in self.tree()["elements"] if is_meant(one.get("key") or "", key)]
         if not found:
             raise LookupError(f"{key} is not there")
         return found[0]
@@ -110,6 +120,8 @@ class Window:
         kind = event["type"]
         if kind == "wait":
             self.act("wait", event["s"])
+        elif kind == "reopen":
+            self.reopen()
         elif kind == "type":
             self.act("type", event["text"])
         elif kind == "key":
@@ -173,8 +185,8 @@ def lights(window, name, picture, keys):
             print(f"       what is drawn in it: middle {ink['y']:.2f}, {ink['y'] - middle:+.2f} points, {ink['h']:.1f} high")
 
 
-def walk(theme, all_steps):
-    window = Window(theme, all_steps)
+def walk(theme, all_steps, args, env):
+    window = Window(theme, args, env)
     video = sp.Popen(["screencapture", "-v", "-k", "-x", "-R" + ",".join(f"{one:.0f}" for one in window.place), OUT / f"{theme}.mov"],
                      stdin=sp.DEVNULL)
     time.sleep(2)
@@ -209,9 +221,27 @@ def walk(theme, all_steps):
         window.close()
 
 
+def made_up(theme, all_steps):
+    """The fixture, with the answers that the steps need."""
+    fixture = data.fixture(theme)
+    for step in all_steps:
+        for part in ("answers", "after"):
+            fixture.setdefault(part, {}).update(step.get(part, {}))
+    file = Path("/tmp/walk-fixture.json")
+    file.write_text(json.dumps(fixture))
+    return ["--fixture", file]
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for theme in ("light", "dark"):
-        walk(theme, steps())
+    if len(sys.argv) > 2:
+        world = json.loads(Path(sys.argv[2]).read_text())
+        walk("restart", steps("steps-restart.json", world["names"]), ["--theme", "light"], world["env"])
+    else:
+        (HOME / "Library").mkdir(parents=True, exist_ok=True)
+        env = {"HOME": str(HOME), "VIBEST_HOME": str(HOME / ".vibest"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": "/tmp"}
+        all_steps = steps("steps.json", data.names())
+        for theme in ("light", "dark"):
+            walk(theme, all_steps, made_up(theme, all_steps), env)
     (OUT / "results.txt").write_text("\n".join(results) + "\n")
     sys.exit(any(one.startswith("FAULT") for one in results))
