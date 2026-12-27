@@ -7,7 +7,7 @@ use vibest_client::store::{PanelMode, STORE};
 use vibest_kernel::App;
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::Area;
-use vibest_ui::parts::{bar, empty_state, icon_button, pane};
+use vibest_ui::parts::{bar, empty_state, icon_button, is_on_sidebar, pane};
 use vibest_ui::split::{divider, place};
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP_TIGHT, SIZE_BAR};
 use vibest_ui::theme::Palette;
@@ -132,7 +132,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         let hit = name.clone();
         let frame = frame.absolute(x, y).size(wide, tall).on_any_press(
             move |app: &mut App, _: PointerButton, _: PointerEvent, tx: &mut Tx| {
-                if tx.is_hovered(&hit) && !is_looking(app) {
+                if tx.is_hovered(&hit) && !is_on_sidebar(tx) && !is_looking(app) {
                     use_panel(app, selected.as_ref());
                 }
             },
