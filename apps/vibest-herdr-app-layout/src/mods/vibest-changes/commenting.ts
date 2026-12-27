@@ -5,7 +5,6 @@ import {
   commentOn,
   commentPlace,
   keepWriting,
-  type CommentPlace,
   type Line,
   NO_REVIEW,
   type Review,
@@ -26,11 +25,18 @@ export interface ShownFile {
   readonly lines: readonly string[]
 }
 
+interface Placed {
+  readonly line: Line | null
+  readonly row: number | null
+}
+
 export class Commenting {
   readonly words = TextareaState.new({ placeholder: "What is wrong here?", rows: 2 })
   unfolded = false
   sending = false
   private key: string | null = null
+  private shown: ShownFile | null = null
+  private readonly places = new Map<Line, Placed>()
 
   constructor(typing: (on: boolean) => void) {
     this.words.set_auto_grow(2, WORDS_ROWS)
@@ -67,7 +73,26 @@ export class Commenting {
     this.put(this.review)
   }
 
-  place(comment: Comment, shown: ShownFile | null): CommentPlace | { readonly line: Line | null; readonly row: null } {
+  look(shown: ShownFile | null): void {
+    this.shown = shown
+    this.places.clear()
+  }
+
+  place(comment: Comment): Placed {
+    const known = this.places.get(comment.line)
+
+    if (known !== undefined) return known
+
+    const placed = this.find(comment)
+
+    this.places.set(comment.line, placed)
+
+    return placed
+  }
+
+  private find(comment: Comment): Placed {
+    const { shown } = this
+
     if (shown === null || shown.lines.length === 0 || shown.file.path !== comment.file.path)
       return { line: comment.line, row: null }
 
@@ -81,22 +106,26 @@ export class Commenting {
     )
   }
 
-  marks(shown: ShownFile | null): LineMarks {
+  marks(): LineMarks {
     const { comments, writing } = this.review
     const notes = new Map<number, string[]>()
 
     for (const comment of comments) {
-      const { row } = this.place(comment, shown)
+      const { row } = this.place(comment)
 
       if (row !== null && comment !== writing?.before) notes.set(row, [...(notes.get(row) ?? []), comment.text])
     }
 
-    return { marked: writing && this.place(writing.comment, shown).row, notes }
+    return { marked: writing && this.place(writing.comment).row, notes }
   }
 
-  press(shown: ShownFile, index: number): void {
+  press(index: number): void {
+    const { shown } = this
+
+    if (shown === null) return
+
     const comment =
-      this.keep().find((each) => this.place(each, shown).row === index) ?? commentOn(shown.file, shown.lines, index)
+      this.keep().find((each) => this.place(each).row === index) ?? commentOn(shown.file, shown.lines, index)
 
     if (comment !== null) this.write(comment)
   }

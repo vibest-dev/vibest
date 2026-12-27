@@ -1,4 +1,4 @@
-import { type DiffRow, diffRows, type GroupKind, type Selection } from "./changes.ts"
+import { type DiffRow, diffRows, type GroupKind, type RepositoryBranches, type Selection } from "./changes.ts"
 
 export interface Line {
   readonly side: "old" | "new"
@@ -28,6 +28,11 @@ export interface FileDiff {
 export interface Review {
   readonly comments: readonly Comment[]
   readonly writing: { readonly comment: Comment; readonly before: Comment | null } | null
+}
+
+export interface Reviewed {
+  readonly id: string
+  readonly name: string
 }
 
 export const NO_REVIEW: Review = { comments: [], writing: null }
@@ -106,6 +111,23 @@ export const lineLabel = (line: Line | null): string => {
   if (line === null) return "these lines have changed since"
 
   return `${line.side === "old" ? "old " : ""}line ${line.number}`
+}
+
+export const reviewed = (lists: readonly RepositoryBranches[], key: string): Reviewed => {
+  for (const { path, label, worktrees } of lists) {
+    const tree = worktrees.find((each) => each.path === key)
+
+    if (tree !== undefined) {
+      const name = tree.branch ?? `commit ${tree.head.slice(0, 7)}`
+
+      return {
+        id: tree.branch === null ? key : `${path}#${tree.branch}`,
+        name: label === null ? name : `${label} · ${name}`,
+      }
+    }
+  }
+
+  return { id: key, name: key }
 }
 
 export const commentCount = (count: number): string => `${count} comment${count === 1 ? "" : "s"}`

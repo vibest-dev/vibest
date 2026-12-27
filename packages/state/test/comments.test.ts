@@ -2,7 +2,7 @@ import fs from "node:fs"
 
 import { describe, expect, it } from "vitest"
 
-import { hunkLines } from "../src/changes.ts"
+import { hunkLines, repositoryOptions } from "../src/changes.ts"
 import {
   cancelWriting,
   type Comment,
@@ -13,6 +13,7 @@ import {
   keepWriting,
   lineLabel,
   NO_REVIEW,
+  reviewed,
   startWriting,
   withoutSent,
   writeText,
@@ -159,6 +160,21 @@ describe("writing", () => {
 
     expect(texts(withoutSent(more, review.comments).comments)).toEqual(["And this?"])
   })
+})
+
+it("knows a branch before and after an agent checks it out, and not by the folder it is in", () => {
+  const list = (branch: string | null, branches: string[]) => ({
+    path: "/repo",
+    label: null,
+    worktrees: [{ path: "/wt", head: "abc1234567", branch }],
+    branches,
+  })
+
+  const option = repositoryOptions(list("main", ["feature", "main"]), []).at(-1)!
+
+  expect(reviewed([list("main", [])], option.key).id).toBe(reviewed([list("feature", [])], "/wt").id)
+  expect(reviewed([list("main", [])], "/wt")).toEqual({ id: "/repo#main", name: "main" })
+  expect(reviewed([list(null, [])], "/wt")).toEqual({ id: "/wt", name: "commit abc1234" })
 })
 
 it("counts the comments", () => {

@@ -15,7 +15,7 @@ import {
   shownLines,
   type Target,
 } from "@vibest/state/changes"
-import { type Comment, commentPlace, commentsMessage, type FileDiff, lineLabel } from "@vibest/state/comments"
+import { type Comment, commentPlace, commentsMessage, type FileDiff, lineLabel, reviewed } from "@vibest/state/comments"
 import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
@@ -37,7 +37,7 @@ import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
-import { Commenting, type ShownFile } from "./commenting.ts"
+import { Commenting } from "./commenting.ts"
 import type { CommentsUi } from "./comments-view.ts"
 import { commitRefusal } from "./commit.ts"
 import { ListFold, listRoom } from "./list-room.ts"
@@ -92,7 +92,6 @@ export default class Changes extends View {
   open: FileRow | null = null
   base: string | null = null
   diff: Diff = diffOf([])
-  lines: readonly string[] = []
   commenting: Commenting
   folded = new Set<GroupKind>()
   loading = false
@@ -301,9 +300,7 @@ export default class Changes extends View {
       files.filter((file) => file.path === path).map((file) => ({ kind, file })),
     )
 
-    return Promise.all(
-      rows.map(async (row) => ({ group: row.kind, lines: await this.readLines(shown, row).catch((): string[] => []) })),
-    )
+    return Promise.all(rows.map(async (row) => ({ group: row.kind, lines: await this.readLines(shown, row) })))
   }
 
   async load(open: FileRow, target: Target): Promise<void> {
@@ -343,7 +340,7 @@ export default class Changes extends View {
   }
 
   setLines(lines: readonly string[]): void {
-    this.lines = lines
+    this.commenting.look(this.open && { file: { group: this.open.kind, path: this.open.file.path }, lines })
     this.diff = diffOf(diffRows(lines))
   }
 
@@ -524,11 +521,9 @@ export default class Changes extends View {
   }
 
   reviewKey(): string | null {
-    return this.target && this.shown && JSON.stringify([this.target.place.environmentId, this.shown.key])
-  }
+    const { target, shown } = this
 
-  shownFile(): ShownFile | null {
-    return this.open && { file: { group: this.open.kind, path: this.open.file.path }, lines: this.lines }
+    return target && shown && JSON.stringify([target.place.environmentId, reviewed(this.lists, shown.key).id])
   }
 
   worker(): VibestSession | null {
@@ -541,10 +536,8 @@ export default class Changes extends View {
     const worker = this.worker()
     const { commenting } = this
     const { comments, writing } = commenting.review
-    const file = this.shownFile()
 
-    const label = (comment: Comment): string =>
-      `${comment.file.path}, ${lineLabel(commenting.place(comment, file).line)}`
+    const label = (comment: Comment): string => `${comment.file.path}, ${lineLabel(commenting.place(comment).line)}`
 
     return {
       comments: comments.map((comment) => ({ comment, label: label(comment) })),
@@ -588,24 +581,26 @@ export default class Changes extends View {
 
     if (comments.length === 0) return
 
-    const options = this.lists.flatMap((list) => repositoryOptions(list, []))
-    const branch = options.find((option) => option.key === shown.key)?.name ?? ""
+    const { name } = reviewed(this.lists, shown.key)
+    const paths = [...new Set(comments.map(({ file }) => file.path))]
 
     commenting.sending = true
     this.cx.spawn(async (task) => {
       try {
-        const placed = await Promise.all(
-          comments.map(async (comment) => ({
-            comment,
-            line: commentPlace(comment, await this.fileDiffs(shown, comment.file.path))?.line ?? null,
-          })),
+        const diffs = new Map(
+          await Promise.all(paths.map(async (path) => [path, await this.fileDiffs(shown, path)] as const)),
         )
 
-        await sendMessage(worker.session, commentsMessage(branch, shown.path, placed))
+        const placed = comments.map((comment) => ({
+          comment,
+          line: commentPlace(comment, diffs.get(comment.file.path)!)?.line ?? null,
+        }))
+
+        await sendMessage(worker.session, commentsMessage(name, shown.path, placed))
         commenting.went(key, comments)
         showSession(worker, chosen.group)
-      } catch {
-        notify({ title: "Couldn't send the comments", level: "error" })
+      } catch (error) {
+        notify({ title: "Couldn't send the comments", body: String(error), level: "error" })
       } finally {
         commenting.sending = false
         task.notify()
@@ -669,7 +664,6 @@ export default class Changes extends View {
     const owners = place?.owners ?? []
     const known = this.history && this.history.project === place?.project ? [...owners, ...this.history.owners] : owners
     const options = this.lists.flatMap((list) => repositoryOptions(list, known))
-    const file = this.shownFile()
 
     return changesView(themeColors(), {
       list: listRoom(this.fold.width),
@@ -686,9 +680,9 @@ export default class Changes extends View {
       open: this.open,
       diff: this.diff,
       lines: {
-        ...this.commenting.marks(file),
+        ...this.commenting.marks(),
         press: (index, cx) => {
-          if (file) this.commenting.press(file, index)
+          this.commenting.press(index)
           cx.notify()
         },
       },
