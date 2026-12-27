@@ -7,6 +7,11 @@
       "key": "project-h/focus"
     },
     {
+      "t": 0.35,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+    },
+    {
       "t": 0.6,
       "menu": "sidebar.toggle"
     },
