@@ -33,22 +33,22 @@
       "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
     {
-      "t": 1.8,
+      "t": 1.6,
       "type": "tap",
-      "key": "chat-helpers-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+      "key": "tab-agents"
     },
     {
-      "t": 2.3,
+      "t": 2.1,
       "type": "secondary-click",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
     },
     {
-      "t": 2.8,
+      "t": 2.6,
       "type": "tap",
       "key": "tab-menu-keep-right"
     },
     {
-      "t": 3.3,
+      "t": 3.1,
       "type": "tap",
       "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
     }
