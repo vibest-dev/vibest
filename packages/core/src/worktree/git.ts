@@ -22,6 +22,7 @@ import { parseRemote, projectRemotes, rankedRemotes } from "../project/repositor
 export * as Git from "./git.ts"
 
 const GIT_CONCURRENCY = 16
+const BACKGROUND_CONCURRENCY = 2
 export const ARCHIVE_DAYS = 90
 
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
@@ -90,6 +91,8 @@ export const directoryAt = (fs: FileSystem.FileSystem, p: string) =>
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Git") {}
 
+export const InBackground = Context.Reference<boolean>("@vibest/Git/InBackground", { defaultValue: () => false })
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -97,31 +100,46 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const gitSemaphore = yield* Semaphore.make(GIT_CONCURRENCY)
+    const background = yield* Semaphore.make(BACKGROUND_CONCURRENCY)
+    const directoryLocks = new Map<string, Semaphore.Semaphore>()
     const worktreeLocks = new Map<string, Semaphore.Semaphore>()
+
+    const inTurn =
+      (cwd: string) =>
+      <A, E, R>(command: Effect.Effect<A, E, R>) =>
+        Effect.gen(function* () {
+          if (!(yield* InBackground)) return yield* command
+          const lock = directoryLocks.get(cwd) ?? Semaphore.makeUnsafe(1)
+          directoryLocks.set(cwd, lock)
+
+          return yield* command.pipe(background.withPermit, lock.withPermit)
+        })
 
     const gitRaw = (
       cwd: string,
       args: ReadonlyArray<string>,
       { input, ok = [0], index }: { input?: string; ok?: ReadonlyArray<number>; index?: string } = {},
     ) =>
-      gitSemaphore.withPermits(1)(
-        Host.capture("git", ["--no-optional-locks", ...args], {
-          cwd,
-          env: { GIT_TERMINAL_PROMPT: "0", ...(index && { GIT_INDEX_FILE: index }) },
-          extendEnv: true,
-          ...(input !== undefined && { stdin: Stream.make(new TextEncoder().encode(input)) }),
-        }).pipe(
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-          Effect.flatMap((run) =>
-            run === undefined
-              ? Effect.die("Host.capture without a timeout returned undefined")
-              : ok.includes(run.exitCode)
-                ? Effect.succeed(run.stdout)
-                : Effect.fail(new GitError({ args, message: run.stderr.trim() || `exit ${run.exitCode}` })),
+      gitSemaphore
+        .withPermits(1)(
+          Host.capture("git", ["--no-optional-locks", ...args], {
+            cwd,
+            env: { GIT_TERMINAL_PROMPT: "0", ...(index && { GIT_INDEX_FILE: index }) },
+            extendEnv: true,
+            ...(input !== undefined && { stdin: Stream.make(new TextEncoder().encode(input)) }),
+          }).pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.flatMap((run) =>
+              run === undefined
+                ? Effect.die("Host.capture without a timeout returned undefined")
+                : ok.includes(run.exitCode)
+                  ? Effect.succeed(run.stdout)
+                  : Effect.fail(new GitError({ args, message: run.stderr.trim() || `exit ${run.exitCode}` })),
+            ),
+            Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
           ),
-          Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
-        ),
-      )
+        )
+        .pipe(inTurn(cwd))
 
     const git = (cwd: string, ...args: string[]) => gitRaw(cwd, args).pipe(Effect.map((out) => out.trim()))
     const tryGit = (cwd: string, ...args: string[]) => git(cwd, ...args).pipe(Effect.orElseSucceed(() => undefined))

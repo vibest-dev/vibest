@@ -16,6 +16,7 @@ import { Identity } from "@vibest/core/identity"
 import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
+import { Git } from "@vibest/core/worktree/git"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
@@ -277,9 +278,16 @@ describe("the event stream", () => {
 
       const answered = yield* Deferred.make<void>()
       const read = git.state
+      const asked: boolean[] = []
 
       Object.assign(git, {
-        state: (dir: string) => (dir === repo ? Deferred.await(answered).pipe(Effect.andThen(read(dir))) : read(dir)),
+        state: (dir: string) =>
+          dir === repo
+            ? Effect.flatMap(Git.InBackground, (behind) => Effect.sync(() => asked.push(behind))).pipe(
+                Effect.andThen(Deferred.await(answered)),
+                Effect.andThen(read(dir)),
+              )
+            : read(dir),
       })
 
       yield* update(repo, { branch: "fix/next" })
@@ -288,54 +296,20 @@ describe("the event stream", () => {
         ...known,
         status: "blocked",
       })
+      yield* sessionStore.setStatus(other.entryId, "working")
+      yield* statusOf(other.entryId, (status) => status.git?.type === "known")
+      assert.deepStrictEqual(asked, [])
       yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), {
         ...protocolHeaders(),
         "vibest-session-id": entryId,
       })
-      yield* sessionStore.setStatus(other.entryId, "working")
-      yield* statusOf(other.entryId, (status) => status.git?.type === "known")
+      yield* sessionStore.setStatus(other.entryId, "blocked")
+      yield* statusOf(other.entryId, (status) => status.status === "blocked")
       yield* Deferred.succeed(answered, undefined)
       const changed = yield* statusOf(entryId, () => true)
       assert.strictEqual(changed.status, "blocked")
       assert.deepInclude(changed.git, { type: "known", branch: "fix/next" })
-    }),
-  )
-
-  test(
-    "when many sessions change at once, git is asked for two of them at a time and each gets its answer",
-    Effect.gen(function* () {
-      const sessionStore = yield* SessionStore.Service
-      const { git } = yield* FakeGit
-      const { repo } = yield* withEntry
-      const { next } = yield* watching(repo)
-      yield* next(isSnapshot)
-      const read = git.state
-      let reading = 0
-      let most = 0
-
-      Object.assign(git, {
-        state: (dir: string) =>
-          Effect.sync(() => (most = Math.max(most, ++reading))).pipe(
-            Effect.andThen(Effect.forEach(Array.from({ length: 50 }), () => Effect.yieldNow, { discard: true })),
-            Effect.andThen(read(dir)),
-            Effect.ensuring(Effect.sync(() => reading--)),
-          ),
-      })
-
-      const waiting = new Set<string>()
-
-      for (const pane of ["w1:p5", "w1:p6", "w1:p7", "w1:p8", "w1:p9"]) waiting.add((yield* entryAt(pane)).entryId)
-      yield* Effect.forEach(waiting, (id) => sessionStore.setStatus(id, "working"), { concurrency: "unbounded" })
-
-      while (waiting.size > 0) {
-        const { data } = yield* next(
-          (e): e is Of<"session.status"> => e.type === "session.status" && e.data.status.git?.type === "known",
-        )
-
-        waiting.delete(data.status.sessionId)
-      }
-
-      assert.strictEqual(most, 2)
+      assert.deepStrictEqual(asked, [true])
     }),
   )
 

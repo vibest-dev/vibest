@@ -7,7 +7,13 @@ import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
-import { createIsolatedWorktrees, createProject, projectRepositories, projectRoot } from "@vibest/core/project/create"
+import {
+  createIsolatedWorktrees,
+  createProject,
+  projectRepositories,
+  projectRoot,
+  workspaceGit,
+} from "@vibest/core/project/create"
 import { locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
 import { projectRemotes, rankedRemotes } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -204,6 +210,57 @@ it.effect("Git.layer reads status without optional locks and distinguishes loose
     status = "# branch.head main\n# branch.ab +0 -2\n"
     assert.deepStrictEqual(yield* git.state(dir), { branch: "main", pushed: true, saved: true, why: "" })
   }).pipe(Effect.provide(files)),
+)
+
+it.effect(
+  "git asked behind a change runs two commands at once over all repositories, and nobody else waits for it",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const root = yield* fs.realPath(yield* tempDirectory("vibest-behind-"))
+      const workspaces = [`${root}/one`, `${root}/two`]
+
+      for (const workspace of workspaces)
+        for (const name of ["a", "b", "c", "d"]) yield* fs.makeDirectory(`${workspace}/${name}`, { recursive: true })
+
+      const started: string[] = []
+      const two = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+
+      const { spawner } = FakeSpawner.make((call) => {
+        if (call.args.includes("--is-inside-work-tree")) return { exitCode: 128 }
+
+        if (call.args.includes("--show-toplevel")) return { stdout: call.cwd }
+
+        if (!call.args.includes("status")) return {}
+        started.push(call.cwd!)
+
+        return Effect.when(
+          Deferred.succeed(two, undefined),
+          Effect.sync(() => started.length === 2),
+        ).pipe(Effect.as({ stdout: "# branch.head main\n", exitCode: Deferred.await(release).pipe(Effect.as(0)) }))
+      })
+
+      const git = yield* Git.Service.pipe(
+        Effect.provide(Git.layer),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      )
+
+      const folder = `${workspaces[0]}/a`
+
+      const reading = yield* Effect.all(
+        [git.state(folder), git.state(folder), ...workspaces.map((workspace) => workspaceGit(workspace))],
+        { concurrency: "unbounded" },
+      ).pipe(Effect.provideService(Git.Service, git), Effect.provideService(Git.InBackground, true), Effect.forkChild)
+
+      yield* Deferred.await(two)
+      yield* git.head(root)
+      assert.lengthOf(new Set(started), 2)
+      assert.lengthOf(started, 2)
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(reading)
+      assert.lengthOf(started, 10)
+    }).pipe(Effect.provide(files)),
 )
 
 it.effect("archive protects a nested repository and removes only refs older than 90 days after saving", () =>
