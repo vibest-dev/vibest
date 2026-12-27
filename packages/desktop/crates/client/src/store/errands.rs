@@ -91,11 +91,14 @@ impl Store {
         self.errands.retain(|under| &under.pane != pane);
     }
 
-    /// An errand is over when its agent rests again.
+    /// An errand is over when its agent rests again, which nobody sees while its computer is away.
     pub(super) fn follow_errands(&mut self) {
         let before = self.errands.len();
         let mut errands = std::mem::take(&mut self.errands);
         errands.retain_mut(|under| {
+            if self.is_cut_off(&under.pane) {
+                return true;
+            }
             let is_busy = self.is_busy(&under.pane);
             let is_over = under.has_begun && !is_busy;
             under.has_begun |= is_busy;

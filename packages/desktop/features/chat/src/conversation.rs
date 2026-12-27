@@ -79,7 +79,7 @@ pub struct Page {
     version: u64,
     /// It follows the store. A story has pages of its own.
     is_read: bool,
-    is_cut_off: bool,
+    pub is_cut_off: bool,
     sight: Range<usize>,
     /// The width of its column.
     column: f32,

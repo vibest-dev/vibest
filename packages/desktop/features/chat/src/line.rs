@@ -182,7 +182,7 @@ impl Drawing<'_> {
 
     fn strip(&self, strip: Strip) -> El {
         let p = self.p;
-        let glyph = match strip.is_running {
+        let glyph = match strip.is_running && !self.page.is_cut_off {
             true => working_mark(p),
             false => icon(strip.glyph, SIZE_ICON).color(p.muted_foreground),
         };
