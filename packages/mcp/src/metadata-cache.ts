@@ -40,20 +40,29 @@ export interface FingerprintInput {
 
 export const serverIdentity = (input: FingerprintInput) =>
   input.config.type === "local"
-    ? ["local", input.config.command, input.resolvedCwd ?? null, McpSecrets.fingerprintSecret(input.config.environment)]
-    : [
-        "remote",
-        input.config.url,
-        McpSecrets.fingerprintSecret(input.config.headers),
-        McpSecrets.fingerprintSecret(input.config.bearerToken),
-        input.credentialId ?? null,
-      ]
+    ? {
+        type: "local" as const,
+        command: input.config.command,
+        resolvedCwd: input.resolvedCwd ?? null,
+        envFingerprint: McpSecrets.fingerprintSecret(input.config.environment),
+      }
+    : {
+        type: "remote" as const,
+        url: input.config.url,
+        headerFingerprint: McpSecrets.fingerprintSecret(input.config.headers),
+        bearerFingerprint: McpSecrets.fingerprintSecret(input.config.bearerToken),
+        credentialId: input.credentialId ?? null,
+      }
 
 export const computeFingerprint = (input: FingerprintInput): string =>
   crypto
     .createHash("sha256")
     .update(
-      JSON.stringify([...serverIdentity(input), input.config.includeTools ?? null, input.config.excludeTools ?? null]),
+      JSON.stringify({
+        ...serverIdentity(input),
+        includeTools: input.config.includeTools ?? null,
+        excludeTools: input.config.excludeTools ?? null,
+      }),
       "utf8",
     )
     .digest("hex")

@@ -99,7 +99,7 @@ export const key = (input: {
   const { config } = input
 
   return JSON.stringify([
-    ...McpMetadataCache.serverIdentity({ config, resolvedCwd: input.cwd, credentialId: input.credentialId }),
+    McpMetadataCache.serverIdentity({ config, resolvedCwd: input.cwd, credentialId: input.credentialId }),
     ...(config.type === "remote"
       ? [
           config.oauth

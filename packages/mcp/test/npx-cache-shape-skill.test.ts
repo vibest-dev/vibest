@@ -11,9 +11,10 @@ import { ConfigProvider, Effect, Layer, Schema } from "effect"
 import { Digest } from "effect/crypto"
 import { describe, expect, it } from "vitest"
 
+import { Mcp as McpRuntime } from "../src/index.ts"
 import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { NpxResolver } from "../src/npx-resolver.ts"
-import { noSecrets, withTempDirAsync } from "./support.ts"
+import { noProcess, noSecrets, testMcpEnv, withTempDirAsync } from "./support.ts"
 
 const files = Layer.mergeAll(BunFileSystem.layer, BunPath.layer)
 
@@ -152,6 +153,97 @@ describe("McpMetadataCache", () => {
           expect(yield* reloaded.get("shared-remote", remoteFp)).toBeUndefined()
         }).pipe(Effect.provide(files)),
       )
+    })
+  })
+
+  it("reads a disk cache entry hashed with main's object fingerprint while the server is offline", async () => {
+    await withTempDirAsync("vibest-mcp-upgrade-cache-", async (vibestHome) => {
+      const mainLocalFingerprint = "f8f97d1aa2ce84cb1a29f7c340a493ceddf820176b7566e16689a6c195fc96b3"
+      const mainRemoteFingerprint = "50f705f202119edc49324707fa1d02e2385afe10ba5d5855181fc8898a644657"
+
+      const localConfig: Mcp.LocalServerConfig = {
+        type: "local",
+        command: ["node", "offline-server.js"],
+        directory: "/fixed/workspace",
+        environment: { TOKEN: "!echo secret" },
+        includeTools: ["cached_tool"],
+      }
+
+      const remoteConfig: Mcp.RemoteServerConfig = {
+        type: "remote",
+        url: "https://mcp.example.com",
+        headers: { "X-Key": "val" },
+        bearerToken: "tok",
+        excludeTools: ["hidden_tool"],
+      }
+
+      fs.writeFileSync(
+        path.join(vibestHome, "mcp.json"),
+        JSON.stringify({ mcpServers: { offline: localConfig } }),
+        "utf8",
+      )
+
+      fs.mkdirSync(path.join(vibestHome, "cache"), { recursive: true })
+      fs.writeFileSync(
+        path.join(vibestHome, "cache", "mcp-metadata-cache.json"),
+        JSON.stringify({
+          version: 1,
+          servers: {
+            offline: {
+              fingerprint: mainLocalFingerprint,
+              cachedAt: Date.now(),
+              tools: [
+                {
+                  server: "offline",
+                  name: "cached_tool",
+                  description: "From main cache",
+                  signature: "{}",
+                  inputSchema: { type: "object" },
+                },
+              ],
+            },
+            remote: {
+              fingerprint: mainRemoteFingerprint,
+              cachedAt: Date.now(),
+              tools: [
+                {
+                  server: "remote",
+                  name: "remote_tool",
+                  description: "From main remote cache",
+                  signature: "{}",
+                  inputSchema: { type: "object" },
+                },
+              ],
+            },
+          },
+        }),
+        "utf8",
+      )
+
+      const result = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const rt = yield* McpRuntime.make()
+            const listed = yield* rt.list()
+            const searched = yield* rt.search("cached_tool")
+            const cache = yield* McpMetadataCache.Service
+
+            const remoteHit = yield* cache.get(
+              "remote",
+              McpMetadataCache.computeFingerprint({ config: remoteConfig, credentialId: "cred-1" }),
+            )
+
+            return { listed, searched, remoteHit }
+          }),
+        ).pipe(Effect.provide(testMcpEnv(vibestHome, noProcess))),
+      )
+
+      expect(result.listed).toHaveLength(1)
+      expect(result.listed[0]?.name).toBe("offline")
+      expect(result.listed[0]?.status).toEqual({ type: "idle" })
+      expect(result.listed[0]?.toolCount).toBe(1)
+      expect(result.searched.map((t) => `${t.server}.${t.name}`)).toEqual(["offline.cached_tool"])
+      expect(result.remoteHit?.tools.map((t) => t.name)).toEqual(["remote_tool"])
     })
   })
 })
