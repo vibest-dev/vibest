@@ -1,32 +1,31 @@
 [
   {
-    "name": "shop-opened",
-    "events": [
-      {
-        "type": "tap",
-        "key": "project-github.com/me/shop"
-      }
-    ],
+    "name": "as-it-opens",
+    "events": [],
     "expect": ["any(.elements[]; .key == \"session-row-{Fix the retry test}\")"],
     "lights": ["toggle-sidebar"]
   },
   {
-    "name": "agent-opened",
+    "name": "another-agent-opened",
     "events": [
       {
         "type": "tap",
-        "key": "session-row-{Fix the retry test}"
+        "key": "session-row-{Plan the summer sale}"
       }
-    ]
+    ],
+    "expect": ["any(.elements[]; .key == \"panel-name-{Plan the summer sale}\")"]
   },
   {
     "name": "row-dropped-lower",
     "events": [
       {
         "type": "drag",
-        "key": "session-row-{Plan the summer sale}",
-        "dy": 70
+        "key": "session-row-{Fix the retry test}",
+        "dy": 80
       }
+    ],
+    "expect": [
+      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Fix the retry test}\"][1] > $at[\"session-row-{Which card do we accept?}\"][1]"
     ]
   },
   {
@@ -38,7 +37,8 @@
       },
       {
         "type": "move",
-        "key": "project-github.com/me/docs"
+        "x": 600,
+        "y": 400
       }
     ]
   },
@@ -55,11 +55,28 @@
     ]
   },
   {
+    "name": "renamed",
+    "events": [
+      {
+        "type": "double-click",
+        "key": "panel-name-{Plan the summer sale}"
+      },
+      {
+        "type": "type",
+        "text": "Plan the winter sale"
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      }
+    ]
+  },
+  {
     "name": "menu-of-an-agent",
     "events": [
       {
         "type": "secondary-click",
-        "key": "session-row-{Fix the retry test}"
+        "key": "session-row-{Which card do we accept?}"
       }
     ]
   },
@@ -91,27 +108,14 @@
     ]
   },
   {
-    "name": "words-typed",
+    "name": "shop-folded",
     "events": [
       {
-        "type": "key",
-        "name": "k",
-        "cmd": true
-      },
-      {
-        "type": "type",
-        "text": "notes"
+        "type": "tap",
+        "key": "project-github.com/me/shop"
       }
-    ]
-  },
-  {
-    "name": "words-taken-back",
-    "events": [
-      {
-        "type": "key",
-        "name": "Escape"
-      }
-    ]
+    ],
+    "expect": ["all(.elements[]; .key != \"session-row-{Fix the retry test}\")"]
   },
   {
     "name": "market-opened",
