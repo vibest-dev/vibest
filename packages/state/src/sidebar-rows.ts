@@ -1,4 +1,4 @@
-import { agentTree, type ProjectGroup } from "./project-groups.ts"
+import { type AgentsByStarter, agentsByStarter, agentsUnder, type ProjectGroup } from "./project-groups.ts"
 import { projectStatus } from "./project-status.ts"
 import {
   entryTabKey,
@@ -76,9 +76,9 @@ export interface SidebarRowsInput {
   readonly selected: { readonly group: ProjectGroup; readonly top: VibestSession | null } | null
 }
 
-const withHelpers = (group: ProjectGroup, session: VibestSession): VibestSession[] => [
+const withHelpers = (started: AgentsByStarter, session: VibestSession): VibestSession[] => [
   session,
-  ...agentTree(group.sessions, session.session).map((row) => row.session),
+  ...agentsUnder(started, session.session).map((row) => row.session),
 ]
 
 const sessionRows = (
@@ -86,6 +86,7 @@ const sessionRows = (
   group: ProjectGroup,
 ): SessionRow[] => {
   const liveByKey = new Map(group.sessions.map((s) => [sessionTabKey(s.session), s]))
+  const started = agentsByStarter(group.sessions)
   const shown = selected?.group.key === group.key ? selected.top : null
   const shownKey = shown === null ? null : sessionTabKey(shown.session)
 
@@ -106,7 +107,7 @@ const sessionRows = (
         title: live?.session.title || entry.title || entry.sessionId,
         label: environmentPlace(state, entry.environmentId).label,
         harness: live?.session.harness ?? null,
-        status: live ? projectStatus(withHelpers(group, live), 0) : "idle",
+        status: live ? projectStatus(withHelpers(started, live), 0) : "idle",
         active: key === shownKey,
         pinned: live !== undefined && live.address !== null && pinnedTerminals.has(live.address),
         closable: isClosableEntry(entry),

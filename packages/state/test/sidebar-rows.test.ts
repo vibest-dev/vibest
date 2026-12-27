@@ -103,6 +103,30 @@ describe("sidebarRows", () => {
     expect(sidebarRows(input).projects[1]).toMatchObject({ loneAgent: { title: "Home page", harness: "pi" } })
   })
 
+  it("looks up the helpers of hundreds of conversations without going through every agent for each", () => {
+    let looks = 0
+
+    const sessions = Array.from({ length: 300 }, (_, n) => {
+      const session = agent(`s${n}`, `Agent ${n}`, n % 2 === 1 ? { parentSessionId: `s${n - 1}`, status: "working" } : {})
+      const { parent } = session
+
+      return Object.defineProperty({ ...session }, "parent", {
+        get: () => {
+          looks++
+
+          return parent
+        },
+      })
+    })
+
+    const input = inputOf(stateOf(sessions), { open: [KEY] })
+    looks = 0
+    const rows = sidebarRows(input).projects.filter((row) => row.kind === "session")
+
+    expect(looks).toBeLessThanOrEqual(1500)
+    expect(rows.map((row) => row.status)).toEqual(Array(150).fill("working"))
+  })
+
   it("lists every agent of an open project in tab order, and leaves the words to the rows", () => {
     expect(drawn(inputOf(stateOf([PLAN, REVIEW, DOCS]), { open: [KEY], shown: "a" }))).toEqual([
       "shop, open",
