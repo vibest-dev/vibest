@@ -1,0 +1,28 @@
+walk/walk_ask_once.py
+  s_15a93171e0ad52::t_1d2be45b76cc0e 321-409,549
+walk/stamp.py
+  s_15a93171e0ad52::t_0f27e342608b53 1-5
+.github/workflows/walk-r20.yml
+  s_15a93171e0ad52::t_9586ea98bdda65 14,18,21,24,26,38-40,58,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7596bc22e2cf4ce713eaef55e35629c015be363b",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0f27e342608b53": 37,
+    "t_1d2be45b76cc0e": 37,
+    "t_9586ea98bdda65": 37
+  }
+}
