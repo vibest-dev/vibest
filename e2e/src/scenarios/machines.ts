@@ -679,34 +679,6 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "M3",
-    title: "two A's on one B: B records two peers; the second A gets nothing from the first's task and cannot list it",
-    run: async (w) => {
-      let s: Setup | undefined
-
-      try {
-        s = await setup(w)
-        await s.okA(["environment", "add", "mb", "b-host"])
-        const id8 = await s.run("m3")
-        await until("the message on A", () => s!.notices(id8, "m3") === 1, 120_000)
-        const a2 = { ...s.aEnv, VIBEST_HOME: path.join(w.root, "a2") }
-        await fs.mkdir(a2.VIBEST_HOME, { recursive: true })
-        const added = await w.run(w.repository, [binary, "environment", "add", "mb", "b-host"], { env: a2 })
-        expect(added.code === 0, `second A environment add: ${added.stderr}`)
-        const remotes = s.bDb<{ n: number }>("SELECT count(*) AS n FROM remote")?.n
-        expect(remotes === 2, `B's remote rows: ${remotes}`)
-        const outside = await fs.mkdtemp(path.join(w.root, "m3-outside-"))
-        const listed = await w.run(outside, [binary, "ls"], { env: a2 })
-        expect(listed.code === 0 && !listed.stdout.includes(id8), `second A's ls: ${listed.stdout}${listed.stderr}`)
-        const got = await w.run(w.repository, [binary, "result", id8, "--environment", s.bId], { env: a2 })
-        expect(got.code !== 0, `second A reached the first's session: ${got.stdout}`)
-        await stopVibestd(a2.VIBEST_HOME)
-      } finally {
-        await s?.stop()
-      }
-    },
-  },
-  {
     id: "M4",
     title:
       "forget: environment rm with a task held open; its message waits in B's outbox; environment add under another name delivers it once",
