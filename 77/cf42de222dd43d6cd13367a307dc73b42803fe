@@ -1,0 +1,57 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/index.ts
+  s_9f4a655912c16d::t_c61aec734b0226 5,8,12,43-44,91,110,113,193,216,220,231
+apps/vibest-herdr-app-layout/src/mods/vibest-context-menu/menu-items.test.ts
+  s_9f4a655912c16d::t_26a3175ec7ef6b 127
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/topbar-state.test.ts
+  s_9f4a655912c16d::t_84ce7e1565292d 1-3,6,36-44,46-52,55,57,60-61,70,73-75,77-78,82-84,87-91
+apps/vibest-herdr-app-layout/README.md
+  s_9f4a655912c16d::t_8980f55dc2364a 106-107
+  s_9f4a655912c16d::t_2c8d0ddeafef4f 16-19
+  s_9f4a655912c16d::t_ff5670f3bdd9ab 108-109
+  s_9f4a655912c16d::t_9928716a90ad06 115
+  s_9f4a655912c16d::t_cc0dcde7b8eba0 54
+docs/features/herdr-core.md
+  s_9f4a655912c16d::t_5f4af2ffcc889d 10-11
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/topbar-state.ts
+  s_9f4a655912c16d::t_6f3f5152bbb0b8 1-2,4,8-10,16,23,26,30,32-33,35,37-39,41,43-46,52,54-56,58-59,61-64
+  s_9f4a655912c16d::t_098a928a12f306 48-49,51
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/view.ts
+  s_9f4a655912c16d::t_6c0512651ce256 1-2,5-6,12,14,37-43,45-46,48,51-52,54-55,58-63,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "77cf42de222dd43d6cd13367a307dc73b42803fe",
+  "prompts": {},
+  "sessions": {
+    "s_9f4a655912c16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ce8dfdfa-f6ed-40a1-a3fb-37bbe97e77f4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_098a928a12f306": 2,
+    "t_26a3175ec7ef6b": 2,
+    "t_2c8d0ddeafef4f": 2,
+    "t_4016e8383c4c42": 2,
+    "t_40a328b080d717": 2,
+    "t_4cd2585212e967": 2,
+    "t_5f4af2ffcc889d": 2,
+    "t_6c0512651ce256": 2,
+    "t_6f3f5152bbb0b8": 2,
+    "t_821aceb13dbd2d": 2,
+    "t_84ce7e1565292d": 2,
+    "t_8980f55dc2364a": 2,
+    "t_9928716a90ad06": 2,
+    "t_a4dcc45ab09066": 2,
+    "t_c61aec734b0226": 2,
+    "t_cc0dcde7b8eba0": 2,
+    "t_d00f11a87b27ee": 2,
+    "t_d12e6ae75cab2b": 2,
+    "t_ff5670f3bdd9ab": 2
+  }
+}
