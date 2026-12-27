@@ -376,15 +376,7 @@ export const locator = (hc: Hc, startFix: Effect.Effect<string>) =>
     const machines = Effect.map(hc.call("machine.list", {}), (found): Listed => ({ ...found, terminals: [] }))
 
     const [held, forget] = yield* Effect.cachedInvalidateWithTTL(
-      hc
-        .call("terminal.list", { labels: { [LABEL.runtime]: KIND } })
-        .pipe(
-          Effect.flatMap((found) =>
-            found.machines.length > 0
-              ? Effect.succeed<Listed>(found)
-              : Effect.map(machines, (known): Listed => ({ ...known, terminals: found.terminals })),
-          ),
-        ),
+      hc.call("terminal.list", { labels: { [LABEL.runtime]: KIND } }),
       (exit) => (followed && Exit.isSuccess(exit) ? KEPT : Duration.zero),
     )
 
