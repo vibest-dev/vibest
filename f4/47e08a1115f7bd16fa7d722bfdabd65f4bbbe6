@@ -1,0 +1,135 @@
+packages/desktop/AGENTS.md
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 175-176
+packages/desktop/crates/client/tests/window/sidebar.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 34,168
+packages/desktop/crates/client/src/store/pins.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-44
+packages/desktop/features/sidebar/scripts/pinned-over-a-panel.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-47
+packages/desktop/features/panes/src/peek.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 261,263-271,278-281
+packages/desktop/features/sidebar/scripts/pinned-whole-project.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-51
+packages/desktop/features/sidebar/src/pins.rs
+  s_e55e4f434d4d97::t_881c8e180c119c 15,34
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-14,16-33,35-45
+packages/desktop/crates/client/src/store/tabs.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 8,38,40-44,55-59,221-228,231,235-236
+docs/features/desktop.md
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 47-56
+  s_e55e4f434d4d97::t_85784cb22c0b81 127-128
+packages/desktop/crates/state/src/lib.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 47
+packages/desktop/crates/state/tests/pins.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-33
+packages/desktop/features/panes/src/tabs.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 219-230,237,240
+packages/desktop/features/sidebar/scripts/pinned-after-restart.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-82
+packages/desktop/features/sidebar/scripts/pinned-in-order.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-45
+packages/desktop/features/sidebar/src/lib.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 11,19,120
+  s_e55e4f434d4d97::t_d5f41f7b90eb25 121-122
+  s_e55e4f434d4d97::t_c2a7d278c93777 165
+packages/desktop/scripts/play.sh
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 47-48
+  s_e55e4f434d4d97::t_3e4c31efe987c6 41
+packages/desktop/features/sidebar/scripts/pinned-joined.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-34
+packages/desktop/crates/state/src/pins.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-49
+packages/desktop/crates/client/tests/pins.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-244
+packages/desktop/crates/client/src/store/sidebar.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 7,10-43,48-49,53-66,74-75,90,126,172-189,191-200,202-228,232-234
+packages/desktop/features/sidebar/src/projects.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 12,36,108-112,355-357,359-360,362-363,370-371,390,400,411-412
+packages/desktop/features/sidebar/scripts/drop-pinned-joined.json
+  s_e55e4f434d4d97::t_9e707acd51c80b 1-43
+packages/desktop/features/sidebar/scripts/pinned-and-back.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-49
+packages/desktop/crates/client/src/store/projects.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 303,322
+packages/desktop/features/sidebar/src/drag.rs
+  s_e55e4f434d4d97::t_7b334b49524ae7 28-29
+  s_e55e4f434d4d97::t_bf8c942485d2f2 67
+  s_e55e4f434d4d97::t_ae23cd8e9bbc3f 87
+  s_e55e4f434d4d97::t_fb30dad25a80c3 19-21
+packages/desktop/crates/client/src/store/mod.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 25
+packages/desktop/crates/client/src/start.rs
+  s_e55e4f434d4d97::t_fde9b500e3f234 6-7,65,93-94
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 5,23,67-69
+packages/desktop/features/sidebar/scripts/pinned-at-its-limit.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-472
+packages/desktop/features/sidebar/scripts/pinned-from-a-look.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-53
+packages/desktop/crates/client/tests/drops.rs
+  s_e55e4f434d4d97::t_093136d5bcb5cb 148,255-287
+  s_e55e4f434d4d97::t_84f40fab3ffbe1 147
+  s_e55e4f434d4d97::t_172c646cc224ee 15
+  s_e55e4f434d4d97::t_1e3e5460c57f38 145
+  s_e55e4f434d4d97::t_b965981cd431e7 149-150,288-293
+packages/desktop/features/panes/src/tab_menu.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 81,103-109,142-143,220-243,245,251
+packages/desktop/features/sidebar/src/rows.rs
+  s_e55e4f434d4d97::t_41b9a6bb247900 59-66,489
+  s_e55e4f434d4d97::t_34d075d31b79ba 129
+  s_e55e4f434d4d97::t_a609dea5d77175 146
+  s_e55e4f434d4d97::t_b3c3ecb61ad83b 93-99
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 5,10-11,31-32,47-50,70-71,75-77,79-81,83,101,109,168-174,213,217,219,228,232,251-257,279,287-288,347,420,483-484
+  s_e55e4f434d4d97::t_79ea9f94251d1a 100,102-105
+packages/desktop/crates/client/src/store/drops.rs
+  s_e55e4f434d4d97::t_49369b864421b3 52-53
+  s_e55e4f434d4d97::t_00d52e834f9471 150-157
+  s_e55e4f434d4d97::t_87e6ba209c3242 54-57,101,138-139,158-161
+packages/desktop/crates/client/tests/projects.rs
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 20,158,163,165,170,173,175-176,178-179,219-224
+packages/desktop/features/sidebar/scripts/pinned-joined-separated.json
+  s_e55e4f434d4d97::t_43e9be6a5dd8f3 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f447e08a1115f7bd16fa7d722bfdabd65f4bbbe6",
+  "prompts": {},
+  "sessions": {
+    "s_e55e4f434d4d97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "573b9908-48c4-4d2a-a965-2e25c38b554e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_00d52e834f9471": 7,
+    "t_093136d5bcb5cb": 7,
+    "t_1414ba8300e70c": 7,
+    "t_172c646cc224ee": 7,
+    "t_1e1c88c54f8265": 7,
+    "t_1e3e5460c57f38": 7,
+    "t_34d075d31b79ba": 7,
+    "t_3cfdd55cb008d0": 7,
+    "t_3e4c31efe987c6": 7,
+    "t_41b9a6bb247900": 7,
+    "t_43e9be6a5dd8f3": 7,
+    "t_49369b864421b3": 7,
+    "t_7b334b49524ae7": 7,
+    "t_84f40fab3ffbe1": 7,
+    "t_85784cb22c0b81": 7,
+    "t_881c8e180c119c": 7,
+    "t_9e707acd51c80b": 7,
+    "t_a609dea5d77175": 7,
+    "t_ae23cd8e9bbc3f": 7,
+    "t_af04b954594621": 7,
+    "t_b3c3ecb61ad83b": 7,
+    "t_bf8c942485d2f2": 7,
+    "t_c2a7d278c93777": 7,
+    "t_d5f41f7b90eb25": 7,
+    "t_fb30dad25a80c3": 7,
+    "t_fde9b500e3f234": 7
+  }
+}
