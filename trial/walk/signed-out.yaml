@@ -1,0 +1,17 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    stopApp: false
+- openLink: vibest:///
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible: "This phone is signed out of .*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${PICTURE}
