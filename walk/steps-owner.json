@@ -1,0 +1,876 @@
+[
+  {
+    "name": "first-start",
+    "events": [
+      {
+        "type": "wait",
+        "s": 3
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-github.com/me/shop\")",
+      "any(.elements[]; .key == \"project-github.com/me/docs\")",
+      "any(.elements[]; .key == \"project-github.com/me/notes\")"
+    ]
+  },
+  {
+    "name": "quickly-over-the-right-side",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop",
+        "unless": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "leave",
+        "row": "session-row-{Try it on the mini}",
+        "to": "content-github.com/me/*"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "all-rows",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/docs",
+        "unless": "session-row-{Rewrite the first page}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "any(.elements[]; (.text // \"\") | contains(\"Working\"))"
+    ]
+  },
+  {
+    "name": "a-row-opened",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Rewrite the first page}"
+      },
+      {
+        "type": "wait",
+        "s": 1.2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "lights": [
+      "toggle-sidebar",
+      "panel-name-{Rewrite the first page}"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "shop-folded",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"session-row-{Try it on the mini}\")",
+      "all(.elements[]; .key != \"session-row-{Sort out the checkout}\")",
+      "any(.elements[]; .key == \"session-row-{Rewrite the first page}\")",
+      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "shop-unfolded",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")",
+      "any(.elements[]; .key == \"session-row-{Sort out the checkout}\")",
+      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "docs-folded",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/docs"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"session-row-{Pictures for the guide}\")",
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")",
+      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "docs-unfolded",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/docs"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Rewrite the first page}\")",
+      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "project-with-one-row",
+    "events": [
+      {
+        "type": "tap",
+        "key": "project-github.com/me/notes"
+      },
+      {
+        "type": "wait",
+        "s": 1.2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Sort the notes of May}\")",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "working-beside-a-long-name",
+    "events": [
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "moves",
+        "key": "session-row-{Write the release notes for the shop and everything that came with it}"
+      }
+    ],
+    "expect": [
+      "(first(.elements[] | select(.key == \"session-row-{Write the release notes for the shop and everything that came with it}\") | .rect)) as $row | ([.elements[] | select(.role == \"text\" and .rect[1] >= $row[1] and .rect[1] + .rect[3] <= $row[1] + $row[3] and .rect[0] >= $row[0] and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)]) as $words | ($words | length) == 2 and ($words | any(.text == \"Working\")) and ($words | sort_by(.rect[0]) | .[0].rect[0] + .[0].rect[2] <= .[1].rect[0])"
+    ]
+  },
+  {
+    "name": "quickly-over-the-terminal",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Rewrite the first page}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "tap",
+        "key": "toggle-panel"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "leave",
+        "row": "session-row-{Try it on the mini}",
+        "to": "pane-{Rewrite the first page}"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "quickly-over-the-chat",
+    "events": [
+      {
+        "type": "tap",
+        "key": "pane-chat-{Rewrite the first page}"
+      },
+      {
+        "type": "wait",
+        "s": 1.2
+      },
+      {
+        "type": "leave",
+        "row": "session-row-{Try it on the mini}",
+        "to": "pane-{Rewrite the first page}"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"project-card-card\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))"
+    ]
+  },
+  {
+    "name": "quickly-out-of-the-window",
+    "events": [
+      {
+        "type": "leave",
+        "row": "session-row-{Try it on the mini}",
+        "out": "left"
+      },
+      {
+        "type": "leave",
+        "row": "session-row-{Try it on the mini}",
+        "out": "right"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "back-to-the-terminal",
+    "events": [
+      {
+        "type": "tap",
+        "key": "pane-terminal-{Rewrite the first page}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")"
+    ]
+  },
+  {
+    "name": "pinned",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Try it on the mini}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1]), first(.elements[] | select(.key == \"project-github.com/me/shop\") | .rect[1])] | . == sort"
+    ]
+  },
+  {
+    "name": "unpinned",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .text != \"Pinned\")"
+    ]
+  },
+  {
+    "name": "held-over-a-row",
+    "events": [
+      {
+        "type": "down",
+        "key": "session-row-{Check the prices again}"
+      },
+      {
+        "type": "move",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"side-by-side\")",
+      "all(.elements[]; .key != \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "joined",
+    "events": [
+      {
+        "type": "up"
+      },
+      {
+        "type": "wait",
+        "s": 1.2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; (.key // \"\" | startswith(\"split-row-\")))",
+      "any(.elements[]; .key == \"pane-{Try it on the mini}\")",
+      "any(.elements[]; .key == \"pane-{Check the prices again}\")",
+      "all(.elements[]; .key != \"session-row-{Try it on the mini}\")",
+      "all(.elements[]; .key != \"session-row-{Check the prices again}\")"
+    ]
+  },
+  {
+    "name": "card-of-a-joined-row",
+    "events": [
+      {
+        "type": "move",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 1.2
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"project-card-card\")"
+    ]
+  },
+  {
+    "name": "taken-apart",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; (.key // \"\" | startswith(\"split-row-\")) | not)",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "sidebar-hidden",
+    "events": [
+      {
+        "type": "key",
+        "name": "b",
+        "cmd": true
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
+      "all(.elements[]; .key != \"sidebar-drawer\")"
+    ]
+  },
+  {
+    "name": "slid-out-at-the-left",
+    "events": [
+      {
+        "type": "move",
+        "x": 2,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-drawer\")",
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")"
+    ]
+  },
+  {
+    "name": "gone-again",
+    "events": [
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"sidebar-drawer\")"
+    ]
+  },
+  {
+    "name": "sidebar-back",
+    "events": [
+      {
+        "type": "key",
+        "name": "b",
+        "cmd": true
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] > 200)",
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")"
+    ]
+  },
+  {
+    "name": "before-quitting",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{Pictures for the guide}",
+        "to": "session-row-{Check the prices again}",
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1.2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; (.text // \"\") | contains(\"Pinned\"))",
+      "any(.elements[]; (.key // \"\" | startswith(\"split-row-\")))",
+      "any(.elements[]; .key == \"pane-{Pictures for the guide}\")",
+      "any(.elements[]; .key == \"pane-{Check the prices again}\")"
+    ]
+  },
+  {
+    "name": "opened-again",
+    "events": [
+      {
+        "type": "reopen"
+      },
+      {
+        "type": "wait",
+        "s": 3
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Try it on the mini}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1])] | . == sort",
+      "any(.elements[]; (.key // \"\" | startswith(\"split-row-\")))",
+      "any(.elements[]; .key == \"pane-{Pictures for the guide}\")",
+      "any(.elements[]; .key == \"pane-{Check the prices again}\")"
+    ]
+  },
+  {
+    "name": "as-at-the-first-start",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-pin"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; (.key // \"\" | startswith(\"split-row-\")) | not)",
+      "all(.elements[]; .text != \"Pinned\")"
+    ]
+  },
+  {
+    "name": "opened-once-more",
+    "events": [
+      {
+        "type": "reopen"
+      },
+      {
+        "type": "wait",
+        "s": 3
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "rows"
+      }
+    ],
+    "lights": [
+      "toggle-sidebar"
+    ],
+    "expect": [
+      "all(.elements[]; (.key // \"\" | startswith(\"split-row-\")) | not)"
+    ]
+  },
+  {
+    "name": "ended-agent-from-go-to",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "Sum up the costs"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Sum up the costs}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "no-row-for-an-ended-agent",
+    "events": [
+      {
+        "type": "rows"
+      }
+    ],
+    "expect": [
+      "all(.elements[]; .key != \"session-row-{Sum up the costs}\")"
+    ]
+  },
+  {
+    "name": "ended-one-of-the-other-computer",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "Start the till at noon"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Start the till at noon}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "ended-one-from-go-to",
+    "events": [
+      {
+        "type": "menu",
+        "menu": "go-to.open"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "type",
+        "text": "How do I publish the shop?"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "key",
+        "name": "Enter"
+      },
+      {
+        "type": "wait",
+        "s": 2
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{How do I publish the shop?}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
+    ]
+  },
+  {
+    "name": "rows-afterwards",
+    "events": [
+      {
+        "type": "rows",
+        "may_differ": true
+      }
+    ]
+  }
+]

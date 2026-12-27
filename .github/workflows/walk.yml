@@ -1,32 +1,85 @@
-# Makes the client of walk/ref for the Intel Macs, which come when no other one does. Only for this branch; it is never merged.
+# Walks through the desktop client in a real window. walk/README.md says how. Only for this branch; it is never merged.
+# One Mac for all of it. A job that no Mac takes has no output; the next one then asks for another kind.
 name: Walk
 on:
   push:
     branches: [walk/desktop-sidebar]
 permissions:
   contents: read
+  actions: read
+concurrency:
+  group: walk-desktop-one-at-a-time
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  build:
-    runs-on: macos-26-intel
+  walk-1:
+    runs-on: macos-26
     timeout-minutes: 90
+    outputs:
+      began: ${{ steps.began.outputs.began }}
     steps:
+      - id: began
+        run: echo began=yes >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
-      - run: git checkout -q "$(cat walk/ref)" && git submodule update --init --depth 1
-      - run: rustup toolchain install
-        working-directory: packages/desktop
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+      # Both packages are of walk/ref.
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - uses: ./.github/actions/setup
+      - run: bash walk/tools.sh
+      - run: FRESH=1 STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          version: 0.16.0
-          use-cache: false
-      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
-      - run: bash packages/desktop/scripts/bundle.sh x86_64-apple-darwin
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          name: walk
+          path: walk/out
+          retention-days: 7
+  walk-2:
+    runs-on: macos-26-intel
+    needs: [walk-1]
+    if: always() && !cancelled() && !needs.walk-1.outputs.began
+    timeout-minutes: 90
+    outputs:
+      began: ${{ steps.began.outputs.began }}
+    steps:
+      - id: began
+        run: echo began=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          name: Vibest.app-x64
-          path: packages/desktop/target/bundle/*.zip
-          if-no-files-found: error
+          persist-credentials: false
+      # Both packages are of walk/ref.
+      - run: gh run download "$(cat walk/run-x64)" -n Vibest.app-x64 -D app
+      - uses: ./.github/actions/setup
+      - run: bash walk/tools.sh
+      - run: FRESH=1 STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk/out
+          retention-days: 7
+  walk-3:
+    runs-on: macos-15
+    needs: [walk-1, walk-2]
+    if: always() && !cancelled() && !needs.walk-1.outputs.began && !needs.walk-2.outputs.began
+    timeout-minutes: 90
+    outputs:
+      began: ${{ steps.began.outputs.began }}
+    steps:
+      - id: began
+        run: echo began=yes >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Both packages are of walk/ref.
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - uses: ./.github/actions/setup
+      - run: bash walk/tools.sh
+      - run: FRESH=1 STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk/out
           retention-days: 7

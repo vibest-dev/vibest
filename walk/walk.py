@@ -53,6 +53,7 @@ def is_meant(key, wanted):
 class Window:
     def __init__(self, name, args, env, client=CLIENT):
         self.client = client
+        self.name, self.leaves = name, 0
         self.log = (OUT / f"{name}.log").open("w")
         self.args, self.env = args, env
         self.open()
@@ -159,6 +160,12 @@ class Window:
             if not re.fullmatch(wanted, copied):
                 raise ValueError(f"copied is {copied!r}, not {wanted!r}")
             print(f"       copied: {copied!r}")
+        elif kind == "leave":
+            self.leave(event)
+        elif kind == "rows":
+            self.rows(event.get("may_differ", False))
+        elif kind == "moves":
+            self.moves(event["key"])
         elif kind == "drag":
             x, y = self.point(event)
             if "to" in event or "to_words" in event:
@@ -187,6 +194,78 @@ class Window:
                 self.act("wheel", event["dy"])
             elif kind != "move":
                 raise ValueError(f"unknown: {event}")
+
+    def rows(self, may_differ):
+        """The rows of the sidebar against those that vibest ls gives, by project and in order."""
+        world = json.loads(Path(sys.argv[2]).read_text())
+        for _ in range(20):
+            elements = [one for one in self.tree()["elements"] if re.match("(project-github|session-row-|split-row-)", one.get("key") or "")]
+            seen, project = {}, None
+            for one in sorted(elements, key=lambda one: one["rect"][1]):
+                if one["key"].startswith("project-"):
+                    project = one["key"].removeprefix("project-")
+                    seen[project] = []
+                else:
+                    seen[project].append(one["key"].removeprefix("session-row-"))
+            # A project with one row is that row.
+            seen = {name: rows or world["rows"].get(name, [])[:1] for name, rows in seen.items()}
+            if seen == world["rows"]:
+                break
+            time.sleep(0.5)
+        named = lambda rows: {name.split("/")[-1]: [world["titles"].get(one, one) for one in some] for name, some in rows.items()}
+        count = lambda rows: sum(map(len, rows.values()))
+        print(f"       vibest ls gives {count(world['rows'])} rows, the sidebar shows {count(seen)}: {json.dumps(named(seen), ensure_ascii=False)}")
+        if seen != world["rows"] and not may_differ:
+            raise ValueError(f"the sidebar shows {named(seen)}, vibest ls gives {named(world['rows'])}")
+
+    def moves(self, key):
+        """Whether something moves in a row, with three pictures of it."""
+        place = self.rect(key)
+        files = [OUT / f"{self.name}-row-{number}.png" for number in range(1, 4)]
+        whole = [Path(f"/tmp/{file.name}") for file in files]
+        for file, all_of_it in zip(files, whole):
+            self.picture(all_of_it)
+            near = [self.place[0] + place[0], self.place[1] + place[1], place[2], place[3]]
+            sp.run(["screencapture", "-x", "-R" + ",".join(f"{one:.0f}" for one in near), file], check=True)
+            self.act("wait", 0.3)
+        parts = [json.loads(hand("differs", str(whole[0]), str(one), str(SCALE), json.dumps([place])))[0] for one in whole[1:]]
+        print(f"       {', '.join(f'{one:.1%}' for one in parts)} of the row is not the same a moment later")
+        if not any(0 < one < 0.1 for one in parts):
+            raise ValueError("nothing small moves in the row")
+
+    def leave(self, event):
+        """Rests on a row until its card stands, then one quick move away: half a second later neither card nor lit row is seen."""
+        self.leaves += 1
+        start = self.point(event, "row")
+        out = {"left": (-40, start[1]), "right": (self.place[2] + 40, start[1])}
+        goal = (self.place[0] + out[event["out"]][0], start[1]) if "out" in event else self.point(event, "to", "to_at")
+        pictures = {one: OUT / f"{self.name}-leave-{self.leaves}-{one}.png" for one in ("before", "rests", "gone")}
+        self.act("move", *goal, 0.4)
+        self.act("wait", 1.5)
+        self.picture(pictures["before"])
+        self.act("move", *start, 0.4)
+        self.act("wait", 1.2)
+        places = {"card": self.rect("project-card-card"), "lit row": self.rect(event["row"])}
+        self.picture(pictures["rests"])
+        self.act("move", *goal, 0.08)
+        since = time.monotonic()
+        # Nothing is asked of the client before the picture: a question could wake it.
+        self.act("wait", 0.35)
+        self.picture(pictures["gone"])
+        late = time.monotonic() - since
+        share = lambda one: json.loads(hand("differs", *map(str, (pictures["before"], pictures[one], SCALE, json.dumps([*places.values()])))))
+        faults = []
+        for what, stood, stays in zip(places, share("rests"), share("gone")):
+            print(f"       {what}: {stood:.1%} of its place differed at rest, {stays:.1%} {late:.2f} s after the move")
+            if stood < 0.01:
+                faults.append(f"the {what} was not seen at rest")
+            if stays > 0.01:
+                faults.append(f"the {what} is still seen {late:.2f} s after the move")
+        for one in self.tree()["elements"]:
+            if one.get("key") == "project-card-card" or one.get("key") == event["row"] and one.get("hover"):
+                faults.append(f"{one['key']} is still there in the tree")
+        if faults:
+            raise ValueError("; ".join(faults))
 
     def picture(self, file):
         sp.run(["screencapture", "-x", "-R" + ",".join(f"{one:.0f}" for one in self.place), file], check=True)
@@ -275,7 +354,7 @@ def walk(theme, all_steps, args, env, client=CLIENT):
                 if step.get("lights"):
                     lights(window, name, picture, step["lights"])
                 told(True, name)
-            except (LookupError, ValueError) as why:
+            except (LookupError, ValueError, RuntimeError) as why:
                 told(False, f"{name}: {why}")
                 window.picture(OUT / f"{name}-stopped.png")
                 (OUT / f"{name}-stopped.tree.json").write_text(json.dumps(window.tree()))
@@ -308,8 +387,13 @@ if __name__ == "__main__":
     file = os.environ.get("STEPS")
     if len(sys.argv) > 2:
         world = json.loads(Path(sys.argv[2]).read_text())
-        first = CLIENT if os.environ.get("FRESH") else EARLIER[0]
-        walk("restart", steps(file or "steps-restart.json", world["names"]), ["--theme", "light"], world["env"], first)
+        if os.environ.get("FRESH"):
+            for theme in ("light", "dark"):
+                # As at the first start of the client: it finds nothing that an earlier one saved.
+                (Path(world["env"]["VIBEST_HOME"]) / "desktop/state.json").unlink(missing_ok=True)
+                walk(theme, steps(file, world["names"]), ["--theme", theme], world["env"])
+        else:
+            walk("restart", steps(file or "steps-restart.json", world["names"]), ["--theme", "light"], world["env"], EARLIER[0])
     else:
         (HOME / "Library").mkdir(parents=True, exist_ok=True)
         env = {"HOME": str(HOME), "VIBEST_HOME": str(HOME / ".vibest"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": "/tmp"}

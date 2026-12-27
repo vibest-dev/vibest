@@ -30,6 +30,12 @@ A step:
   `agent-{helper}`, the session `session:{helper}`. The model answers "How do I publish the shop?" with a block of code. A project is `github.com/me/shop` in both.
 - `expect`: what has to be true of the tree afterwards, for `jq`.
 - `lights`: keys of elements whose middle has to be at the height of the three window buttons, within half a point.
+- `leave`, an event: rests on `row` until its card stands, then goes in one quick move `to` a key, or `out` of the window at the `left` or
+  the `right`. Half a second later the card and the light of the row must be gone in the picture and in the tree.
+- `rows`, an event: the rows of the sidebar, in their order, are those that `vibest ls` gives (`rows` in `world.json`); `may_differ` leaves the word out.
+- `moves`, an event: in three pictures of a row something small differs, as the mark of an agent at work does.
+- `owner.ts` makes an account as a person has it after some weeks: 60 conversations of Pi with a made-up model in three projects on two
+  computers, most of them ended. `steps-owner.json` walks it from a first start, light and dark.
 - `menu`, an event: the command of that name, pressed in the menu bar.
 - `steps-author.json` with `fixture-author.json`, and `steps-restart-author.json`, come from the author of the sidebar. `STEPS`, `FIXTURE`
   and `OUT` name the files of a walk; with `FRESH` there is no earlier client.

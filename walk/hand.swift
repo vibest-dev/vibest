@@ -122,5 +122,31 @@ case "measure":  // measure <picture> <scale> <[[x, y, w, h], …]>: the three b
         },
     ])
 
-default: fail("rights | window <pid> | front <pid> | play | measure <picture> <scale> <places>")
+case "differs":  // differs <picture> <picture> <scale> <[[x, y, w, h], …]>: which part of each place is not the same in both
+    let pictures = args[2...3].map { file -> (Int, Int, [UInt8]) in
+        guard let image = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: file)))?.cgImage else { fail("no picture") }
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            .draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return (image.width, image.height, pixels)
+    }
+    let ((wide, high, one), (_, _, other)) = (pictures[0], pictures[1])
+    guard one.count == other.count else { fail("pictures of two sizes") }
+    let places = try! JSONSerialization.jsonObject(with: Data(args[5].utf8)) as! [[Double]]
+    said(places.map { place -> Double in
+        let (x, y, w, h) = (place[0], place[1], place[2], place[3])
+        func edge(_ at: Double, _ most: Int) -> Int { min(most, max(0, Int(at * Double(args[4])!))) }
+        var (all, not) = (0, 0)
+        for down in edge(y, high)..<edge(y + h, high) {
+            for across in edge(x, wide)..<edge(x + w, wide) {
+                let at = (down * wide + across) * 4
+                all += 1
+                if (0..<3).reduce(0, { $0 + abs(Int(one[at + $1]) - Int(other[at + $1])) }) > 6 { not += 1 }
+            }
+        }
+        return Double(not) / Double(max(all, 1))
+    })
+
+default: fail("rights | differs <picture> <picture> <scale> <places> | window <pid> | front <pid> | play | measure <picture> <scale> <places>")
 }
