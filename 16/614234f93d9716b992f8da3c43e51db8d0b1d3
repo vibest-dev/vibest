@@ -1,0 +1,33 @@
+docs/features/sessions.md
+  s_15a93171e0ad52::t_62a2c2d7d56f78 473-475
+packages/plugin-harnesses/test/store-transcripts.test.ts
+  s_15a93171e0ad52::t_95c1144e8d4455 299
+  s_15a93171e0ad52::t_c09859d0bcbcd0 277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "16614234f93d9716b992f8da3c43e51db8d0b1d3",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1844f4c8e29d4c": 24,
+    "t_62a2c2d7d56f78": 24,
+    "t_636164a0752eca": 24,
+    "t_75374f57bef63f": 24,
+    "t_80ea08eb79ae49": 24,
+    "t_95c1144e8d4455": 24,
+    "t_bee64bf24edc85": 24,
+    "t_c09859d0bcbcd0": 24,
+    "t_c8783bb4b0278d": 24
+  }
+}
