@@ -1,0 +1,22 @@
+.github/workflows/walk-closing.yml
+  s_044549727d43c4::t_e50903bc4ebe81 1,5,12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3e24717f91c82b465ffdecba504db4f262f1af63",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_e50903bc4ebe81": 30
+  }
+}
