@@ -31,8 +31,8 @@ Remove stale entries; Vibest only builds the index when it is missing.
 In the herdr-app layout, Library shows recent files and a Name, Size and Modified table for this Project folder.
 Files browses the workspace. A click previews a file, a double-click on its tab keeps it, and the viewer offers
 sibling menus and Markdown preview or source. Switching Projects restores the open tabs, selection, issue view and
-folds. Panel and file tabs have the same width and scroll sideways to keep the selection visible. Long names end
-in an ellipsis. Hovering shows the full tab name or file path. In full screen, the first tab shows the chat without leaving full screen.
+folds. A panel or file tab is as wide as its name, up to a limit where the name ends in an ellipsis, and the tabs scroll
+sideways to keep the selection visible. A preview's name is in italics. Hovering shows the full tab name or file path. In full screen, the first tab shows the chat without leaving full screen.
 
 ## P9. Creating a Project
 

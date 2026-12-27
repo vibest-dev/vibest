@@ -9,8 +9,6 @@ import {
   PANEL_LABELS,
   PANEL_TAB_GAP as GAP,
   type PanelTab,
-  panelTabSize,
-  panelTabStrip,
   PINNED_TAB,
   tabClosable,
 } from "@vibest/state/panel-tabs"
@@ -33,7 +31,7 @@ import { checking, run, settings, spaces } from "herdr"
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { readable, tabItem } from "../../shared/controls.ts"
-import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
+import { fileBadge } from "../../shared/file-badge.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, panelMode, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
@@ -81,29 +79,28 @@ const edgeFade = (t: Theme, side: "left" | "right") => {
     .when(side === "right", (el) => el.right(0))
 }
 
-const tabBody = (t: Theme, size: ReturnType<typeof panelTabSize>, selected: boolean) => {
-  const { width, compact } = size
+const TAB_MAX_WIDTH = 200
 
-  return h_flex()
+const tabBody = (t: Theme, selected: boolean) =>
+  h_flex()
     .h(TAB_HEIGHT)
-    .w(width)
+    .max_w(TAB_MAX_WIDTH)
     .flex_none()
-    .pl(compact ? 2 : 6)
+    .pl(6)
     .pr(2)
     .gap(3)
     .items_center()
     .text_size(BODY)
     .map((el) => cardTab(t, el, selected))
     .cursor_pointer()
-}
 
 export default class PanelTabs extends View {
   dragged: PanelTab | null = null
   swapped: PanelTab | null = null
-  pointer: number | null = null
-  hovered = -1
+  hovered: string | null = null
   tip = false
   delay?: Task
+  settled?: Task
   handle: FocusHandle
   scroll: ScrollHandle
   selection = ""
@@ -119,6 +116,7 @@ export default class PanelTabs extends View {
 
   close(): void {
     this.delay?.cancel()
+    this.settled?.cancel()
     this.scroll.release()
     setPanelFocus("panel-tabs", false)
     this.handle.release()
@@ -151,24 +149,26 @@ export default class PanelTabs extends View {
     cx.notify()
   }
 
-  hover(index: number, cx: Context): void {
-    if (index === this.hovered) return
-    this.hovered = index
+  hover(id: string, over: boolean, cx: Context): void {
+    if (over ? id === this.hovered : id !== this.hovered) return
+    this.hovered = over ? id : null
     this.delay?.cancel()
     this.tip = false
 
-    if (index >= 0) {
+    if (over) {
       this.delay = cx.timer.after(500, (later) => {
         this.tip = true
         later.notify()
       })
     }
+
+    cx.notify()
   }
 
-  hint(t: Theme, id: string, tab: Element, label: string, hovered: boolean): Element {
+  hint(t: Theme, id: string, tab: Element, label: string): Element {
     const popup = Popup.new(id + "-hint", tab).anchor("top_left")
 
-    if (!hovered || !this.tip) return popup
+    if (this.hovered !== id || !this.tip) return popup
 
     return popup.content(
       div()
@@ -185,15 +185,7 @@ export default class PanelTabs extends View {
     )
   }
 
-  tab(
-    t: Theme,
-    state: PanelState,
-    item: PanelItem,
-    on: boolean,
-    badge: number,
-    hovered: boolean,
-    relativePath?: string | null,
-  ): Element {
+  tab(t: Theme, state: PanelState, item: PanelItem, on: boolean, badge: number, relativePath?: string | null): Element {
     const builtIn = isPanelTab(item)
     const pull = builtIn ? undefined : item.pull
     const title = builtIn ? PANEL_LABELS[item] : pull ? `#${pull.number}` : fileName(item.path)
@@ -208,12 +200,12 @@ export default class PanelTabs extends View {
 
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
-    const size = panelTabSize(this.stripWidth)
-    const showsClose = hovered && this.dragged === null
+    const showsClose = this.hovered === id && this.dragged === null
     const tooltip = builtIn ? label : item.path + (preview ? " · Double-click to keep" : "")
 
-    return tabBody(t, size, on)
+    return tabBody(t, on)
       .id(`${id}-body`)
+      .on_hover((over, cx) => this.hover(id, over, cx))
       .when(this.dragged === item, (el) => el.opacity(0.6))
       .on_mouse_down("left", (_e, cx) => {
         this.delay?.cancel()
@@ -241,13 +233,11 @@ export default class PanelTabs extends View {
           ? svg(icon(PANEL_ICONS[item])).size(INLINE_ICON).flex_none()
           : pull
             ? svg(PULL_ICONS[pull.state]).size(INLINE_ICON).flex_none().text_color(pullColor(t, pull.state))
-            : size.compact
-              ? fileGlyph(t, item.path)
-              : fileBadge(t, item.path, true),
+            : fileBadge(t, item.path, true),
       )
       .child(
         h_flex()
-          .flex_1()
+          .flex_initial()
           .min_w(0)
           .gap(3)
           .items_center()
@@ -262,10 +252,7 @@ export default class PanelTabs extends View {
             el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.dim)),
           ),
       )
-      .when(preview && !size.compact, (el) =>
-        el.child(div().flex_none().text_size(META).text_color(t.muted).child("Preview")),
-      )
-      .when(closable && !size.compact, (el) =>
+      .when(closable, (el) =>
         el.child(
           h_flex()
             .w(HIT_BOX)
@@ -286,27 +273,18 @@ export default class PanelTabs extends View {
           .on_click((event) => (builtIn ? showPanelTab(item) : showPanelFile(item, event.click_count === 2)))
           .child(body),
       )
-      .map((tab) => this.hint(t, id, tab, tooltip, hovered))
+      .map((tab) => this.hint(t, id, tab, tooltip))
   }
 
-  strip(t: Theme, tabs: readonly Element[], view: ReturnType<typeof panelTabStrip>): Element {
+  strip(t: Theme, tabs: readonly Element[]): Element {
+    const left = this.scroll.offset().x
+    const fadeLeft = left > 1
+    const fadeRight = left + this.scroll.viewport_size().width < this.scroll.content_size().width - 1
+
     return h_flex()
       .id("panel-tab-space")
-      .on_mouse_move((event, cx) => {
-        this.pointer = event.local_position.x / Number(settings().zoom ?? 1)
-
-        const { hovered } = panelTabStrip(this.stripWidth, tabs.length, this.scroll.offset().x, null, this.pointer)
-
-        if (hovered !== this.hovered) cx.notify()
-      })
-      .on_scroll_wheel((event, cx) => {
-        if (event.local_position) this.pointer = event.local_position.x / Number(settings().zoom ?? 1)
+      .on_scroll_wheel((_e, cx) => {
         this.scrolledAway = true
-        cx.notify()
-      })
-      .on_hover((over, cx) => {
-        if (over) return
-        this.pointer = null
         cx.notify()
       })
       .flex_1()
@@ -336,8 +314,8 @@ export default class PanelTabs extends View {
               .flex_1()
               .min_w(0)
               .child(el)
-              .when(view.fadeLeft, (row) => row.child(edgeFade(t, "left")))
-              .when(view.fadeRight, (row) => row.child(edgeFade(t, "right"))),
+              .when(fadeLeft, (row) => row.child(edgeFade(t, "left")))
+              .when(fadeRight, (row) => row.child(edgeFade(t, "right"))),
           ),
       )
   }
@@ -388,10 +366,9 @@ export default class PanelTabs extends View {
     if (reveal !== null) {
       this.selection = selection
       this.scroll.scroll_to_item(reveal)
+      this.settled?.cancel()
+      this.settled = cx.timer.after(0, (later) => later.notify())
     }
-
-    const view = panelTabStrip(this.stripWidth, count, this.scroll.offset().x, reveal, this.pointer)
-    this.hover(view.hovered, cx)
 
     if (!checking()) {
       setPanelFocus("panel-tabs", this.handle.is_focused())
@@ -403,9 +380,7 @@ export default class PanelTabs extends View {
     const project = chosen?.group.label ?? "Chat"
     const fullLabel = full ? "Exit full screen" : "Enter full screen"
 
-    const tabs = open.map((tab, i) =>
-      this.tab(t, state, tab, !chat && state.active === tab, counts.get(tab) ?? 0, this.hovered === i + Number(full)),
-    )
+    const tabs = open.map((tab) => this.tab(t, state, tab, !chat && state.active === tab, counts.get(tab) ?? 0))
 
     if (full) {
       tabs.unshift(
@@ -413,12 +388,13 @@ export default class PanelTabs extends View {
           .flex_none()
           .on_click(() => setPanelMode("chat"))
           .child(
-            tabBody(t, panelTabSize(this.stripWidth), chat)
+            tabBody(t, chat)
               .id("panel-chat-body")
+              .on_hover((over, cx) => this.hover("panel-chat", over, cx))
               .child(svg(icon("terminal")).size(INLINE_ICON).flex_none())
               .child(div().flex_initial().min_w(0).truncate().child(project)),
           )
-          .map((tab) => this.hint(t, "panel-chat", tab, project, this.hovered === 0)),
+          .map((tab) => this.hint(t, "panel-chat", tab, project)),
       )
     }
 
@@ -427,9 +403,7 @@ export default class PanelTabs extends View {
         relativeFilePath(file, member?.project.project.directory) ??
         relativeFilePath(file, chosen?.top?.session.directory)
 
-      tabs.push(
-        this.tab(t, state, file, !chat && sameFile(file, visibleDoc(state)), 0, this.hovered === tabs.length, path),
-      )
+      tabs.push(this.tab(t, state, file, !chat && sameFile(file, visibleDoc(state)), 0, path))
     }
 
     return h_flex()
@@ -492,7 +466,7 @@ export default class PanelTabs extends View {
           )
           .tooltip(PANEL_LABELS[PINNED_TAB]),
       )
-      .child(this.strip(t, tabs, view))
+      .child(this.strip(t, tabs))
       .when(closed.length > 0, (el) =>
         el.child(
           iconButton(t, "panel-tab-add", "plus", "Add panel tab", () =>
