@@ -1,6 +1,6 @@
 import json, os, subprocess, time, traceback
 
-from ui import HOME, OUT, ax, click, find_window, go, place, pt, row, see, sh, shot, start_app, typed, win
+from ui import ESC, HOME, OUT, ax, click, find_window, go, key, place, pt, row, see, sh, shot, start_app, typed, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]
@@ -56,6 +56,52 @@ def install_layout():
 
 def paste():
     return sh("xclip", "-selection", "clipboard", "-o")
+
+
+def ocr_words(picture):
+    path = f"{OUT}/{picture}.png"
+    if not os.path.exists(path):
+        return []
+    said = sh("tesseract", path, "stdout", "tsv")
+    rows = []
+    for line in said.splitlines()[1:]:
+        parts = line.split("\t")
+        if len(parts) < 12:
+            continue
+        text = parts[11].strip()
+        if text:
+            rows.append({"text": text, "x": int(parts[6]), "y": int(parts[7]), "w": int(parts[8]), "h": int(parts[9])})
+    return rows
+
+
+def ocr_at(picture, needle, start=False):
+    words = ocr_words(picture)
+    want = needle.lower().split()[0]
+    for word in words:
+        text = word["text"].lower()
+        if (text.startswith(want) if start else text == want):
+            return {
+                "name": needle,
+                "x": win["x"] + word["x"],
+                "y": win["y"] + word["y"],
+                "w": max(24, word["w"]),
+                "h": max(18, word["h"]),
+                "role": "button",
+                "on": False,
+            }
+    return None
+
+
+def click_seen(name, picture, start=False, wait=4):
+    try:
+        click(see(name, start=start, wait=wait))
+        return True
+    except LookupError:
+        hit = ocr_at(picture, name, start=start)
+        if hit:
+            click(hit)
+            return True
+        return False
 
 
 def copy_keys():
@@ -268,6 +314,8 @@ def walk():
     time.sleep(2)
     find_window()
     install_layout()
+    key(ESC)
+    time.sleep(0.6)
     shot(f"{PHASE}-00-open", keep=True)
     click(row("Project shop"), dx=60)
     time.sleep(1)
@@ -285,20 +333,17 @@ def walk():
     plan = words_of(f"{PHASE}-02-plan")
     if "hello-from-plan" not in plan and "Please read this plan" not in plan:
         failed.append("plan text")
-    try:
-        intro = see("Please read this plan", start=True, wait=4)
-        click(intro)
+    if click_seen("Please read this plan", f"{PHASE}-02-plan", start=True):
         copied = copy_keys()
         note("   plan copy " + copied[:300].replace("\n", " | "))
         with open(f"{OUT}/plan-copy.txt", "w") as out:
             out.write(copied)
         if "Please read this plan" not in copied or "hello-from-plan" not in copied or "last paragraph" not in copied:
             failed.append("plan copy")
-    except LookupError:
+    else:
         failed.append("plan click")
 
-    try:
-        click(see("Copy code", start=True, wait=4))
+    if click_seen("Copy code", f"{PHASE}-02-plan", start=True):
         time.sleep(0.4)
         shot(f"{PHASE}-03-copied", keep=True)
         copied = paste()
@@ -310,7 +355,7 @@ def walk():
             failed.append("copied label")
         if "echo hello-from-plan" not in copied or "```" in copied:
             failed.append("code copy")
-    except LookupError:
+    else:
         failed.append("copy code")
 
     ask("Open the question.")
@@ -318,6 +363,10 @@ def walk():
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
+    shot(f"{PHASE}-04-question-list", keep=True)
+    if not click_seen("Use this config?", f"{PHASE}-04-question-list", start=True):
+        failed.append("open question")
+    time.sleep(0.8)
     shot(f"{PHASE}-04-question", keep=True)
     question = words_of(f"{PHASE}-04-question")
     if "port" not in question or "8080" not in question:
@@ -328,6 +377,10 @@ def walk():
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
+    shot(f"{PHASE}-05-plain-list", keep=True)
+    if not click_seen("Fix", f"{PHASE}-05-plain-list", start=True):
+        failed.append("open plain")
+    time.sleep(0.8)
     shot(f"{PHASE}-05-plain", keep=True)
     plain = words_of(f"{PHASE}-05-plain")
     if "Fix" not in plain or "Go on" not in plain:
@@ -335,11 +388,10 @@ def walk():
     if "*_a_*" in plain or "<b>" in plain:
         note("   summary kept markup marks")
 
-    try:
-        click(see("Keep going", start=True, wait=4))
+    if click_seen("Keep going", f"{PHASE}-05-plain", start=True):
         time.sleep(0.6)
         shot(f"{PHASE}-06-option", keep=True)
-    except LookupError:
+    else:
         failed.append("option click")
 
     pt("place", win["id"], 900, 860)
