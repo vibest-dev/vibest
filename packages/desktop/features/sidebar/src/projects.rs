@@ -399,7 +399,12 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let related = sections
                 .iter()
                 .flat_map(|s| s.mixed.iter())
-                .filter(|item| store.item_projects(item).iter().any(|g| g.key == section.project))
+                .flat_map(|item| store.item_rows(item))
+                .filter(|row| {
+                    store
+                        .terminal_at(row)
+                        .is_some_and(|(owner, _)| owner == &section.project)
+                })
                 .cloned()
                 .collect::<Vec<_>>();
             col()

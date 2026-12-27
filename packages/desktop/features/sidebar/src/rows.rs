@@ -107,11 +107,11 @@ pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &
     list("project-rows", lines, k)
 }
 
-pub fn preview(section: &Section, related: Vec<Item>, k: &Rc<Kit>) -> El {
+pub fn preview(section: &Section, related: Vec<RowId>, k: &Rc<Kit>) -> El {
     let mut lines: Vec<_> = section.local.iter().cloned().map(Line::Preview).collect();
     if !related.is_empty() {
         lines.push(Line::Related);
-        lines.extend(related.into_iter().map(Line::Preview));
+        lines.extend(related.into_iter().map(Line::Pane));
     }
     lines.push(Line::New(section.project.clone()));
     list("preview-rows", lines, k)

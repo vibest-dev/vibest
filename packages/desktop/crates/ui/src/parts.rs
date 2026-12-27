@@ -34,15 +34,12 @@ use crate::theme::Palette;
 
 /// Hubs, projects and the sessions within them share a row, but not the selection of other lists.
 pub fn sidebar_row(p: &Palette) -> El {
-    row()
+    list_row(false, p)
         .focusable(true)
-        .center_y()
         .h(SIDEBAR_MENU_BUTTON_HEIGHT)
         .px(SIDEBAR_MENU_BUTTON_PADDING)
-        .gap(INLINE_GAP)
         .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
         .cursor(Cursor::Pointer)
-        .hover_fill(p.accent)
         .press_fill(p.selected)
 }
 

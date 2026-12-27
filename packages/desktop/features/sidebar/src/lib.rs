@@ -21,7 +21,7 @@ use vibest_state::machine_links::machine_link_rows;
 use vibest_state::splits::Item;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
-use vibest_ui::parts::{bar, icon_button, sidebar_row, sidebar_selected};
+use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected};
 use vibest_ui::style::{
     BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
     SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SPACING_1 as ROW_GAP, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
@@ -144,6 +144,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(
             col()
                 .w_full()
+                .px(SIDE)
                 .pt(BAR_PAD + ROW_GAP)
                 .pb(INLINE_GAP)
                 .gap(ROW_GAP)
@@ -178,7 +179,7 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
             .font(TEXT_XS)
             .color(tone)
     });
-    let line = sidebar_row(&p).mx(SIDE).focus_selected(on).a11y_selected(on);
+    let line = sidebar_row(&p).focus_selected(on).a11y_selected(on);
     let line = if on { sidebar_selected(line, k) } else { line };
     line.key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
@@ -191,13 +192,10 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
 fn heading(note: &str, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let add = icon_button(&icons::PLUS, "Add project", false).on_press(projects::add);
-    row()
-        .w_full()
+    list_line()
         .h(ROW)
         .pl(SIDE + PAD)
         .pr(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.)
-        .gap(INLINE_GAP)
-        .center_y()
         .child(text("Projects").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(
             row().grow(1.0).shrink().min_w(0.0).justify_end().child(
@@ -215,12 +213,10 @@ fn heading(note: &str, k: &Kit) -> El {
 fn footer(k: &Kit) -> El {
     let settings = icon_button(&icons::SETTINGS, "Settings", false)
         .on_press(|app: &mut App, _: &mut Tx| app[&STORE].open(Page::Settings));
-    row()
-        .w_full()
+    list_line()
         .h(ROW - ROW_GAP)
         // The glyph stands under those of the rows.
         .px(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.0)
-        .center_y()
         .child(settings.build(k).key("settings"))
 }
 

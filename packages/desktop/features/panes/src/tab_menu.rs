@@ -183,11 +183,15 @@ fn splits(store: &Store, source: &Item, target: &RowId, window: (f32, f32)) -> V
         if !store.offers_side(source, target, side, window) {
             return None;
         }
-        let to = store.beside(side)?;
-        let source = source.clone();
-        Some(item(name, glyph, label, move |app, _| match &source {
-            Item::Row(row) if row == &to.pane => app[&STORE].new_terminal_beside(to.clone(), row.environment_id()),
-            _ => app[&STORE].put(source.clone(), &to.pane, Some(side)),
+        if matches!(source, Item::Row(row) if row == target) {
+            let to = store.beside(side)?;
+            return Some(item(name, glyph, label, move |app, _| {
+                app[&STORE].new_terminal_beside(to.clone(), to.pane.environment_id());
+            }));
+        }
+        let (source, target) = (source.clone(), target.clone());
+        Some(item(name, glyph, label, move |app, _| {
+            app[&STORE].put(source.clone(), &target, Some(side));
         }))
     })
     .collect()
