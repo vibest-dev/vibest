@@ -212,7 +212,12 @@ fn an_agent_of_a_machine_that_is_away_has_no_live_state() {
     state.sessions[0].status = AgentStatus::Working;
     mark_away(&mut state);
     assert_eq!(shown_status(&state.sessions[0]), AgentStatus::Unknown);
+    let mut away = group("shop", &[1], &[]);
+    away.sessions = state.sessions.clone();
+    assert_eq!(agent_status(&[away.clone()], &pane(1)), None);
     state.environments.clear();
     mark_away(&mut state);
     assert_eq!(shown_status(&state.sessions[0]), AgentStatus::Working);
+    away.sessions = state.sessions.clone();
+    assert_eq!(agent_status(&[away], &pane(1)), Some(AgentStatus::Working));
 }

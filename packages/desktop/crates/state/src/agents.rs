@@ -82,9 +82,11 @@ impl Doing {
     }
 }
 
-/// What the agent in a pane does, for its conversation, where nothing depends on whether somebody has looked at it.
+/// What the agent in a pane does, for its conversation, where nothing depends on whether somebody has looked at it. None
+/// while its computer is away.
 pub fn agent_status(groups: &[ProjectGroup], pane: &RowId) -> Option<AgentStatus> {
-    session_in(groups.iter().flat_map(|group| &group.sessions), pane).map(live_status)
+    let session = session_in(groups.iter().flat_map(|group| &group.sessions), pane);
+    session.filter(|session| !session.away).map(live_status)
 }
 
 /// What the panes of all tabs were doing when they were last gone through.

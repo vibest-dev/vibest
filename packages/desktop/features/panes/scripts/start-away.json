@@ -1,23 +1,66 @@
 {
   "fixture": "../state/fixtures/machines.json",
   "answers": {
-    "GET /api/environment": {
-      "environmentId": "00000000-0000-4000-8000-000000000001",
-      "guests": [],
-      "cursor": {},
+    "GET /api/harness 00000000-0000-4000-8000-000000000002": {
       "data": [
         {
-          "name": "mac-mini",
-          "environmentId": "00000000-0000-4000-8000-000000000002",
-          "target": {
-            "type": "ssh",
-            "destination": "mac-mini"
+          "harnessId": "pi",
+          "binary": "pi",
+          "status": {
+            "type": "available"
           },
-          "status": "unreachable",
-          "why": "mac-mini does not answer"
+          "listing": {
+            "type": "pending"
+          }
+        },
+        {
+          "harnessId": "opencode",
+          "binary": "opencode",
+          "status": {
+            "type": "available"
+          },
+          "listing": {
+            "type": "pending"
+          }
         }
-      ]
+      ],
+      "cursor": {}
+    },
+    "GET /api/agent 00000000-0000-4000-8000-000000000002": {
+      "data": [],
+      "cursor": {},
+      "invalid": []
+    },
+    "GET /api/harness/pi/model 00000000-0000-4000-8000-000000000002": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/harness/opencode/model 00000000-0000-4000-8000-000000000002": {
+      "data": [],
+      "cursor": {}
     }
+  },
+  "after": {
+    "GET /api/harness/opencode/model 00000000-0000-4000-8000-000000000002": [
+      {
+        "type": "environment.updated",
+        "data": {
+          "environment": {
+            "name": "mac-mini",
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "target": {
+              "type": "ssh",
+              "destination": "mac-mini"
+            },
+            "status": "unreachable",
+            "why": "mac-mini does not answer"
+          }
+        },
+        "eventId": "evt_0000000000f1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
   },
   "events": [
     {
@@ -27,8 +70,17 @@
     },
     {
       "t": 0.6,
-      "menu": "session.new"
+      "type": "tap",
+      "key": "start-harness"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "harness-opencode"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"start-says\" and .text == \"mac-mini is disconnected.\")"]
+  "expect": [
+    "any(.elements[]; .key == \"start-says\" and .text == \"mac-mini is disconnected.\")",
+    "all(.elements[]; .key != \"start-harness\")"
+  ]
 }

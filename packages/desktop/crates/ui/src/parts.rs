@@ -256,7 +256,7 @@ pub fn step_mark(state: StepState, p: &Palette) -> El {
         StepState::Failed => &icons::STATUS_CANCELED,
         StepState::NeedsYou => &icons::ATTENTION,
         StepState::Stopped => &icons::MINUS,
-        StepState::Waiting => &icons::STATUS_TODO,
+        StepState::Waiting | StepState::Away => &icons::STATUS_TODO,
     };
     place.child(icon(glyph, SIZE_ICON_SM).color(step_tone(state, p)))
 }
