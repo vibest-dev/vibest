@@ -94,9 +94,10 @@ runs as `coordinator`; a reopened one (`--resume`, `--continue`) keeps its own a
 
 The same holds wherever a person opens a session, also with **+** in a client: the agent picked on the spot, else
 `defaultVibestAgent`, else `coordinator`. That last one stands in the built-in plugin `vibest.agent`, and a plugin can change
-the choice. A session started with `vibest run` or by an automation is `general` when none is named ([S42](sessions.md#s42-agent-definitions)).
-The start page of the Herdr layout has a role button beside the one for the coding agent: it shows the role the session
-will get, and a click lists every agent definition with its description. The pick holds for that session and is not saved.
+the choice. A session started with `vibest run` is `general` when none is named ([S42](sessions.md#s42-agent-definitions)).
+The start page of the Herdr layout has a role button beside the one for the coding agent: it shows the default
+(`defaultVibestAgent`, else `coordinator`), which a plugin can still change, or the role picked. A click lists every agent
+definition with its description. The pick holds for that session and is not saved.
 
 Without an interactive terminal nothing is asked: a start without a runtime fails naming `--runtime` and `vibest config set defaultVibestRuntime <runtime>`,
 and one without a harness fails naming `--harness` and `vibest config set defaultVibestHarness <harness>` (CFG3). It counts as working
