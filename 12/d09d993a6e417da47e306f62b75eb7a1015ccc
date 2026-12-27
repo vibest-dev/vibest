@@ -1,0 +1,138 @@
+packages/core/src/attention/store.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 119
+apps/vibest-herdr-app-layout/src/mods/vibest-panel-tabs/index.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 17,23,49,51-52,54,56,67,117-119,123,129-130,133,136,153,168,171,173,201,205,220,241,244,247,270,274,332,340,342,346,355,418
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/agents-panel.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 95,125
+docs/features/environments.md
+  s_fb409922849ace::t_93dc4d79fd11e7 147-148,224-226
+packages/core/src/attention/sql.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 42,46-47
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 12,14,222,244
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-ui.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 93,110
+e2e/src/scenarios/exits.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 6,297
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/index.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 108
+packages/desktop/crates/state/src/focus.rs
+  s_fb409922849ace::t_93dc4d79fd11e7 185-189
+docs/features/project.md
+  s_fb409922849ace::t_93dc4d79fd11e7 34-35,188-189
+packages/desktop/crates/state/tests/agent_tree.rs
+  s_fb409922849ace::t_93dc4d79fd11e7 3,148-160
+  s_fb409922849ace::t_49e76645b3dffc 161
+packages/desktop/features/project/scripts/overview-to-agents.json
+  s_fb409922849ace::t_93dc4d79fd11e7 3-59,72-75
+.agents/rules/identity-context.md
+  s_fb409922849ace::t_93dc4d79fd11e7 9
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 36,42,55,240,247-250,252,256-258
+  s_fb409922849ace::t_6af59afcca096b 259
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/sidebar.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 100,121-122
+packages/core/src/environment/environments.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 444
+packages/server/src/environment/line.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 309-312
+packages/server/src/handlers/caller.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 153-163,250
+packages/state/fixtures/logic/project-card.json
+  s_fb409922849ace::t_93dc4d79fd11e7 184
+packages/state/fixtures/logic/pulls.json
+  s_fb409922849ace::t_93dc4d79fd11e7 1107,1136
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 462,724
+apps/vibest-herdr-app-layout/src/shared/control-name.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 33-34
+  s_fb409922849ace::t_304eab609023d5 37
+packages/cli/test/integration/server/tcp-listener.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 585-587
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 74-78
+apps/vibest-herdr-app-layout/README.md
+  s_fb409922849ace::t_93dc4d79fd11e7 17-18,39-40
+packages/desktop/features/project/src/overview.rs
+  s_fb409922849ace::t_93dc4d79fd11e7 14,82
+packages/state/src/project-card.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 40,43,63-68
+apps/vibest-herdr-app-layout/src/mods/vibest-start/index.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 2,4,27,111,114,269,278,280,287,291,293,406-410,423
+packages/state/src/archive-failure.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 2
+packages/state/test/archive-failure.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 10-11
+packages/state/test/panel-data.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 23,361-369
+  s_fb409922849ace::t_10ca8149834542 370-371
+packages/state/test/project-card.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 98-103
+packages/state/test/vibest-model.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 14-15,51-59
+  s_fb409922849ace::t_1628b3f9322795 60-62
+packages/state/src/issues.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 93-94,96
+e2e/src/scenarios/hc-terminals.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 7,295
+packages/server/src/handlers/attention.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 15,40,42,49-52,55-56,61
+packages/state/src/pulls.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 389,398
+packages/state/src/vibest-model.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 47,56-58,135-138
+  s_fb409922849ace::t_081a81ae94695d 139
+packages/state/src/project-focus.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 194-199
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/row-card.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 1-12
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/row-card.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 1-13
+apps/vibest-herdr-app-layout/src/mods/vibest-new-menu/index.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 330,356
+packages/desktop/crates/state/tests/logic/main.rs
+  s_fb409922849ace::t_93dc4d79fd11e7 58-60
+apps/vibest-herdr-app-layout/src/shared/session-ui.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 269,272
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 41
+apps/vibest-herdr-app-layout/src/shared/control-name.test.ts
+  s_fb409922849ace::t_33b495915ef496 48
+e2e/src/world.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 158-169
+packages/cli/test/integration/server/machines-connect.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 2,5-29,32-55
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects-view.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 99-102,170
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 5,117-122
+packages/cli/test/integration/server/machines-user-access.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 10,112-145
+  s_fb409922849ace::t_6360d6bfd25127 146
+packages/cli/test/machines-forwarded.test.ts
+  s_fb409922849ace::t_93dc4d79fd11e7 3,66-86
+  s_fb409922849ace::t_297a70f0fa686c 87-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "12d09d993a6e417da47e306f62b75eb7a1015ccc",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_304eab609023d5": 9,
+    "t_33b495915ef496": 9,
+    "t_3abaf41aa9cd73": 9,
+    "t_93dc4d79fd11e7": 9,
+    "t_ed91fdcf95a539": 9
+  }
+}
