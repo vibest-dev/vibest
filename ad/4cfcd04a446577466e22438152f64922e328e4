@@ -1,0 +1,160 @@
+apps/website/src/landing/Landing.tsx
+  s_7d6fbf9a473991::t_7b07a2e1b48c5d 91-92
+docs/features/sessions.md
+  s_7d6fbf9a473991::t_16b8784d9188c4 46,88,288,388,451,612
+skills/delegate/SKILL.md
+  s_7d6fbf9a473991::t_94a827f653a97b 25
+go/cli/short.go
+  s_7d6fbf9a473991::t_e7ec62119cc1f1 9
+packages/server/src/handlers/server.ts
+  s_7d6fbf9a473991::t_7b07a2e1b48c5d 74
+go/cli/choose.go
+  s_7d6fbf9a473991::t_e0bf47bfaf5c0a 12
+docs/install-with-an-agent.md
+  s_7d6fbf9a473991::t_01db452164b11f 3,13,48,62
+packages/schema/src/debug.ts
+  s_7d6fbf9a473991::t_35a41c5b0e5684 10
+docs/features/mcp.md
+  s_7d6fbf9a473991::t_a86f2a98a5b3b4 70
+docs/features/harnesses.md
+  s_7d6fbf9a473991::t_b81d604832371b 85,248
+packages/protocol/src/groups/issue.ts
+  s_7d6fbf9a473991::t_b5899a33ff9272 22
+docs/design/architecture.md
+  s_7d6fbf9a473991::t_7b07a2e1b48c5d 51
+  s_7d6fbf9a473991::t_54343bc102d2a7 9,294
+packages/schema/src/environment.ts
+  s_7d6fbf9a473991::t_c2b0e0c9c51ce9 118,141,274,293
+docs/design/runtime-rex.md
+  s_7d6fbf9a473991::t_d70b7fa0f95587 26,31,33
+packages/server/src/environment/iroh.ts
+  s_7d6fbf9a473991::t_d897b3e860642c 131,202,256,282
+apps/website/src/landing/Story.tsx
+  s_7d6fbf9a473991::t_7b07a2e1b48c5d 265-266
+docs/features/project.md
+  s_7d6fbf9a473991::t_6e5d1c8c2c5284 87,181
+docs/design/herdr-surface.md
+  s_7d6fbf9a473991::t_9200806b5d0f49 53
+go/api/testdata/errors.jsonl
+  s_7d6fbf9a473991::t_4b916019ae2d42 91
+go/cli/testdata/output_schemas.json
+  s_7d6fbf9a473991::t_4b916019ae2d42 1216
+README.md
+  s_7d6fbf9a473991::t_6b9a3ebedeb3d0 11,59,67
+go/cli/core_endpoint_test.go
+  s_7d6fbf9a473991::t_7e2545ef7fde5a 111,137
+go/cli/environment_upgrade.go
+  s_7d6fbf9a473991::t_26d0eac95180fc 347
+docs/design/runtime-port.md
+  s_7d6fbf9a473991::t_5e828f35d69513 28
+docs/design/server.md
+  s_7d6fbf9a473991::t_78770a62d7de50 86
+go/cli/endpoints.gen.go
+  s_7d6fbf9a473991::t_4b916019ae2d42 23,25,184,191,200
+packages/cli/test/integration/server/api-access.test.ts
+  s_7d6fbf9a473991::t_4a204de5df95e9 532
+go/cli/environment.go
+  s_7d6fbf9a473991::t_194de4a014d0f6 129-130,139-140,231,248,253,351,355
+docs/design/multi-environment.md
+  s_7d6fbf9a473991::t_60b24b6c29c2ae 221
+packages/protocol/src/groups/web.ts
+  s_7d6fbf9a473991::t_10bda3ba89cad7 18
+apps/website/src/landing/scene.ts
+  s_7d6fbf9a473991::t_3684a1ad6233ae 119,338
+go/cli/environment_test.go
+  s_7d6fbf9a473991::t_d671a51b129e80 236
+go/cli/upgrade.go
+  s_7d6fbf9a473991::t_84e32ff8bc20e8 159
+packages/protocol/openapi.json
+  s_7d6fbf9a473991::t_4b916019ae2d42 24294,24828,24833,35568,37904,41467,41639
+go/cli/session_links.go
+  s_7d6fbf9a473991::t_aaea041785ffe3 13,19,64
+go/cli/testdata/argv_parity.jsonl
+  s_7d6fbf9a473991::t_ef4ad8816bfc88 68-70
+packages/schema/src/cli-output.ts
+  s_7d6fbf9a473991::t_638ebc4ca8cb4d 127
+docs/features/providers.md
+  s_7d6fbf9a473991::t_33b8ab8160778d 26,44,48
+docs/getting-started.md
+  s_7d6fbf9a473991::t_bf76dda6730501 10
+docs/design/runtime-herdr-core.md
+  s_7d6fbf9a473991::t_70f66c67f63b17 7,13,18
+packages/cli/test/integration/server/tcp-listener.test.ts
+  s_7d6fbf9a473991::t_6fd23b1ab22def 278
+docs/features/server.md
+  s_7d6fbf9a473991::t_fbff5a23ba7c4c 17,108,146
+packages/server/src/handlers/environment.ts
+  s_7d6fbf9a473991::t_97bafec70b4d6f 18
+  s_7d6fbf9a473991::t_7b07a2e1b48c5d 12-15
+go/cli/web.go
+  s_7d6fbf9a473991::t_ae060ea14617a0 11
+docs/features/herdr-core.md
+  s_7d6fbf9a473991::t_a92d4ee90eb1e3 65-66,74
+docs/features/inbox.md
+  s_7d6fbf9a473991::t_3039e3526ff107 166,169-172
+docs/features/desktop.md
+  s_7d6fbf9a473991::t_28fdf977c7ed54 27-28,35-36,40,42,47,55,58,68,70,72,99,149,195,206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ad4cfcd04a446577466e22438152f64922e328e4",
+  "prompts": {},
+  "sessions": {
+    "s_7d6fbf9a473991": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "7a8fe276-3c41-4578-8f31-866a5c957dc2",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_01db452164b11f": 1,
+    "t_10bda3ba89cad7": 1,
+    "t_16b8784d9188c4": 1,
+    "t_194de4a014d0f6": 1,
+    "t_26d0eac95180fc": 1,
+    "t_28fdf977c7ed54": 1,
+    "t_3039e3526ff107": 1,
+    "t_33b8ab8160778d": 1,
+    "t_35a41c5b0e5684": 1,
+    "t_3684a1ad6233ae": 1,
+    "t_4a204de5df95e9": 1,
+    "t_4b916019ae2d42": 1,
+    "t_54343bc102d2a7": 1,
+    "t_5e828f35d69513": 1,
+    "t_60b24b6c29c2ae": 1,
+    "t_638ebc4ca8cb4d": 1,
+    "t_6b9a3ebedeb3d0": 1,
+    "t_6e5d1c8c2c5284": 1,
+    "t_6fd23b1ab22def": 1,
+    "t_70f66c67f63b17": 1,
+    "t_78770a62d7de50": 1,
+    "t_7b07a2e1b48c5d": 1,
+    "t_7e2545ef7fde5a": 1,
+    "t_84e32ff8bc20e8": 1,
+    "t_9200806b5d0f49": 1,
+    "t_94a827f653a97b": 1,
+    "t_97bafec70b4d6f": 1,
+    "t_a86f2a98a5b3b4": 1,
+    "t_a92d4ee90eb1e3": 1,
+    "t_aaea041785ffe3": 1,
+    "t_ae060ea14617a0": 1,
+    "t_b5899a33ff9272": 1,
+    "t_b81d604832371b": 1,
+    "t_bf76dda6730501": 1,
+    "t_c2b0e0c9c51ce9": 1,
+    "t_d671a51b129e80": 1,
+    "t_d70b7fa0f95587": 1,
+    "t_d897b3e860642c": 1,
+    "t_da44510553c5e3": 1,
+    "t_e0bf47bfaf5c0a": 1,
+    "t_e4e715150e0150": 1,
+    "t_e7ec62119cc1f1": 1,
+    "t_ed78f9a4d24174": 1,
+    "t_ef4ad8816bfc88": 1,
+    "t_fbff5a23ba7c4c": 1
+  }
+}
