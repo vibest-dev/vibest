@@ -159,8 +159,8 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
         store.group_of(&cards).unwrap().earlier.len() == 4
     })
     .await;
-    assert_eq!(keys(store.group_rows(&cards)), [row(4), row(6)]);
-    assert_eq!(keys(store.away(&cards)), [row(1), row(8)]);
+    assert_eq!(keys(store.group_rows(&cards)), [row(4), row(6), row(1)]);
+    assert_eq!(keys(store.away(&cards)), [row(8)]);
     assert_eq!(store.group_row_key(row(3)), row(1));
     assert_eq!(store.group_row_key(row(7)), row(6));
     let group = store.group_of(&cards).unwrap();

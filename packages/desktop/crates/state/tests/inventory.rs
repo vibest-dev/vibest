@@ -15,6 +15,7 @@ fn stall(n: usize) -> LiveSession {
         title: format!("Stall {n:03}"),
         is_top: true,
         running: n <= 10,
+        has_agents: false,
         parent_id: None,
         parent_environment_id: None,
     }
@@ -100,6 +101,7 @@ fn sessions() -> Vec<LiveSession> {
         title: id.into(),
         is_top,
         running: true,
+        has_agents: false,
         parent_id: None,
         parent_environment_id: None,
     };

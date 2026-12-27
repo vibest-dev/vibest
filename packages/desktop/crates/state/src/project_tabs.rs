@@ -67,6 +67,8 @@ pub struct LiveSession {
     pub title: String,
     pub is_top: bool,
     pub running: bool,
+    /// Whether an agent below it runs.
+    pub has_agents: bool,
     pub parent_id: Option<String>,
     /// The machine of the parent, when it is another one.
     pub parent_environment_id: Option<String>,
@@ -98,10 +100,10 @@ impl LiveSession {
         RowId::session(&self.environment_id, &self.session_id)
     }
 
-    /// The row that a session starts with: put away when it had ended before it got one.
+    /// The row that a session starts with: put away when it had ended before it got one, and nothing runs below it.
     pub fn entry(&self) -> TabEntry {
         TabEntry {
-            away: !self.running,
+            away: !self.running && !self.has_agents,
             row: self.key(),
             title: self.title.clone(),
             name: None,
@@ -261,13 +263,17 @@ impl Entries {
             false
         };
         self.rows.retain_mut(keep);
+        // An agent below one that has ended may run on a machine that is still being read.
+        let pending = live.pending_environments.as_ref();
+        let is_read = pending.is_some_and(|pending| pending.is_subset(&live.down_environments));
         for top in live
             .sessions
             .iter()
             .filter(|s| s.is_top && &s.project_key == project && !live.down_environments.contains(&s.environment_id))
         {
-            if self.entry(&top.key()).is_none() {
-                self.add(top.entry());
+            let entry = top.entry();
+            if self.entry(&entry.row).is_none() && (is_read || !entry.away) {
+                self.add(entry);
             }
         }
         for terminal in live.terminals.iter().flatten().filter(|t| &t.project_key == project) {

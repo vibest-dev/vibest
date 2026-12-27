@@ -590,6 +590,8 @@ impl Store {
     /// What the tabs follow.
     fn live_sessions(&self, numbers: &mut Numbers) -> LiveSessions {
         let state = &self.snapshot.state;
+        let above = |s| std::iter::successors(state.starter(s), |by| state.starter(by));
+        let with_agents: HashSet<RowId> = state.sessions.iter().flat_map(above).map(Session::key).collect();
         let mut sessions = vec![];
         for group in &self.groups {
             let others = group.sessions.iter().filter(|s| !group.is_main(s));
@@ -608,6 +610,7 @@ impl Store {
                     title: session.session.title.clone(),
                     is_top: group.is_main(session),
                     running: session.is_live(),
+                    has_agents: with_agents.contains(&session.key()),
                     parent_id: parent_id.map(String::from),
                     parent_environment_id: parent_environment_id.map(String::from),
                 });

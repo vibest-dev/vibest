@@ -71,11 +71,12 @@ The sessions a person started and the terminals of a project stand under it in t
 the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by a drag, renamed,
 put away and brought back from New session. Closing a terminal asks first while a program runs in it. A session is
 stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays until it is
-closed. One that had ended before it came to the sidebar is put away from the start. An agent that another one started
-has a row only while it runs and that one is archived. Archiving a session from the menu of its row or its card in
-Agents asks first, saying that it ends for good while its messages stay readable, its branch is kept and unsaved files
-are saved in Git for 90 days before removal; helpers it started keep running, waiting messages ask once more before
-dropping them, a kept worktree is noted with its path, and the archived session leaves the lists.
+closed. One that had ended before it came to the sidebar is put away from the start, unless an agent it started still
+runs. An agent that another one started has a row only while it runs and that one is archived. Archiving a session from
+the menu of its row or its card in Agents asks first, saying that it ends for good while its messages stay readable, its
+branch is kept and unsaved files are saved in Git for 90 days before removal; helpers it started keep running, waiting
+messages ask once more before dropping them, a kept worktree is noted with its path, and the archived session leaves the
+lists.
 
 New session under the rows offers a terminal and the harnesses that are installed, on each machine of the project, and
 shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the start page instead:
