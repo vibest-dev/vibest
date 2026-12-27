@@ -52,7 +52,7 @@ jobs:
             mv "$1.log" ../../panes/
           }
           play after
-          git checkout e3bf8220dd1d26f196566fd4204e645488ad64e8 -- crates/ui/src features/chat/src
+          git checkout 920b8431b1e55148c8b2c1e197de900368caffe5 -- crates/ui/src features/chat/src
           play before
           cd ../../panes
           for run in before after; do
