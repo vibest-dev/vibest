@@ -57,7 +57,7 @@ export class Errands {
 
     if (worker === null) {
       startWithTask(chosen.group, { name: errand.name, words: errand.task }, where.place.environmentId)
-      done(true)
+      done(false)
 
       return
     }

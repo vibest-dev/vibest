@@ -532,14 +532,20 @@ export default class Changes extends View {
 
   commentsUi(): CommentsUi {
     const { commenting } = this
+    const place = worktreePlace(this.feed.state)
+    const worker = place && this.errands.worker(this.feed.state, this.errandPlace(place))
+    const { handed } = commenting
+
+    if (worker && handed !== null && handed.key === this.reviewKey()) {
+      commenting.went(handed.key, handed.comments)
+      commenting.handed = null
+    }
+
     const { comments, writing } = commenting.review
     const file = this.shownFile()
 
     const label = (comment: Comment): string =>
       `${comment.file.path}, ${lineLabel(commenting.place(comment, file).line)}`
-
-    const place = worktreePlace(this.feed.state)
-    const worker = place && this.errands.worker(this.feed.state, this.errandPlace(place))
 
     return {
       comments: comments.map((comment) => ({ comment, label: label(comment) })),
@@ -588,6 +594,7 @@ export default class Changes extends View {
       this.lists.flatMap((list) => repositoryOptions(list, [])).find((o) => o.key === shown.key)?.name ?? ""
 
     commenting.sending = true
+    commenting.handed = this.errands.worker(feed.state, where) === null ? { key, comments } : null
     this.cx.spawn(async (task) => {
       const placed = await Promise.all(
         comments.map(async (comment) => ({
