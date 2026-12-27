@@ -1,6 +1,8 @@
 //! Matching lines, in file order, as written by git grep or grep --null.
 
 pub const LIMIT: usize = 100;
+/// How many bytes of a line the list shows at its first width.
+const FITS: usize = 24;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
@@ -41,7 +43,13 @@ impl Matches {
             let path = path.strip_prefix("./").unwrap_or(path);
             let text = text.trim();
             let at = text.to_lowercase().find(&query).unwrap_or_default();
-            let start = text.floor_char_boundary(at.saturating_sub(12).min(text.len()));
+            // Without its start, a longer line shows a match that would be out of sight.
+            let cut = if at + query.len() > FITS {
+                at.saturating_sub(12)
+            } else {
+                0
+            };
+            let start = text.floor_char_boundary(cut.min(text.len()));
             let snippet = text[start..].chars().take(160).collect();
             hits.push(Hit {
                 path: path.into(),
@@ -91,6 +99,17 @@ mod tests {
             ]
         );
         assert!(!found.more);
+    }
+
+    #[test]
+    fn a_line_loses_its_start_only_when_its_match_would_be_out_of_sight() {
+        let found = Matches::read(
+            "sign\x001\0Pickup until 17:00\nsign\x002\0Pickup at the counter until 17:00\n",
+            "17:00",
+            false,
+        );
+        let snippets: Vec<&str> = found.hits.iter().map(|hit| hit.snippet.as_str()).collect();
+        assert_eq!(snippets, ["Pickup until 17:00", "unter until 17:00"]);
     }
 
     #[test]
