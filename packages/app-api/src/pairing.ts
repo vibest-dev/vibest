@@ -76,7 +76,6 @@ export const signOut = async (computer: Computer, phone: Phone): Promise<boolean
           HttpClientRequest.bearerToken(computer.token),
         ),
       ).pipe(
-        Effect.retry({ times: 1 }),
         Effect.map(({ status }) => status < 300 || status === 401 || status === 404),
         Effect.timeout(ANSWER_WAIT),
         Effect.orElseSucceed(() => false),

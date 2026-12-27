@@ -90,7 +90,10 @@ export const lineLayer = (
       const run = yield* FiberSet.makeRuntime()
       let refused = signedOut
 
-      const held: RcRef.RcRef<HttpClient.HttpClient, LineFailed | LineRefused> = yield* RcRef.make({
+      const held: RcRef.RcRef<
+        HttpClient.HttpClient.With<HttpClientError.HttpClientError | LineRefused>,
+        LineFailed | LineRefused
+      > = yield* RcRef.make({
         acquire: Effect.gen(function* () {
           if (refused) return yield* new LineRefused({ message: "signed out" })
           const line = yield* dial
@@ -109,7 +112,13 @@ export const lineLayer = (
             Effect.forkScoped,
           )
 
-          return http
+          return HttpClient.transformResponse(http, (response) =>
+            Effect.catch(response, (error) =>
+              Deferred.isDoneUnsafe(ended)
+                ? Effect.catchTag(reasonOf(line, error), "LineFailed", () => Effect.fail(error))
+                : Effect.fail(error),
+            ),
+          )
         }),
         idleTimeToLive: Duration.infinity,
       })

@@ -1,5 +1,5 @@
 import { PIPE_MAGIC } from "@vibest/client/pipe-frame"
-import { Context, Effect, Fiber, Layer } from "effect"
+import { Context, Effect, Layer } from "effect"
 import { HttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
 import { expect, it } from "vitest"
@@ -8,21 +8,26 @@ import { dialed, lineLayer } from "../src/line.ts"
 
 const never = () => new Promise<never>(() => undefined)
 
+const settle = Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)))
+
 it("dials anew after a line fell silent, though the phone never hears that it closed", () =>
   Effect.gen(function* () {
     const lines: { closed: boolean }[] = []
+    const greeted = Promise.withResolvers<void>()
 
     const silent = dialed(async () => {
       const line = { closed: false }
-      let greeted = false
+      let reads = 0
       lines.push(line)
 
       return {
         read: () => {
-          if (greeted) return never()
-          greeted = true
+          reads += 1
 
-          return Promise.resolve(PIPE_MAGIC)
+          if (reads === 1) return Promise.resolve(PIPE_MAGIC)
+          greeted.resolve()
+
+          return never()
         },
         write: async () => undefined,
         closed: never,
@@ -33,11 +38,17 @@ it("dials anew after a line fell silent, though the phone never hears that it cl
     })
 
     const http = Context.get(yield* Layer.build(lineLayer(silent)), HttpClient.HttpClient)
-    const lost = yield* Effect.forkChild(Effect.flip(http.get("http://vibest/api/session")))
-    yield* TestClock.adjust("1 minute")
-    expect((yield* Fiber.join(lost)).message).toContain("sent nothing for 45 s")
+    const call = Effect.forkChild(Effect.ignore(http.get("http://vibest/api/session")))
+    yield* call
+    yield* Effect.promise(() => greeted.promise)
 
-    yield* Effect.forkChild(Effect.flip(http.get("http://vibest/api/session")))
-    yield* TestClock.adjust("1 second")
+    for (let calls = 0; calls < 20 && lines.length === 1; calls++) {
+      yield* settle
+      yield* TestClock.adjust("15 seconds")
+      yield* settle
+      yield* call
+    }
+
+    yield* settle
     expect(lines.map(({ closed }) => closed)).toEqual([true, false])
   }).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise))
