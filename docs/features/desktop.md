@@ -233,7 +233,8 @@ in sight while its text scrolls. A button that still lacks something says what w
 resolves the item, also when the session that asks has stopped. One that is closed elsewhere while you fill it in says
 so, and stays with what you wrote until you go to another or leave the page. An item of a disconnected machine stays,
 with what you wrote in it, and takes no answer until the machine is back. Automation lists every automation with its next
-run, and one can be paused, resumed or run at once.
+run, and one can be paused, resumed or run at once. Of those that finished it lists the last three, and the rest after a
+click.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a
