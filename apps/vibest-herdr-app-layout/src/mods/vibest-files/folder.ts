@@ -42,6 +42,7 @@ export class Folder {
   error: string | null = null
   at = 0
   touched = false
+  changes = 0
 
   locate(): Where {
     return treeRoot(visibleFile(readPanel()), () => this.locateRepo())
@@ -128,6 +129,7 @@ export class Folder {
         while (this.where === where) {
           await watchFolder(where.cwd)
           this.touched = true
+          this.changes += 1
 
           if (this.current(where) && this.due() && panelShows(FILE_CHILD)) this.refresh(spawned)
         }

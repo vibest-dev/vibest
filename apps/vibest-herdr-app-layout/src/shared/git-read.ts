@@ -1,7 +1,9 @@
 import { type ChangedFile, changedFiles, lineCounts, type Untracked } from "@vibest/state/changed-files"
 import { exec } from "herdr"
 
-export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"]
+import { READ } from "./git-search.ts"
+
+export { READ }
 
 export const git = async (cwd: string, on: string | null, args: readonly string[]): Promise<string> => {
   const r = await exec("git", [...READ, ...args], { cwd, on })

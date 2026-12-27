@@ -267,7 +267,9 @@ memory. It shows the five most recently modified files above a tree sortable by 
 A folder is read when it is first opened, and the shell on that machine picks the five.
 Markdown previews omit YAML front matter. Source shows the original text. Library excludes session storage and scratch files.
 Files browses the workspace instead. The same viewer opens files from either source, with sibling menus in the
-breadcrumb and a Preview/Source switch for Markdown. The first time this layout loads, each project starts with the
+breadcrumb and a Preview/Source switch for Markdown. Its search has a choice, Names or Contents: Contents lists the
+first 100 matching lines (`git grep`, or `grep` in a folder without Git; the words as typed, either case) and a press
+opens the file at that line. The first time this layout loads, each project starts with the
 default tabs: the former shared panel selection did not record which project owned its open files.
 
 Notes asks `project.current` for the project folder and
