@@ -32,8 +32,8 @@ import {
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import { namedChips } from "./issue-chips.ts"
-import { issueMenu, issueStatus, statusFilter } from "./issue-menu.ts"
+import { namedChips, startsOnPress } from "./issue-chips.ts"
+import { issueMenu, issueStatus, startAgent, statusFilter } from "./issue-menu.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
 const highlighted = (t: Theme, text: IssueText, active: number): Element => {
@@ -128,6 +128,9 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
   const issueName = `I-${issue.number}`
   const name = controlName(issueName, issue.title)
 
+  const start = startsOnPress(row, state.away) ? () => startAgent(state, issue) : undefined
+  const press = editing ? undefined : target ? (cx: Context) => open(target, ui, cx) : start
+
   const label = v_flex()
     .flex_1()
     .min_w(0)
@@ -135,7 +138,7 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .text_size(BODY)
     .when(closed, (el) => el.text_color(t.muted))
     .child(
-      (target ? div() : button("title", name).role("label").tab_stop(false))
+      (press ? div() : button("title", name).role("label").tab_stop(false))
         .when(closed, (el) => el.line_through())
         .child(highlighted(t, title, state.match)),
     )
@@ -171,14 +174,13 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
 
   const id = "issue-" + issue.issueId
 
-  const rowControl =
-    target && !editing
-      ? button(id, name)
-          .flex_col()
-          .items_stretch()
-          .cursor_pointer()
-          .on_click((_, cx) => open(target, ui, cx))
-      : v_flex().id(id).role("group")
+  const rowControl = press
+    ? button(id, name)
+        .flex_col()
+        .items_stretch()
+        .cursor_pointer()
+        .on_click((_, cx) => press(cx))
+    : v_flex().id(id).role("group")
 
   const card = rowControl
     .w_full()
