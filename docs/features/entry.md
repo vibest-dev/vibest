@@ -90,7 +90,13 @@ asks that change as `vibest harness setup <harness>` does, for that harness only
 definitions (`vibest agent ls`, with descriptions): `coordinator` first and preselected, so Enter starts it, then `general`, then the
 others. The pick is not saved. The question comes after the runtime and before the harness, because an agent's definition can name its
 harness. A `defaultVibestAgent` that names no agent fails the start with the known agents listed. Without a terminal and with nothing set the session
-runs as `general`; a reopened one (`--resume`, `--continue`) keeps its own agent.
+runs as `coordinator`; a reopened one (`--resume`, `--continue`) keeps its own agent.
+
+The same holds wherever a person opens a session, also with **+** in a client: the agent picked on the spot, else
+`defaultVibestAgent`, else `coordinator`. That last one stands in the built-in plugin `vibest.agent`, and a plugin can change
+the choice. A session started with `vibest run` or by an automation is `general` when none is named ([S42](sessions.md#s42-agent-definitions)).
+The start page of the Herdr layout has a role button beside the one for the coding agent: it shows the role the session
+will get, and a click lists every agent definition with its description. The pick holds for that session and is not saved.
 
 Without an interactive terminal nothing is asked: a start without a runtime fails naming `--runtime` and `vibest config set defaultVibestRuntime <runtime>`,
 and one without a harness fails naming `--harness` and `vibest config set defaultVibestHarness <harness>` (CFG3). It counts as working

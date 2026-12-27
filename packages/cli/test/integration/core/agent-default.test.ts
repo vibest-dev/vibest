@@ -85,22 +85,22 @@ const started = (
   )
 
 describe("session.agent.choose", () => {
-  it.effect("with no agent named, an entry and a spawned session are general", () =>
+  it.effect("with no agent named and no setting, an entry is the coordinator and a spawned session is general", () =>
     Effect.gen(function* () {
       const entry = yield* started(facts())
       const spawned = yield* started(facts("ses_parent"))
 
-      assert.strictEqual(entry.agent, "general")
+      assert.strictEqual(entry.agent, "coordinator")
       assert.strictEqual(entry.harness, "claude")
       assert.strictEqual(entry.decisions.harness, "default")
       assert.strictEqual(spawned.agent, "general")
     }),
   )
 
-  it.effect("defaultVibestAgent replaces general for an entry, and a spawned session stays general", () =>
+  it.effect("defaultVibestAgent replaces the coordinator for an entry, and a spawned session stays general", () =>
     Effect.gen(function* () {
-      assert.strictEqual((yield* started(facts(), { defaultVibestAgent: "coordinator" })).agent, "coordinator")
-      assert.strictEqual((yield* started(facts("ses_parent"), { defaultVibestAgent: "coordinator" })).agent, "general")
+      assert.strictEqual((yield* started(facts(), { defaultVibestAgent: "reviewer" })).agent, "reviewer")
+      assert.strictEqual((yield* started(facts("ses_parent"), { defaultVibestAgent: "reviewer" })).agent, "general")
     }),
   )
 
@@ -115,7 +115,7 @@ describe("session.agent.choose", () => {
 
   it.effect("a session dispatched from another environment has no local parent and still takes no defaults", () =>
     Effect.gen(function* () {
-      const remote = yield* started(facts(), { dispatched: true, defaultVibestAgent: "coordinator" })
+      const remote = yield* started(facts(), { dispatched: true, defaultVibestAgent: "reviewer" })
 
       assert.strictEqual(remote.agent, "general")
       assert.strictEqual(remote.harness, undefined)

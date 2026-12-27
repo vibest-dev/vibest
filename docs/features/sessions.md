@@ -215,8 +215,10 @@ Every session runs as an agent definition: an id, a description and a system pro
 guard rules come from plugins, not from the definition. The builtins are `general`, `coordinator`, `explorer` (finds where things are in the code),
 `planner` (returns a plan for someone else to implement) and `reviewer` (reports problems in a change). The last three
 are told to change nothing. `--agent` names the agent. Otherwise `agent.hook("experimental.choose.before")` hooks
-choose it once. A child defaults to `general`. A new root starts with `defaultVibestAgent` if set; see
-[S69](entry.md#s69-the-first-run-asks-only-what-it-needs) for the interactive choice and non-interactive default.
+choose it once. A child, and a session an automation starts, defaults to `general`. A session a person opens starts with
+`defaultVibestAgent` if set, else as `coordinator`; see [S69](entry.md#s69-the-first-run-asks-only-what-it-needs) for the
+interactive choice. `agent.list` (`vibest agent ls`) names that default first: the definition in `defaultVibestAgent`, else
+`coordinator`. It does not ask the hooks, so a plugin's own choice does not show there.
 A remote run sends the chosen id for lookup in the destination environment. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may

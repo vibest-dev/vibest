@@ -24,6 +24,7 @@ export const AgentChoice = Schema.Struct({
   prompt: Schema.String,
   files: Schema.Array(Schema.String),
   issues: Schema.optional(Schema.Array(IssueRef)),
+  entry: Schema.optional(Schema.Boolean),
   agent: Schema.UndefinedOr(Schema.String),
 })
 
