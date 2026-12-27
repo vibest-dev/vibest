@@ -20,11 +20,11 @@
 @property(readonly) unsigned int displayID;
 @end
 
-static void modes(CGDirectDisplayID id) {
-  NSArray *all = CFBridgingRelease(CGDisplayCopyAllDisplayModes(id, (__bridge CFDictionaryRef)@{(id)kCGDisplayShowDuplicateLowResolutionModes : @YES}));
+static void modes(CGDirectDisplayID which) {
+  NSArray *all = CFBridgingRelease(CGDisplayCopyAllDisplayModes(which, (__bridge CFDictionaryRef)@{(id)kCGDisplayShowDuplicateLowResolutionModes : @YES}));
   for (id one in all) {
     CGDisplayModeRef m = (__bridge CGDisplayModeRef)one;
-    printf("  display %u: %zu x %zu points, %zu x %zu pixels\n", id, CGDisplayModeGetWidth(m), CGDisplayModeGetHeight(m),
+    printf("  display %u: %zu x %zu points, %zu x %zu pixels\n", which, CGDisplayModeGetWidth(m), CGDisplayModeGetHeight(m),
            CGDisplayModeGetPixelWidth(m), CGDisplayModeGetPixelHeight(m));
   }
 }

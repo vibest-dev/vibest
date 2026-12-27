@@ -1,0 +1,30 @@
+# Pictures of Chinese and Latin text in the running desktop client, with the Rune of main and with a later one. Only for
+# this branch; it is never merged.
+name: Trial text, pictures
+on:
+  push:
+    branches: [trial/text-on-a-mac]
+    paths: [.github/workflows/trial-text.yml, packages/desktop/trial/**]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  display:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          clang -fobjc-arc -framework AppKit packages/desktop/trial/display.m -o display
+          for scale in 1 2; do
+            ./display $scale > log-$scale.txt 2>&1 & pid=$!
+            for _ in $(seq 20); do grep -q ready log-$scale.txt && break; sleep 1; done
+            cat log-$scale.txt
+            screencapture -x screen-$scale.png; sips -g pixelWidth -g pixelHeight screen-$scale.png
+            kill $pid; sleep 3
+          done
