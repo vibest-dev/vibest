@@ -3,19 +3,20 @@ import { h_flex, Textarea, type TextareaState, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
 import { actionPill, chevron } from "../../shared/card.ts"
-import { button, oneLine, readable } from "../../shared/controls.ts"
+import { button, oneLine, readable, readableLine } from "../../shared/controls.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "../../shared/tokens.ts"
 
 const LIST_MAX_H = 160
+const NO_AGENT = "No agent works in this folder"
 
 export interface CommentsUi {
   readonly comments: readonly { readonly comment: Comment; readonly label: string }[]
   readonly writing: string | null
   readonly words: TextareaState
   readonly unfolded: boolean
-  readonly agent: string
+  readonly agent: string | null
   readonly sending: boolean
   readonly unfold: (cx: Context) => void
   readonly edit: (comment: Comment, cx: Context) => void
@@ -81,10 +82,11 @@ const list = (t: Theme, ui: CommentsUi): Element =>
 
 const bar = (t: Theme, ui: CommentsUi): Element =>
   h_flex()
-    .justify_between()
+    .gap(INLINE_GAP)
     .items_center()
     .child(
       button("comments-count", commentCount(ui.comments.length))
+        .flex_none()
         .h(ROW_HEIGHT)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
@@ -96,7 +98,13 @@ const bar = (t: Theme, ui: CommentsUi): Element =>
         .child(chevron(ui.unfolded).text_color(t.dim))
         .child(div().text_size(META).child(commentCount(ui.comments.length))),
     )
-    .child(actionPill(t, "comments-send", "Send", "Send", true, ui.sending, ui.send).tooltip(ui.agent))
+    .child(div().flex_1())
+    .child(
+      readableLine("comments-agent", ui.agent ?? NO_AGENT)
+        .text_size(META)
+        .text_color(t.dim),
+    )
+    .child(actionPill(t, "comments-send", "Send", "Send", true, ui.sending || ui.agent === null, ui.send))
 
 export const hasComments = (ui: CommentsUi): boolean => ui.writing !== null || ui.comments.length > 0
 

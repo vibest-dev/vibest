@@ -16,25 +16,26 @@ import {
   type Target,
 } from "@vibest/state/changes"
 import { type Comment, commentPlace, commentsMessage, type FileDiff, lineLabel } from "@vibest/state/comments"
-import { baseName, type BranchPull, type ChangesNext, changesNext, type Errand } from "@vibest/state/finish"
+import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
 import { branchTask } from "@vibest/state/start"
+import type { VibestSession } from "@vibest/state/vibest-model"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } from "herdr"
 
-import { ASKED, type ErrandPlace, Errands } from "../../shared/errands.ts"
+import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
 import { git, READ, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { RowList } from "../../shared/row-list.ts"
-import { startWithTask } from "../../shared/session-ui.ts"
+import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
+import { sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
 import { Commenting, type ShownFile } from "./commenting.ts"
 import type { CommentsUi } from "./comments-view.ts"
@@ -530,17 +531,15 @@ export default class Changes extends View {
     return this.open && { file: { group: this.open.kind, path: this.open.file.path }, lines: this.lines }
   }
 
-  commentsUi(): CommentsUi {
-    const { commenting } = this
+  worker(): VibestSession | null {
     const place = worktreePlace(this.feed.state)
-    const worker = place && this.errands.worker(this.feed.state, this.errandPlace(place))
-    const { handed } = commenting
 
-    if (worker && handed !== null && handed.key === this.reviewKey()) {
-      commenting.went(handed.key, handed.comments)
-      commenting.handed = null
-    }
+    return place && workerAt(this.feed.state, this.errandPlace(place))
+  }
 
+  commentsUi(): CommentsUi {
+    const worker = this.worker()
+    const { commenting } = this
     const { comments, writing } = commenting.review
     const file = this.shownFile()
 
@@ -552,7 +551,7 @@ export default class Changes extends View {
       writing: writing && label(writing.comment),
       words: commenting.words,
       unfolded: commenting.unfolded,
-      agent: worker ? `Send to ${worker.session.title || worker.session.sessionId}` : "Send to a new agent",
+      agent: worker && (worker.session.title || worker.session.sessionId),
       sending: commenting.sending,
       unfold: (cx) => {
         commenting.unfolded = !commenting.unfolded
@@ -578,48 +577,39 @@ export default class Changes extends View {
   }
 
   sendComments(cx: Context): void {
-    const { commenting, shown, feed } = this
+    const { commenting, shown } = this
     const key = this.reviewKey()
-    const place = worktreePlace(feed.state)
+    const worker = this.worker()
+    const { chosen } = panelProject(this.feed.state)
 
-    if (shown === null || key === null || place === null || commenting.sending) return
+    if (shown === null || key === null || worker === null || chosen === null || commenting.sending) return
 
     const comments = commenting.keep()
 
     if (comments.length === 0) return
 
-    const where = this.errandPlace(place)
-
-    const branch =
-      this.lists.flatMap((list) => repositoryOptions(list, [])).find((o) => o.key === shown.key)?.name ?? ""
+    const options = this.lists.flatMap((list) => repositoryOptions(list, []))
+    const branch = options.find((option) => option.key === shown.key)?.name ?? ""
 
     commenting.sending = true
-    commenting.handed = this.errands.worker(feed.state, where) === null ? { key, comments } : null
     this.cx.spawn(async (task) => {
-      const placed = await Promise.all(
-        comments.map(async (comment) => ({
-          comment,
-          line: commentPlace(comment, await this.fileDiffs(shown, comment.file.path))?.line ?? null,
-        })),
-      )
+      try {
+        const placed = await Promise.all(
+          comments.map(async (comment) => ({
+            comment,
+            line: commentPlace(comment, await this.fileDiffs(shown, comment.file.path))?.line ?? null,
+          })),
+        )
 
-      const words = commentsMessage(branch, shown.path, placed)
-
-      const errand: Errand = {
-        label: "Send",
-        about: `comments ${key}`,
-        branch: null,
-        words,
-        task: words,
-        name: `Comments on ${branch}`,
-      }
-
-      this.errands.ask(errand, feed.state, where, this.cx, (went) => {
+        await sendMessage(worker.session, commentsMessage(branch, shown.path, placed))
+        commenting.went(key, comments)
+        showSession(worker, chosen.group)
+      } catch {
+        notify({ title: "Couldn't send the comments", level: "error" })
+      } finally {
         commenting.sending = false
-
-        if (went) commenting.went(key, comments)
-      })
-      task.notify()
+        task.notify()
+      }
     })
     cx.notify()
   }

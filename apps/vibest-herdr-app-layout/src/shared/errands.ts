@@ -16,6 +16,13 @@ export interface ErrandPlace {
   readonly folder: string | null
 }
 
+export const workerAt = (state: VibestState, { place, worktrees, folder }: ErrandPlace): VibestSession | null => {
+  const sessions = panelProject(state).chosen?.group.sessions ?? []
+  const shown = sessions.filter((each) => place.session && sameSession(each.session, place.session))
+
+  return folder === null ? null : workerOf([...shown, ...sessions], place.environmentId, worktrees, folder)
+}
+
 export class Errands {
   private underWay: readonly UnderWay[] = []
 
@@ -31,33 +38,15 @@ export class Errands {
     return this.underWay.length < before
   }
 
-  worker(state: VibestState, { place, worktrees, folder }: ErrandPlace): VibestSession | null {
-    const sessions = panelProject(state).chosen?.group.sessions ?? []
-    const shown = sessions.filter((each) => place.session && sameSession(each.session, place.session))
-
-    return folder === null ? null : workerOf([...shown, ...sessions], place.environmentId, worktrees, folder)
-  }
-
-  ask(
-    errand: Errand,
-    state: VibestState,
-    where: ErrandPlace,
-    cx: AsyncContext,
-    done: (went: boolean) => void = () => {},
-  ): void {
+  ask(errand: Errand, state: VibestState, where: ErrandPlace, cx: AsyncContext): void {
     const { chosen } = panelProject(state)
 
-    if (chosen === null) {
-      done(false)
+    if (chosen === null) return
 
-      return
-    }
-
-    const worker = this.worker(state, where)
+    const worker = workerAt(state, where)
 
     if (worker === null) {
       startWithTask(chosen.group, { name: errand.name, words: errand.task }, where.place.environmentId)
-      done(false)
 
       return
     }
@@ -72,14 +61,11 @@ export class Errands {
     cx.spawn(async (task) => {
       try {
         await sendMessage(session, errand.words)
-        done(true)
       } catch {
-        done(false)
         this.underWay = this.underWay.filter((each) => !sameSession(each.session, session))
         notify({ title: "Couldn't ask the agent", level: "error" })
+        task.notify()
       }
-
-      task.notify()
     })
   }
 }

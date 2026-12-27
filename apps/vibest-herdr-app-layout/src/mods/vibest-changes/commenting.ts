@@ -30,7 +30,6 @@ export class Commenting {
   readonly words = TextareaState.new({ placeholder: "What is wrong here?", rows: 2 })
   unfolded = false
   sending = false
-  handed: { readonly key: string; readonly comments: readonly Comment[] } | null = null
   private key: string | null = null
 
   constructor(typing: (on: boolean) => void) {
