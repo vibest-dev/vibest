@@ -12,7 +12,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
 use crate::style::{
-    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, PANE_FRAME, PANE_HANDLE, PANE_ROUNDED,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, PANE_FRAME, PANE_HANDLE, PANE_ROUNDED, RADIUS_MD,
 };
 use crate::theme::Palette;
 
@@ -25,10 +25,16 @@ const WORDS_TOP: f32 = 24.0;
 
 /// Where what is dragged now goes when it is dropped.
 #[derive(Clone, PartialEq)]
-pub(crate) enum Over {
+pub enum Over {
+    /// It stays where it is, and nothing is said.
+    Nothing,
     Refused(f32, f32),
     TakeOut(f32, f32),
+    /// Above or below the line of the sidebar with this key.
     Insert(String, bool),
+    /// Side by side with what the line with this key stands for, and where the pointer is.
+    Join(String, f32, f32),
+    /// This part of the window.
     Landing([f32; 4], String),
     Offered {
         /// The key of what takes it.
@@ -58,11 +64,9 @@ pub fn movable<T: Any + Send + Sync>(source: El, moved: T, words: &str) -> El {
         .drag_payload(moved)
 }
 
-/// Right-side pages shade a local half. A centre move can reflow every pane in the window.
 pub struct Offer {
     pub side: Option<Side>,
     pub words: String,
-    pub landing: Option<[f32; 4]>,
 }
 
 /// Gives an element this key and lets `T` be dropped on a side of it, or with None in its middle. `offers` says in a word
@@ -86,10 +90,7 @@ pub fn takes<T: Any + Send + Sync>(
         .children(shade)
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
             let over = hover.point().zip(hover.downcast_ref::<T>()).and_then(|(at, moved)| {
-                let Offer { side, words, landing } = offered(app, moved, at)?;
-                if let Some(bounds) = landing {
-                    return Some(Over::Landing(bounds, words));
-                }
+                let Offer { side, words } = offered(app, moved, at)?;
                 Some(Over::Offered {
                     on: on.clone(),
                     side,
@@ -97,7 +98,7 @@ pub fn takes<T: Any + Send + Sync>(
                     size: (at.w, at.h),
                 })
             });
-            feedback(app, hover, over, tx);
+            feedback(app, hover, over.or_else(|| refused(hover)), tx);
         })
         .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, tx: &mut Tx| {
             if let Some(Offer { side, .. }) = offers(app, moved, at) {
@@ -106,76 +107,68 @@ pub fn takes<T: Any + Send + Sync>(
         })
 }
 
-/// Reorder sidebar entries above or below a row. A different kind of drag passes through to its parent.
-pub fn between<T: Any + Send + Sync>(
-    app: &App,
+/// Lets a row, a project or a pane be dropped here. `over` says what is seen meanwhile, and `drop` does it. Anything else
+/// is refused.
+pub fn lands(
     target: El,
-    key: String,
-    p: &Palette,
-    accepts: impl Fn(&App, &T) -> bool + 'static,
-    place: impl Fn(&mut App, &T, bool) + 'static,
+    over: impl Fn(&App, &Moved, PointerEvent) -> Over + 'static,
+    drop: impl Fn(&mut App, &Moved, PointerEvent, &mut Tx) + 'static,
 ) -> El {
-    let line = match &app[&OVER] {
-        Some(Over::Insert(on, after)) if *on == key => Some(
-            el().pin(Some(0.), (!after).then_some(0.), Some(0.), after.then_some(0.))
-                .h(2.)
-                .fill(p.primary)
-                .inert(),
-        ),
-        _ => None,
-    };
     target
-        .children(line)
-        .accepts_payload(move |app: &App, payload| payload.downcast_ref::<T>().is_some_and(|moved| accepts(app, moved)))
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
-            let line = hover.point().map(|at| Over::Insert(key.clone(), at.y >= at.h / 2.));
-            feedback(app, hover, line, tx);
+            let moved = hover.point().zip(hover.downcast_ref::<Moved>());
+            let over = moved.map(|(at, moved)| over(app, moved, at));
+            feedback(app, hover, over.or_else(|| refused(hover)), tx);
         })
-        .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, _: &mut Tx| {
-            place(app, moved, at.y >= at.h / 2.);
+        .on_payload_drop(move |app: &mut App, payload, at, tx| {
+            if let Some(moved) = payload.downcast_ref::<Moved>() {
+                drop(app, moved, at, tx);
+            }
         })
 }
 
-/// A drag that no child takes still gets an answer, including over gaps and the sidebar.
-pub fn fallback(
-    app: &App,
-    window: El,
-    width: f32,
-    p: &Palette,
-    take_out: impl Fn(&mut App, &vibest_state::identity::RowId) + 'static,
-) -> El {
+/// Shows on the line of the sidebar with this key what a drop does there.
+pub fn mark(app: &App, line: El, key: &str, p: &Palette) -> El {
+    let mark = match &app[&OVER] {
+        Some(Over::Insert(on, after)) if on == key => el()
+            .pin(Some(0.), (!after).then_some(0.), Some(0.), after.then_some(0.))
+            .h(2.)
+            .fill(p.primary),
+        Some(Over::Join(on, ..)) if on == key => el()
+            .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+            .radius(RADIUS_MD)
+            .fill(p.foreground.alpha(SHADE))
+            .border(1., p.primary),
+        _ => return line,
+    };
+    line.child(mark.inert())
+}
+
+/// Shows over the window what a drop does.
+pub fn hint(app: &App, window: El, width: f32, p: &Palette) -> El {
     let hint = match &app[&OVER] {
         Some(Over::Landing(bounds, words)) => Some(highlight(*bounds, words, p).inert()),
-        Some(over @ (Over::Refused(x, y) | Over::TakeOut(x, y))) => {
+        Some(over @ (Over::Refused(x, y) | Over::TakeOut(x, y) | Over::Join(_, x, y))) => {
             let left = (x - 56.).clamp(0., (width - 120.).max(0.));
             let top = if *y < 40. { y + 36. } else { y - 40. };
-            let (words, key) = if matches!(over, Over::TakeOut(..)) {
-                ("Take out", "take-out")
-            } else {
-                ("Can't drop here", "cannot-drop")
+            let (words, key) = match over {
+                Over::TakeOut(..) => ("Take out", "take-out"),
+                Over::Join(..) => ("Side by side", "side-by-side"),
+                _ => ("Can't drop here", "cannot-drop"),
             };
             Some(badge(words, p).key(key).absolute(left, top))
         }
         _ => None,
     };
-    window
-        .children(hint)
-        .on_payload_hover(|app: &mut App, hover, tx| {
-            let offered = hover
-                .point()
-                .filter(|_| matches!(hover.downcast_ref::<Moved>(), Some(Moved::Pane(_))))
-                .map(|at| Over::TakeOut(at.window_x, at.window_y));
-            feedback(app, hover, offered, tx);
-        })
-        .on_payload_drop(move |app: &mut App, payload, _, _| {
-            if let Some(Moved::Pane(row)) = payload.downcast_ref::<Moved>() {
-                take_out(app, row);
-            }
-        })
+    // Also over the sidebar, which stands above the page.
+    window.children(hint.map(|hint| hint.paint_order(3)))
 }
 
-fn feedback(app: &mut App, hover: &PayloadHover, offered: Option<Over>, tx: &mut Tx) {
-    let over = offered.or_else(|| hover.point().map(|at| Over::Refused(at.window_x, at.window_y)));
+fn refused(hover: &PayloadHover) -> Option<Over> {
+    hover.point().map(|at| Over::Refused(at.window_x, at.window_y))
+}
+
+fn feedback(app: &mut App, hover: &PayloadHover, over: Option<Over>, tx: &mut Tx) {
     if app[&OVER] != over {
         let refused = matches!(over, Some(Over::Refused(..)));
         if refused != matches!(app[&OVER], Some(Over::Refused(..))) {

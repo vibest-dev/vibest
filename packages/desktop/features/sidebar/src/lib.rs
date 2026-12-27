@@ -6,10 +6,13 @@
 
 #![forbid(unsafe_code)]
 
+mod drag;
 mod machines;
 mod pins;
 mod projects;
 mod rows;
+
+use std::ops::Range;
 
 use rune::{Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, MenuEntry, MenuItem, context_menu};
@@ -53,6 +56,8 @@ pub struct Rows {
 struct Sidebar {
     rows: Option<Rows>,
     edges: [bool; 2],
+    /// The lines of the projects that are wholly in sight.
+    seen: Range<usize>,
     /// The project whose menu is open.
     menu: Option<projects::Open>,
     /// Where the menu of the list itself is open.
@@ -119,7 +124,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         false => vec![],
     };
     let SidebarRows { pinned, projects } = store.sidebar_rows();
-    let rows = rows::projects(app, projects, links, unread, &k);
+    let window = cx.window_size();
+    let rows = rows::projects(app, projects, links, unread, window, &k);
     let list = col()
         .key("sidebar-lists")
         .label("Projects")
@@ -162,7 +168,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .gap(ROW_GAP)
                 .children(hubs),
         )
-        .children(pins::view(pinned, &k))
+        .children(pins::view(pinned, window, &k))
         .child(rule(0))
         .child(list)
         .child(rule(1))

@@ -6,7 +6,7 @@
 use super::{PanelMode, SIDEBAR_MAX, SIDEBAR_MIN, Store};
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::Side;
-use vibest_state::splits::Item;
+use vibest_state::splits::{Item, Split};
 use vibest_ui::style::PANE_FRAME;
 
 const MAIN_MIN: f32 = 320.;
@@ -62,7 +62,7 @@ pub fn share_out(window: f32, (chosen, is_open): (f32, bool), share: Option<(f32
     }
 }
 
-fn minimum(side: Side) -> f32 {
+pub(super) fn minimum(side: Side) -> f32 {
     if side == Side::Right { 200. } else { 100. }
 }
 
@@ -94,7 +94,21 @@ impl Store {
             .is_some()
     }
 
-    /// The proposed tree can change the room shared with the right panel. Measure it, not the old tree.
+    /// The part of the window that the middle takes when it shows this, or with None a row alone.
+    pub(super) fn middle(&self, split: Option<&Split>, window: (f32, f32)) -> [f32; 4] {
+        let share = split.map_or((self.main_share, 0.), |split| (split.share, self.least(split)));
+        let panel = (self.panel_mode != PanelMode::Hidden).then_some(share);
+        let room = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel);
+        let sidebar = if self.sidebar_open() {
+            room.sidebar + PANE_FRAME
+        } else {
+            0.
+        };
+        [sidebar + PANE_FRAME, PANE_FRAME, room.main, window.1 - PANE_FRAME * 2.]
+    }
+
+    /// The proposed tree can change the room shared with the right panel. Measure it, not the old tree. Two panes that
+    /// change places add none, so they may be as small as they are.
     pub fn landing(
         &self,
         source: &Item,
@@ -102,12 +116,12 @@ impl Store {
         side: Option<Side>,
         window: (f32, f32),
         least: f32,
-    ) -> Option<[f32; 4]> {
+    ) -> Option<(Split, [f32; 4])> {
         let next = self.proposed(source, target, side)?;
-        let panel = (self.panel_mode != PanelMode::Hidden).then(|| (next.share, self.least(&next)));
-        let room = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel);
+        let [from_left, from_top, width, height] = self.middle(Some(&next), window);
         let incoming = self.item_split(source);
-        let size = (room.main, window.1 - PANE_FRAME * 2.);
+        let swaps = side.is_none()
+            && matches!(source, Item::Row(row) if self.split_of(row).is_some_and(|split| split.holds(target)));
         let mut bounds: Option<[f32; 4]> = None;
         for (row, area) in next.layout.panes() {
             let moves = match source {
@@ -117,8 +131,8 @@ impl Store {
             if !moves {
                 continue;
             }
-            let (x, y, w, h) = vibest_ui::split::place(area, size);
-            if w < least || h < 80. {
+            let (x, y, w, h) = vibest_ui::split::place(area, (width, height));
+            if !swaps && (w < least || h < 80.) {
                 return None;
             }
             bounds = Some(match bounds {
@@ -127,13 +141,8 @@ impl Store {
             });
         }
         let [left, top, right, bottom] = bounds?;
-        let offset = PANE_FRAME
-            + if self.sidebar_open() {
-                room.sidebar + PANE_FRAME
-            } else {
-                0.
-            };
-        Some([left + offset, top + PANE_FRAME, right - left, bottom - top])
+        let area = [left + from_left, top + from_top, right - left, bottom - top];
+        Some((next, area))
     }
 }
 

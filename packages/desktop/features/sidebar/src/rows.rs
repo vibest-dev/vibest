@@ -1,7 +1,7 @@
 //! The order includes every item; only the viewport builds icons, text, handlers and animation.
 
 use super::{
-    ROW, ROW_GAP, SIDE, SIDEBAR, name, pins,
+    ROW, ROW_GAP, SIDE, SIDEBAR, drag, name,
     projects::{open_menu, tile, toggle},
 };
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
@@ -15,7 +15,7 @@ use vibest_state::machine_links::MachineLinkRow;
 use vibest_state::model::{environment_place, loudest};
 use vibest_state::splits::Item;
 use vibest_ui::parts::{sidebar_row, sidebar_selected, status_word};
-use vibest_ui::split::{Moved, between, movable};
+use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
     SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_SM_SEMIBOLD, TEXT_XS,
@@ -27,7 +27,7 @@ const INSET: f32 = SPACING_1_5 / 2.;
 /// The least that the name of the pane in use gets on the row of several projects.
 const FOCUS_ROOM: f32 = 56.;
 
-enum Line {
+pub(super) enum Line {
     Row(Row),
     Project(ProjectKey, Vec<Item>, bool),
     Member(Item, bool),
@@ -42,7 +42,7 @@ enum Line {
 }
 
 impl Line {
-    fn id(&self) -> String {
+    pub(super) fn id(&self) -> String {
         match self {
             Self::Row(row) => row.key(),
             Self::Project(project, ..) => project_key(project),
@@ -56,7 +56,14 @@ impl Line {
     }
 }
 
-pub fn projects(app: &App, sections: Vec<Section>, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &Rc<Kit>) -> El {
+pub fn projects(
+    app: &App,
+    sections: Vec<Section>,
+    links: Vec<MachineLinkRow>,
+    unread: Vec<String>,
+    window: (f32, f32),
+    k: &Rc<Kit>,
+) -> El {
     let store = &app[&STORE];
     let active = store.sidebar_item();
     let mut lines = vec![];
@@ -83,29 +90,39 @@ pub fn projects(app: &App, sections: Vec<Section>, links: Vec<MachineLinkRow>, u
     }
     lines.extend(links.into_iter().map(Line::Machine));
     lines.extend(unread.into_iter().enumerate().map(|(i, line)| Line::Unread(i, line)));
-    list("project-rows", lines, k)
+    list("project-rows", lines, Some(window), k).on_fully_visible_rows(|app: &mut App, seen| {
+        app[&SIDEBAR].seen = seen;
+        false
+    })
 }
 
-pub fn pinned(rows: Vec<Row>, k: &Rc<Kit>) -> El {
-    list("pinned-rows", rows.into_iter().map(Line::Row).collect(), k)
+pub fn pinned(rows: Vec<Row>, window: (f32, f32), k: &Rc<Kit>) -> El {
+    list(
+        "pinned-rows",
+        rows.into_iter().map(Line::Row).collect(),
+        Some(window),
+        k,
+    )
 }
 
 pub fn preview(section: &Section, beside: Vec<RowId>, k: &Rc<Kit>) -> El {
     let local = section.local.iter().map(|row| Line::Preview(row.item().clone()));
     let lines = local.chain(beside.into_iter().map(Line::Beside));
     let lines = lines.chain([Line::New(section.project.clone())]).collect();
-    list("preview-rows", lines, k)
+    list("preview-rows", lines, None, k)
 }
 
 pub fn panes(store: &Store, item: &Item, k: &Rc<Kit>) -> El {
     list(
         "split-members",
         store.item_rows(item).into_iter().cloned().map(Line::Pane).collect(),
+        None,
         k,
     )
 }
 
-fn list(id: &str, lines: Vec<Line>, k: &Rc<Kit>) -> El {
+/// With the size of the window its lines take what is dragged.
+fn list(id: &str, lines: Vec<Line>, window: Option<(f32, f32)>, k: &Rc<Kit>) -> El {
     let k = k.clone();
     let rows = Rc::new(lines);
     let keys = rows.clone();
@@ -117,7 +134,13 @@ fn list(id: &str, lines: Vec<Line>, k: &Rc<Kit>) -> El {
             rows.len(),
             ROW + ROW_GAP,
             move |_: &App, i| format!("line-{}", keys[i].id()).into(),
-            move |app: &App, i| draw(app, &rows[i], &k).unwrap_or_else(el),
+            move |app: &App, i| {
+                let line = draw(app, &rows[i], &k).unwrap_or_else(el);
+                match window {
+                    Some(window) => drag::target(line, &rows, i, window),
+                    None => line,
+                }
+            },
         )
         .virtual_overscan(0., 0.)
         .whole_rows()
@@ -266,24 +289,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
         line = sidebar_selected(line, k).a11y_selected(true).focus_selected(true);
     }
     let line = movable(hover::trigger(line, id.clone(), 0.4, 0.3), source, &group.label);
-    if let Some(item) = alone
-        && store.is_pinned(item)
-    {
-        return Some(pins::sortable(app, line, id, item, &p));
-    }
-    let accepts = project.clone();
-    Some(between(
-        app,
-        line,
-        id,
-        &p,
-        move |_, moved: &Moved| matches!(moved,Moved::Project(key) if *key!=accepts),
-        move |app, moved, after| {
-            if let Moved::Project(key) = moved {
-                app[&STORE].place_group(key, &project, after)
-            }
-        },
-    ))
+    Some(mark(app, line, &id, &p))
 }
 
 /// Fan the coloured backs about their bottom centres, leaving the front icon upright.
@@ -480,21 +486,5 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         line = line.on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &renamed.0, &renamed.1, tx));
     }
     let line = movable(line, Moved::Item(item.clone()), &title);
-    if store.is_pinned(item) {
-        return Some(pins::sortable(app, line, item_key(item), item, &p));
-    }
-    let (target, accepts) = (row.clone(), project.clone());
-    let (to, project) = (row.clone(), project.clone());
-    Some(between(
-        app,
-        line,
-        item_key(item),
-        &p,
-        move |app, moved: &Moved| matches!(moved,Moved::Item(item @ Item::Row(row)) if !app[&STORE].is_pinned(item) && row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].all_tabs(&accepts).any(|tab|&tab.row==row)),
-        move |app, moved, after| {
-            if let Moved::Item(Item::Row(row)) = moved {
-                app[&STORE].place_group_row(&project, row, &to, after)
-            }
-        },
-    ))
+    Some(mark(app, line, &item_key(item), &p))
 }

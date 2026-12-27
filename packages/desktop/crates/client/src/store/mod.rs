@@ -12,6 +12,7 @@ mod asked;
 mod chat;
 mod chat_controls;
 mod chat_live;
+pub mod drops;
 mod errands;
 mod go_on;
 mod issues;
