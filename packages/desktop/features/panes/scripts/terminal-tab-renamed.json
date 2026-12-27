@@ -35,27 +35,23 @@
     },
     {
       "t": 1.1,
-      "type": "tap",
-      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
-    },
-    {
-      "t": 1.6,
       "type": "double-click",
       "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
     },
     {
-      "t": 2.1,
+      "t": 1.6,
       "type": "type",
       "text": "Shop"
     },
     {
-      "t": 2.6,
+      "t": 2.1,
       "type": "key",
       "name": "Enter"
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t90\" and .label == \"Shop\")",
-    "all(.elements[]; .key != \"question-name\")"
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t90\" and .label == \"Shop\" and .itemSelected)",
+    "any(.elements[]; .key == \"terminal-t90\" and .focused)",
+    "all(.elements[]; .key != \"edit-sidebar-name\")"
   ]
 }

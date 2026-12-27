@@ -117,7 +117,10 @@ fn a_tab_that_was_put_away_comes_back_once_something_in_it_calls_for_the_person(
         ..LiveSessions::default()
     });
     let away = |tabs: &Inventory| {
-        let away = tabs.by_project[&ProjectKey::repository("shop")].away.iter();
+        let away = tabs.by_project[&ProjectKey::repository("shop")]
+            .rows
+            .iter()
+            .filter(|tab| tab.away);
         away.map(TabEntry::key).collect::<Vec<_>>()
     };
 

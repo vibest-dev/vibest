@@ -172,7 +172,7 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
     }
 }
 
-pub fn add_session(app: &App, project: &ProjectKey, k: &Kit) -> El {
+pub fn add_session(app: &App, project: &ProjectKey, visible: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let add = row()
         .size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)
@@ -184,7 +184,13 @@ pub fn add_session(app: &App, project: &ProjectKey, k: &Kit) -> El {
         .label("New session")
         .focusable(true)
         .child(icon(&icons::PLUS, SIZE_TILE_SM).color(p.muted_foreground));
-    opens(app, project, MenuOf::New(project.to_owned()), add, k)
+    let of = MenuOf::New(project.to_owned());
+    let add = if visible || app[&PANES].is_open(&of) {
+        add
+    } else {
+        add.group_opacity(0., 1.)
+    };
+    opens(app, project, of, add, k)
 }
 
 pub fn open_row_menu(app: &mut App, project: &ProjectKey, item: &Item, at: PointerPress, tx: &mut Tx) {
@@ -215,10 +221,17 @@ pub fn edit_row(app: &mut App, project: &ProjectKey, tab: &RowId, tx: &mut Tx) {
     let Some(target) = app[&STORE].renaming_tab(project, tab) else {
         return;
     };
-    if app[&STORE].focused_row() != Some(tab) && !app[&STORE].expanded(project) {
-        app[&STORE].select_tab(project, tab);
+    let store = &mut app[&STORE];
+    let item = store.item_of(tab);
+    if store.sidebar_item().as_ref() != Some(&item) && !store.expanded(project) {
+        store.show_item(item.clone());
     }
-    tx.scroll_into_view(format!("line-session-row-{tab}"));
+    let line = match item {
+        Item::Split { split_id } => format!("split-row-{split_id}"),
+        Item::Row(_) if store.group_rows(project).len() == 1 => format!("project-{project}"),
+        Item::Row(_) => format!("session-row-{tab}"),
+    };
+    tx.scroll_into_view(format!("line-{line}"));
     app[&PANES].editing = Some(Editing {
         name: TextEdit::new(target.now.clone()),
         target,

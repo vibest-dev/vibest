@@ -4,7 +4,7 @@ use super::{
     ROW, ROW_GAP, SIDE, SIDEBAR, name,
     projects::{open_menu, row_key, tile, toggle},
 };
-use rune::{El, GrowthSpec, Tx, col, el, icon, row, text};
+use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 use std::rc::Rc;
 use vibest_client::store::sidebar::Section;
@@ -16,8 +16,8 @@ use vibest_state::splits::Item;
 use vibest_ui::parts::{sidebar_row, sidebar_selected, status_word};
 use vibest_ui::split::{Moved, between, movable};
 use vibest_ui::style::{
-    BORDER_LINE, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4,
-    TEXT_SM_SEMIBOLD, TEXT_XS,
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
+    SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_SM_SEMIBOLD, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, hover, icons};
@@ -179,12 +179,15 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
     let asked = project.clone();
     let mut line = sidebar_row(&p)
         .key(id.clone())
+        .hover_group()
         .label(group.full_name())
         .child(tile(app, group, SIZE_TILE_SM))
         .on_secondary_press(move |app: &mut App, at, tx| open_menu(app, &asked, at, tx));
     let clicked = project.clone();
     let empty = !framed && section.local.is_empty();
     let active = store.group().is_some_and(|g| g.key == project);
+    let held = app[&SIDEBAR].menu.as_ref().is_some_and(|open| open.project == project) || hover::open(app) == Some(&id);
+    let add = (rows.add)(app, &project, empty || held, k);
     let source = if let [item @ Item::Row(row)] = section.local.as_slice()
         && section.single
     {
@@ -197,6 +200,7 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
         line = line
             .child(name(&group.label, &p).grow(1.))
             .label(format!("{} · {label}", group.label))
+            .child(add)
             .children(status_word(status(store, item), &p))
             .on_press(move |app: &mut App| app[&STORE].select_tab(&clicked, &chosen))
             .on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &rename.0, &rename.1, tx));
@@ -204,6 +208,7 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
     } else if empty {
         line = line
             .child(name(&group.label, &p).grow(1.))
+            .child(add)
             .on_press(move |app: &mut App| app[&STORE].open_start(&clicked, None));
         Moved::Project(project.clone())
     } else {
@@ -229,14 +234,14 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
         let summary = loudest(section.local.iter().map(|item| status(store, item)));
         line = line
             .child(title)
+            .child(add)
             .children(status_word(summary, &p))
             .on_press(move |app: &mut App| toggle(app, &clicked));
         Moved::Project(project.clone())
     };
-    if active && (section.single || empty) {
+    if active && (section.single || empty || (!framed && store.start().is_some())) {
         line = sidebar_selected(line, k).a11y_selected(true).focus_selected(true);
     }
-    line = line.child((rows.add)(app, &project, k));
     let line = movable(hover::trigger(line, id.clone(), 0.4, 0.3), source, &group.label);
     let accepts = project.clone();
     Some(between(
@@ -265,28 +270,30 @@ fn status(store: &Store, item: &Item) -> AgentStatus {
     loudest(members.iter().filter_map(|key| store.status_of(key)).chain(children))
 }
 
-fn stack(icons: impl Iterator<Item = El>) -> El {
-    let mut tiles = vec![];
-    for (i, tile) in icons.take(4).enumerate() {
-        tiles.push(tile.absolute(i as f32 * ROW_GAP, 0.));
-    }
-    let width = SIZE_TILE_SM + tiles.len().saturating_sub(1) as f32 * ROW_GAP;
-    el().size(width, SIZE_TILE_SM).children(tiles.into_iter().rev())
-}
-
-fn programs(app: &App, item: &Item, first: &RowId, k: &Kit) -> El {
-    let store = &app[&STORE];
-    let programs = std::iter::once(first).chain(store.item_rows(item).into_iter().filter(|row| *row != first));
-    stack(programs.filter_map(|row| {
-        let (owner, _) = store.terminal_at(row)?;
-        let group = store.group_of(owner)?;
-        Some(apps::tile(
-            (app[&SIDEBAR].rows?.program)(store, group, row),
-            SIZE_TILE_SM,
-            None,
-            k,
-        ))
-    }))
+/// Fan the coloured backs about their bottom centres, leaving the front icon upright.
+fn stack(front: El, behind: impl Iterator<Item = El>, ring: Color, k: &Kit) -> El {
+    let backs: Vec<_> = behind.take(3).collect();
+    let count = backs.len();
+    let angles: &[(f32, f32)] = if count == 1 {
+        &[(5., 11.)]
+    } else {
+        &[(4., 8.), (6.5, 13.), (9., 18.)]
+    };
+    let placed = backs.into_iter().zip(angles).rev().map(|(back, &(x, degrees))| {
+        let back = if k.dark {
+            back.border(BORDER_LINE, k.ext::<Palette>().accent.alpha(0.36))
+        } else {
+            back
+        };
+        back.absolute(x, 0.)
+            .origin(0.5, 1.)
+            .rotate(degrees.to_radians())
+            .outline(1., 0., ring)
+    });
+    let width = SIZE_TILE_SM + count as f32 * 2.5 + INSET;
+    el().size(width, SIZE_TILE_SM)
+        .children(placed)
+        .child(front.absolute(0., 0.).radius(SIZE_TILE_SM * 0.3).outline(1., 0., ring))
 }
 
 fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
@@ -314,6 +321,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     } else {
         p.muted_foreground
     };
+    let ring = if selected { p.card } else { p.sidebar };
     let (icons, title) = if matches!(kind, Line::Mixed(_)) {
         let projects = store.item_projects(item);
         let names = projects
@@ -321,21 +329,44 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
             .map(|g| g.label.as_str())
             .collect::<Vec<_>>()
             .join(" + ");
-        (stack(projects.iter().map(|g| tile(app, g, SIZE_TILE_SM))), names)
+        let front = tile(app, projects.first()?, SIZE_TILE_SM);
+        let rest = projects
+            .iter()
+            .skip(1)
+            .map(|g| vibest_ui::tile::project_back(&g.name, store.project_color(g), SIZE_TILE_SM));
+        (stack(front, rest, ring, k), names)
     } else {
-        let title = if member && store.item_projects(&store.item_of(row)).len() > 1 {
-            format!("{} · {}", group.label, tab.label())
-        } else {
-            tab.label().to_owned()
-        };
+        let front = apps::tile(program, SIZE_TILE_SM, None, k);
         let icons = if matches!(item, Item::Row(_)) {
-            apps::tile(program, SIZE_TILE_SM, None, k)
+            front
         } else {
-            programs(app, item, row, k)
+            let panes = store.item_rows(item);
+            let rest = panes.into_iter().filter(|other| *other != row).filter_map(|other| {
+                let (owner, _) = store.item_entry(&Item::Row(other.clone()))?;
+                Some(apps::back(
+                    (rows.program)(store, store.group_of(owner)?, other),
+                    SIZE_TILE_SM,
+                ))
+            });
+            stack(front, rest, ring, k)
         };
-        (icons, title)
+        (icons, tab.label().to_owned())
     };
-    let mut line = sidebar_row(&p).key(kind.id()).child(icons);
+    let mut line = if member {
+        rune::row()
+            .focusable(true)
+            .gap(INLINE_GAP)
+            .px(SIDEBAR_MENU_BUTTON_PADDING)
+            .py(SPACING_1_5)
+            .radius(RADIUS_MD)
+            .cursor(rune::Cursor::Pointer)
+            .hover_fill(p.accent)
+            .press_fill(p.selected)
+    } else {
+        sidebar_row(&p)
+    }
+    .key(kind.id())
+    .child(icons);
     if !preview
         && !member
         && let Some(field) = (rows.field)(app, row, k)
@@ -345,22 +376,46 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     let machine = environment_place(state, tab.environment_id())
         .label
         .filter(|label| label != tab.environment_id());
-    let machine = machine.map(|label| text(label).font(TEXT_XS).color(p.dim).truncate_fade().max_w(88.));
+    let words = if member {
+        let split = store.split_of(row)?;
+        let project = (store.item_projects(&split.item()).len() > 1).then_some(group.label.as_str());
+        let other = machine
+            .as_deref()
+            .filter(|_| tab.environment_id() != split.anchor.environment_id());
+        let detail = project.into_iter().chain(other).collect::<Vec<_>>().join(" · ");
+        col()
+            .grow(1.)
+            .shrink()
+            .min_w(0.)
+            .child(text(title.clone()).font(TEXT_SM).color(ink).wrap().max_lines(2))
+            .children(
+                (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(p.muted_foreground).truncate_fade()),
+            )
+    } else {
+        name(&title, &p).color(ink).grow(1.)
+    };
+    let machine_text = machine
+        .as_deref()
+        .filter(|_| !member)
+        .map(|label| text(label).font(TEXT_XS).color(p.dim).truncate_fade().max_w(88.));
     let chosen = item.clone();
     let asked = item.clone();
     let clicked = project.clone();
-    let description = if matches!(item, Item::Row(_)) && row.address().is_none() {
+    let mut description = if matches!(item, Item::Row(_)) && row.address().is_none() {
         format!("{} · {title}", program.name)
     } else {
         title.clone()
     };
+    if let Some(machine) = machine {
+        description.push_str(" on ");
+        description.push_str(&machine);
+    }
     line = line
         .label(description.as_str())
-        .help(description.as_str())
         .a11y_selected(selected)
         .focus_selected(selected)
-        .child(name(&title, &p).color(ink).grow(1.))
-        .children(machine)
+        .child(words)
+        .children(machine_text)
         .children(status_word(status(store, item), &p))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             hover::press(app, tx);
@@ -372,13 +427,17 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         })
         .on_secondary_press(move |app: &mut App, at, tx| (rows.open)(app, &owner, &asked, at, tx));
     if selected {
-        line = sidebar_selected(line, k);
+        line = if member {
+            line.fill(p.selected)
+        } else {
+            sidebar_selected(line, k)
+        };
     }
     if member || preview {
         return Some(line);
     }
     line = hover::trigger(line, key(item), 0.4, 0.3);
-    if matches!(item, Item::Row(_)) {
+    if !matches!(kind, Line::Mixed(_)) {
         let renamed = (project.clone(), row.clone());
         line = line.on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &renamed.0, &renamed.1, tx));
     }

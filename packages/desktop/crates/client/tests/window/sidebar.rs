@@ -104,6 +104,8 @@ async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_rest
     assert_eq!(rows[2]["row"], json!(row));
     assert_eq!(rows[2]["away"], true);
     after.restore(saved);
+    assert!(!order(&after).contains(row));
+    assert!(after.away(&cards).iter().any(|tab| &tab.row == row));
     after.select_tab(&cards, row);
     assert_eq!(order(&after), home);
     after.select_tab(&cards, &last);

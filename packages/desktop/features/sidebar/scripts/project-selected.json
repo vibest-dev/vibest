@@ -5,7 +5,7 @@
     { "t": 0.9, "type": "tap", "key": "project-h/quiet" }
   ],
   "expect": [
-    "any(.elements[]; .key == \"project-h/quiet\" and .itemSelected)",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"new-session-h/quiet\")",
     "all(.elements[]; .key != \"project-card-card\")"
   ]

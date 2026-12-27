@@ -17,6 +17,6 @@
   ],
   "expect": [
     "any(.elements[]; (.key // \"\" | startswith(\"panel-name-session:\")) and .label == \"Asker\")",
-    "any(.elements[]; .key == \"project-h/focus\" and .itemSelected)"
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture\" and .itemSelected)"
   ]
 }

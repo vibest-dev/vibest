@@ -49,16 +49,29 @@ pub fn register(app: &mut Builder) {
     app.slot(&ARCHIVING);
 }
 
-/// The menu of a session's or a terminal's tab.
+fn rename(project: &ProjectKey, key: &RowId) -> MenuEntry {
+    let (project, key) = (project.clone(), key.clone());
+    item("rename", &icons::SQUARE_PEN, "Rename…", move |app, tx| {
+        tabs::edit_row(app, &project, &key, tx)
+    })
+}
+
+/// The menu of a session, terminal or joined row.
 pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let key = match source {
         Item::Row(key) => key,
         Item::Split { split_id } => {
             let id = *split_id;
-            let mut entries = vec![item("separate", &icons::LAYERS, "Separate", move |app, _| {
+            let mut entries = vec![];
+            if store.item_projects(source).len() == 1
+                && let Some(split) = store.item_split(source)
+            {
+                entries.push(rename(project, &split.anchor));
+            }
+            entries.push(item("separate", &icons::LAYERS, "Separate", move |app, _| {
                 app[&STORE].separate(id)
-            })];
+            }));
             if let Some(target) = store.focused_row() {
                 entries.extend(splits(store, source, target, window));
             }
@@ -76,10 +89,7 @@ pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32
             app[&STORE].detach(&row)
         }));
     } else {
-        let renamed = put_away.clone();
-        entries.push(item("rename", &icons::SQUARE_PEN, "Rename…", move |app, tx| {
-            tabs::edit_row(app, &renamed.0, &renamed.1, tx);
-        }));
+        entries.push(rename(project, key));
         if let Some(target) = store.focused_row() {
             entries.extend(splits(store, source, target, window));
         }

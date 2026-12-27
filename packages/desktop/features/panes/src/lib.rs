@@ -100,6 +100,10 @@ pub(crate) struct Panes {
 
 pub(crate) static PANES: Slot<Panes> = Slot::new();
 
+pub fn editing_row(app: &App) -> bool {
+    app[&PANES].editing.is_some()
+}
+
 pub fn register(app: &mut Builder) {
     app.slot(&PANES)
         .layer(Layer::Sheet, peek::draw)
@@ -157,7 +161,7 @@ fn without_project(store: &Store, k: &Kit) -> El {
 
 /// Gives the keyboard to the conversation on screen, which the person chose, or to what is looked into.
 pub fn focus(app: &mut App, tx: &mut Tx) {
-    if app[&PANES].editing.is_some() {
+    if editing_row(app) {
         return;
     }
     let terminals = app[&PANES].terminals;

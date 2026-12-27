@@ -109,6 +109,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
             add: vibest_feature_panes::add_session,
             program: vibest_feature_panes::app_of,
             edit: vibest_feature_panes::edit_row,
+            editing: vibest_feature_panes::editing_row,
             field: vibest_feature_panes::editor,
             open: vibest_feature_panes::open_row_menu,
             menu: vibest_feature_panes::row_entries,

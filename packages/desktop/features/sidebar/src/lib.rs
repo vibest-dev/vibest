@@ -35,9 +35,10 @@ const BOTTOM: f32 = SPACING_4;
 
 #[derive(Clone, Copy)]
 pub struct Rows {
-    pub add: fn(&App, &ProjectKey, &Kit) -> El,
+    pub add: fn(&App, &ProjectKey, bool, &Kit) -> El,
     pub program: fn(&Store, &ProjectGroup, &RowId) -> &'static vibest_ui::apps::Row,
     pub edit: fn(&mut App, &ProjectKey, &RowId, &mut Tx),
+    pub editing: fn(&App) -> bool,
     pub field: fn(&App, &RowId, &Kit) -> Option<El>,
     pub open: fn(&mut App, &ProjectKey, &Item, PointerPress, &mut Tx),
     pub menu: fn(&App, &ProjectKey, &Item, (f32, f32)) -> Vec<MenuEntry>,

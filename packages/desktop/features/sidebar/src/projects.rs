@@ -42,7 +42,7 @@ pub type Added = Result<String, String>;
 
 /// A project's menu.
 pub struct Open {
-    project: ProjectKey,
+    pub(super) project: ProjectKey,
     at: PointerPress,
     shows_colors: bool,
 }
@@ -337,7 +337,9 @@ fn color_items(chosen: Option<&str>) -> Vec<MenuEntry> {
 pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let sidebar = &app[&SIDEBAR];
     let store = &app[&STORE];
-    let Some(anchor) = hover::open(app).filter(|_| sidebar.menu.is_none() && store.sidebar_open()) else {
+    let Some(anchor) = hover::open(app).filter(|_| {
+        sidebar.menu.is_none() && store.sidebar_open() && !sidebar.rows.is_some_and(|rows| (rows.editing)(app))
+    }) else {
         return;
     };
     let k = cx.kit();
@@ -417,7 +419,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 items = items.child(
                     row()
                         .center_y()
-                        .child((rows.add)(app, &section.project, &k))
+                        .child((rows.add)(app, &section.project, true, &k))
                         .child(name("New session", &p)),
                 );
             }
