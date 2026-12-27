@@ -106,7 +106,7 @@ async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &Ask
 
 fn drawn(shown: &Attention, key: &AskKey) -> Drawn {
     match shown.forms.get(key) {
-        Some(Form::Filled(filled)) => filled.drawn().unwrap(),
+        Some(Form::Filled(filled)) => filled.drawn(),
         _ => panic!("the form is not there"),
     }
 }

@@ -625,6 +625,7 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
             let machine = machine.unwrap_or_else(|| HERE.into());
             format!("{machine} is disconnected. Answer when it is back.")
         }
+        Some(_) if info.ui.is_some() => "This form cannot be shown here. Open the session to answer.".into(),
         Some(_) => "No form for this one. Answer in the session, in your own words.".into(),
         None => "No session asked this, so there is no one to answer. Resolve it when it is done.".into(),
     };
