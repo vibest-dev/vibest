@@ -1,15 +1,27 @@
 appId: dev.vibest.mobile
 ---
 - runFlow: common/demo.yaml
-- runFlow:
-    file: common/open.yaml
-    env:
-      PAGE: /changes/00000000-0000-4000-8000-000000000001/ses_000000000021DemoDemoDemoDe
-- extendedWaitUntil:
-    visible: "2 files.*"
-    timeout: 60000
 - waitForAnimationToEnd
-- takeScreenshot: changes
-- tapOn: "src/retry.ts, .*"
+- takeScreenshot: home
+- scrollUntilVisible:
+    element: "Working"
+    centerElement: true
 - waitForAnimationToEnd
-- takeScreenshot: changes-folded
+- takeScreenshot: home-middle
+- scroll
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: home-end
+- swipe:
+    direction: DOWN
+    duration: 200
+- swipe:
+    direction: DOWN
+    duration: 200
+- swipe:
+    direction: DOWN
+    duration: 200
+- tapOn: "Search.*"
+- inputText: re
+- waitForAnimationToEnd
+- takeScreenshot: home-search

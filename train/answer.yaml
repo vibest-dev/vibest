@@ -4,90 +4,61 @@ appId: dev.vibest.mobile
 - runFlow:
     file: common/chat.yaml
     env:
-      CHAT: ses_000000000022DemoDemoDemoDe
+      CHAT: ses_000000000021DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: "Run this command.*"
+    visible: "Working.*"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: chat-permission
-- tapOn: "Yes"
-- extendedWaitUntil:
-    visible: "Make this edit.*"
-    timeout: 60000
+- takeScreenshot: chat-work
+- tapOn: "7 messages waiting"
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: chat-permission-edit
+- takeScreenshot: chat-waiting
 - tapOn:
-    id: message
+    text: ".*Send now.*"
+    index: 0
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: after-send-now
+- tapOn:
+    text: "[67] messages waiting"
+    optional: true
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: chat-permission-typing
+- swipe:
+    start: 50%,30%
+    end: 50%,42%
+    duration: 1000
+- scrollUntilVisible:
+    element: "Read 1 file, searched 1 time"
+    direction: UP
+    visibilityPercentage: 50
+    timeout: 60000
+- tapOn: "Read 1 file, searched 1 time"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-group
+- scrollUntilVisible:
+    element: "File upload.log"
+    direction: UP
+    visibilityPercentage: 50
+    timeout: 60000
+- tapOn: "File upload.log"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: chat-file
 - runFlow:
-    file: common/chat.yaml
-    env:
-      CHAT: ses_000000000023DemoDemoDemoDe
-- extendedWaitUntil:
-    visible: "Storage.*"
-    timeout: 60000
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: chat-question
-- tapOn: "In an object store.*"
-- tapOn: Next
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: chat-question-second
-- tapOn: "Small, for lists"
-- tapOn: Answer
-- extendedWaitUntil:
-    visible: ".* · In an object store, .*"
-    timeout: 60000
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: chat-question-answered
-- tapOn: ".* · In an object store, .*"
-- tapOn: "Question"
-- extendedWaitUntil:
-    visible: "Which sizes .*"
-    timeout: 30000
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: chat-question-opened
+    when:
+      platform: Android
+    commands:
+      - back
 - runFlow:
-    file: common/chat.yaml
-    env:
-      CHAT: ses_000000000024DemoDemoDemoDe
-- extendedWaitUntil:
-    visible: "Go on with this plan.*"
-    timeout: 60000
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Done|Close"
+- tapOn: About this agent
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: chat-plan
-- tapOn: Read plan
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: chat-plan-whole
-- tapOn: Close
-- tapOn: "Yes, and ask before edits"
-- extendedWaitUntil:
-    visible: ".* · 4 steps"
-    timeout: 60000
-- tapOn: ".* · 4 steps"
-- tapOn: "Plan"
-- extendedWaitUntil:
-    visible: "Import the old orders"
-    timeout: 30000
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: chat-plan-opened
-- runFlow:
-    file: common/chat.yaml
-    env:
-      CHAT: ses_000000000025DemoDemoDemoDe
-- extendedWaitUntil:
-    visible: "Grok Build is waiting.*"
-    timeout: 60000
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: chat-terminal
+- takeScreenshot: chat-about
