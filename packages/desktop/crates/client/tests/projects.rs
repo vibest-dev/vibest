@@ -17,6 +17,7 @@ use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::live::Snapshot;
+use vibest_client::store::sidebar::{Row, Section};
 use vibest_client::store::{Page, Store};
 use vibest_state::model::{AgentStatus, Session};
 use vibest_state::project_tabs::TabEntry;
@@ -154,26 +155,28 @@ async fn a_pair_stands_at_its_anchor_once_and_a_mixed_pair_leaves_no_empty_headi
     let section = |store: &Store, project: &ProjectKey| {
         store
             .sidebar_rows()
+            .projects
             .into_iter()
             .find(|s| &s.project == project)
             .unwrap()
     };
+    let items = |section: &Section| section.local.iter().map(|row| row.item().clone()).collect::<Vec<_>>();
     let home = section(&store, &cards);
-    let [a, b, c]: [Item; 3] = home.local.clone().try_into().unwrap();
+    let [a, b, c]: [Item; 3] = items(&home).try_into().unwrap();
     let left = store.item_rows(&a)[0].clone();
     let last = store.item_rows(&c)[0].clone();
     store.put(b.clone(), &left, Some(Side::Left));
     let local = store.item_of(&left);
-    assert_eq!(section(&store, &cards).local, [local.clone(), c.clone()]);
+    assert_eq!(items(&section(&store, &cards)), [local.clone(), c.clone()]);
     store.focus_row(&left);
     store.set_expanded(&cards, false);
-    assert_eq!(section(&store, &cards).local[0], local);
+    assert_eq!(items(&section(&store, &cards))[0], local);
     let single = section(&store, &idle);
-    assert!(single.single);
-    store.put(single.local[0].clone(), &last, Some(Side::Down));
+    assert!(matches!(single.local.as_slice(), [Row::Project(..)]));
+    store.put(items(&single).remove(0), &last, Some(Side::Down));
     let mixed = store.item_of(&last);
-    assert_eq!(section(&store, &cards).mixed, std::slice::from_ref(&mixed));
-    assert_eq!(section(&store, &cards).local, std::slice::from_ref(&local));
+    assert_eq!(section(&store, &cards).mixed, [Row::Mixed(mixed.clone())]);
+    assert_eq!(items(&section(&store, &cards)), std::slice::from_ref(&local));
     assert!(!section(&store, &idle).visible);
     let projects: Vec<_> = store
         .item_projects(&mixed)
@@ -213,14 +216,12 @@ async fn a_helper_at_the_front_keeps_the_remaining_pair_in_the_sidebar_after_res
     before.focus_row(&c);
     let (mut after, _) = receiving(&service, before.snapshot().as_ref().clone());
     after.restore(before.saved());
-    let rows = after
-        .sidebar_rows()
-        .into_iter()
-        .find(|section| section.project == cards)
-        .unwrap()
-        .local;
-    assert_eq!(rows.iter().filter(|item| **item == pair).count(), 1);
-    assert!(!rows.contains(&Item::Row(b.clone())));
+    let rows = after.sidebar_rows();
+    let rows: Vec<_> = rows.all().map(Row::item).collect();
+    assert_eq!(rows.iter().filter(|item| **item == &pair).count(), 1);
+    assert!(!rows.contains(&&Item::Row(b.clone())));
+    after.pin_item(&pair, true);
+    assert_eq!(after.sidebar_rows().pinned, [Row::Item(pair.clone())]);
     after.show_item(pair.clone());
     assert_eq!(after.focused_row(), Some(&b));
     after.step_group_row(-1);

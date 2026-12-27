@@ -1,14 +1,14 @@
 //! The order includes every item; only the viewport builds icons, text, handlers and animation.
 
 use super::{
-    ROW, ROW_GAP, SIDE, SIDEBAR, name,
-    projects::{open_menu, row_key, tile, toggle},
+    ROW, ROW_GAP, SIDE, SIDEBAR, name, pins,
+    projects::{open_menu, tile, toggle},
 };
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 use std::rc::Rc;
-use vibest_client::store::sidebar::Section;
-use vibest_client::store::{STORE, Store};
+use vibest_client::store::sidebar::{Row, Section, item_key, project_key};
+use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::machine_links::MachineLinkRow;
@@ -27,29 +27,9 @@ const INSET: f32 = SPACING_1_5 / 2.;
 /// The least that the name of the pane in use gets on the row of several projects.
 const FOCUS_ROOM: f32 = 56.;
 
-pub fn key(item: &Item) -> String {
-    match item {
-        Item::Row(row) => format!("session-row-{row}"),
-        Item::Split { split_id } => format!("split-row-{split_id}"),
-    }
-}
-
-pub fn selected(store: &Store) -> Option<String> {
-    if let Some(item) = store.sidebar_item() {
-        if let Item::Row(row) = &item
-            && let Some((project, _)) = store.item_entry(&item)
-            && matches!(store.group_rows(project).as_slice(),[one] if one.row==*row)
-        {
-            return Some(row_key(project));
-        }
-        return Some(key(&item));
-    }
-    store.group().map(|g| row_key(&g.key))
-}
-
 enum Line {
-    Project(Section, bool),
-    Mixed(Item),
+    Row(Row),
+    Project(ProjectKey, Vec<Item>, bool),
     Member(Item, bool),
     Preview(Item),
     /// One pane of the joined view whose card is open.
@@ -64,9 +44,10 @@ enum Line {
 impl Line {
     fn id(&self) -> String {
         match self {
-            Self::Project(section, _) => row_key(&section.project),
-            Self::Mixed(item) | Self::Member(item, _) => key(item),
-            Self::Preview(item) => format!("preview-{}", key(item)),
+            Self::Row(row) => row.key(),
+            Self::Project(project, ..) => project_key(project),
+            Self::Member(item, _) => item_key(item),
+            Self::Preview(item) => format!("preview-{}", item_key(item)),
             Self::Pane(row) | Self::Beside(row) => format!("preview-pane-{row}"),
             Self::Machine(link) => format!("machine-{}", link.environment_id),
             Self::Unread(i, _) => format!("notice-{i}"),
@@ -75,29 +56,24 @@ impl Line {
     }
 }
 
-pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &Rc<Kit>) -> El {
+pub fn projects(app: &App, sections: Vec<Section>, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &Rc<Kit>) -> El {
     let store = &app[&STORE];
     let active = store.sidebar_item();
     let mut lines = vec![];
-    for mut section in store.sidebar_rows() {
-        lines.extend(section.mixed.drain(..).map(Line::Mixed));
+    for section in sections {
+        lines.extend(section.mixed.into_iter().map(Line::Row));
         if !section.visible {
             continue;
         }
-        let mut shown = vec![];
-        if !section.single {
-            let open = store.expanded(&section.project);
-            section.local.retain(|item| {
-                if open || Some(item) == active.as_ref() {
-                    shown.push(item.clone());
-                    false
-                } else {
-                    true
-                }
-            });
+        if let [Row::Project(..)] = section.local.as_slice() {
+            lines.extend(section.local.into_iter().map(Line::Row));
+            continue;
         }
+        let open = store.expanded(&section.project);
+        let items = section.local.iter().map(|row| row.item().clone());
+        let (shown, hidden): (Vec<_>, Vec<_>) = items.partition(|item| open || Some(item) == active.as_ref());
         let count = shown.len();
-        lines.push(Line::Project(section, count > 0));
+        lines.push(Line::Project(section.project, hidden, count > 0));
         lines.extend(
             shown
                 .into_iter()
@@ -110,8 +86,12 @@ pub fn projects(app: &App, links: Vec<MachineLinkRow>, unread: Vec<String>, k: &
     list("project-rows", lines, k)
 }
 
+pub fn pinned(rows: Vec<Row>, k: &Rc<Kit>) -> El {
+    list("pinned-rows", rows.into_iter().map(Line::Row).collect(), k)
+}
+
 pub fn preview(section: &Section, beside: Vec<RowId>, k: &Rc<Kit>) -> El {
-    let local = section.local.iter().cloned().map(Line::Preview);
+    let local = section.local.iter().map(|row| Line::Preview(row.item().clone()));
     let lines = local.chain(beside.into_iter().map(Line::Beside));
     let lines = lines.chain([Line::New(section.project.clone())]).collect();
     list("preview-rows", lines, k)
@@ -162,8 +142,13 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
                     .child(name("New session", &p)),
             );
         }
-        Line::Project(section, framed) => (header(app, section, *framed, k)?, *framed, true, false),
-        Line::Mixed(item) => (item_row(app, item, line, k)?, false, false, false),
+        Line::Row(Row::Project(project, item)) => {
+            (header(app, project, Some(item), &[], false, k)?, false, true, false)
+        }
+        Line::Row(Row::Mixed(item) | Row::Item(item)) => (item_row(app, item, line, k)?, false, false, false),
+        Line::Project(project, hidden, framed) => {
+            (header(app, project, None, hidden, *framed, k)?, *framed, true, false)
+        }
         Line::Member(item, last) => (item_row(app, item, line, k)?, true, false, *last),
         Line::Preview(item) => return Some(col().pb(ROW_GAP).child(item_row(app, item, line, k)?)),
         Line::Pane(row) | Line::Beside(row) => {
@@ -202,13 +187,13 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
     Some(col().pb(gap).child(frame.child(content)))
 }
 
-fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
+fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item], framed: bool, k: &Kit) -> Option<El> {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let rows = app[&SIDEBAR].rows?;
-    let project = section.project.clone();
+    let project = project.clone();
     let group = store.group_of(&project)?;
-    let id = row_key(&project);
+    let id = project_key(&project);
     let asked = project.clone();
     let mut line = sidebar_row(&p)
         .key(id.clone())
@@ -217,13 +202,11 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
         .child(tile(app, group, SIZE_TILE_SM))
         .on_secondary_press(move |app: &mut App, at, tx| open_menu(app, &asked, at, tx));
     let clicked = project.clone();
-    let empty = !framed && section.local.is_empty();
+    let empty = !framed && alone.is_none() && hidden.is_empty();
     let active = store.group().is_some_and(|g| g.key == project);
     let held = app[&SIDEBAR].menu.as_ref().is_some_and(|open| open.project == project) || hover::open(app) == Some(&id);
     let add = (rows.add)(app, &project, empty || held, k);
-    let source = if let [item @ Item::Row(row)] = section.local.as_slice()
-        && section.single
-    {
+    let source = if let Some(item @ Item::Row(row)) = alone {
         if let Some(field) = (rows.field)(app, row, k) {
             return Some(line.child(field));
         }
@@ -242,7 +225,13 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
         line = line
             .child(name(&group.label, &p).grow(1.))
             .child(add)
-            .on_press(move |app: &mut App| app[&STORE].open_start(&clicked, None));
+            .on_press(move |app: &mut App| {
+                if app[&STORE].group_rows(&clicked).is_empty() {
+                    app[&STORE].open_start(&clicked, None);
+                } else {
+                    app[&STORE].open(Page::Project(clicked.clone()));
+                }
+            });
         Moved::Project(project.clone())
     } else {
         let arrow = if store.expanded(&project) {
@@ -264,7 +253,7 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
                     .map(|machine| name(machine, &p).font(TEXT_XS).color(p.dim)),
             )
             .child(icon(arrow, SIZE_ICON_SM).color(p.dim));
-        let summary = loudest(section.local.iter().map(|item| store.item_status(item)));
+        let summary = loudest(hidden.iter().map(|item| store.item_status(item)));
         line = line
             .child(title)
             .child(add)
@@ -272,10 +261,16 @@ fn header(app: &App, section: &Section, framed: bool, k: &Kit) -> Option<El> {
             .on_press(move |app: &mut App| toggle(app, &clicked));
         Moved::Project(project.clone())
     };
-    if active && (section.single || empty || (!framed && store.start().is_some())) {
+    let without_row = empty && store.sidebar_item().is_none();
+    if active && (alone.is_some() || without_row || (!framed && store.start().is_some())) {
         line = sidebar_selected(line, k).a11y_selected(true).focus_selected(true);
     }
     let line = movable(hover::trigger(line, id.clone(), 0.4, 0.3), source, &group.label);
+    if let Some(item) = alone
+        && store.is_pinned(item)
+    {
+        return Some(pins::sortable(app, line, id, item, &p));
+    }
     let accepts = project.clone();
     Some(between(
         app,
@@ -343,7 +338,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         p.muted_foreground
     };
     let ring = if selected { p.card } else { p.sidebar };
-    let (icons, title) = if matches!(kind, Line::Mixed(_)) {
+    let (icons, title) = if matches!(kind, Line::Row(Row::Mixed(_))) {
         let projects = store.item_projects(item);
         let names = projects
             .iter()
@@ -416,7 +411,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
             .children(
                 (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(p.muted_foreground).truncate_fade()),
             )
-    } else if matches!(kind, Line::Mixed(_)) {
+    } else if matches!(kind, Line::Row(Row::Mixed(_))) {
         let used = store.item_split(item)?.layout.focused();
         let (_, used) = store.displayed(used)?;
         // The pane in use is named where there is room for it. Without, its name wraps to a line that is not seen.
@@ -479,20 +474,23 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     if member || preview {
         return Some(line);
     }
-    line = hover::trigger(line, key(item), 0.4, 0.3);
-    if !matches!(kind, Line::Mixed(_)) {
+    line = hover::trigger(line, item_key(item), 0.4, 0.3);
+    if !matches!(kind, Line::Row(Row::Mixed(_))) {
         let renamed = (project.clone(), row.clone());
         line = line.on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &renamed.0, &renamed.1, tx));
     }
     let line = movable(line, Moved::Item(item.clone()), &title);
+    if store.is_pinned(item) {
+        return Some(pins::sortable(app, line, item_key(item), item, &p));
+    }
     let (target, accepts) = (row.clone(), project.clone());
     let (to, project) = (row.clone(), project.clone());
     Some(between(
         app,
         line,
-        key(item),
+        item_key(item),
         &p,
-        move |app, moved: &Moved| matches!(moved,Moved::Item(Item::Row(row)) if row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].all_tabs(&accepts).any(|tab|&tab.row==row)),
+        move |app, moved: &Moved| matches!(moved,Moved::Item(item @ Item::Row(row)) if !app[&STORE].is_pinned(item) && row!=&target && row.address().is_some()==target.address().is_some() && app[&STORE].all_tabs(&accepts).any(|tab|&tab.row==row)),
         move |app, moved, after| {
             if let Moved::Item(Item::Row(row)) = moved {
                 app[&STORE].place_group_row(&project, row, &to, after)
