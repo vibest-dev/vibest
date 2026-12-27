@@ -1,0 +1,22 @@
+packages/state/test/sidebar-rows.test.ts
+  s_68a889615ba304::t_fc50ba6616bd38 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9a7808502e605d47f56d6cbcf1a60fb96e87b728",
+  "prompts": {},
+  "sessions": {
+    "s_68a889615ba304": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd4dd8ab-06a1-40e0-a109-1f6e588b7eaf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_fc50ba6616bd38": 2
+  }
+}
