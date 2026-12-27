@@ -1,0 +1,107 @@
+packages/desktop/features/chat/scripts/says-what-was-chosen.json
+  s_b817ac30d8f1cd::t_39789ec5b2c68d 159-177,179-200,205
+packages/desktop/features/chat/src/step.rs
+  s_b817ac30d8f1cd::t_2130915f3fa436 28,31,39,42,44,52,59,121,125,155-156,158-165,168-169,171-178,181-185,225-236,264-267,269-271,273-274
+packages/desktop/features/chat/src/cards.rs
+  s_b817ac30d8f1cd::t_a106f5cf1e63df 212-214
+  s_b817ac30d8f1cd::t_3e61fa48c9e081 1-166,168-211,215-349,351-363
+  s_b817ac30d8f1cd::t_e8b1a27c709210 167
+  s_b817ac30d8f1cd::t_6209e836aa60c5 350
+  s_b817ac30d8f1cd::t_bd757e0bd59d9c 364-389
+packages/desktop/features/chat/src/conversation.rs
+  s_b817ac30d8f1cd::t_53bb53fe803b0f 88
+  s_b817ac30d8f1cd::t_5a965f495d5f92 251-252
+  s_b817ac30d8f1cd::t_4532e0cceb1321 75
+  s_b817ac30d8f1cd::t_339c08dce50fd9 38,267,322,326,329
+packages/desktop/features/chat/src/stories.rs
+  s_b817ac30d8f1cd::t_42cd283c111fc4 79-95,193,259-276,293-294,300
+packages/desktop/features/chat/scripts/opens-a-plan.json
+  s_b817ac30d8f1cd::t_db60ef701117ba 1-180
+packages/desktop/features/chat/src/rows.rs
+  s_b817ac30d8f1cd::t_a5df8e008d0bcf 87-88
+  s_b817ac30d8f1cd::t_da37ee0479a396 9
+  s_b817ac30d8f1cd::t_44a91698b4545c 505-513,515-522
+packages/desktop/features/chat/scripts/leads-to-the-to-dos.json
+  s_b817ac30d8f1cd::t_91662881df4949 158-176,178-196,201
+packages/desktop/features/chat/scripts/leads-to-the-helpers.json
+  s_b817ac30d8f1cd::t_6eadb6edea2784 264-282,284-302,307
+.github/workflows/ci.yml
+  s_b817ac30d8f1cd::t_8e483441081a18 128
+packages/desktop/features/chat/src/lib.rs
+  s_b817ac30d8f1cd::t_3e58f30cde5428 8
+packages/desktop/features/chat/scripts/shows-what-it-opened.json
+  s_b817ac30d8f1cd::t_7778226757ab0a 25,31-102
+packages/desktop/features/chat/src/turns.rs
+  s_b817ac30d8f1cd::t_f33828e6c6e579 133-134
+  s_b817ac30d8f1cd::t_b51c333d7abad1 9
+  s_b817ac30d8f1cd::t_cfd325d2b8be06 17
+  s_b817ac30d8f1cd::t_a2660c2b0452a3 358-360
+  s_b817ac30d8f1cd::t_36892597605f52 426
+  s_b817ac30d8f1cd::t_b1d7bc799f12b4 440
+  s_b817ac30d8f1cd::t_da127e2816fe89 455-456
+  s_b817ac30d8f1cd::t_01360ba8c8cc6a 463
+  s_b817ac30d8f1cd::t_70225874ab8ef5 336-337
+  s_b817ac30d8f1cd::t_293509b767701e 433
+  s_b817ac30d8f1cd::t_80ba998cd9fc64 464
+  s_b817ac30d8f1cd::t_42ecf6f34212b5 417,419
+packages/desktop/features/chat/src/progress.rs
+  s_b817ac30d8f1cd::t_30e592665cc708 17,20,53-56,59-60,62-63,134,139-146,153,160,170-171,173-174,180-181
+  s_b817ac30d8f1cd::t_6e76450186cfef 182,203-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "178912c324b482094496d725db20e79f1558ac19",
+  "prompts": {},
+  "sessions": {
+    "s_b817ac30d8f1cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32625ac7-2a7b-4a5a-9114-ea6fe4926a50",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_01360ba8c8cc6a": 2,
+    "t_0c7a62e46429a6": 2,
+    "t_2130915f3fa436": 2,
+    "t_293509b767701e": 2,
+    "t_2e2a6ab49f59f2": 2,
+    "t_30e592665cc708": 2,
+    "t_36892597605f52": 2,
+    "t_39789ec5b2c68d": 2,
+    "t_3e58f30cde5428": 2,
+    "t_3e61fa48c9e081": 2,
+    "t_42cd283c111fc4": 2,
+    "t_42ecf6f34212b5": 2,
+    "t_44a91698b4545c": 2,
+    "t_4532e0cceb1321": 2,
+    "t_53bb53fe803b0f": 2,
+    "t_5a965f495d5f92": 2,
+    "t_5c0d62f177c9e6": 2,
+    "t_6209e836aa60c5": 2,
+    "t_6eadb6edea2784": 2,
+    "t_70225874ab8ef5": 2,
+    "t_7778226757ab0a": 2,
+    "t_80ba998cd9fc64": 2,
+    "t_8e483441081a18": 2,
+    "t_8ff54229d77779": 2,
+    "t_91662881df4949": 2,
+    "t_a106f5cf1e63df": 2,
+    "t_a2660c2b0452a3": 2,
+    "t_a5df8e008d0bcf": 2,
+    "t_a89b048ba24c58": 2,
+    "t_b1d7bc799f12b4": 2,
+    "t_b51c333d7abad1": 2,
+    "t_b9c3e3821ea011": 2,
+    "t_c657ad6919dbfa": 2,
+    "t_cfd325d2b8be06": 2,
+    "t_da127e2816fe89": 2,
+    "t_da37ee0479a396": 2,
+    "t_db60ef701117ba": 2,
+    "t_e8b1a27c709210": 2,
+    "t_f33828e6c6e579": 2
+  }
+}
