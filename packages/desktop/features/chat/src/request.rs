@@ -19,7 +19,7 @@ use vibest_api::manual::FormValue;
 use vibest_api::types::{SessionForm, SessionPermission, SessionStepKind as Kind};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::asked::{Ask, Offer, Question, Reply, fill, kind_of};
+use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind_of};
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::style::{
     CARD_INSET_X, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON_SM, TEXT_BASE_SEMIBOLD, TEXT_SM,
@@ -528,6 +528,7 @@ impl Drawn<'_> {
             "" => &asked.action,
             title => title,
         };
+        let title = self.not_said_above(asked, title);
         // The title is whole, also a long path: it wraps.
         let sign = icon(glyph(kind_of(asked)), SIZE_ICON_SM).color(self.p.blocked);
         let head = row()
@@ -536,6 +537,7 @@ impl Drawn<'_> {
             .gap(INLINE_GAP)
             .child(row().h(TEXT_SM.line_height).center_y().child(sign))
             .child(self.title(title).grow(1.0).shrink().min_w(0.0));
+        let head = (!title.is_empty()).then_some(head);
         let detail = match &self.card.edit {
             Some(edit) => {
                 let name = self.name("edit");
@@ -555,12 +557,25 @@ impl Drawn<'_> {
             None if asked.detail.is_empty() || asked.detail == asked.title => None,
             None => Some(output(&self.name("asked"), &self.card.detail, self.k)),
         };
-        [head]
-            .into_iter()
+        head.into_iter()
             .chain(detail)
             .chain(self.facts(&asked.facts))
             .chain([self.offered(None)])
             .collect()
+    }
+
+    /// The title without the name of a tool that the headline of the page Attention has said, over the card.
+    fn not_said_above<'t>(&self, asked: &SessionPermission, title: &'t str) -> &'t str {
+        let session = asking::pane_at(self.pane).and_then(|pane| self.app[&STORE].session_at(pane));
+        let Some(session) = session.filter(|_| kind_of(asked) == Kind::Other) else {
+            return title;
+        };
+        let line = said(session, Some(&self.card.ask)).line;
+        match title.split_once(" · ") {
+            Some((name, rest)) if line.ends_with(name) => rest,
+            None if line.ends_with(title) => "",
+            _ => title,
+        }
     }
 
     fn plan(&self, form: &SessionForm) -> Vec<El> {
