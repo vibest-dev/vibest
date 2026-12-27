@@ -1,0 +1,50 @@
+apps/vibest-herdr-app-layout/src/shared/focus-target.ts
+  s_9f4a655912c16d::t_7379ae6549f941 27-28,81-91
+  s_9f4a655912c16d::t_54889950e7df49 92-93
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/index.ts
+  s_9f4a655912c16d::t_7379ae6549f941 20,209-210,225
+apps/vibest-herdr-app-layout/README.md
+  s_9f4a655912c16d::t_7379ae6549f941 22-23,25,63-64
+  s_9f4a655912c16d::t_f2ea677a578597 14
+docs/features/herdr-core.md
+  s_9f4a655912c16d::t_7379ae6549f941 10-14
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/sidebar.ts
+  s_9f4a655912c16d::t_7379ae6549f941 72
+apps/vibest-herdr-app-layout/src/shared/project-tabs-store.ts
+  s_9f4a655912c16d::t_7379ae6549f941 24,148-153
+  s_9f4a655912c16d::t_d5b5c08910bf10 154
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects-view.ts
+  s_9f4a655912c16d::t_2fa19e3c779e67 304,306
+  s_9f4a655912c16d::t_7379ae6549f941 200,233,272,274-275,277-278,281
+  s_9f4a655912c16d::t_8a256c11ab4b32 276
+  s_9f4a655912c16d::t_a0afc9982ede1f 305
+apps/vibest-herdr-app-layout/src/shared/session-ui.ts
+  s_9f4a655912c16d::t_7379ae6549f941 86-89,95,383-386,409,553,601-604
+apps/vibest-herdr-app-layout/src/shared/focus-target.test.ts
+  s_9f4a655912c16d::t_7379ae6549f941 8-14,128-137
+  s_9f4a655912c16d::t_99dd5af8cde757 138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8a73f9ff77877fc88f440db62a0b28d3bd418346",
+  "prompts": {},
+  "sessions": {
+    "s_9f4a655912c16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ce8dfdfa-f6ed-40a1-a3fb-37bbe97e77f4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2fa19e3c779e67": 7,
+    "t_7379ae6549f941": 7,
+    "t_8581ad87438479": 7,
+    "t_8a256c11ab4b32": 7,
+    "t_ceb03a6063dc15": 7,
+    "t_f2ea677a578597": 7
+  }
+}
