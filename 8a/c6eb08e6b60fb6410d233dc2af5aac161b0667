@@ -1,0 +1,42 @@
+packages/state/src/project-focus.ts
+  s_68a889615ba304::t_3e33cc283358d4 69
+  s_68a889615ba304::t_3c1ad60063cd3b 68,70-77,89,94
+packages/state/test/sidebar-rows.test.ts
+  s_68a889615ba304::t_d7af9af16208a1 106-129
+packages/state/test/project-focus.test.ts
+  s_68a889615ba304::t_4a2724ee363f96 134-165
+packages/state/src/project-groups.ts
+  s_68a889615ba304::t_de0402af4c0cf5 211-234,236-237
+packages/state/src/sidebar-rows.ts
+  s_68a889615ba304::t_1337ab08e26abe 1,79,81,89,110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8ac6eb08e6b60fb6410d233dc2af5aac161b0667",
+  "prompts": {},
+  "sessions": {
+    "s_68a889615ba304": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd4dd8ab-06a1-40e0-a109-1f6e588b7eaf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0345aad12b0329": 1,
+    "t_209af35ef34327": 1,
+    "t_3e33cc283358d4": 1,
+    "t_4a2724ee363f96": 1,
+    "t_759b2c3c99955c": 1,
+    "t_825914e8a6d736": 1,
+    "t_8553d60811a8d9": 1,
+    "t_c4b859656badb6": 1,
+    "t_ce6ec2fe6c72fe": 1,
+    "t_d29c951ca7a67e": 1,
+    "t_d532031e292870": 1,
+    "t_d7af9af16208a1": 1
+  }
+}
