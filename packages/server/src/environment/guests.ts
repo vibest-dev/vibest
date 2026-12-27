@@ -59,8 +59,21 @@ const make = Effect.gen(function* () {
   const live = new Map<string, Set<Iroh.Connection>>()
   let accepting = false
 
+  const remove = Effect.fnUntraced(function* (id: Environment.Id) {
+    const removed = yield* remoteStore.removeGuest(id)
+
+    if (removed !== undefined)
+      yield* Effect.forEach([...(live.get(removed.publicKey) ?? [])], (connection) => connection.refuse("revoked"), {
+        discard: true,
+      })
+
+    return removed
+  })
+
   const phones = Effect.gen(function* () {
-    yield* remoteStore.removeUnusedPhones((yield* Clock.currentTimeMillis) - Duration.toMillis(PHONE_IDLE))
+    const since = (yield* Clock.currentTimeMillis) - Duration.toMillis(PHONE_IDLE)
+
+    for (const phone of yield* remoteStore.phones) if (phone.usedAt <= since) yield* remove(phone.id)
 
     return yield* remoteStore.phones
   })
@@ -236,16 +249,13 @@ const make = Effect.gen(function* () {
     }),
 
     revoke: Effect.fn("Guests.revoke")(function* (environmentId: Environment.Id) {
-      const guest = yield* remoteStore.removeGuest(environmentId)
+      const guest = yield* remove(environmentId)
 
       if (guest === undefined)
         return yield* GuestNotFound.of(environmentId, [
           ...(yield* remoteStore.guests).map((row) => row.environmentId),
           ...(yield* remoteStore.phones).map((row) => row.id),
         ])
-      yield* Effect.forEach([...(live.get(guest.publicKey) ?? [])], (connection) => connection.refuse("revoked"), {
-        discard: true,
-      })
 
       return { environmentId, name: guest.name }
     }),

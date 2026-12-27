@@ -2132,10 +2132,10 @@ func (v EnvironmentInviteTarget) MarshalJSON() ([]byte, error) {
 }
 
 type EnvironmentInvited struct {
-	Code      string `json:"code"`
-	Name      string `json:"name"`
-	ExpiresAt Float  `json:"expiresAt"`
-	Url       string `json:"url"`
+	Code      string  `json:"code"`
+	Name      string  `json:"name"`
+	ExpiresAt Float   `json:"expiresAt"`
+	Url       *string `json:"url,omitzero"`
 }
 
 func (v EnvironmentInvited) MarshalJSON() ([]byte, error) {

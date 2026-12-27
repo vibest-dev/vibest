@@ -244,13 +244,13 @@ func environmentInvite(m *Matches) int {
 		if err != nil {
 			return 1, err
 		}
-		if isTerminal(os.Stdout.Fd()) {
-			drawn, err := qrText(invited.Url)
+		if invited.Url != nil && isTerminal(os.Stdout.Fd()) {
+			drawn, err := qrText(*invited.Url)
 			if err != nil {
 				return 1, err
 			}
 			WriteStdout(drawn)
-			WriteStdoutLine(invited.Url)
+			WriteStdoutLine(*invited.Url)
 			notice("Phone: scan the code with the Vibest app, or paste the link")
 		}
 		WriteStdoutLine("vibest environment add " + invited.Name + " --" + inviteFlag + " " + invited.Code)

@@ -62,12 +62,14 @@ open on either side. The phone makes its key pair once, for all its environments
 store. Letting the same phone in again changes its name and keeps its place in the list.
 
 - The phone is in when the app shows B's projects, and when the same link is refused the second time.
-- It stays in over restarts of vibestd and of the phone. 30 days without use end it.
+- It stays in over restarts of vibestd and of the phone. 30 days without use end it, as a revoke does.
 - It acts as the user on B, as the web UI does ([D18](server.md#d18-web-ui-sign-in)), and also reaches the environments
   that B reaches.
 - Removing the environment on the phone ends the phone's own place in B's list. When B does not answer then, the app says
   that B still lists the phone and how to revoke it there.
-- A phone that was revoked says that it was signed out, in one sentence, and stays signed out until it scans a new code.
+- A phone that is revoked says that it was signed out, in one sentence, and stays signed out until it scans a new code.
+  Revoked while it is offline, it learns that when it connects again. When vibestd was restarted in between and nobody
+  else is left who may connect, vibestd no longer listens, and the phone says that the environment does not answer.
 - The app holds one connection per environment and one event stream in it. It ends the stream when the app goes to the
   background and connects anew when it is back. A connection without a sign of life for 45 seconds is replaced. While it
   cannot connect it tries again every 3 seconds, later every 30, and at once when the phone's network is back. It says

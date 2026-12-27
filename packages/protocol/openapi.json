@@ -41496,8 +41496,7 @@
         "required": [
           "code",
           "name",
-          "expiresAt",
-          "url"
+          "expiresAt"
         ],
         "additionalProperties": false
       },

@@ -111,6 +111,14 @@ func TestAnUpgradeOverAnInviteNeedsVibestdOnTheVersionOfTheCommand(t *testing.T)
 	}
 }
 
+func TestAnInviteOfAVibestdThatLetsInNoPhoneIsTheCommandAlone(t *testing.T) {
+	h := newHarness(t, false)
+	out, reqs := h.mockScript(t, []string{"environment", "invite"}, ok200(pingWith("0.0.8", "")), ok200(`{"code":"vbi1_abc","name":"mini","expiresAt":1}`))
+	if out.Code != 0 || out.Stdout != "vibest environment add mini --invite vbi1_abc\n" || len(reqs) != 2 {
+		t.Fatalf("%+v %+v", out, reqs)
+	}
+}
+
 func TestEnvironmentAddressRequiresALowercaseUUIDv4(t *testing.T) {
 	h := newHarness(t, false)
 	for _, args := range [][]string{

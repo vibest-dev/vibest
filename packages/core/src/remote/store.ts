@@ -140,17 +140,6 @@ export const make = Effect.gen(function* () {
       tx(publish(EnvironmentEvent.PhoneUsed, { phoneId })).pipe(Effect.asVoid, Effect.orDie),
     ),
 
-    removeUnusedPhones: Effect.fn("RemoteStore.removeUnusedPhones")((since: number) =>
-      tx(
-        Effect.gen(function* () {
-          const unused = (yield* readPhones(sql)).filter((row) => row.usedAt <= since)
-          yield* Effect.forEach(unused, ({ id }) => publish(EnvironmentEvent.PhoneRemoved, { phoneId: id }), {
-            discard: true,
-          })
-        }),
-      ).pipe(Effect.orDie),
-    ),
-
     removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>
       tx(
         Effect.gen(function* () {

@@ -292,7 +292,7 @@ export const Invited = Schema.Struct({
   code: Schema.String,
   name: Name.annotateKey({ description: "This environment's name, to add it under on the other machine" }),
   expiresAt: Schema.Number,
-  url: Schema.String.annotateKey({
+  url: Schema.optionalKey(Schema.String).annotateKey({
     description: "The link for the Vibest app on a phone, to show as a QR code. When it or code is used, both end",
   }),
 }).annotate({ identifier: "EnvironmentInvited" })

@@ -52,7 +52,7 @@ interface PendingStream {
   readonly queue: Queue.Queue<Uint8Array, Cause.Done | HttpClientError.HttpClientError>
 }
 
-export const pipeHttpClient = (socket: Socket.Socket) =>
+export const pipeHttpClient = (socket: Socket.Socket, ended: () => void = () => undefined) =>
   Effect.gen(function* () {
     const reader = yield* socket.reader
     const writer = yield* socket.writer
@@ -72,7 +72,12 @@ export const pipeHttpClient = (socket: Socket.Socket) =>
       })
 
     const failAll = (err: Error) => {
-      if (closedError === undefined) closedError = err
+      if (closedError === undefined) {
+        closedError = err
+
+        ended()
+      }
+
       Deferred.doneUnsafe(handshake, Exit.fail(err))
 
       for (const [id, entry] of streams) {

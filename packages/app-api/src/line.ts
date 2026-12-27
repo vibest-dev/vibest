@@ -1,6 +1,6 @@
 import { pipeHttpClient } from "@vibest/client/pipe"
 import { PhoneLink } from "@vibest/schema/phone-link"
-import { Data, Duration, Effect, FiberSet, Layer, Predicate, RcRef, Schema, type Scope } from "effect"
+import { Data, Deferred, Duration, Effect, Exit, FiberSet, Layer, Predicate, RcRef, Schema, type Scope } from "effect"
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http"
 import * as Socket from "effect/socket/Socket"
 
@@ -94,13 +94,18 @@ export const lineLayer = (
         acquire: Effect.gen(function* () {
           if (refused) return yield* new LineRefused({ message: "signed out" })
           const line = yield* dial
-          const http = yield* pipeHttpClient(socketOf(line)).pipe(Effect.catch((error) => reasonOf(line, error)))
+          const ended = yield* Deferred.make<void>()
+
+          const http = yield* pipeHttpClient(socketOf(line), () => Deferred.doneUnsafe(ended, Exit.void)).pipe(
+            Effect.catch((error) => reasonOf(line, error)),
+          )
 
           yield* Effect.promise(() => line.closed()).pipe(
             Effect.map((message) => {
               refused = message.includes(REFUSED)
-              run(RcRef.invalidate(held))
             }),
+            Effect.raceFirst(Effect.andThen(Deferred.await(ended), Effect.sleep(REASON_WAIT))),
+            Effect.andThen(Effect.sync(() => run(RcRef.invalidate(held)))),
             Effect.forkScoped,
           )
 

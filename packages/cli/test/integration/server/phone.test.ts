@@ -54,7 +54,7 @@ const redeem = (phone: Phone, link: PhoneLink.Link, secret = link.secret) =>
 
 const invite = (on: Stack) => on.cli(on.raw["server.environment"]["environment.invite"]())
 const listed = (on: Stack) => on.cli(on.raw["server.environment"]["environment.list"]({}))
-const linkFrom = (on: Stack) => Effect.map(invite(on), ({ url }) => PhoneLink.decode(url)!)
+const linkFrom = (on: Stack) => Effect.map(invite(on), ({ url }) => PhoneLink.decode(url!)!)
 
 describe("a phone", () => {
   it.live("comes in once with the link, calls and listens with its key, and is out as soon as it is revoked", () => {
@@ -73,7 +73,7 @@ describe("a phone", () => {
         assert.lengthOf(net.bound, 0)
 
         const { url } = yield* user["environment.invite"]()
-        const link = PhoneLink.decode(url)!
+        const link = PhoneLink.decode(url!)!
         assert.deepStrictEqual(link.relays, [RELAY])
         const phone = yield* phoneOn(net, 5)
         const other = yield* phoneOn(net, 6)
@@ -145,11 +145,11 @@ describe("a phone", () => {
         )
 
       const first = yield* invite(b)
-      yield* redeem(phone, PhoneLink.decode(first.url)!)
+      yield* redeem(phone, PhoneLink.decode(first.url!)!)
       assert.include((yield* Effect.flip(add(first.code))).message, "used, expired or wrong")
 
       const second = yield* invite(b)
-      const link = PhoneLink.decode(second.url)!
+      const link = PhoneLink.decode(second.url!)!
       assert.notStrictEqual(link.secret, InviteCode.decode(second.code)!.secret)
       yield* add(second.code)
       assert.strictEqual((yield* Effect.flip(redeem(phone, link)))._tag, "LineRefused")
@@ -181,12 +181,13 @@ describe("a phone", () => {
       yield* redeem(phone, link)
       const { usedAt } = (yield* listed(b)).phones![0]!
       yield* TestClock.adjust("20 days")
-      yield* phone.dial(link, "pipe")
+      const line = yield* phone.dial(link, "pipe")
       yield* until(listed(b), ({ phones }) => phones![0]!.usedAt > usedAt)
       yield* TestClock.adjust("20 days")
       assert.lengthOf((yield* listed(b)).phones!, 1)
       yield* TestClock.adjust(Guests.PHONE_IDLE)
       assert.lengthOf((yield* listed(b)).phones!, 0)
+      assert.strictEqual(yield* Effect.promise(() => line.closed()), REFUSED)
     }).pipe(Effect.provide(services)),
   )
 })
