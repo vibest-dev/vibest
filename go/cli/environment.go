@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"rsc.io/qr"
+
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
 )
@@ -59,16 +61,22 @@ func savedEnvironments(page api.EnvironmentListResponse) []namedEnvironment {
 	return saved
 }
 
-func guestEnvironments(page api.EnvironmentListResponse) []namedEnvironment {
-	var guests []namedEnvironment
-	for _, each := range page.Guests {
-		status := "not connected"
-		if each.Connected {
-			status = "connected"
-		}
-		guests = append(guests, namedEnvironment{each.Name, each.EnvironmentID, "invite code", status})
+func connectedText(connected bool) string {
+	if connected {
+		return "connected"
 	}
-	return guests
+	return "not connected"
+}
+
+func guestsAndPhones(page api.EnvironmentListResponse) []namedEnvironment {
+	var allowed []namedEnvironment
+	for _, each := range page.Guests {
+		allowed = append(allowed, namedEnvironment{each.Name, each.EnvironmentID, "invite code", connectedText(each.Connected)})
+	}
+	for _, each := range page.Phones {
+		allowed = append(allowed, namedEnvironment{each.Name, each.PhoneId, "phone", connectedText(each.Connected)})
+	}
+	return allowed
 }
 
 func environmentNotFound(given string) error {
@@ -76,12 +84,21 @@ func environmentNotFound(given string) error {
 }
 
 func environmentNamed(ui Ui, name string, among []namedEnvironment) (string, error) {
-	var found []namedEnvironment
-	var choices []string
+	var found, similar []namedEnvironment
 	for _, each := range among {
 		if each.name == name {
-			found, choices = append(found, each), append(choices, each.String())
+			found = append(found, each)
 		}
+		if strings.EqualFold(each.name, name) {
+			similar = append(similar, each)
+		}
+	}
+	if len(found) == 0 {
+		found = similar
+	}
+	var choices []string
+	for _, each := range found {
+		choices = append(choices, each.String())
 	}
 	switch {
 	case len(found) == 0:
@@ -144,16 +161,16 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:      "invite",
-				About:     "Print the command that connects another machine to this one, with no ssh between them",
-				LongAbout: "Makes an invite code and prints the vibest environment add command to run on the other machine, which can then run agents here. The code works once and within 10 minutes, and gives control of this machine: send it only to a machine you trust. Both machines need internet access. Only the user may run it",
+				About:     "Let a phone or another environment connect to this one, with no ssh between them",
+				LongAbout: "Prints the vibest environment add command to run in the other environment, which can then run agents here, and in a terminal also a QR code for the Vibest app on a phone. It works once, within 10 minutes, and gives control of this environment: give it only to one you trust. Both sides need internet access. Only the user may run it",
 				Run:       environmentInvite,
-				Prints:    "one line: the command to run on the other machine",
+				Prints:    "one line: the command to run in the other environment; in a terminal, the QR code and its link before it",
 			},
 			{
 				Name:  "revoke",
-				About: "Stop a machine added by an invite code from connecting to this one, and close its connection at once. guests in vibest environment ls lists them. Only the user may run it",
+				About: "Stop an environment or a phone that came in by a code from connecting to this one, and close its connection at once. vibest environment ls lists them under guests and phones. Only the user may run it",
 				Args: []*Arg{
-					environmentArg(guestEnvironments),
+					environmentArg(guestsAndPhones),
 				},
 				Run:     environmentRevoke,
 				Returns: []string{"environment.revoke"},
@@ -180,7 +197,7 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:    "ls",
-				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and guests, the ones an invite code lets connect to it. Use vibest api experimental.environment.load --environment-id <environment-id> to read one environment's load",
+				About:   "This environment's ID, the environments it connects to (their IDs, connection status, runtimes and whether their terminals are visible here) and those that may connect to it: environments under guests, phones under phones. Use vibest api experimental.environment.load --environment-id <environment-id> to read one environment's load",
 				Run:     environmentLs,
 				Returns: []string{"environment.list"},
 			},
@@ -227,10 +244,46 @@ func environmentInvite(m *Matches) int {
 		if err != nil {
 			return 1, err
 		}
+		if isTerminal(os.Stdout.Fd()) {
+			drawn, err := qrText(invited.Url)
+			if err != nil {
+				return 1, err
+			}
+			WriteStdout(drawn)
+			WriteStdoutLine(invited.Url)
+			notice("Phone: scan the code with the Vibest app, or paste the link")
+		}
 		WriteStdoutLine("vibest environment add " + invited.Name + " --" + inviteFlag + " " + invited.Code)
-		notice("Run it on the other machine. The code gives control of this machine; it works once, within 10 minutes")
+		notice("Run it in the other environment. Whoever uses it controls this one; it works once, within 10 minutes")
 		return 0, nil
 	})
+}
+
+const qrMargin = 2
+
+func qrText(text string) (string, error) {
+	code, err := qr.Encode(text, qr.L)
+	if err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	for y := -qrMargin; y < code.Size+qrMargin; y += 2 {
+		out.WriteString("\x1b[38;5;16;48;5;231m")
+		for x := -qrMargin; x < code.Size+qrMargin; x++ {
+			switch top, bottom := code.Black(x, y), code.Black(x, y+1); {
+			case top && bottom:
+				out.WriteString("█")
+			case top:
+				out.WriteString("▀")
+			case bottom:
+				out.WriteString("▄")
+			default:
+				out.WriteString(" ")
+			}
+		}
+		out.WriteString("\x1b[0m\n")
+	}
+	return out.String(), nil
 }
 
 func environmentRevoke(m *Matches) int {

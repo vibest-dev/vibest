@@ -22,14 +22,25 @@ export const layer = Layer.effectDiscard(
 
     yield* bus.project(
       EnvironmentEvent.GuestAdded,
-      ({ data, created }) => sql`INSERT INTO guest (environment_id, public_key, name, created_at)
-        VALUES (${data.environmentId}, ${data.publicKey}, ${data.name}, ${created})
-        ON CONFLICT (environment_id) DO UPDATE SET name = excluded.name`,
+      ({ data, created }) => sql`INSERT INTO guest (id, kind, environment_id, public_key, name, created_at)
+        VALUES (${data.environmentId}, 'environment', ${data.environmentId}, ${data.publicKey}, ${data.name}, ${created})
+        ON CONFLICT (id) DO UPDATE SET name = excluded.name`,
     )
     yield* bus.project(
       EnvironmentEvent.GuestRemoved,
-      ({ data }) => sql`DELETE FROM guest WHERE environment_id=${data.environmentId}`,
+      ({ data }) => sql`DELETE FROM guest WHERE id=${data.environmentId}`,
     )
+    yield* bus.project(
+      EnvironmentEvent.PhoneAdded,
+      ({ data, created }) => sql`INSERT INTO guest (id, kind, public_key, name, created_at, used_at)
+        VALUES (${data.phoneId}, 'phone', ${data.publicKey}, ${data.name}, ${created}, ${created})
+        ON CONFLICT (id) DO UPDATE SET name = excluded.name, used_at = excluded.used_at`,
+    )
+    yield* bus.project(
+      EnvironmentEvent.PhoneUsed,
+      ({ data, created }) => sql`UPDATE guest SET used_at=${created} WHERE id=${data.phoneId}`,
+    )
+    yield* bus.project(EnvironmentEvent.PhoneRemoved, ({ data }) => sql`DELETE FROM guest WHERE id=${data.phoneId}`)
 
     yield* bus.project(
       EnvironmentEvent.Connected,

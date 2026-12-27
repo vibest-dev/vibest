@@ -47,11 +47,9 @@ import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
 import * as VibestPlugin from "@vibest/plugin/builtin"
 import { FakeRuntime, type FakeRuntimeOptions } from "@vibest/plugin/fakes/fake-runtime"
-import { TailscaleUnavailable } from "@vibest/schema/device"
 import { Environment, type EnvironmentKind } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
 import { Server } from "@vibest/schema/server"
-import { Devices } from "@vibest/server/devices"
 import { Iroh } from "@vibest/server/environment/iroh"
 import { Kind } from "@vibest/server/environment/kind"
 import { Load } from "@vibest/server/environment/load"
@@ -60,7 +58,6 @@ import { ServerHandlers } from "@vibest/server/handlers/server"
 import { HeapDump } from "@vibest/server/heap-dump"
 import { services } from "@vibest/server/services"
 import { Stop } from "@vibest/server/stop"
-import { Tailscale } from "@vibest/server/tailscale"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { Upgrade } from "@vibest/server/upgrade"
 import { WebLogin } from "@vibest/server/web-login"
@@ -287,13 +284,6 @@ const defaultTransport = Layer.succeed(Ssh.Spawn, noTransport)
 
 const noIroh: Iroh.Bind["Service"] = () => Effect.fail(new Iroh.IrohFailed({ message: "no iroh in this test" }))
 
-const noTailscale: Tailscale.Interface = {
-  name: Effect.fail(new TailscaleUnavailable({ reason: "not_installed" })),
-  served: () => Effect.succeed(undefined),
-  serve: () => Effect.void,
-  off: () => Effect.void,
-}
-
 const sessionsDecorated = (
   decorate: (
     sessions: Session.Interface,
@@ -402,7 +392,6 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Upgrade.node,
       HeapDump.node,
       WebLogin.node,
-      Devices.node,
       WorktreeLocation.node,
       plugins.host,
       Agents.node,
@@ -427,7 +416,6 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       RepositoryUrl.node.replace(defaultSsh),
       Ssh.spawnNode.replace(defaultTransport),
       Iroh.bindNode.replace(Layer.succeed(Iroh.Bind, noIroh)),
-      Tailscale.node.replace(Layer.succeed(Tailscale.Service, noTailscale)),
       Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {
@@ -474,7 +462,6 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly sshHosts?: Readonly<Record<string, string>>
   readonly transport?: Ssh.Spawn["Service"]
   readonly iroh?: Iroh.Bind["Service"]
-  readonly tailscale?: Tailscale.Interface
   readonly sessions?: (
     sessions: Session.Interface,
     sessionStore: SessionStore.Interface,
@@ -523,7 +510,6 @@ export const sessionFrom = (options: TestOptions = {}) =>
       RepositoryUrl.node.replace(sshHosts(options.sshHosts)),
       Ssh.spawnNode.replace(transportLayer(options.transport)),
       Iroh.bindNode.replace(Layer.succeed(Iroh.Bind, options.iroh ?? noIroh)),
-      Tailscale.node.replace(Layer.succeed(Tailscale.Service, options.tailscale ?? noTailscale)),
       ...(options.worktreeSetup === undefined
         ? []
         : [WorktreeSetup.node.replace(Layer.succeed(WorktreeSetup.Service, { run: options.worktreeSetup }))]),

@@ -129,11 +129,13 @@ func TestEnvironmentAddressRequiresALowercaseUUIDv4(t *testing.T) {
 const (
 	boxEnvironmentID   = "00000000-0000-4000-8000-000000000003"
 	otherEnvironmentID = "00000000-0000-4000-8000-000000000004"
+	phoneID            = "00000000-0000-4000-8000-000000000005"
 	namedPage          = `{"environmentId":"` + localEnvironmentID + `","data":[` +
 		`{"name":"mini","environmentId":"` + peerEnvironmentID + `","target":{"type":"ssh","destination":"u@mini"},"status":"connected"},` +
 		`{"name":"box","environmentId":"` + boxEnvironmentID + `","target":{"type":"ssh","destination":"u@box"},"status":"needs_login"},` +
 		`{"name":"box","environmentId":"` + otherEnvironmentID + `","target":{"type":"iroh"},"status":"unreachable"}],"cursor":{},` +
-		`"guests":[{"environmentId":"` + otherEnvironmentID + `","name":"laptop","connected":true,"createdAt":1}]}`
+		`"guests":[{"environmentId":"` + otherEnvironmentID + `","name":"laptop","connected":true,"createdAt":1}],` +
+		`"phones":[{"phoneId":"` + phoneID + `","name":"iPhone","connected":false,"createdAt":1,"usedAt":1}]}`
 	ambiguousBox = "AmbiguousEnvironment: 2 environments are named box:\n" +
 		"  box, ssh u@box, needs_login, " + boxEnvironmentID + "\n" +
 		"  box, invite code, unreachable, " + otherEnvironmentID + "\n" +
@@ -177,6 +179,11 @@ func TestCommandsSendTheUUIDOfANamedEnvironment(t *testing.T) {
 	out, reqs = h.mockScript(t, []string{"environment", "revoke", "laptop"}, ok200(namedPage), ok200(revoked))
 	if out.Code != 0 || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/guest/"+otherEnvironmentID {
 		t.Errorf("revoke: %+v %+v", out, reqs)
+	}
+	revoked = `{"environmentId":"` + phoneID + `","name":"iPhone"}`
+	out, reqs = h.mockScript(t, []string{"environment", "revoke", "iphone"}, ok200(namedPage), ok200(revoked))
+	if out.Code != 0 || len(reqs) != 2 || reqs[1].Method != "DELETE" || reqs[1].Route != "/api/environment/guest/"+phoneID {
+		t.Errorf("revoke a phone: %+v %+v", out, reqs)
 	}
 	out, reqs = h.mockScript(t, []string{"read", "ses_1", "--environment", "mini"}, ok200(namedPage), ok200(`{"text":"hi"}`))
 	if out.Code != 0 || len(reqs) != 2 || reqs[0].Headers[sock.HeaderEnvironmentID] != "" || reqs[1].Route != "/api/session/ses_1/read" || reqs[1].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {
@@ -261,5 +268,22 @@ func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
 	ui := newScriptedUI(false, "")
 	if code, err := offerHC(ui, true, "mb", "u@b", none, "/bin/hc", func(string, ...string) int { return 3 }); code != 1 || err == nil || !strings.Contains(err.Error(), command) {
 		t.Fatalf("%d %v", code, err)
+	}
+}
+
+func TestQRTextDrawsSquareRowsOfOneWidth(t *testing.T) {
+	drawn, err := qrText("vibest://connect?link=0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(strings.TrimSuffix(drawn, "\n"), "\n")
+	for _, row := range rows {
+		cells := strings.TrimSuffix(strings.TrimPrefix(row, "\x1b[38;5;16;48;5;231m"), "\x1b[0m")
+		if width := len([]rune(cells)); width < len(rows)*2-1 || width > len(rows)*2 {
+			t.Fatalf("a row is %d wide for %d rows", width, len(rows))
+		}
+	}
+	if !strings.Contains(rows[1], "█▀▀▀▀▀█") {
+		t.Errorf("no finder pattern in %q", rows[1])
 	}
 }

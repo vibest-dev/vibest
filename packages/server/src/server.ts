@@ -11,7 +11,6 @@ import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effe
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
-import { Devices } from "./devices.ts"
 import { Forward } from "./environment/forward.ts"
 import { Kind } from "./environment/kind.ts"
 import { Relay } from "./environment/relay.ts"
@@ -32,7 +31,6 @@ import { CodeModeHandler } from "./handlers/codemode.ts"
 import { CommandHandler } from "./handlers/command.ts"
 import { CredentialHandler } from "./handlers/credential.ts"
 import { DebugHandler } from "./handlers/debug.ts"
-import { DeviceHandler } from "./handlers/device.ts"
 import { EnvironmentHandler } from "./handlers/environment.ts"
 import { EventHandler } from "./handlers/event.ts"
 import { FsHandler } from "./handlers/fs.ts"
@@ -101,7 +99,6 @@ export const handlersCore = Layer.mergeAll(
   FsHandler,
   VcsHandler,
   WebHandler,
-  DeviceHandler,
 ).pipe(
   Layer.provide(PersonSession.layer.pipe(Layer.provideMerge(routingLayer), Layer.provideMerge(CallerChecks.layer))),
 )
@@ -159,7 +156,6 @@ export const handlerDeps = [
   Upgrade.node,
   HeapDump.node,
   WebLogin.node,
-  Devices.node,
   App.node,
   Identity.node,
   WorktreeLocation.node,

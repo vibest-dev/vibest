@@ -18,8 +18,8 @@ import {
 } from "@vibest/client/pipe-frame"
 import { Forbidden } from "@vibest/protocol/errors"
 import type { Environment } from "@vibest/schema/environment"
-import { HEADERS, VIA_HEADER, viaOf } from "@vibest/schema/headers"
-import { Effect, FiberMap, Option, Predicate, Schema, Stream } from "effect"
+import { AUTHORIZATION_HEADER, HEADERS, VIA_HEADER, viaOf } from "@vibest/schema/headers"
+import { Effect, FiberMap, Option, Predicate, Result, Schema, Stream } from "effect"
 import { HttpBody, type HttpClient, HttpClientRequest, HttpMethod } from "effect/http"
 import type * as Socket from "effect/socket/Socket"
 
@@ -40,6 +40,8 @@ const FRAMING = new Set([
   "upgrade",
 ])
 
+const IDENTITY = new Set([AUTHORIZATION_HEADER, "cookie", "origin"])
+
 const VIBEST: ReadonlySet<string> = new Set(HEADERS.map((header) => header.name))
 
 const textEncoder = new TextEncoder()
@@ -59,21 +61,41 @@ const joined = (chunks: ReadonlyArray<Uint8Array>) => {
   return merged
 }
 
-export const admitted = (head: Head, guest: Environment.Id): Readonly<Record<string, string>> | undefined => {
+type Admitted = Result.Result<Readonly<Record<string, string>>, string>
+
+const carried = (head: Head) => {
   const headers = head.headers.map(([name, value]) => [name.toLowerCase(), value] as const)
-  const via = headers.filter(([name]) => name === VIA_HEADER)
 
-  if (headers.some(([name, value]) => !HEADER_NAME.test(name) || !HEADER_VALUE.test(value))) return undefined
-  const kept = headers.filter(([name]) => !FRAMING.has(name))
-
-  if (via.length === 1 && via[0]![1] === viaOf(guest)) return Object.fromEntries(kept)
-
-  return via.length === 0 && head.method === "GET" && head.path === PING_PATH
-    ? Object.fromEntries(kept.filter(([name]) => !VIBEST.has(name)))
-    : undefined
+  return headers.some(([name, value]) => !HEADER_NAME.test(name) || !HEADER_VALUE.test(value))
+    ? undefined
+    : headers.filter(([name]) => !FRAMING.has(name))
 }
 
-export const servePipe = (socket: Socket.Socket, guest: Environment.Id, http: HttpClient.HttpClient) =>
+export const admitted =
+  (guest: Environment.Id) =>
+  (head: Head): Admitted => {
+    const refusal = Result.fail(`a call over this connection must say it comes from ${guest}`)
+    const headers = carried(head)
+    const via = headers?.filter(([name]) => name === VIA_HEADER)
+
+    if (headers === undefined || via === undefined) return refusal
+
+    if (via.length === 1 && via[0]![1] === viaOf(guest)) return Result.succeed(Object.fromEntries(headers))
+
+    return via.length === 0 && head.method === "GET" && head.path === PING_PATH
+      ? Result.succeed(Object.fromEntries(headers.filter(([name]) => !VIBEST.has(name))))
+      : refusal
+  }
+
+export const admittedPhone = (head: Head): Admitted => {
+  const headers = carried(head)
+
+  return headers === undefined
+    ? Result.fail("a header of this call cannot be read")
+    : Result.succeed(Object.fromEntries(headers.filter(([name]) => !IDENTITY.has(name))))
+}
+
+export const servePipe = (socket: Socket.Socket, admit: (head: Head) => Admitted, http: HttpClient.HttpClient) =>
   Effect.gen(function* () {
     const reader = yield* socket.reader
     const writer = yield* socket.writer
@@ -99,12 +121,12 @@ export const servePipe = (socket: Socket.Socket, guest: Environment.Id, http: Ht
 
     const answer = (streamId: number, head: Head, body: Uint8Array) =>
       Effect.gen(function* () {
-        const headers = admitted(head, guest)
+        const admission = admit(head)
 
-        if (headers === undefined || !HttpMethod.isHttpMethod(head.method) || !PATH.test(head.path)) {
+        if (Result.isFailure(admission) || !HttpMethod.isHttpMethod(head.method) || !PATH.test(head.path)) {
           const refusal = new Forbidden({
             method: `${head.method} ${head.path}`,
-            message: `a call over this connection must say it comes from ${guest}`,
+            message: Result.isFailure(admission) ? admission.failure : "this call cannot be read",
           })
 
           return yield* respond(
@@ -114,6 +136,8 @@ export const servePipe = (socket: Socket.Socket, guest: Environment.Id, http: Ht
             Stream.succeed(textEncoder.encode(JSON.stringify(refusal))),
           )
         }
+
+        const headers = admission.success
 
         const request = HttpClientRequest.make(head.method)(`${PIPE_BASE}${head.path}`).pipe(
           body.byteLength === 0

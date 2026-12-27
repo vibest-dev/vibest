@@ -74,6 +74,7 @@ export class Bind extends Context.Service<
 export const bindNode = LayerNode.unbound(Bind)
 
 export interface Interface {
+  readonly relays: Effect.Effect<ReadonlyArray<string>>
   readonly endpoint: Effect.Effect<Endpoint, IrohFailed, Scope.Scope>
 }
 
@@ -136,7 +137,10 @@ const make = Effect.gen(function* () {
     idleTimeToLive: IDLE,
   })
 
-  return Service.of({ endpoint: RcRef.get(shared) })
+  return Service.of({
+    relays: Effect.map(config.current, ({ relays = [] }) => relays),
+    endpoint: RcRef.get(shared),
+  })
 })
 
 export const layer = Layer.effect(Service, make)

@@ -26,10 +26,11 @@ export const EnvironmentHandler = HttpApiBuilder.group(VibestApi, "server.enviro
 
     return handlers
       .handle("environment.list", () =>
-        Effect.map(Effect.all([environments.listing, guests.list]), ([data, guests]) => ({
+        Effect.map(Effect.all([environments.listing, guests.list]), ([data, allowed]) => ({
           ...pageReply({ data }),
           environmentId: self.id,
-          guests,
+          name: self.name,
+          ...allowed,
         })),
       )
       .handle("environment.add", ({ payload: { name, target } }) => environments.add(name, target))

@@ -154,13 +154,13 @@ export class GuestNotFound extends GuidedError<GuestNotFound>()(
   "GuestNotFound",
   { environmentId: Id, known: Schema.Array(Id), message: Schema.String },
   404,
-  () => ({ action: "Use the ID of a guest that `vibest environment ls` lists.", actionBy: "user" }),
+  () => ({ action: "Use the ID of one that `vibest environment ls` lists under guests or phones.", actionBy: "user" }),
 ) {
   static of(environmentId: Id, known: ReadonlyArray<Id>) {
     return new GuestNotFound({
       environmentId,
       known,
-      message: `${environmentId} is not a guest here; ${known.length === 0 ? "there are none" : "guests: " + known.join(", ")}`,
+      message: `${environmentId} has no access here; ${known.length === 0 ? "there are none" : "guests: " + known.join(", ")}`,
     })
   }
 }
@@ -292,6 +292,9 @@ export const Invited = Schema.Struct({
   code: Schema.String,
   name: Name.annotateKey({ description: "This environment's name, to add it under on the other machine" }),
   expiresAt: Schema.Number,
+  url: Schema.String.annotateKey({
+    description: "The link for the Vibest app on a phone, to show as a QR code. When it or code is used, both end",
+  }),
 }).annotate({ identifier: "EnvironmentInvited" })
 
 export type Invited = typeof Invited.Type
@@ -305,7 +308,20 @@ export const Guest = Schema.Struct({
 
 export type Guest = typeof Guest.Type
 
-export const Revoked = Schema.Struct({ environmentId: Id, name: Schema.String }).annotate({
+export const Phone = Schema.Struct({
+  phoneId: Id,
+  name: Schema.String,
+  connected: Schema.Boolean,
+  createdAt: Schema.Number,
+  usedAt: Schema.Number.annotate({ description: "When it last connected, to the day; 30 days later its access ends" }),
+}).annotate({ identifier: "EnvironmentPhone", description: "A phone that may connect to this environment" })
+
+export type Phone = typeof Phone.Type
+
+export const Revoked = Schema.Struct({
+  environmentId: Id,
+  name: Schema.String,
+}).annotate({
   identifier: "EnvironmentRevoked",
 })
 

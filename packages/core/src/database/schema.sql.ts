@@ -138,7 +138,7 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string>) =>
 
     const expected = pending
       ? []
-      : objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, ...WORKFLOW_SCHEMA, ...DEVICE_SCHEMA])
+      : objectsOf([...LOG_SCHEMA, ...PROJECTION_SCHEMA, ...AUTOMATION_SCHEMA, ...WORKFLOW_SCHEMA])
 
     for (const { type, name, statement } of expected) {
       const found = rows.find((row) => row.type === type && row.name === name)
@@ -243,10 +243,13 @@ export const PROJECTION_SCHEMA = [
     created_at   INTEGER NOT NULL
   , public_key TEXT) STRICT`,
   `CREATE TABLE guest (
-    environment_id TEXT PRIMARY KEY,
+    id             TEXT PRIMARY KEY,
+    kind           TEXT NOT NULL CHECK (kind IN ('environment', 'phone')),
+    environment_id TEXT UNIQUE,
     public_key     TEXT NOT NULL UNIQUE,
     name           TEXT NOT NULL,
-    created_at     INTEGER NOT NULL
+    created_at     INTEGER NOT NULL,
+    used_at        INTEGER
   ) STRICT`,
   `CREATE TABLE remote (
     id           TEXT PRIMARY KEY CHECK (${uuid("id")}),
@@ -413,16 +416,6 @@ export const WORKFLOW_SCHEMA = [
   `CREATE INDEX workflow_step_session ON workflow_step (session_id)`,
 ]
 
-export const DEVICE_SCHEMA = [
-  `CREATE TABLE device (
-    id         TEXT PRIMARY KEY,
-    name       TEXT NOT NULL,
-    token_hash TEXT NOT NULL UNIQUE,
-    created_at INTEGER NOT NULL,
-    used_at    INTEGER NOT NULL
-  ) STRICT`,
-]
-
 export const PROJECTION_TABLES = {
   project: "id",
   project_repository: "path",
@@ -433,7 +426,7 @@ export const PROJECTION_TABLES = {
   execution: "session_id, id",
   inbox: "recipient_session_id, id",
   environment: "environment_id",
-  guest: "environment_id",
+  guest: "id",
   remote: "id",
   outbox: "id",
   issue: "id",

@@ -9,7 +9,7 @@ var commandGroups = []struct {
 	{"Session:", []string{"run", "send", "ls", "result", "read", "interrupt", "stop", "handoff", "archive", "session"}},
 	{"Project:", []string{"project", "issue", "attention", "automation", "workflow"}},
 	{"Tools:", []string{"mcp", "skill"}},
-	{"Others:", []string{"api", "config", "agent", "harness", "auth", "secret", "status", "doctor", "server", "environment", "device", "upgrade", "web", "completion"}},
+	{"Others:", []string{"api", "config", "agent", "harness", "auth", "secret", "status", "doctor", "server", "environment", "upgrade", "web", "completion"}},
 }
 
 func visibleCommand() *Command {
@@ -24,7 +24,6 @@ func visibleCommand() *Command {
 		mcpCommand(),
 		automationCommand(),
 		environmentCommand(),
-		deviceCommand(),
 		skillCommand(),
 		statusCommand(),
 		configCommand(),

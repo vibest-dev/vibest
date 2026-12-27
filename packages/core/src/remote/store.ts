@@ -20,6 +20,7 @@ import {
   deliverableOutbox,
   readEnvironments,
   readGuests,
+  readPhones,
   outboxOf,
   queueForRemote,
   remoteName,
@@ -28,7 +29,7 @@ import {
 
 export * as RemoteStore from "./store.ts"
 
-export type { EnvironmentRow, GuestRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.ts"
+export type { EnvironmentRow, GuestRow, OutboxRow, PhoneRow, RemoteScope, RemoteStart } from "./sql.ts"
 
 interface KeyOf {
   readonly environmentId: Environment.Id
@@ -121,14 +122,51 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
+    phones: readPhones(sql).pipe(Effect.orDie),
+
+    addPhone: Effect.fn("RemoteStore.addPhone")((phone: { readonly publicKey: string; readonly name: string }) =>
+      tx(
+        Effect.gen(function* () {
+          const known = (yield* readPhones(sql)).find((row) => row.publicKey === phone.publicKey)
+          const phoneId = known?.id ?? Environment.Id.make(yield* random.uuidV4())
+          yield* publish(EnvironmentEvent.PhoneAdded, { ...phone, phoneId })
+
+          return phoneId
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
+    phoneUsed: Effect.fn("RemoteStore.phoneUsed")((phoneId: Environment.Id) =>
+      tx(publish(EnvironmentEvent.PhoneUsed, { phoneId })).pipe(Effect.asVoid, Effect.orDie),
+    ),
+
+    removeUnusedPhones: Effect.fn("RemoteStore.removeUnusedPhones")((since: number) =>
+      tx(
+        Effect.gen(function* () {
+          const unused = (yield* readPhones(sql)).filter((row) => row.usedAt <= since)
+          yield* Effect.forEach(unused, ({ id }) => publish(EnvironmentEvent.PhoneRemoved, { phoneId: id }), {
+            discard: true,
+          })
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
     removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>
       tx(
         Effect.gen(function* () {
-          const row = (yield* readGuests(sql)).find((guest) => guest.environmentId === id)
+          const guest = (yield* readGuests(sql)).find((row) => row.environmentId === id)
 
-          if (row !== undefined) yield* publish(EnvironmentEvent.GuestRemoved, { environmentId: id })
+          if (guest !== undefined) {
+            yield* publish(EnvironmentEvent.GuestRemoved, { environmentId: id })
 
-          return row
+            return guest
+          }
+
+          const phone = (yield* readPhones(sql)).find((row) => row.id === id)
+
+          if (phone !== undefined) yield* publish(EnvironmentEvent.PhoneRemoved, { phoneId: id })
+
+          return phone
         }),
       ).pipe(Effect.orDie),
     ),

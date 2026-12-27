@@ -18,18 +18,22 @@ import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
+export const GUEST_PATH = "/api/environment/guest"
+
 const endpoints = HttpApiGroup.make("server.environment").add(
   HttpApiEndpoint.get("environment.list", "/api/environment", {
     success: Page("EnvironmentPage", Environment.Info, {
       environmentId: Environment.Id,
       guests: Schema.Array(Environment.Guest),
+      phones: Schema.optionalKey(Schema.Array(Environment.Phone)),
+      name: Schema.optionalKey(Schema.String).annotateKey({ description: "This environment's own name" }),
     }),
     error: [Forbidden],
   }).pipe(
     described("List environments", "open", {
       codemode: "offered",
       description:
-        "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, those added by code that may connect to it.",
+        "environmentId identifies the serving environment. The data array lists the environments it reaches; guests, the environments that may connect to it by code; phones, the phones that may.",
     }),
   ),
   HttpApiEndpoint.post("environment.add", "/api/environment", {
@@ -41,13 +45,21 @@ const endpoints = HttpApiGroup.make("server.environment").add(
     success: Environment.Invited,
     error: [Forbidden, EnvironmentInviteFailed],
   }).pipe(
-    described("Make a one-time code that lets another environment connect to this one", "user", { here: "link" }),
+    described("Make a one-time code that lets a phone or another environment connect to this one", "user", {
+      here: "link",
+    }),
   ),
-  HttpApiEndpoint.delete("environment.revoke", "/api/environment/guest/:environmentId", {
+  HttpApiEndpoint.delete("environment.revoke", `${GUEST_PATH}/:environmentId`, {
     params: Schema.Struct({ environmentId: Environment.Id }),
     success: Environment.Revoked,
     error: [Forbidden, GuestNotFound],
-  }).pipe(described("Stop an environment added by code from connecting to this one", "user", { here: "link" })),
+  }).pipe(
+    described("Stop an environment or a phone that came in by code from connecting to this one", "user", {
+      here: "link",
+      description:
+        "Takes the id of an environment under guests or of a phone under phones. The answer has it in environmentId.",
+    }),
+  ),
   HttpApiEndpoint.get("experimental.environment.load", "/api/experimental/environment/load", {
     success: EnvironmentLoad,
     error: [Forbidden, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
