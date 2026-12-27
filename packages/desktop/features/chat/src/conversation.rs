@@ -168,7 +168,9 @@ fn follow(app: &mut App, pane: &str) -> bool {
     page.is_read = true;
     let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane));
     let wants_older = page.wants_older(chat);
-    let unread = page.unread_parts();
+    // What was read before is still there when a step is opened again; the store reads it again itself when it changes.
+    let mut unread = page.unread_parts();
+    unread.retain(|part| store.chat_part(pane, part).is_none());
     let has_part = page.take_parts(|part| store.chat_part(pane, part));
     app[&CHATS].pages.insert(pane.into(), page);
     if wants_older {
@@ -320,7 +322,7 @@ impl Page {
         wants
     }
 
-    /// The parts of the opened steps that are still to be read. The store reads them again when they change.
+    /// The parts of the opened steps that are still to be read.
     pub fn unread_parts(&mut self) -> Vec<String> {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
         let parts = open.filter_map(|row| match &row.line {

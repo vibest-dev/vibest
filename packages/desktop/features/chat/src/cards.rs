@@ -77,6 +77,14 @@ fn read<T: DeserializeOwned>(value: &Value) -> Option<T> {
     T::deserialize(value).ok()
 }
 
+/// What a program recorded, where it did; None for data that is not of its type.
+fn recorded<T: DeserializeOwned>(output: &Value) -> Option<Option<T>> {
+    match output {
+        Value::Null => Some(None),
+        output => read(output).map(Some),
+    }
+}
+
 /// The person may have changed the plan before they agreed: then the output has theirs.
 fn plan(tool: &str, input: &Value, output: &Value) -> Option<String> {
     match tool {
@@ -84,7 +92,8 @@ fn plan(tool: &str, input: &Value, output: &Value) -> Option<String> {
             let agreed = read::<ClaudeExitPlanModeOutput>(output).and_then(|output| output.plan);
             agreed.or_else(|| read::<ClaudeExitPlanModeInput>(input)?.plan)
         }
-        _ => read::<GrokCreatePlanInput>(input)?.plan,
+        "CreatePlan" => read::<GrokCreatePlanInput>(input)?.plan,
+        _ => None,
     }
 }
 
@@ -98,7 +107,7 @@ fn question(words: String, choices: impl Iterator<Item = String>, chosen: Option
 
 fn claude_questions(input: &Value, output: &Value) -> Option<Card> {
     let input: ClaudeAskUserQuestionInput = read(input)?;
-    let output: Option<ClaudeAskUserQuestionOutput> = read(output);
+    let output: Option<ClaudeAskUserQuestionOutput> = recorded(output)?;
     let asked = input.questions.into_iter().map(|asked| {
         let chosen = output.as_ref().map(|output| {
             let notes = output.annotations.get(&asked.question);
@@ -125,7 +134,7 @@ fn claude_questions(input: &Value, output: &Value) -> Option<Card> {
 
 fn opencode_questions(input: &Value, output: &Value) -> Option<Card> {
     let input: OpenCodeQuestionInput = read(input)?;
-    let output: Option<OpenCodeQuestionOutput> = read(output);
+    let output: Option<OpenCodeQuestionOutput> = recorded(output)?;
     let asked = input.questions.into_iter().enumerate().map(|(at, asked)| {
         let chosen = output
             .as_ref()
@@ -144,7 +153,7 @@ fn opencode_questions(input: &Value, output: &Value) -> Option<Card> {
 
 fn grok_questions(input: &Value, output: &Value) -> Option<Card> {
     let input: GrokAskQuestionInput = read(input)?;
-    let output: Option<GrokAskQuestionOutput> = read(output);
+    let output: Option<GrokAskQuestionOutput> = recorded(output)?;
     let asked = input.questions.into_iter().map(|asked| {
         let chosen = output.as_ref().map(|output| {
             let answer = output.answers.iter().find(|answer| answer.question == asked.prompt);
@@ -168,7 +177,7 @@ fn grok_questions(input: &Value, output: &Value) -> Option<Card> {
 
 fn agy_questions(input: &Value, output: &Value) -> Option<Card> {
     let input: AgyAskQuestionInput = read(input)?;
-    let output: Option<AgyAskQuestionOutput> = read(output);
+    let output: Option<AgyAskQuestionOutput> = recorded(output)?;
     let asked = input.questions.into_iter().enumerate().map(|(at, asked)| {
         let chosen = output
             .as_ref()
@@ -400,5 +409,6 @@ mod tests {
         assert_eq!(card("pi", "question", &asked, &Value::Null), None);
         assert_eq!(card("claude", "AskUserQuestion", &asked, &Value::Null), None);
         assert_eq!(card("claude", "TodoWrite", &Value::Null, &Value::Null), None);
+        assert_eq!(card("agy", "ask_question", &asked, &json!({ "answers": "Here" })), None);
     }
 }

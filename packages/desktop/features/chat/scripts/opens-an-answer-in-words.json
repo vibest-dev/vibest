@@ -1,6 +1,5 @@
 {
   "fixture": "crates/state/fixtures/chat.json",
-  "scene": "chat",
   "answers": {
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
       "data": [
@@ -170,16 +169,89 @@
           }
         ]
       }
-    }
+    },
+    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": ""
+  },
+  "after": {
+    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/model": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A2612": {
+            "data": {
+              "id": "c41:2612",
+              "role": "assistant",
+              "metadata": {
+                "harness": "agy",
+                "time": 1799999931000,
+                "executionId": 5
+              },
+              "parts": [
+                {
+                  "type": "dynamic-tool",
+                  "toolName": "ask_question",
+                  "toolCallId": "toolu_04",
+                  "state": "output-available",
+                  "callProviderMetadata": {
+                    "vibest": {
+                      "ref": "c41:3000",
+                      "size": 420,
+                      "title": "Question",
+                      "kind": "other",
+                      "startedAt": 1799999931000,
+                      "endedAt": 1799999934000
+                    }
+                  },
+                  "input": {
+                    "questions": [
+                      {
+                        "question": "Where should the delivery day show?",
+                        "options": ["On the invoice", "At the checkout"],
+                        "is_multi_select": false
+                      }
+                    ]
+                  },
+                  "output": "These words come only when they are asked for again."
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
   },
   "events": [
     {
-      "t": 0.1,
+      "t": 0.6,
       "type": "tap",
-      "key": "chat-read"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
     {
-      "t": 1.2,
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.8,
+      "type": "tap",
+      "key": "chat-toolu_04"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "chat-runs-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "chat-run-claude-haiku-5-5"
+    },
+    {
+      "t": 3.8,
+      "type": "tap",
+      "key": "chat-toolu_04"
+    },
+    {
+      "t": 4.6,
       "type": "tap",
       "key": "chat-toolu_04"
     }
@@ -188,6 +260,8 @@
     "any(.elements[]; .key == \"chat-toolu_04\" and .expanded)",
     "any(.elements[]; .text == \"Where should the delivery day show?\")",
     "any(.elements[]; (.text // \"\") | contains(\"• At the checkout\"))",
-    "any(.elements[]; .text == \"The person wants it at the checkout.\")"
+    "any(.elements[]; .text == \"The person wants it at the checkout.\")",
+    "any(.elements[]; (.label // \"\") | contains(\"Haiku 5.5\"))",
+    "all(.elements[]; (.text // \"\") | contains(\"asked for again\") | not)"
   ]
 }
