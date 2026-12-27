@@ -85,8 +85,8 @@ state, number, Copy link, Open on GitHub and Refresh; the title; the author and 
 Description, Changes (hover for the changed files with per-file counts), Commits, Checks and Reviews.
 
 The tab runs read-only GitHub CLI commands on the project's machine, refreshing on open, on demand and every minute
-while visible. A missing CLI, missing login and being offline each have their own message. There are no GitHub write
-actions.
+while visible. A missing CLI, missing login, being offline and GitHub not answering
+("GitHub did not answer") each have their own message. There are no GitHub write actions.
 
 ## P11. Attention queue
 
