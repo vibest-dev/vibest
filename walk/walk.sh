@@ -51,18 +51,22 @@ run_phase() {
   local phase=$1 target=$2 count=$3
   stop_all
   rm -rf "$HOME/.vibest" "$HOME/shop" "$HOME/garden" "$app/mods" "$app/layouts" "$app/themes"
-  mkdir -p "$HOME/.vibest" "$app"
+  mkdir -p "$HOME/.vibest" "$app" "$root/walk-out/${phase}-${count}"
   echo '{"updates":"off","appearance":"light"}' > "$app/settings.json"
   echo '{"frame.welcomed":"skipped","layout":"vibest"}' > "$app/shared.json"
   build "$target" || return 1
-  PHASE=$phase TARGET=$target FILES=$count /usr/bin/python3 -u "$here/walk.py"
+  PHASE=$phase TARGET=$target FILES=$count OUT="$root/walk-out/${phase}-${count}" /usr/bin/python3 -u "$here/walk.py"
+  cat "$root/walk-out/${phase}-${count}/times.txt" >> "$root/walk-out/times.txt" 2>/dev/null || true
+  if [ "$phase" = before ]; then
+    cp "$root/walk-out/${phase}-${count}/before-fault.txt" "$root/walk-out/before-fault.txt" 2>/dev/null || true
+  fi
 }
 
 fault=0
 for count in $files 60000 100000; do
   echo "== before with $count files"
   if run_phase before "$before" "$count"; then
-    if grep -q '^fault yes' "$OUT/before-fault.txt" 2>/dev/null; then
+    if grep -q '^fault yes' "$root/walk-out/before-fault.txt" 2>/dev/null; then
       echo "before showed the fault with $count files"
       fault=1
       break
@@ -74,7 +78,7 @@ for count in $files 60000 100000; do
 done
 
 if [ "$fault" != 1 ]; then
-  echo "before never showed the fault" | tee "$OUT/before-missing.txt"
+  echo "before never showed the fault" | tee "$root/walk-out/before-missing.txt"
 fi
 
 echo "== after"
@@ -82,7 +86,8 @@ run_phase after "$head" "${AFTER_FILES:-30005}"
 after=$?
 
 stop_all
-cp "$HOME/.vibest/vibestd.log" "$OUT/" 2>/dev/null || true
+cp "$HOME/.vibest/vibestd.log" "$root/walk-out/" 2>/dev/null || true
+cp "$root/walk-out/after-${AFTER_FILES:-30005}/after-failed.txt" "$root/walk-out/after-failed.txt" 2>/dev/null || true
 if [ "$fault" = 1 ] && [ "$after" = 0 ]; then
   exit 0
 fi

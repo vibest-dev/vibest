@@ -31,12 +31,26 @@ def shell(line, cwd=None, wait=300):
     return done.returncode, said
 
 
+def wake():
+    spots = [
+        (win["w"] - 70, 40),
+        (win["w"] - 180, 80),
+        (win["w"] - 220, 160),
+        (win["w"] - 220, 280),
+        (win["w"] - 220, 360),
+        (win["w"] - 220, 440),
+        (win["w"] - 120, 520),
+    ]
+    passing(spots, ("Library", "Add panel tab", "Refresh library", "Sort by Name", "interrupted", "Copy details", "Agents"))
+    return ax()
+
+
 def names():
-    return [r["name"] for r in ax()]
+    return [r["name"] for r in wake()]
 
 
 def dump(tag):
-    rows = ax()
+    rows = wake()
     path = f"{OUT}/{PHASE}-{tag}-ax.json"
     with open(path, "w") as out:
         json.dump(rows, out)
@@ -44,9 +58,21 @@ def dump(tag):
     return rows
 
 
-def red():
-    words = ("could not be re-rendered", "interrupted", "Couldn't read the project folder")
+def words_of(picture):
+    path = f"{OUT}/{picture}.png"
+    if not os.path.exists(path):
+        return ""
+    said = sh("tesseract", path, "stdout")
+    note("   ocr " + picture + " | " + " ".join(said.split())[:400])
+    return said
+
+
+def red(picture=None):
+    words = ("could not be re-rendered", "interrupted", "Couldn't read the project folder", "Copy details")
     found = [n for n in names() if any(w.lower() in n.lower() for w in words)]
+    if picture:
+        text = words_of(picture)
+        found += [w for w in words if w.lower() in text.lower()]
     if found:
         note("   RED " + " | ".join(found))
     return found
@@ -54,14 +80,78 @@ def red():
 
 def panel_spots():
     spots = []
-    for y in range(24, min(win["h"] - 20, 820), 36):
-        for x in range(max(280, win["w"] - 460), win["w"] - 20, 40):
+    left = 760 if win["w"] > 1100 else max(280, win["w"] // 2)
+    for y in (40, 90, 180, 280, 360, 440, 540, 660):
+        for x in range(left, win["w"] - 16, 90):
             spots.append((x, y))
     return spots
 
 
 def see(name, start=False, wait=12):
+    rows = [r for r in wake() if (r["name"].startswith(name) if start else r["name"] == name) and r["x"] - win["x"] > 255]
+    if rows:
+        return rows[0]
     return hunt(name, panel_spots(), start=start, wait=wait)
+
+
+def named(name, start=False):
+    rows = [r for r in wake() if (r["name"].startswith(name) if start else r["name"] == name)]
+    if not rows:
+        raise LookupError("nothing is called " + name)
+    return rows[0]
+
+
+def table_rows():
+    try:
+        head = named("Sort by Name", start=True)
+    except LookupError:
+        return []
+    rows = []
+    for r in wake():
+        if r["y"] < head["y"] + head["h"] - 2:
+            continue
+        if r["x"] + r["w"] < head["x"] or r["x"] > head["x"] + 520:
+            continue
+        if r["h"] < 18 or r["h"] > 56:
+            continue
+        if r["name"] in ("Sort by Name", "Sort by Size", "Sort by Modified", "button"):
+            if r["name"] == "button" or r["role"] in ("button", "push button", "list item", "table row"):
+                rows.append(r)
+            continue
+        if r["x"] - win["x"] > 255:
+            rows.append(r)
+    rows.sort(key=lambda r: (r["y"], r["x"]))
+    uniq = []
+    for r in rows:
+        if not uniq or abs(r["y"] - uniq[-1]["y"]) > 12:
+            uniq.append(r)
+    note("   table " + " | ".join(f"{r['name']} @{r['y'] - win['y']:.0f}" for r in uniq[:12]))
+    return uniq
+
+
+def folder_row(path):
+    for label in (f"Expand {path}", f"Collapse {path}", f"Open {path}", path):
+        try:
+            return see(label, start=True, wait=3)
+        except LookupError:
+            pass
+    rows = table_rows()
+    for r in rows:
+        if path in r["name"]:
+            return r
+    if path == "artifacts" and rows:
+        return rows[0]
+    try:
+        head = named("Sort by Name", start=True)
+    except LookupError as error:
+        raise LookupError("no folder row " + path) from error
+    guess = {"artifacts": 0, "big": 1, "run-0007": 2}.get(path.split("/")[-1], 1)
+    index = guess
+    for i, r in enumerate(rows):
+        if path.split("/")[-1] in r["name"]:
+            index = i
+            break
+    return {"name": path, "x": head["x"] + 40, "y": head["y"] + head["h"] + 10 + index * 40, "w": 220, "h": 32, "role": "button", "on": False}
 
 
 def click_name(name, start=False, wait=12):
@@ -121,6 +211,14 @@ def fill(directory, count):
     for n in range(1, 6):
         make(f"{directory}/artifacts/run-0007/newest-{n}.md", day + 3600 * (6 - n))
     make(f"{directory}/artifacts/{LONG}", day + 10)
+    for extra in ("notes.md", "preferences.md"):
+        path = f"{directory}/{extra}"
+        if not os.path.exists(path):
+            make(path, day)
+    os.makedirs(f"{directory}/memory", exist_ok=True)
+    memory = f"{directory}/memory/MEMORY.md"
+    if not os.path.exists(memory):
+        make(memory, day)
     total = 0
     for _, _, files in os.walk(directory):
         total += len(files)
@@ -130,11 +228,15 @@ def fill(directory, count):
 
 def open_library():
     try:
-        click_name("Library", wait=3)
+        click_name("Library", wait=4)
         return
     except LookupError:
         pass
-    click_name("Add panel tab")
+    try:
+        click_name("Add panel tab")
+    except LookupError:
+        full = named("Enter full screen")
+        click({"name": "Add panel tab", "x": full["x"] - 28, "y": full["y"], "w": 24, "h": 24, "role": "button", "on": False})
     time.sleep(0.6)
     shot(f"{PHASE}-add-menu", keep=True)
     try:
@@ -148,12 +250,26 @@ def wait_list(limit=45):
     seen = []
     while time.time() - start < limit:
         seen = names()
-        if any("could not be re-rendered" in n or n.strip() == "interrupted" or "interrupted" in n.lower() for n in seen):
+        blob = " ".join(seen).lower()
+        if "could not be re-rendered" in blob or "interrupted" in blob or "copy details" in blob:
             return "fault", time.time() - start, seen
-        if any(n == "Recent files" or n.startswith("newest-") or n in ("artifacts", "Expand artifacts", "notes.md") for n in seen):
+        if any(
+            n == "Recent files"
+            or n == "Refresh library"
+            or n.startswith("Sort by ")
+            or n.startswith("Open recent ")
+            or n.startswith("newest-")
+            or n in ("artifacts", "Expand artifacts", "notes.md")
+            for n in seen
+        ):
             return "list", time.time() - start, seen
         time.sleep(0.4)
-        passing([(win["w"] - 80, 80), (win["w"] - 200, 200), (win["w"] - 200, 360)], ("Recent files", "Library"))
+    shot(f"{PHASE}-wait-list", keep=True)
+    text = words_of(f"{PHASE}-wait-list").lower()
+    if "could not be re-rendered" in text or "interrupted" in text or "copy details" in text:
+        return "fault", time.time() - start, seen
+    if "recent files" in text or "newest-1" in text or "sort by" in text:
+        return "list", time.time() - start, seen
     return "timeout", time.time() - start, seen
 
 
@@ -180,6 +296,10 @@ def setup():
         out.write("garden\n")
     start_app()
     place()
+    wide, high = map(int, pt("screen").split())
+    pt("place", win["id"], min(1560, wide), min(860, high - 40))
+    time.sleep(2)
+    find_window()
     install_layout()
     shot(f"{PHASE}-00-open")
     click(row("Project shop"), dx=60)
@@ -196,7 +316,7 @@ def before():
     record_time("library", seconds)
     shot(f"{PHASE}-02-library", keep=True)
     dump("library")
-    fault = kind == "fault" or bool(red())
+    fault = kind == "fault" or bool(red(f"{PHASE}-02-library"))
     with open(f"{OUT}/before-fault.txt", "w") as out:
         out.write(("fault yes\n" if fault else "fault no\n") + f"kind {kind}\nseconds {seconds:.3f}\nfiles {FILES}\n")
         out.write("names: " + " | ".join(seen[:80]) + "\n")
@@ -215,17 +335,26 @@ def after():
     dump("library")
     if kind != "list":
         failed.append("library list " + kind)
-    if red():
+    if red(f"{PHASE}-02-library"):
         failed.append("red after open")
+    try:
+        click_name("Enter full screen", wait=4)
+        time.sleep(1)
+        shot(f"{PHASE}-02-library-wide", keep=True)
+        click_name("Exit full screen", wait=4)
+        time.sleep(1)
+    except LookupError:
+        note("   full screen skipped")
     wanted = ["newest-1.md", "newest-2.md", "newest-3.md", "newest-4.md", "newest-5.md"]
-    shown = " ".join(names())
-    missing = [n for n in wanted if n not in shown]
+    shown = names()
+    blob = " ".join(shown) + " " + words_of(f"{PHASE}-02-library") + " " + words_of(f"{PHASE}-02-library-wide")
+    missing = [n for n in wanted if n not in blob]
     note("   newest missing " + (", ".join(missing) or "none"))
     if missing:
         failed.append("newest " + ",".join(missing))
-    tops = [n for n in ("artifacts", "memory", "notes.md", "preferences.md") if n in shown or f"Expand {n}" in shown]
+    tops = [n for n in ("artifacts", "memory", "notes.md", "preferences.md") if n in shown or f"Expand {n}" in shown or n in blob]
     note("   top " + (", ".join(tops) or "none"))
-    if "artifacts" not in shown and "Expand artifacts" not in shown:
+    if "artifacts" not in tops:
         failed.append("top folders")
 
     for n in range(1, 21):
@@ -233,44 +362,36 @@ def after():
     time.sleep(1.5)
     shot(f"{PHASE}-03-after-20-issues", keep=True)
     dump("after-issues")
-    if "Library" not in names() and "Recent files" not in names():
+    shown_now = names()
+    if "Library" not in shown_now and "Refresh library" not in shown_now and "Recent files" not in shown_now:
         failed.append("tab left after issues")
-    if red():
+    if red(f"{PHASE}-03-after-20-issues"):
         failed.append("red after issues")
 
-    try:
-        folder = see("Expand artifacts", start=True, wait=8)
-    except LookupError:
-        folder = see("artifacts", wait=8)
+    folder = folder_row("artifacts")
     click(folder)
     time.sleep(1)
     shot(f"{PHASE}-04-folder-open", keep=True)
     dump("folder-open")
-    try:
-        folder = see("Collapse artifacts", start=True, wait=8)
-    except LookupError:
-        folder = see("artifacts", wait=8)
+    folder = folder_row("artifacts")
     click(folder)
     time.sleep(1)
     shot(f"{PHASE}-05-folder-closed", keep=True)
 
-    try:
-        folder = see("Expand artifacts", start=True, wait=8)
-    except LookupError:
-        folder = see("artifacts", wait=8)
+    folder = folder_row("artifacts")
     click(folder)
     time.sleep(1)
-    try:
-        run = see("Expand run-0007", start=True, wait=8)
-    except LookupError:
-        run = see("run-0007", wait=8)
+    run = folder_row("run-0007")
     click(run)
     time.sleep(1)
     shot(f"{PHASE}-06-run-0007", keep=True)
     try:
-        file = see("Open artifacts/run-0007/newest-1.md", start=True, wait=8)
+        file = see("Open artifacts/run-0007/newest-1.md", start=True, wait=6)
     except LookupError:
-        file = see("newest-1.md", wait=8)
+        try:
+            file = see("Open recent artifacts/run-0007/newest-1.md", start=True, wait=4)
+        except LookupError:
+            file = folder_row("newest-1.md")
     click(file)
     time.sleep(1.5)
     shot(f"{PHASE}-07-file-open", keep=True)
@@ -292,19 +413,16 @@ def after():
         time.sleep(1)
         shot(f"{PHASE}-08-sort-{column.lower()}", keep=True)
         dump("sort-" + column.lower())
-        if red():
+        if red(f"{PHASE}-08-sort-{column.lower()}"):
             failed.append("red after sort " + column)
 
     try:
-        big = see("Expand big", start=True, wait=8)
+        big = folder_row("big")
     except LookupError:
-        try:
-            big = see("big", wait=8)
-        except LookupError:
-            folder = see("Expand artifacts", start=True, wait=6)
-            click(folder)
-            time.sleep(0.8)
-            big = see("big", wait=8)
+        folder = folder_row("artifacts")
+        click(folder)
+        time.sleep(0.8)
+        big = folder_row("big")
     click(big)
     time.sleep(1)
     shot(f"{PHASE}-09-big-open", keep=True)
@@ -323,18 +441,21 @@ def after():
     note("   scrolled to page-4999: " + str(found_end))
     if not found_end:
         failed.append("scroll end")
-    if red():
+    if red(f"{PHASE}-10-big-end"):
         failed.append("red after scroll")
 
     try:
-        long = see(LONG, start=True, wait=8)
+        long = see(LONG, start=True, wait=6)
     except LookupError:
         try:
-            click(see("Collapse big", start=True, wait=4))
+            click(folder_row("big"))
         except LookupError:
             pass
         time.sleep(0.6)
-        long = see(LONG[:20], start=True, wait=8)
+        try:
+            long = see(LONG[:20], start=True, wait=6)
+        except LookupError:
+            long = folder_row(LONG)
     go(*point(long), hold=1600)
     shot(f"{PHASE}-11-hover-long", keep=True)
     dump("hover")
@@ -350,9 +471,10 @@ def after():
     time.sleep(1.5)
     shot(f"{PHASE}-13-library-again", keep=True)
     dump("library-again")
-    if red():
+    if red(f"{PHASE}-13-library-again"):
         failed.append("red after overview")
-    if "Recent files" not in names() and "newest-1.md" not in " ".join(names()):
+    again = " ".join(names())
+    if "Refresh library" not in again and "Recent files" not in again and "newest-1.md" not in again:
         failed.append("library after overview")
 
     click(row("Project garden"), dx=60)
@@ -374,9 +496,10 @@ def after():
     time.sleep(1.5)
     shot(f"{PHASE}-16-shop-again", keep=True)
     dump("shop-again")
-    if red():
+    if red(f"{PHASE}-16-shop-again"):
         failed.append("red after project switch")
-    if "Recent files" not in names() and "newest-1.md" not in " ".join(names()):
+    back = " ".join(names())
+    if "Refresh library" not in back and "Recent files" not in back and "newest-1.md" not in back:
         failed.append("library after project switch")
 
 

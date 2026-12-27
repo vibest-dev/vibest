@@ -18,7 +18,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/e2e-tools
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils openbox xdotool imagemagick mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 fonts-dejavu at-spi2-core dbus dbus-x11 libglib2.0-bin python3-gi gir1.2-atspi-2.0 > /dev/null
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils openbox xdotool imagemagick tesseract-ocr mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 fonts-dejavu at-spi2-core dbus dbus-x11 libglib2.0-bin python3-gi gir1.2-atspi-2.0 > /dev/null
       - run: mkdir -p /tmp/kit && cp -R walk/. /tmp/kit/
       - run: xvfb-run -a -s "-screen 0 1600x900x24" dbus-run-session -- bash /tmp/kit/walk.sh
       - if: always()
