@@ -4,16 +4,44 @@
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } closed: pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
       ],
-      "stdout": "{\"data\":{\"r0\":{\"open\":{\"totalCount\":3,\"nodes\":[{\"number\":31,\"title\":\"Include discounts in the cart total\",\"url\":\"https://github.com/acme/vibest/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":137,\"deletions\":31,\"updatedAt\":\"2026-12-23T12:00:00Z\",\"headRefName\":\"fix/cart\",\"mergeable\":\"CONFLICTING\",\"reviewDecision\":\"CHANGES_REQUESTED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"FAILURE\"}}}]}},{\"number\":30,\"title\":\"Keep the open folders of a tree\",\"url\":\"https://github.com/acme/vibest/pull/30\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-30\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":\"APPROVED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}}}]}},{\"number\":29,\"title\":\"Try a new cart\",\"url\":\"https://github.com/acme/vibest/pull/29\",\"state\":\"OPEN\",\"isDraft\":true,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-29\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":\"REVIEW_REQUIRED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}]},\"merged\":{\"totalCount\":640,\"nodes\":[{\"number\":28,\"title\":\"Draw the close control as an icon\",\"url\":\"https://github.com/acme/vibest/pull/28\",\"state\":\"MERGED\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-28\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}},{\"number\":27,\"title\":\"Read the settings once\",\"url\":\"https://github.com/acme/vibest/pull/27\",\"state\":\"MERGED\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-27\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]},\"closed\":{\"totalCount\":1,\"nodes\":[{\"number\":26,\"title\":\"Count the lines twice\",\"url\":\"https://github.com/acme/vibest/pull/26\",\"state\":\"CLOSED\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-26\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]}}}}"
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":3,\"nodes\":[{\"number\":31,\"title\":\"Include discounts in the cart total\",\"url\":\"https://github.com/acme/vibest/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":137,\"deletions\":31,\"updatedAt\":\"2026-12-23T12:00:00Z\",\"headRefName\":\"fix/cart\",\"mergeable\":\"CONFLICTING\",\"reviewDecision\":\"CHANGES_REQUESTED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"FAILURE\"}}}]}},{\"number\":30,\"title\":\"Keep the open folders of a tree\",\"url\":\"https://github.com/acme/vibest/pull/30\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-30\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":\"APPROVED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}}}]}},{\"number\":29,\"title\":\"Try a new cart\",\"url\":\"https://github.com/acme/vibest/pull/29\",\"state\":\"OPEN\",\"isDraft\":true,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-29\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":\"REVIEW_REQUIRED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}]}}}}"
     },
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"me\", name: \"vibest\") { open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } closed: pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
       ],
-      "stdout": "{\"data\":{\"r0\":{\"open\":{\"totalCount\":0,\"nodes\":[]},\"merged\":{\"totalCount\":1,\"nodes\":[{\"number\":2,\"title\":\"Say hello\",\"url\":\"https://github.com/me/vibest/pull/2\",\"state\":\"MERGED\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-2\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]},\"closed\":{\"totalCount\":0,\"nodes\":[]}}}}"
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":640,\"nodes\":[{\"number\":28,\"title\":\"Draw the close control as an icon\",\"url\":\"https://github.com/acme/vibest/pull/28\",\"state\":\"MERGED\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-28\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}},{\"number\":27,\"title\":\"Read the settings once\",\"url\":\"https://github.com/acme/vibest/pull/27\",\"state\":\"MERGED\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-27\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":1,\"nodes\":[{\"number\":26,\"title\":\"Count the lines twice\",\"url\":\"https://github.com/acme/vibest/pull/26\",\"state\":\"CLOSED\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-26\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"vibest\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"vibest\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":1,\"nodes\":[{\"number\":2,\"title\":\"Say hello\",\"url\":\"https://github.com/me/vibest/pull/2\",\"state\":\"MERGED\",\"isDraft\":false,\"additions\":13,\"deletions\":5,\"updatedAt\":\"2026-12-20T12:00:00Z\",\"headRefName\":\"branch-2\",\"mergeable\":\"MERGEABLE\",\"reviewDecision\":null,\"commits\":{\"nodes\":[]}}]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"vibest\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
     },
     {
       "words": ["gh", "graphql"],
@@ -46,8 +74,16 @@
       "key": "pull-https://github.com/acme/vibest/pull/31",
       "wait_s": 2
     },
-    { "t": 2.6, "type": "secondary-click", "key": "tab-file-:https://github.com/acme/vibest/pull/31" },
-    { "t": 3.1, "type": "tap", "key": "panel-split-down" }
+    {
+      "t": 2.6,
+      "type": "secondary-click",
+      "key": "tab-file-:https://github.com/acme/vibest/pull/31"
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "panel-split-down"
+    }
   ],
   "expect": [
     "any(.elements[]; .key == \"prs-list\")",

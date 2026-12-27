@@ -500,6 +500,61 @@ fn github(call: &str) -> String {
 }
 
 #[tokio::test]
+async fn the_open_pull_requests_are_shown_also_when_github_does_not_answer_for_the_others() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
+    let gives_up = Arc::new(Mutex::new(true));
+    let gave_up = gives_up.clone();
+    let exec = Exec::fake(move |command| {
+        let asks = |state: &str| command.argv.iter().any(|arg| arg.contains(state));
+        let is_refused = asks("states: MERGED") && *gave_up.lock().unwrap();
+        let node = json!({
+            "number": 12, "title": "Add a cart", "url": "https://github.com/acme/vibest/pull/12", "state": "OPEN",
+            "isDraft": false, "additions": 1, "deletions": 0, "updatedAt": "2026-02-03T12:00:00Z",
+            "headRefName": "cart", "mergeable": "MERGEABLE", "reviewDecision": null, "commits": { "nodes": [] }
+        });
+        let nodes = if asks("states: OPEN") { vec![node] } else { vec![] };
+        let page = json!({ "pullRequests": { "totalCount": nodes.len(), "nodes": nodes } });
+        Output {
+            code: Some(i32::from(is_refused)),
+            stdout: json!({ "data": { "r0": page, "r1": page } }).to_string().into(),
+            stderr: if is_refused {
+                "gh: HTTP 502".into()
+            } else {
+                String::new()
+            },
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    store.open(Page::Project("github.com/acme/vibest".into()));
+    store.show_tab(PanelTab::Prs);
+    let mut pulls = PullsPage::default();
+    let item = Some(store.panel().focused().active());
+    until(&woken, || {
+        pulls.poll(&store, item);
+        pulls
+            .list()
+            .is_some_and(|list| list.list.notice == "GitHub did not answer")
+    })
+    .await;
+    let is_listed = |pulls: &PullsPage| {
+        let list = pulls.list().and_then(|list| list.list.value.as_ref());
+        list.is_some_and(|list| list.rows.iter().any(|row| row.number == 12))
+    };
+    assert!(is_listed(&pulls));
+
+    *gives_up.lock().unwrap() = false;
+    pulls.refresh(&store);
+    until(&woken, || {
+        pulls.poll(&store, item);
+        pulls.list().is_some_and(|list| list.list.at.is_some())
+    })
+    .await;
+    assert!(is_listed(&pulls));
+    assert_eq!(pulls.list().unwrap().list.notice, "");
+}
+
+#[tokio::test]
 async fn a_refresh_reads_a_diff_again_that_github_did_not_give() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
     let (detail, refusal) = (

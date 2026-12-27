@@ -6,8 +6,8 @@ use vibest_state::finish::{
     BranchPull, Errand, PullNext, branch_pull, branch_query, gh_refused, next_query, pull_follow, pull_next,
 };
 use vibest_state::pulls::{
-    GitHubFolder, GitHubRepository, PullDetail, PullList, detail_query, gh_failed, gh_not_started, list_query,
-    pull_detail, pull_rows,
+    Connection, GitHubFolder, GitHubRepository, Loaded, PullDetail, PullRow, detail_query, gh_failed, gh_not_started,
+    list_query, pull_detail, pull_rows,
 };
 use vibest_state::worktrees::{OwnerSession, Worktree, parse_worktrees};
 
@@ -65,7 +65,8 @@ impl GitHub {
         parse_worktrees(&trees.unwrap_or_default())
     }
 
-    pub async fn list(&self, exec: &Exec) -> Result<PullList, String> {
+    /// The repositories with their worktrees, which say who works on a pull request.
+    pub async fn checked_out(&self, exec: &Exec) -> Vec<GitHubRepository> {
         let mut repositories = vec![];
         for GitHubFolder { path, name } in &self.repositories {
             repositories.push(GitHubRepository {
@@ -73,9 +74,19 @@ impl GitHub {
                 worktrees: self.worktrees(exec, path).await,
             });
         }
+        repositories
+    }
+
+    /// The newest pull requests of one connection, and how many it has.
+    pub async fn list(
+        &self,
+        exec: &Exec,
+        of: Connection,
+        repositories: &[GitHubRepository],
+    ) -> Result<(Vec<PullRow>, Loaded), String> {
         let names: Vec<String> = self.repositories.iter().map(|folder| folder.name.clone()).collect();
-        let reply = self.graphql(exec, &list_query(&names)).await?;
-        pull_rows(&reply, &repositories, &self.owners).map_err(|_| UNREADABLE.into())
+        let reply = self.graphql(exec, &list_query(&names, of)).await?;
+        pull_rows(&reply, repositories, &self.owners).map_err(|_| UNREADABLE.into())
     }
 
     pub async fn pull(&self, exec: &Exec, repository: &str, number: u64) -> Result<PullNow, String> {

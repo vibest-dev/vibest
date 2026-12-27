@@ -151,19 +151,40 @@ pub(crate) fn repository_query(name: &str, index: usize, fields: &str) -> String
     format!("r{index}: repository(owner: {owner}, name: {name}) {{ {fields} }}")
 }
 
-/// Asks for the newest pull requests of each repository.
-pub fn list_query(names: &[String]) -> String {
-    let states = ["OPEN", "MERGED", "CLOSED"].map(|state| {
-        format!(
-            "{}: pullRequests(first: 100, states: {state}, orderBy: {{field: UPDATED_AT, direction: DESC}}) \
-             {{ totalCount nodes {{ ...Row }} }}",
-            state.to_lowercase()
-        )
-    });
-    let states = states.join(" ");
+/// What GitHub is asked for on its own: it gives up on a question for all of them in a large repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Connection {
+    /// With the drafts.
+    Open,
+    Merged,
+    Closed,
+}
+
+pub const CONNECTIONS: [Connection; 3] = [Connection::Open, Connection::Merged, Connection::Closed];
+
+fn connection_of(state: PullState) -> Connection {
+    match state {
+        PullState::Open | PullState::Draft => Connection::Open,
+        PullState::Merged => Connection::Merged,
+        PullState::Closed => Connection::Closed,
+    }
+}
+
+/// Asks for the newest pull requests of each repository in one connection.
+pub fn list_query(names: &[String], of: Connection) -> String {
+    let state = match of {
+        Connection::Open => "OPEN",
+        Connection::Merged => "MERGED",
+        Connection::Closed => "CLOSED",
+    };
+    let newest = format!(
+        "pullRequests(first: 100, states: {state}, orderBy: {{field: UPDATED_AT, direction: DESC}}) \
+         {{ totalCount nodes {{ ...Row }} }}"
+    );
     let repositories: Vec<String> = (0..)
         .zip(names)
-        .map(|(index, name)| repository_query(name, index, &states))
+        .map(|(index, name)| repository_query(name, index, &newest))
         .collect();
     format!("query {{ {} }} {ROW}", repositories.join(" "))
 }
@@ -348,17 +369,35 @@ pub struct PullList {
     pub totals: PullTotals,
 }
 
+impl PullList {
+    /// Takes what GitHub has now in one connection. A pull request that was just merged is there once.
+    pub fn renew(&mut self, of: Connection, rows: Vec<PullRow>, total: Loaded) {
+        let urls: HashSet<&str> = rows.iter().map(|row| row.url.as_str()).collect();
+        self.rows
+            .retain(|row| connection_of(row.state) != of && !urls.contains(row.url.as_str()));
+        self.rows.extend(rows);
+        match of {
+            Connection::Open => self.totals.open = total,
+            Connection::Merged => self.totals.merged = total,
+            Connection::Closed => self.totals.closed = total,
+        }
+    }
+}
+
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RepositoryPulls {
-    open: Nodes<ListedPull>,
-    merged: Nodes<ListedPull>,
-    closed: Nodes<ListedPull>,
+    pull_requests: Nodes<ListedPull>,
 }
 
 /// The reply to `list_query` for the same repositories in the same order.
-pub fn pull_rows(json: &str, repositories: &[GitHubRepository], owners: &[OwnerSession]) -> Result<PullList, String> {
+pub fn pull_rows(
+    json: &str,
+    repositories: &[GitHubRepository],
+    owners: &[OwnerSession],
+) -> Result<(Vec<PullRow>, Loaded), String> {
     let mut data: BTreeMap<String, RepositoryPulls> = reply(json)?;
-    let mut list = PullList::default();
+    let (mut rows, mut total) = (vec![], Loaded::default());
     for (index, repository) in repositories.iter().enumerate() {
         let agent = |branch: &str| {
             let tree = repository
@@ -370,30 +409,24 @@ pub fn pull_rows(json: &str, repositories: &[GitHubRepository], owners: &[OwnerS
         let Some(pulls) = data.remove(&format!("r{index}")) else {
             return Err(format!("GitHub did not answer for {}", repository.name));
         };
-        let totals = &mut list.totals;
-        for (page, total) in [
-            (pulls.open, &mut totals.open),
-            (pulls.merged, &mut totals.merged),
-            (pulls.closed, &mut totals.closed),
-        ] {
-            total.loaded += page.nodes.len();
-            total.total += page.total_count;
-            list.rows.extend(page.nodes.into_iter().map(|pull| PullRow {
-                repository: repository.name.clone(),
-                state: pull_state(pull.state, pull.is_draft),
-                updated_at: time(&pull.updated_at),
-                blockers: blockers(&pull),
-                progress: progress(&pull),
-                agent: agent(&pull.head_ref_name),
-                url: pull.url,
-                number: pull.number,
-                title: pull.title,
-                additions: pull.additions,
-                deletions: pull.deletions,
-            }));
-        }
+        let page = pulls.pull_requests;
+        total.loaded += page.nodes.len();
+        total.total += page.total_count;
+        rows.extend(page.nodes.into_iter().map(|pull| PullRow {
+            repository: repository.name.clone(),
+            state: pull_state(pull.state, pull.is_draft),
+            updated_at: time(&pull.updated_at),
+            blockers: blockers(&pull),
+            progress: progress(&pull),
+            agent: agent(&pull.head_ref_name),
+            url: pull.url,
+            number: pull.number,
+            title: pull.title,
+            additions: pull.additions,
+            deletions: pull.deletions,
+        }));
     }
-    Ok(list)
+    Ok((rows, total))
 }
 
 /// An empty set filters nothing.
@@ -712,8 +745,10 @@ pub fn pull_detail(json: &str) -> Result<PullDetail, String> {
     })
 }
 
-/// What is said when GitHub cannot be reached.
-pub(crate) const OFFLINE: &str = "Offline";
+/// What is said when there is no line to GitHub.
+const OFFLINE: &str = "Offline";
+/// What is said when GitHub took too long, or gave up.
+pub(crate) const NO_ANSWER: &str = "GitHub did not answer";
 
 fn install(machine: Option<&str>) -> String {
     format!("Install the GitHub CLI on {}", machine.unwrap_or(HERE_WITHIN))
@@ -723,9 +758,9 @@ fn sign_in(machine: Option<&str>) -> String {
     format!("Run gh auth login on {}", machine.unwrap_or(HERE_WITHIN))
 }
 
-/// The notice says what to do first, or that GitHub cannot be reached: nothing has failed.
+/// The notice says what to do first, or that GitHub cannot be reached or did not answer: nothing has failed here.
 pub fn is_no_failure(notice: &str, machine: Option<&str>) -> bool {
-    [install(machine), sign_in(machine), OFFLINE.into()].contains(&notice.into())
+    [install(machine), sign_in(machine), OFFLINE.into(), NO_ANSWER.into()].contains(&notice.into())
 }
 
 fn says(text: &str, any: &[&str]) -> bool {
@@ -737,6 +772,8 @@ fn says(text: &str, any: &[&str]) -> bool {
 pub fn gh_not_started(error: &str, machine: Option<&str>) -> String {
     if says(error, &["no such file", "not found", "not installed", "enoent"]) {
         install(machine)
+    } else if says(error, &["timed out", "timeout", "took more than"]) {
+        NO_ANSWER.into()
     } else {
         OFFLINE.into()
     }
@@ -748,7 +785,12 @@ pub fn gh_failed(code: i32, stderr: &str, machine: Option<&str>) -> String {
         install(machine)
     } else if code == 4 || says(stderr, &["gh auth login", "http 401", "bad credentials"]) {
         sign_in(machine)
-    } else {
+    } else if says(
+        stderr,
+        &["error connecting", "dial tcp", "no such host", "network is unreachable"],
+    ) {
         OFFLINE.into()
+    } else {
+        NO_ANSWER.into()
     }
 }

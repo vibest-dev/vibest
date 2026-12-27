@@ -1,10 +1,12 @@
 import { githubPull, githubRepositories, pullColor, type PullState } from "../../src/github-pull.ts"
 import {
+  type Connection,
   detailQuery,
   ghFailed,
   ghNotStarted,
   type GitHubRepository,
   listQuery,
+  NO_PULLS,
   pullAgents,
   pullDetail,
   pullGroups,
@@ -46,44 +48,47 @@ const pull = {
 
 const quiet = { headRefName: "other", mergeable: "MERGEABLE", reviewDecision: "APPROVED", commits: { nodes: [] } }
 
-const listed = {
-  data: {
-    r0: {
-      open: {
-        totalCount: 2,
-        nodes: [pull, { ...pull, ...quiet, number: 13, title: "Try a new cart", isDraft: true }],
-      },
-      merged: {
-        totalCount: 640,
-        nodes: [{ ...pull, ...quiet, number: 8, state: "MERGED", updatedAt: "2026-02-04T12:00:00Z" }],
-      },
-      closed: { totalCount: 0, nodes: [] },
-    },
-  },
-}
+const replied = (totalCount: number, nodes: readonly (typeof pull | (typeof pull & typeof quiet))[]) => ({
+  data: { r0: { pullRequests: { totalCount, nodes } } },
+})
+
+const at = (number: number) => ({ number, url: `https://github.com/shop/web/pull/${number}` })
+const draft = { ...pull, ...quiet, ...at(13), title: "Try a new cart", isDraft: true }
+const merged = { ...pull, ...quiet, ...at(8), state: "MERGED", updatedAt: "2026-02-04T12:00:00Z" }
+const openReply = replied(2, [pull, draft])
+const mergedReply = replied(640, [merged])
 
 const repos: readonly GitHubRepository[] = [
   { name: "shop/web", worktrees: [{ path: "/trees/42", branch: "fix/cart", head: "2222222" }] },
 ]
 
 const owners: readonly OwnerSession[] = [{ sessionId: "ses_cart", directory: "/trees/42", title: "Fix cart totals" }]
-const list = pullRows(JSON.stringify(listed), repos, owners)
+const openList = pullRows(JSON.stringify(openReply), repos, owners, "open", NO_PULLS)
+const list = pullRows(JSON.stringify(mergedReply), repos, owners, "merged", openList)
 
 const withoutProgress = ({ rows, totals }: PullList) => ({
   rows: rows.map((row) => ({ ...row, progress: undefined })),
   totals,
 })
 
-const asked = answers("listQuery", (i: { repositories: readonly string[] }) => listQuery(i.repositories))
+const asked = answers("listQuery", (i: { repositories: readonly string[]; of: Connection }) =>
+  listQuery(i.repositories, i.of),
+)
 
 const askedOne = answers("detailQuery", (i: { repository: string; number: number }) =>
   detailQuery(i.repository, i.number),
 )
 
-const rows = answers(
-  "pullRows",
-  (i: { reply: typeof listed; repositories: readonly GitHubRepository[]; owners: readonly OwnerSession[] }) =>
-    withoutProgress(pullRows(JSON.stringify(i.reply), i.repositories, i.owners)),
+interface RowsInput {
+  readonly reply: typeof openReply
+  readonly repositories: readonly GitHubRepository[]
+  readonly owners: readonly OwnerSession[]
+  readonly of: Connection
+  readonly known: PullList
+}
+
+const rows = answers("pullRows", (i: RowsInput) =>
+  withoutProgress(pullRows(JSON.stringify(i.reply), i.repositories, i.owners, i.of, i.known)),
 )
 
 interface GroupsInput {
@@ -204,14 +209,25 @@ export const pulls = () => [
       { path: "/local", identity: null },
     ],
   }),
-  asked("the pull requests of every repository are read with one question to GitHub", {
+  asked("the open pull requests of every repository are read with one question to GitHub", {
     repositories: ["shop/web", "shop/api"],
+    of: "open",
   }),
+  asked("the merged ones are read with another", { repositories: ["shop/web"], of: "merged" }),
   askedOne("the page of a pull request is read with another", { repository: "shop/web", number: 25 }),
   rows("a row says what blocks the pull request and which agent works on its branch", {
-    reply: listed,
+    reply: openReply,
     repositories: repos,
     owners,
+    of: "open",
+    known: NO_PULLS,
+  }),
+  rows("the merged ones join the open ones, and one that was open until now is there once", {
+    reply: replied(641, [{ ...pull, state: "MERGED" }, merged]),
+    repositories: repos,
+    owners,
+    of: "merged",
+    known: openList,
   }),
   groups("open, draft, merged and closed, folded until opened, without empty groups", plain),
   groups("an opened group stays open and says how many of all it shows", { ...plain, expanded: ["merged"] }),
@@ -236,7 +252,9 @@ export const pulls = () => [
   detail("the page of a pull request: checks as passed, failed or running, reviews in words", { reply: page }),
   notStarted("gh is not there", { error: "No such file or directory (os error 2)", machine: null }),
   notStarted("the machine does not answer", { error: "connection closed", machine: "mini" }),
+  notStarted("gh waited too long for GitHub", { error: "The program took more than 60 seconds", machine: null }),
   failed("the shell of the machine does not know gh", { code: 127, stderr: "", machine: "mini" }),
   failed("gh is not signed in", { code: 4, stderr: "To get started, please run: gh auth login", machine: null }),
   failed("GitHub cannot be reached", { code: 1, stderr: "error connecting to api.github.com", machine: "mini" }),
+  failed("GitHub gave up on the question", { code: 1, stderr: "gh: HTTP 502", machine: null }),
 ]

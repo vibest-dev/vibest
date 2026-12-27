@@ -77,15 +77,27 @@
     ]
   },
   {
-    "rule": "the pull requests of every repository are read with one question to GitHub",
+    "rule": "the open pull requests of every repository are read with one question to GitHub",
     "call": "listQuery",
     "input": {
       "repositories": [
         "shop/web",
         "shop/api"
-      ]
+      ],
+      "of": "open"
     },
-    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } closed: pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } r1: repository(owner: \"shop\", name: \"api\") { open: pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } closed: pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } r1: repository(owner: \"shop\", name: \"api\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+  },
+  {
+    "rule": "the merged ones are read with another",
+    "call": "listQuery",
+    "input": {
+      "repositories": [
+        "shop/web"
+      ],
+      "of": "merged"
+    },
+    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
   },
   {
     "rule": "the page of a pull request is read with another",
@@ -103,7 +115,7 @@
       "reply": {
         "data": {
           "r0": {
-            "open": {
+            "pullRequests": {
               "totalCount": 2,
               "nodes": [
                 {
@@ -133,7 +145,7 @@
                 {
                   "number": 13,
                   "title": "Try a new cart",
-                  "url": "https://github.com/shop/web/pull/12",
+                  "url": "https://github.com/shop/web/pull/13",
                   "state": "OPEN",
                   "isDraft": true,
                   "additions": 13,
@@ -147,31 +159,6 @@
                   }
                 }
               ]
-            },
-            "merged": {
-              "totalCount": 640,
-              "nodes": [
-                {
-                  "number": 8,
-                  "title": "Include discounts",
-                  "url": "https://github.com/shop/web/pull/12",
-                  "state": "MERGED",
-                  "isDraft": false,
-                  "additions": 13,
-                  "deletions": 5,
-                  "updatedAt": "2026-02-04T12:00:00Z",
-                  "headRefName": "other",
-                  "mergeable": "MERGEABLE",
-                  "reviewDecision": "APPROVED",
-                  "commits": {
-                    "nodes": []
-                  }
-                }
-              ]
-            },
-            "closed": {
-              "totalCount": 0,
-              "nodes": []
             }
           }
         }
@@ -194,7 +181,25 @@
           "directory": "/trees/42",
           "title": "Fix cart totals"
         }
-      ]
+      ],
+      "of": "open",
+      "known": {
+        "rows": [],
+        "totals": {
+          "open": {
+            "loaded": 0,
+            "total": 0
+          },
+          "merged": {
+            "loaded": 0,
+            "total": 0
+          },
+          "closed": {
+            "loaded": 0,
+            "total": 0
+          }
+        }
+      }
     },
     "answer": {
       "rows": [
@@ -215,7 +220,164 @@
           "agent": "Fix cart totals"
         },
         {
-          "url": "https://github.com/shop/web/pull/12",
+          "url": "https://github.com/shop/web/pull/13",
+          "repository": "shop/web",
+          "number": 13,
+          "title": "Try a new cart",
+          "state": "draft",
+          "additions": 13,
+          "deletions": 5,
+          "updatedAt": 1770120000000,
+          "blockers": [],
+          "agent": null
+        }
+      ],
+      "totals": {
+        "open": {
+          "loaded": 2,
+          "total": 2
+        },
+        "merged": {
+          "loaded": 0,
+          "total": 0
+        },
+        "closed": {
+          "loaded": 0,
+          "total": 0
+        }
+      }
+    }
+  },
+  {
+    "rule": "the merged ones join the open ones, and one that was open until now is there once",
+    "call": "pullRows",
+    "input": {
+      "reply": {
+        "data": {
+          "r0": {
+            "pullRequests": {
+              "totalCount": 641,
+              "nodes": [
+                {
+                  "number": 12,
+                  "title": "Include discounts",
+                  "url": "https://github.com/shop/web/pull/12",
+                  "state": "MERGED",
+                  "isDraft": false,
+                  "additions": 13,
+                  "deletions": 5,
+                  "updatedAt": "2026-02-03T12:00:00Z",
+                  "headRefName": "fix/cart",
+                  "mergeable": "CONFLICTING",
+                  "reviewDecision": "CHANGES_REQUESTED",
+                  "commits": {
+                    "nodes": [
+                      {
+                        "commit": {
+                          "statusCheckRollup": {
+                            "state": "FAILURE"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "number": 8,
+                  "title": "Include discounts",
+                  "url": "https://github.com/shop/web/pull/8",
+                  "state": "MERGED",
+                  "isDraft": false,
+                  "additions": 13,
+                  "deletions": 5,
+                  "updatedAt": "2026-02-04T12:00:00Z",
+                  "headRefName": "other",
+                  "mergeable": "MERGEABLE",
+                  "reviewDecision": "APPROVED",
+                  "commits": {
+                    "nodes": []
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "repositories": [
+        {
+          "name": "shop/web",
+          "worktrees": [
+            {
+              "path": "/trees/42",
+              "branch": "fix/cart",
+              "head": "2222222"
+            }
+          ]
+        }
+      ],
+      "owners": [
+        {
+          "sessionId": "ses_cart",
+          "directory": "/trees/42",
+          "title": "Fix cart totals"
+        }
+      ],
+      "of": "merged",
+      "known": {
+        "rows": [
+          {
+            "url": "https://github.com/shop/web/pull/12",
+            "repository": "shop/web",
+            "number": 12,
+            "title": "Include discounts",
+            "state": "open",
+            "additions": 13,
+            "deletions": 5,
+            "updatedAt": 1770120000000,
+            "blockers": [
+              "checks",
+              "conflicts",
+              "changes"
+            ],
+            "progress": [],
+            "agent": "Fix cart totals"
+          },
+          {
+            "url": "https://github.com/shop/web/pull/13",
+            "repository": "shop/web",
+            "number": 13,
+            "title": "Try a new cart",
+            "state": "draft",
+            "additions": 13,
+            "deletions": 5,
+            "updatedAt": 1770120000000,
+            "blockers": [],
+            "progress": [
+              "approved"
+            ],
+            "agent": null
+          }
+        ],
+        "totals": {
+          "open": {
+            "loaded": 2,
+            "total": 2
+          },
+          "merged": {
+            "loaded": 0,
+            "total": 0
+          },
+          "closed": {
+            "loaded": 0,
+            "total": 0
+          }
+        }
+      }
+    },
+    "answer": {
+      "rows": [
+        {
+          "url": "https://github.com/shop/web/pull/13",
           "repository": "shop/web",
           "number": 13,
           "title": "Try a new cart",
@@ -228,6 +390,22 @@
         },
         {
           "url": "https://github.com/shop/web/pull/12",
+          "repository": "shop/web",
+          "number": 12,
+          "title": "Include discounts",
+          "state": "merged",
+          "additions": 13,
+          "deletions": 5,
+          "updatedAt": 1770120000000,
+          "blockers": [
+            "checks",
+            "conflicts",
+            "changes"
+          ],
+          "agent": "Fix cart totals"
+        },
+        {
+          "url": "https://github.com/shop/web/pull/8",
           "repository": "shop/web",
           "number": 8,
           "title": "Include discounts",
@@ -245,8 +423,8 @@
           "total": 2
         },
         "merged": {
-          "loaded": 1,
-          "total": 640
+          "loaded": 2,
+          "total": 641
         },
         "closed": {
           "loaded": 0,
@@ -279,7 +457,7 @@
             "agent": "Fix cart totals"
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/13",
             "repository": "shop/web",
             "number": 13,
             "title": "Try a new cart",
@@ -294,7 +472,7 @@
             "agent": null
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/8",
             "repository": "shop/web",
             "number": 8,
             "title": "Include discounts",
@@ -380,7 +558,7 @@
             "agent": "Fix cart totals"
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/13",
             "repository": "shop/web",
             "number": 13,
             "title": "Try a new cart",
@@ -395,7 +573,7 @@
             "agent": null
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/8",
             "repository": "shop/web",
             "number": 8,
             "title": "Include discounts",
@@ -483,7 +661,7 @@
             "agent": "Fix cart totals"
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/13",
             "repository": "shop/web",
             "number": 13,
             "title": "Try a new cart",
@@ -498,7 +676,7 @@
             "agent": null
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/8",
             "repository": "shop/web",
             "number": 8,
             "title": "Include discounts",
@@ -576,7 +754,7 @@
             "agent": "Fix cart totals"
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/13",
             "repository": "shop/web",
             "number": 13,
             "title": "Try a new cart",
@@ -591,7 +769,7 @@
             "agent": null
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/8",
             "repository": "shop/web",
             "number": 8,
             "title": "Include discounts",
@@ -673,7 +851,7 @@
             "agent": "Fix cart totals"
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/13",
             "repository": "shop/web",
             "number": 13,
             "title": "Try a new cart",
@@ -688,7 +866,7 @@
             "agent": null
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/8",
             "repository": "shop/web",
             "number": 8,
             "title": "Include discounts",
@@ -766,7 +944,7 @@
             "agent": "Fix cart totals"
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/13",
             "repository": "shop/web",
             "number": 13,
             "title": "Try a new cart",
@@ -781,7 +959,7 @@
             "agent": null
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/8",
             "repository": "shop/web",
             "number": 8,
             "title": "Include discounts",
@@ -899,7 +1077,7 @@
             "agent": "Fix cart totals"
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/13",
             "repository": "shop/web",
             "number": 13,
             "title": "Try a new cart",
@@ -914,7 +1092,7 @@
             "agent": null
           },
           {
-            "url": "https://github.com/shop/web/pull/12",
+            "url": "https://github.com/shop/web/pull/8",
             "repository": "shop/web",
             "number": 8,
             "title": "Include discounts",
@@ -1116,6 +1294,15 @@
     "answer": "Offline"
   },
   {
+    "rule": "gh waited too long for GitHub",
+    "call": "ghNotStarted",
+    "input": {
+      "error": "The program took more than 60 seconds",
+      "machine": null
+    },
+    "answer": "GitHub did not answer"
+  },
+  {
     "rule": "the shell of the machine does not know gh",
     "call": "ghFailed",
     "input": {
@@ -1144,5 +1331,15 @@
       "machine": "mini"
     },
     "answer": "Offline"
+  },
+  {
+    "rule": "GitHub gave up on the question",
+    "call": "ghFailed",
+    "input": {
+      "code": 1,
+      "stderr": "gh: HTTP 502",
+      "machine": null
+    },
+    "answer": "GitHub did not answer"
   }
 ]

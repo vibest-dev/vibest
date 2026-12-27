@@ -6,13 +6,18 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use tokio::sync::OnceCell;
 use vibest_state::finish::{Act, Errand, LOOKS, PullNext};
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::FilePull;
-use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState, github_pull, pull_agents};
+use vibest_state::pulls::{
+    CONNECTIONS, Connection, Folds, Loaded, PullDetail, PullFilter, PullList, PullRow, PullState, github_pull,
+    pull_agents,
+};
 use vibest_state::worktrees::Worktree;
 
 use crate::github::{GitHub, PullNow};
@@ -166,10 +171,18 @@ struct Shown {
     pull: Option<Pull>,
 }
 
+/// What GitHub has in one connection.
+type Listed = (Connection, Vec<PullRow>, Loaded);
+
 enum Asking {
     /// Until it is asked again.
     Resting(Job<()>),
-    List(Job<Result<PullList, String>>),
+    /// Each connection on its own, so that the open ones do not wait for the others.
+    List {
+        jobs: Vec<Job<Result<Listed, String>>>,
+        /// Why one of them has no answer.
+        notice: String,
+    },
     Page(Job<Result<PullNow, String>>),
 }
 
@@ -177,7 +190,7 @@ impl Asking {
     fn is_ready(&self) -> bool {
         match self {
             Asking::Resting(job) => job.is_ready(),
-            Asking::List(job) => job.is_ready(),
+            Asking::List { jobs, .. } => jobs.iter().any(Job::is_ready),
             Asking::Page(job) => job.is_ready(),
         }
     }
@@ -282,7 +295,22 @@ impl PullsPage {
                 self.ask(store);
                 return update;
             }
-            Some(Asking::List(mut job)) => job.take().map(|list| self.take_list(list)),
+            Some(Asking::List { mut jobs, mut notice }) => {
+                jobs.retain_mut(|job| {
+                    match job.take() {
+                        None => return true,
+                        Some(Ok(listed)) => update.states.extend(self.take_listed(listed)),
+                        Some(Err(why)) => notice = why,
+                    }
+                    false
+                });
+                if !jobs.is_empty() {
+                    self.asking = Some(Asking::List { jobs, notice });
+                    return update;
+                }
+                self.end_list(notice);
+                None
+            }
             Some(Asking::Page(mut job)) => job.take().map(|now| self.take_page(now)),
         };
         update.states.extend(taken.unwrap_or_default());
@@ -350,22 +378,41 @@ impl PullsPage {
                     .work()
                     .start(async move { github.pull(&exec, &pull.repository, pull.tab.number).await }),
             ),
-            None => Asking::List(store.work().start(async move { github.list(&exec).await })),
+            None => {
+                let checked_out = Arc::new(OnceCell::new());
+                let jobs = CONNECTIONS.map(|of| {
+                    let (github, exec, checked_out) = (github.clone(), exec.clone(), checked_out.clone());
+                    store.work().start(async move {
+                        let repositories = checked_out.get_or_init(|| github.checked_out(&exec)).await;
+                        let (rows, total) = github.list(&exec, of, repositories).await?;
+                        Ok((of, rows, total))
+                    })
+                });
+                Asking::List {
+                    jobs: jobs.into(),
+                    notice: String::new(),
+                }
+            }
         });
     }
 
-    fn take_list(&mut self, answer: Result<PullList, String>) -> HashMap<String, PullState> {
-        let states = match &answer {
-            Ok(list) => list.rows.iter().map(|row| (row.url.clone(), row.state)).collect(),
-            Err(_) => HashMap::new(),
-        };
+    fn take_listed(&mut self, (of, rows, total): Listed) -> HashMap<String, PullState> {
+        let states = rows.iter().map(|row| (row.url.clone(), row.state)).collect();
+        let list = self.list.list.value.get_or_insert_default();
+        list.renew(of, rows, total);
+        states
+    }
+
+    fn end_list(&mut self, notice: String) {
         let pulls = &mut self.list;
-        pulls.list.answered(answer);
-        if let Some(list) = &pulls.list.value {
+        pulls.list.at = Some(Instant::now());
+        pulls.list.notice = notice;
+        if pulls.list.notice.is_empty()
+            && let Some(list) = &pulls.list.value
+        {
             let agents = pull_agents(&list.rows);
             pulls.filter.agents.retain(|agent| agents.contains(agent.as_str()));
         }
-        states
     }
 
     fn take_page(&mut self, answer: Result<PullNow, String>) -> HashMap<String, PullState> {
@@ -457,10 +504,16 @@ impl PullsPage {
         store.worker(&store.project_place()?.place.environment_id, &folders, &tree.path)
     }
 
-    /// Asks at once, also for a diff that GitHub did not give.
+    /// Asks at once, also for a diff that GitHub did not give. What was said of the last answer goes.
     pub fn refresh(&mut self, store: &Store) {
         if matches!(self.detail.patch, Patch::Missing | Patch::Failed(_)) {
             self.detail.patch = Patch::Unread;
+        }
+        if self.shown.pull.is_some() {
+            self.detail.detail.notice.clear();
+        } else {
+            self.list.list.notice.clear();
+            self.list.list.at = None;
         }
         self.read_patch(store);
         self.ask(store);
