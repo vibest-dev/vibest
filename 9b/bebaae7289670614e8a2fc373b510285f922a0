@@ -1,0 +1,218 @@
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_496e594eadb9dd::t_a090e474d10fb8 7,9-23
+packages/desktop/features/pulls/scripts/pull-files.json
+  s_496e594eadb9dd::t_bee44a77ffbe65 7,9,14,16-44
+packages/desktop/features/pulls/scripts/list-folded.json
+  s_496e594eadb9dd::t_457faaf85941aa 7,9,14,16-44,71-74,76
+  s_496e594eadb9dd::t_d21b602cc254d8 75
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_496e594eadb9dd::t_a7b6124fef417e 7,9-23
+packages/desktop/features/pulls/scripts/pull-ready.json
+  s_496e594eadb9dd::t_791ad1bb7cb50a 7,9-23
+packages/desktop/features/pulls/scripts/search.json
+  s_496e594eadb9dd::t_544579e31d6276 7,9,14,16-44
+packages/desktop/features/pulls/scripts/search-of-a-project.json
+  s_496e594eadb9dd::t_fc211a75ffe12d 7,9,14,16-44
+packages/desktop/features/pulls/scripts/open-with-the-keyboard.json
+  s_496e594eadb9dd::t_678640b732b6b9 7,9,14,16-44
+packages/desktop/crates/client/tests/window.rs
+  s_496e594eadb9dd::t_7640e000969a77 503-519,525-534,538-556
+  s_496e594eadb9dd::t_bb8dec5abce99e 520-524,535-537
+  s_496e594eadb9dd::t_87ce3e0d6d9a0c 502
+packages/desktop/features/pulls/scripts/list.json
+  s_496e594eadb9dd::t_6a8776ee4ec62a 7,9,14,16-44
+packages/desktop/crates/client/src/github.rs
+  s_496e594eadb9dd::t_80a1533c062201 68-69
+  s_496e594eadb9dd::t_76b5fdf7421a5d 77-86,88-89
+  s_496e594eadb9dd::t_bb8dec5abce99e 9-10
+packages/desktop/crates/state/src/pulls.rs
+  s_496e594eadb9dd::t_ab1e8f2506e328 154-184,187,372-386,388,390,394-398,400,412-427,429,748-751,761,763,775-776,788-791,793-794
+packages/state/test/pulls.test.ts
+  s_496e594eadb9dd::t_70d74ebd0b9f27 9,14,47-59,62-64,78-79,83,92,100-102,123,131-133,136-137,139,144,148-164
+packages/state/src/pulls.ts
+  s_496e594eadb9dd::t_67166161ddac18 390-392,396-400,405-408
+  s_496e594eadb9dd::t_f28150767132ec 72,74-80,130-134,140-141,143,145,154,169-173
+packages/desktop/features/pulls/scripts/list-asked-again.json
+  s_496e594eadb9dd::t_c5bc2360e93530 1-81
+packages/desktop/features/pulls/scripts/pull-opened-at-once.json
+  s_496e594eadb9dd::t_234f07ae81afb8 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull.json
+  s_496e594eadb9dd::t_771e6f769bcbc5 7,9,14,16-44,77-83,85-86
+  s_496e594eadb9dd::t_329e4b56473865 84
+packages/state/script/logic/pulls.ts
+  s_496e594eadb9dd::t_e36d3c0de2c19b 3,9,51-59,66-67,74-76,82-91,212,214,216,219-226,229-230,255,259
+packages/desktop/features/project/scripts/issue-pull.json
+  s_496e594eadb9dd::t_0cba0dbb9c171d 25,32,35-62
+  s_496e594eadb9dd::t_5f5f29c50ce00e 27,34
+packages/desktop/features/pulls/scripts/pull-fixes-the-checks.json
+  s_496e594eadb9dd::t_6f67d227878140 7,9-23
+packages/desktop/features/pulls/src/list.rs
+  s_496e594eadb9dd::t_c8c811b09f7e24 21
+  s_496e594eadb9dd::t_0817d8b627ecd8 143
+  s_496e594eadb9dd::t_d9c086c0c85891 9
+  s_496e594eadb9dd::t_518bd7f7b1ae96 12,29,99-104,144-147,167-173
+packages/desktop/crates/state/src/finish.rs
+  s_496e594eadb9dd::t_d6602b7c05c808 11
+  s_496e594eadb9dd::t_d6a3e14f4c262d 367
+packages/desktop/features/pulls/scripts/filter.json
+  s_496e594eadb9dd::t_e7010db7b1e165 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull-link-copied.json
+  s_496e594eadb9dd::t_5d319e625e7766 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull-changes.json
+  s_496e594eadb9dd::t_b7ca673cfded65 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull-merge-refused.json
+  s_496e594eadb9dd::t_d1e8ad0ed9016e 15,17-31
+packages/desktop/features/pulls/scripts/filter-with-the-keyboard.json
+  s_496e594eadb9dd::t_ddde390306bf32 7,9,14,16-44
+packages/desktop/crates/state/tests/logic/pulls.rs
+  s_496e594eadb9dd::t_7a39d770994204 23,25-26,31-35
+packages/desktop/features/pulls/scripts/pull-tabs-when-narrow.json
+  s_496e594eadb9dd::t_45823872c17c73 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull-starts-an-agent.json
+  s_496e594eadb9dd::t_6e5ea1287320e6 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull-changes-at-once.json
+  s_496e594eadb9dd::t_5899ebeffb797b 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull-changes-refused.json
+  s_496e594eadb9dd::t_dea2eebeb90d54 12,14,19,21-49
+packages/desktop/features/project/scripts/issue-with-a-pull-request.json
+  s_496e594eadb9dd::t_74f9bcc55956fd 25,32,34-61
+  s_496e594eadb9dd::t_2e58d45dcd09bf 27,62
+packages/desktop/features/pulls/scripts/list-by-key.json
+  s_496e594eadb9dd::t_76ad0ca280f01a 7,9,14,16-44
+apps/vibest-herdr-app-layout/src/shared/github.test.ts
+  s_496e594eadb9dd::t_6ea0eeecbbd738 1,29-32,51,54,56,60-80,113,117
+apps/vibest-herdr-app-layout/src/mods/vibest-prs/index.ts
+  s_496e594eadb9dd::t_e748ba913e6322 8,44,52-55,70,233,247,375
+  s_496e594eadb9dd::t_f1fd0f3ed3efe4 167
+packages/state/src/finish.ts
+  s_496e594eadb9dd::t_bdf89b8d2804ed 6
+  s_496e594eadb9dd::t_fcc088f4d4a6e6 295
+packages/desktop/crates/state/tests/pulls.rs
+  s_496e594eadb9dd::t_950c4b0af11457 17,21,23,28-29,48,63-64
+packages/desktop/features/pulls/scripts/list-open.json
+  s_496e594eadb9dd::t_b154a6935fd82a 7,9-23
+packages/desktop/features/pulls/scripts/pull-refreshed.json
+  s_496e594eadb9dd::t_75b895e4bdd6c6 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull-with-conflicts-starts-an-agent.json
+  s_496e594eadb9dd::t_7bbd2d6808809d 7,9-23
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_496e594eadb9dd::t_71ed508e002d40 7,9-23
+apps/vibest-herdr-app-layout/src/mods/vibest-prs/view.ts
+  s_496e594eadb9dd::t_24a42b37f567fa 10,59,62-64,339,354-361
+apps/vibest-herdr-app-layout/src/shared/github.ts
+  s_496e594eadb9dd::t_b33d1dc12eb8d1 11,17,70,75-91
+packages/desktop/crates/client/src/pulls_page.rs
+  s_496e594eadb9dd::t_ff925473243948 515-517
+  s_496e594eadb9dd::t_bb8dec5abce99e 18-19
+  s_496e594eadb9dd::t_59be9ae419fd79 17,20
+  s_496e594eadb9dd::t_518cd8c51b3e39 381-395
+  s_496e594eadb9dd::t_8cf6c001a5448f 399-406,408-412
+  s_496e594eadb9dd::t_2b4e507beb8661 507
+  s_496e594eadb9dd::t_ffe3a97c01d40d 9
+  s_496e594eadb9dd::t_833483cb50398e 12
+  s_496e594eadb9dd::t_731fea11f49961 512-514
+  s_496e594eadb9dd::t_19ca9d8c8bb368 298-313
+  s_496e594eadb9dd::t_d465a72216b2c9 174-176,180-185
+  s_496e594eadb9dd::t_244b28f6c589f1 193
+packages/desktop/features/pulls/scripts/pull-merge-asked.json
+  s_496e594eadb9dd::t_182edf7f9f5dc0 7,9-23
+packages/desktop/features/pulls/scripts/pull-commits.json
+  s_496e594eadb9dd::t_ed1e71dbf21116 7,9,14,16-44
+packages/desktop/features/pulls/scripts/github-did-not-answer.json
+  s_496e594eadb9dd::t_5f398b32529727 1-27
+packages/desktop/features/pulls/scripts/pull-reviews.json
+  s_496e594eadb9dd::t_7053fa05cd3fc1 7,9,14,16-44
+packages/desktop/features/pulls/scripts/pull-checks.json
+  s_496e594eadb9dd::t_0e122cae184604 7,9,14,16-44
+packages/state/fixtures/logic/pulls.json
+  s_496e594eadb9dd::t_ba0161c4f2858b 80,86-87,89-100,118,148,162-259,262,269-292,324-375,379-390,396,408,426-427,460,475,561,576,664,679,757,772,854,869,947,962,1080,1095,1296-1304,1334-1343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9bbebaae7289670614e8a2fc373b510285f922a0",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0817d8b627ecd8": 32,
+    "t_0cba0dbb9c171d": 32,
+    "t_0e122cae184604": 32,
+    "t_182edf7f9f5dc0": 32,
+    "t_19ca9d8c8bb368": 32,
+    "t_234f07ae81afb8": 32,
+    "t_244b28f6c589f1": 32,
+    "t_24a42b37f567fa": 32,
+    "t_2b4e507beb8661": 32,
+    "t_457faaf85941aa": 32,
+    "t_45823872c17c73": 32,
+    "t_518bd7f7b1ae96": 32,
+    "t_518cd8c51b3e39": 32,
+    "t_544579e31d6276": 32,
+    "t_5899ebeffb797b": 32,
+    "t_59be9ae419fd79": 32,
+    "t_5d319e625e7766": 32,
+    "t_5f398b32529727": 32,
+    "t_67166161ddac18": 32,
+    "t_678640b732b6b9": 32,
+    "t_6a8776ee4ec62a": 32,
+    "t_6e5ea1287320e6": 32,
+    "t_6ea0eeecbbd738": 32,
+    "t_6f67d227878140": 32,
+    "t_7053fa05cd3fc1": 32,
+    "t_70d74ebd0b9f27": 32,
+    "t_71ed508e002d40": 32,
+    "t_731fea11f49961": 32,
+    "t_74f9bcc55956fd": 32,
+    "t_75b895e4bdd6c6": 32,
+    "t_7640e000969a77": 32,
+    "t_76ad0ca280f01a": 32,
+    "t_76b5fdf7421a5d": 32,
+    "t_771e6f769bcbc5": 32,
+    "t_791ad1bb7cb50a": 32,
+    "t_7a39d770994204": 32,
+    "t_7bbd2d6808809d": 32,
+    "t_80a1533c062201": 32,
+    "t_833483cb50398e": 32,
+    "t_8cf6c001a5448f": 32,
+    "t_94913278f09548": 32,
+    "t_950c4b0af11457": 32,
+    "t_a090e474d10fb8": 32,
+    "t_a7b6124fef417e": 32,
+    "t_ab1e8f2506e328": 32,
+    "t_b154a6935fd82a": 32,
+    "t_b33d1dc12eb8d1": 32,
+    "t_b7ca673cfded65": 32,
+    "t_bb8dec5abce99e": 32,
+    "t_bdf89b8d2804ed": 32,
+    "t_bee44a77ffbe65": 32,
+    "t_c5bc2360e93530": 32,
+    "t_c8c811b09f7e24": 32,
+    "t_d1e8ad0ed9016e": 32,
+    "t_d465a72216b2c9": 32,
+    "t_d6602b7c05c808": 32,
+    "t_d6a3e14f4c262d": 32,
+    "t_d9c086c0c85891": 32,
+    "t_ddde390306bf32": 32,
+    "t_dea2eebeb90d54": 32,
+    "t_e36d3c0de2c19b": 32,
+    "t_e7010db7b1e165": 32,
+    "t_e748ba913e6322": 32,
+    "t_ed1e71dbf21116": 32,
+    "t_f1fd0f3ed3efe4": 32,
+    "t_f28150767132ec": 32,
+    "t_fc211a75ffe12d": 32,
+    "t_fc796a1fc76a76": 32,
+    "t_fcc088f4d4a6e6": 32,
+    "t_ff925473243948": 32,
+    "t_ffe3a97c01d40d": 32
+  }
+}
