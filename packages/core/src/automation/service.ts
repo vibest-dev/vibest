@@ -3,10 +3,12 @@ import { ProjectNotFound } from "@vibest/schema/project"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, DateTime, Duration, Effect, Layer, Option, Ref, Result, Semaphore } from "effect"
 
+import { Agents } from "../agent/registry.ts"
 import { CodeMode } from "../codemode.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { identifierSequence } from "../identifier.ts"
 import { Mcp } from "../mcp.ts"
+import * as Reactor from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { SessionStore } from "../session/store.ts"
 import { AutomationCode } from "./code.ts"
@@ -23,10 +25,9 @@ import {
   parseTime,
   resolveZone,
 } from "./schedule.ts"
-import { AutomationScheduler } from "./scheduler.ts"
 import { type ListFilter, toInfo } from "./sql.ts"
 import { AutomationStore } from "./store.ts"
-import { AutomationWatch } from "./watch.ts"
+import * as AutomationWatch from "./watch.ts"
 
 export * as AutomationService from "./service.ts"
 
@@ -75,13 +76,14 @@ export const make = Effect.gen(function* () {
   const mcp = yield* Mcp.Service
   const sessionStore = yield* SessionStore.Service
   const nextId = yield* identifierSequence("ascending")
-  const { arm, cancel } = yield* AutomationScheduler.Service
+  const timers = yield* Reactor.makeTimers()
+  const { arm, cancel } = timers
   const armLock = yield* Semaphore.make(1)
   const tickLock = yield* Semaphore.make(1)
   const tickRunning = yield* Ref.make(false)
 
   const { pauseWith, executeRow, kept, checkSavedTarget, checkTarget, withRunLock } = yield* AutomationExecutor.Service
-  const { syncWatches, hasWatch } = yield* AutomationWatch.Service
+  const { syncWatches, hasWatch } = yield* AutomationWatch.make(timers)
 
   const tickCore = Effect.fn("Automation.tick")(function* () {
     const from = yield* Clock.currentTimeMillis
@@ -490,8 +492,7 @@ export const node = LayerNode.make({
     CodeMode.node,
     Mcp.node,
     SessionStore.node,
-    AutomationScheduler.node,
+    Agents.node,
     AutomationExecutor.node,
-    AutomationWatch.node,
   ],
 })
