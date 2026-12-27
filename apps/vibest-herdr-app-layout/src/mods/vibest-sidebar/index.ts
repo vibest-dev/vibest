@@ -105,6 +105,7 @@ export default class Sidebar extends View {
       this.scroll,
       (height, cx) => this.resized(height, reveal, cx),
       (held, cx) => this.projects.watchCtrl(held, cx),
+      (on) => this.projects.hoverSidebar(on),
     )
   }
 

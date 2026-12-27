@@ -191,6 +191,12 @@ const focusOfStatus: Record<AgentStatus, "working" | "stuck" | null> = {
   unknown: null,
 }
 
+export const workingAmong = (focus: Focus, rows: readonly AgentRow[]): number => {
+  const listed = new Set(rows.map((row) => sessionKey(row.session.session)))
+
+  return focus.working.filter((item) => listed.has(item.id)).length
+}
+
 export const focusOf = (
   cards: AgentCards,
   issues: readonly VibestIssue[],

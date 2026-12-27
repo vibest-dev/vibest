@@ -38,7 +38,7 @@ it("keeps an open form answerable when its session stops, without offering a new
 
   expect(answerFor(group, item, false)).toMatchObject({ canAnswer: true, target: { session: agent } })
   expect(answerFor({ ...group, sessions: [], tops: [] }, item, false)).toMatchObject({ canAnswer: true, target: null })
-  expect(answerFor(group, item, true).canAnswer).toBe(false)
+  expect(answerFor(group, item, true)).toMatchObject({ canAnswer: false, target: null })
   expect(answerFor(group, { ...item, sessionId: null }, false).canAnswer).toBe(false)
 })
 

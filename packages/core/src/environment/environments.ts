@@ -441,6 +441,7 @@ const make = Effect.gen(function* () {
           onSuccess: () => Effect.void,
           onFailure: (cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void),
         }),
+        Effect.andThen(set({ row, status: "connecting", kind: opened.hello.kind })),
         Effect.andThen(Effect.sleep(EXIT_WAIT)),
         Effect.as(undefined),
       )

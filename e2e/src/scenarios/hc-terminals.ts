@@ -4,7 +4,7 @@ import path from "node:path"
 import { turnSettled } from "../agent-status.ts"
 import type { Check } from "../check.ts"
 import { ask, holdsSlowMessageModel, type Message, piDir, reply, sseHeaders, text } from "../fake-model.ts"
-import { expect, needs, row, rows, SESSIONS, until } from "../world.ts"
+import { expect, needs, parentOf, row, rows, SESSIONS, until } from "../world.ts"
 import { addressOf, isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 
@@ -292,11 +292,7 @@ const checks: ReadonlyArray<Check> = [
         await resumedAfterExit(entry!, (text) => w.ok(["send", entry!, "--", text], { cwd: repo }), {
           before: async () => {
             const harness = current(entry!)!.pid!
-            stoppedShell = Number(
-              Bun.spawnSync(["ps", "-o", "ppid=", "-p", String(harness)])
-                .stdout.toString()
-                .trim(),
-            )
+            stoppedShell = parentOf(harness)
             process.kill(stoppedShell, "SIGSTOP")
             process.kill(harness, "SIGSTOP")
             await w.ok(["send", entry!, "--", queued], { cwd: repo })

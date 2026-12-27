@@ -11,6 +11,8 @@ import {
   REFUSED,
   refusalNote,
   runningAgents,
+  shownStatus,
+  withAway,
 } from "../src/vibest-model.ts"
 
 describe("watch notes", () => {
@@ -43,6 +45,18 @@ describe("runningAgents", () => {
       "child",
     ])
     expect(runningAgents([root], root.session)).toEqual([])
+  })
+})
+
+describe("withAway", () => {
+  it("takes the live state from an agent of a machine that is away, and gives it back", () => {
+    const mini = environmentOf(MINI, "mini", "unreachable")
+    const state = { ...mockState(0), environments: [mini] }
+    const agent = sessionOf({ environmentId: MINI, status: "working" })
+    const away = withAway(state, agent)
+
+    expect(shownStatus(away)).toBe("unknown")
+    expect(shownStatus(withAway({ ...state, environments: [] }, away))).toBe("working")
   })
 })
 

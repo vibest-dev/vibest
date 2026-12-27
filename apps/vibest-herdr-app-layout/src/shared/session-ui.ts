@@ -266,10 +266,10 @@ export const selectSpace = (id: string): void => {
   run("space.select", { id })
 }
 
-export const chooseEnvironment = (environmentId: string): void => {
+export const chooseEnvironment = (environmentId: string, places: StartRequest["places"]): void => {
   const request = startRequest()
 
-  if (request) setStart({ ...request, environmentId, fresh: true, launched: null, attempt: undefined })
+  if (request) setStart({ ...request, places, environmentId, fresh: true, launched: null, attempt: undefined })
 }
 
 export const openHandoff = ({ environmentId, sessionId }: SessionRef): void => {

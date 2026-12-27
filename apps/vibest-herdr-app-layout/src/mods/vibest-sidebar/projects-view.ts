@@ -96,7 +96,10 @@ export class ProjectsView {
       .flex_none()
       .map((el) => sidebarRow(this.t, el, on, hover))
       .cursor_pointer()
-      .on_click((_, cx) => onClick(cx))
+      .on_click((_, cx) => {
+        this.ui.closeCard(cx)
+        onClick(cx)
+      })
   }
 
   row(id: string, name: string, on: boolean, onClick: (cx: Context) => void, hover?: Color): Element {
@@ -164,7 +167,7 @@ export class ProjectsView {
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.projectLabel)),
         ),
       )
-      .child(div().child([...this.program(row), environmentName(row, "This computer")].join(" · ")))
+      .child(div().child([...this.program(row), environmentName(row)].join(" · ")))
       .when(row.down !== null, (el) => el.child(div().child(row.down!)))
   }
 

@@ -14,7 +14,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
   none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
-  stays, dimmed, and says why it does not open. Hover a project for its **+**; a project without a conversation always shows it. Rest
+  stays, dimmed, and says why it does not open. It shows no status, in the sidebar or on the Agents page: nobody knows
+  what it does now. Hover a project for its **+**; a project without a conversation always shows it. Rest
   the pointer on a row for its whole name, its program and its machine, and on a folded project for the list of its
   conversations, where a click opens one.
   A project's plain terminals stand after its agents, those opened in the desktop client too. **Terminal** in the new
@@ -35,8 +36,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   role with its description; a pick holds for that session only. "Start with a task…"
   in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
-  Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
-  Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
+  A tab is as wide as its name, up to a limit where the name is cut. Hover to close a tab or see its full name or file path.
+  The strip scrolls to keep the selected tab in view. Click a file to open a preview tab, named in italics. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
   Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
   or dragging moves it.

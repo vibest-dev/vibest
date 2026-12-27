@@ -1,5 +1,5 @@
 export const archiveFailure = (label: string | null): string =>
-  `Couldn't archive the project on ${label ?? "this machine"}`
+  `Couldn't archive the project on ${label ?? "this computer"}`
 
 export const archiveOffer = (
   force: boolean,

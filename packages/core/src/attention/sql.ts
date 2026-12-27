@@ -39,12 +39,12 @@ const columns = (sql: SqlClient.SqlClient) =>
     FROM attention`
 
 export const attentionSql = (sql: SqlClient.SqlClient) => ({
-  resolve: (projectId: string, ref: string) =>
+  resolve: (projectId: string | undefined, ref: string) =>
     Effect.gen(function* () {
       if (!ID_REF.test(ref)) return yield* new Attention.AttentionNotFound({ attentionId: ref })
 
-      const rows = yield* sql<AttentionRow>`${columns(sql)} WHERE project_id = ${projectId}
-        AND id >= ${ref} AND id < ${`${ref}~`} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
+      const rows = yield* sql<AttentionRow>`${columns(sql)} WHERE id >= ${ref} AND id < ${`${ref}~`}
+        ${projectId === undefined ? sql`` : sql`AND project_id = ${projectId}`} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
 
       if (rows.length === 0) return yield* new Attention.AttentionNotFound({ attentionId: ref })
 

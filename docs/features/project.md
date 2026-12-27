@@ -31,8 +31,8 @@ Remove stale entries; Vibest only builds the index when it is missing.
 In the herdr-app layout, Library shows recent files and a Name, Size and Modified table for this Project folder.
 Files browses the workspace. A click previews a file, a double-click on its tab keeps it, and the viewer offers
 sibling menus and Markdown preview or source. Switching Projects restores the open tabs, selection, issue view and
-folds. Panel and file tabs have the same width and scroll sideways to keep the selection visible. Long names end
-in an ellipsis. Hovering shows the full tab name or file path. In full screen, the first tab shows the chat without leaving full screen.
+folds. A panel or file tab is as wide as its name, up to a limit where the name ends in an ellipsis, and the tabs scroll
+sideways to keep the selection visible. A preview's name is in italics. Hovering shows the full tab name or file path. In full screen, the first tab shows the chat without leaving full screen.
 
 ## P9. Creating a Project
 
@@ -185,7 +185,8 @@ The CLI sends the folder it runs in, and vibestd finds that folder’s Project w
 takes no Project from the folder, which is on this machine. Some operations identify the Project directly, such as
 `project.archive` by id in the path and `project.move` by location. A read about no Project answers across every Project, the global view: `vibest ls`,
 `vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository and any Project, and `issue.get` by issue
-id. A call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an
+id. An id of an attention item names its Project too: without a Project the user answers and dismisses the item by that id, also with
+`--environment`; an agent does so only in its own Project, and a Project that the call names must be the item's. Any other call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an
 automation, …) is refused without one. Every list (sessions, issues, attention items, projects, automations) answers a
 page at a time, `{data, cursor}`, with `--limit` (default 50, at most 500) and `--cursor` set to the previous page's
 `cursor.next`, so a global read never loads everything. It counts as working when `vibest issue ls` in each of two

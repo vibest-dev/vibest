@@ -37,10 +37,10 @@ const note: Record<AgentStatus, "working" | "needs you" | null> = {
   unknown: null,
 }
 
-const agentsText = (open: number, running: number, waiting: number): string => {
+const agentsText = (open: number, running: number, waiting: number, away: boolean): string => {
   if (open === 0) return "No agent running"
 
-  if (running + waiting === 0) return plural(open, "agent idle", "agents idle")
+  if (running + waiting === 0) return away ? plural(open, "agent", "agents") : plural(open, "agent idle", "agents idle")
 
   return [
     ...(running > 0 ? [plural(running, "agent running", "agents running")] : []),
@@ -60,7 +60,12 @@ export const projectCard = (g: ProjectGroup, home: string): ProjectCard => {
       iconMachine: m.machine === undefined ? m.environmentId : m.machine,
       folder: tailFolder(m.label === null ? shortPath(m.project.project.directory, home) : m.project.project.directory),
     })),
-    agents: agentsText(g.sessions.length, running, waiting),
+    agents: agentsText(
+      g.sessions.length,
+      running,
+      waiting,
+      g.sessions.some((s) => s.away),
+    ),
     status: STATUS_LABEL[projectStatus(g.sessions, 0)],
     lastActive: active.length === 0 ? null : Math.max(...active),
   }
