@@ -15,6 +15,7 @@ import computer.iroh.RelayMode
 import computer.iroh.SecretKey
 import computer.iroh.presetMinimal
 import computer.iroh.presetN0
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -86,6 +87,7 @@ class VibestIrohModule : Module() {
     Function("newKey") { SecretKey.generate().toBytes() }
 
     AsyncFunction("dial") Coroutine { key: ByteArray, relays: List<String>, peer: String, relay: String, addresses: List<String>, protocol: String ->
+      if (network.activeNetwork == null) throw CodedException("network is unreachable")
       val connection = open(key, relays).connect(
         EndpointAddr(EndpointId.fromString(peer), relay, addresses),
         protocol.toByteArray(),

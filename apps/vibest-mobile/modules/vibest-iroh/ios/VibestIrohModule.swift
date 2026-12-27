@@ -58,6 +58,7 @@ private actor Door {
 public final class VibestIrohModule: Module {
   private let door = Door()
   private let monitor = NWPathMonitor()
+  private var offline = false
 
   public func definition() -> ModuleDefinition {
     Name("VibestIroh")
@@ -66,6 +67,8 @@ public final class VibestIrohModule: Module {
 
     OnCreate {
       monitor.pathUpdateHandler = { [weak self] path in
+        self?.offline = path.status == .unsatisfied
+
         if path.status == .satisfied {
           self?.sendEvent("networkBack")
         }
@@ -79,6 +82,9 @@ public final class VibestIrohModule: Module {
 
     AsyncFunction("dial") {
       (key: Data, relays: [String], peer: String, relay: String, addresses: [String], alpn: String) async throws -> Line in
+      if self.offline {
+        throw Exception(name: "Offline", description: "network is unreachable")
+      }
       let address = EndpointAddr(id: try EndpointId.fromString(s: peer), relayUrl: relay, addresses: addresses)
       let connection = try await self.door.open(key: key, relays: relays).connect(addr: address, alpn: Data(alpn.utf8))
 
