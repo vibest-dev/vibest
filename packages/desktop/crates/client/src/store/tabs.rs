@@ -60,7 +60,8 @@ impl Store {
     }
 
     pub fn away(&self, project: &ProjectKey) -> Vec<&TabEntry> {
-        self.entries(project).iter().filter(|entry| entry.away).collect()
+        let away = self.entries(project).iter().filter(|entry| entry.away);
+        away.filter(|entry| entry.has_row() || entry.running).collect()
     }
 
     pub fn displayed(&self, row: &RowId) -> Option<(&ProjectKey, &TabEntry)> {
@@ -139,8 +140,7 @@ impl Store {
             row: session.key(),
             title: session.session.title.clone(),
             name: None,
-            top_level: group.tops.iter().any(|top| top.is(environment_id, session_id))
-                || !session.is_live() && self.snapshot.state.starter(session).is_none(),
+            top_level: group.is_main(session),
             running: session.is_live(),
         };
         let (project, key) = (group.key.clone(), entry.key());

@@ -39,10 +39,10 @@ window catches up by itself.
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
-that needs a login offers the command. A press on a project opens it with the list of its sessions and terminals, and
-another press closes the list. An open project under the pointer shows a card with its machines, folders and agents, a
-closed one its list. Pressing a project or a pull request’s Changes dismisses its card until the pointer leaves and
-comes back.
+that needs a login offers the command. A press on a project unfolds the list of its sessions and terminals, or folds it,
+and the window goes on showing what it showed. A project with one of them opens that one. An unfolded project under the
+pointer shows a card with its machines, folders and agents, a folded one its list. Pressing a project or a pull
+request’s Changes dismisses its card until the pointer leaves and comes back.
 
 While the sidebar is hidden, rest the pointer at the left edge of the window and it floats in over the page, which keeps
 its size. A pointer that is there when Cmd+B hides the sidebar has to leave the edge once first. It goes a moment after
@@ -67,15 +67,16 @@ colour, or archives it on every machine it is on. With live sessions it asks fir
 
 ## Sessions and panels
 
-The sessions a person started and the terminals of a project stand under it in the sidebar, each in a row. A row shows
-the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by a drag, renamed,
-put away and brought back from New session. Closing a terminal asks first while a program runs in it. A session is
-stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays until it is
-closed. One that had ended before it came to the sidebar is put away from the start. An agent that another one started has
-no row while that one is not archived, whether it has ended or not. Archiving a session from the menu of its row or its
-card in Agents asks first, saying that it ends for good while its messages stay readable, its branch is kept and unsaved
-files are saved in Git for 90 days before removal; helpers it started keep running, waiting messages ask once more before
-dropping them, a kept worktree is noted with its path, and the archived session leaves the lists.
+The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
+row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by
+a drag, renamed, put away and brought back from New session. Closing a terminal asks first while a program runs in it. A
+session is stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays
+until it is closed. One that had ended before it came to the sidebar is put away from the start, unless an agent it
+started still runs. An agent that another one started has a row only while it runs and that one is archived. Archiving a
+session from the menu of its row or its card in Agents asks first, saying that it ends for good while its messages stay
+readable, its branch is kept and unsaved files are saved in Git for 90 days before removal; helpers it started keep
+running, waiting messages ask once more before dropping them, a kept worktree is noted with its path, and the archived
+session leaves the lists.
 
 New session under the rows offers a terminal and the harnesses that are installed, on each machine of the project, and
 shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the start page instead:

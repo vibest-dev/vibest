@@ -5,6 +5,11 @@
       "t": 0.1,
       "type": "tap",
       "key": "project-h/focus"
+    },
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     }
   ],
   "expect": [

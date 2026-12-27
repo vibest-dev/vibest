@@ -1,6 +1,6 @@
 //! The inventory of a project. Where a row is shown and what it stands beside belong to the sidebar and splits.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -37,7 +37,12 @@ impl TabEntry {
     }
 
     pub fn in_sidebar(&self) -> bool {
-        !self.away && (self.top_level || self.row.address().is_some())
+        !self.away && self.has_row()
+    }
+
+    /// Whether it can stand in the sidebar.
+    pub fn has_row(&self) -> bool {
+        self.top_level || self.row.address().is_some()
     }
 
     pub fn closable(&self) -> bool {
@@ -62,6 +67,8 @@ pub struct LiveSession {
     pub title: String,
     pub is_top: bool,
     pub running: bool,
+    /// Whether an agent below it runs.
+    pub has_agents: bool,
     pub parent_id: Option<String>,
     /// The machine of the parent, when it is another one.
     pub parent_environment_id: Option<String>,
@@ -80,6 +87,7 @@ pub struct LiveTerminal {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LiveSessions {
+    /// Those that began first come first.
     pub sessions: Vec<LiveSession>,
     /// None until they were read.
     pub terminals: Option<Vec<LiveTerminal>>,
@@ -93,10 +101,10 @@ impl LiveSession {
         RowId::session(&self.environment_id, &self.session_id)
     }
 
-    /// The row that a session starts with: put away when it had ended before it got one.
+    /// The row that a session starts with: put away when it had ended before it got one, and nothing runs below it.
     pub fn entry(&self) -> TabEntry {
         TabEntry {
-            away: !self.running,
+            away: !self.running && !self.has_agents,
             row: self.key(),
             title: self.title.clone(),
             name: None,
@@ -158,7 +166,7 @@ impl Entries {
             .first()
             .and_then(|key| self.entry(key))
             .filter(|tab| !tab.away)
-            .or_else(|| self.entries().next())
+            .or_else(|| self.entries().find(|tab| tab.in_sidebar()))
     }
 
     pub fn select(&mut self, key: RowId) {
@@ -256,13 +264,22 @@ impl Entries {
             false
         };
         self.rows.retain_mut(keep);
-        for top in live
-            .sessions
-            .iter()
-            .filter(|s| s.is_top && &s.project_key == project && !live.down_environments.contains(&s.environment_id))
-        {
-            if self.entry(&top.key()).is_none() {
-                self.add(top.entry());
+        // An agent below one that has ended may run on a machine that is still being read.
+        let pending = live.pending_environments.as_ref();
+        let is_read = pending.is_some_and(|pending| pending.is_subset(&live.down_environments));
+        let tops = live.sessions.iter().filter(|s| s.is_top && &s.project_key == project);
+        let order: HashMap<RowId, usize> = tops.clone().map(LiveSession::key).zip(0..).collect();
+        for (at, top) in tops.enumerate() {
+            let entry = top.entry();
+            let may_come = !live.down_environments.contains(&top.environment_id) && (is_read || !entry.away);
+            if !may_come || self.entry(&entry.row).is_some() {
+                continue;
+            }
+            // One that began earlier can be read later.
+            let is_later = |tab: &TabEntry| order.get(&tab.row).is_some_and(|other| *other > at);
+            match self.rows.iter().position(is_later) {
+                Some(before) => self.rows.insert(before, entry),
+                None => self.add(entry),
             }
         }
         for terminal in live.terminals.iter().flatten().filter(|t| &t.project_key == project) {

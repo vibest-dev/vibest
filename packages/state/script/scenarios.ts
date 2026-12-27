@@ -199,6 +199,7 @@ export const DEVBOX = "00000000-0000-4000-8000-000000000003"
 
 const NOW = 1_800_000_000_000
 const MIN = 60_000
+const DAY = 1440 * MIN
 
 const environment = (
   environmentId: string,
@@ -249,7 +250,8 @@ const session = (spec: SessionSpec): WireSession =>
     task: null,
     execution: null,
     state: spec.state ?? "running",
-    createdAt: spec.activeAt,
+    // In the order of their numbers, and before any of them worked last.
+    createdAt: NOW - DAY + spec.n * MIN,
     activeAt: spec.activeAt,
   })
 

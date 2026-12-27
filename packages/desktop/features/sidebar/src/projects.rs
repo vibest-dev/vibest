@@ -494,11 +494,9 @@ pub(super) fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
     project_tile(app, &group.name, chose, favicon, size)
 }
 
+/// Unfolds or folds the rows of a project. What the window shows stays.
 pub(super) fn toggle(app: &mut App, project: &ProjectKey) {
     let store = &mut app[&STORE];
     let open = !store.expanded(project);
     store.set_expanded(project, open);
-    if open {
-        store.open(Page::Project(project.clone()));
-    }
 }

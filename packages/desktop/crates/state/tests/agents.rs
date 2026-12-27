@@ -66,6 +66,7 @@ fn live(number: u8) -> LiveSession {
         title: "Agent".into(),
         is_top: true,
         running: true,
+        has_agents: false,
         parent_id: None,
         parent_environment_id: None,
     }

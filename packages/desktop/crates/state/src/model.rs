@@ -128,6 +128,11 @@ impl Session {
         self.started_by().is_some()
     }
 
+    /// Whether agents can stand under it. One that another session started has no row of its own once it has ended.
+    pub fn is_head(&self) -> bool {
+        self.is_live() || !self.is_helper()
+    }
+
     pub fn started(&self, other: &Session) -> bool {
         other.started_by() == Some((self.environment_id(), self.id()))
     }
@@ -224,13 +229,10 @@ impl Watched {
         live.or_else(|| Some(self.earlier.get(&RowId::session(environment_id, id))?.as_ref()))
     }
 
-    /// The conversation at the head of this helper's Agents list, if it has a starter.
+    /// The conversation at the head of this helper's Agents list, if one is still there.
     pub fn root_of(&self, session: &Session) -> Option<&Session> {
-        let mut root = self.starter(session)?;
-        while let Some(parent) = self.starter(root) {
-            root = parent;
-        }
-        Some(root)
+        let above = std::iter::successors(self.starter(session), |by| self.starter(by));
+        above.filter(|by| by.is_head()).last()
     }
 }
 

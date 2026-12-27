@@ -191,6 +191,7 @@ fn live(terminals: &[&str]) -> LiveSessions {
             title: "main".into(),
             is_top: true,
             running: true,
+            has_agents: false,
             parent_id: None,
             parent_environment_id: None,
         }],

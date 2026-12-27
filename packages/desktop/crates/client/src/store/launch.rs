@@ -249,7 +249,7 @@ impl Store {
                 let is_on = |at: &str| group.members.iter().any(|member| member.place.environment_id == at);
                 reading(&self.snapshot.state, &List::Sessions).any(is_on)
             });
-            if !known && !may_have_some && self.home_row(&project).is_none() {
+            if !known && !may_have_some && self.focused_row().is_none() {
                 let place = self.start_place(&project, None);
                 let fresh = !self.away(&project).is_empty();
                 self.set_start(place.map(|place| Start::new(&project, place, None, fresh)));
