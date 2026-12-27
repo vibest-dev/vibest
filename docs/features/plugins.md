@@ -132,9 +132,9 @@ reloads it the same way, and `vibest doctor` lists the new plugin.
 ## G20. Stopping idle subagents
 
 Vibest ships `vibest.idle-stop`, off by default. Add `"vibest.idle-stop"` to `plugins` in `~/.vibest/vibest.json` to stop
-idle subagents as `vibest stop` does (S66). The next message resumes a stopped agent. The default is 30 minutes;
-`{ "plugin": "vibest.idle-stop", "options": { "idleMinutes": 10 } }` changes it to ten. The plugin checks every five
-minutes or every `idleMinutes` if shorter.
+idle subagents as `vibest stop` does (S66), including those started from another computer. The next message resumes a
+stopped agent. The default is 30 minutes; `{ "plugin": "vibest.idle-stop", "options": { "idleMinutes": 10 } }` changes
+it to ten. The plugin checks every five minutes or every `idleMinutes` if shorter.
 
 It never archives unless you set `archiveHours` to a positive number. For example:
 
@@ -142,12 +142,15 @@ It never archives unless you set `archiveHours` to a positive number. For exampl
 { "plugin": "vibest.idle-stop", "options": { "archiveHours": 24 } }
 ```
 
-With this setting, a subagent, even a stopped one, is archived only if it has at least one issue and all its issues
-are done or canceled. The 24 hours start at the later of its last activity and the last issue closing. Vibest uses
+With this setting, a subagent, even a stopped one, is archived once it has been idle for those hours, unless one of its
+issues is still open. When it has issues, the last one must also have been done or canceled for those hours. Vibest uses
 the issue's last update time, so editing a closed issue restarts the wait. An open question or attention item
 prevents archiving. The archive is permanent and follows the same worktree rules as `vibest archive` (S6).
 
-The plugin neither stops nor archives a session without a local parent, with a running or queued turn, with a message
+A subagent started from another computer is stopped but never archived, because this computer does not receive the
+issue it may have on the other one ([M16](environments.md#m16-a-session-belongs-to-the-environment-that-runs-it)).
+
+The plugin neither stops nor archives a session that no agent started, with a running or queued turn, with a message
 waiting to or from it, or with an open workflow step ([WF2](workflow.md)). It checks for activity again before acting.
 Both actions name the plugin in the log. Neither sends a message. The plugin keeps no state of its own.
 

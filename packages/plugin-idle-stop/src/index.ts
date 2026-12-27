@@ -22,7 +22,9 @@ export default Plugin.define({
 
       const candidates = sessions.filter(
         (s) =>
-          s.parentSessionId !== null && (s.state === "open" || s.state === "stopped") && s.execution?.outcome !== null,
+          (s.parentSessionId !== null || s.remoteParent !== undefined) &&
+          (s.state === "open" || s.state === "stopped") &&
+          s.execution?.outcome !== null,
       )
 
       const issues = archive === undefined ? undefined : yield* ctx.session.issuesOf(candidates.map((s) => s.sessionId))
@@ -36,9 +38,9 @@ export default Plugin.define({
 
             const due =
               archive !== undefined &&
+              session.remoteParent === undefined &&
               now - activeAt >= archive &&
               session.needs !== "answer" &&
-              linked.length > 0 &&
               linked.every(
                 ({ status, updatedAt }) => (status === "done" || status === "canceled") && now - updatedAt >= archive,
               )
