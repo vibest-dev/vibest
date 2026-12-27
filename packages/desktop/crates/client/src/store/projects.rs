@@ -5,7 +5,31 @@ use vibest_state::split_layout::{Side, SplitLayout};
 
 use super::{Event, Page, PanelMode, Store};
 
+const OPEN_GROUPS: &str = "openProjectGroups";
+
 impl Store {
+    pub fn group_expanded(&self, project: &str) -> bool {
+        self.kept::<Vec<String>>(OPEN_GROUPS).map_or_else(
+            || self.group().is_some_and(|shown| shown.key == project),
+            |open| open.iter().any(|key| key == project),
+        )
+    }
+
+    pub fn expand_group(&mut self, project: &str, expanded: bool) {
+        let mut open = self.kept::<Vec<String>>(OPEN_GROUPS).unwrap_or_default();
+        open.retain(|key| key != project);
+        if expanded {
+            open.push(project.to_owned());
+        }
+        self.keep(OPEN_GROUPS, open);
+    }
+
+    pub fn remember_first_group(&mut self, project: &str) {
+        if self.kept::<Vec<String>>(OPEN_GROUPS).is_none() {
+            self.expand_group(project, true);
+        }
+    }
+
     pub(super) fn sort_groups(&mut self) {
         if let Some(order) = self.kept::<Vec<String>>("projectOrder") {
             self.groups

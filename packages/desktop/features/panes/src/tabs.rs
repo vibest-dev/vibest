@@ -1,8 +1,8 @@
 //! A terminal panel shows one conversation. The project in the sidebar owns the choices.
 
-use rune::{Cursor, Cx, El, PointerPress, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
-use vibest_client::store::{STORE, Store, session_of};
+use rune::{Cursor, Cx, El, Key, KeyEvent, PointerPress, TextEdit, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem, TextInput};
+use vibest_client::store::{Renaming, STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session, environment_down, environment_place};
@@ -10,11 +10,11 @@ use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
-use vibest_ui::parts::{icon_button, status_word};
+use vibest_ui::parts::{icon_button, sidebar_row, sidebar_selected, status_word};
 use vibest_ui::split::{between, movable};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SIDEBAR_MENU_BUTTON_HEIGHT, SIZE_BAR, SIZE_ICON,
-    SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SIDEBAR_MENU_BUTTON_PADDING, SIZE_BAR, SIZE_ICON,
+    SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::close_button;
 use vibest_ui::theme::Palette;
@@ -180,53 +180,23 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
     }
 }
 
-fn sidebar_line(p: &Palette) -> El {
-    row()
-        .center_y()
-        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
-        .px(INLINE_GAP)
-        .gap(INLINE_GAP)
-        .radius(RADIUS_SM)
-        .cursor(Cursor::Pointer)
-        .hover_fill(p.accent)
+/// The hover card and open group share the actual rows.
+pub fn group_items(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], k: &Kit) -> Vec<El> {
+    tabs.iter().map(|tab| group_row(app, group, tab, None, k)).collect()
 }
 
-/// Closed groups get a short strip of icons. The hover card and open group share the actual rows.
-pub fn group_items(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], k: &Kit, expanded: bool) -> Vec<El> {
-    let store = &app[&STORE];
-    if !expanded {
-        return tabs
-            .iter()
-            .take(3)
-            .map(|tab| apps::tile(app_of(store, group, &tab.key()), SIZE_ICON_SM, None, k))
-            .collect();
-    }
-    let mut rows = Vec::with_capacity(tabs.len() + 1);
-    for tab in tabs {
-        rows.push(group_row(app, group, tab, None, k));
-    }
-    rows.push(add_session(app, &group.key, false, k));
-    rows
-}
-
-fn add_session(app: &App, project: &str, compact: bool, k: &Kit) -> El {
+fn add_session(app: &App, project: &str, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let add = if compact {
-        row()
-            .size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)
-            .center()
-            .radius(RADIUS_SM)
-            .hover_fill(p.accent)
-            .cursor(Cursor::Pointer)
-    } else {
-        sidebar_line(&p)
-    };
-    let add = add
+    let add = row()
+        .size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)
+        .center()
+        .radius(RADIUS_SM)
+        .hover_fill(p.accent)
+        .cursor(Cursor::Pointer)
         .key(format!("new-session-{project}"))
         .label("New session")
         .focusable(true)
-        .child(icon(&icons::PLUS, SIZE_TILE_SM).color(p.muted_foreground))
-        .children((!compact).then(|| label("New session", &p).color(p.muted_foreground)));
+        .child(icon(&icons::PLUS, SIZE_TILE_SM).color(p.muted_foreground));
     opens(
         app,
         project,
@@ -237,27 +207,26 @@ fn add_session(app: &App, project: &str, compact: bool, k: &Kit) -> El {
     )
 }
 
-/// A lone session uses the project's name, tile and context menu instead of its own.
-pub fn single(app: &App, group: &ProjectGroup, tab: Option<&TabEntry>, line: El, k: &Kit) -> El {
-    let line = if let Some(tab) = tab {
-        group_row(app, group, tab, Some(line), k)
-    } else {
-        let project = group.key.clone();
-        let active = app[&STORE].group().is_some_and(|shown| shown.key == project);
-        let line = line
-            .focus_selected(active)
-            .a11y_selected(active)
-            .on_press(move |app: &mut App| app[&STORE].open_start(&project, None));
-        if active {
-            line.fill(k.ext::<Palette>().selected)
-        } else {
-            line
+/// A lone session shares its project's row. Every project starts a session from the same button.
+pub fn group_header(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], line: El, k: &Kit) -> El {
+    let line = match tabs {
+        [tab] => group_row(app, group, tab, Some(line), k),
+        [] => {
+            let project = group.key.clone();
+            let active = app[&STORE].group().is_some_and(|shown| shown.key == project);
+            let line = line
+                .child(label(&group.label, &k.ext::<Palette>()).truncate_fade().grow(1.))
+                .focus_selected(active)
+                .a11y_selected(active)
+                .on_press(move |app: &mut App| app[&STORE].open_start(&project, None));
+            if active { sidebar_selected(line, k) } else { line }
         }
+        _ => line,
     };
     let adding = app[&PANES].is_open(&MenuOf::New(group.key.clone()));
-    if adding || hover::current(app) == Some(group.key.as_str()) {
-        line.pr(INLINE_GAP - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.)
-            .child(add_session(app, &group.key, true, k))
+    if tabs.is_empty() || adding || hover::current(app) == Some(group.key.as_str()) {
+        line.pr(SIDEBAR_MENU_BUTTON_PADDING - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.)
+            .child(add_session(app, &group.key, k))
     } else {
         line
     }
@@ -269,15 +238,28 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, project_line: Opti
     let key = tab.key();
     let active = store.shown_key().is_some_and(|pane| store.group_row_key(pane) == key);
     let single = project_line.is_some();
+    if let Some(edit) = app[&PANES].editing.as_ref().filter(|edit| edit.target.key == key) {
+        let line = project_line.unwrap_or_else(|| {
+            sidebar_row(&p).key(format!("session-row-{key}")).child(apps::tile(
+                app_of(store, group, &key),
+                SIZE_TILE_SM,
+                None,
+                k,
+            ))
+        });
+        return line.child(edit.field(k));
+    }
     let about = about(store, group, tab);
     let line = match project_line {
-        Some(line) => line.label(format!("{} · {about}", group.label)),
+        Some(line) => line
+            .label(format!("{} · {about}", group.label))
+            .child(label(&group.label, &p).truncate_fade().grow(1.)),
         None => row_contents(app, group, tab, active, k)
             .label(about.as_str())
             .help(about.as_str()),
     };
     let line = if active {
-        line.fill(p.selected)
+        sidebar_selected(line, k)
     } else if store
         .shown_terminals()
         .into_iter()
@@ -363,19 +345,70 @@ fn row_contents(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k:
     let pin = (store.pinned(&key) == Some(true)).then(|| icon(&icons::PIN, SIZE_ICON_XS).color(quiet));
     let renamed = (group.key.clone(), key.clone());
     let owner = group.key.clone();
-    sidebar_line(&p)
+    sidebar_row(&p)
         .key(name_here)
-        .focusable(true)
         .opacity(if is_down { 0.6 } else { 1. })
         .child(apps::tile(app_of(store, group, &key), SIZE_TILE_SM, None, k))
-        .child(label(tab.label(), &p).grow(1.).color(ink))
+        .child(label(tab.label(), &p).truncate_fade().grow(1.).color(ink))
         .children(pin)
         .children(machine(store, tab, &p))
-        .on_double_press(move |app: &mut App| rename(app, &renamed.0, &renamed.1))
+        .on_double_press(move |app: &mut App, tx: &mut Tx| edit_row(app, &renamed.0, &renamed.1, tx))
         .on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
             hover::press(app, tx);
             app[&PANES].open_menu(MenuOf::Tab(owner.clone(), key.clone(), at.x, at.y));
         })
+}
+
+const EDIT: &str = "edit-sidebar-name";
+
+pub(crate) struct Editing {
+    target: Renaming,
+    name: TextEdit,
+}
+
+pub fn edit_row(app: &mut App, project: &str, tab: &str, tx: &mut Tx) {
+    let Some(target) = app[&STORE].renaming_tab(project, tab) else {
+        return;
+    };
+    // A choice made in the preview needs a row after the card closes.
+    if app[&STORE].group_rows(project).len() > 1 && !app[&STORE].group_expanded(project) {
+        app[&STORE].expand_group(project, true);
+    }
+    app[&PANES].editing = Some(Editing {
+        name: TextEdit::new(target.now.clone()),
+        target,
+    });
+    tx.focus_when_shown(EDIT, false);
+}
+
+impl Editing {
+    fn field(&self, k: &Kit) -> El {
+        TextInput::new(&self.name)
+            .label("Name")
+            .text_style(TEXT_SM)
+            .height(TAB_HEIGHT)
+            .width(None)
+            .on_edit_opt(|app: &mut App| app[&PANES].editing.as_mut().map(|edit| &mut edit.name))
+            .on_submit(|app: &mut App, _: &mut Tx| {
+                if let Some(edit) = app[&PANES].editing.take() {
+                    app[&STORE].rename(edit.target, edit.name.text.trim().to_string());
+                }
+            })
+            .on_blur(|app: &mut App, _: &mut Tx| app[&PANES].editing = None)
+            .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+                if event.key != Key::Escape {
+                    return false;
+                }
+                app[&PANES].editing = None;
+                true
+            })
+            .select_all_on_focus(true)
+            .build(k)
+            .key(EDIT)
+            .grow(1.)
+            .shrink()
+            .min_w(0.)
+    }
 }
 
 /// Asks for the name of a tab.

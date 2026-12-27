@@ -59,8 +59,8 @@ pub fn entries(app: &App, project: &str, key: &str, open_beside: bool) -> Vec<Me
     };
     let of = (project.to_string(), key.to_string());
     let (renamed, put_away) = (of.clone(), of);
-    let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
-        tabs::rename(app, &renamed.0, &renamed.1);
+    let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, tx| {
+        tabs::edit_row(app, &renamed.0, &renamed.1, tx);
     })];
     if open_beside {
         entries.extend(splits(project, tab, layout.focused().current()));

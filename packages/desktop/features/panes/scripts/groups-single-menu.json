@@ -12,7 +12,8 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-menu-archive\")",
-    "any(.elements[]; .key == \"project-menu-archive\")",
+    "any(.elements[]; .key == \"project-menu-archive\" and .rect[1] + .rect[3] <= 760)",
+    "any(.elements[]; .key == \"project-menu-new\" and .rect[1] >= 0)",
     "any(.elements[]; .key == \"project-menu-right\")",
     "all(.elements[]; .key != \"tab-menu-open-right\")"
   ]

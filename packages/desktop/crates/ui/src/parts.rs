@@ -22,10 +22,36 @@ use crate::look::tint;
 use crate::motion;
 use crate::style::{
     BADGE_TYPOGRAPHY, BAR_PAD, BORDER_PANE, CARD_INSET_X, CARD_INSET_Y, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT,
-    OPACITY_DISABLED, PANE_FRAME, PANE_ROUNDED, RADIUS_MD, RADIUS_XS, ROW_HEIGHT, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
-    SIZE_BAR, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_FRAME, PANE_ROUNDED, RADIUS_MD, RADIUS_XS, ROW_HEIGHT,
+    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
+    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON_SM, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    shadow_control, shadow_pane,
 };
 use crate::theme::Palette;
+
+/// Hubs, projects and the sessions within them share a row, but not the selection of other lists.
+pub fn sidebar_row(p: &Palette) -> El {
+    row()
+        .focusable(true)
+        .center_y()
+        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
+        .px(SIDEBAR_MENU_BUTTON_PADDING)
+        .gap(INLINE_GAP)
+        .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
+        .cursor(Cursor::Pointer)
+        .hover_fill(p.accent)
+        .press_fill(p.selected)
+}
+
+pub fn sidebar_selected(line: El, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    if k.dark {
+        line.fill(p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK))
+    } else {
+        let s = shadow_control();
+        line.fill(p.background).shadow(s.y, s.blur, s.color)
+    }
+}
 
 /// A rounded pane on the chrome.
 pub fn pane(k: &Kit, contents: El) -> El {

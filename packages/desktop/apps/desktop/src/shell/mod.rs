@@ -99,7 +99,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         &mut app,
         vibest_feature_sidebar::Rows {
             items: vibest_feature_panes::group_items,
-            single: vibest_feature_panes::single,
+            header: vibest_feature_panes::group_header,
             menu: vibest_feature_panes::row_menu,
             program: vibest_feature_panes::app_of,
         },

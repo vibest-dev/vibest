@@ -1,0 +1,20 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "events": [
+    {
+      "t": 0.3,
+      "type": "move",
+      "x": 690,
+      "y": 604
+    }
+  ],
+  "expect": [
+    "(.elements | map({(.key // \"\"): .rect}) | add) as $r | $r[\"group-github.com/acme/vibest\"] as $g | $r[\"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\"] as $s | $g[0] == 6 and $g[3] == 159 and $s[0] == 22 and $s[1] - $g[1] == 40 and $s[2] == $g[2] - 19 and $s[3] == 36 and $r[\"project-github.com/acme/notebook\"][1] == $g[1] + $g[3] + 6",
+    "any(.elements[]; .key == \"group-github.com/acme/website\" and .rect[3] == 36)",
+    "any(.elements[]; .key == \"new-session-github.com/acme/playground\")",
+    "all(.elements[]; .key != \"new-session-github.com/acme/vibest\")"
+  ]
+}

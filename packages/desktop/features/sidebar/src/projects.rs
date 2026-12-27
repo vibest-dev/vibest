@@ -4,7 +4,7 @@
 //! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
 //! done with a project here: opening it, adding it, starting a session in it, archiving it.
 
-use rune::{Cx, El, FileDialogOptions, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Cx, El, FileDialogOptions, PointerPress, ScrollSpec, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, context_menu};
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
@@ -18,21 +18,23 @@ use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::mark::{COLORS, project_mark};
-use vibest_state::model::{AgentStatus, project_status, status_label_of};
+use vibest_state::model::project_status;
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_ui::dialog::confirm;
-use vibest_ui::parts::{machine_icon, status_word, written};
+use vibest_ui::parts::{machine_icon, sidebar_row, sidebar_selected, status_word};
 use vibest_ui::split::{MovedProject, between, movable};
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, SIZE_ICON_SM, TEXT_SM_MEDIUM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5,
+    SPACING_4, TEXT_SM_MEDIUM, TEXT_SM_SEMIBOLD, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
-use vibest_ui::{hover, icons, messages};
+use vibest_ui::{hover, icons, messages, motion};
 
-use super::{SIDEBAR, line, name};
+use super::{ROW, ROW_GAP, SIDE, SIDEBAR, name};
 
-const TILE: f32 = 22.0;
 /// The dot that marks a project by its colour, and its room.
 const DOT: f32 = 9.0;
 const DOT_ROOM: f32 = 14.0;
@@ -109,9 +111,7 @@ pub fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     if app[&SIDEBAR].shown.as_deref() != shown {
         let shown = shown.map(String::from);
         if let Some(project) = &shown {
-            if app[&STORE].kept::<Vec<String>>(OPEN_GROUPS).is_none() {
-                app[&STORE].keep(OPEN_GROUPS, [project]);
-            }
+            app[&STORE].remember_first_group(project);
             tx.scroll_into_view(row_key(project));
         }
         app[&SIDEBAR].shown = shown;
@@ -243,7 +243,11 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(group) = store.group_of(&open.project) else {
         return;
     };
-    let mut menu = context_menu("project-menu", el(), Some(open.at))
+    // Anchor to the side so a tall menu slides up instead of splitting at the pointer.
+    let mut menu = context_menu("project-menu", el(), None)
+        .open(true)
+        .placement(Placement::RightStart)
+        .gutter(0.)
         .on_close(|app: &mut App| app[&SIDEBAR].menu = None)
         .item(item("new", "New session…", |app, project, _| {
             app[&STORE].open_start(project, None);
@@ -298,12 +302,14 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 menu.shows_colors = shows;
             }
         });
-    menu.item(colors)
+    let anchor = menu
+        .item(colors)
         .separator()
         .item(item("archive", "Archive project", |app, project, _| {
             archive(app, project, false)
         }))
-        .build_overlay(&cx.kit(), over);
+        .build(&cx.kit(), over);
+    over.push(anchor.absolute(open.at.x, open.at.y).size(0., 0.).a11y_hidden());
 }
 
 fn close_extra(app: &mut App, project: &str) {
@@ -371,7 +377,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(tile(app, group, TILE))
+        .child(tile(app, group, SIZE_TILE_SM))
         .child(name(&group.label, &p).grow(1.0))
         .children(status_word(project_status(&group.sessions, 0), &p));
     let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
@@ -404,7 +410,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                     .color(p.muted_foreground)
                     .wrap(),
             )
-    } else if tabs.is_empty() || expanded(store, &group.key) {
+    } else if tabs.is_empty() || store.group_expanded(&group.key) {
         body
     } else {
         col()
@@ -414,7 +420,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .padding(INLINE_GAP_TIGHT)
             .gap(INLINE_GAP_TIGHT)
             .scroll(ScrollSpec::default())
-            .children(items(app, group, &tabs, &k, true))
+            .children(items(app, group, &tabs, &k))
     };
     HoverCard::new("project-card")
         .anchor_key(row_key(&group.key))
@@ -451,7 +457,7 @@ fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
 /// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
 fn mark(app: &App, group: &ProjectGroup) -> El {
     match app[&FILES].settings().project_marks {
-        Marks::Letter => tile(app, group, TILE),
+        Marks::Letter => tile(app, group, SIZE_TILE_SM),
         Marks::Color => row()
             .size(DOT_ROOM, DOT_ROOM)
             .center()
@@ -463,40 +469,40 @@ fn row_key(project: &str) -> String {
     format!("project-{project}")
 }
 
-const OPEN_GROUPS: &str = "openProjectGroups";
-
-fn expanded(store: &Store, project: &str) -> bool {
-    store.kept::<Vec<String>>(OPEN_GROUPS).map_or_else(
-        || store.group().is_some_and(|shown| shown.key == project),
-        |open| open.iter().any(|key| key == project),
-    )
-}
-
-fn toggle(app: &mut App, project: &str) {
-    let store = &mut app[&STORE];
-    let mut open = store.kept::<Vec<String>>(OPEN_GROUPS).unwrap_or_default();
-    if expanded(store, project) {
-        open.retain(|key| key != project);
-    } else {
-        open.push(project.to_owned());
-        store.open(Page::Project(project.to_owned()));
-    }
-    store.keep(OPEN_GROUPS, open);
-}
-
-fn items(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], k: &Kit, expanded: bool) -> Vec<El> {
+fn items(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], k: &Kit) -> Vec<El> {
     app[&SIDEBAR]
         .rows
-        .map_or_else(Vec::new, |rows| (rows.items)(app, group, tabs, k, expanded))
+        .map_or_else(Vec::new, |rows| (rows.items)(app, group, tabs, k))
 }
 
-pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
+pub fn list(app: &App, k: &Kit) -> Vec<El> {
     let store = &app[&STORE];
+    let mut previous_open = false;
+    store
+        .groups()
+        .iter()
+        .map(|group| {
+            let tabs = store.group_rows(&group.key);
+            let open = tabs.len() > 1 && store.group_expanded(&group.key);
+            let mut line = project_row(app, group, &tabs, open, k);
+            if open {
+                let extra = SPACING_1_5 - ROW_GAP;
+                line = line.mb(extra);
+                if !previous_open {
+                    line = line.mt(extra);
+                }
+            }
+            previous_open = open;
+            line
+        })
+        .collect()
+}
+
+fn project_row(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], open: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     let project = group.key.clone();
     let asked = project.clone();
-    let tabs = store.group_rows(&project);
-    let line = line(false, &p)
+    let mut line = sidebar_row(&p)
         .label(group.full_name())
         .key(row_key(&project))
         .child(mark(app, group))
@@ -508,24 +514,26 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
                 shows_colors: false,
             });
         });
-    let card = if tabs.len() < 2 {
-        let line = line.child(name(&group.label, &p).font(TEXT_SM_MEDIUM).grow(1.));
-        let line = match app[&SIDEBAR].rows {
-            Some(rows) => (rows.single)(app, group, tabs.first().copied(), line, k),
-            None => line,
-        };
-        movable(
-            hover::trigger(line, project.clone(), 0.4, 0.3),
-            MovedProject(project.clone()),
-            &group.label,
-        )
+    if tabs.len() > 1 {
+        line = group_title(app, group, line, open, k);
+    }
+    if let Some(rows) = app[&SIDEBAR].rows {
+        line = (rows.header)(app, group, tabs, line, k);
+    }
+    let line = movable(
+        hover::trigger(line, project.clone(), 0.4, 0.3),
+        MovedProject(project.clone()),
+        &group.label,
+    );
+    let card = if tabs.len() > 1 {
+        group_box(app, group, tabs, line, open, k)
     } else {
-        group_card(app, group, &tabs, line, k)
+        line
     };
     let accepts = project.clone();
     between(
         app,
-        card,
+        card.mx(SIDE),
         row_key(&project),
         &p,
         move |moved: &MovedProject| moved.0 != accepts,
@@ -533,76 +541,75 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     )
 }
 
-fn group_card(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], line: El, k: &Kit) -> El {
-    let store = &app[&STORE];
+fn group_title(app: &App, group: &ProjectGroup, line: El, open: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let on = store.group().is_some_and(|shown| shown.key == group.key);
-    let open = expanded(store, &group.key);
-    let opened = group.key.clone();
+    let on = app[&STORE].group().is_some_and(|shown| shown.key == group.key);
+    let project = group.key.clone();
+    let arrow = if open {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON_RIGHT
+    };
     let title = row()
         .center_y()
         .grow(1.)
         .shrink()
         .min_w(0.)
         .gap(INLINE_GAP_TIGHT)
-        .child(name(&group.label, &p).font(TEXT_SM_MEDIUM))
+        .child(name(&group.label, &p).font(TEXT_SM_SEMIBOLD))
         .children(
             group
                 .machine
                 .as_ref()
                 .map(|machine| name(machine, &p).font(TEXT_XS).color(p.dim)),
-        );
-    let state = project_status(&group.sessions, 0);
-    let (summary, rows) = if open {
-        (None, items(app, group, tabs, k, true))
+        )
+        .child(icon(arrow, SIZE_ICON_SM).color(p.dim));
+    let line = line.focus_selected(on).child(title).on_press(move |app: &mut App| {
+        app[&STORE].expand_group(&project, !open);
+        if !open {
+            app[&STORE].open(Page::Project(project.clone()));
+        }
+    });
+    if open {
+        return line;
+    }
+    let line = line.children(status_word(project_status(&group.sessions, 0), &p));
+    if on { sidebar_selected(line, k) } else { line }
+}
+
+fn group_box(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], line: El, open: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let glide = motion::glide(motion::FAST);
+    let inset = SPACING_1_5 / 2.;
+    let rows = open.then(|| {
+        col()
+            .key(format!("members-{}", group.key))
+            .pl(SPACING_4)
+            .pr(inset)
+            .pt(ROW_GAP)
+            .pb(inset)
+            .gap(ROW_GAP)
+            .transition(Transition::opacity())
+            .transition_motion(glide, glide)
+            .children(items(app, group, tabs, k))
+    });
+    let height = if open {
+        tabs.len() as f32 * (ROW + ROW_GAP) + inset
     } else {
-        let word = status_label_of(state).map_or(0., |word| written(word, TEXT_XS) + INLINE_GAP_TIGHT);
-        let moving = if state == AgentStatus::Working {
-            INLINE_GAP + INLINE_GAP_TIGHT
-        } else {
-            0.
-        };
-        let fixed = 2. * (super::SIDE + super::PAD) + TILE + SIZE_ICON_SM + 3. * INLINE_GAP;
-        let title = written(&group.label, TEXT_SM_MEDIUM)
-            + group
-                .machine
-                .as_ref()
-                .map_or(0., |name| written(name, TEXT_XS) + INLINE_GAP_TIGHT);
-        let room = store.sidebar_width() - fixed - title - moving - word;
-        let count = (room.max(0.) / (SIZE_ICON_SM + INLINE_GAP_TIGHT)).floor() as usize;
-        let summary = row()
-            .center_y()
-            .gap(INLINE_GAP_TIGHT)
-            .children(items(app, group, tabs, k, false).into_iter().take(count))
-            .children(status_word(state, &p));
-        (Some(summary), vec![])
+        0.
     };
-    let arrow = if open {
-        &icons::CHEVRON_DOWN
-    } else {
-        &icons::CHEVRON_RIGHT
-    };
-    let head = line
-        .mx(0.)
-        .px(super::PAD - INLINE_GAP_TIGHT)
-        .focus_selected(on)
-        .child(title.child(icon(arrow, SIZE_ICON_SM).color(p.dim)))
-        .children(summary)
-        .on_press(move |app: &mut App, _: &mut Tx| toggle(app, &opened));
-    let head = if on && !open {
-        head.fill(p.selected).border(1., p.border)
-    } else {
-        head
-    };
-    let head = hover::trigger(head, group.key.clone(), 0.4, 0.3);
-    col()
+    let frame = col()
         .key(format!("group-{}", group.key))
-        .mx(super::SIDE)
-        .padding(INLINE_GAP_TIGHT)
-        .gap(INLINE_GAP_TIGHT)
+        .animated_height(ROW + height, glide)
         .radius(RADIUS_LG)
-        .fill(p.card)
-        .border(1., p.border)
-        .child(movable(head, MovedProject(group.key.clone()), &group.label))
-        .children(rows)
+        .clip_rounded(RADIUS_LG)
+        .child(line)
+        .children(rows);
+    if open {
+        frame
+            .fill(p.accent)
+            .outline(BORDER_LINE, -BORDER_LINE, p.border.alpha(OPACITY_TINT_LIGHT))
+    } else {
+        frame
+    }
 }

@@ -9,7 +9,7 @@
 mod machines;
 mod projects;
 
-use rune::{Cursor, Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, MenuEntry, MenuItem, context_menu};
 use vibest_client::store::{Page, STORE, Store};
 use vibest_client::work::Job;
@@ -19,24 +19,22 @@ use vibest_state::machine_links::machine_link_rows;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
-use vibest_ui::parts::{bar, icon_button};
+use vibest_ui::parts::{bar, icon_button, sidebar_row, sidebar_selected};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, RADIUS_MD, SECTION_MEDIUM, SIDEBAR_FOOTER, SIZE_ICON, SPACING_1_5,
-    TEXT_SM, TEXT_XS,
+    BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, SECTION_MEDIUM, SIDEBAR_FOOTER,
+    SIDEBAR_MENU_BUTTON_HEIGHT as ROW, SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SPACING_1 as ROW_GAP,
+    SPACING_1_5, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
-const ROW: f32 = 32.0;
-const ROW_GAP: f32 = 4.0;
-/// Beside a row, and in it.
+/// The shell accounts for the first four points.
 const SIDE: f32 = SPACING_1_5 - PANE_FRAME;
-const PAD: f32 = 8.0;
 const BOTTOM: f32 = 16.0;
 
 #[derive(Clone, Copy)]
 pub struct Rows {
-    pub items: fn(&App, &ProjectGroup, &[&TabEntry], &Kit, bool) -> Vec<El>,
-    pub single: fn(&App, &ProjectGroup, Option<&TabEntry>, El, &Kit) -> El,
+    pub items: fn(&App, &ProjectGroup, &[&TabEntry], &Kit) -> Vec<El>,
+    pub header: fn(&App, &ProjectGroup, &[&TabEntry], El, &Kit) -> El,
     pub menu: fn(&App, &str, &str, bool) -> Vec<MenuEntry>,
     pub program: fn(&Store, &ProjectGroup, &str) -> &'static vibest_ui::apps::Row,
 }
@@ -78,8 +76,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let state = &store.snapshot().state;
     let is_connected = state.note.is_empty();
     let hubs = [
-        hub(app, Page::Attention, "Attention", store.attention_count(), &p),
-        hub(app, Page::Automation, "Automation", store.automation_count(), &p),
+        hub(app, Page::Attention, "Attention", store.attention_count(), &k),
+        hub(app, Page::Automation, "Automation", store.automation_count(), &k),
     ];
     let unread: Vec<String> = [List::Projects, List::Sessions]
         .iter()
@@ -99,8 +97,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .px(PAD)
             .pt(PAD)
     });
-    let groups = store.groups().iter();
-    let rows: Vec<El> = groups.map(|group| projects::project_row(app, group, &k)).collect();
+    let rows = projects::list(app, &k);
     let links = match is_connected {
         true => machine_link_rows(&state.environments),
         false => vec![],
@@ -127,40 +124,26 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .h_full()
         // The button that hides it stands over it, in the window.
         .child(col().w_full().pt(PANE_FRAME).window_drag().child(bar()))
-        .child(col().w_full().pt(PAD).pb(ROW_GAP).gap(ROW_GAP).children(hubs))
+        .child(
+            col()
+                .w_full()
+                .pt(BAR_PAD + ROW_GAP)
+                .pb(INLINE_GAP)
+                .gap(ROW_GAP)
+                .children(hubs),
+        )
+        .child(el().mx(SIDE + PAD - ROW_GAP).h(BORDER_LINE).fill(p.border))
         .child(list)
         .child(footer(&k))
 }
 
-/// A row of the sidebar; `on` while it is the one on screen.
-fn line(on: bool, p: &Palette) -> El {
-    let line = row()
-        .focusable(true)
-        .focus_selected(on)
-        .h(ROW)
-        .mx(SIDE)
-        .px(PAD)
-        .gap(INLINE_GAP)
-        .center_y()
-        .radius(RADIUS_MD)
-        .cursor(Cursor::Pointer);
-    match on {
-        true => line.fill(p.selected).border(1.0, p.border),
-        false => line.hover_fill(p.accent),
-    }
-}
-
 fn name(words: &str, p: &Palette) -> El {
-    text(words)
-        .font(TEXT_SM)
-        .color(p.foreground)
-        .truncate()
-        .shrink()
-        .min_w(0.0)
+    text(words).font(TEXT_SM).color(p.foreground).truncate_fade()
 }
 
 /// The row of a page that is about every project, with how many wait there.
-fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) -> El {
+fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     let on = *app[&STORE].page() == page;
     let (key, glyph): (_, &'static Icon) = match page {
         Page::Attention => ("attention", &icons::ATTENTION),
@@ -177,11 +160,12 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) ->
             .font(TEXT_XS)
             .color(tone)
     });
-    line(on, p)
-        .key(key)
+    let line = sidebar_row(&p).mx(SIDE).focus_selected(on);
+    let line = if on { sidebar_selected(line, k) } else { line };
+    line.key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
         .child(icon(glyph, SIZE_ICON).color(if on { p.foreground } else { p.muted_foreground }))
-        .child(name(label, p).grow(1.0))
+        .child(name(label, &p).grow(1.0))
         .children(count)
 }
 

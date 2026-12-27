@@ -41,7 +41,7 @@ pub struct Renaming {
     pub title: &'static str,
     pub now: String,
     project: String,
-    key: String,
+    pub key: String,
 }
 
 /// What herdr-core says about its terminals. The window takes a copy when it says something new.

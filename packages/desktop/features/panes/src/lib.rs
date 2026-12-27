@@ -31,7 +31,7 @@ pub use projects::view;
 use start::Start;
 use tab_menu::Stopping;
 pub use tab_menu::entries as row_menu;
-pub use tabs::{app_of, group_items, single};
+pub use tabs::{app_of, group_header, group_items};
 
 /// The terminals of panes. Another part of the app has them, and the app hands them over with [`join`]. A pane is empty
 /// without them.
@@ -75,6 +75,7 @@ pub(crate) struct Panes {
     menu: MenuState,
     menu_of: Option<MenuOf>,
     hovered: Option<String>,
+    editing: Option<tabs::Editing>,
     start: Start,
     stopping: Vec<Stopping>,
     terminals: Option<Terminals>,
