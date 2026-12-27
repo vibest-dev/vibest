@@ -62,7 +62,7 @@ func serverCommand() *Command {
 			},
 			{
 				Name:  "restart",
-				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message. Run by an agent session, only the agents of its project",
+				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one reopens. Run by an agent session, only the agents of its project",
 				Args: []*Arg{
 					{ID: "agents", Long: "agents", Help: "Restart the running agents without asking", Action: SetTrue},
 					{ID: "yes", Long: "yes", Help: "Skip every question: replace vibestd and restart the running agents. For a shell with no terminal", Action: SetTrue},
