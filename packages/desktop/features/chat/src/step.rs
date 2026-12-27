@@ -25,7 +25,7 @@ use vibest_ui::style::{
 };
 use vibest_ui::theme::Palette;
 
-use crate::cards::{Card, Question, Todo, plan_of};
+use crate::cards::{Card, Question, Todo, text_of};
 use crate::conversation::head_key;
 use crate::line::{self, Drawing, Strip, framed, markdown};
 use crate::turns::{Step, StepState};
@@ -36,12 +36,12 @@ pub const DIFF_MAX: f32 = 360.0;
 /// A step that took less does not say so.
 const WORTH_SAYING: i64 = 1000;
 
-/// The text of an opened plan, which only the whole message has.
+/// What an opened step says that only the whole message has.
 #[derive(Default)]
 pub struct Shown {
     /// The part it was made of; None while that is read for the first time.
     from: Option<Arc<Part>>,
-    plan: Option<String>,
+    text: Option<String>,
 }
 
 impl Shown {
@@ -49,7 +49,7 @@ impl Shown {
     pub fn take(&mut self, part: &Arc<Part>) -> bool {
         let is_new = self.from.as_ref().is_none_or(|from| !Arc::ptr_eq(from, part));
         if is_new {
-            self.plan = plan_of(part);
+            self.text = text_of(part);
             self.from = Some(part.clone());
         }
         is_new
@@ -156,6 +156,7 @@ impl Drawing<'_> {
     fn shown(&self, step: &Step) -> Option<El> {
         let p = self.p;
         let nothing = || text("No output").font(TEXT_XS).color(p.muted_foreground);
+        let read = self.page.shown.get(&step.part).filter(|shown| shown.is_read());
         Some(match step.card.as_ref()? {
             Card::Questions { asked, response } => {
                 let is_over = matches!(step.state, StepState::Failed | StepState::Stopped);
@@ -165,14 +166,14 @@ impl Drawing<'_> {
                     let question = line::words(&asked.words).color(p.muted_foreground);
                     col().w_full().child(question).children(below)
                 });
-                let response = response.as_ref().map(|words| line::words(words).color(p.foreground));
+                let response = response.as_ref().or(read.and_then(|read| read.text.as_ref()));
+                let response = response.map(|words| line::words(words).color(p.foreground));
                 col().w_full().gap(INLINE_GAP).children(asked).children(response)
             }
             Card::Plan(text) => {
-                let read = self.page.shown.get(&step.part).filter(|shown| shown.is_read());
                 let plan = match text {
                     Some(plan) => Some(plan),
-                    None => read?.plan.as_ref(),
+                    None => read?.text.as_ref(),
                 };
                 let Some(plan) = plan else { return Some(nothing()) };
                 let key = format!("opened-{}", step.part);

@@ -60,11 +60,15 @@ pub fn card(harness: &str, tool: &str, input: &Value, output: &Value) -> Option<
     }
 }
 
-/// The text of a part that is a plan.
-pub fn plan_of(part: &Part) -> Option<String> {
+/// What only the whole message has of a card: the text of a plan, or an answer that is there in the program's own words
+/// alone.
+pub fn text_of(part: &Part) -> Option<String> {
     match part {
         Part::DynamicTool(step) => plan(&step.tool_name, &step.input, &Value::Null),
-        Part::DynamicTool3(step) => plan(&step.tool_name, &step.input, &step.output),
+        Part::DynamicTool3(step) => {
+            let words = || step.output.as_str().map(String::from);
+            plan(&step.tool_name, &step.input, &step.output).or_else(words)
+        }
         Part::DynamicTool4(step) => plan(&step.tool_name, &step.input, &Value::Null),
         _ => None,
     }
@@ -372,6 +376,23 @@ mod tests {
         let wrote = of_claude(json!({ "questions": [], "answers": {}, "response": "Neither.\nAsk the shop." }));
         assert_eq!(chosen(&wrote), Some(vec![]));
         assert_eq!(wrote.answer().as_deref(), Some("Neither. Ask the shop."));
+    }
+
+    #[test]
+    fn an_answer_that_is_there_in_words_alone_is_read_with_the_whole_message() {
+        let part = |tool: &str, input: Value| -> Part {
+            let facts = json!({ "vibest": { "ref": "r", "size": 1, "title": "" } });
+            let part = json!({ "type": "dynamic-tool", "toolName": tool, "toolCallId": "c", "input": input,
+                "state": "output-available", "output": "They said: here.", "callProviderMetadata": facts });
+            serde_json::from_value(part).unwrap()
+        };
+        let asked = part(
+            "ask_question",
+            json!({ "questions": [{ "question": "Where?", "options": ["Here"] }] }),
+        );
+        assert_eq!(text_of(&asked).as_deref(), Some("They said: here."));
+        let planned = part("ExitPlanMode", json!({ "plan": "# Wait" }));
+        assert_eq!(text_of(&planned).as_deref(), Some("# Wait"));
     }
 
     #[test]

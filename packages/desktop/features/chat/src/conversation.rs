@@ -85,7 +85,7 @@ pub struct Page {
     pub open: HashSet<String>,
     /// The one they opened last, until what it opened to was brought into sight.
     opened: Option<String>,
-    /// What the opened plans say, by the part it is read from.
+    /// What the opened steps say that the list has not, by the part it is read from.
     pub shown: HashMap<String, Shown>,
     /// The pictures of the lines, by the part each is read from, or as `name_of` has those that the words name; None as
     /// long as it is being read.
@@ -319,7 +319,7 @@ impl Page {
         wants
     }
 
-    /// The parts of the opened plans that were not asked for yet. The store reads them again when they change.
+    /// The parts of the opened steps that are still to be read. The store reads them again when they change.
     pub fn unread_parts(&mut self) -> Vec<String> {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
         let parts = open.filter_map(|row| match &row.line {

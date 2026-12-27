@@ -357,7 +357,13 @@ impl Step {
 
     /// Whether what it says is still to be read, with the whole message.
     pub fn is_unread(&self) -> bool {
-        matches!(self.card, Some(Card::Plan(None)))
+        match &self.card {
+            Some(Card::Plan(text)) => text.is_none(),
+            Some(Card::Questions { asked, .. }) => {
+                self.state == StepState::Done && asked.iter().any(|asked| asked.chosen.is_none())
+            }
+            _ => false,
+        }
     }
 }
 
