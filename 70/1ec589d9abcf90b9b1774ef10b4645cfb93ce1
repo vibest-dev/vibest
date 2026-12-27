@@ -1,0 +1,30 @@
+e2e/src/scenarios/restart-idle.ts
+  s_87a55205ce0d0d::t_dcebba4db0b007 90
+  s_87a55205ce0d0d::t_105e07b1f9fb83 100
+  s_87a55205ce0d0d::t_5a9e8293a0b86e 24
+  s_87a55205ce0d0d::t_d921bdda707666 11
+  s_87a55205ce0d0d::t_78fe2f8113bc77 95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "701ec589d9abcf90b9b1774ef10b4645cfb93ce1",
+  "prompts": {},
+  "sessions": {
+    "s_87a55205ce0d0d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7b999f80-8ca3-4117-a8a3-560a70c0fcea",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_105e07b1f9fb83": 7,
+    "t_5a9e8293a0b86e": 7,
+    "t_78fe2f8113bc77": 7,
+    "t_d921bdda707666": 7,
+    "t_dcebba4db0b007": 7
+  }
+}
