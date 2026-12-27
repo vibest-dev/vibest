@@ -11,7 +11,9 @@ use rune::{Cursor, Drag, El, PayloadHover, PayloadHoverPhase, Phase, PointerEven
 use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
-use crate::style::{BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, GAP, RADIUS_LG};
+use crate::style::{
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, PANE_FRAME, PANE_HANDLE, PANE_ROUNDED,
+};
 use crate::theme::Palette;
 
 /// A press that moves less than this is a click.
@@ -171,7 +173,7 @@ pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32)
         .size(wide, tall)
         .items_center()
         .pt(WORDS_TOP)
-        .radius(RADIUS_LG)
+        .radius(PANE_ROUNDED)
         .fill(p.foreground.alpha(SHADE))
         .border(1.0, p.muted_foreground)
         .child(label)
@@ -179,12 +181,12 @@ pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32)
 
 /// Split the room plus one gap, then take the trailing gap off each part.
 pub fn place(area: Area, (width, height): (f32, f32)) -> (f32, f32, f32, f32) {
-    let (width, height) = (width + GAP, height + GAP);
+    let (width, height) = (width + PANE_FRAME, height + PANE_FRAME);
     (
         area.x * width,
         area.y * height,
-        area.width * width - GAP,
-        area.height * height - GAP,
+        area.width * width - PANE_FRAME,
+        area.height * height - PANE_FRAME,
     )
 }
 
@@ -205,14 +207,15 @@ pub fn divider(
         .map(|at| format!("-{at}"))
         .collect();
     let (x, y, w, h) = place(split, (width, height));
-    let (width, height) = (width + GAP, height + GAP);
+    let (width, height) = (width + PANE_FRAME, height + PANE_FRAME);
     let (along, start) = match axis {
         Axis::Row => (width, (split.x + at * split.width) * width),
         Axis::Column => (height, (split.y + at * split.height) * height),
     };
+    let from = start - (PANE_FRAME + PANE_HANDLE) / 2.;
     let edge = match axis {
-        Axis::Row => el().absolute(start - GAP, y).size(GAP, h).cursor(Cursor::ResizeColumn),
-        Axis::Column => el().absolute(x, start - GAP).size(w, GAP).cursor(Cursor::ResizeRow),
+        Axis::Row => el().absolute(from, y).size(PANE_HANDLE, h).cursor(Cursor::ResizeColumn),
+        Axis::Column => el().absolute(x, from).size(w, PANE_HANDLE).cursor(Cursor::ResizeRow),
     };
     edge.key(format!("{name}{way}"))
         .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {

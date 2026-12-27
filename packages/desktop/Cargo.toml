@@ -28,6 +28,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204a
   "uber-shaders",
   "virtual-list",
 ] }
+rune-host = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7", default-features = false }
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7", features = ["app-kit"] }
 rune-core = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7", default-features = false }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7" }
 anyhow = "1"

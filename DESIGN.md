@@ -169,6 +169,10 @@ opacity:
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
 components:
+  pane:
+    frame: "{spacing.1}" # ours
+    handle: "{spacing.2}" # ours
+    rounded: 12px # ours
   button-xs:
     height: 24px # follows
     rounded: "{rounded.md}" # follows
@@ -350,7 +354,8 @@ Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts
 
 The steps of `spacing`, and nothing between them.
 
-- Panes are `2` apart and `2` from the window. What stands in a pane begins `2` from its edge; a page to read begins `4`.
+- The pane frame (`pane.frame`) is `1` between panes and around the window. Its resize handle spans `2` across the gap.
+  Sidebar rows and cards leave `1.5` on both sides. What stands in a pane begins `2` from its edge; a page to read begins `4`.
 - `1` between controls of one group and between rows with a fill, `2` between icon and word and between cards, `4` between
   parts, `6` between groups of a page.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
@@ -368,14 +373,15 @@ The steps of `spacing`, and nothing between them.
 
 ## Shapes
 
-| Radius | On                                                                |
-| ------ | ----------------------------------------------------------------- |
-| `xs`   | checkbox, key, button in a tab                                    |
-| `sm`   | badge, menu row, card in a column                                 |
-| `md`   | `button-xs`, tab, row, item of a segmented control                |
-| `lg`   | `button-sm` and higher controls, field, card, menu, message, pane |
-| `xl`   | the field that sends a message, a sheet                           |
-| `2xl`  | dialog, palette                                                   |
+| Radius         | On                                                          |
+| -------------- | ----------------------------------------------------------- |
+| `xs`           | checkbox, key, button in a tab                              |
+| `sm`           | badge, menu row, card in a column                           |
+| `md`           | `button-xs`, tab, row, item of a segmented control          |
+| `lg`           | `button-sm` and higher controls, field, card, menu, message |
+| `pane.rounded` | pane, following the window corner inside its frame          |
+| `xl`           | the field that sends a message, a sheet                     |
+| `2xl`          | dialog, palette                                             |
 
 Corners run parallel: what stands closer than `2` to the edge that holds it takes that radius less the distance, and at least
 `xs`. A menu `lg` with `1` around a row: `sm`. A track `lg` with `0.5` around an item: `md`. A tab `md` with `1` around the

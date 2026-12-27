@@ -16,12 +16,15 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
 use vibest_ui::parts::{bar, beside_lights, divider, icon_button, pane};
-use vibest_ui::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, GAP, SIZE_BAR};
+use vibest_ui::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, PANE_FRAME, PANE_HANDLE, SIZE_BAR};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use super::banner;
 use super::widths::{Widths, share_out};
+
+/// The pointer can catch the divider on either lip of the gap.
+const OVERHANG: f32 = (PANE_HANDLE - PANE_FRAME) / 2.;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
@@ -32,22 +35,25 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let Widths { sidebar: wide, .. } = share_out(window, (store.sidebar_width(), is_open), share(store));
     let sidebar = row()
         .pin(None, Some(0.0), Some(0.0), Some(0.0))
-        .child(col().w(wide).h_full().child(vibest_feature_sidebar::view(app, cx)))
-        .child(
-            divider("sidebar-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+        .child(col().w(wide).h_full().child(vibest_feature_sidebar::view(app, cx)));
+    let edge = is_open.then(|| {
+        divider("sidebar-edge")
+            .w(PANE_HANDLE)
+            .absolute(PANE_FRAME + wide - OVERHANG, 0.)
+            .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
                 if let Some(wanted) = dragged(drag, wide) {
                     let store = &mut app[&STORE];
                     let widths = share_out(window, (wanted, true), share(store));
                     store.set_sidebar_width(widths.sidebar);
                 }
-            }),
-        );
+            })
+    });
     let page = col()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
         .h_full()
-        .py(EDGE)
+        .py(PANE_FRAME)
         .motion_snaps()
         .children(banner::draw(app, cx))
         .child(page(app, cx, window));
@@ -58,11 +64,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let page = row()
         .w_full()
         .h_full()
-        .px(EDGE)
+        .px(PANE_FRAME)
         .fill(chrome)
         .motion(motion::PANEL)
-        .child(sliding("sidebar", is_open, wide + GAP, sidebar))
-        .child(page);
+        .child(sliding("sidebar", is_open, wide + PANE_FRAME, sidebar))
+        .child(page)
+        .children(edge);
     // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
     let shell = el()
         .w_full()
@@ -80,7 +87,8 @@ fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
         true => (&icons::PANEL_LEFT_CLOSE, "Hide sidebar"),
         false => (&icons::PANEL_LEFT_OPEN, "Show sidebar"),
     };
-    toggle(cx, "toggle-sidebar", glyph, label, "sidebar.toggle").absolute(EDGE + beside_lights(cx), EDGE + BAR_PAD)
+    toggle(cx, "toggle-sidebar", glyph, label, "sidebar.toggle")
+        .absolute(PANE_FRAME + beside_lights(cx), PANE_FRAME + BAR_PAD)
 }
 
 /// The button at the other end that hides and shows the panel.
@@ -169,18 +177,23 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let (main, wide) = (widths.main, widths.panel);
     let panel = row()
         .pin(Some(0.0), Some(0.0), None, Some(0.0))
-        .child(
-            divider("panel-edge").on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+        .pl(PANE_FRAME)
+        .child(at_once(el().key(format!("panel-of-{}", project.key)).h_full().child(
+            hears_clicks(vibest_feature_project::places(app, cx, bar(), panel_page).w(wide)),
+        )));
+    let edge = (mode == PanelMode::Split).then(|| {
+        divider("panel-edge")
+            .w(PANE_HANDLE)
+            .pin(None, Some(0.), Some(wide - OVERHANG), None)
+            .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
                 if let Some(wanted) = dragged(drag, main) {
                     let shown = share_out(window, sidebar, Some((widths.share(wanted), 0.0)));
                     app[&STORE].set_main_share(shown.share(shown.main));
                 }
-            }),
-        )
-        .child(at_once(el().key(format!("panel-of-{}", project.key)).h_full().child(
-            hears_clicks(vibest_feature_project::places(app, cx, bar(), panel_page).w(wide)),
-        )));
-    page.child(sliding("panel", mode == PanelMode::Split, GAP + wide, panel))
+            })
+    });
+    page.child(sliding("panel", mode == PanelMode::Split, PANE_FRAME + wide, panel))
+        .children(edge)
 }
 
 /// Tells the store whether the last click was in the panel, for the key that closes a tab.

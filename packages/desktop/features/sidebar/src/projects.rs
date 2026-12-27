@@ -463,7 +463,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         } else {
             0.
         };
-        let fixed = 2. * (super::SIDE + INLINE_GAP_TIGHT + super::PAD) + SIZE_TILE + SIZE_ICON_SM + 3. * INLINE_GAP;
+        let fixed = 2. * (super::SIDE + super::PAD) + SIZE_TILE + SIZE_ICON_SM + 3. * INLINE_GAP;
         let title = written(&group.label, TEXT_SM_MEDIUM)
             + group
                 .machine
@@ -487,6 +487,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .focus_selected(on)
         .label(group.full_name())
         .mx(0.)
+        .px(super::PAD - INLINE_GAP_TIGHT)
         .key(row_key(&group.key))
         .child(tile(app, group, SIZE_TILE))
         .child(title.child(icon(arrow, SIZE_ICON_SM).color(p.muted_foreground)))

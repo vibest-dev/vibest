@@ -6,7 +6,7 @@ use rune_kit::{Kit, MarkdownStyle};
 
 pub use crate::tokens::*;
 
-/// Around the window's panes, and between two of them.
+/// Inside a pane. Its frame is separate.
 pub const GAP: f32 = SPACING_2;
 pub const EDGE: f32 = SPACING_2;
 
