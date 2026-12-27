@@ -1,0 +1,55 @@
+packages/protocol/src/api.ts
+  s_60f648a4173b05::t_73b9f2a44c0a90 79
+  s_60f648a4173b05::t_9e8ad35dd436f5 1
+.agents/rules/http-api-and-naming.md
+  s_60f648a4173b05::t_2cf5232adddc69 95-96
+packages/plugin-harnesses/test/fixtures/harness-tools.json
+  s_60f648a4173b05::t_bc956cf934aa68 1-361
+packages/protocol/openapi.json
+  s_60f648a4173b05::t_9a60d60c6a1253 36291-36895
+packages/protocol/test/openapi-patterns.test.ts
+  s_60f648a4173b05::t_96298f093bfda1 5-6
+  s_60f648a4173b05::t_fec815e23599e8 160-162
+  s_60f648a4173b05::t_157efcd4cba5c9 590,603,711
+go/api/types.gen.go
+  s_60f648a4173b05::t_9a60d60c6a1253 736-792,1409-1517,3474-3559,5544-5643,5682-5708
+  s_60f648a4173b05::t_4d5a621776d970 5709
+packages/schema/src/harness-tools.ts
+  s_60f648a4173b05::t_c78366fa786aed 245
+  s_60f648a4173b05::t_9004ae49f0a226 235-240
+  s_60f648a4173b05::t_1d4eeeb3d95c65 243-244,246-248,250-251,253,255,257
+  s_60f648a4173b05::t_f2311571163064 1-234,241-242,252,254,256
+  s_60f648a4173b05::t_04110bdb6e54e5 249
+packages/plugin-harnesses/test/harness-tools.test.ts
+  s_60f648a4173b05::t_e256124189d750 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "acb77ae1792facc589613f609c089ea1b8501cc6",
+  "prompts": {},
+  "sessions": {
+    "s_60f648a4173b05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e20ad3ba-323d-46ae-b89a-64a3e81aa0f9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1d4eeeb3d95c65": 1,
+    "t_2cf5232adddc69": 1,
+    "t_73b9f2a44c0a90": 1,
+    "t_9004ae49f0a226": 1,
+    "t_96298f093bfda1": 1,
+    "t_9a60d60c6a1253": 1,
+    "t_9e8ad35dd436f5": 1,
+    "t_bc956cf934aa68": 1,
+    "t_c78366fa786aed": 1,
+    "t_e256124189d750": 1,
+    "t_f2311571163064": 1,
+    "t_fec815e23599e8": 1
+  }
+}
