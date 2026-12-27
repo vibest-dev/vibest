@@ -1,0 +1,31 @@
+packages/cli/test/integration/sessions/launcher.test.ts
+  s_496e594eadb9dd::t_eadb989f2abdd5 4
+  s_496e594eadb9dd::t_4410e4dacccf23 712-720
+docs/features/sessions.md
+  s_496e594eadb9dd::t_c80ba2d9492486 7-14
+packages/core/src/session/launcher.ts
+  s_496e594eadb9dd::t_0512c4f3edf105 155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d86f3a1fdefe0e4fff52e5172fcc24008e835a3c",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0512c4f3edf105": 18,
+    "t_2990b75c157dc8": 18,
+    "t_4410e4dacccf23": 18,
+    "t_c80ba2d9492486": 18,
+    "t_eadb989f2abdd5": 18
+  }
+}
