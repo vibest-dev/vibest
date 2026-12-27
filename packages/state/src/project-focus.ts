@@ -65,6 +65,16 @@ export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
 
 export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCards => {
   const names = new Map(rows.map((row) => [sessionKey(row.session.session), row.session.session.title]))
+  const issuesOf = new Map<string, VibestIssue[]>()
+
+  for (const issue of issues) {
+    for (const key of new Set(issue.sessions.map(sessionKey))) {
+      const linked = issuesOf.get(key)
+
+      if (linked) linked.push(issue)
+      else issuesOf.set(key, [issue])
+    }
+  }
 
   const cards = rows.map(({ session }): AgentCard => {
     const starter = starterOf(session)
@@ -76,12 +86,12 @@ export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIss
         session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
           ? null
           : session.session.agent,
-      issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
+      issues: issuesOf.get(sessionKey(session.session)) ?? [],
     }
   })
 
   const active = cards.filter((card) => isBusy(shownStatus(card.session)))
-  const finished = cards.filter((card) => !active.includes(card))
+  const finished = cards.filter((card) => !isBusy(shownStatus(card.session)))
 
   return { active: active.sort(byUrgencyThenRecent), finished: finished.sort(byUrgencyThenRecent) }
 }
