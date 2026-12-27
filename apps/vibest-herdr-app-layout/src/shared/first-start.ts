@@ -54,7 +54,9 @@ const popupFor = (vibest: VibestIs, { talked, usedBefore }: FirstStartFacts): bo
 export const firstStart = (facts: FirstStartFacts): FirstStart => {
   const vibest = vibestIs(facts)
 
-  return { vibest, popup: popupFor(vibest, facts), page: facts.hub ? null : pageFor(vibest, facts) }
+  const underHub = facts.hub && !(facts.asked && vibest !== "ready")
+
+  return { vibest, popup: popupFor(vibest, facts), page: underHub ? null : pageFor(vibest, facts) }
 }
 
 export const pageSaysNote = ({ vibest, page }: FirstStart): boolean => page === vibest && vibest !== "waiting"

@@ -209,7 +209,7 @@ export class Projects implements ProjectsUi {
       return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
-      if (viewMode() === "hub") return
+      if (viewMode() === "hub" || viewMode() === "first") return
 
       const terminal = focused()?.terminal ?? null
 

@@ -58,7 +58,7 @@ import {
   selected,
   startRequest,
 } from "./project-selection.ts"
-import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewBelowHub } from "./project-space.ts"
+import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewShown } from "./project-space.ts"
 import {
   activeFocus,
   focusedVibestSession,
@@ -176,11 +176,8 @@ const leaveHub = (): void => {
   if (hubPage() !== null) setShared(SIGNAL.hubPage, null)
 }
 
-export const viewMode = (): ViewMode => {
-  if (hubPage() !== null) return "hub"
-
-  return !checking() && firstPageNow() !== null ? "first" : viewBelowHub(projectPageKey(), spaces())
-}
+export const viewMode = (): ViewMode =>
+  viewShown(hubPage() !== null, checking() ? null : firstPageNow(), projectPageKey(), spaces())
 
 export const followView = (): boolean => {
   if (shared(SIGNAL.startAsked) && feed.listed.note === "") setShared(SIGNAL.startAsked, null)
@@ -230,7 +227,6 @@ export const showBelowHub = (): void => {
 export const showTabs = (): void => showStart(null)
 
 export const askStartVibest = (): void => {
-  leaveHub()
   setShared(SIGNAL.startAsked, "asked")
   followView()
 }
