@@ -1,0 +1,108 @@
+packages/desktop/features/settings/scripts/add-machine-refused-in-a-low-window.json
+  s_7d6fbf9a473991::t_e44b476521ed12 21
+packages/desktop/features/settings/scripts/add-machine-asks-for-another.json
+  s_7d6fbf9a473991::t_5f2b3384ee197c 18
+packages/desktop/features/settings/scripts/machines-not-connected.json
+  s_7d6fbf9a473991::t_26de6658d376d9 24
+packages/desktop/features/settings/scripts/machines-remove-asks.json
+  s_7d6fbf9a473991::t_5cac999deeef83 12
+packages/desktop/features/alerts/scripts/login.json
+  s_7d6fbf9a473991::t_57defcc202c3b1 44
+packages/desktop/features/settings/scripts/machines-remove-refused.json
+  s_7d6fbf9a473991::t_f82c2ebd316362 18
+packages/desktop/crates/client/src/cores.rs
+  s_7d6fbf9a473991::t_fca4fcbbeccd88 232
+packages/desktop/features/settings/src/add_machine.rs
+  s_7d6fbf9a473991::t_1b0809e23d4179 273
+packages/desktop/features/settings/scripts/machines-upgrade.json
+  s_7d6fbf9a473991::t_bd71e2a868eace 48
+packages/desktop/features/settings/scripts/machines-connected.json
+  s_7d6fbf9a473991::t_dc462c87ea88ea 44
+docs/features/desktop.md
+  s_7d6fbf9a473991::t_37ae65ea94f046 245
+packages/desktop/features/settings/scripts/machines-icon.json
+  s_7d6fbf9a473991::t_d1a202b04b2960 12
+packages/desktop/features/settings/scripts/add-machine-added.json
+  s_7d6fbf9a473991::t_4e764c23e8b018 51
+packages/desktop/features/alerts/scripts/login-copied.json
+  s_7d6fbf9a473991::t_6559f2f3a92537 44
+packages/desktop/features/panes/src/start.rs
+  s_7d6fbf9a473991::t_2603ae80448648 210
+packages/desktop/crates/terminal/src/place.rs
+  s_7d6fbf9a473991::t_d85e210b9084a2 31
+packages/desktop/features/settings/scripts/add-machine-closed.json
+  s_7d6fbf9a473991::t_af6586bd9ff232 12
+packages/desktop/features/settings/scripts/machines-icons.json
+  s_7d6fbf9a473991::t_b9fe0c83cea148 12
+packages/desktop/features/settings/scripts/machines.json
+  s_7d6fbf9a473991::t_a18e78a093690a 12
+packages/desktop/crates/state/src/machine_links.rs
+  s_7d6fbf9a473991::t_2e6cd5b43bcd2e 156,158-160,285-288,306
+packages/desktop/features/settings/scripts/add-machine-wrong-name.json
+  s_7d6fbf9a473991::t_0e525fb06fa7c1 12
+packages/desktop/features/finder/src/palette.rs
+  s_7d6fbf9a473991::t_6b02fc7951f4b0 50
+packages/desktop/features/panes/scripts/start-machine.json
+  s_7d6fbf9a473991::t_9b0dfa9971a3fa 28
+packages/desktop/features/settings/scripts/add-machine.json
+  s_7d6fbf9a473991::t_fa65faf33c761e 12,22
+packages/desktop/features/settings/src/machines.rs
+  s_7d6fbf9a473991::t_e9b8d802b4a1a0 98-102
+  s_7d6fbf9a473991::t_1a3216f9a6f7be 28,285
+packages/desktop/features/settings/scripts/add-machine-refused.json
+  s_7d6fbf9a473991::t_f8cc9167138e68 18
+packages/desktop/features/settings/scripts/machines-login.json
+  s_7d6fbf9a473991::t_858f2f66af0359 46
+packages/desktop/crates/terminal/src/drag_paths.rs
+  s_7d6fbf9a473991::t_4b20aa76908ac9 34,46
+packages/desktop/features/settings/scripts/add-machine-by-code.json
+  s_7d6fbf9a473991::t_5b15b0442d8855 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "035adfc4249017d7269b798ffc52c1aa882600f6",
+  "prompts": {},
+  "sessions": {
+    "s_7d6fbf9a473991": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "7a8fe276-3c41-4578-8f31-866a5c957dc2",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0e525fb06fa7c1": 4,
+    "t_1a3216f9a6f7be": 4,
+    "t_1b0809e23d4179": 4,
+    "t_2603ae80448648": 4,
+    "t_26de6658d376d9": 4,
+    "t_2e6cd5b43bcd2e": 4,
+    "t_37ae65ea94f046": 4,
+    "t_4b20aa76908ac9": 4,
+    "t_4e764c23e8b018": 4,
+    "t_57defcc202c3b1": 4,
+    "t_5b15b0442d8855": 4,
+    "t_5cac999deeef83": 4,
+    "t_5f2b3384ee197c": 4,
+    "t_6559f2f3a92537": 4,
+    "t_6b02fc7951f4b0": 4,
+    "t_858f2f66af0359": 4,
+    "t_9b0dfa9971a3fa": 4,
+    "t_a18e78a093690a": 4,
+    "t_af6586bd9ff232": 4,
+    "t_b9fe0c83cea148": 4,
+    "t_bd71e2a868eace": 4,
+    "t_d1a202b04b2960": 4,
+    "t_d85e210b9084a2": 4,
+    "t_dc462c87ea88ea": 4,
+    "t_e44b476521ed12": 4,
+    "t_e9b8d802b4a1a0": 4,
+    "t_f82c2ebd316362": 4,
+    "t_f8cc9167138e68": 4,
+    "t_fa65faf33c761e": 4,
+    "t_fca4fcbbeccd88": 4
+  }
+}
