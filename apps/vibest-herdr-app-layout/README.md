@@ -97,6 +97,15 @@ The layout is titled Vibest in herdr-app's layout list.
 See the [layout tree](src/layouts/vibest.json). Zero-height copies of the sidebar and top bar (`sidebar-keys` and
 `topbar-keys`) keep their commands available even when the corresponding view is hidden.
 
+A hidden sidebar comes out over the terminal when the pointer rests in the leftmost 4 px of the window for 150 ms, and
+goes 300 ms after the pointer has left it (`mods/vibest-sidebar/edge-timing.ts`). It stays while a menu opened in it is
+open. `cmd-b` or its button puts it back for good. `sidebar-keys` follows the pointer in the whole window and opens the
+layout's own `sidebar` node as an overlay (`edge.ts`), so the terminal keeps its size and there is one sidebar to
+maintain. A copy in the overlay (`isFloatingCopy`) leaves its background to the overlay, whose corners are round, and
+stops a press, which would otherwise drag the overlay (`sidebarPart` in `src/shared/sidebar-toggle.ts`). Every menu
+opens through `openMenu` and says when it closes (`menuClosed`). Herdr's own menu of a space cannot say so: there the
+next click counts as its end.
+
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
 third, `hub-view`, over either): `project-view` has the project's conversations as
 tabs (vibest sessions only: a plain terminal belongs to a space), the start page and the right panel;

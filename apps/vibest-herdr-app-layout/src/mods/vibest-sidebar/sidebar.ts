@@ -4,6 +4,7 @@ import { type Context, div, type Element } from "gpui-kit"
 import { spaces } from "herdr"
 
 import { openProject, selectSpace, viewMode } from "../../shared/session-ui.ts"
+import { sidebarPart } from "../../shared/sidebar-toggle.ts"
 import { switchProjects, takeProjectSwitch } from "../../shared/switcher-signal.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { switchChoice } from "../../shared/view-state-slots.ts"
@@ -98,10 +99,7 @@ export class SidebarView {
       .children(spaceList.items)
       .child(div().flex_none().h(BOTTOM))
 
-    return v_flex()
-      .size_full()
-      .min_h(0)
-      .bg(t.chrome)
+    return sidebarPart(t, v_flex().size_full().min_h(0))
       .gap(4)
       .child(v_flex().flex_none().pt(HUB_TOP).gap(4).children(hubRows))
       .child(lists)

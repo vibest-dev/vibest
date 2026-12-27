@@ -88,6 +88,14 @@ The tab runs read-only GitHub CLI commands on the project's machine, refreshing 
 while visible. A missing CLI, missing login and being offline each have their own message. There are no GitHub write
 actions.
 
+## P18. The hidden sidebar in herdr-app
+
+With the sidebar hidden, resting the pointer at the window's left edge brings it out over the terminal, which keeps its
+size. It is the same sidebar, scrolled to the row in use; a short moment after the pointer leaves, it goes again. An open
+menu holds it, and Cmd+B or its button puts it back for good. It counts as working when a click on a row in it opens the
+project, typing goes to the terminal as before, and a pointer that only passes the edge or drags a selection there
+brings nothing out.
+
 ## P11. Attention queue
 
 An agent asks the user with `vibest attention open <summary>`, optionally with a ui it wrote as A2UI Express

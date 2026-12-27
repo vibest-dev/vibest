@@ -5,6 +5,7 @@ import { appHome, exec, readTextFile, run, updates, writeTextFile } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { HIT_BOX, CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
+import { sidebarPart } from "../../shared/sidebar-toggle.ts"
 import { META } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
@@ -45,9 +46,7 @@ export default class SidebarFooter extends View {
     const refused = this.feed.state.note === MODS_OUTDATED
     const { shown, versions } = updateOffer(refused, LAYOUT_VERSION, viewState.vibestdVersion.get())
 
-    return h_flex()
-      .size_full()
-      .bg(t.chrome)
+    return sidebarPart(t, h_flex().size_full())
       .px(4 + (HIT_BOX - CHROME_ICON) / 2)
       .gap(8)
       .items_center()

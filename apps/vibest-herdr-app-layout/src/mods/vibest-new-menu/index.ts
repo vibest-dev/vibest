@@ -10,7 +10,7 @@ import { environmentName } from "../../shared/control-name.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { harnessRowIcon, icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { replacedMenu } from "../../shared/menu-overlay.ts"
+import { menuClosed, replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHeading, menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
 import { showTabs, type StartPlace } from "../../shared/session-ui.ts"
 import { META } from "../../shared/text-size.ts"
@@ -139,7 +139,9 @@ export default class VibestNewMenu extends View {
   }
 
   close(): void {
-    const overlay = this.menuProps().overlay
+    const { menu, overlay } = this.menuProps()
+
+    menuClosed(menu)
 
     if (overlay) closeOverlay(overlay)
   }

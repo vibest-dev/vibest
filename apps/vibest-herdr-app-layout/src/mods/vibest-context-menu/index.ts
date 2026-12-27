@@ -5,7 +5,7 @@ import { closeOverlay, panes, props, terminals } from "herdr"
 
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { replacedMenu } from "../../shared/menu-overlay.ts"
+import { menuClosed, replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
@@ -63,7 +63,9 @@ export default class VibestContextMenu extends View {
   }
 
   close(): void {
-    const overlay = this.menuProps().overlay
+    const { menu, overlay } = this.menuProps()
+
+    menuClosed(menu)
 
     if (overlay) closeOverlay(overlay)
   }

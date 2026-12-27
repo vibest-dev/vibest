@@ -4,7 +4,7 @@ import { type AsyncContext, type Element, type FocusHandle, svg, View } from "gp
 import { closeOverlay, props } from "herdr"
 
 import { icon, CHROME_ICON } from "../../shared/icon-button.ts"
-import { replacedMenu } from "../../shared/menu-overlay.ts"
+import { menuClosed, replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuLabel, menuRow, menuSurface } from "../../shared/menu.ts"
 import { PANEL_ICONS } from "../../shared/panel-icons.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
@@ -33,7 +33,9 @@ export default class PanelMenu extends View {
   }
 
   close(): void {
-    const overlay = this.menuProps().overlay
+    const { menu, overlay } = this.menuProps()
+
+    menuClosed(menu)
 
     if (overlay) closeOverlay(overlay)
   }

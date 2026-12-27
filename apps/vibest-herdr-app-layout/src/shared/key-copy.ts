@@ -1,7 +1,12 @@
 import { props } from "herdr"
 
-export const isKeyCopy = (): boolean => {
-  const given: { readonly keys?: boolean } = props() ?? {}
-
-  return given.keys === true
+interface CopyProps {
+  readonly keys?: boolean
+  readonly overlay?: string
 }
+
+const given = (): CopyProps => props() ?? {}
+
+export const isKeyCopy = (): boolean => given().keys === true
+
+export const isFloatingCopy = (): boolean => given().overlay !== undefined

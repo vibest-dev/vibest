@@ -1,5 +1,5 @@
 import { ScrollHandle } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
+import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { nextCommand } from "herdr"
 
 import { processContextAction } from "../../shared/context-menu.ts"
@@ -9,6 +9,7 @@ import { followPendingLaunch, followProjects, followSpace, hubPage } from "../..
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { viewState } from "../../shared/view-state.ts"
+import { EdgeSidebar } from "./edge.ts"
 import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
 import { followSwitch, listRevealIndex, revealed, SidebarView, sidebarCommand } from "./sidebar.ts"
@@ -17,6 +18,7 @@ import Spaces from "./spaces.js"
 export default class Sidebar extends View {
   projects: Projects
   spaces: Spaces
+  edge: EdgeSidebar
   scroll: ScrollHandle
   revealedAt: number
   listHeight: number
@@ -38,6 +40,7 @@ export default class Sidebar extends View {
       return
     }
 
+    this.edge = new EdgeSidebar(cx)
     switcherClosed(null)
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
@@ -61,7 +64,7 @@ export default class Sidebar extends View {
       followProjects(groups, this.moving, this.cx)
       followSpace()
 
-      return div()
+      return this.edge.watch()
     }
 
     const frame = this.projects.sync()
