@@ -1,0 +1,72 @@
+name: Trial narrow panes
+on:
+  push:
+    branches: [trial/chat-narrow-panes]
+permissions:
+  contents: read
+jobs:
+  panes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ZIG_VERSION: 0.16.0
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+          filter: blob:none
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev
+      - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml') }}
+          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
+      - name: Before and after
+        run: |
+          mkdir -p ../../panes
+          play() {
+            bash scripts/play.sh features/{chat,panes}/scripts/*.json > "$1.log" 2>&1 || true
+            for story in $(target/debug/vibest-desktop --fixture ../state/fixtures/focus.json --list-scenes); do
+              target/debug/vibest-desktop --fixture ../state/fixtures/focus.json --scene "$story" --theme light \
+                --settle --scale 2 --snap "captures/story-$story.png" --tree "captures/story-$story.tree.json" >> "$1.log" 2>&1 || echo "failed: $story" >> "$1.log"
+              jq -e '.warnings == []' "captures/story-$story.tree.json" > /dev/null || echo "warnings: $story" >> "$1.log"
+            done
+            mv captures "../../panes/$1"
+            mv "$1.log" ../../panes/
+          }
+          play after
+          git checkout e3bf8220dd1d26f196566fd4204e645488ad64e8 -- crates/ui/src features/chat/src
+          play before
+          cd ../../panes
+          for run in before after; do
+            echo "== $run"
+            grep -E 'not so|^error|no element|overflow|past|warnings: |failed: ' $run.log || true
+          done
+          ls before/*.png | wc -l
+          for picture in before/*.png; do
+            name=$(basename "$picture" .png)
+            cmp -s "$picture" "after/$name.png" || echo "picture differs: $name"
+          done
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: panes
+          path: panes
+          retention-days: 7
