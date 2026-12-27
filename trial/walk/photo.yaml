@@ -1,48 +1,33 @@
 appId: dev.vibest.mobile
 ---
-- startRecording: ${WHO}-photo-film
-- addMedia:
-    - plant.png
+# A text from the phone, and what the phone does with it when it is pressed (phone.sh puts it there, Android only).
+- startRecording: ${WHO}-file-film
 - runFlow: common/open.yaml
 - tapOn:
     id: add-files
 - waitForAnimationToEnd
-- takeScreenshot: ${WHO}-attach
-- tapOn: Choose photos
-- extendedWaitUntil:
-    visible: "Photo.*|Media.*|.*taken on.*"
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: ${WHO}-photos
+- tapOn: Choose files
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${WHO}-file-choose
 - runFlow:
     when:
-      platform: Android
+      notVisible: "delivery.md"
     commands:
-      - tapOn:
-          text: "(Photo|Media item).* taken on.*|Photo taken.*"
-          index: 0
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn:
-          text: "Photo, .*"
-          index: 0
-- tapOn: "Add.*|Done"
+      - tapOn: "Show roots"
+      - waitForAnimationToEnd
+      - tapOn: "Downloads"
+      - waitForAnimationToEnd
+- tapOn: "delivery.md"
 - waitForAnimationToEnd
+- takeScreenshot: ${WHO}-file-chosen
 - runFlow:
     file: common/say.yaml
     env:
-      TEXT: What is in the picture
+      TEXT: Check the station pickup times
 - extendedWaitUntil:
-    visible: ".*picture came with your message.*"
+    visible: ".*Check the station pickup times.*"
     timeout: 60000
 - waitForAnimationToEnd
-- takeScreenshot: ${WHO}-photo
-- assertVisible: "A picture came.*"
-- tapOn:
-    text: "Image .*"
-    index: 0
-- waitForAnimationToEnd
-- takeScreenshot: ${WHO}-photo-opened
+- takeScreenshot: ${WHO}-file-sent
 - stopRecording

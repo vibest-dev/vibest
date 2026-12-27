@@ -30,6 +30,20 @@ jobs:
           path: kit
       - run: bash walk.sh
       - run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 52150269929
+          github-token: ${{ github.token }}
+          name: walk
+          path: previous
+      - name: See the press and the first legible screen, four frames per second
+        run: |
+          mkdir -p walk-out/frames
+          ffmpeg -loglevel error -i previous/walk-out/maestro/*/connected/startRecording/pi-confirm-film.mp4 -vf 'fps=4,scale=180:-2,tile=5x4' -q:v 2 walk-out/frames/confirm-%02d.jpg
+          ffmpeg -loglevel error -i previous/walk-out/maestro/*/home/startRecording/home-film.mp4 -vf 'fps=4,scale=180:-2,tile=5x4' -q:v 2 walk-out/frames/open-%02d.jpg
+          ffmpeg -loglevel error -i previous/walk-out/maestro/*/question/startRecording/pi-question-film.mp4 -vf 'fps=4,scale=180:-2,tile=5x4' -q:v 2 walk-out/frames/ask-%02d.jpg
+          ffmpeg -loglevel error -i previous/walk-out/maestro/*/photo/startRecording/pi-photo-film.mp4 -vf 'fps=4,scale=180:-2,tile=5x4' -q:v 2 walk-out/frames/photo-%02d.jpg
+          find previous/walk-out/maestro -name '*.png' -exec ffmpeg -y -nostdin -loglevel error -i {} -vf scale=405:-2 {}.jpg \;
       - id: phone
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -54,6 +68,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
             adb shell settings put system show_touches 1
+            adb push trial/walk/delivery.md /sdcard/Download/delivery.md
+            adb shell content call --uri content://media/ --method scan_volume --arg external_primary
             OUT=$PWD/walk-out APK=kit/vibest.apk STEPS=conversation,network MAESTRO_CLI_NO_ANALYTICS=1 node trial/proof.mjs android direct
       - if: always() && steps.phone.outcome != 'skipped'
         run: timeout 180 bash walk.sh finish
@@ -62,6 +78,8 @@ jobs:
         with:
           name: walk
           path: |
+            walk-out/frames/
+            previous/walk-out/maestro/**/*.jpg
             walk-out/proof.jsonl
             walk-out/pictures/direct-no-network.png
             walk-out/maestro/**/pi-*.png
