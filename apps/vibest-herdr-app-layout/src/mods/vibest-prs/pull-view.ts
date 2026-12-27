@@ -78,6 +78,23 @@ const partial =
   (el: Element): Element =>
     text ? el.child(readable(id, text).px(CONTROL_INSET_X).text_size(META).text_color(t.dim)) : el
 
+const filePath = (t: Theme, path: string): Element => {
+  const parts = path.split("/")
+  const name = parts.pop() ?? path
+
+  return h_flex()
+    .flex_1()
+    .min_w(0)
+    .child(
+      div()
+        .min_w(0)
+        .text_color(t.dim)
+        .truncate()
+        .child(parts.length > 0 ? `${parts.join("/")}/` : ""),
+    )
+    .child(div().flex_shrink_0().max_w_full().truncate().text_color(t.foreground).child(name))
+}
+
 const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
   detail.files.map((file) =>
     h_flex()
@@ -88,7 +105,7 @@ const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
       .gap(INLINE_GAP)
       .items_center()
       .child(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(file.path))
+      .child(filePath(t, file.path))
       .child(lineCounts(t, file.additions, file.deletions, META)),
   )
 
@@ -190,7 +207,7 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
   const tab = ({ section, label }: (typeof SECTIONS)[number]): Element => {
     const el = sectionTab(t, ui, section, label, counts(section))
 
-    return section === "changes" && detail.files.length > 0
+    return section === "changes" && ui.section !== "changes" && detail.files.length > 0
       ? HoverCard.new("pull-changes-card")
           .anchor("bottom_left")
           .open_delay(CARD_DELAY)
@@ -396,7 +413,15 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     )
 
   return page
-    .child(readable("pull-title", detail.title).px(CONTROL_INSET_X).text_size(TITLE).font_semibold())
+    .child(
+      button("pull-title", detail.title)
+        .role("label")
+        .tab_stop(false)
+        .px(CONTROL_INSET_X)
+        .text_size(TITLE)
+        .font_semibold()
+        .child(div().flex_1().min_w(0).whitespace_normal().child(detail.title)),
+    )
     .child(
       h_flex()
         .flex_none()
