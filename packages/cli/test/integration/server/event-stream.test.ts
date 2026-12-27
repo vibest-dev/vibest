@@ -263,6 +263,7 @@ describe("the event stream", () => {
       const { repo, entryId } = yield* withEntry
       const other = yield* entryAt("w1:p9")
       const { next } = yield* watching(repo)
+      const raw = yield* client
       yield* next(isSnapshot)
 
       const statusOf = (id: string, matches: (status: Of<"session.status">["data"]["status"]) => boolean) =>
@@ -286,6 +287,10 @@ describe("the event stream", () => {
       assert.deepStrictEqual(yield* statusOf(entryId, (status) => status.status === "blocked"), {
         ...known,
         status: "blocked",
+      })
+      yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), {
+        ...protocolHeaders(),
+        "vibest-session-id": entryId,
       })
       yield* sessionStore.setStatus(other.entryId, "working")
       yield* statusOf(other.entryId, (status) => status.git?.type === "known")

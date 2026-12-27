@@ -220,8 +220,10 @@ const make = Effect.gen(function* () {
         }
       }
 
+      const changed = (yield* Effect.forEach(sessionIds, watchSession)).flat()
+
       const rows = [
-        ...(yield* Effect.forEach(sessionIds, watchSession)).flat(),
+        ...changed,
         ...(yield* Effect.forEach(gitIds, watchStatus)).flat(),
         ...(yield* Effect.forEach(issues.values(), watchIssue)).flat(),
         ...(yield* Effect.forEach(attention.values(), watchAttention)).flat(),
@@ -233,7 +235,8 @@ const make = Effect.gen(function* () {
 
       const askGit = (id: SessionSchema.Id) => slow.set(id, { types: ["session.status"], read: readGit(id) })
 
-      for (const row of rows) if (row.type === "session.updated") askGit(row.data.session.sessionId)
+      for (const row of changed)
+        if (row.type === "session.status" && row.data.status.git?.type === "unknown") askGit(row.data.status.sessionId)
 
       for (const id of reportedIds) askGit(id)
 
