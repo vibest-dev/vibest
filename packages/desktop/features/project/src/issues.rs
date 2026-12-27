@@ -16,16 +16,17 @@ use vibest_state::panel_data::NO_PROJECT;
 use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::start::issue_task;
-use vibest_ui::parts::{chevron, hover_fill, icon_button, pane_text, pill, status_icon};
+use vibest_ui::parts::{chevron, empty_state, icon_button, pane_text, pill, status_icon};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, CARD_INSET_X, CONTROL_INSET_X, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_MD,
-    RADIUS_SM, SIZE_ICON, SIZE_ICON_SM, SIZE_LIST, SPACING_0_5, TAB_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_XS_HEIGHT, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    RADIUS_LG, RADIUS_MD, RADIUS_SM, SIZE_ICON_SM, SIZE_LIST, SIZE_TOOLBAR, SPACING_0_5, SPACING_1, SPACING_2,
+    SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
 
 use crate::issue_card::Cards;
-use crate::{CARD_STACK_GAP, PANEL_INSET, change_panel, pulls, scrolls, scrolls_beyond};
+use crate::{change_panel, pulls, scrolls, scrolls_beyond, unread_tone};
 
 /// From so many columns on the toolbar has room for those out of sight.
 const WIDE: usize = 4;
@@ -106,7 +107,7 @@ pub(crate) fn key(issue_id: &str) -> String {
 
 /// How many whole columns a page this wide has room for.
 fn fitting(width: f32) -> usize {
-    whole_columns(width - 2.0 * PANEL_INSET, COLUMN_MIN, GAP)
+    whole_columns(width - 2.0 * EDGE, COLUMN_MIN, GAP)
 }
 
 pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
@@ -230,18 +231,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = k.ext::<Palette>();
     let (store, issues) = (&app[&STORE], &app[&ISSUES]);
     let Some(data) = store.project() else {
-        return pane_text(NO_PROJECT, &p);
+        return pane_text(NO_PROJECT, p.muted_foreground);
     };
     let problem = data.problem.as_deref();
-    let problem = problem.map(|problem| text(problem).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
+    let tone = unread_tone(app, &data.member.place.environment_id, &p);
+    let problem = problem.map(|problem| text(problem).font(TEXT_XS).color(tone).wrap().w_full());
     let body = col()
         .key(PAGE)
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .padding(PANEL_INSET)
-        .gap(CARD_STACK_GAP)
+        .padding(EDGE)
+        .gap(SPACING_1)
         .on_layout(|app: &mut App, [_, _, width, _]| {
             let columns = fitting(width);
             if app[&ISSUES].looked.columns != columns {
@@ -254,12 +256,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             (None, true) => body.child(text("Loading issues…").font(TEXT_SM).color(p.muted_foreground)),
             (None, false) => body
                 .center()
-                .child(text("Nothing to track yet").font(TEXT_SM_MEDIUM).color(p.foreground))
+                .gap(SPACING_3)
                 .child(
-                    text("Ask your agent to create an issue and track its progress here.")
-                        .font(TEXT_SM)
-                        .color(p.muted_foreground)
-                        .wrap(),
+                    empty_state(
+                        "Nothing to track yet",
+                        "Ask your agent to create an issue and track its progress here.",
+                        &p,
+                    )
+                    .h_fit(),
                 )
                 .child(pill(NEW, true).on_press(new_issue).build(&k).key("issues-new")),
         };
@@ -296,7 +300,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let content = match is_board {
         _ if results.groups.is_empty() => col()
             .key("issues-none")
-            .px(CONTROL_INSET_X)
+            .px(LIST_ROW_PADDING)
             .child(text("No matching issues").font(TEXT_SM).color(p.muted_foreground)),
         true => row()
             .key("issues-board")
@@ -341,9 +345,6 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
         .placeholder("Search issues")
         .label("Search issues")
         .leading_icon(&icons::SEARCH)
-        .leading_icon_size(SIZE_ICON_SM)
-        .text_style(TEXT_SM)
-        .height(TAB_HEIGHT)
         .width(None)
         .on_edit(|app: &mut App| &mut app[&ISSUES].search)
         .on_change(searched)
@@ -381,7 +382,7 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
     row()
         .key("issues-toolbar")
         .w_full()
-        .h(TAB_HEIGHT + EDGE)
+        .h(SIZE_TOOLBAR)
         .center_y()
         .gap(INLINE_GAP_TIGHT)
         .child(
@@ -407,8 +408,10 @@ fn new_issue(app: &mut App) {
 /// The status and the number of a group.
 fn named(group: &IssueGroup, p: &Palette) -> [El; 3] {
     [
-        status_icon(group.status, SIZE_ICON, p),
-        text(issue_label(group.status)).font(TEXT_SM_MEDIUM).color(p.foreground),
+        status_icon(group.status, SIZE_ICON_SM, p),
+        text(issue_label(group.status))
+            .font(TEXT_XS_MEDIUM)
+            .color(p.muted_foreground),
         text(group.count.to_string()).font(TEXT_XS).color(p.muted_foreground),
     ]
 }
@@ -419,12 +422,12 @@ fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
     let heading = row()
         .key(format!("issues-{}", group.key))
         .w_full()
-        .h(TAB_HEIGHT)
-        .px(CONTROL_INSET_X)
+        .h(LIST_ROW_HEIGHT)
+        .px(LIST_ROW_PADDING)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS_MD)
-        .hover_fill(hover_fill(p))
+        .radius(LIST_ROW_ROUNDED)
+        .hover_fill(p.accent)
         .expanded(!group.folded)
         .focusable(true)
         .on_press(move |app: &mut App| look(app, |looked, panel| looked.toggle(status, panel)));
@@ -434,11 +437,8 @@ fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
             .help("Put this column away")
             .children(named(group, p))
             .child(spacer())
-            .child(icon(&icons::EYE, SIZE_ICON).color(p.muted_foreground)),
-        false => heading
-            .fill(p.accent)
-            .child(chevron(!group.folded, p))
-            .children(named(group, p)),
+            .child(icon(&icons::EYE, SIZE_ICON_SM).color(p.muted_foreground)),
+        false => heading.child(chevron(!group.folded, p)).children(named(group, p)),
     }
 }
 
@@ -447,8 +447,8 @@ fn counter(group: &IssueGroup, p: &Palette) -> El {
     let (status, folded) = (group.status, group.folded);
     row()
         .key(format!("issues-{}", group.key))
-        .h(BUTTON_ICON_XS_SIZE)
-        .px(CONTROL_INSET_X)
+        .h(BUTTON_XS_HEIGHT)
+        .px(SPACING_2)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
         .radius(RADIUS_MD)
@@ -482,7 +482,7 @@ fn rows(cards: &Cards, group: &IssueGroup) -> Vec<El> {
             .on_press(move |app: &mut App| app[&ISSUES].looked.show_more(status))
             .build(cards.k)
             .key(format!("issues-more-{status}"));
-        rows.push(row().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).child(more));
+        rows.push(row().px(LIST_ROW_PADDING).py(SPACING_1).child(more));
     }
     rows
 }
@@ -499,14 +499,14 @@ fn list(cards: &Cards, groups: &[IssueGroup]) -> El {
             .child(heading)
             .children(rows(cards, group))
     });
-    col().label("Issues").gap(EDGE).pb(CARD_INSET_X).children(groups)
+    col().label("Issues").gap(SPACING_2).pb(SPACING_2).children(groups)
 }
 
 /// The columns in sight share the room.
 fn column(cards: &Cards, group: &IssueGroup) -> El {
     let stack = col()
         .label(issue_label(group.status))
-        .gap(CARD_STACK_GAP)
+        .gap(SPACING_1)
         .children(rows(cards, group));
     let name = format!("issues-cards-{}", group.status);
     col()
@@ -516,8 +516,8 @@ fn column(cards: &Cards, group: &IssueGroup) -> El {
         .min_w(0.0)
         .max_w(COLUMN_MAX)
         .max_h_full()
-        .padding(CARD_STACK_GAP)
-        .gap(CARD_STACK_GAP)
+        .padding(SPACING_1)
+        .gap(SPACING_1)
         .radius(RADIUS_LG)
         .fill(cards.p.accent)
         .child(heading(group, true, cards.p))

@@ -11,8 +11,9 @@ use vibest_state::panel_state::{FIRST, PanelItem, PanelState, Place, TabDrop};
 use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
 use vibest_state::pulls::PullState;
 use vibest_state::split_layout::Side;
+use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
-use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, themed, written};
+use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
 use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
@@ -401,7 +402,7 @@ fn file_mark(file: &PanelFile, compact: bool, store: &Store, k: &Kit) -> (String
         PullState::Merged => &icons::GIT_MERGE,
         PullState::Closed => &icons::PULL_REQUEST_CLOSED,
     };
-    let glyph = icon(glyph, SIZE_ICON).color(themed(pull.state.color(), p));
+    let glyph = icon(glyph, SIZE_ICON).color(pull_color(pull.state, p));
     (format!("#{}", pull.number), about, (SIZE_ICON, glyph))
 }
 

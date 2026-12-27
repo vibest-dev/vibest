@@ -15,15 +15,16 @@ mod workflow_page;
 mod workflow_stories;
 mod workflows;
 
-use rune::{El, ScrollSpec};
+use rune::{Color, El, ScrollSpec};
 use rune_kit::Kit;
 use vibest_client::store::{AskKey, Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
-use vibest_state::model::Session;
+use vibest_state::model::{Session, is_disconnected};
 use vibest_state::panel_state::{PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
 use vibest_state::pulls::PullRow;
 use vibest_ui::stories::Story;
+use vibest_ui::theme::Palette;
 
 pub use panel::{page, tabs};
 pub use places::view as places;
@@ -58,13 +59,6 @@ pub const STORIES: &[Story] = &[
         app[&STORE].update_panel("h/cards", |panel| panel.open_item(PanelItem::File(page), false));
     }),
 ];
-
-const PANEL_INSET: f32 = 6.0;
-const SECTION_GAP: f32 = 8.0;
-const CARD_STACK_GAP: f32 = 4.0;
-const CARD_PART_GAP: f32 = 4.0;
-const TAG_HEIGHT: f32 = 20.0;
-const TAG_INSET_X: f32 = 6.0;
 
 /// What the pages need of other features.
 #[derive(Clone, Copy)]
@@ -125,6 +119,14 @@ fn show_ask(app: &mut App, ask: AskKey) {
 
 fn pulls(app: &App) -> &[PullRow] {
     app[&OTHERS].map_or(&[], |others| (others.pulls)(app))
+}
+
+/// The colour of why something could not be loaded. That its machine is away is no failure.
+fn unread_tone(app: &App, environment_id: &str, p: &Palette) -> Color {
+    match is_disconnected(&app[&STORE].snapshot().state, environment_id) {
+        true => p.muted_foreground,
+        false => p.destructive_foreground,
+    }
 }
 
 /// Lets a page scroll in the room that is left, with a bar beside it.

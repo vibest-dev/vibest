@@ -16,8 +16,8 @@ use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::changed::pull_icon;
 use vibest_ui::parts::{pill, raised, status_icon, tone, working_mark};
 use vibest_ui::style::{
-    BUTTON_XS_ROUNDED, CARD_INSET_X, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, RADIUS_SM,
-    SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, TAB_HEIGHT, TEXT_SM, TEXT_XS,
+    BUTTON_XS_ROUNDED, CARD_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, RADIUS_SM,
+    SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -79,15 +79,15 @@ impl Cards<'_> {
         let agents = self.agents(row_of);
         let facts = self.facts(row_of);
         let found = row_of.found.as_ref().map(|found| found_line(found, is_current, p));
-        let start = (row_of.wants_agent && edited.is_none()).then(|| start_button(&at, self.k, p));
+        let start = (row_of.wants_agent && edited.is_none()).then(|| start_button(&at, self.is_board, self.k, p));
         let card = match self.is_board {
             true => raised(col(), p)
                 .radius(RADIUS_SM)
+                .padding(CARD_PADDING)
                 .gap(SPACING_0_5)
                 .child(
-                    // The icon stands above the first letter of the title, not the button around it.
                     row()
-                        .ml((SIZE_ICON_SM - TEXT_SM.line_height) / 2.0)
+                        .ml(self.status_inset())
                         .h(TEXT_SM.line_height)
                         .center_y()
                         .gap(INLINE_GAP_TIGHT)
@@ -105,7 +105,7 @@ impl Cards<'_> {
                     row()
                         .w_full()
                         .flex_wrap()
-                        .gaps(SPACING_0_5, CARD_INSET_X)
+                        .gaps(SPACING_0_5, SPACING_3)
                         .center_y()
                         .children(agents)
                         .children(facts)
@@ -115,9 +115,11 @@ impl Cards<'_> {
                 let age = row().w(AGE_WIDTH).justify_end().child(age);
                 row()
                     .items_start()
-                    .radius(RADIUS_MD)
+                    .radius(LIST_ROW_ROUNDED)
+                    .px(LIST_ROW_PADDING)
+                    .py(SPACING_1)
                     .gap(INLINE_GAP)
-                    .child(self.status_button(&at, issue.status))
+                    .child(self.status_button(&at, issue.status).ml(self.status_inset()))
                     .child(words.child(title).children(below).children(found))
                     .child(end.child(number).children(self.with_age.then_some(age)))
             }
@@ -128,8 +130,6 @@ impl Cards<'_> {
             .key(key(issue_id))
             .label(format!("I-{} {}", issue.number, issue.title.as_str()))
             .w_full()
-            .px(CONTROL_INSET_X)
-            .py(CARD_INSET_Y)
             .hover(p.accent)
             .transition(motion::fade())
             .hover_group()
@@ -145,9 +145,17 @@ impl Cards<'_> {
             .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
     }
 
+    fn status_size(&self) -> f32 {
+        if self.is_board { SIZE_ICON_SM } else { SIZE_ICON }
+    }
+
+    /// Puts the icon of the status where the words and the heading begin, not the button around it.
+    fn status_inset(&self) -> f32 {
+        (self.status_size() - TEXT_SM.line_height) / 2.0
+    }
+
     fn status_button(&self, at: &IssueRef, status: IssueStatus) -> El {
-        let size = if self.is_board { SIZE_ICON_SM } else { SIZE_ICON };
-        let button = IconButton::from_el(status_icon(status, size, self.p))
+        let button = IconButton::from_el(status_icon(status, self.status_size(), self.p))
             .variant(IconButtonVariant::GhostMuted)
             .help(format!("Change status: {}", issue_label(status)))
             .side(TEXT_SM.line_height)
@@ -224,7 +232,7 @@ impl Cards<'_> {
             row()
                 .min_h(TEXT_SM.line_height)
                 .flex_wrap()
-                .gaps(SPACING_0_5, CARD_INSET_X)
+                .gaps(SPACING_0_5, SPACING_3)
                 .center_y()
                 .children(facts)
         })
@@ -287,8 +295,6 @@ pub(crate) fn changed(issue: &IssueInfo) -> String {
 pub(crate) fn title_field(edited: &Rename, k: &Kit) -> El {
     TextInput::new(&edited.title)
         .label("Title")
-        .text_style(TEXT_SM)
-        .height(TAB_HEIGHT)
         .width(None)
         .on_edit_opt(|app: &mut App| app[&ISSUES].rename.as_mut().map(|edited| &mut edited.title))
         .on_submit(|app: &mut App, _: &mut Tx| save_title(app))
@@ -341,8 +347,9 @@ fn highlighted(words: &IssueText, is_current: bool, p: &Palette) -> El {
 
 /// Opens the start page for an agent on the issue. It lies over the corner of the card while the pointer is over that or the
 /// keyboard is in it.
-fn start_button(at: &IssueRef, k: &Kit, p: &Palette) -> El {
+fn start_button(at: &IssueRef, is_board: bool, k: &Kit, p: &Palette) -> El {
     let started = at.clone();
+    let inset = if is_board { SPACING_1 } else { SPACING_0_5 };
     let button = pill("Start an agent", false)
         .icon(&icons::PLUS)
         .on_press(move |app: &mut App| start_agent(app, &started))
@@ -350,7 +357,7 @@ fn start_button(at: &IssueRef, k: &Kit, p: &Palette) -> El {
         .key(format!("issue-start-{}", at.issue_id))
         .label(format!("Start an agent on I-{}", at.number));
     row()
-        .pin(None, Some(INLINE_GAP_TIGHT), Some(CONTROL_INSET_X), None)
+        .pin(None, Some(inset), Some(inset), None)
         .group_opacity(0.0, 1.0)
         .child(el().radius(BUTTON_XS_ROUNDED).fill(p.card).child(button))
 }

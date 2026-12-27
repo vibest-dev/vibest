@@ -9,11 +9,11 @@ use vibest_client::notes::Notes;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_data::{LOADING, NO_PROJECT};
-use vibest_ui::parts::pane_text;
-use vibest_ui::style::{TEXT_XS, markdown_look};
+use vibest_ui::parts::{empty_state, pane_text};
+use vibest_ui::style::{SPACING_2, SPACING_4, TEXT_XS, markdown_look};
 use vibest_ui::theme::Palette;
 
-use crate::{PANEL_INSET, scrolls};
+use crate::{scrolls, unread_tone};
 
 const LOAD_FAILED: &str = "Couldn't load notes";
 
@@ -33,25 +33,32 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let Some(data) = app[&STORE].project() else {
-        return pane_text(NO_PROJECT, &p);
+        return pane_text(NO_PROJECT, p.muted_foreground);
     };
     let (project_id, notes) = (data.member.project.id(), &app[&NOTES]);
     let has_failed = notes.has_failed();
+    let tone = unread_tone(app, &data.member.place.environment_id, &p);
     let words = match notes.of(project_id) {
         Some(words) if !words.trim().is_empty() => words,
-        _ if has_failed => return pane_text(LOAD_FAILED, &p),
-        None => return pane_text(LOADING, &p),
-        Some(_) => return pane_text("No notes yet.", &p),
+        _ if has_failed => return pane_text(LOAD_FAILED, tone),
+        None => return pane_text(LOADING, p.muted_foreground),
+        Some(_) => {
+            return empty_state(
+                "No notes yet",
+                "What your agents note about this project shows up here.",
+                &p,
+            );
+        }
     };
     let failed = has_failed.then(|| {
-        let failed = text(LOAD_FAILED).font(TEXT_XS).color(p.dim);
-        col().px(PANEL_INSET).pt(PANEL_INSET).child(failed)
+        let failed = text(LOAD_FAILED).font(TEXT_XS).color(tone);
+        col().px(SPACING_4).pt(SPACING_2).child(failed)
     });
     let words = Markdown::new(words)
         .key(format!("notes-{project_id}"))
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
         .render(&markdown_look(&k));
-    let page = col().label("Notes").px(20.0).py(16.0).child(words);
+    let page = col().label("Notes").padding(SPACING_4).child(words);
     col()
         .w_full()
         .grow(1.0)

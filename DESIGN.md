@@ -340,7 +340,8 @@ Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts
   question an agent asks.
 - `sm_medium` for tabs, buttons that stand alone, the title of a card. It does not mark what is chosen: a name would change its
   width.
-- `xs_medium` in `muted_foreground` is the heading of every group in a list.
+- `xs_medium` in `muted_foreground` is the heading of every group in a list. One that says a state and names no group has the
+  colour of that state: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
 - `sm_mono` in the chat, the diff and the terminal alike.
 
 ## Layout

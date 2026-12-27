@@ -12,18 +12,19 @@ use vibest_state::issues::{EndedAgent, IssueFile, IssuePull, issue_parts};
 use vibest_state::library::full_date;
 use vibest_state::model::{Session, failure, millis, relative_time, shown_status};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
-use vibest_ui::parts::{chevron, file_badge, icon_button, issue_badge, pane_text, pill, status_word, themed};
+use vibest_ui::changed::pull_color;
+use vibest_ui::parts::{chevron, file_badge, icon_button, issue_badge, pane_text, pill, status_word};
 use vibest_ui::style::{
-    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, ROW_HEIGHT, SIZE_ICON_SM, SIZE_READ, SPACING_4,
-    TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_READ,
+    SIZE_TILE_SM, SIZE_TOOLBAR, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
 
-use crate::agents::{AGENT_TILE, can_open};
+use crate::agents::can_open;
 use crate::issue_card::{AGE_WIDTH, changed, open_link, pull_mark, title_field};
 use crate::issues::{ISSUES, links, opens_statuses, start_agent, start_rename};
-use crate::{PANEL_INSET, scrolls};
+use crate::{scrolls, unread_tone};
 
 pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let k = cx.kit();
@@ -31,8 +32,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let (store, issues) = (&app[&STORE], &app[&ISSUES]);
     let Some(issue) = store.issue(at) else {
         let problem = store.issue_problem(at);
-        let words = pane_text(problem.as_deref().unwrap_or("Loading issue…"), &p);
-        return col().w_full().px(PANEL_INSET).child(bar(&k)).child(words);
+        let words = match problem {
+            Some(problem) => pane_text(&problem, unread_tone(app, &at.environment_id, &p)),
+            None => pane_text("Loading issue…", p.muted_foreground),
+        };
+        return col().w_full().px(EDGE).child(bar(&k)).child(words);
     };
     let edited = issues.rename.as_ref();
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
@@ -97,8 +101,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .px(PANEL_INSET)
-        .pb(PANEL_INSET)
+        .px(EDGE)
+        .pb(EDGE)
         .child(header(app, at, issue.status, &k, &p))
         .child(body)
 }
@@ -112,7 +116,7 @@ fn bar(k: &Kit) -> El {
     // In a narrow place what has no room beside the status goes below it.
     row()
         .w_full()
-        .min_h(TAB_HEIGHT + EDGE)
+        .min_h(SIZE_TOOLBAR)
         .flex_wrap()
         .gaps(INLINE_GAP_TIGHT, INLINE_GAP)
         .center_y()
@@ -156,7 +160,7 @@ fn section(one: &str, more: Option<&str>, rows: Vec<El>, p: &Palette) -> Option<
     let name = more.filter(|_| count > 1).unwrap_or(one);
     let count = more.filter(|_| count > 1).map(|_| count.to_string());
     let heading = row()
-        .h(ROW_HEIGHT)
+        .h(LIST_ROW_HEIGHT)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
@@ -213,7 +217,7 @@ fn state(word: Option<El>, at: Option<i64>, p: &Palette) -> El {
 fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
     let word = status_word(shown_status(s), p);
     let word = word.unwrap_or_else(|| text("Idle").font(TEXT_XS).color(p.muted_foreground));
-    let sign = apps::tile(apps::row_of(&s.session.harness), AGENT_TILE, None, k);
+    let sign = apps::tile(apps::row_of(&s.session.harness), SIZE_TILE_SM, None, k);
     let title = s.session.title.as_str();
     let line = line(
         format!("page-agent-{}", s.key()),
@@ -242,7 +246,7 @@ fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
     row()
         .key("issue-ended")
         .w_full()
-        .h(TAB_HEIGHT)
+        .h(LIST_ROW_HEIGHT)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
@@ -262,7 +266,7 @@ fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
 
 fn ended(agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
     let title = if agent.title.is_empty() { "Session" } else { agent.title };
-    let sign = apps::tile(apps::row_of(agent.harness), AGENT_TILE, None, k);
+    let sign = apps::tile(apps::row_of(agent.harness), SIZE_TILE_SM, None, k);
     let word = agent
         .word()
         .map(|word| text(word).font(TEXT_XS).color(p.muted_foreground));
@@ -302,7 +306,7 @@ fn pull(pull: &IssuePull, p: &Palette) -> El {
     let title = pull.known.map_or("Pull request", |known| &known.title);
     let words = format!("{title} #{}", pull.number);
     let state = pull.state().map(|state| {
-        let word = text(state.label()).font(TEXT_XS).color(themed(state.color(), p));
+        let word = text(state.label()).font(TEXT_XS).color(pull_color(state, p));
         row().h(TEXT_SM.line_height).center_y().child(word)
     });
     let line = line(

@@ -120,7 +120,7 @@
     "all(.elements[]; .key != \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
     "all(.elements[]; .key != \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .itemSelected)",
-    "any(.elements[]; .text == \"No agents under this conversation.\")",
+    "any(.elements[]; .text == \"No agents yet\")",
     "any(.elements[]; .text == \"Archived Helper B\")",
     "any(.elements[]; .text == \"Its worktree was kept: /work.\")"
   ]
