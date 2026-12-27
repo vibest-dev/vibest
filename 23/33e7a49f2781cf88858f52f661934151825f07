@@ -1,0 +1,41 @@
+packages/core/src/automation/notice.ts
+  s_496e594eadb9dd::t_13daff218bae2a 8,59-65,96-109,138-143
+packages/core/src/automation/execute.ts
+  s_496e594eadb9dd::t_e6dbd9f3cff82a 130,151,244,252,282,422,443
+packages/cli/test/integration/core/automation-targets.test.ts
+  s_496e594eadb9dd::t_0cce59891003fb 373,376-384,387,391-396,405,412,414-415,418-420,423,429,431-432,434-448
+  s_496e594eadb9dd::t_e5da594975878e 449-451
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "2333e7a49f2781cf88858f52f661934151825f07",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0cce59891003fb": 17,
+    "t_13daff218bae2a": 17,
+    "t_1cdaec45e93b0a": 17,
+    "t_3eb1c10319b0ba": 17,
+    "t_4a3d01c6ab1e7c": 17,
+    "t_6cdda226b1404e": 17,
+    "t_7eedb431ff4730": 17,
+    "t_9857d813acb58f": 17,
+    "t_994a39ab7c01c8": 17,
+    "t_9ce0076bb1e15d": 17,
+    "t_a622579b3b935d": 17,
+    "t_be2b6a2f4b60a3": 17,
+    "t_e6dbd9f3cff82a": 17,
+    "t_eafa69b4cf4460": 17,
+    "t_f64fafca7797a1": 17
+  }
+}
