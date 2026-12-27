@@ -207,7 +207,7 @@ fn machine_picker(app: &App, group: &ProjectGroup, at: &StartPlace, k: &Kit) -> 
     let here = places.find(|place| place.environment_id == at.environment_id);
     let here = here.filter(|_| group.members.len() > 1)?;
     let name = new_menu::machine_label(here);
-    let label = format!("Choose machine: {name}");
+    let label = format!("Choose environment: {name}");
     let kind = app[&STORE].machine_kind(&here.environment_id);
     let button = Button::new(name).icon(machine_icon(kind));
     Some(picker(app, group, MenuOf::Machine, "start-place", &label, button, k))

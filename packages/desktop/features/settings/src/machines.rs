@@ -25,7 +25,7 @@ use vibest_ui::style::INLINE_GAP;
 use crate::rows::Row;
 use crate::{Group, add_machine, is_shown};
 
-pub const NAME: &str = "Machines";
+pub const NAME: &str = "Environments";
 
 static KINDS: [(EnvironmentInfoKind, &str); 7] = [
     (EnvironmentInfoKind::Laptop, "Laptop"),
@@ -95,7 +95,11 @@ pub fn page(app: &App, k: &Kit) -> Vec<Group> {
         std::iter::once(machine_row(app, environment, link.as_ref(), core.as_ref(), k)).chain(stops)
     });
     let add = pill("Add…", false).on_press(add_machine::open);
-    let add = Row::own("another-machine", "Another machine", add.build(k).key("add-machine"));
+    let add = Row::own(
+        "another-machine",
+        "Another environment",
+        add.build(k).key("add-machine"),
+    );
     let add = add.about("Over SSH, or with an invite code from it.");
     vec![(NAME, here.into_iter().chain(machines).chain([add]).collect())]
 }
@@ -278,7 +282,7 @@ fn connect(app: &mut App, (id, name): Machine) {
 
 fn ask_remove(app: &mut App, (id, name): Machine) {
     let title = format!("Remove {name}?");
-    let words = "Its projects are no longer shown here. Nothing on the machine changes.";
+    let words = "Its projects are no longer shown here. Nothing there changes.";
     confirm(app, title, words, "Remove", move |app, _| {
         let (client, machine) = (app[&STORE].client().clone(), id.clone());
         let job = app[&STORE]

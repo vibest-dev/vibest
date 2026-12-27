@@ -47,7 +47,7 @@ fn words(name: &str) -> &'static str {
         "settings.open" => "preferences options",
         "settings.open:look" => "appearance theme font colors option alt",
         "settings.open:alerts" => "sounds notifications",
-        "settings.open:machines" => "computers servers ssh",
+        "settings.open:environments" => "machines computers servers ssh",
         "zoom.in" => "bigger larger font text size",
         "zoom.out" => "smaller font text size",
         "zoom.reset" => "normal font text size",

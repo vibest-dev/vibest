@@ -242,7 +242,7 @@ or failed goes to the agent that started it.
 ## Settings
 
 Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
-Alerts: whether the messages sound, and with what. Machines: add one by its address, a host of the ssh settings or an
+Alerts: whether the messages sound, and with what. Environments: add one by its address, a host of the ssh settings or an
 invite code, remove it, log in, and update vibest there or herdr-core here.
 
 These settings are the client's own: files in `desktop` of the vibest home, which a person can edit. A change in an

@@ -25,5 +25,5 @@
       "key": "machine-00000000-0000-4000-8000-000000000002"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"start-place\" and .label == \"Choose machine: mac-mini\")"]
+  "expect": ["any(.elements[]; .key == \"start-place\" and .label == \"Choose environment: mac-mini\")"]
 }

@@ -270,7 +270,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let parts = fields(form, &k).into_iter().chain(hosts).chain(doing).chain(refusal);
     let dialog = Dialog {
         key: "machine",
-        title: "Add a machine",
+        title: "Add an environment",
         words: None,
         parts: parts.collect(),
         yes: Some(yes.build(&k).key("machine-yes")),

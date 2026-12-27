@@ -31,7 +31,7 @@ pub(crate) fn same_machine(paths: &DraggedPaths, target: &str) -> Result<bool, &
         None => Ok(false),
         Some(source) if target.split_once('/').map(|(machine, _)| machine) == Some(source) => Ok(true),
         Some(_) => Err(
-            "Drop these files into a terminal on their own machine. Copying from another machine is not supported yet.",
+            "Drop these files into a terminal of their own environment. Copying from another one is not supported yet.",
         ),
     }
 }
@@ -43,7 +43,7 @@ pub(crate) fn validate_upload(paths: &[PathBuf]) -> Result<(), &'static str> {
 /// Why this one item can't be copied to another machine; the rest of a drop still goes.
 pub(crate) fn upload_refusal(path: &std::path::Path) -> Option<&'static str> {
     path.is_dir().then_some(
-        "Copying local folders to another machine is not supported yet. Drop the folder into a terminal here instead.",
+        "Copying local folders to another environment is not supported yet. Drop the folder into a terminal here instead.",
     )
 }
 
