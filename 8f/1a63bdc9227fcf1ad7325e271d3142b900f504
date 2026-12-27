@@ -1,0 +1,31 @@
+walk/model.mjs
+  s_044549727d43c4::t_b0e086dc338834 180-182,185
+walk/walk_r25_poweroff.py
+  s_044549727d43c4::t_7d6572d2a41c6b 162
+.github/workflows/walk-r25.yml
+  s_044549727d43c4::t_109c6cb582c14b 30,33-34,71,74-75
+walk/walk_r25_day.py
+  s_044549727d43c4::t_259acf451ff3f7 58,64-66,69,71,272,318,395,400,427,434-435,456,461,478
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8f1a63bdc9227fcf1ad7325e271d3142b900f504",
+  "prompts": {},
+  "sessions": {
+    "s_044549727d43c4": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "bbcd695f-8baa-4496-857f-fff2e39d2719",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_109c6cb582c14b": 14,
+    "t_259acf451ff3f7": 14,
+    "t_7d6572d2a41c6b": 14,
+    "t_b0e086dc338834": 14
+  }
+}
