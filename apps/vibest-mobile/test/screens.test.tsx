@@ -684,7 +684,7 @@ describe("phone app", () => {
   it("says once when an automation ran and to whom it sent, and keeps its output and errors", async () => {
     const [gate] = demoAutomations(Date.now())
 
-    const show = async (change: Partial<VibestAutomation>) => {
+    const show = async (change: Partial<VibestAutomation>, receiver = "Ship 1.4, the session that created it") => {
       cleanup()
 
       const item = { ...gate!, environmentId: DEMO_MACHINE, ...change }
@@ -692,13 +692,21 @@ describe("phone app", () => {
       open({ automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [item] : []) }).show(
         <AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />,
       )
-      await screen.findByText("Ship 1.4, the session that created it")
+      await screen.findByText(receiver)
       expect(screen.getByText("Last run")).toBeTruthy()
     }
 
     await show({ status: "done", lastOutput: `Sent prompt to ${DEMO.release}` })
     expect(screen.queryByText("Now")).toBeNull()
     expect(screen.queryByText("Last output")).toBeNull()
+
+    const target = { type: "send", sessionId: DEMO.reviewer } as const
+
+    await show({ target, lastOutput: `Sent prompt to ${DEMO.reviewer}` }, "Reviewer")
+    expect(screen.queryByText("Last output")).toBeNull()
+
+    await show({ target, lastOutput: `Sent prompt to ${DEMO.release}` }, "Reviewer")
+    expect(screen.getByText(`Sent prompt to ${DEMO.release}`)).toBeTruthy()
 
     await show({ status: "active" })
     expect(screen.getByText(/^Next run /)).toBeTruthy()

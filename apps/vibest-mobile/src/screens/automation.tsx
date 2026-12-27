@@ -38,7 +38,11 @@ const FEW = 3
 
 const SENDS_TO = "Sends to "
 
-const RECEIPT = "Sent prompt to "
+const receiverId = ({ target, actor }: HubAutomation): string | undefined => {
+  if (target?.type === "send") return target.sessionId
+
+  return target === undefined && actor.type === "session" ? actor.sessionId : undefined
+}
 
 const toneOf = (automation: HubAutomation, now: number): ToneName => {
   if (hasFailed(automation, now)) return "error"
@@ -176,7 +180,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const group = projectFinder(groups)(item)
   const target = targetText(item, creatorOf(item, group), group)
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
-  const output = receiver !== null && item.lastOutput?.startsWith(RECEIPT) ? undefined : item.lastOutput
+  const receipt = receiver !== null && item.lastOutput === `Sent prompt to ${receiverId(item)}`
   const ran = item.status !== "active" && item.lastRunAt !== undefined && !hasFailed(item, now)
 
   return (
@@ -204,10 +208,10 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
           <Markdown text={item.action.type === "prompt" ? item.action.prompt : fenced(item.action.code, "js")} />
         </View>
       </Section>
-      {output === undefined ? null : (
+      {item.lastOutput === undefined || receipt ? null : (
         <Section title="Last output">
           <View style={styles.block}>
-            <Txt>{output}</Txt>
+            <Txt>{item.lastOutput}</Txt>
           </View>
         </Section>
       )}
