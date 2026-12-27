@@ -14,16 +14,14 @@ use vibest_state::start::{short_path, start_key};
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, TEXT_LG_SEMIBOLD, TEXT_XS};
+use vibest_ui::style::{
+    INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
 use crate::{MenuOf, PANES, focus, new_menu, opens};
 
-const WIDTH: f32 = 720.0;
-const INSET: f32 = 16.0;
-const TILE: f32 = 24.0;
-const CARET: f32 = 12.0;
 const NO_ROLE: &str = "No role";
 
 /// Reads what there is to choose from, and gives the keyboard to the start page of the project in use as it comes on
@@ -71,8 +69,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         None => None,
     };
     let (says, tone) = match refused.or(failed) {
-        Some(problem) => (Some(problem), p.blocked),
-        None => (status, p.dim),
+        Some(problem) => (Some(problem), p.destructive_foreground),
+        None => (status, p.muted_foreground),
     };
     let says = says.map(|says| {
         let says = text(says).font(TEXT_XS).color(tone).wrap().w_full();
@@ -84,10 +82,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         .children(role_picker(app, group, &k))
         .children(machine_picker(app, group, at, &k));
     let chats = app[&PANES].chats;
-    let page = col().px(INSET).center().child(
+    let page = col().px(SPACING_4).center().child(
         col()
             .w_full()
-            .max_w(WIDTH)
+            .max_w(SIZE_READ)
             .gap(INLINE_GAP)
             .child(heading(app, group, at, &p))
             .children(chats.map(|chats| (chats.task)(app, cx, &key)))
@@ -107,7 +105,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
     let here = members.find(|member| member.place.environment_id == at.environment_id);
     let home = store.cores().home().unwrap_or_default();
     let folder = here.map(|member| short_path(&member.project.project.directory, &home.to_string_lossy()));
-    let quiet = |words: &str| text(words).font(TEXT_XS).color(p.dim).truncate();
+    let quiet = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground).truncate();
     row()
         .w_full()
         .pb(INLINE_GAP_TIGHT)
@@ -118,7 +116,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
             &group.name,
             store.project_color(group),
             store.favicon(group),
-            TILE,
+            SIZE_TILE,
         ))
         .child(text(group.label.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground))
         .children(group.machine.as_deref().map(quiet))
@@ -130,7 +128,7 @@ fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, 
     let button = button
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
-        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, CARET).color(ink))
+        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
         .build(k);
     opens(
         app,
