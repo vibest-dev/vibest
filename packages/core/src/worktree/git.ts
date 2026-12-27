@@ -329,7 +329,16 @@ export const layer = Layer.effect(
         yield* git(dest, "config", `branch.${branch}.merge`, merge)
       }),
       addWorktree: Effect.fn("Git.addWorktree")((root, worktree, commit) =>
-        git(root, "worktree", "add", "--detach", worktree, ...(commit === undefined ? [] : [commit])).pipe(
+        git(
+          root,
+          "-c",
+          "checkout.workers=0",
+          "worktree",
+          "add",
+          "--detach",
+          worktree,
+          ...(commit === undefined ? [] : [commit]),
+        ).pipe(
           Effect.asVoid,
           oneWorktreeChangeAtATime(root),
           Effect.catchTag("GitError", (e) =>
