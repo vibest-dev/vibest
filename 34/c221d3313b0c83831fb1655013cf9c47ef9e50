@@ -1,0 +1,102 @@
+apps/vibest-herdr-app-layout/src/shared/git-search.ts
+  s_496e594eadb9dd::t_06044531344b91 1-37
+packages/state/src/content-search.ts
+  s_496e594eadb9dd::t_06044531344b91 1-63
+apps/vibest-herdr-app-layout/src/shared/project-page.test.ts
+  s_496e594eadb9dd::t_06044531344b91 2,9,37-53,66,69-70,88-89,94-101,106,108,110-114,117,119-120,122,126-127,129,131,141-146,183-201,217,220-221,228-379
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/view.ts
+  s_496e594eadb9dd::t_06044531344b91 17,37,108,110,113,159-163,385-390
+docs/features/sessions.md
+  s_496e594eadb9dd::t_06044531344b91 100-103
+packages/harness-pi/src/extension.ts
+  s_496e594eadb9dd::t_06044531344b91 207,229,233-239,248,424-425,651,679,774
+apps/vibest-herdr-app-layout/src/mods/vibest-files/index.ts
+  s_496e594eadb9dd::t_06044531344b91 2-3,27,49,93-96,110-113,119-139,144,149-150,153-161,175-176,178-179,181-184,249,320-321,330-437,674,716-717,727-731,734,744,933-941
+packages/harness-pi/README.md
+  s_496e594eadb9dd::t_06044531344b91 10-11
+packages/runtime-herdr-core/src/terminal-runtime.ts
+  s_496e594eadb9dd::t_06044531344b91 179-187,211,284,318-319,374-378,387-389
+packages/core/src/worktree/git.ts
+  s_496e594eadb9dd::t_06044531344b91 25,94-95,103,106-110,116,482-483
+packages/state/test/content-search.test.ts
+  s_496e594eadb9dd::t_06044531344b91 1-44
+packages/runtime-herdr-core/test/machines.test.ts
+  s_496e594eadb9dd::t_06044531344b91 2,6-7,9-10,14-15,18-22,36-42,46-52,86-87,89-90,92,100,559-719
+apps/vibest-herdr-app-layout/src/mods/vibest-first-start/index.ts
+  s_496e594eadb9dd::t_06044531344b91 14
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/index.ts
+  s_496e594eadb9dd::t_06044531344b91 8-9,36,74
+apps/vibest-herdr-app-layout/README.md
+  s_496e594eadb9dd::t_06044531344b91 130-132,270-272
+apps/vibest-herdr-app-layout/src/mods/vibest-panel-tabs/index.ts
+  s_496e594eadb9dd::t_06044531344b91 4,18,25,312
+packages/server/src/listing.ts
+  s_496e594eadb9dd::t_06044531344b91 14,129,220-221,223,235-236
+packages/runtime-herdr-core/src/plugin.ts
+  s_496e594eadb9dd::t_06044531344b91 53
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_496e594eadb9dd::t_06044531344b91 44
+packages/core/test/git.test.ts
+  s_496e594eadb9dd::t_06044531344b91 10-16,185,207,209,215-259
+  s_496e594eadb9dd::t_5e9b887a9ffa43 260-261
+packages/harness-pi/test/extension.test.ts
+  s_496e594eadb9dd::t_06044531344b91 1-6,12-25,49-50,179-286
+  s_496e594eadb9dd::t_aeb17150af1a0d 287
+apps/vibest-herdr-app-layout/tsconfig.build.json
+  s_496e594eadb9dd::t_06044531344b91 13
+packages/cli/test/integration/server/event-stream.test.ts
+  s_496e594eadb9dd::t_06044531344b91 19,267,281,284-290,301-307,312
+packages/runtime-herdr-core/src/machines.ts
+  s_496e594eadb9dd::t_06044531344b91 3,308-311,321-322,344,369-400
+  s_496e594eadb9dd::t_71cba8909c12fc 401
+apps/vibest-herdr-app-layout/src/shared/view-state-slots.ts
+  s_496e594eadb9dd::t_06044531344b91 117
+apps/vibest-herdr-app-layout/src/mods/vibest-files/search.test.ts
+  s_496e594eadb9dd::t_06044531344b91 1-33
+apps/vibest-herdr-app-layout/src/mods/vibest-space-tabs/index.ts
+  s_496e594eadb9dd::t_06044531344b91 3,8
+apps/vibest-herdr-app-layout/files-search.test.ts
+  s_496e594eadb9dd::t_06044531344b91 1-42
+apps/vibest-herdr-app-layout/src/shared/layout-tree.ts
+  s_496e594eadb9dd::t_06044531344b91 33-45
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/index.ts
+  s_496e594eadb9dd::t_8af0cbddfcfe00 6
+  s_496e594eadb9dd::t_06044531344b91 10,16,39,160-161,174,177,181,192
+docs/design/runtime-herdr-core.md
+  s_496e594eadb9dd::t_06044531344b91 13
+packages/desktop/crates/client/src/content_search.rs
+  s_496e594eadb9dd::t_06044531344b91 15,17,22-41,56,150-176
+apps/vibest-herdr-app-layout/src/shared/git-read.ts
+  s_496e594eadb9dd::t_06044531344b91 4-6
+apps/vibest-herdr-app-layout/src/mods/vibest-files/folder.ts
+  s_496e594eadb9dd::t_06044531344b91 45,132
+apps/vibest-herdr-app-layout/src/mods/vibest-files/search.ts
+  s_496e594eadb9dd::t_06044531344b91 1-90
+apps/vibest-herdr-app-layout/src/shared/project-page.ts
+  s_496e594eadb9dd::t_06044531344b91 3,10-11,17-18,21-25,27,30,32-94,97,100-116,119-130,132-133,135,137
+apps/vibest-herdr-app-layout/src/shared/session-ui.ts
+  s_496e594eadb9dd::t_06044531344b91 2,26-33,53,57-58,763-770,795,800,806,809-810,837-883
+apps/vibest-herdr-app-layout/src/shared/layout-tree.test.ts
+  s_496e594eadb9dd::t_06044531344b91 3-11,36-55
+  s_496e594eadb9dd::t_0863f3b93558ee 56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "34c221d3313b0c83831fb1655013cf9c47ef9e50",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_06044531344b91": 31,
+    "t_8af0cbddfcfe00": 31
+  }
+}
