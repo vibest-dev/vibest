@@ -97,6 +97,7 @@ describe("projectTerminals", () => {
     key: "shop",
     label: "shop",
     name: "shop",
+    machine: null,
     members: [here, there],
     tops: [],
     sessions,

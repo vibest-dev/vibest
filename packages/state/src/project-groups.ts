@@ -19,10 +19,14 @@ export interface ProjectGroup {
   readonly key: string
   readonly label: string
   readonly name: string
+  readonly machine: string | null
   readonly members: readonly ProjectMember[]
   readonly tops: readonly VibestSession[]
   readonly sessions: readonly VibestSession[]
 }
+
+export const fullName = ({ label, machine }: Pick<ProjectGroup, "label" | "machine">): string =>
+  machine === null ? label : `${label} · ${machine}`
 
 const physicalKey = (p: VibestProject): string => `environment:${p.environmentId}:${p.project.directory}`
 
@@ -73,7 +77,7 @@ const distinct = (groups: readonly ProjectGroup[]): ProjectGroup[] => {
     const name = near && identity ? ownerAndName(identity) : g.name
     const label = near && !identity ? folderEnd(project.project.directory) : name
 
-    return { ...g, name, label: far && machine !== null ? `${label} · ${machine}` : label }
+    return { ...g, name, label, machine: far ? machine : null }
   })
 }
 
@@ -164,6 +168,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
         key,
         label: name,
         name,
+        machine: null,
         members: sorted,
         tops: sessions.filter((s) => !startedByListed(s)).sort(steady),
         sessions: sessions.sort(recent),

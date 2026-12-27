@@ -39,6 +39,7 @@ it("keeps an open form answerable when its session stops, without offering a new
     key: "p",
     label: "Project",
     name: "Project",
+    machine: null,
     members: [],
     sessions: [agent],
     tops: [agent],
@@ -55,7 +56,17 @@ it.each([
   ["none", null, "home env_mini"],
 ])("shows the issue beside what the project has on the item's machine: %s", (_, address, place) => {
   const top = sessionOf({ environmentId: "env_mini", projectId: "prj_1", sessionId: "ses_1", address })
-  const group: ProjectGroup = { key: "p", label: "Project", name: "Project", members: [], sessions: [top], tops: [top] }
+
+  const group: ProjectGroup = {
+    key: "p",
+    label: "Project",
+    name: "Project",
+    machine: null,
+    members: [],
+    sessions: [top],
+    tops: [top],
+  }
+
   const shown: string[] = []
 
   showAttentionIssue(group, { ...item, environmentId: "env_mini", issueId: "iss_1" }, null, {

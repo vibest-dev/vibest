@@ -23,6 +23,7 @@ const group = (key: string, label: string, environmentId: string, projectId: str
   key,
   label,
   name: label,
+  machine: null,
   members: [
     {
       environmentId,

@@ -23,6 +23,7 @@ it("keeps the target, and so the chosen file, while the shown terminal is not ma
       key: "web",
       label: "web",
       name: "web",
+      machine: null,
       members: [
         {
           environmentId: MINI,
@@ -38,7 +39,16 @@ it("keeps the target, and so the chosen file, while the shown terminal is not ma
 
   const activeKey = sessionTabKey({ environmentId: MINI, sessionId: "ses_shown" })
   const tabs: ProjectTabsState = { byProject: { web: { entries: [], activeKey, mru: [] } } }
-  const other: ProjectGroup = { key: "other", label: "other", name: "other", members: [], tops: [], sessions: [] }
+
+  const other: ProjectGroup = {
+    key: "other",
+    label: "other",
+    name: "other",
+    machine: null,
+    members: [],
+    tops: [],
+    sessions: [],
+  }
 
   const follow = (before: ReturnType<typeof nextTarget>, address: string | null) => {
     const groups = [other, web(address)]

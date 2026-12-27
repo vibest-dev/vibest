@@ -123,13 +123,6 @@ describe("switcherCards", () => {
     })
   })
 
-  it("says the machine of a project called like one here once", () => {
-    const vibest = groups.find((g) => g.key === "github.com/acme/vibest")!
-    const far = { ...vibest, label: "vibest · mac-mini", members: vibest.members.slice(1) }
-
-    expect(switcherCard(far, [])).toMatchObject({ label: "vibest", machine: "mac-mini" })
-  })
-
   it("shows zero counts and no latest session or reply for a project without sessions", () => {
     const vibest = groups.find((g) => g.key === "github.com/acme/vibest")!
 

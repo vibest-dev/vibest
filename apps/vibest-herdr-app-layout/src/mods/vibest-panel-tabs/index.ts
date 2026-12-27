@@ -12,7 +12,7 @@ import {
   PINNED_TAB,
   tabClosable,
 } from "@vibest/state/panel-tabs"
-import { groupAgents, hasRepositories } from "@vibest/state/project-groups"
+import { fullName, groupAgents, hasRepositories } from "@vibest/state/project-groups"
 import { h_flex, Popup, ScrollHandle, Tabs } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, type Task, View } from "gpui-kit"
 import { checking, run, settings } from "herdr"
@@ -312,7 +312,7 @@ export default class PanelTabs extends View {
     if (!checking()) setPanelFocus("panel-tabs", this.handle.is_focused())
 
     const noSidebar = full && Boolean(findNode(layout, "sidebar")?.hidden)
-    const project = chosen?.group.label ?? "Chat"
+    const project = chosen ? fullName(chosen.group) : "Chat"
     const fullLabel = full ? "Exit full screen" : "Enter full screen"
 
     const tabs = open.map((tab) => this.tab(t, state, tab, !chat && state.active === tab, counts.get(tab) ?? 0))

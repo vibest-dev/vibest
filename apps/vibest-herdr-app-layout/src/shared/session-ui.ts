@@ -1,6 +1,6 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { panelChild } from "@vibest/state/panel-state"
-import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
+import { fullName, mainSession, type ProjectGroup } from "@vibest/state/project-groups"
 import {
   closeStartPage,
   followedTop,
@@ -423,7 +423,7 @@ export const openProjectNewMenu = (
     at,
     props: {
       projectKey: group.key,
-      label: group.label,
+      label: fullName(group),
       places: startPlaces(group),
       environmentId: newWorkMember(group, shown, defaultEnvironmentId).environmentId,
     },
@@ -778,7 +778,7 @@ const keepSpaces = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Co
               terminal: s.address,
               projectId: s.session.projectId,
               title: nativeTabTitle(s, g.tops),
-              projectLabel: g.label,
+              projectLabel: fullName(g),
               session: s,
             },
           ],

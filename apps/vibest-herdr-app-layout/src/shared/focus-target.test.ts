@@ -35,6 +35,7 @@ const makeGroup = (session: VibestSession): ProjectGroup => ({
   key: "proj-abaopro",
   label: "abaopro",
   name: "abaopro",
+  machine: null,
   members: [],
   sessions: [session],
   tops: [session],
