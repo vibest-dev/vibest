@@ -281,7 +281,11 @@ const terminals = async () => {
 const asksTrust = async () => (await terminals()).find(({ screen }) => /trust/i.test(screen))
 
 await step("an agent from the phone", async () => {
-  note("the phone starts an agent with a task", await maestro("tried-new"))
+  const started = await maestro("tried-new")
+  const walked = fs.readdirSync(`${OUT}/maestro`, { recursive: true }).map(String)
+  note("the phone starts an agent with a task", started, {
+    tapsOnNewAgent: walked.some((name) => name.endsWith("new-agent-did-not-open.png")) ? 2 : 1,
+  })
   const asks = await wait(asksTrust, 40_000)
 
   if (asks === undefined) {

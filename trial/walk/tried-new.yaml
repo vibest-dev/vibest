@@ -9,6 +9,20 @@ appId: dev.vibest.mobile
 - extendedWaitUntil:
     visible:
       id: task
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: task
+    commands:
+      - takeScreenshot: new-agent-did-not-open
+      - tapOn:
+          text: "New agent"
+          index: 0
+- extendedWaitUntil:
+    visible:
+      id: task
     timeout: 30000
 - waitForAnimationToEnd
 - runFlow:
