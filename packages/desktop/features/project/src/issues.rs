@@ -26,7 +26,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
 
 use crate::issue_card::Cards;
-use crate::{change_panel, pulls, scrolls, scrolls_beyond};
+use crate::{change_panel, pulls, scrolls, scrolls_beyond, unread_tone};
 
 /// From so many columns on the toolbar has room for those out of sight.
 const WIDE: usize = 4;
@@ -231,10 +231,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = k.ext::<Palette>();
     let (store, issues) = (&app[&STORE], &app[&ISSUES]);
     let Some(data) = store.project() else {
-        return pane_text(NO_PROJECT, &p);
+        return pane_text(NO_PROJECT, p.muted_foreground);
     };
     let problem = data.problem.as_deref();
-    let problem = problem.map(|problem| text(problem).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
+    let tone = unread_tone(app, &data.member.place.environment_id, &p);
+    let problem = problem.map(|problem| text(problem).font(TEXT_XS).color(tone).wrap().w_full());
     let body = col()
         .key(PAGE)
         .w_full()

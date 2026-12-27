@@ -13,8 +13,8 @@ use vibest_ui::apps::{self, Row, harness_label, program, row_of};
 use vibest_ui::parts::{icon_button, status_word};
 use vibest_ui::split::{between, movable};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SIDEBAR_MENU_BUTTON_HEIGHT, SIZE_ICON, SIZE_ICON_SM,
-    SIZE_ICON_XS, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_ROUNDED,
+    SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::close_button;
 use vibest_ui::theme::Palette;
@@ -170,7 +170,7 @@ fn sidebar_line(p: &Palette) -> El {
         .h(SIDEBAR_MENU_BUTTON_HEIGHT)
         .px(INLINE_GAP)
         .gap(INLINE_GAP)
-        .radius(RADIUS_SM)
+        .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
         .cursor(Cursor::Pointer)
         .hover_fill(p.accent)
 }

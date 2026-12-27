@@ -250,13 +250,13 @@ pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
         ])
 }
 
-/// The heading of a group in a list.
-pub fn section_label(label: &str, p: &Palette) -> El {
+/// The heading of a group in a list: `muted_foreground`, or the colour of the state that it says.
+pub fn section_label(label: &str, tone: Color) -> El {
     row()
         .h(LIST_ROW_HEIGHT)
         .px(LIST_ROW_PADDING)
         .center_y()
-        .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground).truncate())
+        .child(text(label).font(TEXT_XS_MEDIUM).color(tone).truncate())
 }
 
 /// A surface that stands out from its pane.
@@ -378,8 +378,8 @@ fn letters(visual: &FileVisual) -> Option<&'static str> {
 }
 
 /// What a page of the panel says when it has nothing to show.
-pub fn pane_text(words: &str, p: &Palette) -> El {
+pub fn pane_text(words: &str, tone: Color) -> El {
     col()
         .padding(EDGE)
-        .child(text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full())
+        .child(text(words).font(TEXT_SM).color(tone).wrap().w_full())
 }

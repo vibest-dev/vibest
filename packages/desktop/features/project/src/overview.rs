@@ -4,7 +4,7 @@
 //! The panel's Overview: where the open conversation works, what waits for the person in this project, and the way to its
 //! agents and issues.
 
-use rune::{Cx, El, Icon, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
@@ -26,7 +26,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{icons, motion};
 
-use crate::{scrolls, show_ask};
+use crate::{scrolls, show_ask, unread_tone};
 
 pub(crate) static CHECKOUT: Slot<Checkout> = Slot::new();
 
@@ -45,7 +45,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let Some((data, group)) = store.project().filter(|data| !data.loading).zip(store.group()) else {
-        return pane_text(LOADING, &p);
+        return pane_text(LOADING, p.muted_foreground);
     };
     let environment_id = data.member.place.environment_id.as_str();
     let disconnected = is_disconnected(&store.snapshot().state, environment_id);
@@ -62,20 +62,22 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(context_section(app, group, data, disconnected, &p))
         .children(crate::workflows::section(app, &p))
         .children(problem.map(|problem| {
-            let problem = text(problem.as_str()).font(TEXT_XS).color(p.muted_foreground);
+            let problem = text(problem.as_str())
+                .font(TEXT_XS)
+                .color(unread_tone(app, environment_id, &p));
             problem.wrap().w_full().key("overview-problem")
         }))
         .children(focus_section(
             "overview-needs-you",
             &focus.headline,
+            p.blocked,
             cards(&focus.needs_you),
-            &p,
         ))
         .children(focus_section(
             "overview-to-review",
             "Ready to review",
+            p.done,
             cards(&focus.to_review),
-            &p,
         ))
         .child(elsewhere(focus.working.len(), data.open_issues, &p));
     scrolls(app, "overview", page, &k)
@@ -183,9 +185,10 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         (true, detail) => format!("disconnected · {detail}"),
         (false, detail) => detail.to_string(),
     };
+    let has_failed = item.kind == FocusKind::Session && item.session.as_ref().and_then(failure).is_some();
     let title = match &item.session {
         // The heading says already that it waits; this says who.
-        Some(waiting) if item.kind == FocusKind::Session && failure(waiting).is_none() => {
+        Some(waiting) if item.kind == FocusKind::Session && !has_failed => {
             format!(
                 "{} · {}",
                 harness_label(&waiting.session.harness),
@@ -195,7 +198,12 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         _ => item.title.clone(),
     };
     let title = text(title).font(TEXT_SM).wrap().w_full();
-    let detail = (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(p.muted_foreground).truncate());
+    let tone = if has_failed {
+        p.destructive_foreground
+    } else {
+        p.muted_foreground
+    };
+    let detail = (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(tone).truncate());
     let card = card(p)
         .key(format!("focus-{}", item.id))
         .w_full()
@@ -229,13 +237,13 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
 }
 
 /// The cards under a heading, which goes with the last one.
-fn focus_section(name: &str, title: &str, cards: Vec<El>, p: &Palette) -> Option<El> {
+fn focus_section(name: &str, title: &str, tone: Color, cards: Vec<El>) -> Option<El> {
     (!cards.is_empty()).then(|| {
         col()
             .key(name)
             .w_full()
             .gap(SPACING_1)
-            .child(section_label(title, p))
+            .child(section_label(title, tone))
             .children(cards)
     })
 }

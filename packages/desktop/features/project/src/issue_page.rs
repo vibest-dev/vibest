@@ -24,7 +24,7 @@ use vibest_ui::{apps, icons};
 use crate::agents::can_open;
 use crate::issue_card::{AGE_WIDTH, changed, open_link, pull_mark, title_field};
 use crate::issues::{ISSUES, links, opens_statuses, start_agent, start_rename};
-use crate::scrolls;
+use crate::{scrolls, unread_tone};
 
 pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let k = cx.kit();
@@ -32,7 +32,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
     let (store, issues) = (&app[&STORE], &app[&ISSUES]);
     let Some(issue) = store.issue(at) else {
         let problem = store.issue_problem(at);
-        let words = pane_text(problem.as_deref().unwrap_or("Loading issue…"), &p);
+        let words = match problem {
+            Some(problem) => pane_text(&problem, unread_tone(app, &at.environment_id, &p)),
+            None => pane_text("Loading issue…", p.muted_foreground),
+        };
         return col().w_full().px(EDGE).child(bar(&k)).child(words);
     };
     let edited = issues.rename.as_ref();
