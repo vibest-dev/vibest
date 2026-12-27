@@ -158,7 +158,7 @@ mod tests {
         }
         let message = json!({ "version": "v1.0", "createSurface": { "surfaceId": "main", "components": components } });
         let surface = surface_of(&[message]).expect("drawable");
-        layout(&surface, &surface.data).unwrap()
+        layout(&surface, &surface.data)
     }
 
     fn names(parts: &[Drawn]) -> String {

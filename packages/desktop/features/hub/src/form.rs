@@ -109,7 +109,7 @@ impl Form {
 impl Filled {
     fn new(surface: Surface) -> Option<Self> {
         let data = surface.data.clone();
-        let drawn = layout(&surface, &data)?;
+        let drawn = layout(&surface, &data);
         let written = |field: &TextField| {
             let (path, first) = (field.path.clone(), field.value.clone());
             let text = TextEdit::new(first.as_str());
@@ -125,7 +125,7 @@ impl Filled {
     }
 
     /// The form as it stands, with the text of its fields.
-    pub fn drawn(&self) -> Option<Drawn> {
+    pub fn drawn(&self) -> Drawn {
         let mut data = self.data.clone();
         for Written { path, text, .. } in self.fields.values() {
             if let Some(path) = path {
@@ -157,7 +157,7 @@ pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, is_kept: bool, k: 
                 is_closed: is_kept && !is_sending,
                 k,
             };
-            let (form, dock) = split(filled.drawn()?);
+            let (form, dock) = split(filled.drawn());
             let dock = dock.map(|dock| ui.dock(&dock));
             let closed = ui.is_closed.then(|| {
                 let words = ui.reason(CLOSED).w_full().padding(INPUT_PADDING);
