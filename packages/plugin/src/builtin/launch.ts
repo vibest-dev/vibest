@@ -87,6 +87,24 @@ export const removeLaunchFiles = (id: string) =>
 
 export const SHELL_HANDOFF: ReadonlyArray<string> = ["sh", "-c", '"$@"; exec "${SHELL:-/bin/sh}"', "sh"]
 
+const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
+
+const POSIX_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
+
+export const programName = (name: string) => name.replace(/^-/, "").replace(/^.*\//, "")
+
+export const isInteractiveShell = (name: string) => INTERACTIVE_SHELLS.has(programName(name))
+
+export const inLoginShell = (shell: string, argv: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const name = programName(shell)
+
+  if (POSIX_SHELLS.has(name)) return [shell, "-lic", '"$@"; exec "$0" -li', shell, ...argv]
+
+  if (name === "fish") return [shell, "-lic", "command $argv[2..]; exec $argv[1] -li", shell, ...argv]
+
+  return ["/bin/sh", "-c", '"$@"; exec "$0" -i', shell, ...argv]
+}
+
 export const isShellHandoff = (launch: Launch) =>
   launch.prompt === undefined &&
   launch.argv.length === SHELL_HANDOFF.length &&
