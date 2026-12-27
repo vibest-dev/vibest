@@ -8,7 +8,8 @@ import { afterAll, expect, it } from "vitest"
 import { type Run, searchContents } from "./src/shared/git-search.ts"
 
 const run: Run = async (command, args, options) => {
-  const ran = childProcess.spawnSync(command, args, { cwd: options.cwd, encoding: "utf8" })
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: fs.realpathSync(os.tmpdir()) }
+  const ran = childProcess.spawnSync(command, args, { cwd: options.cwd, env, encoding: "utf8" })
 
   return { code: ran.status ?? 1, stdout: ran.stdout, stderr: ran.stderr }
 }
