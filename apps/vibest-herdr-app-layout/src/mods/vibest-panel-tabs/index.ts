@@ -1,7 +1,7 @@
 import { relativeFilePath } from "@vibest/state/file-meta"
 import { githubRepositories, pullColor } from "@vibest/state/github-pull"
 import { fileName, sameFile } from "@vibest/state/panel-file"
-import { isPanelTab, panelChild, type PanelItem, type PanelState, visibleDoc } from "@vibest/state/panel-state"
+import { isPanelTab, type PanelItem, type PanelState, visibleDoc } from "@vibest/state/panel-state"
 import {
   activePanelTab,
   ALL_TABS,
@@ -15,14 +15,14 @@ import {
 import { groupAgents, hasRepositories } from "@vibest/state/project-groups"
 import { h_flex, Popup, ScrollHandle, Tabs } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, type Task, View } from "gpui-kit"
-import { checking, run, settings, spaces } from "herdr"
+import { checking, run, settings } from "herdr"
 
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { readable, tabItem } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { findNode, panelMode, RIGHT_STACK } from "../../shared/layout-tree.ts"
+import { findNode, panelMode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
@@ -38,9 +38,7 @@ import {
   showPanelTab,
   updatePanel,
 } from "../../shared/panel-tabs.ts"
-import { ProjectPage } from "../../shared/project-page.ts"
 import { panelProject } from "../../shared/project-selection.ts"
-import { followMain, followView, syncProjectPage } from "../../shared/session-ui.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -73,7 +71,6 @@ export default class PanelTabs extends View {
   stripWidth = Number.POSITIVE_INFINITY
   revealedWidth = Number.POSITIVE_INFINITY
   scrolledAway = false
-  page = new ProjectPage()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.handle = cx.focus_handle()
@@ -278,12 +275,6 @@ export default class PanelTabs extends View {
     const chat = mode === "chat"
     const full = chat || mode === "panel"
 
-    if (!checking() && mode === "panel") {
-      const page = syncProjectPage(this.page, spaces())
-
-      if (!followView()) followMain(page?.child ?? "terminals")
-    }
-
     const { chosen, member, key } = panelProject()
     const state = readPanel(key)
     const { files, badges } = state
@@ -298,7 +289,6 @@ export default class PanelTabs extends View {
     const offered = (tab: PanelTab) => (tab === "prs" ? github : tab !== "changes" || git)
     const open = state.open.filter((tab) => tab !== PINNED_TAB && offered(tab))
     const pinned = !chat && state.active === PINNED_TAB
-    const child = panelChild(state.active)
     const closed = ALL_TABS.filter((tab) => !state.open.includes(tab) && offered(tab))
     const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleDoc(state))
     const selectedIndex = chat ? 0 : Math.max(0, active.index + Number(full))
@@ -319,11 +309,7 @@ export default class PanelTabs extends View {
       this.scroll.scroll_to_item(reveal)
     }
 
-    if (!checking()) {
-      setPanelFocus("panel-tabs", this.handle.is_focused())
-
-      if (!chat && findNode(layout, RIGHT_STACK)?.active !== child) run("layout.select", { stack: RIGHT_STACK, child })
-    }
+    if (!checking()) setPanelFocus("panel-tabs", this.handle.is_focused())
 
     const noSidebar = full && Boolean(findNode(layout, "sidebar")?.hidden)
     const project = chosen?.group.label ?? "Chat"

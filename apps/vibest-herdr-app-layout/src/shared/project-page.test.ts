@@ -1,19 +1,12 @@
 import { LOCAL, mockState, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import {
-  afterHold,
-  closeStartPage,
-  type HeldConversation,
-  projectAfterLastTab,
-  type ShownConversation,
-  type StartRequest,
-} from "@vibest/state/project-page"
+import { afterHold, closeStartPage, type HeldConversation, type StartRequest } from "@vibest/state/project-page"
 import type { VibestSession, VibestState } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import { resolveSelection } from "./focus-target.ts"
 import { projectGroups } from "./hc-tabs.ts"
 import { PROJECT_HOME } from "./layout-tree.ts"
-import { leftProject, ProjectPage } from "./project-page.ts"
+import { leftProject, pageOverTab, ProjectPage, shownAfter } from "./project-page.ts"
 
 it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", (from) => {
   const sessions = ["pi", "grok"].map((harness) =>
@@ -41,7 +34,28 @@ it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", 
 
   let homeKey: string | null = null
 
-  expect(page.sync("pi", start, homeKey)?.child).toBe("start")
+  const goTo = (tab: string) =>
+    page.follow(
+      {
+        tab,
+        spaces: [{ id: "space", active: true, tabs: [{ id: "pi" }, { id: "grok" }] }],
+        page: start,
+        homeKey,
+        covered: false,
+        groups,
+        note: "",
+      },
+      {
+        setPage: () => expect.unreachable(),
+        close: () => {
+          start = null
+        },
+        hold: () => expect.unreachable(),
+        start: () => expect.unreachable(),
+      },
+    )
+
+  expect(goTo("pi")).toBe("start")
 
   if (from === "Overview") {
     closeStartPage(groups, start, {
@@ -54,10 +68,11 @@ it.each(["New session", "Overview"])("Go to selects Grok in shop from docs %s", 
       },
     })
     expect(start).toBeNull()
-    expect(page.sync("pi", start, homeKey)).toEqual({ key: docs.key, child: PROJECT_HOME, start: null })
+    expect(goTo("pi")).toBe(PROJECT_HOME)
   }
 
-  expect(page.sync("grok", start, homeKey)).toBeNull()
+  expect(goTo("grok")).toBe("terminals")
+  expect(start).toBeNull()
   expect(resolveSelection(groups, new Set(["grok"]))?.top).toBe(sessions[1])
 })
 
@@ -75,25 +90,45 @@ const formOf = (fresh: boolean): StartRequest => ({
   originTab: null,
 })
 
+const SPACE = "vibest-shop"
+
 const openWindow = () => {
   const page = new ProjectPage()
   let main: StartRequest | HeldConversation | null = null
-  let shown: ShownConversation | null = null
   let tab: string | null = "mine"
+  let covered = false
 
-  const settle = (tops: readonly VibestSession[], tabs: readonly string[], ownPane: string | null): string => {
+  const settle = (
+    tops: readonly VibestSession[],
+    tabs: readonly string[],
+    ownPane: string | null,
+    note = "",
+  ): string => {
     const group = { ...base, tops }
 
     if (tab === null || !tabs.includes(tab)) tab = tabs[0] ?? null
 
-    if (main && !tabs.includes(main.originTab ?? "")) main = { ...main, originTab: tab }
+    const spaces = tabs.length === 0 ? [] : [{ id: SPACE, active: true, tabs: tabs.map((id) => ({ id })) }]
 
-    if (!page.sync(tab, main, null)) {
-      const spaces = tabs.length === 0 ? [] : [{ id: "space", active: true, tabs: tabs.map((id) => ({ id })) }]
-      const left = projectAfterLastTab(shown, [group], spaces)
+    const child = page.follow(
+      { tab, spaces, page: main, homeKey: null, covered, groups: [group], note },
+      {
+        setPage: (next) => {
+          main = next
+        },
+        close: () => {
+          main = null
+        },
+        hold: (left, session) => {
+          main = { key: left.key, session, since: 0, originTab: tab }
+        },
+        start: () => {
+          main = { ...formOf(false), originTab: tab }
+        },
+      },
+    )
 
-      if (left && shown) main = { key: left.key, session: shown.session, since: 0, originTab: tab }
-    }
+    if (covered) return main ? "held under Attention" : "Attention"
 
     if (main && "session" in main) {
       const next = afterHold(group, main.session, (terminal) => terminal === ownPane || terminal === other.address)
@@ -105,9 +140,12 @@ const openWindow = () => {
     }
 
     if (main) return "start form"
-    const top = tops.find((s) => s.session.sessionId === tab)
+    expect(child).not.toBe(PROJECT_HOME)
 
-    shown = top && tab !== null ? { projectKey: base.key, spaceId: "space", tabId: tab, session: top.session } : null
+    const top = tops.find((s) => s.session.sessionId === tab)
+    const terminal = tab === "shell"
+
+    page.shown = shownAfter(page.shown, spaces[0], tab, top || terminal ? base.key : undefined, top?.session ?? null)
 
     return tab ?? "nothing"
   }
@@ -116,6 +154,12 @@ const openWindow = () => {
     settle,
     chooseNew: () => {
       main = { ...formOf(true), originTab: tab }
+    },
+    choose: (next: string) => {
+      tab = next
+    },
+    cover: (on: boolean) => {
+      covered = on
     },
   }
 }
@@ -153,6 +197,25 @@ describe.each([
     expect(settle(mine("t1"), tabs, null)).toBe("waiting")
     expect(settle(others, tabs, null)).toBe(others.length === 0 ? "start form" : "other")
   })
+
+  it("is held while Attention is open, which stays open, and is there again after it", () => {
+    const { settle, cover } = openWindow()
+
+    settle(mine("t1"), ["mine", ...tabs], "t1")
+    cover(true)
+    expect(settle(mine("t1"), tabs, null)).toBe("held under Attention")
+    expect(settle(mine("t3"), [...tabs, "mine"], "t3")).toBe("held under Attention")
+    cover(false)
+    expect(settle(mine("t3"), [...tabs, "mine"], "t3")).toBe("mine")
+  })
+
+  it("stays selected while its computer is away", () => {
+    const { settle } = openWindow()
+
+    settle(mine("t1"), ["mine", ...tabs], "t1")
+    expect(settle(mine("t1"), tabs, null, "Reconnecting to vibest…")).toBe("waiting")
+    expect(settle(mine("t1"), [...tabs, "mine"], "t1")).toBe("mine")
+  })
 })
 
 it("stays on its project and conversation when agents of two projects restart before vibestd is listed again", () => {
@@ -178,4 +241,64 @@ it("stays on its project and conversation when agents of two projects restart be
 
   expect(afterHold(gone[0]!, session, () => false)).toBeNull()
   expect(afterHold(back[0]!, session, () => true)).toBe(back[0]!.tops[0])
+})
+
+it("opens the project after its last plain terminal closed, but not under Attention or while disconnected", () => {
+  const closed = (covered: boolean, note: string) => {
+    const { settle, cover } = openWindow()
+
+    settle([], ["shell"], null)
+    cover(covered)
+
+    return settle([], [], null, note)
+  }
+
+  expect(closed(false, "")).toBe("start form")
+  expect(closed(true, "")).toBe("Attention")
+  expect(closed(false, "Reconnecting to vibest…")).toBe("nothing")
+})
+
+it("opens the project when Attention is left after its last plain terminal closed", () => {
+  const { settle, cover } = openWindow()
+
+  settle([], ["shell"], null)
+  cover(true)
+  settle([], [], null)
+  cover(false)
+  expect(settle([], [], null)).toBe("start form")
+})
+
+it("keeps New session under Attention, and closes it when another tab is chosen", () => {
+  const { settle, chooseNew, choose, cover } = openWindow()
+  const tops = [conversation("mine", "t1"), other]
+
+  settle(tops, ["mine", "other"], "t1")
+  chooseNew()
+  cover(true)
+  choose("other")
+  expect(settle(tops, ["mine", "other"], "t1")).toBe("held under Attention")
+  cover(false)
+  expect(settle(tops, ["mine", "other"], "t1")).toBe("other")
+})
+
+it("moves a page to the active tab only when the tab under it is gone", () => {
+  const page = { ...formOf(true), originTab: "mine" }
+
+  const over = (tabs: readonly string[]) =>
+    pageOverTab(page, "other", [{ id: SPACE, active: true, tabs: tabs.map((id) => ({ id })) }])
+
+  expect(over(["mine", "other"])).toBe(page)
+  expect(over(["other"]).originTab).toBe("other")
+})
+
+it("remembers what is shown in a project's space, and nothing of a plain space", () => {
+  const project = { id: SPACE, active: true, tabs: [{ id: "mine" }] }
+  const { session } = conversation("mine", "t1")
+  const shown = shownAfter(null, project, "mine", base.key, session)
+
+  expect(shown).toEqual({ projectKey: base.key, session, spaceId: SPACE, tabId: "mine" })
+  expect(shownAfter(shown, project, "mine", undefined, null)).toBe(shown)
+  expect(shownAfter(shown, { ...project, id: "vibest-docs" }, "x", undefined, null)).toBeNull()
+  expect(shownAfter(shown, { ...project, id: "sp1" }, "x", base.key, session)).toBeNull()
+  expect(shownAfter(shown, undefined, null, base.key, session)).toBeNull()
 })

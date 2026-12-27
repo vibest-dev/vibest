@@ -6,16 +6,12 @@ import {
   type ShownConversation,
   type StartRequest,
 } from "@vibest/state/project-page"
+import { isProjectSpace } from "@vibest/state/project-space"
+import type { SessionRef } from "@vibest/state/vibest-model"
 
 import { PROJECT_HOME } from "./layout-tree.ts"
 
 export type MainChild = "terminals" | "start" | typeof PROJECT_HOME
-
-interface PageTarget {
-  readonly key: string
-  readonly start: StartRequest | null
-  readonly child: MainChild
-}
 
 export const leftProject = (
   shown: ShownConversation | null,
@@ -24,19 +20,77 @@ export const leftProject = (
   note: string,
 ): ProjectGroup | null => (shown?.session === null && note !== "" ? null : projectAfterLastTab(shown, groups, spaces))
 
+export const pageOverTab = <Page extends StartRequest | HeldConversation>(
+  page: Page,
+  tab: string | null,
+  spaces: readonly OpenSpace[],
+): Page =>
+  page.originTab === tab || spaces.some((s) => s.tabs.some((t) => t.id === page.originTab))
+    ? page
+    : { ...page, originTab: tab }
+
+export const shownAfter = (
+  before: ShownConversation | null,
+  space: OpenSpace | undefined,
+  tabId: string | null,
+  projectKey: string | undefined,
+  session: SessionRef | null,
+): ShownConversation | null => {
+  if (!space || !isProjectSpace(space.id)) return null
+
+  if (projectKey && tabId) return { projectKey, session, spaceId: space.id, tabId }
+
+  return before?.spaceId === space.id ? before : null
+}
+
+interface WindowNow {
+  readonly tab: string | null
+  readonly spaces: readonly OpenSpace[]
+  readonly page: StartRequest | HeldConversation | null
+  readonly homeKey: string | null
+  readonly covered: boolean
+  readonly groups: readonly ProjectGroup[]
+  readonly note: string
+}
+
+interface PageActions {
+  setPage(page: StartRequest | HeldConversation): void
+  close(): void
+  hold(group: ProjectGroup, session: SessionRef): void
+  start(group: ProjectGroup): void
+}
+
 export class ProjectPage {
+  shown: ShownConversation | null = null
   private originTab: string | null | undefined
 
-  sync(tab: string | null, page: StartRequest | HeldConversation | null, homeKey: string | null): PageTarget | null {
-    if (page) this.originTab = page.originTab
+  follow({ tab, spaces, page, homeKey, covered, groups, note }: WindowNow, actions: PageActions): MainChild {
+    const { shown } = this
+
+    if (covered && page) return "start"
+
+    const open = page && pageOverTab(page, tab, spaces)
+
+    if (open && open !== page) actions.setPage(open)
+
+    if (open) this.originTab = open.originTab
     else if (homeKey === null || this.originTab === undefined) this.originTab = tab
 
-    if (this.originTab !== tab) return null
+    if (!covered && this.originTab === tab) {
+      if (open) return "start"
 
-    if (page) return { key: page.key, start: "places" in page ? page : null, child: "start" }
+      if (homeKey !== null) return PROJECT_HOME
+    }
 
-    if (homeKey !== null) return { key: homeKey, start: null, child: PROJECT_HOME }
+    if (open) actions.close()
 
-    return null
+    const left = leftProject(shown, groups, spaces, note)
+
+    if (!left || (covered && !shown?.session)) return "terminals"
+
+    if (shown?.session) actions.hold(left, shown.session)
+    else actions.start(left)
+
+    return "start"
   }
 }

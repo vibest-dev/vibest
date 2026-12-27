@@ -30,6 +30,19 @@ export const findNode = (node: LayoutNode | undefined, id: string): LayoutNode |
   return undefined
 }
 
+export const layoutSteps = (
+  root: LayoutNode | undefined,
+  view: string,
+  project: Readonly<Record<string, string>>,
+): { stack: string; child: string }[] => {
+  const changed = ([stack, child]: readonly [string, string]) =>
+    findNode(root, stack)?.active === child ? [] : [{ stack, child }]
+
+  const switched = changed([WORKSPACE, view])
+
+  return switched.length > 0 || view !== "project-view" ? switched : Object.entries(project).flatMap(changed)
+}
+
 export type PanelMode = "split" | "panel" | "chat" | "hidden"
 
 export const panelMode = (root: LayoutNode | undefined): PanelMode => {

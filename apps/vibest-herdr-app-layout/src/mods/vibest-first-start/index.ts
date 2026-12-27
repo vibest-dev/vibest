@@ -11,7 +11,7 @@ import { type FirstStart } from "../../shared/first-start.ts"
 import { runFix, runFixAbovePopup } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
-import { followView, newTop, startRequest, startTop } from "../../shared/session-ui.ts"
+import { newTop, startRequest, startTop } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { addProject, SharedVibestState } from "../../shared/vibest-source.ts"
 import { INSTALL_LINE } from "./install-line.ts"
@@ -158,7 +158,6 @@ export default class FirstStartView extends View {
       vibestProgram.follow(state.note, this.programView)
 
       if (overlay) this.awaited.follow(state.note === "")
-      else followView()
 
       if (overlay && nothingLeftToSay(state, this.starting)) this.dismiss()
     }

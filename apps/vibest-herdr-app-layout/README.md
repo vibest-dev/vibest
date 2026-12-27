@@ -127,9 +127,9 @@ conversation or of the project's terminal, the start page and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They have the
 same cards, and share no top bar code. Which one shows follows
 the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
-start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
-the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
-Projects list also takes the queued project actions.
+start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. A view that does
+not show does not render, so `sidebar-keys` alone decides where the window goes (`followNavigation`); the views only
+read.
 
 Stopping an agent does not delete its session. To reopen a stopped local root conversation, run
 `vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. With
