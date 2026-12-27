@@ -6,6 +6,7 @@ import { Context, Duration, Effect, Layer, Schedule, Schema } from "effect"
 import { App } from "../app.ts"
 import { Bus } from "../bus.ts"
 import { archived, executionStateOf, exitedAt, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
+import { Dispatch } from "../dispatch/dispatch.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { Processes } from "../runtime/processes.ts"
@@ -39,6 +40,7 @@ export const make = Effect.gen(function* () {
   const processes = yield* Processes.Service
   const inboxStore = yield* InboxStore.Service
   const bus = yield* Bus.Service
+  const dispatch = yield* Dispatch.Service
   const scope = yield* Effect.scope
   const { locked } = yield* SessionLocks.Service
   const version = (yield* App.Service).version
@@ -84,10 +86,9 @@ export const make = Effect.gen(function* () {
       }))
   })
 
-  const stopOld = (id: string) =>
+  const stopOld = (id: Session.Id) =>
     locked(id)(
       Effect.gen(function* () {
-        if (!Schema.is(Session.Id)(id)) return false
         const session = yield* sessionStore.getSession(id)
 
         if (
@@ -96,10 +97,10 @@ export const make = Effect.gen(function* () {
           exitedAt(session) !== null ||
           blockedOf(session) !== undefined
         )
-          return false
+          return "running" as const
         const pid = pidOf(session)!
 
-        if ((yield* processes.terminate(pid)) === "denied") return false
+        if ((yield* processes.terminate(pid)) === "denied") return "running" as const
 
         return yield* bus
           .transaction(
@@ -108,20 +109,26 @@ export const make = Effect.gen(function* () {
 
               if (execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
 
-              if (!(yield* sessionStore.endProcess(id, "restart", session.process?.id))) return false
+              if (!(yield* sessionStore.endProcess(id, "restart", session.process?.id))) return "running" as const
 
-              if (execution !== undefined) yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
+              if (execution === undefined) return "idle" as const
+              yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
 
-              return true
+              return "told to continue" as const
             }),
           )
           .pipe(Effect.orDie)
       }),
-    ).pipe(
-      Effect.flatMap((stopped) =>
-        stopped ? Effect.void : Effect.logWarning("not restarted for the update", { "session.id": id }),
-      ),
     )
+
+  const restartOne = (id: string) =>
+    Effect.gen(function* () {
+      const stopped = Schema.is(Session.Id)(id) ? yield* stopOld(id) : "running"
+
+      if (stopped === "running") yield* Effect.logWarning("not restarted for the update", { "session.id": id })
+
+      if (stopped === "idle") yield* dispatch.reopen(Session.Id.make(id))
+    })
 
   const restart = Effect.fn("Update.restart")((ids: ReadonlyArray<string>, after: number | undefined) =>
     Effect.gen(function* () {
@@ -135,7 +142,10 @@ export const make = Effect.gen(function* () {
                 Effect.timeoutOption(AFTER_WAIT),
               )
 
-      yield* waited.pipe(Effect.andThen(Effect.forEach(new Set(ids), stopOld, { discard: true })), Effect.forkIn(scope))
+      yield* waited.pipe(
+        Effect.andThen(Effect.forEach(new Set(ids), restartOne, { discard: true })),
+        Effect.forkIn(scope),
+      )
     }),
   )
 
@@ -151,5 +161,14 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [App.node, SessionStore.node, Harnesses.node, Processes.node, SessionLocks.node, InboxStore.node, Bus.node],
+  deps: [
+    App.node,
+    SessionStore.node,
+    Harnesses.node,
+    Processes.node,
+    SessionLocks.node,
+    InboxStore.node,
+    Bus.node,
+    Dispatch.node,
+  ],
 })
