@@ -22,7 +22,7 @@ pub fn recovery(session: &Session, at_reset: Option<AtReset>, k: &Kit) -> Option
         (None, Some(None)) => "Usage limit reached".into(),
         (None, None) => return None,
     };
-    let key = session.key();
+    let key = session.widget();
     let go_on = at_reset.map(|at_reset| {
         let wanted = at_reset.goes_on.is_none();
         let label = if wanted { "Go on at the reset" } else { "Don't go on" };

@@ -268,7 +268,7 @@ impl Entries {
                 return true;
             }
             self.recent.retain(|row| *row != tab.row);
-            changes.push(Change::Gone(tab.key()));
+            changes.push(Change::Gone(project.clone(), tab.key()));
             false
         };
         self.rows.retain_mut(&mut keep);
@@ -309,7 +309,7 @@ impl Entries {
 
 /// Changes of identity to follow in the sidebar, the current page and the split that owns a row.
 pub enum Change {
-    Gone(RowId),
+    Gone(ProjectKey, RowId),
     HandOver(RowId, RowId),
 }
 

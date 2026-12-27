@@ -43,7 +43,7 @@ struct Archiving {
     job: Job<Result<SessionArchiveAnswer, Error>>,
 }
 
-static ARCHIVING: Slot<HashMap<String, Archiving>> = Slot::new();
+static ARCHIVING: Slot<HashMap<RowId, Archiving>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&ARCHIVING);
@@ -307,7 +307,7 @@ pub fn archive(app: &mut App, environment_id: &str, id: &str) {
 }
 
 fn archive_now(app: &mut App, target: ArchiveTarget, yes: bool, tx: &mut Tx) {
-    let key = format!("archive-{}:{}", target.environment_id, target.id);
+    let key = RowId::session(&target.environment_id, &target.id);
     if app[&ARCHIVING].contains_key(&key) {
         return messages::failed(
             app,
@@ -319,7 +319,7 @@ fn archive_now(app: &mut App, target: ArchiveTarget, yes: bool, tx: &mut Tx) {
     messages::show(
         app,
         Message::new(Kind::Info, format!("Archiving {}…", target.name))
-            .key(&key)
+            .key(format!("archive-{key}"))
             .stays(),
         tx,
     );
@@ -389,7 +389,7 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         && let Some(mut archiving) = app[&ARCHIVING].remove(&key)
     {
         if let Some(result) = archiving.job.take() {
-            archived(app, key, archiving, result, tx);
+            archived(app, format!("archive-{key}"), archiving, result, tx);
         }
         changed = true;
     }

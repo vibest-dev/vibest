@@ -63,6 +63,10 @@ pub(super) fn place_of(member: &ProjectMember) -> StartPlace {
 }
 
 impl Start {
+    fn covers(&self, row: Option<&RowId>) -> bool {
+        self.origin.is_none() || self.origin.as_ref() == row
+    }
+
     fn new(project: &ProjectKey, place: StartPlace, origin: Option<RowId>, fresh: bool) -> Self {
         let request = StartRequest {
             key: project.clone(),
@@ -110,7 +114,7 @@ impl Store {
     pub(super) fn close_page_in_use(&mut self, project: &ProjectKey) {
         let used = self.row_in(project).cloned();
         self.starts
-            .retain(|start| &start.request.key != project || start.open && start.origin != used);
+            .retain(|start| &start.request.key != project || start.open && !start.covers(used.as_ref()));
     }
 
     /// Closes the start pages of the projects that are no longer on screen.
@@ -131,9 +135,7 @@ impl Store {
 
     /// The same for any panel of a project.
     pub fn start_at(&self, project: &ProjectKey, origin: Option<&RowId>) -> Option<&StartPlace> {
-        let start = self
-            .start_page(project)
-            .filter(|start| start.origin.as_ref() == origin || start.origin.is_none())?;
+        let start = self.start_page(project).filter(|start| start.covers(origin))?;
         Some(&start.place)
     }
 
@@ -240,7 +242,7 @@ impl Store {
                 let is_on = |at: &str| group.members.iter().any(|member| member.place.environment_id == at);
                 reading(&self.snapshot.state, &List::Sessions).any(is_on)
             });
-            if !known && !may_have_some && self.tabs(&project).is_empty() {
+            if !known && !may_have_some && self.home_row(&project).is_none() {
                 let place = self.start_place(&project, None);
                 let fresh = !self.away(&project).is_empty();
                 self.set_start(place.map(|place| Start::new(&project, place, None, fresh)));
@@ -368,8 +370,7 @@ impl Store {
         self.follow();
     }
 
-    /// Shows the sessions that start pages give way to, once they are listed: each in the panel of its page. In another one
-    /// than the panel in use it takes no keyboard.
+    /// Ordinary launches open on their own. Only a launch with an explicit seat joins a split.
     pub(super) fn follow(&mut self) {
         let followed = self.starts.iter().filter_map(|start| {
             let session = followed_top(self.group_of(&start.request.key)?, Some(&start.request))?;
@@ -387,18 +388,6 @@ impl Store {
             self.starts
                 .retain(|start| start.request.key != project || start.open && start.origin != panel);
             self.inventory.activate(&project, entry);
-            if let Some(origin) = &panel
-                && let Some(split) = self.splits.at(origin)
-            {
-                let focused = split.layout.focused().clone();
-                split.layout.rename(origin, &key);
-                if split.anchor == *origin {
-                    split.anchor = key.clone();
-                }
-                if focused != *origin {
-                    split.layout.focus(&focused);
-                }
-            }
             if is_here && (panel.is_none() || panel == used) {
                 self.events.push(Event::TerminalOpened(key.clone()));
                 self.focus_row(&key);

@@ -22,8 +22,8 @@
     {
       "t": 2.3,
       "type": "drag",
-      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
-      "to": "terminal-panel-h/cards-0",
+      "key": "panel-header-h/cards-0",
+      "to": "project-h/cards",
       "dur": 0.3
     }
   ],

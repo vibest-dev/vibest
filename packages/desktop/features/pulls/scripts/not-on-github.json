@@ -5,7 +5,7 @@
     {
       "t": 0.1,
       "type": "tap",
-      "key": "project-git.example.com/shop/api+git.example.com/shop/web"
+      "key": "project-repositories:[\"git.example.com/shop/api\", \"git.example.com/shop/web\"]"
     },
     {
       "t": 1.1,

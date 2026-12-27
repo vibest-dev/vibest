@@ -1,6 +1,6 @@
 {
   "fixture": "../state/fixtures/focus.json",
-  "core": [],
+  "terminals": { "t21": "shop % ", "t22": "docs % " },
   "events": [
     {
       "t": 0.6,
@@ -20,6 +20,7 @@
     }
   ],
   "expect": [
+    "any(.elements[]; .key == \"terminal-t22\" and .focused)",
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",

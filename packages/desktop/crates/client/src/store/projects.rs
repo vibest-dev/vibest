@@ -40,10 +40,23 @@ impl Store {
         }
     }
 
+    pub(super) fn home_row(&self, project: &ProjectKey) -> Option<&RowId> {
+        let list = self.inventory.by_project.get(project)?;
+        let visible = |row: &&RowId| {
+            list.rows
+                .iter()
+                .any(|entry| &entry.row == *row && (entry.top_level || row.address().is_some()))
+        };
+        list.recent
+            .iter()
+            .find(visible)
+            .or_else(|| self.sidebar.home(project)?.rows.iter().find(visible))
+    }
+
     pub fn focused_row(&self) -> Option<&RowId> {
         match &self.page {
             Page::Item(item) => self.splits.focused(item),
-            Page::Home | Page::Project(_) => Some(&self.inventory.last_active(&self.group()?.key)?.row),
+            Page::Home | Page::Project(_) => self.home_row(&self.group()?.key),
             _ => None,
         }
     }
@@ -202,45 +215,58 @@ impl Store {
         self.show_item(item);
     }
 
+    // The same work can be on screen or waiting behind Attention, Settings or Automation.
+    fn replace_work(&mut self, old: Item, next: Page) {
+        if self.page == Page::Item(old.clone()) {
+            self.page = next;
+            self.remember_focus();
+        } else if self.last_work.as_ref() == Some(&Page::Item(old)) {
+            self.last_work = Some(next);
+        }
+    }
+
+    fn show_survivor(&mut self, old: Item, next: &RowId) {
+        let item = self.item_of(next);
+        if self.page == Page::Item(old.clone()) {
+            self.show_item(item);
+        } else {
+            self.replace_work(old, Page::Item(item));
+        }
+    }
+
     pub fn detach(&mut self, row: &RowId) {
-        let shown = self.active_split().is_some_and(|split| split.holds(row));
-        if let Some(next) = self.splits.detach(row)
-            && shown
-        {
-            self.focus_row(&next);
+        let old = self.item_of(row);
+        if let Some(next) = self.splits.detach(row) {
+            self.show_survivor(old, &next);
         }
     }
 
     pub fn separate(&mut self, id: u64) {
-        let active = self.active_split().is_some_and(|split| split.id == id);
-        if let Some(next) = self.splits.separate(id)
-            && active
-        {
-            self.focus_row(&next);
+        if let Some(next) = self.splits.separate(id) {
+            self.show_survivor(Item::Split { split_id: id }, &next);
         }
     }
 
     pub(super) fn track(&mut self, changes: Vec<Change>) {
         for change in changes {
-            let (row, next) = match change {
+            let (row, old, next) = match change {
                 Change::HandOver(from, to) => {
+                    let old = self.item_of(&from);
                     self.splits.hand_over(&from, &to);
                     self.sidebar.hand_over(&from, &to);
-                    (from, Some(to))
+                    (from, old, Page::Item(self.item_of(&to)))
                 }
-                Change::Gone(row) => {
-                    let next = self.splits.detach(&row);
-                    (row, next)
+                Change::Gone(project, row) => {
+                    let old = self.item_of(&row);
+                    let next = self
+                        .splits
+                        .detach(&row)
+                        .or_else(|| self.home_row(&project).cloned())
+                        .map_or(Page::Project(project), |row| Page::Item(self.item_of(&row)));
+                    (row, old, next)
                 }
             };
-            for page in std::iter::once(&mut self.page).chain(self.last_work.iter_mut()) {
-                let Page::Item(item) = page else { continue };
-                if *item == Item::Row(row.clone()) || self.splits.focused(item).is_none() {
-                    *page = next
-                        .as_ref()
-                        .map_or(Page::Home, |row| Page::Item(self.splits.item(row)));
-                }
-            }
+            self.replace_work(old, next);
             self.presenting.retain(|(root, helper)| root != &row && helper != &row);
         }
     }

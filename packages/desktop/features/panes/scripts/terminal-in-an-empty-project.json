@@ -1,0 +1,45 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "terminal.run": {
+      "afterMs": 500,
+      "result": {
+        "address": "t9",
+        "state": "live",
+        "created_ms": 9,
+        "cwd": "/work/cards",
+        "labels": {
+          "vibest.runtime": "hc",
+          "vibest.project": "prj_00000000000bFixtureFixture"
+        },
+        "title": "",
+        "pid": 100
+      }
+    },
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "terminals": {
+    "t9": "$ "
+  },
+  "events": [
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "new-session-h/cards"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "new-terminal",
+      "hold": 0
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t9\" and .itemSelected)",
+    "any(.elements[]; .key == \"terminal-t9\" and .focused)",
+    "all(.elements[]; .key != \"start-page-h/cards\")"
+  ]
+}

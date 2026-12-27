@@ -113,6 +113,8 @@ pub fn target(app: &App, frame: El, name: &str, leaf: Option<&RowId>, window: (f
         },
         move |app, moved, side, tx| {
             let Some(item) = source(app, moved) else { return };
+            // A terminal that stays mounted must not reclaim focus before the incoming one is drawn.
+            tx.blur();
             if let Some(row) = &onto {
                 app[&STORE].put(item, row, side);
             } else {

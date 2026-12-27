@@ -86,10 +86,10 @@ impl Store {
                 }
             }
         }
-        let shown = self.shown_key();
+        let shown = self.focused_row().cloned();
         for (project, key) in removed {
             self.inventory.remove(&project, &key);
-            self.track(vec![vibest_state::project_tabs::Change::Gone(key.clone())]);
+            self.track(vec![vibest_state::project_tabs::Change::Gone(project, key.clone())]);
             if shown.as_ref() == Some(&key) {
                 self.events.push(Event::TerminalChosen);
             }

@@ -722,7 +722,7 @@ impl Store {
     pub fn open(&mut self, page: Page) {
         if let Page::Project(project) = &page {
             self.close_page_in_use(project);
-            if let Some(row) = self.inventory.last_active(project).map(|entry| entry.key()) {
+            if let Some(row) = self.home_row(project).cloned() {
                 self.focus_row(&row);
                 return;
             }

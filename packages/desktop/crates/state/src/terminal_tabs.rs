@@ -190,12 +190,6 @@ impl CoreTerminals {
             })
     }
 
-    /// Whether the agent of this session is pinned.
-    pub fn pinned(&self, session_id: &str) -> bool {
-        let of_session = |record: &&Record| record.label(SESSION) == Some(session_id);
-        self.records.values().filter(of_session).any(Record::is_pinned)
-    }
-
     /// The program in a terminal that is not its shell: closing the terminal ends it.
     pub fn program(&self, address: &str) -> Option<&str> {
         let record = self.records.get(address)?;

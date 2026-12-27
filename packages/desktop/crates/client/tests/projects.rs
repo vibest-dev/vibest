@@ -85,6 +85,71 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
 }
 
 #[tokio::test]
+async fn leaving_attention_returns_to_the_survivor_even_after_put_away() {
+    let mut store = store(&vibestd()).await.0;
+    let cards = ProjectKey::repository("h/cards");
+    let focus = ProjectKey::repository("h/focus");
+    store.open(Page::Project(cards.clone()));
+    let kept = store.focused_row().unwrap().clone();
+    store.put_project(&focus, &kept, Some(Side::Right));
+    let other = store.focused_row().unwrap().clone();
+    store.open(Page::Attention);
+    store.put_away(&focus, &other);
+    assert_eq!(store.page(), &Page::Attention);
+    assert!(store.leave_page());
+    assert_eq!(store.shown_key(), Some(kept.clone()));
+    assert!(store.active_split().is_none());
+    store.open(Page::Attention);
+    store.put_away(&cards, &kept);
+    assert!(store.leave_page());
+    assert_eq!(store.group().unwrap().key, cards);
+    assert_ne!(store.shown_key().unwrap(), kept);
+}
+
+#[tokio::test]
+async fn putting_away_a_starter_also_leaves_the_helper_it_was_showing() {
+    let mut store = store(&vibestd()).await.0;
+    let cards = ProjectKey::repository("h/cards");
+    store.open_session("00000000-0000-4000-8000-000000000001", "ses_000000000017FixtureFixture");
+    let starter = store.focused_row().unwrap().clone();
+    let helper = store.shown_key().unwrap();
+    assert_ne!(helper, starter);
+    store.put_away(&cards, &starter);
+    let next = store.shown_key().unwrap();
+    assert_ne!(next, starter);
+    assert_ne!(next, helper);
+    assert!(store.group_rows(&cards).iter().any(|row| row.row == next));
+}
+
+#[tokio::test]
+async fn putting_away_the_last_session_and_restoring_it_reveals_the_conversation() {
+    let mut data: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../state/fixtures/focus.json")).unwrap();
+    let session = data["steps"][2]["lists"]["sessions"]
+        .as_array_mut()
+        .unwrap()
+        .last_mut()
+        .unwrap();
+    session["state"] = json!("stopped");
+    session["terminal"] = serde_json::Value::Null;
+    let idle = ProjectKey::repository("h/idle");
+    let service = FakeVibestd::from_state_fixture(&data);
+    let (mut store, woken) = store(&service).await;
+    until(&woken, || {
+        store.poll();
+        !store.tabs(&idle).is_empty()
+    })
+    .await;
+    store.open(Page::Project(idle.clone()));
+    let row = store.focused_row().unwrap().clone();
+    store.put_away(&idle, &row);
+    assert!(store.start().is_some());
+    store.select_tab(&idle, &row);
+    assert_eq!(store.shown_key(), Some(row.clone()));
+    assert!(store.is_chat(&row));
+}
+
+#[tokio::test]
 async fn automatic_placement_needs_two_hundred_points_but_an_explicit_edge_accepts_a_hundred() {
     let mut store = store(&vibestd()).await.0;
     let project = ProjectKey::repository("h/cards");
@@ -148,7 +213,7 @@ async fn two_pairs_from_the_same_projects_and_a_standalone_session_recall_indepe
 }
 
 #[tokio::test]
-async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_session() {
+async fn launching_from_another_project_does_not_replace_a_pane_or_take_the_keyboard() {
     let vibestd = vibestd();
     let (mut store, woken) = store(&vibestd).await;
     store.open(Page::Project(ProjectKey::repository("h/focus")));
@@ -157,6 +222,7 @@ async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_sessi
         &store.focused_row().unwrap().clone(),
         Some(Side::Left),
     );
+    let original = store.active_split().unwrap().clone();
     store.open_start(&ProjectKey::repository("h/cards"), None);
     let on = store.start().unwrap().environment_id.clone();
     // The new session is one that is listed already.
@@ -188,21 +254,21 @@ async fn a_start_page_stays_beside_the_project_in_use_and_gives_way_to_its_sessi
     })
     .await;
     assert_eq!(store.group().unwrap().key, ProjectKey::repository("h/focus"));
-    let tab = store
-        .tab_in(&ProjectKey::repository("h/cards"))
-        .map(TabEntry::key)
-        .unwrap();
-    assert_eq!(tab.session_ids().unwrap().1, started);
+    assert_eq!(store.active_split().unwrap().layout.panes(), original.layout.panes());
+    assert_eq!(store.active_split().unwrap().anchor, original.anchor);
+    let launched = store.tab_in(&ProjectKey::repository("h/cards")).unwrap().key();
+    assert_eq!(launched.session_ids().unwrap().1, started);
+    assert!(store.split_of(&launched).is_none());
     // Opened by its tab, a project shows that and not its start page.
     store.open_start(&ProjectKey::repository("h/focus"), None);
-    store.focus_row(&store.tab_in(&ProjectKey::repository("h/cards")).unwrap().key());
+    store.focus_row(original.layout.focused());
     assert!(store.start_in(&ProjectKey::repository("h/focus")).is_some());
     store.open(Page::Project(ProjectKey::repository("h/focus")));
     assert!(store.start().is_none());
 }
 
 #[tokio::test]
-async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
+async fn a_new_session_opens_alone_and_the_previous_pair_stays_together() {
     let cards = &ProjectKey::repository("h/cards");
     let vibestd = vibestd();
     let (mut store, woken) = store(&vibestd).await;
@@ -215,7 +281,7 @@ async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
         group.tops[1].id().to_string(),
     );
     let beside = group.tops[2].key();
-    // A start over the first session will give way to the second; a third stays beside it.
+    // A task starts from the first pane of an existing pair.
     store.select_tab(cards, &first);
     let left = first.clone();
     store.put(Item::Row(beside.clone()), &left, Some(Side::Right));
@@ -253,14 +319,17 @@ async fn a_start_page_and_its_session_stay_in_the_panel_where_it_was_opened() {
         .answers
         .insert("POST /api/session/launch".into(), launched);
     store.launch_from_menu(cards, &on, "pi", None, "Couldn't start Pi".into());
-    store.focus_terminal(&beside);
+    let pair = store.active_split().unwrap().clone();
     until(&woken, || {
         store.poll();
         store.start_at(cards, Some(&left)).is_none()
     })
     .await;
-    assert_eq!(store.focused_row(), Some(&right));
-    assert_eq!(store.shown_terminals(), [second, beside]);
+    assert_eq!(store.focused_row(), Some(&second));
+    assert_eq!(store.shown_terminals(), [second]);
+    store.select_tab(cards, &left);
+    assert_eq!(store.active_split(), Some(&pair));
+    assert_eq!(store.shown_terminals(), [left, beside]);
 }
 
 #[tokio::test]

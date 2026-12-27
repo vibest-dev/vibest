@@ -3,11 +3,11 @@
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
-use vibest_state::project_tabs::TabEntry;
+use vibest_state::project_tabs::{Change, TabEntry};
 use vibest_state::split_layout::Side;
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, Event, Page, PanelMode, Store, pane_of, session_of};
+use super::{Beside, Event, PanelMode, Store, pane_of, session_of};
 
 impl Store {
     pub fn tabs(&self, project: &ProjectKey) -> &[TabEntry] {
@@ -244,12 +244,9 @@ impl Store {
     /// Takes a tab out of the row until the person chooses it again, or something in it waits for them. What is in it
     /// runs on.
     pub fn put_away(&mut self, project: &ProjectKey, key: &RowId) {
-        let shown = self.tab().is_some_and(|tab| &tab.row == key);
-        self.detach(key);
+        let shown = self.focused_row() == Some(key);
         self.inventory.put_away(project, key);
-        if shown && self.focused_row() == Some(key) {
-            self.open(Page::Project(project.clone()));
-        }
+        self.track(vec![Change::Gone(project.clone(), key.clone())]);
         self.offer_start();
         self.derive_project();
         if shown {
@@ -275,9 +272,17 @@ impl Store {
 
     /// Closes the tab of a session, which runs on. The tab of a running main session stays.
     pub fn close_tab(&mut self, project: &ProjectKey, key: &RowId) {
-        if self.inventory.close(project, key).is_some() {
-            self.detach(key);
-            self.open(Page::Project(project.clone()));
+        if !self
+            .tabs(project)
+            .iter()
+            .any(|entry| &entry.row == key && entry.closable())
+        {
+            return;
+        }
+        let shown = self.focused_row() == Some(key);
+        self.inventory.remove(project, key);
+        self.track(vec![Change::Gone(project.clone(), key.clone())]);
+        if shown {
             self.events.push(Event::TerminalChosen);
         }
         self.offer_start();
