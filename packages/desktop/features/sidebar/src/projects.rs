@@ -337,9 +337,8 @@ fn color_items(chosen: Option<&str>) -> Vec<MenuEntry> {
 pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let sidebar = &app[&SIDEBAR];
     let store = &app[&STORE];
-    let Some(anchor) = hover::open(app).filter(|_| {
-        sidebar.menu.is_none() && store.sidebar_open() && !sidebar.rows.is_some_and(|rows| (rows.editing)(app))
-    }) else {
+    let Some(anchor) = hover::open(app).filter(|anchor| !super::is_held(app) && cx.layout_size(anchor).is_some())
+    else {
         return;
     };
     let k = cx.kit();

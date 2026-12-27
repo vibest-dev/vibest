@@ -75,6 +75,12 @@ pub fn join(app: &mut App, rows: Rows) {
     app[&SIDEBAR].rows = Some(rows);
 }
 
+/// Whether a menu or a name's field in it is open, which keeps it where it is.
+pub fn is_held(app: &App) -> bool {
+    let sidebar = &app[&SIDEBAR];
+    sidebar.menu.is_some() || sidebar.list_menu.is_some() || sidebar.rows.is_some_and(|rows| (rows.editing)(app))
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();

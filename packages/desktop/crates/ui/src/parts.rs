@@ -90,6 +90,9 @@ pub fn menu_note(words: &str) -> MenuItem {
     MenuItem::new(words).key("menu-note").wrap(true).aria_disabled(true)
 }
 
+/// The key of the sidebar, which can float over the page: a press on it is none on the pane below.
+pub const DRAWER: &str = "sidebar-drawer";
+
 /// The room between two panes, which a drag moves. There is no line in it.
 pub fn divider(key: &'static str) -> El {
     el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)

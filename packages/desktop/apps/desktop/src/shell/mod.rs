@@ -6,6 +6,7 @@
 mod banner;
 mod commands;
 mod place;
+mod reveal;
 mod view;
 
 use std::sync::Arc;
@@ -44,7 +45,10 @@ struct Frame {
 static FRAME: Slot<Frame> = Slot::new();
 
 pub fn register(app: &mut Builder) {
-    app.slot(&banner::STARTING).on_poll(tick);
+    app.slot(&banner::STARTING)
+        .slot(&reveal::REVEAL)
+        .on_poll(tick)
+        .on_poll(reveal::follow);
     commands::register(app);
 }
 

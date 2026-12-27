@@ -104,6 +104,11 @@ pub fn editing_row(app: &App) -> bool {
     app[&PANES].editing.is_some()
 }
 
+/// Whether a menu of a session, an agent or the start page is open.
+pub fn has_menu(app: &App) -> bool {
+    app[&PANES].menu.is_open()
+}
+
 pub fn register(app: &mut Builder) {
     app.slot(&PANES)
         .layer(Layer::Sheet, peek::draw)
