@@ -46,7 +46,8 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
     let detail = page.and_then(|page| page.detail.value.as_ref());
     let state = detail.map_or(pull.tab.state, |detail| detail.state);
     let notice = page.map_or("", |page| page.detail.notice.as_str());
-    let shell = at_once(col().key(scope(&pull.url)))
+    let shell = col()
+        .key(scope(&pull.url))
         .w_full()
         .grow(1.0)
         .shrink()
