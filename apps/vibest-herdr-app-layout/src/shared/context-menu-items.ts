@@ -186,6 +186,7 @@ const pinItem = ({ address, pinned }: NonNullable<AgentRowInput["terminal"]>): C
   kind: "action",
   id: "ses-pin",
   label: pinned ? "Unpin" : "Pin",
+  icon: pinned ? "pin-off" : "pin",
   action: { kind: "pin-terminal", terminal: address, pinned: !pinned },
 })
 
@@ -210,7 +211,7 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
       kind: "action",
       id: "ses-handoff",
       label: "Hand off…",
-      icon: "arrow-up",
+      icon: "mods/vibest-start/arrow-up.svg",
       action: { kind: "handoff-session", session: { environmentId, sessionId } },
     })
     items.push({

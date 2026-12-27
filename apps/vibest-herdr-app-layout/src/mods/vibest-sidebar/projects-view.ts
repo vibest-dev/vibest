@@ -54,7 +54,7 @@ export interface ProjectsUi {
 const CARD_WIDTH = 280
 const CARD_DELAY = 500
 const CARD_STAY = 300
-const CARD_LIST_MAX = 424
+const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const SMALL_TILE = 14
 const PLACE_MAX = 88
@@ -201,20 +201,25 @@ export class ProjectsView {
     const several = new Set(rows.map((row) => row.environmentId)).size > 1
 
     return this.surface(CARD_WIDTH)
-      .id("folded-rows")
       .rounded(SIDEBAR_RADIUS)
       .p(4)
       .gap(SIDEBAR_GAP)
-      .max_h(CARD_LIST_MAX)
-      .overflow_y_scroll()
-      .children(
-        withControlNames(rows, rowName).map((row) =>
-          this.filled(
-            this.button(`folded-${row.key}`, row.controlName, row.active, (cx) => this.ui.openRow(row, cx)),
-            row,
-            several ? environmentName(row, "This computer") : null,
+      .child(
+        v_flex()
+          .id("folded-rows")
+          .flex_none()
+          .gap(SIDEBAR_GAP)
+          .max_h(FOLDED_ROWS_MAX)
+          .overflow_y_scroll()
+          .children(
+            withControlNames(rows, rowName).map((row) =>
+              this.filled(
+                this.button(`folded-${row.key}`, row.controlName, row.active, (cx) => this.ui.openRow(row, cx)),
+                row,
+                several ? environmentName(row, "This computer") : null,
+              ),
+            ),
           ),
-        ),
       )
       .child(
         this.button(`folded-new-${g.key}`, controlName("New session for", projectName(g)), false, this.newMenu(g))
@@ -333,7 +338,7 @@ export class ProjectsView {
               .min_w(0)
               .gap(INLINE_GAP_TIGHT)
               .items_center()
-              .child(title.flex_initial().font_semibold())
+              .child(title.flex_initial())
               .child(chevron(fold === "open").text_color(t.muted)),
       )
 

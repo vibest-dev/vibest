@@ -40,6 +40,7 @@ import {
   showPanelFile,
   showPanelTab,
 } from "./panel-tabs.ts"
+import { isPinned } from "./pinned-terminals.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
 import {
   closeCurrentProjectTab,
@@ -75,7 +76,7 @@ const openContextMenu = (items: readonly ContextMenuItem[], subject: string): vo
 const sessionTerminal = (sessionId: string): AgentRowInput["terminal"] => {
   const found = terminals().find((t) => t.labels?.["vibest.session"] === sessionId)
 
-  return found ? { address: found.address, pinned: found.pinned } : null
+  return found ? { address: found.address, pinned: isPinned(found) } : null
 }
 
 export const openProjectContextMenu = (group: ProjectGroup, loneAgent: SessionRow | null): void => {
