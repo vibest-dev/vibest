@@ -1,0 +1,56 @@
+packages/cli/test/integration/sessions/sessions-handoff.test.ts
+  s_d3c2e3734b81bb::t_7af7fb03ec8aba 13,186,248
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_d3c2e3734b81bb::t_50c1f9cf8aeb60 22,112,143,175,215,331,577,589,619,920
+packages/core/src/harness/integration.ts
+  s_d3c2e3734b81bb::t_ff1deb31897542 14-15,33-34,115,132,135,162,237-238
+packages/core/src/session.ts
+  s_d3c2e3734b81bb::t_7e75122b1ecf08 151
+packages/core/test/exact-ids.ts
+  s_d3c2e3734b81bb::t_6352ff3addcfe8 12,16,76
+packages/cli/test/integration/sessions/observed-end.test.ts
+  s_d3c2e3734b81bb::t_52ac2131b06188 10,307,314,320
+packages/cli/fakes/session.ts
+  s_d3c2e3734b81bb::t_b40c35fa026aac 35,565,572-573,577-579
+  s_e0d2d2ce623301::t_a8f374c27adecb 580
+packages/cli/test/integration/sessions/sessions-take.test.ts
+  s_d3c2e3734b81bb::t_149aae39492008 2,13-14,55-64,197-198,205,215,217,220,230,233,327,329,345,347,384,387-388,399,402,411,424,426,435,439,447,456-457,478,485
+packages/cli/test/integration/sessions/sessions.test.ts
+  s_d3c2e3734b81bb::t_5bd30c716e9977 29,201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "56fd0279107e6448166e29e8217836e7d751b4eb",
+  "prompts": {},
+  "sessions": {
+    "s_d3c2e3734b81bb": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "acbd5218-0e50-4880-ad10-919ffe038ee9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_e0d2d2ce623301": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "02f1815a-525d-48e1-933c-b1b52d4ac46b",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_149aae39492008": 1,
+    "t_50c1f9cf8aeb60": 1,
+    "t_52ac2131b06188": 1,
+    "t_5bd30c716e9977": 1,
+    "t_6352ff3addcfe8": 1,
+    "t_7af7fb03ec8aba": 1,
+    "t_7e75122b1ecf08": 1,
+    "t_b40c35fa026aac": 1,
+    "t_b83de1b707bc55": 1,
+    "t_ff1deb31897542": 1
+  }
+}
