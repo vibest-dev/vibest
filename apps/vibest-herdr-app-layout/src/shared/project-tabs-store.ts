@@ -21,6 +21,7 @@ import {
   type FocusInfo,
   resolveActiveFocus,
   resolveFocusedVibestSession,
+  resolveSessionInFront,
 } from "./focus-target.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -143,6 +144,13 @@ export const focusedVibestSession = (
   allPanes: readonly PaneInfo[],
 ): FocusedVibestSession | null =>
   heldSession(groups) ?? resolveFocusedVibestSession(groups, sessions, allPanes, activeFocus())
+
+export const sessionInFront = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  allPanes: readonly PaneInfo[],
+): FocusedVibestSession | null =>
+  heldSession(groups) ?? resolveSessionInFront(groups, sessions, allPanes, activeFocus())
 
 export interface LiveProjectTabsInput {
   readonly groups: readonly ProjectGroup[]

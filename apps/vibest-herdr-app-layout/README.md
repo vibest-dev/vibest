@@ -11,12 +11,13 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
   none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
-  stays, dimmed. Hover a project for its **+**; a project without a conversation always shows it.
+  stays, dimmed, and says why it does not open. Hover a project for its **+**; a project without a conversation always shows it.
 - **Pinned** above the projects, once something is pinned; it stays in place while the lists scroll. Pin and Unpin are in the row's menu, and the pin is herdr's own,
   so every herdr window shows it and it ends with the terminal. A pinned conversation leaves its project; a project whose
-  only conversation is pinned moves there as a whole. Pinned helpers stay in the Agents panel only.
+  only conversation is pinned moves there as a whole, and one whose conversations are all pinned stays as a plain line
+  that opens the project. Pinned helpers stay in the Agents panel only.
 - **Spaces** under them: plain herdr spaces for quick terminals.
-- **The name** at the top: the program and the name of the conversation you see. The start page says "New session" there,
+- **The name** at the top: the program and the name of the conversation you see, also of a helper opened from Agents. The start page says "New session" there,
   with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation
   shows its start page. A conversation handed to another program stays selected, and the middle says "Starting…" until
   that program's terminal opens. A helper started from another computer counts under its starter.
@@ -54,7 +55,8 @@ vibest's raw error text.
 
 - `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session. On Attention and
   Automation it opens the menu of the project or space you came from.
-- `cmd-1` through `cmd-9` open a conversation of the project by its position, folded or not, or a tab of a plain space. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
+- `cmd-1` through `cmd-9` open a conversation of the project by its position, folded or not, or a tab of a plain space. `ctrl-1` through `ctrl-9` open a project by its position.
+  Both keep the project's own order, also when something is pinned.
 - `cmd-w` closes New session, a closable panel tab or a tab in a plain space. It closes the panel tab when your last
   click was in the right panel. Closing New session returns to the project's previous conversation or, if none is
   running, its Overview. It does not close a running top-level session.

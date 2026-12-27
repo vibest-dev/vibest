@@ -69,7 +69,7 @@ export const listReveal = ({ pinned, projects }: SidebarRows, linkCount: number,
   const space = viewMode() === "space" ? spaceActiveAt : -1
 
   return {
-    key: rows[active]?.key ?? (space < 0 ? null : `space:${space}`),
+    key: active >= 0 ? `${inPinned}:${rows[active]!.key}` : space < 0 ? null : `space:${space}`,
     pinned: inPinned,
     index: inPinned ? 1 + active : sidebarRevealIndex(projects.length, linkCount, active - pinned.length, space),
   }

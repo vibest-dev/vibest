@@ -17,6 +17,7 @@ import { tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
+  sessionInFront,
   type SyncedProjectTabs,
   syncProjectTabs,
 } from "../../shared/project-tabs-store.ts"
@@ -202,7 +203,8 @@ export default class Topbar extends View {
       this.shown = { projectKey: group.key, session: session.session, spaceId: space.id, tabId }
     } else if (this.shown?.spaceId !== space.id) this.shown = null
 
-    const lookedAt = page === null && window()?.active ? synced.focused?.session.session : undefined
+    const front = checking() ? null : (sessionInFront(groups, live.sessions, allPanes)?.session ?? null)
+    const lookedAt = page === null && window()?.active ? front?.session : undefined
     const unseen = lookedAt?.needs === "look" ? sessionKey(lookedAt) : null
 
     if (unseen !== this.markedSeen) {
@@ -217,7 +219,7 @@ export default class Topbar extends View {
       state: live,
       projectTabs: synced.tabs,
       activeProjectKey,
-      focused: synced.focused?.session ?? null,
+      focused: front,
     })
 
     return topbarView(

@@ -13,7 +13,6 @@ import {
   environmentDown,
   environmentPlace,
   loudest,
-  sameSession,
   type SessionRef,
   type VibestSession,
   type VibestState,
@@ -29,6 +28,7 @@ export interface SessionRow extends SessionRef {
   readonly harness: string | null
   readonly status: Activity
   readonly active: boolean
+  readonly pinned: boolean
   readonly closable: boolean
   readonly down: string | null
   readonly entry: SessionTabEntry
@@ -67,13 +67,10 @@ const withHelpers = (group: ProjectGroup, session: VibestSession): VibestSession
   ...agentTree(group.sessions, session.session).map((row) => row.session),
 ]
 
-const isPinned = ({ pinnedTerminals }: SidebarRowsInput, group: ProjectGroup, row: SessionRow): boolean => {
-  const address = group.sessions.find((s) => sameSession(s.session, row))?.address ?? null
-
-  return address !== null && pinnedTerminals.has(address)
-}
-
-const sessionRows = ({ state, tabs, selected }: SidebarRowsInput, group: ProjectGroup): SessionRow[] => {
+const sessionRows = (
+  { state, tabs, selected, pinnedTerminals }: SidebarRowsInput,
+  group: ProjectGroup,
+): SessionRow[] => {
   const liveByKey = new Map(group.sessions.map((s) => [sessionTabKey(s.session), s]))
   const shown = selected?.group.key === group.key ? selected.top : null
   const shownKey = shown === null ? null : sessionTabKey(shown.session)
@@ -97,6 +94,7 @@ const sessionRows = ({ state, tabs, selected }: SidebarRowsInput, group: Project
         harness: live?.session.harness ?? null,
         status: live ? projectStatus(withHelpers(group, live), 0) : "idle",
         active: key === shownKey,
+        pinned: live !== undefined && live.address !== null && pinnedTerminals.has(live.address),
         closable: isClosableEntry(entry),
         down: environmentDown(state, entry.environmentId),
         entry,
@@ -122,13 +120,11 @@ const projectRows = (input: SidebarRowsInput, group: ProjectGroup, index: number
       loneAgent,
     }
 
-    return loneAgent !== null && isPinned(input, group, loneAgent)
-      ? { pinned: [line], projects: [] }
-      : { pinned: [], projects: [line] }
+    return loneAgent?.pinned ? { pinned: [line], projects: [] } : { pinned: [], projects: [line] }
   }
 
-  const pinned = rows.filter((row) => isPinned(input, group, row))
-  const own = rows.filter((row) => !pinned.includes(row))
+  const pinned = rows.filter((row) => row.pinned)
+  const own = rows.filter((row) => !row.pinned)
   const open = input.openProjects.includes(group.key)
   const below = open ? own : own.filter((row) => row.active)
   const hidden = own.filter((row) => !below.includes(row))
