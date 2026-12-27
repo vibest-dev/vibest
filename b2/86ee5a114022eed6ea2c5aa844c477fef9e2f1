@@ -1,0 +1,33 @@
+packages/desktop/features/chat/src/step.rs
+  s_15a93171e0ad52::t_a761dd7a46da69 237
+packages/desktop/features/chat/src/line.rs
+  s_15a93171e0ad52::t_e1ccdba1ae31c0 185
+packages/desktop/crates/client/src/store/errands.rs
+  s_15a93171e0ad52::t_d4fd8928afdb7d 99-101
+  s_15a93171e0ad52::t_ad02fc43b5ae3d 94
+packages/desktop/features/chat/src/conversation.rs
+  s_15a93171e0ad52::t_af53d3c0ed47a9 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b286ee5a114022eed6ea2c5aa844c477fef9e2f1",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_a761dd7a46da69": 22,
+    "t_ad02fc43b5ae3d": 22,
+    "t_af53d3c0ed47a9": 22,
+    "t_d4fd8928afdb7d": 22,
+    "t_e1ccdba1ae31c0": 22
+  }
+}
