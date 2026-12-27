@@ -222,15 +222,17 @@ impl Drawing<'_> {
     }
 }
 
-/// What stands under a question: the answer, or its choices as long as nothing says that there is none.
+/// What stands under a question: the answer, or its choices, and that there is no answer once none can come.
 fn below(asked: &Question, is_over: bool) -> String {
+    const NOT_ANSWERED: &str = "Not answered";
     match &asked.chosen {
-        Some(chosen) if !chosen.is_empty() => chosen.join(", "),
-        None if !is_over => {
-            let choices: Vec<String> = asked.choices.iter().map(|choice| format!("• {choice}")).collect();
-            choices.join("\n")
+        Some(chosen) if chosen.is_empty() => NOT_ANSWERED.into(),
+        Some(chosen) => chosen.join(", "),
+        None => {
+            let choices = asked.choices.iter().map(|choice| format!("• {choice}"));
+            let lines: Vec<String> = choices.chain(is_over.then(|| NOT_ANSWERED.into())).collect();
+            lines.join("\n")
         }
-        _ => "Not answered".into(),
     }
 }
 
@@ -267,7 +269,10 @@ mod tests {
             chosen: chosen.map(|chosen| chosen.iter().map(|words| words.to_string()).collect()),
         };
         assert_eq!(below(&asked(None), false), "• In the cart\n• At the checkout");
-        assert_eq!(below(&asked(None), true), "Not answered");
+        assert_eq!(
+            below(&asked(None), true),
+            "• In the cart\n• At the checkout\nNot answered"
+        );
         assert_eq!(below(&asked(Some(&[])), false), "Not answered");
         assert_eq!(
             below(&asked(Some(&["In the cart", "Or nowhere"])), false),
