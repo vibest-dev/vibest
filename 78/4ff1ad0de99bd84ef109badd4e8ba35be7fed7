@@ -1,0 +1,314 @@
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 22,112,143,175,215,331,577,589,610-612,615,916
+packages/server/src/handlers/hook.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,147-153
+packages/core/src/session/reconcile.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 42,44,53-54,115-116,124-127,205-217,380-384,477
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,57,74,83,114-122,136-139,157
+packages/core/src/automation/watch.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,7,16
+packages/core/src/harness/integration.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3,5,14,16-19,21,37-38,45-95,170,187,190,217,273,292-294
+packages/core/src/environment/remote.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 191
+packages/harness-opencode/src/server.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 6-10,12,18-19,109-110,146,166,168,326,352,374,420,505,570-575
+apps/vibest-herdr-app-layout/src/shared/vibest-api.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 54-76
+packages/core/test/session-requests.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 188-198
+packages/mcp/test/oauth-callback.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 9,13,251-266
+  s_4e5a1fd5782d95::t_2ce9e80da3523c 212-250
+  s_4e5a1fd5782d95::t_e5b96849a51eac 267-269
+packages/protocol/src/api.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4-33,37-67,69-71,87
+packages/protocol/src/groups/debug.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,4,7-9
+packages/core/src/session/sql.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 34,743
+packages/protocol/src/groups/harness.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 12,14,16,19-21
+packages/mcp/test/stdio-stderr.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1,47-112
+  s_4e5a1fd5782d95::t_b3195a9e874f5f 113
+docs/features/sessions.md
+  s_4e5a1fd5782d95::t_c82445d579b210 568-582,594-595
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/question-answer.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1-172
+packages/core/src/session/transcript.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 20,88
+packages/harness-agy/src/plugin.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 47-53,68-69,79-80
+packages/core/src/session/typed.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 18,66-69
+packages/core/src/workflow/engine.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 42,454
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-card.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 90
+packages/harness-grok/src/plugin.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 62-65,83-84,92-94
+packages/protocol/src/groups/integration.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 11,13,19-21
+tools/oxlint/source/no-dependency-bags.mjs
+  s_4e5a1fd5782d95::t_c82445d579b210 28
+packages/protocol/src/groups/remote.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 18,20,22,24-29
+packages/server/src/tcp-listener.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3-4,8,11,15,18,49-54,56,64,157-161,195,200,204
+packages/protocol/src/groups/environment.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 14,16,20-22
+packages/server/src/gates.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 214-225,235,244-257
+  s_4e5a1fd5782d95::t_3a5046d5b6731e 258
+packages/core/src/session.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 34,75,152-153
+packages/core/src/inbox/service.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 18,164
+packages/plugin/src/builtin/runtime.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3,107-150
+  s_4e5a1fd5782d95::t_b142558dda6c67 151
+apps/vibest-herdr-app-layout/src/shared/hub-data.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3,5-48,55,60-63,65,70,81,96,106,114-137,177
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 10,366-402
+packages/protocol/src/groups/session.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 45,48,50,79-84
+packages/mcp/src/pool.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 18,21,31-32,40-52,58-63,65-79,82,100,103-115,127-158,162,165,184,188,194,196,203,205,216,222-310,324-403,409,436-486,529-540,542,545,560,600,603,606,613-615,619-625,630-641
+  s_4e5a1fd5782d95::t_a0da432063921d 30,311-323
+packages/mcp/src/client.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 122,316,608
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/question-answer.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1-163
+packages/core/src/session/delivery.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,49,164-170,181,184,186-187,190-200,205-217,258,283
+packages/protocol/src/groups/secret.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,7,13-15
+packages/protocol/test/transport.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,8-9,115-142
+  s_4e5a1fd5782d95::t_b62922b5a87826 143
+packages/server/src/handlers/person-session.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 21
+tools/oxlint/README.md
+  s_4e5a1fd5782d95::t_c82445d579b210 25
+docs/features/environments.md
+  s_4e5a1fd5782d95::t_c82445d579b210 67-68,72-74
+  s_4e5a1fd5782d95::t_9c146b7d426f6c 75
+packages/cli/test/integration/sessions/sessions-handoff.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 13,185,247
+packages/core/src/reactor.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 28-44,63
+packages/plugin-harnesses/src/agy.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 8,202-221,241
+packages/protocol/src/groups/credential.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,4,10-12
+packages/core/test/retry.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1-125
+packages/core/src/session/writing.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 11,137-146
+packages/core/src/session/sql-reads.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 80
+packages/mcp/src/errors.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3-20
+packages/runtime-herdr-core/src/terminal-runtime.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,100-101,187,246-248,296,353,408,620-631
+docs/features/project.md
+  s_4e5a1fd5782d95::t_c82445d579b210 112-118
+packages/protocol/src/groups/command.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 6,9,13-15
+packages/protocol/src/groups/project.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 7,9,11,20-22
+packages/protocol/src/groups/fs.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,6,10-17,20-38
+packages/protocol/src/groups/event.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,6,10-12
+.agents/rules/harness-integration.md
+  s_4e5a1fd5782d95::t_c82445d579b210 8
+apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,7,12-13,41-92
+  s_4e5a1fd5782d95::t_83577f76034a33 93
+packages/mcp/src/metadata-cache.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 41-68
+packages/plugin-harnesses/test/requests.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 11,26-90
+  s_4e5a1fd5782d95::t_399ad49eb46390 91-92
+packages/protocol/src/groups/agent.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,7,9,13-15
+packages/protocol/src/groups/usage.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,4,7-9
+packages/server/src/environment/forward.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 25,29,85
+packages/server/src/middleware/spill.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 9,12,36
+packages/cli/test/integration/server/typed-questions.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1-273
+packages/mcp/test/secrets-oauth.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4-5,7,10,310-536,538-540
+  s_4e5a1fd5782d95::t_458a707ec1838c 537
+packages/core/src/automation/service.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 6,11,30,79-80,86,495
+packages/plugin-harnesses/src/grok.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 7,82,108
+packages/core/src/codemode/mcp-bridge.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 15
+packages/mcp/src/service.ts
+  s_4e5a1fd5782d95::t_90fb092a365795 1,10,15,19,28-30,32,36-44,48,58-69,72,74-78,123-136,150,152-157,171-189,191-207,209-329,331-387,394,423,462,509,517,549,594,608,626,636,643,651,829
+  s_4e5a1fd5782d95::t_ef13482147ca09 34,73,147,151,158,161,190,208,330
+  s_4e5a1fd5782d95::t_da2b3d7f06810c 137
+packages/plugin/src/builtin/launch.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 90-107
+packages/core/test/exact-ids.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 12,16,76
+packages/harness-grok/test/plugin.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 34,36,70-71,111-125
+  s_4e5a1fd5782d95::t_efa9c2a11e0491 126-127
+packages/protocol/src/groups/inbox.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,4,6,8-10
+packages/server/src/handlers/remote.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 59,63-65
+apps/vibest-herdr-app-layout/README.md
+  s_4e5a1fd5782d95::t_c82445d579b210 149,197
+packages/cli/test/integration/sessions/sessions-take.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,13-14,55-64,197-198,205,215,217,220,230,233,327,329,345,347,384,387-388,399,402,411,424,426,435,439,447,456-457,478,485
+packages/core/src/provider/retry.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,7-8,10-12,17,19,47
+packages/core/src/remote/sql.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 55-56
+apps/vibest-herdr-app-layout/src/shared/view-state-slots.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 6,71
+apps/vibest-herdr-app-layout/src/shared/vibest-api.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 32,34
+packages/runtime-herdr/src/terminal-runtime.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,520
+packages/plugin-harnesses/src/typed-request.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1-112
+packages/protocol/src/groups/vcs.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,6,12-36,38-39
+packages/state/test/asked.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 40-42,75,81-86
+  s_4e5a1fd5782d95::t_bf18e85d6e9736 87-88
+packages/mcp/src/oauth.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 109-117,120-122,124,126-127,129-153,156-159,163-164,170,185-186,225,231-232,238,240,243-246,249,258,425,504-506,511,513,541,582-583,587-588,681
+packages/client/src/client.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5-6,8-9,11-26,32,94,196-288
+  s_4e5a1fd5782d95::t_1e89ce7f90ce31 289
+packages/protocol/src/groups/codemode.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,6,10-12
+packages/protocol/src/groups/hook.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,7,11-13
+packages/protocol/src/groups/worktree.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,6,11-13
+packages/protocol/src/groups/runtime.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,4,7-9
+packages/core/src/session/transition.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 6-12
+packages/core/src/tool-output.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 61-65,227,229-233,235-239,241,243-251,259-260,266,286,301,324-325,332,341,343,352,382-383,397,419,421,426,434,436,438,454
+packages/harness-pi/src/extension.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 18,21-24,26,36,77,82-86,88,204,209,212,236,383,433,436,673-679,770
+packages/mcp/test/stdio-pool-events.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,6,11,14-23,712-977
+packages/protocol/src/groups/workflow.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,7,9,52-54
+packages/schema/src/mcp.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 33,43-50,75
+packages/cli/test/integration/sessions/observed-end.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 10,307,314,320
+packages/protocol/src/groups/attention.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,8,10,23-25
+packages/protocol/src/groups/issue.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 4,6,26-31
+packages/cli/test/integration/sessions/sessions.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 29,201
+packages/core/src/worktree/git.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 85-90,129
+apps/vibest-herdr-app-layout/src/shared/vibest-source.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 5,23,103-116,274,291
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1,9-14,18,34
+packages/core/src/worktree/service.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3,29
+  s_4e5a1fd5782d95::t_a06af70a3c6d31 30
+packages/protocol/src/groups/server.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3,5,17-19
+packages/cli/test/integration/server/machines-user-access.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,6-7,113-215
+packages/core/src/project/store.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 13,124,149,155
+packages/protocol/src/groups/automation.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 6,8,17-19
+packages/cli/fakes/session.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 35,565,572-573,577-579
+  s_4e5a1fd5782d95::t_70de94c3b45c2b 580
+packages/core/src/session/executions.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 23-27,47,51-64,69,126
+packages/protocol/src/groups/mcp.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3,5,13-15
+packages/core/src/session/plan-review.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 7,21,55
+packages/state/src/asked.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 7,17-21,24,38-39,41-45,47-49,51-68,76-84,104-108,116-117,120
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 35,74,126,129,162-163,214,218,324-325,600,604-605,608-609,612,634,639-647,833,907,925
+packages/runtime-rex/src/terminal-runtime.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3,6,58,199,232,246,626-628,630-640,642
+packages/harness-agy/test/plugin.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 25-29,33,36,98-112
+  s_4e5a1fd5782d95::t_a05320cd7b2ae3 113-114
+packages/harness-pi/test/extension.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1-159
+packages/core/src/session/requests.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 6,16-20,25-28,34-38,88,104,115-119,121-123,125,128-140,157,163,179-231,233-234,267,281
+packages/mcp/test/npx-cache-shape-skill.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 14,17,128-143,158-246
+  s_4e5a1fd5782d95::t_d9e905d23fe4f8 247-248
+packages/protocol/src/endpoint.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1-3,6,71-122
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/agent-questions.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 1-3,5-8,11-13,17-21,23-56,60-61,63-64,66-67,69-73,75-77,79-100,102-104,106-115,118-128,143-147,149,151-159,161-168,170-180,182-184,188-238,240-276,279-284,286-336
+packages/protocol/src/groups/generate.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 10,12,15-17
+packages/state/src/project-focus.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 112-116,126,128,130-132,134-136,138
+packages/server/src/server.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 8,21,27,109,111-137,147,151,153
+packages/state/test/project-focus.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 73-77
+packages/plugin/src/builtin/harness.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 123,134-139
+packages/protocol/src/groups/web.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 2,4,7-9
+packages/cli/test/integration/server/session-requests.test.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 6,15,187-243
+  s_4e5a1fd5782d95::t_4d6056a27ad661 244-246
+packages/protocol/src/groups/plugin.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 3,5,8-10
+packages/server/src/handlers/session.ts
+  s_4e5a1fd5782d95::t_c82445d579b210 45,169,251,468-474,670
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "784ff1ad0de99bd84ef109badd4e8ba35be7fed7",
+  "prompts": {},
+  "sessions": {
+    "s_4e5a1fd5782d95": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "5752b60f-fc0c-4e0a-8f1b-adc3d3612cdf",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2ce9e80da3523c": 7,
+    "t_5f602a6cc442f6": 7,
+    "t_90fb092a365795": 7,
+    "t_a0da432063921d": 7,
+    "t_c82445d579b210": 7,
+    "t_ef13482147ca09": 7
+  }
+}
