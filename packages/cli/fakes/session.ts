@@ -539,9 +539,7 @@ export { sessionFrom as testLayer }
 const heldServices = Effect.gen(function* () {
   return [
     Agents.node.replace(Layer.succeed(Agents.Service, yield* Agents.Service)),
-    AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
     Bus.node.replace(Layer.succeed(Bus.Service, yield* Bus.Service)),
-    CodeMode.node.replace(Layer.succeed(CodeMode.Service, yield* CodeMode.Service)),
     Database.node.replace(Layer.succeed(Database.Service, yield* Database.Service)),
     ProjectStore.node.replace(Layer.succeed(ProjectStore.Service, yield* ProjectStore.Service)),
     SessionStore.node.replace(Layer.succeed(SessionStore.Service, yield* SessionStore.Service)),
@@ -555,11 +553,9 @@ const heldServices = Effect.gen(function* () {
     HarnessStates.node.replace(Layer.succeed(HarnessStates.Service, yield* HarnessStates.Service)),
     Harnesses.node.replace(Layer.succeed(Harnesses.Service, yield* Harnesses.Service)),
     Inbox.node.replace(Layer.succeed(Inbox.Service, yield* Inbox.Service)),
-    Mcp.node.replace(Layer.succeed(Mcp.Service, yield* Mcp.Service)),
     Processes.node.replace(Layer.succeed(Processes.Service, yield* Processes.Service)),
     Secret.node.replace(Layer.succeed(Secret.Service, yield* Secret.Service)),
     Subscriptions.node.replace(Layer.succeed(Subscriptions.Service, yield* Subscriptions.Service)),
-    ToolOutput.node.replace(Layer.succeed(ToolOutput.Service, yield* ToolOutput.Service)),
     PlatformNode.childProcessSpawner.replace(
       Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, yield* ChildProcessSpawner.ChildProcessSpawner),
     ),
@@ -571,23 +567,37 @@ const heldServices = Effect.gen(function* () {
   ]
 })
 
-const restartContext = Effect.gen(function* () {
-  const held = [
+const heldWithPlugins = Effect.gen(function* () {
+  return [
     ...(yield* heldServices),
     Plugins.node.replace(Layer.succeed(Plugins.Service, yield* Plugins.Service)),
     Runtimes.node.replace(Layer.succeed(Runtimes.Service, yield* Runtimes.Service)),
   ]
+})
+
+const restartContext = Effect.gen(function* () {
+  const held = yield* heldWithPlugins
 
   return yield* Layer.build(
-    Layer.fresh(
-      LayerNode.compile(LayerNode.group([Session.node, Delivery.node, AutomationService.node]), { replacements: held }),
-    ),
+    Layer.fresh(LayerNode.compile(LayerNode.group([Session.node, Delivery.node]), { replacements: held })),
   )
 })
 
 export const restartSessions = Effect.map(restartContext, (fresh) => Context.get(fresh, Session.Service))
 
-export const restartAutomations = Effect.map(restartContext, (fresh) => Context.get(fresh, AutomationService.Service))
+export const restartAutomations = Effect.gen(function* () {
+  const held = [
+    ...(yield* heldWithPlugins),
+    AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
+    CodeMode.node.replace(Layer.succeed(CodeMode.Service, yield* CodeMode.Service)),
+    Mcp.node.replace(Layer.succeed(Mcp.Service, yield* Mcp.Service)),
+    ToolOutput.node.replace(Layer.succeed(ToolOutput.Service, yield* ToolOutput.Service)),
+  ]
+
+  const fresh = yield* Layer.build(Layer.fresh(LayerNode.compile(AutomationService.node, { replacements: held })))
+
+  return Context.get(fresh, AutomationService.Service)
+})
 
 export const restartDelivery = Effect.map(restartContext, (fresh) => Context.get(fresh, Delivery.Service))
 
