@@ -178,9 +178,11 @@ const EXIT_EVENTS = new Set(["finished", "removed", "lost"])
 
 const PLACE_EVENTS = new Set(["created", "restarted", "labels", ...EXIT_EVENTS])
 
+const ofOtherMachine = (address: string) => address.includes("/")
+
 const changesMirrors = (notice: Notice) =>
   Predicate.isTagged(notice, "Event")
-    ? PLACE_EVENTS.has(notice.event.type) && notice.event.terminal.includes("/")
+    ? PLACE_EVENTS.has(notice.event.type) && ofOtherMachine(notice.event.terminal)
     : Predicate.isTagged(notice, "Subscribed") || notice.method === "missed"
 
 const decodeCreated = Schema.decodeUnknownSync(api.Terminal)
@@ -279,7 +281,7 @@ export const make = (options: {
               const session = t.labels[LABEL.session]
 
               return t.state === "live" &&
-                !t.address.includes("/") &&
+                !ofOtherMachine(t.address) &&
                 !live.has(t.parent ?? t.address) &&
                 t.labels[LABEL.runtime] === KIND &&
                 !t.labels[LABEL.space] &&
@@ -312,6 +314,8 @@ export const make = (options: {
           ? Effect.fail(new HcTransportError({ method: "events.subscribe", message: "missed events" }))
           : Effect.void
       const { type, terminal, data } = notice.event
+
+      if (ofOtherMachine(terminal)) return Effect.void
 
       if (type === "created") {
         track(core, decodeCreated(data))

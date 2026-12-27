@@ -557,25 +557,43 @@ describe("hc mirrors vibest's environments", () => {
     )
   }
 
+  const followed = (f: ReturnType<typeof fake>) =>
+    Effect.gen(function* () {
+      const notices = yield* Queue.unbounded<Notice>()
+
+      const client: HcClient = {
+        ...f.hc,
+        socketPath: "/run/hc.sock",
+        hello: Effect.fail(new HcTransportError({ method: "hello", message: "unused" })),
+        subscribe: () => Stream.fromQueue(notices),
+      }
+
+      const runtime = yield* make({ socket: client.socketPath, ...(yield* locator(client, START)) }).pipe(
+        Effect.provideService(HcConnector, { connect: () => Effect.succeed(client) }),
+        Effect.provide(Layer.mergeAll(FileSystem.layerNoop({}), Path.layer)),
+      )
+
+      const tell = (
+        type: string,
+        terminal: string,
+        data: Partial<api.Foreground> | { readonly status: api.Status } = {},
+      ) =>
+        Queue.offer(notices, Notices.Event({ event: { type, terminal, seq: 1, data } })).pipe(
+          Effect.andThen(Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow)),
+        )
+
+      yield* Queue.offer(notices, Notices.Subscribed({ result: { seq: 0, terminals: [] } }))
+      yield* Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow)
+
+      return { runtime, tell }
+    })
+
   it.effect(
     "events of other computers ask hc once for all clients, and again only after a terminal there changed",
     () =>
       Effect.gen(function* () {
         const f = fake([row("mb", "core-new")])
-        const notices = yield* Queue.unbounded<Notice>()
-
-        const client: HcClient = {
-          ...f.hc,
-          socketPath: "/run/hc.sock",
-          hello: Effect.fail(new HcTransportError({ method: "hello", message: "unused" })),
-          subscribe: () => Stream.fromQueue(notices),
-        }
-
-        const runtime = yield* make({ socket: client.socketPath, ...(yield* locator(client, START)) }).pipe(
-          Effect.provideService(HcConnector, { connect: () => Effect.succeed(client) }),
-          Effect.provide(Layer.mergeAll(FileSystem.layerNoop({}), Path.layer)),
-        )
-
+        const { runtime, tell } = yield* followed(f)
         const peer = { environmentName: "mb", target: "b-host", link: linked }
 
         const project = Effect.forEach(
@@ -589,13 +607,6 @@ describe("hc mirrors vibest's environments", () => {
 
         const questions = () => f.calls.splice(0).map(([method]) => method)
 
-        const tell = (type: string, terminal: string, data: Partial<api.Foreground> = {}) =>
-          Queue.offer(notices, Notices.Event({ event: { type, terminal, seq: 1, data } })).pipe(
-            Effect.andThen(Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow)),
-          )
-
-        yield* Queue.offer(notices, Notices.Subscribed({ result: { seq: 0, terminals: [] } }))
-        yield* Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow)
         questions()
         const shown = yield* project
         assert.lengthOf(shown.flat(), 100)
@@ -678,5 +689,32 @@ describe("hc mirrors vibest's environments", () => {
         assert.lengthOf(f.calls, 2)
       }
     }),
+  )
+
+  it.effect("an event about a terminal of another machine only drops the kept answer", () =>
+    Effect.gen(function* () {
+      const f = fake([row("mb", "core-new")])
+      const { runtime, tell } = yield* followed(f)
+      const seen: Array<unknown> = []
+      yield* runtime.events.pipe(
+        Stream.filter((e) => e.type !== "runtime"),
+        Stream.runForEach((e) => Effect.sync(() => seen.push(e))),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      const find = runtime.locate!({ environmentName: "mb", target: "b-host", link: linked }, asked(["s1"]))
+      yield* find
+      f.calls.length = 0
+      yield* tell("foreground", "mb/t7", { argv: ["sleep", "5"], cwd: "/tmp", name: "sleep", pid: 101 })
+      yield* tell("foreground", "mb/t7", { argv: ["zsh"], cwd: "/tmp", name: "zsh", pid: 100 })
+      yield* tell("status", "mb/t7", { status: { state: "working" } })
+      yield* find
+      assert.isEmpty(f.calls)
+      yield* tell("finished", "mb/t7")
+      assert.isEmpty(f.calls)
+      yield* find
+      assert.lengthOf(f.calls, 1)
+      yield* tell("status", "t3", { status: { state: "working" } })
+      assert.deepStrictEqual(seen, [{ type: "status", terminal: { address: "t3" }, status: "working" }])
+    }).pipe(Effect.scoped),
   )
 })
