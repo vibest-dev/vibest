@@ -1,0 +1,28 @@
+packages/mcp/test/stdio-stderr.test.ts
+  s_9828eb3d269b60::t_d22cdfea41656e 51
+  s_9828eb3d269b60::t_dd6797fad8065a 1,47-50,52-112
+  s_9828eb3d269b60::t_c955727049bfea 113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "93f7cb8c6e3358764fcfb6076bd69dc0f56eab81",
+  "prompts": {},
+  "sessions": {
+    "s_9828eb3d269b60": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f537dc04-a553-4523-8afa-fd3701489af9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1940100dd52789": 1,
+    "t_d22cdfea41656e": 1,
+    "t_dd6797fad8065a": 1,
+    "t_f8eaaa5e250332": 1,
+    "t_fccb73cb7d6c06": 1
+  }
+}
