@@ -1,0 +1,47 @@
+packages/desktop/features/sidebar/scripts/pinned-joined.json
+  s_5f1347ce57646a::t_92f38aca3eb362 1-5,10-13,15-18,20-23,25-33
+  s_5f1347ce57646a::t_96cc9f31367839 6-9,14,19,24
+  s_5f1347ce57646a::t_363751bd9a9b23 34
+packages/desktop/AGENTS.md
+  s_5f1347ce57646a::t_0165f21f5ab9c1 172-173
+packages/desktop/scripts/play.sh
+  s_5f1347ce57646a::t_2e7610e5eee4e6 46-47
+packages/desktop/features/sidebar/scripts/pinned-and-back.json
+  s_5f1347ce57646a::t_14ef7a8a61ae5a 1-49
+packages/desktop/features/sidebar/scripts/pinned-in-order.json
+  s_5f1347ce57646a::t_10f71bd182e2bf 1-45
+packages/desktop/features/sidebar/scripts/pinned-after-restart.json
+  s_5f1347ce57646a::t_1f428473878032 1-6,8-51,53-82
+  s_5f1347ce57646a::t_7a5606b168df5e 7,52
+packages/desktop/features/sidebar/scripts/pinned-joined-separated.json
+  s_5f1347ce57646a::t_363751bd9a9b23 43
+  s_5f1347ce57646a::t_cc1cf0abf88840 6-9,14,19,24,29,34
+  s_5f1347ce57646a::t_cdd7e02928933c 1-5,10-13,15-18,20-23,25-28,30-33,35-42
+docs/features/desktop.md
+  s_5f1347ce57646a::t_00c3076eb52ea7 43-51
+packages/desktop/features/sidebar/scripts/pinned-whole-project.json
+  s_5f1347ce57646a::t_a6dec6a50111fb 1-31,34-36,42-50
+  s_5f1347ce57646a::t_cd5305a0f70966 32-33,37-41
+  s_5f1347ce57646a::t_363751bd9a9b23 51
+packages/desktop/crates/client/src/start.rs
+  s_5f1347ce57646a::t_27a7644c45c6c4 90
+  s_5f1347ce57646a::t_83ee9af7d69cff 22
+  s_5f1347ce57646a::t_7a5606b168df5e 64-66
+  s_5f1347ce57646a::t_52eb12e1ca5fcf 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "60c7d6ca8471a88d509e65de52a267fba39eac17",
+  "prompts": {},
+  "sessions": {
+    "s_5f1347ce57646a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a516dc76-b7e9-4820-9fc3-d7950cbfe0b1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
