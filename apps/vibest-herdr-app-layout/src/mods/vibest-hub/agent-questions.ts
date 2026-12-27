@@ -70,7 +70,7 @@ export class AgentQuestions {
 
     for (const refs of reads.values()) {
       cx.spawn(async (task) => {
-        const requests = await sessionRequests(refs[0]).catch(() => [])
+        const requests = await sessionRequests(refs[0]).catch((): [] => [])
 
         for (const ref of refs) {
           const request = requests.find((each) => each.id === ref.requestId)

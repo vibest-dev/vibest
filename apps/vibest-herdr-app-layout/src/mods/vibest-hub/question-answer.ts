@@ -15,7 +15,7 @@ export const fieldsOfRequest = (request: Request): readonly Field[] =>
 export const takesWords = (field: Field): boolean => !field.options || field.custom === true
 
 export const offers = (request: Request) => {
-  if ("fields" in request) return []
+  if ("fields" in request) return [] as const
 
   return [
     { decision: "once", label: "Yes" },

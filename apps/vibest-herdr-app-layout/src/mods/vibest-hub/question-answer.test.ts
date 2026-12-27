@@ -8,7 +8,7 @@ import { askKey, AttentionSelection } from "./attention-selection.ts"
 import { fieldsOfRequest, offers, QuestionAnswer } from "./question-answer.ts"
 
 const ref = { environmentId: MINI, sessionId: "ses_1", requestId: "r1", createdAt: 10 }
-const permission = { id: "r1", title: "Check", action: "command", detail: "ls", facts: [], always: null }
+const permission: Request = { id: "r1", title: "Check", action: "command", detail: "ls", facts: [], always: null }
 
 const question = {
   id: "r1",

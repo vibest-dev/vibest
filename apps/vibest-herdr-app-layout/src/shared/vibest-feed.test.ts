@@ -363,7 +363,7 @@ it("reads attention and automations with the lists, then writes only what a row 
   await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
   expect(written).toEqual(new Set([STATE]))
   written.clear()
-  const form = { id: "r1", title: "Private question", fields: [], metadata: { kind: "question" }, facts: [] }
+  const form = { id: "r1", title: "Private question", fields: [], metadata: { kind: "question" }, facts: [] } as const
   const created = row({ type: "form.created", data: { sessionId: "s1", form } })
   more(new TextEncoder().encode(`data: ${created}\n\n`))
   const counts = () => VIEW.hubCounts.parse(stored.get(VIEW.hubCounts.key) ?? "").attention

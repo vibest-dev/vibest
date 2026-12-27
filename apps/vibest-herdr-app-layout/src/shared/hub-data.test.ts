@@ -1,5 +1,5 @@
 import type { Attention } from "@vibest/schema/attention"
-import { waiting } from "@vibest/state/asked"
+import { type Request, waiting } from "@vibest/state/asked"
 import { sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { emptyState } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
@@ -42,7 +42,7 @@ it("counts each request beside the same session's open item, not the item itself
   const state = { ...emptyState(""), sessions: [agent] }
   const requests = await openRequests(LOCAL, [agent.session], [], async () => [{ id: "r1" }])
   const listed = hubListed(NO_HUB, LOCAL, { attention: [{ ...ask(1, 5), sessionId }], automations: [], requests })
-  const permission = { id: "r2", title: "Check", action: "command", detail: "ls", facts: [], always: null }
+  const permission: Request = { id: "r2", title: "Check", action: "command", detail: "ls", facts: [], always: null }
   const opened = event("permission.asked", { sessionId, permission })
   const both = hubEvent(hubEvent(listed, opened), opened)
 

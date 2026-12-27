@@ -23,7 +23,7 @@ export const openRequests = async (
 
   const lists = await Promise.all(
     agents.map(async ({ session }) => {
-      const requests = await read(session).catch(() => [])
+      const requests = await read(session).catch((): [] => [])
 
       return requests.map(({ id }) => ({
         environmentId,
