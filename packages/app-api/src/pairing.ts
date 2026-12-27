@@ -3,7 +3,7 @@ import { GUEST_PATH } from "@vibest/protocol/groups/environment"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PhoneLink } from "@vibest/schema/phone-link"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Effect, Layer, ManagedRuntime, Predicate } from "effect"
+import { Effect, Layer, ManagedRuntime, Predicate, Schedule } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 
 import { type Problem, problemOf } from "./connection-problem.ts"
@@ -29,6 +29,7 @@ export type Invite = PhoneLink.Link | { readonly computer: Computer }
 
 const ENTER = "/auth/enter"
 const ANSWER_WAIT = "20 seconds"
+const ASK_AGAIN = "2 seconds"
 
 const parsed = (text: string): URL | null => {
   try {
@@ -76,6 +77,7 @@ export const signOut = async (computer: Computer, phone: Phone): Promise<boolean
           HttpClientRequest.bearerToken(computer.token),
         ),
       ).pipe(
+        Effect.retry({ times: 1, schedule: Schedule.spaced(ASK_AGAIN) }),
         Effect.map(({ status }) => status < 300 || status === 401 || status === 404),
         Effect.timeout(ANSWER_WAIT),
         Effect.orElseSucceed(() => false),
