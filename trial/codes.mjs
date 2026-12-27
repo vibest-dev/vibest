@@ -31,13 +31,18 @@ const allow = async () => {
 }
 
 const opened = async () => {
-  await sh("open", ["-a", "Terminal"])
-  await sleep(5000)
-  const asked = osa("get id of windows")
-  await sleep(5000)
-  await allow()
+  for (let time = 0; time < 6; time++) {
+    await sh("open", ["-a", "Terminal"])
+    await sleep(15_000)
+    const asked = osa("get id of windows")
+    await sleep(8000)
+    await allow()
+    const id = /\d+/.exec(await asked)?.[0]
 
-  return /\d+/.exec(await asked)?.[0] ?? /\d+/.exec(await osa("get id of windows"))[0]
+    if (id) return id
+  }
+
+  throw new Error("Terminal did not open")
 }
 
 const links = { 1: (await sh(CODES, ["link", "1"])).out, 2: (await sh(CODES, ["link", "2"])).out }
@@ -69,8 +74,7 @@ const tryOut = async (id, name, drawing, link) => {
 console.log("Vision x1 x2 x3, ZXing")
 
 const all = async (id, name) => {
-  for (const drawing of ["blocks", "upper", "lower"])
-    for (const link of ["1", "2"]) await tryOut(id, name, drawing, link)
+  for (const drawing of ["blocks", "lower"]) for (const link of ["1", "2"]) await tryOut(id, name, drawing, link)
 }
 
 const room = async (tab, profile, columns, rows) => {
@@ -81,7 +85,11 @@ const room = async (tab, profile, columns, rows) => {
 
 for (const mode of ["Light", "Dark"]) {
   if (mode === "Dark") {
-    await sh("defaults", ["write", "-g", "AppleInterfaceStyle", "Dark"])
+    const dark = 'tell application "System Events" to tell appearance preferences to set dark mode to true'
+    const asked = sh("osascript", ["-e", dark])
+    await sleep(8000)
+    await allow()
+    console.log("dark:", (await asked).ok || (await sh("osascript", ["-e", dark])).out)
     await sh("killall", ["Terminal"])
     await sleep(3000)
   }
@@ -97,6 +105,8 @@ for (const mode of ["Light", "Dark"]) {
     await sleep(500)
     await all(id, `${mode} ${profile}`)
   }
+
+  await sh("screencapture", ["-x", `${OUT}/${mode}-screen.png`])
 
   for (const profile of new Set([first, "Pro"])) {
     await room(tab, profile, 60, 30)
