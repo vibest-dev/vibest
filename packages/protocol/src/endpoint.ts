@@ -79,7 +79,11 @@ export interface Defined<E> {
 
 export type DefinedEndpoints<G> = G extends Defined<infer E> ? E : never
 
-const baseGroup = (name: string, spec: GroupSpec, endpoints: GroupEndpoints) => {
+const baseGroup = <const Name extends string, const A extends GroupEndpoints>(
+  name: Name,
+  spec: GroupSpec,
+  endpoints: A,
+) => {
   const description = Predicate.isString(spec) ? spec : spec.description
   const made = HttpApiGroup.make(`server.${name}`).add(...endpoints)
 
@@ -90,39 +94,29 @@ const baseGroup = (name: string, spec: GroupSpec, endpoints: GroupEndpoints) => 
   ).annotateMerge(OpenApi.annotations({ title: name, description }))
 }
 
-export function group<const Name extends string, const A extends GroupEndpoints>(
+function defined<E>(): <G>(group: G) => G & Defined<E>
+function defined() {
+  return <G>(group: G): G => group
+}
+
+export const group = <const Name extends string, const A extends GroupEndpoints>(
   name: Name,
   description: string,
   ...endpoints: A
-): HttpApiGroup.HttpApiGroup<`server.${Name}`, A[number], false> & Defined<A[number]>
-export function group(name: string, description: string, ...endpoints: GroupEndpoints): HttpApiGroup.Constraint {
-  return baseGroup(name, description, endpoints)
-}
+) => baseGroup(name, description, endpoints).pipe(defined<A[number]>())
 
-export function protocolGroup<const Name extends string, const A extends GroupEndpoints>(
+export const protocolGroup = <const Name extends string, const A extends GroupEndpoints>(
   name: Name,
   description: string,
   ...endpoints: A
-): HttpApiGroup.HttpApiGroup<`server.${Name}`, HttpApiEndpoint.AddMiddleware<A[number], ProtocolMiddleware>, false> &
-  Defined<A[number]>
-export function protocolGroup(
-  name: string,
-  description: string,
-  ...endpoints: GroupEndpoints
-): HttpApiGroup.Constraint {
-  return baseGroup(name, description, endpoints).middleware(ProtocolMiddleware)
-}
+) => baseGroup(name, description, endpoints).middleware(ProtocolMiddleware).pipe(defined<A[number]>())
 
-export function callerGroup<const Name extends string, const A extends GroupEndpoints>(
+export const callerGroup = <const Name extends string, const A extends GroupEndpoints>(
   name: Name,
   spec: GroupSpec,
   ...endpoints: A
-): HttpApiGroup.HttpApiGroup<
-  `server.${Name}`,
-  HttpApiEndpoint.AddMiddleware<HttpApiEndpoint.AddMiddleware<A[number], CallerMiddleware>, ProtocolMiddleware>,
-  false
-> &
-  Defined<A[number]>
-export function callerGroup(name: string, spec: GroupSpec, ...endpoints: GroupEndpoints): HttpApiGroup.Constraint {
-  return baseGroup(name, spec, endpoints).middleware(CallerMiddleware).middleware(ProtocolMiddleware)
-}
+) =>
+  baseGroup(name, spec, endpoints)
+    .middleware(CallerMiddleware)
+    .middleware(ProtocolMiddleware)
+    .pipe(defined<A[number]>())
