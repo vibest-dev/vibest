@@ -26,7 +26,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   only conversation is pinned moves there as a whole, and one whose conversations are all pinned stays as a plain line
   that opens the project. Pinned helpers stay in the Agents panel only.
 - **Spaces** under them: plain herdr spaces for quick terminals.
-- **The name** at the top: the program and the name of the conversation in the middle. A window Herdr opens over it to peek at another agent leaves the name as it is. The start page says "New session" there,
+- **The name** at the top: the program and the name of the conversation in the middle. A window Herdr opens over it to peek at another agent leaves the name as it is. After the name stands the computer it runs on, when it is not this one; the start page shows it beside the folder. The start page says "New session" there,
   with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation
   shows its start page. A conversation handed to another program stays selected, and the middle says "Starting…" until
   that program's terminal opens. A helper started from another computer counts under its starter.

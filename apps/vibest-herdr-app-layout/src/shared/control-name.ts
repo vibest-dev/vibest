@@ -33,6 +33,9 @@ const placeLabel = (environmentId: string, label?: string | null): string | unde
 export const environmentName = (place: Pick<EnvironmentPlace, "environmentId" | "label">, local: string): string =>
   place.label === null ? local : (placeLabel(place.environmentId, place.label) ?? "Remote environment")
 
+export const otherComputer = (place: Pick<EnvironmentPlace, "environmentId" | "label">): string | null =>
+  environmentName(place, "") || null
+
 export const projectName = (group: ProjectGroup): string => {
   const member = group.members[0]
 
