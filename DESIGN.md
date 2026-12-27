@@ -122,6 +122,7 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
+  sm_semibold: { fontFamily: Geist, fontSize: 14px, fontWeight: 600, lineHeight: 20px } # ours
   sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
@@ -168,6 +169,7 @@ opacity:
   scrim: 0.32 # follows dialog-backdrop.scrim
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
+  sidebar_active_dark: 0.12 # ours
 components:
   pane:
     frame: "{spacing.1}" # ours
@@ -219,9 +221,9 @@ components:
     padding: "{spacing.2}" # ours
     typography: "{typography.sm}" # ours
   sidebar-menu-button:
-    height: 32px # follows
-    rounded: "{rounded.md}" # differs: the corner of a tab and of a row in a list
-    padding: "{spacing.2}" # follows
+    height: 36px # differs: room for a project tile
+    rounded: "{rounded.lg}" # differs: follows the group around it
+    padding: 9px # differs: half a tile
     typography: "{typography.sm}" # follows
   menu-popup:
     rounded: "{rounded.lg}" # follows
@@ -403,7 +405,9 @@ the 50 % that Rune's kit fixes.
   close button; on another it lies over the end of the name under the pointer. coss ui has no tabs that close.
 - **Segmented control.** Two to four short words that exclude each other. Track `accent`, item `background` with a small shadow in
   light and `selected` in dark, no line.
-- **Row of the sidebar.** `1` apart. Tile or icon, name, state word at the right.
+- **Row of the sidebar.** 4 points apart, 6 around open groups. Tile or icon, name, state word at the right. Group names use
+  `sm_semibold`. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses
+  `background` with the control shadow in light and 12% white in dark.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in

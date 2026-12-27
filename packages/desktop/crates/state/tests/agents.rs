@@ -72,26 +72,19 @@ fn live(number: u8) -> LiveSession {
 }
 
 #[test]
-fn the_pinned_agents_come_first_and_those_put_away_are_left_out() {
+fn only_main_sessions_in_the_sidebar_order_are_visited() {
     let groups = groups();
-    let mut tabs = Inventory::default();
-    let order = |tabs: &Inventory| {
-        let agents = agent_order(&groups, tabs, |of| *of == pane(4));
-        agents.iter().map(|agent| agent.id().to_string()).collect::<Vec<_>>()
-    };
-    assert_eq!(order(&tabs), [id(4), id(1), id(2)]);
-    tabs.prune(&LiveSessions {
-        sessions: vec![live(1)],
-        ..LiveSessions::default()
-    });
-    tabs.put_away(&ProjectKey::repository("shop"), &pane(1));
-    assert_eq!(order(&tabs), [id(4), id(2)]);
+    let agents = agent_order(&groups, &[pane(4), pane(3), pane(2)]);
+    assert_eq!(
+        agents.iter().map(|agent| agent.id().to_string()).collect::<Vec<_>>(),
+        [id(4), id(2)]
+    );
 }
 
 #[test]
 fn the_next_agent_comes_after_the_one_on_screen_and_the_row_goes_round() {
     let groups = groups();
-    let agents = agent_order(&groups, &Inventory::default(), |_| false);
+    let agents = agent_order(&groups, &[pane(1), pane(2), pane(4)]);
     let helper = session(3, Some(2));
     let from = |group: usize, session: &Session, by| agent_after(&agents, Some((&groups[group], session)), by);
     assert_eq!(from(0, agents[0], 1), 1);

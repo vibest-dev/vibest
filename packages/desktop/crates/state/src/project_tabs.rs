@@ -223,12 +223,10 @@ impl Entries {
                     if &now.project_key != project {
                         return false;
                     }
-                    if tab.top_level && !now.is_top {
-                        if active.as_ref() == Some(&tab.row) {
-                            let machine = now.parent_environment_id.as_deref().unwrap_or(on);
-                            parent = now.parent_id.as_ref().map(|id| RowId::session(machine, id));
-                        }
-                        return false;
+                    // A remote starter may arrive later. Its helper keeps the same pane.
+                    if tab.top_level && !now.is_top && active.as_ref() == Some(&tab.row) {
+                        let machine = now.parent_environment_id.as_deref().unwrap_or(on);
+                        parent = now.parent_id.as_ref().map(|id| RowId::session(machine, id));
                     }
                     if !now.title.is_empty() {
                         tab.title.clone_from(&now.title);

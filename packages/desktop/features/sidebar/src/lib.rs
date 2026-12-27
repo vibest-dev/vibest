@@ -8,36 +8,46 @@
 
 mod machines;
 mod projects;
+mod rows;
 
-use rune::{Cursor, Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Kit, KitCx as _, MenuItem, context_menu};
-use vibest_client::store::{Page, STORE};
+use rune::{Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::{Kit, KitCx as _, MenuEntry, MenuItem, context_menu};
+use vibest_client::store::{Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::groups::ProjectGroup;
-use vibest_state::identity::ProjectKey;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::machine_links::machine_link_rows;
+use vibest_state::splits::Item;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
-use vibest_ui::parts::{bar, icon_button};
+use vibest_ui::parts::{bar, icon_button, sidebar_row, sidebar_selected};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP, LIST_ROW_HEIGHT, PANE_FRAME, SIDEBAR_MENU_BUTTON_HEIGHT,
-    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_ICON, SPACING_1, SPACING_1_5, SPACING_2, SPACING_4, TEXT_SM, TEXT_XS,
+    BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
+    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SPACING_1 as ROW_GAP, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
     TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
-const ROW_GAP: f32 = SPACING_1;
-/// Beside a row, and in it.
+/// The shell accounts for the first four points.
 const SIDE: f32 = SPACING_1_5 - PANE_FRAME;
-const PAD: f32 = SPACING_2;
 const BOTTOM: f32 = SPACING_4;
 
-type GroupItems = fn(&App, &ProjectGroup, &Kit, bool) -> Vec<El>;
+#[derive(Clone, Copy)]
+pub struct Rows {
+    pub add: fn(&App, &ProjectKey, bool, &Kit) -> El,
+    pub program: fn(&Store, &ProjectGroup, &RowId) -> &'static vibest_ui::apps::Row,
+    pub edit: fn(&mut App, &ProjectKey, &RowId, &mut Tx),
+    pub editing: fn(&App) -> bool,
+    pub field: fn(&App, &RowId, &Kit) -> Option<El>,
+    pub open: fn(&mut App, &ProjectKey, &Item, PointerPress, &mut Tx),
+    pub menu: fn(&App, &ProjectKey, &Item, (f32, f32)) -> Vec<MenuEntry>,
+}
 
 #[derive(Default)]
 struct Sidebar {
-    items: Option<GroupItems>,
+    rows: Option<Rows>,
+    edges: [bool; 2],
     /// The project whose menu is open.
     menu: Option<projects::Open>,
     /// Where the menu of the list itself is open.
@@ -47,7 +57,7 @@ struct Sidebar {
     added: Option<String>,
     archiving: Vec<projects::Archiving>,
     /// The project that the list was last scrolled to.
-    shown: Option<ProjectKey>,
+    shown: Option<String>,
 }
 
 static SIDEBAR: Slot<Sidebar> = Slot::new();
@@ -61,8 +71,8 @@ pub fn register(app: &mut Builder) {
     projects::register(app);
 }
 
-pub fn join(app: &mut App, items: GroupItems) {
-    app[&SIDEBAR].items = Some(items);
+pub fn join(app: &mut App, rows: Rows) {
+    app[&SIDEBAR].rows = Some(rows);
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -72,8 +82,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let state = &store.snapshot().state;
     let is_connected = state.note.is_empty();
     let hubs = [
-        hub(app, Page::Attention, "Attention", store.attention_count(), &p),
-        hub(app, Page::Automation, "Automation", store.automation_count(), &p),
+        hub(app, Page::Attention, "Attention", store.attention_count(), &k),
+        hub(app, Page::Automation, "Automation", store.automation_count(), &k),
     ];
     let unread: Vec<String> = [List::Projects, List::Sessions]
         .iter()
@@ -93,13 +103,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .px(PAD)
             .pt(PAD)
     });
-    let groups = store.groups().iter();
-    let rows: Vec<El> = groups.map(|group| projects::project_row(app, group, &k)).collect();
     let links = match is_connected {
         true => machine_link_rows(&state.environments),
         false => vec![],
     };
-    let links = links.into_iter().map(|link| machines::machine_row(app, link, &k));
+    let rows = rows::projects(app, links, unread, &k);
     let list = col()
         .key("sidebar-lists")
         .label("Projects")
@@ -110,51 +118,50 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .gap(ROW_GAP)
         .pb(BOTTOM)
         .scroll(ScrollSpec::default())
+        .on_scroll_offset_state(|app: &mut App, pos, _| {
+            let edges = [pos.offset[1] > 0., pos.offset[1] < pos.max[1]];
+            if app[&SIDEBAR].edges != edges {
+                app[&SIDEBAR].edges = edges;
+            }
+        })
         .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| app[&SIDEBAR].list_menu = Some(at))
         .child(heading(&state.note, &k))
         .children(empty)
-        .children(rows)
-        .children(links)
-        .children(unread.into_iter().map(|line| machines::unread_row(line, &k)));
+        .child(rows);
+    let rule = |at: usize| {
+        let reserved = el().mx(SIDE + PAD).h(BORDER_LINE);
+        if app[&SIDEBAR].edges[at] {
+            reserved.fill(p.border)
+        } else {
+            reserved
+        }
+    };
     col()
         .w_full()
         .h_full()
         // The button that hides it stands over it, in the window.
         .child(col().w_full().pt(PANE_FRAME).window_drag().child(bar()))
-        .child(col().w_full().pt(PAD).pb(ROW_GAP).gap(ROW_GAP).children(hubs))
+        .child(
+            col()
+                .w_full()
+                .pt(BAR_PAD + ROW_GAP)
+                .pb(INLINE_GAP)
+                .gap(ROW_GAP)
+                .children(hubs),
+        )
+        .child(rule(0))
         .child(list)
+        .child(rule(1))
         .child(footer(&k))
 }
 
-/// A row of the sidebar; `on` while it is the one on screen.
-fn line(on: bool, p: &Palette) -> El {
-    let line = row()
-        .focusable(true)
-        .focus_selected(on)
-        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
-        .mx(SIDE)
-        .px(PAD)
-        .gap(INLINE_GAP)
-        .center_y()
-        .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
-        .cursor(Cursor::Pointer);
-    match on {
-        true => line.fill(p.selected),
-        false => line.hover_fill(p.accent),
-    }
-}
-
 fn name(words: &str, p: &Palette) -> El {
-    text(words)
-        .font(TEXT_SM)
-        .color(p.foreground)
-        .truncate()
-        .shrink()
-        .min_w(0.0)
+    text(words).font(TEXT_SM).color(p.foreground).truncate_fade()
 }
 
 /// The row of a page that is about every project, with how many wait there.
-fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) -> El {
+fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     let on = *app[&STORE].page() == page;
     let (key, glyph): (_, &'static Icon) = match page {
         Page::Attention => ("attention", &icons::ATTENTION),
@@ -171,11 +178,12 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) ->
             .font(TEXT_XS)
             .color(tone)
     });
-    line(on, p)
-        .key(key)
+    let line = sidebar_row(&p).mx(SIDE).focus_selected(on).a11y_selected(on);
+    let line = if on { sidebar_selected(line, k) } else { line };
+    line.key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
         .child(icon(glyph, SIZE_ICON).color(if on { p.foreground } else { p.muted_foreground }))
-        .child(name(label, p).grow(1.0))
+        .child(name(label, &p).grow(1.0))
         .children(count)
 }
 
@@ -185,7 +193,7 @@ fn heading(note: &str, k: &Kit) -> El {
     let add = icon_button(&icons::PLUS, "Add project", false).on_press(projects::add);
     row()
         .w_full()
-        .h(LIST_ROW_HEIGHT)
+        .h(ROW)
         .pl(SIDE + PAD)
         .pr(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.)
         .gap(INLINE_GAP)
@@ -209,7 +217,7 @@ fn footer(k: &Kit) -> El {
         .on_press(|app: &mut App, _: &mut Tx| app[&STORE].open(Page::Settings));
     row()
         .w_full()
-        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
+        .h(ROW - ROW_GAP)
         // The glyph stands under those of the rows.
         .px(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.0)
         .center_y()

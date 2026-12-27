@@ -100,10 +100,16 @@ pub fn harness_label(harness: &str) -> &str {
 /// The longer side of a glyph, in sizes of the card.
 const GLYPH: f32 = 0.6;
 
+/// Just the colour can be seen behind the first icon in the sidebar.
+pub fn back(app: &Row, size: f32) -> El {
+    card(rune::hex(app.card).unwrap_or(Color::BLACK), size)
+}
+
 fn app_card(app: &'static Row, size: f32, k: &Kit) -> El {
-    let color = |text| rune::hex(text).unwrap_or(Color::BLACK);
-    let glyph = icon(&app.glyph, size * GLYPH).icon_one_color().color(color(app.ink));
-    let card = card(color(app.card), size).child(glyph);
+    let glyph = icon(&app.glyph, size * GLYPH)
+        .icon_one_color()
+        .color(rune::hex(app.ink).unwrap_or(Color::BLACK));
+    let card = back(app, size).child(glyph);
     match k.dark {
         // A black card has an edge there too.
         true => card.border(0.5, Color::WHITE.alpha(0.2)),

@@ -39,8 +39,13 @@
     },
     {
       "t": 3.67,
+      "type": "move",
+      "key": "split-row-1"
+    },
+    {
+      "t": 4.37,
       "type": "tap",
-      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+      "key": "preview-pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
     }
   ],
   "expect": [

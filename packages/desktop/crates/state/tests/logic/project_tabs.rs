@@ -73,6 +73,25 @@ pub fn expected(mut answer: Value, input: &Value, call: &str) -> Value {
                 answer["byProject"]["shop"] = kept;
             }
             let after = &mut answer["byProject"]["shop"];
+            // A helper loses its sidebar slot, not its inventory entry or its pane.
+            if let Some(mut demoted) = before["entries"]
+                .as_array()
+                .and_then(|entries| {
+                    entries.iter().find(|entry| {
+                        entry["topLevel"] == true
+                            && input["sessions"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .any(|s| s["sessionId"] == entry["sessionId"] && s["isTop"] == false)
+                    })
+                })
+                .cloned()
+            {
+                demoted["topLevel"] = json!(false);
+                after["entries"].as_array_mut().unwrap().push(demoted);
+                after["mru"] = before["mru"].clone();
+            }
             let selected = after["activeKey"].clone();
             if let Some(recent) = after["mru"].as_array_mut()
                 && recent.contains(&selected)

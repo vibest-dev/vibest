@@ -112,14 +112,16 @@ fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
             if !app[&STORE].panel().layout.accepts(moved, &over, side) {
                 return None;
             }
-            Some((
+            Some(split::Offer {
                 side,
-                match (moved, side) {
+                landing: None,
+                words: match (moved, side) {
                     (Moved::Place(_), None) => "Swap",
                     (Moved::Tab(_), None) => "Move tab here",
                     (_, Some(_)) => "Split",
-                },
-            ))
+                }
+                .into(),
+            })
         },
         move |app, moved, side, _| change_panel(app, |panel| panel.layout.drop_on(moved, &target, side)),
     )

@@ -38,7 +38,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t9\" and .itemSelected)",
+    "any(.elements[]; .key == \"project-h/cards\" and .itemSelected)",
     "any(.elements[]; .key == \"terminal-t9\" and .focused)",
     "all(.elements[]; .key != \"start-page-h/cards\")"
   ]

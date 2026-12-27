@@ -1,0 +1,20 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.2,
+      "type": "tap",
+      "key": "attention"
+    },
+    {
+      "t": 0.7,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"attention\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-menu-rename\")",
+    "all(.elements[]; .key != \"tab-menu-open-right\")"
+  ]
+}
