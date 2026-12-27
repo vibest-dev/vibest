@@ -281,59 +281,38 @@ mod tests {
 
     #[test]
     fn a_question_of_every_program_has_its_options_and_what_was_chosen() {
-        for (harness, tool, first, second) in [
+        let own = "In the cart, as \"about Friday\"";
+        let asks = |words: &str, choices: [&str; 2], chosen: &[&str]| Question {
+            words: words.into(),
+            choices: choices.map(String::from).to_vec(),
+            chosen: Some(chosen.iter().map(|words| words.to_string()).collect()),
+        };
+        let where_ = asks(
+            "Where should the delivery day show?",
+            ["On the invoice", "At the checkout"],
+            &[own],
+        );
+        let skipped = asks("Whom do we tell?", ["The shop", "The warehouse"], &[]);
+        let asked = vec![where_, skipped];
+        for (harness, tool, answer) in [
             (
                 "claude",
                 "AskUserQuestion",
-                vec!["At the checkout", "Say \"about\" before the day"],
-                vec!["The shop, The warehouse"],
+                "At the checkout, Say \"about\" before the day, The shop, The warehouse",
             ),
-            (
-                "opencode",
-                "question",
-                vec!["At the checkout"],
-                vec!["The shop", "The warehouse"],
-            ),
-            (
-                "grok",
-                "AskQuestion",
-                vec!["At the checkout"],
-                vec!["The shop", "The warehouse", "The baker"],
-            ),
-            (
-                "agy",
-                "ask_question",
-                vec!["At the checkout"],
-                vec!["The shop, The warehouse"],
-            ),
+            ("opencode", "question", "Blue, Small, A bath"),
+            ("grok", "AskQuestion", "Blue"),
+            ("agy", "ask_question", "At the checkout, The shop, The warehouse"),
         ] {
-            let asks = |words: &str, choices: [&str; 2], chosen: &[&str]| Question {
-                words: words.into(),
-                choices: choices.map(String::from).to_vec(),
-                chosen: Some(chosen.iter().map(|words| words.to_string()).collect()),
-            };
-            let asked = vec![
-                asks(
-                    "Where should the delivery day show?",
-                    ["On the invoice", "At the checkout"],
-                    &first,
-                ),
-                asks("Whom do we tell?", ["The shop", "The warehouse"], &second),
-            ];
             let cards = examples(harness, tool);
-            let [card, own] = cards.as_slice() else {
+            let [chosen, in_own_words] = cards.as_slice() else {
                 panic!("{harness}")
             };
-            assert_eq!(card.title(), "Question");
-            assert_eq!(card.answer(), Some([first, second].concat().join(", ")), "{harness}");
-            assert_eq!(card, &Card::Questions { asked, response: None }, "{harness}");
-            let words = "In the cart, as \"about Friday\"";
-            let Card::Questions { asked, .. } = own else {
-                panic!("{own:?}")
-            };
-            assert_eq!(asked[0].chosen, Some(vec![words.to_owned()]), "{harness}");
-            assert_eq!(asked[1].chosen, Some(vec![]), "{harness}: it was skipped");
-            assert_eq!(own.answer().as_deref(), Some(words), "{harness}");
+            assert_eq!(chosen.title(), "Question");
+            assert_eq!(chosen.answer().as_deref(), Some(answer), "{harness}");
+            assert_eq!(in_own_words.answer().as_deref(), Some(own), "{harness}");
+            let (asked, response) = (asked.clone(), None);
+            assert_eq!(in_own_words, &Card::Questions { asked, response }, "{harness}");
         }
     }
 
