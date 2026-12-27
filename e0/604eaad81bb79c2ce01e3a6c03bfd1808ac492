@@ -1,0 +1,18 @@
+walk/model_r31.mjs
+  h_66d22fd53e2972 141,148
+walk/walk_desktop.py
+  h_66d22fd53e2972 167-168,290-295,300-302,317,336-338,383
+walk/walk_herdr.py
+  h_66d22fd53e2972 78-79,91-102,124,127,131,134-142,145,150,167-170,172-189,240,250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e0604eaad81bb79c2ce01e3a6c03bfd1808ac492",
+  "prompts": {},
+  "humans": {
+    "h_66d22fd53e2972": {
+      "author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
