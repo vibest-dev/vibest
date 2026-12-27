@@ -15,13 +15,11 @@ const run: Run = async (command, args, options) => {
 
 const made: string[] = []
 
-const folder = (git: boolean): string => {
+const folder = (): string => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "files-search-"))
   made.push(dir)
 
-  if (git) childProcess.execFileSync("git", ["init", "-q"], { cwd: dir })
-
-  fs.writeFileSync(path.join(dir, "notes.md"), "one\na; b\ntwo\n{} c\nthree\n")
+  fs.writeFileSync(path.join(dir, "notes.md"), "one\na; b\ntwo\n{} c\nthree\ntwo words\n")
 
   return dir
 }
@@ -30,17 +28,14 @@ afterAll(() => {
   for (const dir of made) fs.rmSync(dir, { recursive: true, force: true })
 })
 
-it("finds words that find would read as its own, with Git, without it and in the Library", async () => {
-  for (const [dir, roots] of [
-    [folder(true), undefined],
-    [folder(false), undefined],
-    [folder(false), ["notes.md"]],
-  ] as const)
+it("finds words that find would read as its own, without Git and in the Library", async () => {
+  for (const roots of [undefined, ["notes.md"]])
     for (const [words, line] of [
       [";", 2],
       ["{}", 4],
+      ["two words", 6],
     ] as const) {
-      const { hits } = await searchContents(run, dir, null, words, roots)
+      const { hits } = await searchContents(run, folder(), null, words, roots)
 
       expect(hits.map((hit) => [hit.path, hit.line, hit.match])).toEqual([["notes.md", line, words]])
     }

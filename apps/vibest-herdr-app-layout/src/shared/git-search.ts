@@ -8,7 +8,7 @@ export type Run = (
 
 export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"]
 
-const SEARCH = `export words=$1; shift
+const SEARCH = `export words="$1"; shift
 exec 3>&1
 status=$(exec 4>&1; { (
 if [ "$1" = . ] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
