@@ -171,6 +171,7 @@ mod tests {
             address: None,
             status: AgentStatus::Idle,
             branch: String::new(),
+            away: false,
         }
     }
 

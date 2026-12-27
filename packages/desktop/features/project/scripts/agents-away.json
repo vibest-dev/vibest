@@ -1,0 +1,38 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/environment": {
+      "environmentId": "00000000-0000-4000-8000-000000000001",
+      "guests": [],
+      "cursor": {},
+      "data": [
+        {
+          "name": "mac-mini",
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "target": {
+            "type": "ssh",
+            "destination": "mac-mini"
+          },
+          "status": "unreachable",
+          "why": "mac-mini does not answer"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-agents"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture\")",
+    "(first(.elements[] | select(.key == \"agent-00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture\")) | .rect) as $card | all(.elements[]; .text != \"Working\" or .rect[0] < $card[0] or .rect[1] < $card[1] or .rect[1] >= $card[1] + $card[3])"
+  ]
+}

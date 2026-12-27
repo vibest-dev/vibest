@@ -4,7 +4,7 @@ use vibest_state::agents::{Statuses, agent_after, agent_order, agent_status};
 use vibest_state::groups::{ProjectGroup, group_agents, main_session, project_groups};
 use vibest_state::handoff::Handoff;
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::model::{AgentStatus, Session, running_agents, shown_status};
+use vibest_state::model::{AgentStatus, Session, mark_away, running_agents, shown_status};
 use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions, LiveTerminal, TabEntry};
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
 use vibest_state::watch::{empty_state, projects_read, sessions_read};
@@ -34,6 +34,7 @@ fn session(number: u8, started_by: Option<u8>) -> Session {
         address: None,
         status: AgentStatus::Idle,
         branch: String::new(),
+        away: false,
     }
 }
 
@@ -197,4 +198,21 @@ fn an_agent_started_from_another_machine_is_a_helper_of_the_one_that_started_it(
     assert!(running_agents(&shop.sessions, &shop.tops[0]).is_empty());
     let handoff = Handoff::new(&helpers[0], SessionHandoffInput::default());
     assert!(matches!(handoff, Handoff::Helper(..)));
+}
+
+#[test]
+fn an_agent_of_a_machine_that_is_away_has_no_live_state() {
+    let mut state = empty_state("");
+    let mini = json!({
+        "name": "mac-mini", "environmentId": HERE, "target": { "type": "ssh", "destination": "mac-mini" },
+        "status": "unreachable"
+    });
+    state.environments = vec![serde_json::from_value(mini).unwrap()];
+    state.sessions = vec![session(1, None)];
+    state.sessions[0].status = AgentStatus::Working;
+    mark_away(&mut state);
+    assert_eq!(shown_status(&state.sessions[0]), AgentStatus::Unknown);
+    state.environments.clear();
+    mark_away(&mut state);
+    assert_eq!(shown_status(&state.sessions[0]), AgentStatus::Working);
 }

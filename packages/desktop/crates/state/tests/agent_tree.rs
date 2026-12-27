@@ -40,6 +40,7 @@ fn agent(number: u8, started_by: Option<u8>, status: AgentStatus) -> AgentCard {
             address: None,
             status,
             branch: String::new(),
+            away: false,
         },
         role: None,
         started_by: None,

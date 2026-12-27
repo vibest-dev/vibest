@@ -10,6 +10,7 @@ use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
 use vibest_state::identity::{Field, ProjectKey};
+use vibest_state::model::{environment_place, is_disconnected};
 use vibest_state::project_page::StartPlace;
 use vibest_state::start::short_path;
 use vibest_ui::apps::{self, harness_label, row_of};
@@ -61,7 +62,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     let refused = store
         .start_refusal(&group.key)
         .map(|(harness, why)| format!("Couldn't start {}: {why}", harness_label(harness)));
-    let failed = view.failed.then(|| "Couldn't load harnesses".to_string());
+    let failed = view.failed.then(|| {
+        let state = &store.snapshot().state;
+        let away = is_disconnected(state, &at.environment_id);
+        let machine = away.then(|| environment_place(state, &at.environment_id).label);
+        match machine.flatten() {
+            Some(machine) => format!("{machine} is disconnected."),
+            None => "Couldn't load harnesses".to_string(),
+        }
+    });
     let status = match store.starting_in(&group.key) {
         Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
         None if view.loading => Some("Loading harnesses…".into()),
