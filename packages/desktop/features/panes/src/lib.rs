@@ -150,6 +150,10 @@ fn without_project(store: &Store, k: &Kit) -> El {
 
 /// Gives the keyboard to the conversation on screen, which the person chose, or to what is looked into.
 pub fn focus(app: &mut App, tx: &mut Tx) {
+    // The first press of a double-click also chose the terminal. The second gave the keyboard to its name.
+    if app[&PANES].editing.is_some() {
+        return;
+    }
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
         (terminals.wait)(app, tx);

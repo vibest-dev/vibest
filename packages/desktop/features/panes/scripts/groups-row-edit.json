@@ -15,5 +15,8 @@
       "text": "A shorter name"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"edit-sidebar-name\" and .rect[0] > 22 and .rect[0] + .rect[2] <= 255)"]
+  "expect": [
+    "any(.elements[]; .role == \"textbox\" and .focused and .text == \"A shorter name\")",
+    "any(.elements[]; .key == \"edit-sidebar-name\" and .rect[0] > 22 and .rect[0] + .rect[2] <= 255)"
+  ]
 }
