@@ -1,0 +1,73 @@
+packages/desktop/features/pulls/src/lib.rs
+  s_d832c306d0989a::t_f114a4bd245df5 147
+  s_d832c306d0989a::t_a942ff2c3baebe 27
+packages/desktop/features/project/src/issue_page.rs
+  s_d832c306d0989a::t_9464f16d589528 167
+packages/desktop/features/project/src/workflow_page.rs
+  s_d832c306d0989a::t_fadbe85842b1b0 307,310
+  s_d832c306d0989a::t_b9c0ca95751370 167
+  s_d832c306d0989a::t_27f2343c0f9061 130-131
+  s_d832c306d0989a::t_b1cbd4ddd31146 18
+  s_d832c306d0989a::t_06dda710033dc8 6
+packages/desktop/features/changes/src/diff.rs
+  s_d832c306d0989a::t_fb4ce41247f5ff 21
+  s_d832c306d0989a::t_73106abdface3f 159
+  s_d832c306d0989a::t_f1d88545dd2a95 113
+packages/desktop/features/files/src/preview.rs
+  s_d832c306d0989a::t_f7432d1a29050a 217
+  s_d832c306d0989a::t_a10abf6f51cedf 232
+  s_d832c306d0989a::t_da4688cf37812e 24-25
+  s_d832c306d0989a::t_8a9fd34d66f2ee 239
+  s_d832c306d0989a::t_18af97d8e34643 9
+packages/desktop/features/files/src/library.rs
+  s_d832c306d0989a::t_77c17e2f79056b 95-96
+packages/desktop/features/changes/src/comments.rs
+  s_d832c306d0989a::t_9299f0ef4874de 274
+  s_d832c306d0989a::t_48976d4f46f97e 23
+packages/desktop/features/pulls/src/list.rs
+  s_d832c306d0989a::t_8fed0cf12a16f3 22
+  s_d832c306d0989a::t_cb58280f28c2a7 112
+packages/desktop/features/project/src/notes.rs
+  s_d832c306d0989a::t_f95f531ef0d37a 14
+  s_d832c306d0989a::t_59147ef8a4a86b 56
+  s_d832c306d0989a::t_4ae01a35020da4 7
+  s_d832c306d0989a::t_27228dbeb63745 13
+  s_d832c306d0989a::t_a3297cba170b74 58
+packages/desktop/features/pulls/src/page.rs
+  s_d832c306d0989a::t_c10e7cff4e6d14 21
+  s_d832c306d0989a::t_e6022e2a4394d0 79
+  s_d832c306d0989a::t_287c600a45991d 8
+  s_d832c306d0989a::t_05fdac45b0153c 80-84,250,303,309,315
+packages/desktop/features/project/src/lib.rs
+  s_d832c306d0989a::t_60a9509b91be4b 27
+  s_d832c306d0989a::t_c3e6a1847399c7 138
+packages/desktop/features/files/src/lib.rs
+  s_d832c306d0989a::t_a7fe2c2e3f2a86 263
+packages/desktop/features/pulls/src/next.rs
+  s_d832c306d0989a::t_4e92a80a2501a1 11
+  s_d832c306d0989a::t_a49e7be56293fa 70-73
+  s_d832c306d0989a::t_0027b9ef9ab2b6 79
+packages/desktop/features/changes/src/commit.rs
+  s_d832c306d0989a::t_b5850f71af2378 91
+  s_d832c306d0989a::t_0b2897f53f158a 13
+packages/desktop/features/changes/src/lib.rs
+  s_d832c306d0989a::t_2f909e1447d292 147
+  s_d832c306d0989a::t_63287ef4a2d1f6 30
+  s_d832c306d0989a::t_0962d7adc1769e 244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4792ab382756ec85b722b5e1a8711d52cd1c9c78",
+  "prompts": {},
+  "sessions": {
+    "s_d832c306d0989a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "be10960b-0199-400d-a238-47254dc0932c",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
