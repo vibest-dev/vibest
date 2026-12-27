@@ -5,9 +5,6 @@
   "base_commit_sha": "60904670ba7c3be5ddc9b0e2f86bb44fa38e987b",
   "prompts": {},
   "trace_turns": {
-    "t_49058c86ba1f09": 1,
-    "t_850a1861c7e529": 1,
-    "t_b251d2a690f3c7": 1,
-    "t_e86dbc066c650c": 1
+    "t_03a413b0ee2c14": 1
   }
 }
