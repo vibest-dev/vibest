@@ -9,14 +9,11 @@ use vibest_state::agents::pane_of;
 use vibest_state::asked::{Asked, asked};
 use vibest_state::focus::{self, Waiting};
 use vibest_state::model::Session;
-use vibest_ui::style::{INLINE_GAP, INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD, reading_look};
+use vibest_ui::style::{INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD, reading_look};
 use vibest_ui::theme::Palette;
 
-use super::{ATTENTION, Attention, TEXT_GAP, asked_by, column, floating, open_button, waiting_key};
+use super::{ATTENTION, Attention, TEXT_GAP, answer_key, asked_by, column, floating, open_button, waiting_key};
 use crate::written;
-
-/// Of the column's height, what the card may take.
-const CARD_HIGHEST: f32 = 0.7;
 
 /// The agent that is shown, kept while the page shows it.
 pub(super) struct Shown {
@@ -128,32 +125,27 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
             .child(told.color(p.foreground).wrap().w_full())
             .child(lost)
     });
-    let open = open_button(session).control_size(ControlSize::Regular).build(k);
-    let open = open.key(format!("attention-answer-open-{id}"));
-    let answer = match card {
-        Some(card) => {
-            // It scrolls where it is higher than the column.
-            let room = cx
-                .layout_size("attention-detail-column")
-                .map_or(f32::INFINITY, |size| size[1] * CARD_HIGHEST);
-            col()
-                .w_full()
-                .max_h(room)
-                .gap(INLINE_GAP)
-                .child(card)
-                .child(row().w_full().justify_end().child(open))
-        }
-        None if is_gone => row().w_full().justify_end().child(open),
-        None => {
-            let words = match focus::is_asking(session) {
-                true => "Answer in the session.",
-                false => "Go on in the session.",
-            };
-            let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
-            let words = words.px(INPUT_PADDING).py(INPUT_PADDING);
-            floating(Some(words), vec![open], false, k)
-        }
+    // The card stands where the form of an item does, with the way to the session at the top right, as there.
+    let is_below = card.is_none() && !is_gone;
+    let open = open_button(session);
+    let open = match is_below {
+        true => open.control_size(ControlSize::Regular),
+        false => open,
     };
-    let words = [Some(head), lost, more].into_iter().flatten().collect();
-    column(cx, id, words, Some(answer), None, k)
+    let open = open.build(k).key(format!("attention-answer-open-{id}"));
+    let (open, answer) = if is_below {
+        let words = match focus::is_asking(session) {
+            true => "Answer in the session.",
+            false => "Go on in the session.",
+        };
+        let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
+        let words = words.px(INPUT_PADDING).py(INPUT_PADDING);
+        (None, Some(floating(Some(words), vec![open], false, k)))
+    } else {
+        (Some(open), None)
+    };
+    // Messages keep off it, as off the answer of an item.
+    let card = card.map(|card| col().key(answer_key(id)).w_full().child(card));
+    let words = [Some(head), lost, more, card].into_iter().flatten().collect();
+    column(cx, id, words, answer, open, k)
 }

@@ -519,7 +519,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
 fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Option<El>, k: &Kit) -> El {
     let answer_key = answer_key(id);
     // The text goes on under the answer, and its end can be scrolled clear of it.
-    let room = cx.layout_size(&answer_key);
+    let room = answer.as_ref().and_then(|_| cx.layout_size(&answer_key));
     let room = room.map_or(0.0, |size| size[1] + ANSWER_AWAY) + TEXT_X;
     let answer = answer.map(|answer| {
         let widest = TEXT_WIDTH + 2.0 * INPUT_PADDING;
