@@ -142,7 +142,7 @@ export default class FirstStartView extends View {
           open: async (group, id) => {
             newTop(group, true, this.feed.state.localEnvironmentId)
 
-            await startTop(startRequest()!, id, "")
+            await startTop(startRequest()!, { harness: id }, "")
           },
         })
         this.dismiss()
