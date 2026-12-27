@@ -1,0 +1,1546 @@
+packages/ui/script/compare-coss.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-57
+packages/desktop/features/panes/scripts/tab-opened-below.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-30
+packages/desktop/features/chat/scripts/opens-a-file.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 122
+apps/vibest-herdr-app-layout/src/shared/mark-tile.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7-8,38,41,43-51,53,56-57,72-73
+apps/vibest-herdr-app-layout/src/shared/context-menu-items.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15,22,101,105-107,117,171-177,185-192,197,214,224,273
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5-7,9,13-14,18,20-21,31,96-114,127,235-239,284-298
+apps/vibest-herdr-app-layout/src/shared/context-menu.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,43,47,51,76-77,79,82-85,87-92,111-119,171,385,393-397,407-409
+  s_7d6fbf9a473991::t_1284903af35e1b 410-411
+packages/desktop/crates/state/tests/agents.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 78,93,105,135,139,143,147
+packages/desktop/features/panes/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10,16-18,23,25,30-31,33,67-68,82-83,92,179,196,226,255-257,259-260,262-264,268-271,273-277,290-291,294-295,298-306
+packages/server/src/codemode/vibest-api-tools.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 265-268,271,303,314-317
+packages/desktop/crates/client/tests/chat.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10-11,738-742
+packages/desktop/features/panes/scripts/split-down.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2-8,22,26-27,30-38,43-45
+packages/server/src/handlers/session.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 45,169,251,468-474,670
+packages/desktop/crates/client/tests/workflows.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-132
+packages/desktop/apps/desktop/src/shell/mod.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 62-63,65,100-107
+packages/core/test/git.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 293-416
+packages/desktop/features/panes/scripts/look.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,16,18-22,32
+packages/core/src/harness/integration.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,5,14,16-19,21,37-38,45-95,170,187,190,217,247-260,287,306-308
+packages/desktop/features/project/scripts/issue-without-links.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 50-52
+packages/state/src/project-space.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-2,12-40
+packages/desktop/crates/state/tests/logic/project_tabs.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2-4,8-20,26,30,34,49,70,75,111,118-121,164-174
+  s_7d6fbf9a473991::t_1c30b80254df69 175
+packages/runtime-rex/src/terminal-runtime.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,6,58,199,232,246,626-628,630-640,642
+packages/desktop/features/pulls/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14,18,22-27,43,53-54,56,69-86,88-104,107,110-111,114,116-121,136-142,144-145
+packages/desktop/features/sidebar/src/machines.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,21-22,57,64,70-83
+packages/desktop/features/settings/scripts/look-mode.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 20
+packages/desktop/features/panes/scripts/split-with.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,39-42
+packages/desktop/features/panes/scripts/split-with-closed-at-once.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 22,26-27,30-32,36-37,41
+packages/desktop/crates/state/src/issue_search.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-2,6,9,18,20-27,48-49,56-78,87-88,96,104,107-120,124-125,127-128,130,133
+packages/desktop/features/chat/scripts/switched-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7
+packages/core/src/environment/remote.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 191
+packages/desktop/features/panes/scripts/look-to-the-tab-of-a-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 50-51
+packages/desktop/features/panes/scripts/new-terminal-refused.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15
+packages/desktop/features/panes/scripts/project-opened-to-the-right.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-28
+packages/desktop/features/project/scripts/notes-none.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 26
+packages/desktop/features/pulls/scripts/pull-ready.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 31,43
+apps/vibest-herdr-app-layout/src/shared/focus-target.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8-15,129-149
+packages/desktop/features/changes/scripts/next-asks-the-agent.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 154
+packages/desktop/features/panes/scripts/projects-resized.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-34
+packages/cli/src/vibestd/attention-ui.bun.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,6,8-13,15-18,20-25,28-53,55-60,62-64
+packages/desktop/crates/client/src/store/projects.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-123
+packages/desktop/features/files/src/path.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14-16,19,21-22,25,34,37,39-40,42,48,51-52,61,66,75-76,79,82,99-100,107,109,111,116,136
+packages/desktop/features/panes/scripts/agent-menu-keeps.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,26-27
+packages/desktop/features/panes/scripts/look-asks-in-attention.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 36,45,51-54
+  s_7d6fbf9a473991::t_f6b0d08e9452b3 55
+packages/runtime-herdr/src/terminal-runtime.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,520
+packages/state/test/project-focus.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 73-77,135-139,148
+packages/desktop/crates/ui/src/dialog.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,6-7,12-15,18-93,104-105,111,119-140,143-144,147,164,176,211-213,215-226,228
+packages/desktop/features/panes/scripts/last-tab-leaves.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-36
+packages/desktop/features/hub/scripts/attention-asks-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-41
+packages/desktop/features/hub/scripts/attention-item-and-question.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-56
+packages/desktop/features/panes/scripts/pane-menu.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,6,10-16,19,21,24,26,30-31,33-34
+packages/desktop/features/project/scripts/agents-beside-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 30,40,44
+packages/desktop/crates/client/tests/chat/commands.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-46
+packages/harness-claude/script/prepare-claude-types.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 43
+packages/state/fixtures/logic/space-tabs.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14,124
+packages/state/script/logic/space-tabs.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14
+e2e/src/scenarios/questions.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,14-15,31-32,34-36,39,50-82,84,154,163,174,191,194,223-225,228-229,231-232,235-242
+packages/desktop/features/chat/scripts/many-lines.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7
+packages/desktop/features/hub/scripts/attention-asks-bare-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-38
+packages/desktop/features/hub/scripts/attention-to-an-issue-elsewhere.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-60
+packages/desktop/features/changes/src/comments.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 23-25,56-60,189,219,243,248-251,267,278,305,307,313,336,371-372,398,410
+packages/desktop/features/panes/scripts/pane-sent-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,6,10-16,19,21,24,26,29,37
+packages/util/src/layer-node.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 362-364,366-368,370-380,382-383,385-386,388-389,391,393-394,396-397,399-400,402-408,410,412-426
+  s_7d6fbf9a473991::t_ebc5e3540d5d5e 427
+packages/desktop/features/panes/scripts/split-pale.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,18,22-28,31-35,37-42,46-49
+packages/desktop/features/pulls/scripts/pull-merge-asked.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 31,43
+packages/desktop/crates/state/fixtures/project-groups.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-368
+packages/desktop/features/project/scripts/tab-kept-by-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,21
+packages/desktop/crates/ui/src/recovery.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8,54-60
+apps/vibest-herdr-app-layout/src/shared/hub-data.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,5-48,55,60-63,65,70,81,96,106,114-137,177
+packages/desktop/features/project/src/workflow_page.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-500
+packages/desktop/features/pulls/src/filter.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6-7,12,14-16,21,23,27,32,38,43-46,53-55,59,66-68,89
+packages/desktop/features/chat/scripts/sends-a-message-now.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/index.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,8,12,20,30-31,33,35,48-49,65,96,115,118,180-182,200,202,207-208,215-216,227,231-232,243
+packages/desktop/crates/ui/src/hover.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13-14,49,76-91,93-94
+packages/desktop/crates/client/src/issue_links.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,10-11,13,18,25,36-37,39-40,43,47-58,60-65,79,93,95,104,106,108
+packages/core/src/session/sql.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 34,232-239,338-349,355-360,363-377,383,388-391,751
+packages/desktop/features/panes/scripts/groups-dark-wide-1.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-31
+packages/desktop/features/project/scripts/workflow-stopped.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-147
+packages/desktop/features/project/src/workflow_stories.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-150
+packages/desktop/features/alerts/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 22,124
+packages/desktop/features/pulls/src/list.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 21,23-24,28,67-68,78-84,86,91-93,98,101,111,118-120,123,131-132,134,137-138,143-146,151,155-156,159,172,174,177-178,187,190,192-193,197-198,200-201,204-205,212-214,217,219-228,230-235,237,240-245,247,250-259,261-262,265,267,269-271,274-275,280
+packages/harness-grok/test/plugin.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 34,36,70-71,111-125
+  s_7d6fbf9a473991::t_c2f69c7226b4c6 126-127
+packages/desktop/features/project/scripts/issues-column-brought-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-104
+packages/desktop/features/panes/scripts/groups-rename.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-32
+packages/desktop/features/panes/src/handoff.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4-5,18,20,22,200,226-227,232-238,245-268,270-284,286,290,292,296-298
+packages/plugin-harnesses/src/grok.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,80-81,84,110
+packages/state/fixtures/logic/worktrees.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 126,165,218
+tools/oxlint/README.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 25
+packages/desktop/features/panes/scripts/chat-in-a-split.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,16,20-21,24-26,29,37
+packages/desktop/crates/client/src/store/launch.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,9-10,12,16,22,25-27,46-47,66,75,86-122,124-129,132-140,162-165,190,195-197,201-203,205,215-216,226-227,229-235,237-248,267,270-271,355-360,362-363,366,373,378-379,381-387,389-405
+packages/core/src/session/launcher.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 360-371,373,376-382,390-391,506,508-512,515,521-522,589-591,593-595,597-615,617
+packages/desktop/features/panes/scripts/look-kept-beside.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,16,22-26,32-33
+packages/desktop/features/pulls/scripts/pull.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40,48-50,53
+packages/desktop/features/chat/scripts/shows-a-picture-before-it-is-sent.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-37
+packages/core/src/inbox/service.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18,164
+packages/desktop/features/terminal/src/stories.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,55,84
+packages/mcp/src/client.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 122,316,608
+packages/state/test/sidebar-rows.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-210
+packages/desktop/crates/client/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10-18,20-22,29-30,38,69,80
+packages/desktop/features/panes/scripts/groups-dark-wide-2.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-41
+packages/desktop/features/panes/scripts/start-files.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 56,68,75
+packages/desktop/crates/client/src/workflows.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-396
+packages/desktop/features/project/src/notes.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12-13,16,36,40,43-51,54-55,61,68
+packages/core/src/session/plan-review.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7-8,22-23,46-50,62
+packages/desktop/crates/client/src/live.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,23,106-107,218-220,227,237-238,248-252,297,304-307,360-388,429,456-469,502
+packages/desktop/features/hub/scripts/attention-accepts-a-plan.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-89
+packages/desktop/features/panes/scripts/panes-resized.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,15,19-20,23-25,28
+packages/plugin-builtins/src/agent-files.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5-9,45,50-51,53,55,59-63,67,69-74,76
+packages/desktop/features/pulls/scripts/pull-starts-an-agent.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/features/panes/scripts/terminal-tab-asks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 39,44
+packages/desktop/features/changes/src/commit.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8,12-15,68,85,92-97,112-114,117,127
+.agents/rules/harness-integration.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8
+packages/desktop/features/hub/scripts/attention-says-yes.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-74
+packages/desktop/crates/kernel/src/commands.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 37
+packages/desktop/crates/ui/scripts/choose-in-a-small-window.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-24
+apps/vibest-herdr-app-layout/src/shared/session-ui.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14,24,30,86-89,95,236-249,335,338,383-386,405,410,421,432-433,497-535,552,600-603,655,727-731,751-754,757
+  s_7d6fbf9a473991::t_8afca374a10b04 755-756,758
+packages/desktop/features/project/scripts/overview.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 45-48
+packages/desktop/apps/desktop/src/shell/commands.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15-19
+packages/desktop/features/terminal/scripts/last-screen.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,20,24-25,28-30,33
+apps/vibest-herdr-app-layout/src/shared/focus-target.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1,6-7,29-30,83-98,102
+packages/desktop/features/panes/scripts/row-of-a-narrow-panel.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-31
+packages/desktop/features/project/scripts/issues-folded.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,21
+packages/desktop/features/chat/src/rows.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 181,423-439,597,608
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/view.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-2,5-6,12,14,37-43,45-46,48,51-52,54-55,58-63,75
+packages/desktop/crates/client/src/store/needs.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 39,42-44
+packages/desktop/features/project/scripts/tab-with-its-name-when-zoomed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 85
+packages/desktop/features/chat/scripts/leaves-a-file-out.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10
+packages/desktop/features/sidebar/scripts/project-tabs-closed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,36-37
+docs/features/automation.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 44-46,141-162
+packages/desktop/crates/client/src/store/project.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 45,64-77,95,98-100
+packages/desktop/crates/ui/src/beside.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,26-31,45
+packages/desktop/features/hub/scripts/attention-shows-a-plan.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-68
+packages/desktop/features/panes/scripts/projects-change-places.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-30
+packages/core/src/codemode.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,92-93,142-143,174-175,187
+packages/desktop/features/panes/scripts/focus-by-tab.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-51
+packages/ui/script/write-design.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-10
+packages/desktop/crates/state/tests/split_layout.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,7,106-118,134-135,140-154,160-162,165,168,203,205-210,225-227,231-246,248-288,290-307,309-328,353-354,357,359,361,363-369,371,373-377,381-392
+apps/vibest-herdr-app-layout/src/shared/vibest-api.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 54-76
+packages/core/test/unattended.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-37
+packages/desktop/crates/state/src/split_layout.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,26-39,130-132,176,181,183,197,341-346,348-349,401,410,424,429-432,455,457,460-462,476
+packages/desktop/features/chat/scripts/leads-to-the-terminal-in-a-narrow-pane.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 57
+packages/desktop/features/panes/scripts/split-with-closed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 30
+packages/cli/test/integration/sessions/observed-end.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10,307,314,320
+packages/desktop/features/sidebar/scripts/project-selected.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4-5,7-11
+packages/desktop/features/chat/src/line.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8,18,20-22,25,27-28,34,54-55,95-96,99-100,103,130-133,136-139,148,164,177,187,193,197-198,207,233,244,256-257,266,275,283-284,294,296,299,308,320-323,328,333-338,354,364,368,375-377,379,389,392,398-402,416-417,420,422,427,437-442,445-448,456-458,462,489
+packages/core/src/project/store.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,124,149,155
+packages/desktop/features/chat/scripts/says-how-full-the-context-is.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10
+packages/core/src/worktree/list.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,54-56,58,62,66-77,80,124-125,134-136,138-141,143,145,147-149,151-157,159,161-163,165-170,172-173,175-197,200-219,223
+packages/desktop/features/project/scripts/issue-to-its-stopped-agent.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-96
+packages/desktop/crates/client/tests/chat/old.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 63-65
+packages/desktop/features/project/scripts/agent-to-issue.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 122,128-129
+packages/desktop/features/panes/scripts/controls-of-a-narrow-panel.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-47
+packages/desktop/features/project/scripts/overview-in-project-folder.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-22
+packages/desktop/features/chat/src/step.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,21-25,29,197-198,200-201,224,226-228,242,256,265,283-284,289,297,302,310,319,322
+packages/desktop/apps/desktop/scripts/sidebar-at-120.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6
+packages/desktop/features/pulls/scripts/pull-commits.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/features/terminal/src/menu.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 90,96
+apps/vibest-herdr-app-layout/src/shared/theme-colors.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 55-58
+packages/desktop/features/chat/src/turns.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 51,206-217
+packages/desktop/crates/client/src/settings.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,13,91-93,95,116-117,129,131,230-233
+  s_7d6fbf9a473991::t_fc844b73650119 234-235
+packages/desktop/features/chat/scripts/counts-from-the-turn-that-runs.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-432
+packages/desktop/crates/ui/src/messages.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2-3,23-25,31,207,230,242,273,276,278-285,290,293,310,313,320-321
+packages/core/fakes/files.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3-4,25-31,33-38
+packages/desktop/crates/client/src/a2ui.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5-6,13,366,520-524,528-529,551-575,584,646,671
+packages/desktop/crates/state/tests/logic/panel_state.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6-15,21,24
+packages/desktop/features/sidebar/scripts/row-by-tab.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-18
+packages/desktop/crates/client/src/store/mentions.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40,42-44
+packages/desktop/features/chat/src/file.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,7-8,18-19,24,50,52-56,73-80,82-83,92-93,95,106-109
+packages/desktop/crates/client/src/store/chat_controls.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,15,47,55-56,64,68-75,86-87,121-129,132-134
+packages/desktop/features/chat/scripts/asked-and-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 44
+packages/desktop/features/chat/scripts/waits-in-a-small-window.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 112
+packages/cli/test/integration/sessions/plan-review.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2-4,13,18,174-240
+  s_7d6fbf9a473991::t_aa63cc672412e2 241
+packages/plugin-harnesses/test/harness-locate.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-2,5,13-22,38
+packages/desktop/crates/state/src/project_tabs.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9-10,76-82,118-133,135,141-152,195-197,200-203,208,211,213,215,217-219,221,223-248,251-253,256-258,261-289,291-300,303-304,306-316,319-321,325,383-392,396-398,400-445,496,511,525,531-544,546,550-552,560-608,618-623,625-627,630-634,638-642,668-673,676-682,688,691,693,697,722-741
+packages/desktop/features/panes/scripts/agent-to-last-panel.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-37
+packages/desktop/features/files/scripts/tree.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 78-80,83,87
+docs/features/desktop.md
+  s_7d6fbf9a473991::t_b293befd9df0f3 39,50,58,61,86-90,152
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9-17,21,38,40-41,44,47,49,51-53,56,59-60,62-85,91,105-106,131-139,147-148,153-161,168-182,188-189,202-203
+  s_7d6fbf9a473991::t_54687b12c9e18c 57
+packages/desktop/features/pulls/scripts/list-by-key.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-54
+packages/desktop/features/panes/scripts/groups-pages.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-29
+packages/desktop/features/chat/scripts/goes-to-the-first-choice-by-tab.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 66
+packages/desktop/features/chat/src/attach.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,14-16,20-21,47,49,120,133-136,142,151,154-156,159-160,162
+packages/desktop/features/panes/scripts/groups-preview.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-30
+packages/desktop/features/chat/scripts/searches-a-model.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 411
+packages/desktop/features/panes/scripts/project-taken-out.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-30
+packages/desktop/features/chat/src/request.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,22,25-26,31,40,43,48-49,101-106,113-121,125-134,157-158,207-217,338,352,440-445,454-455,460,468,473-476,479,502-503,525-528,533,543,545,550,552,572,579-592,597,608-609,615-620,647,699,722,725-727,729,738,748,772
+packages/desktop/features/panes/scripts/project-dropped-in-the-middle.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-22
+packages/desktop/features/panes/scripts/tab-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,21,30-31
+packages/core/src/inbox/store.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 32,201-209
+  s_7d6fbf9a473991::t_77a0b83b832415 210-211
+packages/desktop/features/project/scripts/full-screen.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 20-21
+packages/desktop/features/terminal/src/metrics.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,28-29
+packages/harness-agy/test/plugin.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 25-29,33,36,98-112
+  s_7d6fbf9a473991::t_6cf28ce1a8a6f8 113-114
+packages/desktop/features/chat/scripts/shows-pictures.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 305
+packages/cli/src/vibestd/bun.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 19,60-61,66,147-153,155-158
+packages/desktop/features/panes/scripts/groups-dark-narrow-1.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-31
+packages/desktop/features/project/scripts/tabs-that-do-not-fit.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 90
+packages/desktop/features/changes/scripts/groups.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 111
+packages/desktop/crates/ui/src/tab_row.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1,4,6-16,19-35,37-48,51-125,127-300,304-362,364,368-380,385,413-431,433,435-447,449-450,453-477,479-482,499-669,671-682
+DESIGN.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-430
+packages/desktop/features/project/scripts/workflow-result.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-98
+packages/harness-agy/src/plugin.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 47-53,68-69,79-80
+packages/desktop/features/panes/scripts/look-kept-below.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,16,22-25
+  s_7d6fbf9a473991::t_0f25a61d82b69a 26
+packages/desktop/features/hub/scripts/attention-answered-in-the-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-102
+packages/plugin-harnesses/test/requests.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,26-90
+  s_7d6fbf9a473991::t_92e09e0232c4da 91-92
+packages/desktop/features/hub/scripts/attention-form-picture-light.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-191
+apps/vibest-herdr-app-layout/src/shared/view-state-slots.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 24,64
+packages/desktop/crates/client/src/start.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 82,95
+packages/desktop/crates/ui/src/parts.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,8-13,16,18-19,22,25-28,33,36-39,44-47,54,80-88,95,101-104,108-114,123,129-140,145-146,191-197,210,214-236,246,248-249,253,256-257,259,264,268,271-273,282-298,313-317,327,340-343,347-368,370,372-385,390,393
+packages/desktop/features/pulls/scripts/pull-refreshed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/core/src/remote/sql.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 55-56
+packages/desktop/features/changes/scripts/comments.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 180-191,198
+packages/harness-pi/src/extension.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18,21-24,26,36,77,82-86,88,204,209,212,236,383,433,436,673-679,770
+packages/plugin/src/builtin/harness.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 123,127,135-140
+packages/desktop/features/chat/scripts/refused-goes-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 16
+packages/ui/tsconfig.check.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3
+packages/desktop/features/chat/scripts/offers-the-commands.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 42
+packages/mcp/src/pool.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 28-30,38-50,56-61,63-77,80,98,101-113,125-154,158,161,180,184,190,192,199,201,210,216-397,403,430-480,523-534,536,539,554,594,597,600,607-609,613-619,624-635
+packages/cli/test/integration/server/project-info.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4-5,11,40-72
+  s_7d6fbf9a473991::t_9e7a85c068004a 73-74
+packages/desktop/features/terminal/scripts/last-screen-unread.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15,19-20,23-25
+packages/desktop/features/chat/scripts/asked-by-tab.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 47
+packages/core/src/reactor.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 28-44,63
+packages/desktop/features/panes/scripts/look-stop-asks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 123,129-132
+  s_7d6fbf9a473991::t_2454693bf7e6fc 133
+packages/desktop/crates/client/tests/playing/mod.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 35,49-50
+packages/mcp/src/stdio.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,7,11-12,110
+packages/desktop/features/project/src/issues.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-8,10,14,16-17,19,21-23,28-29,31-35,47-61,69-72,90,92-94,97-100,108-113,121,127-129,131-133,145,147,149-153,156,166-186,188,194,203-209,215,223-224,234,237-238,245-252,256,259,261-266,271-315,318-326,330-331,341,351,355,363-364,370-378,381,385,389,393-396,399,403,408-419,421,425-426,429-430,433-438,440-442,445-485,487,490-494,496-500,502-513,515-524,527-544,558,566-567,570,572,574-575,578-583,585-586,594,601,603,605,609,615-625
+packages/desktop/features/hub/scripts/attention-allows-always.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-71
+packages/desktop/crates/client/src/store/asked.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8,17,24-29,35-37,43-46,67,74-77
+  s_7d6fbf9a473991::t_cabfe66bf7e959 78-79
+packages/desktop/crates/state/tests/issues.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-392
+packages/desktop/features/project/scripts/issues.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 16-17,22
+packages/desktop/features/sidebar/scripts/list-menu.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2
+packages/desktop/crates/client/src/model.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,8,49-68,70-75
+packages/desktop/crates/state/src/panel_state.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,7,9-10,34-136,140-141,150-152,154-161,177-179,184-196,198-199,201-202,205-206,210-212,215-219,222-232,234-236,240-244,246,249-265,267-273,275-277,282-293,297-298,300-302
+packages/desktop/features/panes/scripts/agent-menu-keeps-below.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7
+packages/desktop/features/chat/scripts/keeps-what-waits-in-one-line.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 377
+packages/desktop/crates/ui/src/split.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-230
+packages/desktop/features/hub/scripts/attention-helper-asks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 88,122,124-125
+packages/desktop/features/files/scripts/select-far-down.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 72-81
+packages/mcp/test/stdio-process-group.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-232
+packages/desktop/features/chat/scripts/sent-from-further-up.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 183
+packages/desktop/features/panes/scripts/chat-in-a-narrow-pane.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2-4,14,18-19,22-24,27,32,37,43,45
+packages/desktop/features/panes/scripts/focus-by-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-51
+packages/desktop/features/hub/src/attention/tests.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 97,109,147,168,172,177,195,197
+packages/desktop/features/pulls/scripts/pull-changes.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/apps/desktop/src/menu_bar.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 28-29
+tools/oxlint/source/no-dependency-bags.mjs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 28
+packages/desktop/features/pulls/scripts/list-folded.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/features/terminal/src/find.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15,23,107,116,125-128,137,153,156-157,160-161,173
+packages/desktop/features/hub/scripts/attention-asks-helper.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-39
+packages/state/test/watch-state.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 36,149,171,248-250
+packages/desktop/features/hub/scripts/attention-asks-question.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-56
+packages/desktop/features/panes/scripts/split-refused.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 21,25-26,29-31,37
+packages/desktop/features/project/scripts/attention-after-full-screen.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-12
+packages/desktop/features/project/scripts/issues-found-by-number.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-30
+apps/vibest-herdr-app-layout/src/mods/vibest-context-menu/menu-items.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 94-109,139-147,150,165-166,168,171
+packages/desktop/features/pulls/src/card.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,21-30,32,37,47,49,51,53
+packages/desktop/crates/state/src/start.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 32-34
+packages/desktop/features/pulls/scripts/pull-fixes-the-checks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 101,113
+docs/features/mcp.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 37,39-40
+packages/desktop/crates/client/src/store/tabs.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,7-9,12,15-21,23-26,30-69,82,85-88,91-92,95-97,99-102,105-108,112-113,118,124,127,129-136,139,152,155,158-164,166-171,177-206,210-222,226,247-249,252-262,278-279,283-284
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,57,74,83,114-122,136-139,157
+packages/desktop/features/chat/scripts/says-why-a-folder-stays-out.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10
+packages/desktop/features/chat/scripts/shows-what-is-written.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10
+packages/desktop/features/pulls/scripts/open-with-the-keyboard.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+apps/vibest-herdr-app-layout/src/shared/view-state-slots.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,71,88
+packages/desktop/features/panes/scripts/groups-light-wide-2.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-41
+packages/desktop/features/files/src/contents.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,7,12-14,17,27,44-50,55-61,70,90-91,95,109,111,113-114,116,120,126,128
+packages/desktop/features/chat/scripts/says-why-the-model-stays.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 16
+packages/desktop/features/hub/scripts/attention-two-agents-ask.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-98
+packages/desktop/apps/desktop/scripts/panel-edge.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5-6
+packages/desktop/crates/client/tests/projects.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-202
+packages/desktop/features/panes/scripts/project-opened-below.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-24
+packages/client/src/client.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5-6,8-9,11-26,32,94,196-288
+  s_7d6fbf9a473991::t_52a91888845e7d 289
+packages/desktop/features/project/scripts/issue-renamed-on-its-page.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-54
+packages/plugin/src/builtin/runtime.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,107-150
+  s_7d6fbf9a473991::t_f1a786c6126340 151
+packages/desktop/features/panes/scripts/groups-dark-narrow-2.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-41
+packages/state/fixtures/machines.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 108,173,198,243,422,671,678,687,708,736,743,752,808
+packages/state/src/project-page.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 30,90,112-116
+packages/ui/script/tokens.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10,14-16,23,73,118,127,129,138-150,184
+packages/desktop/crates/state/src/model.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 223-231
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/spaces.js
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,38,41-48,77,447,449,486,488,612,614,657,659,662,774-775,778,818,820,844,880,882-884,890,906
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-selection.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1,9-14,18,34
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/sidebar-reveal.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6
+packages/desktop/features/panes/scripts/groups-light-wide-1.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-31
+packages/desktop/features/project/scripts/issue-pull.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 22-35,64-70
+apps/vibest-herdr-app-layout/src/shared/vibest-source.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,23,103-116,274,291
+packages/desktop/features/files/src/find.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,15,49-51,54-55,58-59,62,66-67,78,80-81,87,98-101,104-107,110,114,116-121
+packages/server/src/handlers/caller.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9-15,103-109,111,116
+packages/state/test/project-card.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 83,90-102
+packages/desktop/features/changes/scripts/next-pushes-to-the-open-pull-request.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 84
+packages/ui/script/coss.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-319
+packages/state/fixtures/logic/switcher.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 139
+packages/cli/test/integration/sessions/sessions.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 29,201
+packages/desktop/features/panes/scripts/look-back-to-a-renamed-tab.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,26,28-32
+packages/desktop/features/settings/scripts/look-list.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,16-17
+packages/state/test/space-tabs.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3-6,51-119
+  s_7d6fbf9a473991::t_d0ed6a54ba6c19 120
+packages/desktop/features/panes/scripts/pane-closed-by-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,15,19-20,23-25,28-29,33
+packages/desktop/crates/client/src/pulls_page.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13-14,120,122-125,172-173,180-181,186-192,198-199,205-206,208,238,240,242-243,247-248,254,259-267,270-278,280,283,285-286,288-292,294,297-300,306,309-311,315-319,327-328,343,353,357,362,371,376,398,418,422,426,430,439-440,462-463
+packages/desktop/crates/state/src/machine_links.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,184-189,219-233
+  s_7d6fbf9a473991::t_019732ea04b2ca 234-235
+packages/desktop/features/hub/scripts/attention-form-filled.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 258,289-290
+packages/desktop/crates/state/src/commands.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 21-26,55-61
+  s_7d6fbf9a473991::t_c32f23d197ec06 62-63
+packages/desktop/features/hub/src/attention/agent.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-151
+packages/desktop/features/panes/scripts/start-of-an-empty-project.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17
+packages/state/src/project-card.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40-41,43-46,49-53,63
+packages/plugin-harnesses/test/harness-models.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,37-43
+packages/state/test/project-page.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 22-29
+packages/desktop/features/panes/scripts/start-closed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,23-24
+packages/core/src/database/rows.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 288
+packages/core/src/session/executions.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 23-27,47,51-64,69,126
+packages/desktop/crates/state/tests/issue_search.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1,23-28
+packages/desktop/crates/ui/tests/design.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-134
+packages/desktop/features/pulls/scripts/filter.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 101,113
+packages/state/src/project-focus.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 112-116,126,128,130-132,134-136,138
+packages/desktop/crates/ui/src/motion.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10-11,40-43
+  s_7d6fbf9a473991::t_70375368c2f321 44
+packages/desktop/apps/desktop/scripts/sidebar-edge.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4
+packages/desktop/crates/client/src/store/chat.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 101,358-363,370-371,384-395
+packages/desktop/crates/state/src/focus.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 362,377-378
+packages/desktop/features/changes/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,26,29-32,107,134,141-146,158,164-173,208,211,215-216,218,221,225-233,237-238,241
+packages/desktop/features/chat/scripts/fits-a-narrow-pane.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 112
+packages/desktop/features/chat/scripts/gives-a-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 86
+packages/desktop/features/chat/src/asking.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-77
+packages/desktop/features/files/scripts/changed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 71
+packages/desktop/features/panes/scripts/look-asks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 36,45,47-51
+packages/core/test/unit-db.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 578-582
+packages/desktop/features/panes/scripts/look-gives-way-to-a-control.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,16,22-26,33
+packages/desktop/features/files/scripts/wrap.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 88,98
+docs/testing/client-state-fixtures.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 27-29
+packages/desktop/features/files/src/menu.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,45-46,51-53,67-68,72,76-78,86-88,95-96,101,110,119-122,135,140,145
+packages/desktop/features/hub/scripts/attention-says-no-with-words.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-84
+packages/desktop/features/hub/src/automation.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,24-28,36-37,137,162,164-166,179-181,209-211,213-217,229-230,232,237-238,319
+packages/desktop/features/panes/scripts/new-terminal-closed-at-once.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 42,56,58
+packages/desktop/features/panes/scripts/new-terminal-typed-at-once.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 35,55
+packages/desktop/features/panes/scripts/tab-put-away.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,17-21,25-26
+packages/core/test/exact-ids.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,16,76
+packages/desktop/features/settings/src/add_machine.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,6-7,15,17-18,25-26,168,173,175,177-179,194-204,216,231,246-251,262,270-280
+packages/desktop/features/panes/scripts/pane-unzoomed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,15,19-20,23-25,28,33,35,39-41
+packages/desktop/features/changes/src/branches.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14-17,31,34,39,42,45-47,50,71,74
+packages/desktop/features/pulls/scripts/search.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/crates/ui/src/feedback.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,26
+packages/desktop/features/panes/scripts/start-of-an-empty-project-closed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17-21,23,26-29
+packages/mcp/src/index.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,19
+packages/desktop/features/chat/src/model.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10-12,16,41,49,52,62,68,77-78,183-184
+packages/core/src/inbox/sql.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 64-66,68-69,294
+packages/desktop/features/chat/scripts/message-above-the-field.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 60
+packages/desktop/features/project/scripts/issue-starts-an-agent.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 61
+packages/desktop/features/project/scripts/issue-with-a-pull-request.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-57
+packages/desktop/features/project/scripts/narrow-tab-opens.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11-12
+packages/desktop/features/panes/scripts/handoff-root-asks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18
+packages/core/src/project/info.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,26-46,48-52
+packages/desktop/features/chat/scripts/adds-files.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10
+packages/desktop/features/hub/scripts/attention-offers-always.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-45
+packages/desktop/features/panes/src/commands.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17-19,45-53,59,64-66,144-145,158
+packages/desktop/features/pulls/scripts/list-open.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 25
+packages/desktop/features/settings/scripts/look-mode-by-keys.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 27
+packages/plugin/package.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3
+packages/desktop/features/changes/scripts/commit.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 127
+apps/vibest-herdr-app-layout/src/shared/pinned-terminals.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-8
+packages/desktop/features/chat/scripts/keeps-a-command-for-the-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-245
+packages/desktop/features/hub/scripts/attention-form-picture.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-188
+packages/desktop/crates/client/src/a2ui/pictures.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-65
+packages/desktop/features/terminal/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 101-102
+packages/desktop/features/chat/src/commands.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12-13,16,19-20,122,145-152
+  s_7d6fbf9a473991::t_5a1639a5a7a0a1 153-154
+packages/desktop/features/project/src/overview.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15,20,22-24,26,29,47-48,60-63,65-67,83,88,91,114-120,124-136,139,145,147-148,156,161-165,169-171,174-175,188,191,200-206,210,216,231,234,245,255,258-263,275,278
+apps/vibest-herdr-app-layout/src/mods/vibest-new-menu/menu-data.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 62,69-70
+packages/desktop/features/project/scripts/workflow-step-opened.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-112
+packages/desktop/features/panes/scripts/agents-by-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,18-21
+apps/vibest-herdr-app-layout/src/mods/vibest-new-menu/menu-data.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 75-76
+packages/ui/README.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 26-36
+packages/ui/tsconfig.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13
+packages/desktop/features/pulls/scripts/pull-merge-refused.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 39,51
+packages/core/src/runtime/drain.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18-20
+packages/desktop/crates/kernel/src/keys.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-2
+packages/core/src/session/requests.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,16-26,31-34,40-44,94,110,121-125,127-129,131,134-146,163,169,185-237,239-246,279,293
+packages/desktop/features/settings/scripts/add-machine.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 21
+packages/desktop/features/terminal/scripts/link-to-a-terminal-without-a-session.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 47
+packages/codemode/test/sandbox.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 98-158
+packages/desktop/crates/client/src/files_page.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8-9,15,69-70,85,91,94-95
+packages/desktop/features/pulls/scripts/remote-added.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-90
+packages/desktop/features/panes/scripts/split.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2-8,22,26-27,30-38,42-43,46-48
+packages/desktop/features/panes/src/new_menu.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10,18,30-31,42-46,58,162-166,179,184
+packages/desktop/features/finder/scripts/go-to-new.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,14,19
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/question-answer.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-172
+packages/desktop/crates/api/src/client/workflow.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-22
+packages/desktop/crates/client/src/store/start_page.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-4,13,20,22-27,31-32,42-44,49,51,54-56,60-61,66-69,76-83,91,93-105,109,111-112,118-119,126-128,132,134-137,144,151,161,165-166,170,177,179
+packages/core/test/session-statuses.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-164
+packages/desktop/features/chat/scripts/rests-with-an-open-item.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 224
+packages/desktop/features/finder/scripts/go-to-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 62
+packages/mcp/src/cwd.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-13
+packages/desktop/features/chat/src/stories.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 21,433,437-438
+packages/desktop/features/hub/scripts/attention-asks-tool.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-39
+packages/desktop/apps/desktop/src/shell/widths.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11-12,33-35,39,49,51,68,70,72,74,79-80,82,84-100
+packages/desktop/crates/state/tests/logic/panel_tabs.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2
+packages/desktop/features/panes/scripts/archive-asks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7
+packages/desktop/features/settings/scripts/add-machine-refused-in-a-low-window.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-55
+packages/desktop/crates/state/tests/arrangements.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-123
+packages/ui/package.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 22-24,51-52
+packages/desktop/features/panes/scripts/start-role.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 69
+packages/desktop/features/panes/src/projects.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-257
+packages/desktop/features/terminal/scripts/link-to-a-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 26
+packages/runtime-herdr-core/src/terminal-runtime.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,100-101,187,246-248,296,353,408,620-631
+packages/desktop/features/hub/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,20,22-25,31-35,43-61,87,98,100-107,119,123,126,156-160,166-168,187,192,195-199,202-203,206,210
+packages/desktop/crates/client/src/a2ui/tests.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-156
+packages/core/src/project.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,45-47,66,68-70,73-94,99-101,113,154
+packages/desktop/crates/state/src/issues.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-2,4,6-7,11-12,16-21,23-24,27,30-35,39-40,43,45-46,52,54-56,58,60-61,64-65,68-166,168-184,186-190,193-234,249-257,260-265,267-276,278-285,287-291,293-334,336-374,379-388,391,395-420,426-431,433-434,436-446,448,452-456,458,460,462,466
+apps/vibest-herdr-app-layout/src/mods/vibest-start/index.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 62,308-312,325
+apps/vibest-herdr-app-layout/README.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9-24,26-29,64-66,68-69,108-109,118-121,127,166-174,222
+packages/core/src/effect/platform.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14-19
+packages/desktop/features/files/src/tree.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,17,21-25,29,56,85,91-93,139-187,192-196,199-200,204,207-208,216-219,223-224,236,249-250,255-256,262,264-267,277,283-294,299-300,303,306-307,313-314,324-326,329-330,332,334,337,348,352-353,360,369,371,373,375-378,380,383-384,394,405,409-413,417-418,423-425,428-430,432-433,440-442,448,456,469-470,473,478,486-487,493-494,496,499-500,504,521
+packages/harness-pi/test/extension.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-159
+packages/cli/test/integration/sessions/workflow.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 52-59
+packages/desktop/features/panes/scripts/groups-close-on-hover.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-17
+packages/desktop/features/project/src/places.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-131
+packages/desktop/features/panes/scripts/groups-helper.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-44
+packages/state/src/asked.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,17-21,24,38-39,41-45,47-49,51-68,76-84,104-108,116-117,120
+packages/desktop/features/chat/scripts/switched.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,20
+packages/core/src/session/sql-reads.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 80
+packages/desktop/features/panes/scripts/pane-menu-of-the-main-session.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,10,14-15,18-20,23,25,28
+packages/desktop/features/project/scripts/issue-first.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 71-72,74
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/topbar-state.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-3,6,36-45,47-53,56,58,61-62,71,74-77,81-83,85-86,90-92,95-99
+packages/desktop/features/sidebar/scripts/project-start.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,10,12-17,20-23
+packages/core/src/project/identity.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,39,45-49,55-59,73
+packages/ui/test/coss.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-109
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/agent-questions.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-3,5-8,11-13,17-21,23-56,60-61,63-64,66-67,69-73,75-77,79-96,98-100,102-115,118-128,143-147,149,151-159,161-168,170-180,182-184,188-238,240-276,279-284,286-336
+packages/desktop/features/project/src/workflows.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-197
+packages/desktop/features/terminal/src/herdr_core.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 16,74
+packages/desktop/apps/desktop/scripts/zoom-150.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,9
+packages/desktop/features/pulls/scripts/pull-checks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/features/panes/scripts/project-maximized.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-26
+packages/desktop/features/pulls/scripts/no-gh.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18
+packages/desktop/features/pulls/scripts/pull-reviews.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/features/hub/scripts/attention-asks-again.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-82
+packages/desktop/features/project/scripts/issue-closed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-31
+packages/desktop/crates/state/tests/finish.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,331-336
+packages/harness-grok/src/plugin.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 62-65,83-84,92-94
+packages/desktop/crates/state/src/arrangements.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-164
+packages/desktop/crates/state/src/workflow.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-315
+packages/desktop/crates/state/src/chat.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 187-188,190-195,197,751-764
+  s_7d6fbf9a473991::t_f84be9527fc733 765-766
+packages/desktop/features/chat/scripts/opens-what-waits.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 374,389
+packages/desktop/features/panes/scripts/handoff.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 66,72
+packages/desktop/features/panes/scripts/project-dropped-on-the-right.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-25
+packages/desktop/features/hub/scripts/attention-shows-a-plan-light.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-60
+packages/desktop/features/panes/src/tab_menu.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,9,27,52,54-57,62,65,72-73,75-77,143-149,152,155-162
+packages/desktop/apps/desktop/scripts/view-keys-in-a-field.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-47
+packages/cli/fakes/session.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 35,565,572-573,577-579
+  s_7d6fbf9a473991::t_028176c7f6b884 580
+packages/desktop/crates/state/fixtures/split.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-180
+packages/desktop/features/hub/scripts/attention-form-chosen.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-117
+packages/desktop/features/chat/scripts/names-a-file.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17
+packages/desktop/crates/state/tests/logic/main.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 58-60,64,68-70,134-135,152-153
+packages/desktop/crates/client/src/github.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 115-116,119-123
+packages/core/src/workflow/script.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17
+packages/desktop/crates/client/src/panel_pages.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-145
+packages/desktop/crates/client/tests/window.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12,23,25-26,31,64-70,86,99,102,105,148-211,218-229,234,270-306,312,340,362,366,434,436,443,451,458,505-509,517,519,521,539-540,545-546,549,552-559,714-747
+  s_7d6fbf9a473991::t_5fa8cea6d9944d 748
+packages/server/src/serve.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 113-125,131-132
+packages/desktop/crates/state/src/library.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 113-121,123
+packages/core/src/worktree/git.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 24,51-56,58,85-90,129,196-203,205-217,219-222,224-246,267
+packages/desktop/features/chat/src/progress.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12-14,73-78,80,106,116,122
+packages/desktop/features/project/scripts/issue-status-refused-on-its-page.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-42
+packages/desktop/features/panes/scripts/tabs-by-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,27
+packages/desktop/features/project/scripts/split-content.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-16
+docs/features/sessions.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 542-543,570-584,595-597
+e2e/test/capabilities.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 59
+packages/desktop/crates/client/src/library_page.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 51-52,98,113,128,146-153
+  s_7d6fbf9a473991::t_b1b39210cd11e5 154
+packages/core/test/session-requests.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18-19,30,92-108,208-215,217
+  s_7d6fbf9a473991::t_dd248690cb1ead 216,218
+packages/desktop/features/settings/src/rows.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,11,18-21,26-29,182-185,188,190-191,197-198,205,265-267,277-278
+packages/desktop/features/pulls/scripts/filter-with-the-keyboard.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/server/src/handlers/hook.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,105-108,151-157
+apps/vibest-herdr-app-layout/src/mods/vibest-new-menu/index.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 158-166,242-243,266,273,304-307,398-399,498,510,514
+packages/mcp/test/secrets-oauth.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4-5,7,10,310-536,538-540
+  s_7d6fbf9a473991::t_a4d4c1850da141 537
+packages/desktop/features/panes/scripts/only-tab-opens-a-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-55
+packages/desktop/crates/ui/assets/themes/vibest-light.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 25-26,30-38
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/sidebar.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,8,17-19,59-76,78-81,83-85,87,95,97,107-108,110,114,123-137
+packages/desktop/features/panes/scripts/pane-zoomed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,10,14-15,18-20,23,25,28,33-37
+packages/desktop/apps/desktop/scripts/question-asked-again.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 39
+packages/desktop/apps/desktop/scripts/view-keys-in-a-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-28
+packages/core/src/codemode/mcp-bridge.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15
+packages/desktop/crates/state/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,47,59
+packages/desktop/features/hub/scripts/attention-item-and-question-light.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-59
+packages/desktop/features/pulls/scripts/not-on-github.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13
+packages/desktop/features/chat/scripts/stopped-by-key.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 57
+packages/mcp/src/metadata-cache.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 41-68
+apps/vibest-herdr-app-layout/src/shared/hub-data.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,7,12-13,41-92
+  s_7d6fbf9a473991::t_8ff48e07cc122e 93
+CHANGELOG.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6-55
+packages/core/src/automation/execute.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 329-330,332-335
+packages/desktop/features/panes/scripts/groups-drag.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-42
+packages/desktop/crates/ui/src/tokens.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-158
+packages/desktop/crates/client/src/fake.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 195-201
+packages/desktop/features/project/src/issue_page.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-334
+packages/mcp/test/oauth-callback.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4-6,9,12-13,17,151-271
+packages/ui/script/design.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-274
+packages/desktop/crates/state/src/agent_tree.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 58-61
+packages/desktop/features/chat/scripts/works-while-a-helper-asks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 83
+packages/plugin/src/builtin/launch.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 90-107
+packages/desktop/features/changes/src/list.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,17,19-20,71,86,88,102,112,114,116,119-120,122-123,126,133-135,138-141,146,171,176-183,186-191,193-194,201-202,205,217-218
+packages/cli/test/integration/server/machines-user-access.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,6-7,113-215
+packages/desktop/features/panes/scripts/tab-renamed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,25
+packages/desktop/features/project/scripts/narrow-content.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-19
+packages/state/src/sidebar-rows.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-192
+packages/desktop/crates/client/src/store/panel.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8,11,15,43-47,65-81,84-86,92-93,97-110,113-114,133-137,140-144,172,175-177,259-266,271,274,306,311-314
+packages/desktop/features/hub/scripts/attention-asks-plan.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-58
+packages/desktop/features/panes/scripts/new-menu-starts.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,29
+packages/desktop/features/panes/scripts/stop-asks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11
+packages/desktop/features/project/scripts/workflow-overview.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-71
+packages/mcp/src/service.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-865
+packages/desktop/features/settings/scripts/look-theme.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 22
+packages/desktop/features/pulls/scripts/search-of-a-project.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40,63
+packages/desktop/features/sidebar/src/projects.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,18-19,22,24-29,106-108,244-257,269,291,340-341,344-345,355,359,362,366,368-379,383,385,396,406-426,428,431-434,439-458,460-479,481-489,491-494,503-523
+packages/desktop/apps/desktop/src/shell/banner.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18-19,47,73,97,118-125,134-137,139
+packages/desktop/crates/client/tests/archive.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 149
+packages/desktop/features/pulls/scripts/pull-changes-refused.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6-7,45,63
+apps/vibest-herdr-app-layout/src/shared/pinned-terminals.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-86
+packages/desktop/features/panes/scripts/pane-held-over-the-next.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-51
+packages/desktop/features/files/scripts/nothing-open-in-a-narrow-panel.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4
+packages/desktop/features/panes/scripts/pane-renamed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,10,14-15,18-20,23-25,28,33,39
+packages/desktop/features/project/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,8,13-16,18,22,24-26,28,31,33,35-62,64,66,68,71-72,75,77-78,82,86-87,94,110-111,116-117,121-129,131-143
+packages/desktop/features/files/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17-18,20-21,26-27,29-30,47,50,63-64,67,70,78-98,100-104,111-112,115,117-139,142,147,154-155,163,172-173,178,185,196,200-206,211,213-221,224-225,228,230-237,253-263
+packages/desktop/features/project/scripts/workflow-none.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-17
+packages/core/test/retry.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-125
+packages/desktop/features/chat/scripts/runs-with-another-model.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 61,73
+packages/desktop/crates/client/src/preview.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 27-28,119,136-139,143,146,148-151,192
+packages/cli/test/integration/sessions/sessions-handoff.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,185,247
+packages/cli/test/integration/sessions/sessions-delivery.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 22,112,143,175,215,331,577,589,610-612,615,916
+packages/core/src/worktree/service.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,29
+  s_7d6fbf9a473991::t_1214ea94ba0351 30
+packages/desktop/crates/client/src/store/terminals.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15,19,43-44,142,149,165,169,278,286-289,357,361-362,372
+packages/desktop/AGENTS.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 42-43,67,71-72,74,84
+packages/core/src/automation/service.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,11,30,79-80,86,495
+packages/desktop/features/files/src/empty.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,15-18,47,52-53,56-57,61,69-70,80-81,84,87-90,92-98,102-103,109-110,115,117,120
+packages/desktop/features/files/src/preview.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14,20,22,24,29,33-35,147,151-152,155,157,166-168,174-175,178,183,191,201,213-218,220-224,229,233,237,240-245,247,251-252,255,257,281-285,288-289,291-298,301,306
+packages/desktop/features/hub/scripts/attention-shows-questions.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-78
+packages/desktop/features/panes/src/split.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-3,6-10,13-15,17-18,20,22,25,47-49,54,57,62-70,74-84,86-88,90-91,93-110
+packages/desktop/features/sidebar/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,22-25,28,30-34,38,62-65,88-89,132,137,140-141,147,164,169,175,186,191,193-200,210,212
+packages/desktop/features/chat/scripts/leads-to-the-helpers.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 356
+packages/desktop/features/project/scripts/issues-list.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17-21
+packages/harness-opencode/src/server.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6-10,12,18-19,109-110,146,166,168,326,352,374,420,505,570-575
+packages/state/test/asked.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40-42,75,81-86
+  s_7d6fbf9a473991::t_544d37d4b6a187 87-88
+packages/desktop/apps/desktop/scripts/sidebar.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10-13
+packages/desktop/crates/client/tests/start.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,61-62,66,98,127,151
+apps/vibest-herdr-app-layout/src/shared/project-tile.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,54,58
+packages/desktop/features/panes/scripts/tabs.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10-12
+packages/desktop/features/panes/scripts/panel-tab-kept-by-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,15,19-20,23-25,28,32,37,41,46,51
+packages/desktop/crates/ui/src/style.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-2,7,9-11,13-15,17-18,20-21,23-35
+packages/desktop/features/files/src/library.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9,20-24,87,90-93,96-97,104,110-111,117,122-123,137-138,147-148,151-153,159,162,165,175,177-183,198-200,205,207,214-215,218,231-233,236-237,242-244,246
+packages/desktop/features/chat/src/conversation.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 24-27,42,483,491,570,611,626-635,647-648,658
+packages/desktop/features/hub/scripts/attention-offers-always-light.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-48
+packages/desktop/features/project/Cargo.toml
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13
+packages/mcp/test/cache-shape-skill.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-422
+packages/cli/test/integration/sessions/sessions-take.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,13-14,55-64,197-198,205,215,217,220,230,233,327,329,345,347,384,387-388,399,402,411,424,426,435,439,447,456-457,478,485
+packages/desktop/features/panes/scripts/pane-closed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,10,14-15,18-20,23,25,29,32
+packages/desktop/features/sidebar/scripts/project-card.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4-5
+packages/desktop/crates/ui/src/choose.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,16-19,21,25-26,181,193-194,202-203,207-208,214-217,230,235-238,242,268-269,274
+packages/desktop/crates/ui/src/tile.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14,74,77-81
+packages/desktop/crates/client/src/store/agents.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7-8,75-77,79,81-82,86-87,89-91,103,108,145-146
+packages/desktop/features/panes/scripts/start.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40-43
+packages/desktop/features/project/scripts/issue-file.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 49-55,61
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects-view.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,11-13,15,17,20-30,32-34,42,45-46,54-58,60-74,82,84-85,89,92-95,104,112-222,229,255-268,280-298,301,304-307,309-313,315-317,320-321,324-334,337-343,359,361,364,368-407,411,418,437-438,482-507,510-517,521-529
+packages/desktop/features/finder/src/go_to.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 21,40-41,57-58,79,143-153,155-160
+packages/desktop/features/hub/src/form.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10-13,24-25,29,34-35,110,126,142-144,158,161,177-182,186-195,197-200,277,308-315,362-365,367,375,388,430-431,433-447,450-451
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10,366-402
+packages/desktop/features/panes/src/start.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,17-19,27-28,40,43,49-50,54,56,59,72-73,76,81-82,85,88,108,119,121,127,131,133-140,143,147,151,154-158,160,165,167,170-172,174-182,186,188,190,194,196,213,216
+packages/desktop/features/panes/src/peek.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,18-20,116-118,120-124,136,160,173,291-293,297,302,307
+packages/desktop/features/panes/scripts/handoff-refused.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 24
+packages/core/src/session/typed.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18,66-69
+packages/server/src/handlers/person-session.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 21
+packages/desktop/crates/ui/src/changed.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15,18,20-24,34,39,42,49-58,67,73-74,83-84,94-101
+packages/desktop/features/panes/scripts/terminal-tab-renamed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 39,44,58
+packages/desktop/features/files/scripts/library.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 78
+packages/desktop/features/hub/scripts/attention-answer.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 183,185
+apps/vibest-herdr-app-layout/src/shared/vibest-api.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 32,34
+packages/desktop/features/project/src/issue_card.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-3,5-7,11-17,19-20,25-26,28-31,33-44,47-142,144-145,148-149,152-194,196-197,199-205,207-237,239-262,264-282,286-309,311,314-337,340-342,348-358,360,362
+packages/core/src/harness.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 20,295-308,315-334,343-347,349,351-352,355-362,366,650,652,686,691,693,776-783
+packages/server/src/handlers/remote.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 59,63-65
+packages/state/fakes/vibest-mock.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 120-121,135,137,141,160,163,165-166,168
+packages/mcp/test/support.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 115,118-121,124,140,152
+packages/state/src/worktrees.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,60,70
+packages/core/test/harness-setup.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,40-48,61
+packages/desktop/features/hub/scripts/attention-to-its-issue.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 180
+packages/desktop/features/changes/scripts/next-shows-the-pull-request.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 92
+packages/desktop/features/panes/scripts/archive.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 57,76-77,97,112-115
+packages/desktop/features/chat/scripts/leads-to-the-to-dos.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 317
+packages/desktop/features/pulls/src/page.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14,17,20,22-24,29-33,43-44,49,55,57-59,62,64-65,67,75-77,81-84,87-96,100-101,112,118-119,136-137,141,147,152,163,170-171,174-176,180-182,191,195-196,199-200,202-205,207,212,222,224,229-230,239-240,243-244,302-304,307-308,312-314,322-323,330,340,346,349,351-352,357-359,362,372-378,383
+packages/desktop/crates/state/fixtures/sign.svg
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-7
+packages/desktop/crates/state/src/places.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-155
+packages/desktop/features/changes/scripts/next-starts-an-agent.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 77
+packages/desktop/crates/ui/src/reading.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-31
+packages/desktop/features/panes/scripts/agent-menu-looks.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7
+packages/desktop/features/pulls/scripts/pull-link-copied.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 101,113
+packages/desktop/features/pulls/scripts/pull-files.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40
+packages/desktop/features/changes/src/diff.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13,21-23,27,69-71,80-88,90,92,94-96,98,100,106,110-111,136
+packages/desktop/features/panes/scripts/agent-menu.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7
+packages/desktop/crates/state/src/agents.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8,31,94,104-108,110
+packages/mcp/src/oauth.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 109-117,120-122,124,126-127,129-153,156-159,163-164,170,185-186,225,231-232,238,240,243-246,249,258,425,504-506,511,513,541,582-583,587-588,681
+packages/desktop/features/panes/scripts/archive-waiting.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 25,42
+packages/desktop/features/terminal/src/screen.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 20,29,79,81,83,351-356,408-414,416,425,427,430
+packages/desktop/crates/state/src/panel_tabs.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,121-141,157-168,185-188,195-199
+packages/desktop/features/hub/src/attention.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 24-25,27,29-32,38,40,44-46,48,51-52,54-57,71-73,133-134,142,146,162-173,175,282-285,288-290,293,295-300,313,317,320-321,323,346,357,367,375-376,385,395-397,404,407-410,416-421,430,450,452,458-459,483,486,491,496,514-515,517,520,551-553,560,563-573,577,581-582,584,588,597,628,632-636,658-660,667-669
+packages/desktop/apps/desktop/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 22-23,26-27,60
+packages/desktop/features/panes/scripts/project-restored.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-31
+packages/desktop/features/panes/scripts/groups-remote.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-32
+packages/desktop/features/pulls/scripts/pull-tabs-when-narrow.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40,66
+packages/desktop/features/project/scripts/issue-created.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 67-68
+packages/desktop/crates/client/tests/finish.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 169,171,180,193-194
+packages/desktop/crates/api/src/client/mod.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 12
+packages/core/src/session/live.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,49,142,145-157
+packages/desktop/apps/desktop/scripts/zoom-80.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,9
+packages/desktop/crates/client/src/a2ui/dock.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,40,78,83,88,90,106,161
+packages/desktop/crates/client/src/changes_page.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 58-60,183-186
+packages/desktop/crates/ui/src/palette.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-132
+packages/desktop/crates/client/src/store/issues.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,13-15,17-18,22-31,33,36-37,46-47,53,58,61,66,70,76,79,81-82,91-95,98,104
+packages/cli/test/integration/server/session-requests.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,15,187-243
+  s_7d6fbf9a473991::t_fc3d5da30c24db 244-246
+packages/desktop/features/chat/scripts/keeps-the-words-of-an-answer-that-failed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 48
+packages/desktop/features/chat/scripts/sent-while-it-works.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 80
+packages/desktop/crates/state/tests/waiting.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 75-87,106,108,130-138,142-144,146-147,150-161,172,176,178-196
+  s_7d6fbf9a473991::t_d31aa49da4948c 74
+packages/desktop/crates/state/src/pulls.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 718,725-733,753
+packages/desktop/features/chat/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,25
+packages/desktop/features/panes/scripts/pane-moved.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,15,19-20,23-25,28,30-32
+packages/desktop/features/panes/scripts/project-in-use-has-the-panel.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-40
+packages/desktop/features/panes/scripts/tab-dropped-in-the-middle.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-28
+packages/mcp/test/stdio-pool-events.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,6,11,14-23,712-977
+packages/plugin-harnesses/test/adapters.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 736-746
+packages/state/src/space-tabs.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-2,4,47-115
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/sidebar-reveal.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,4,7,11
+packages/desktop/features/changes/scripts/comment-at-the-lower-edge.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 106
+apps/vibest-herdr-app-layout/src/shared/project-tabs-store.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 24,148-155,159-162,175,194-198,202
+packages/core/fakes/fake-git.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 123-134
+docs/features/environments.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 67-68,72-74
+  s_7d6fbf9a473991::t_d063f319f79ae6 75
+packages/desktop/features/settings/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17,23-25,30,32,37-38,107,164,171,173-174,176-177
+packages/desktop/features/panes/scripts/groups-light-narrow-2.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-41
+packages/core/src/session/delivery.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5,49,105-108,146,167-173,184,187,189-190,193-203,208-220,261,286
+packages/desktop/features/project/scripts/agent-ended.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 77
+packages/desktop/features/hub/scripts/attention-shows-questions-light.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-81
+packages/desktop/features/chat/scripts/opens-a-picture-before-it-is-sent.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-32
+packages/desktop/features/project/scripts/agent-failed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 95,98
+packages/desktop/features/panes/scripts/terminal-tabs-ask.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 71,74,76,80-81
+packages/core/src/session/infos.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5-6,88-94,96-98,102-107,109,112,114,134-138,156-163,166,170,179-207,250-288
+packages/desktop/features/panes/scripts/new-menu.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,17
+packages/desktop/features/project/scripts/issue-links.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 34-36
+packages/desktop/features/settings/scripts/look-mode-usual.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18
+packages/desktop/features/chat/src/request/tests.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-80
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/index.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 27,202
+packages/desktop/crates/ui/src/stories.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,6-7,12,17,20-21,23,25-27,45,68,90,116-117,138-139,145,167,173-174,265,272-275,283-296,323-324,327-328,331,348,350,383,390,392,395,435-439,447-455,459,461,478,481
+packages/desktop/apps/desktop/scripts/panel.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6-7
+apps/vibest-herdr-app-layout/src/shared/sidebar-row.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-19
+packages/mcp/src/errors.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3-20
+packages/desktop/features/panes/scripts/tab-menu.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,15-17
+packages/desktop/features/hub/scripts/attention-asks-edit.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-38
+packages/desktop/features/panes/scripts/stop-refused.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/topbar-state.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-4,8-10,16,23,26-27,29-56,66-69
+packages/core/src/automation/store.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 114
+packages/desktop/features/panes/scripts/handoff-root.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 27,34
+packages/desktop/features/panes/scripts/look-to-a-tab.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,16,22-26,32-33
+packages/desktop/features/hub/scripts/attention-answered-in-the-terminal-light.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-105
+packages/desktop/apps/desktop/src/shell/view.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15,19,55-56,67-68,70,73-74,101,105-106,111-123,129-132,134,136-143,145-154,158-160,162,175,180-182,199-200,202,204-205,213-214,217-221,242-244
+packages/desktop/features/panes/scripts/pane-dropped-in-the-middle.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-33
+packages/desktop/features/project/scripts/agent-ended-to-its-tab.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 69,83-84,108-109
+docs/features/project.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 112-118
+packages/desktop/features/finder/src/palette.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 37
+packages/desktop/features/pulls/scripts/list.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 40,63,65,73
+packages/cli/src/vibestd/platform.bun.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,33-41,45
+packages/core/src/session/store.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 62,708
+packages/desktop/features/panes/scripts/panes-swapped.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,15,19-20,23-25,28,32,37
+packages/desktop/features/finder/scripts/go-to.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 20
+packages/desktop/features/chat/scripts/shows-a-picture-the-agent-names.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 85
+packages/desktop/features/panes/scripts/start-without-a-program.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 44
+packages/desktop/features/project/scripts/issue-in-a-narrow-place.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-21
+packages/desktop/features/project/scripts/issues-board.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-101
+packages/desktop/features/hub/scripts/attention-answers-questions.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-129
+packages/desktop/features/panes/scripts/tab-dropped-below.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-28
+packages/desktop/features/chat/scripts/takes-a-message-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 36
+packages/mcp/test/client-handshake.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4
+packages/mcp/test/stdio-stderr.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1,47-112
+  s_7d6fbf9a473991::t_e8d5e23b839595 113
+packages/desktop/crates/ui/assets/themes/vibest-dark.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,25-38
+packages/desktop/features/chat/scripts/chooses-what-it-runs-with.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10
+packages/desktop/features/panes/src/tabs.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1,3,5-6,8-9,12-19,21,24-25,27-29,31-32,35-41,44-47,50,54-90,92-132,144,146,168-169,171-176,179-222,225,230-231,233-239,241-242,248,252-275,277-279,281-287,290-310,336,338-351
+packages/desktop/features/settings/src/look.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10
+packages/server/src/handlers/project.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6,37,39,41,80,115
+packages/desktop/features/chat/scripts/opens-a-picture.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 104
+packages/core/src/session.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 34,75,152-153
+packages/desktop/features/panes/scripts/groups-light-narrow-1.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-31
+packages/desktop/features/project/scripts/issue-not-there.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-18
+turbo.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 100-108
+  s_7d6fbf9a473991::t_8137ed0dfefeaa 99
+packages/desktop/features/panes/scripts/agent-menu-opens.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,26-27
+packages/core/src/session/transition.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 6-12
+packages/core/src/project/create.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 220-222,224,231-233,235,237-238,240-245,247-249,251-255,259,262-265,271-272,274-288,290,292-315,318-346,348,350-352
+packages/core/src/automation/watch.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,7,16
+docs/features/herdr-core.md
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10-14
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/question-answer.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-163
+packages/desktop/features/hub/scripts/attention-says-no.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-71
+packages/core/src/provider/retry.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,7-8,10-12,17,19,47
+packages/cli/package.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3
+packages/desktop/features/chat/src/field.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 15,17-21,25-27,76-77,186,188-190,204-206,224-228,236,257,304-307,324-331,338,340-341,355-357,359,392-393,402-406,463
+packages/desktop/features/project/src/panel.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 2,4,6,9-11,13-14,16-19,22,27-28,36,38-40,52-60,64-72,74-81,84-99,101-104,106-108,111,115-136,138-149,151-178,182-199,201-224,226-242,247-250,290,293-302,305,308,313,324-325,331-332,348,355,359-360,370-391,393-395,397,405-406,409-410,413-414,417-426,428-429,432-446,449-450,452-467,469-471,473-475,481-487,495-504,506-514,516,519-520,524,528,535,543-548,560,562-566,568-570,572,583-609
+packages/desktop/features/pulls/src/next.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 9-11,14,16-17,23-24,26,28,33-34,39,43-44,51,57,59-61,69,73-74,79,87
+packages/desktop/features/project/scripts/content-at-minimum-panel-width.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-56
+apps/vibest-herdr-app-layout/src/shared/project-selection.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3,5,69-72,88
+packages/desktop/crates/state/tests/workflow.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-97
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/index.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 14-22,28-29,37-38,78,80,95,98,103,108,110
+packages/core/src/session/transcript.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 20,88
+packages/desktop/crates/client/tests/live.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 16,341-398
+  s_7d6fbf9a473991::t_d888a42cac88f7 399
+packages/desktop/crates/ui/src/theme.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4-6,14,22-35,49-52,64-66,69,71,94-96,99,106,110-113,120-124
+  s_7d6fbf9a473991::t_c2b23800c468b8 125
+packages/desktop/features/pulls/scripts/pull-with-conflicts-starts-an-agent.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 31,43
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-card.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 90
+packages/desktop/crates/state/tests/panel_places.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-121
+packages/desktop/features/chat/scripts/named-a-file.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17
+packages/desktop/crates/client/src/store/mod.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 26,32,45,148-149,170-171,178-179,189-190,214-215,228-229,263,276,280,286,301,307,398,408-409,415,418,427,470,490,492,496,517,538,617-621,689-696,699,702
+packages/desktop/crates/ui/src/look.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 4,6,10-11,17-26,34-35,64,67,78-88,108,114-117,119-120,133-135,139-149,153,158-170,177,180,183-189,191-197,200-204,207-218,222,225,227-232,235-236,239-244,246-257,259-261,263-272,275-279,283-287,289-292,294-296,299-301,306,308,314,316-317,319-321,323,325-327,329-336,338,343,345-349,375-387,390-396,401,403-407
+packages/desktop/crates/state/src/asked.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 217,219-226,231,233-234,241-259,261,264-271,274-283,287-311
+  s_7d6fbf9a473991::t_befe553c1f0cc0 312
+packages/desktop/features/panes/scripts/look-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,16,22-26,32
+packages/desktop/features/panes/scripts/stop-asks-without-glass.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 17
+packages/desktop/features/terminal/examples/panes.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 24,119,126
+packages/plugin-harnesses/src/typed-request.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-112
+packages/desktop/features/panes/scripts/groups-two-projects.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-33
+packages/core/src/automation/sql.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 237-244
+packages/schema/package.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 3
+packages/desktop/crates/client/src/settings/files.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 325
+packages/state/script/scenarios.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 344-353,382,385-386,388,405
+packages/desktop/features/chat/scripts/refused-edited.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 13
+packages/desktop/features/project/scripts/tab-closed-by-command.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 16-17
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 35,74,126,129,162-163,214,218,324-325,600,604-605,608-609,612,634,639-647,833,907,925
+packages/ui/test/design.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-16
+packages/desktop/features/panes/scripts/tab-over-another-project.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-44
+packages/desktop/scripts/play.sh
+  s_7d6fbf9a473991::t_d47aa6e76fb945 32-36,50,60
+packages/cli/test/integration/server/typed-questions.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-273
+packages/desktop/features/panes/scripts/look-closed.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 7,16,22-26,32
+packages/desktop/features/panes/scripts/projects-come-back.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-36
+packages/core/src/session/reconcile.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 42,44-45,53-54,63-68,116,122-123,131-134,143-162,200-209,235-248,411-415,424-426,441,509
+apps/vibest-herdr-app-layout/src/shared/view-state.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 57
+packages/desktop/features/chat/scripts/leads-a-command-to-the-terminal.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-233
+packages/core/src/session/writing.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11,137-146
+packages/desktop/features/terminal/src/still.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 19,147-155,166-167,171,174-177,179
+packages/core/test/harness-path.test.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 109
+packages/desktop/crates/state/src/watch.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 504-527,741,743-745,766
+packages/core/src/workflow/engine.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 42,409,454
+packages/desktop/features/chat/src/waiting.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 11-12,17,43,48,59-71,73,92-95,97,101,106-108,141-145
+packages/desktop/crates/client/tests/issues.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-143
+packages/desktop/apps/desktop/scripts/settings-left-by-escape.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 25
+packages/desktop/crates/ui/src/lib.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 20,23,25,31,43-45
+packages/desktop/features/panes/scripts/groups-start-beside.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 1-48
+e2e/src/scenarios/machines-sessions.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 10,27-105
+packages/desktop/features/project/src/agents.rs
+  s_7d6fbf9a473991::t_d47aa6e76fb945 5-6,20-21,23-24,29,34,45,49-51,53-59,62,77-78,82-90,97,102-103,108,110,112-113,117-123,127,130,136,151-156,162-163,170,176,180,182,184-187,193,205,208-213,215-223,227,230-237,239,257,269-270
+packages/desktop/features/pulls/scripts/sign-in.json
+  s_7d6fbf9a473991::t_d47aa6e76fb945 18
+packages/plugin-harnesses/src/agy.ts
+  s_7d6fbf9a473991::t_d47aa6e76fb945 8,202-221,241
+packages/desktop/Cargo.lock
+  s_7d6fbf9a473991::t_2a0e77d594273c 2394
+pnpm-lock.yaml
+  s_7d6fbf9a473991::t_f4990501517a50 1521-1523
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4c868ea719a9329c6d1a5e63054f8b0bb8b3f77d",
+  "prompts": {},
+  "sessions": {
+    "s_7d6fbf9a473991": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "7a8fe276-3c41-4578-8f31-866a5c957dc2",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_b293befd9df0f3": 4,
+    "t_d47aa6e76fb945": 4
+  }
+}
