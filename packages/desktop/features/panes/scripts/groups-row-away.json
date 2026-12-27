@@ -1,0 +1,52 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "POST /api/session/ses_000000000006FixtureFixture/stop": {
+      "sessionId": "ses_000000000006FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "after": {
+    "POST /api/session/ses_000000000006FixtureFixture/stop": [
+      {
+        "type": "environment.updated",
+        "data": {
+          "environment": {
+            "name": "mac-mini",
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "target": {
+              "type": "ssh",
+              "destination": "mac-mini"
+            },
+            "status": "unreachable",
+            "why": "mac-mini does not answer"
+          }
+        },
+        "eventId": "evt_0000000000f1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "secondary-click",
+      "key": "project-github.com/me/vibest"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "tab-menu-stop"
+    },
+    {
+      "t": 1.8,
+      "type": "move",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | startswith(\"Pi · mac-mini\\nmac-mini cannot be reached\"))",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture\" and (.label | startswith(\"Pi · Plan the release on mac-mini: mac-mini cannot be reached\")))"
+  ]
+}

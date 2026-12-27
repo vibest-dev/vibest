@@ -55,22 +55,41 @@ pub fn has_ended(state: &Watched, pane: &RowId) -> bool {
     read && environment_down(state, environment_id).is_none() && ended
 }
 
-/// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
-pub fn pane_status(groups: &[ProjectGroup], terminals: Option<&CoreTerminals>, pane: &RowId) -> Option<AgentStatus> {
-    match pane.address() {
-        Some(address) => terminals?.status(address),
-        None => agent_in(groups, pane).map(shown_status),
+/// What every agent does, and the helpers that wait for the person by the conversation at their head. Gathered once for
+/// each change of the data, since the sidebar asks for all of its rows.
+#[derive(Debug, Default)]
+pub struct Doing {
+    agents: HashMap<RowId, AgentStatus>,
+    waiting: HashMap<RowId, Vec<RowId>>,
+}
+
+impl Doing {
+    pub fn of(state: &Watched) -> Self {
+        let mut doing = Self::default();
+        for session in &state.sessions {
+            let status = shown_status(session);
+            doing.agents.insert(session.key(), status);
+            if status == AgentStatus::Blocked
+                && let Some(root) = state.root_of(session)
+            {
+                doing.waiting.entry(root.key()).or_default().push(session.key());
+            }
+        }
+        doing
+    }
+
+    pub fn agent(&self, pane: &RowId) -> Option<AgentStatus> {
+        self.agents.get(pane).copied()
+    }
+
+    pub fn waiting_under(&self, root: &RowId) -> &[RowId] {
+        self.waiting.get(root).map_or(&[], Vec::as_slice)
     }
 }
 
 /// What the agent in a pane does, for its conversation, where nothing depends on whether somebody has looked at it.
 pub fn agent_status(groups: &[ProjectGroup], pane: &RowId) -> Option<AgentStatus> {
-    agent_in(groups, pane).map(live_status)
-}
-
-/// The session in a pane whose agent was not left.
-fn agent_in<'a>(groups: &'a [ProjectGroup], pane: &RowId) -> Option<&'a Session> {
-    session_in(groups.iter().flat_map(|group| &group.sessions), pane)
+    session_in(groups.iter().flat_map(|group| &group.sessions), pane).map(live_status)
 }
 
 /// What the panes of all tabs were doing when they were last gone through.

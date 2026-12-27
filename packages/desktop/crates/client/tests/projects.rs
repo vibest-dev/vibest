@@ -18,7 +18,7 @@ use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::live::Snapshot;
 use vibest_client::store::{Page, Store};
-use vibest_state::model::Session;
+use vibest_state::model::{AgentStatus, Session};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
@@ -226,6 +226,33 @@ async fn a_helper_at_the_front_keeps_the_remaining_pair_in_the_sidebar_after_res
     after.step_group_row(-1);
     assert_eq!(after.focused_row(), Some(&helper));
     assert_eq!(after.sidebar_item(), Some(pair));
+}
+
+#[tokio::test]
+async fn a_helper_that_waits_calls_from_its_own_pane_or_else_from_the_row_of_its_starter() {
+    let service = vibestd();
+    let mut waits = store(&service).await.0.snapshot().as_ref().clone();
+    for session in &mut waits.state.sessions {
+        session.session.needs = None;
+        session.status = match session.session.title.as_str() {
+            "Reviewer" => AgentStatus::Blocked,
+            _ => AgentStatus::Idle,
+        };
+    }
+    let sessions = &waits.state.sessions;
+    let helper = sessions.iter().find(|s| s.session.title == "Reviewer").unwrap();
+    let starter = Item::Row(waits.state.root_of(helper).unwrap().key());
+    let helper = Item::Row(helper.key());
+    let (mut store, _) = receiving(&service, waits);
+    let (Item::Row(starter_row), Item::Row(helper_row)) = (&starter, &helper) else {
+        unreachable!()
+    };
+    store.focus_row(starter_row);
+    assert_eq!(store.item_status(&starter), AgentStatus::Blocked);
+    store.keep_beside(helper_row, Side::Right);
+    assert_eq!(store.item_status(&starter), AgentStatus::Idle);
+    assert_eq!(store.item_status(&helper), AgentStatus::Blocked);
+    assert_eq!(store.item_status(&store.item_of(starter_row)), AgentStatus::Blocked);
 }
 
 #[tokio::test]

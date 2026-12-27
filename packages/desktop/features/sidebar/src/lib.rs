@@ -33,6 +33,9 @@ use vibest_ui::theme::Palette;
 const SIDE: f32 = SPACING_1_5 - PANE_FRAME;
 const BOTTOM: f32 = SPACING_4;
 
+/// What can be done with a row, and what takes it away, which stands last.
+type RowMenu = (Vec<MenuEntry>, Vec<MenuEntry>);
+
 #[derive(Clone, Copy)]
 pub struct Rows {
     pub add: fn(&App, &ProjectKey, bool, &Kit) -> El,
@@ -41,7 +44,7 @@ pub struct Rows {
     pub editing: fn(&App) -> bool,
     pub field: fn(&App, &RowId, &Kit) -> Option<El>,
     pub open: fn(&mut App, &ProjectKey, &Item, PointerPress, &mut Tx),
-    pub menu: fn(&App, &ProjectKey, &Item, (f32, f32)) -> Vec<MenuEntry>,
+    pub menu: fn(&App, &ProjectKey, &Item, (f32, f32)) -> RowMenu,
 }
 
 #[derive(Default)]

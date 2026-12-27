@@ -51,6 +51,8 @@
   "expect": [
     "any(.elements[]; .key == \"tab-menu-take-out\")",
     "all(.elements[]; .key != \"tab-menu-separate\")",
-    "any(.elements[]; .key == \"pane-faded-github.com/acme/vibest-0\")"
+    "any(.elements[]; .key == \"pane-faded-github.com/acme/vibest-0\")",
+    "any(.elements[]; .text == \"Side by side\")",
+    "(first(.elements[] | select(.key == \"tab-menu-stop\") | .rect[1])) < (first(.elements[] | select(.key == \"tab-menu-put-away\") | .rect[1]))"
   ]
 }
