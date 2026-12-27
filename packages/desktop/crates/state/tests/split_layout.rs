@@ -102,6 +102,18 @@ fn panes_change_places_and_move_beside_each_other() {
 }
 
 #[test]
+fn one_pane_splits_anywhere_and_several_have_a_middle_for_replacement() {
+    let room = (900., 300.);
+    assert_eq!(Side::middle((450., 150.), room, false), Some(Side::Left));
+    assert_eq!(Side::middle((450., 150.), room, true), None);
+    assert_eq!(Side::middle((270., 150.), room, true), Some(Side::Left));
+    assert_eq!(Side::middle((630., 150.), room, true), Some(Side::Right));
+    assert_eq!(Side::middle((270., 60.), room, true), Some(Side::Up));
+    assert_eq!(Side::middle((630., 240.), room, true), Some(Side::Down));
+    assert_eq!(Side::at((270., 150.), room), None);
+}
+
+#[test]
 fn what_is_dropped_on_the_outer_quarter_goes_to_the_nearest_side() {
     let wide = |x, y| Side::at((x, y), (800., 200.));
     assert_eq!(wide(199., 100.), Some(Side::Left));

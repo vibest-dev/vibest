@@ -29,6 +29,7 @@ mod sidebar;
 mod start_page;
 mod tabs;
 mod terminals;
+pub mod widths;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};

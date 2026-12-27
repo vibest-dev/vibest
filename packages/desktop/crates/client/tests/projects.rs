@@ -85,6 +85,27 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
 }
 
 #[tokio::test]
+async fn automatic_placement_needs_two_hundred_points_but_an_explicit_edge_accepts_a_hundred() {
+    let mut store = store(&vibestd()).await.0;
+    let project = ProjectKey::repository("h/cards");
+    store.open(Page::Project(project.clone()));
+    store.set_panel_mode(vibest_client::store::PanelMode::Hidden);
+    let rows = store.group_rows(&project);
+    let (a, b, c) = (rows[0].key(), rows[1].key(), rows[2].key());
+    let incoming = Item::Row(b.clone());
+    let window = |width: f32| (width * 2. + 4. + 256. + 12., 800.);
+    assert!(store.offers_side(&incoming, &a, Side::Right, window(200.)));
+    assert!(!store.offers_side(&incoming, &a, Side::Right, window(199.)));
+    assert!(store.offers_side(&incoming, &a, Side::Down, window(199.)));
+    assert!(store.fits(&incoming, &a, Some(Side::Right), window(199.), 100.));
+    store.put(Item::Row(c), &b, Some(Side::Right));
+    let pair = store.item_of(&b);
+    assert!(store.fits(&pair, &a, Some(Side::Right), window(204.), 100.));
+    assert!(!store.fits(&pair, &a, Some(Side::Right), window(203.), 100.));
+    assert!(!store.fits(&pair, &a, Some(Side::Down), (1200., 170.), 100.));
+}
+
+#[tokio::test]
 async fn two_pairs_from_the_same_projects_and_a_standalone_session_recall_independently() {
     let mut before = store(&vibestd()).await.0;
     let (cards, focus) = (ProjectKey::repository("h/cards"), ProjectKey::repository("h/focus"));

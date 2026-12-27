@@ -107,15 +107,19 @@ fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
         frame,
         &format!("panel-place-{id}"),
         p,
-        move |app, moved: &Moved, side| {
+        move |app, moved: &Moved, at| {
+            let side = Side::at((at.x, at.y), (at.w, at.h));
             if !app[&STORE].panel().layout.accepts(moved, &over, side) {
                 return None;
             }
-            Some(match (moved, side) {
-                (Moved::Place(_), None) => "Swap",
-                (Moved::Tab(_), None) => "Move tab here",
-                (_, Some(_)) => "Split",
-            })
+            Some((
+                side,
+                match (moved, side) {
+                    (Moved::Place(_), None) => "Swap",
+                    (Moved::Tab(_), None) => "Move tab here",
+                    (_, Some(_)) => "Split",
+                },
+            ))
         },
         move |app, moved, side, _| change_panel(app, |panel| panel.layout.drop_on(moved, &target, side)),
     )

@@ -20,6 +20,6 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"terminal-panel-h/focus-0\")",
-    "all(.elements[]; .key != \"terminal-panel-h/cards-0\")"
+    "any(.elements[]; .key == \"terminal-panel-h/cards-0\")"
   ]
 }

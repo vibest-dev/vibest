@@ -137,7 +137,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         );
         let name = format!("terminal-panel-{}-{id}", group.key);
         let frame = if !is_full && !zoomed {
-            split::target(app, frame, &name, leaf, &p)
+            split::target(
+                app,
+                frame,
+                &name,
+                leaf.filter(|row| store.start_at(&group.key, Some(row)).is_none()),
+                cx.window_size(),
+                &p,
+            )
         } else {
             frame.key(name)
         };
@@ -150,7 +157,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
             })
         }));
     }
+    // The gap between two panes is not outside the middle.
     room.children(parts)
+        .on_payload_drop_as(|_: &mut App, _: &vibest_ui::split::Moved, _, _| {})
 }
 
 fn use_panel(app: &mut App, row: Option<&RowId>) {

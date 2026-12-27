@@ -112,52 +112,57 @@ impl Splits {
 
     /// A pane moves or swaps inside its own tree. An item from elsewhere brings its whole tree,
     /// beside the target or instead of that leaf. The receiving split keeps its id.
-    pub fn put(&mut self, source: Item, target: &RowId, side: Option<Side>, share: f32) -> Option<Item> {
-        if let Some(split) = self.at(target) {
-            match &source {
-                Item::Split { split_id } if *split_id == split.id => return None,
-                Item::Row(row) if row == target => return None,
-                Item::Row(row) if split.holds(row) => {
-                    match side {
-                        Some(side) => split.layout.move_beside(row, target, side),
-                        None => split.layout.swap(row, target),
-                    }
-                    return Some(split.item());
-                }
-                _ => {}
-            }
-        } else if side.is_none() || source == Item::Row(target.clone()) {
-            return None;
-        }
-        let next = self.iter().map(|split| split.id).max().unwrap_or_default() + 1;
-        let incoming = match source {
-            Item::Split { split_id } => self.take(split_id)?.layout,
-            Item::Row(row) => {
-                self.detach(&row);
-                SplitLayout::new(&row)
-            }
+    pub fn propose(&self, source: &Item, target: &RowId, side: Option<Side>, share: f32) -> Option<Split> {
+        let mut next = match self.containing(target) {
+            Some(split) => split.clone(),
+            None if side.is_none() => return None,
+            None => Split {
+                id: self.iter().map(|split| split.id).max().unwrap_or_default() + 1,
+                anchor: target.clone(),
+                layout: SplitLayout::new(target),
+                share,
+                makes_room: false,
+            },
         };
-        let split = match self.at(target) {
-            Some(split) => split,
-            None => {
-                let index = self.0.len();
-                self.0.push(Split {
-                    id: next,
-                    anchor: target.clone(),
-                    layout: SplitLayout::new(target),
-                    share,
-                    makes_room: false,
-                });
-                &mut self.0[index]
+        let incoming = match source {
+            Item::Split { split_id } if *split_id == next.id => return None,
+            Item::Split { split_id } => self.get(*split_id)?.layout.clone(),
+            Item::Row(row) if row == target => return None,
+            Item::Row(row) if next.holds(row) => {
+                match side {
+                    Some(side) => next.layout.move_beside(row, target, side),
+                    None => next.layout.swap(row, target),
+                }
+                return Some(next);
             }
+            Item::Row(row) => SplitLayout::new(row),
         };
         match side {
-            Some(side) => split.layout.take_in(target, side, incoming),
+            Some(side) => next.layout.take_in(target, side, incoming),
             None => {
-                split.layout.replace(target, incoming);
-                split.follow_anchor();
+                next.layout.replace(target, incoming);
+                next.follow_anchor();
             }
         }
-        Some(split.item())
+        Some(next)
+    }
+
+    pub fn put(&mut self, source: Item, target: &RowId, side: Option<Side>, share: f32) -> Option<Item> {
+        let next = self.propose(&source, target, side, share)?;
+        match source {
+            Item::Split { split_id } => {
+                self.take(split_id);
+            }
+            Item::Row(row) if self.containing(&row).is_some_and(|split| split.id != next.id) => {
+                self.detach(&row);
+            }
+            _ => {}
+        }
+        let item = next.item();
+        match self.at(target) {
+            Some(previous) => *previous = next,
+            None => self.0.push(next),
+        }
+        Some(item)
     }
 }

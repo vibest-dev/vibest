@@ -22,7 +22,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use super::banner;
-use super::widths::{Widths, share_out};
+use vibest_client::store::widths::{Widths, share_out};
 
 /// The pointer can catch the divider on either lip of the gap.
 const OVERHANG: f32 = (PANE_HANDLE - PANE_FRAME) / 2.;
@@ -79,7 +79,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
         .child(page);
-    vibest_ui::split::fallback(app, shell, window, &p)
+    vibest_ui::split::fallback(app, shell, window, &p, |app, row| app[&STORE].detach(row))
 }
 
 /// The button beside the traffic lights that hides and shows the sidebar. The sidebar and the page pass under it.

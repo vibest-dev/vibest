@@ -7,7 +7,6 @@ mod banner;
 mod commands;
 mod place;
 mod view;
-mod widths;
 
 use std::sync::Arc;
 

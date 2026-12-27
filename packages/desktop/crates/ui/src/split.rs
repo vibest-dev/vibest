@@ -27,6 +27,7 @@ const WORDS_TOP: f32 = 24.0;
 #[derive(Clone, PartialEq)]
 pub(crate) enum Over {
     Refused(f32, f32),
+    TakeOut(f32, f32),
     Insert(String, bool),
     Offered {
         /// The key of what takes it.
@@ -63,7 +64,7 @@ pub fn takes<T: Any + Send + Sync>(
     target: El,
     key: &str,
     p: &Palette,
-    offers: impl Fn(&App, &T, Option<Side>) -> Option<&'static str> + 'static,
+    offers: impl Fn(&App, &T, PointerEvent) -> Option<(Option<Side>, &'static str)> + 'static,
     drop: impl Fn(&mut App, &T, Option<Side>, &mut Tx) + 'static,
 ) -> El {
     let offers = Rc::new(offers);
@@ -77,19 +78,18 @@ pub fn takes<T: Any + Send + Sync>(
         .children(shade)
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
             let over = hover.point().zip(hover.downcast_ref::<T>()).and_then(|(at, moved)| {
-                let side = Side::at((at.x, at.y), (at.w, at.h));
+                let (side, words) = offered(app, moved, at)?;
                 Some(Over::Offered {
                     on: on.clone(),
                     side,
-                    words: offered(app, moved, side)?,
+                    words,
                     size: (at.w, at.h),
                 })
             });
             feedback(app, hover, over, tx);
         })
         .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, tx: &mut Tx| {
-            let side = Side::at((at.x, at.y), (at.w, at.h));
-            if offers(app, moved, side).is_some() {
+            if let Some((side, _)) = offers(app, moved, at) {
                 drop(app, moved, side, tx);
             }
         })
@@ -126,19 +126,40 @@ pub fn between<T: Any + Send + Sync>(
 }
 
 /// A drag that no child takes still gets an answer, including over gaps and the sidebar.
-pub fn fallback(app: &App, window: El, width: f32, p: &Palette) -> El {
+pub fn fallback(
+    app: &App,
+    window: El,
+    width: f32,
+    p: &Palette,
+    take_out: impl Fn(&mut App, &vibest_state::identity::RowId) + 'static,
+) -> El {
     let hint = match &app[&OVER] {
-        Some(Over::Refused(x, y)) => {
+        Some(over @ (Over::Refused(x, y) | Over::TakeOut(x, y))) => {
             let left = (x - 56.).clamp(0., (width - 120.).max(0.));
             let top = if *y < 40. { y + 36. } else { y - 40. };
-            Some(badge("Can't drop here", p).key("cannot-drop").absolute(left, top))
+            let (words, key) = if matches!(over, Over::TakeOut(..)) {
+                ("Take out", "take-out")
+            } else {
+                ("Can't drop here", "cannot-drop")
+            };
+            Some(badge(words, p).key(key).absolute(left, top))
         }
         _ => None,
     };
     window
         .children(hint)
-        .on_payload_hover(|app: &mut App, hover, tx| feedback(app, hover, None, tx))
-        .on_payload_drop(|_: &mut App, _, _, _| {})
+        .on_payload_hover(|app: &mut App, hover, tx| {
+            let offered = hover
+                .point()
+                .filter(|_| matches!(hover.downcast_ref::<Moved>(), Some(Moved::Pane(_))))
+                .map(|at| Over::TakeOut(at.window_x, at.window_y));
+            feedback(app, hover, offered, tx);
+        })
+        .on_payload_drop(move |app: &mut App, payload, _, _| {
+            if let Some(Moved::Pane(row)) = payload.downcast_ref::<Moved>() {
+                take_out(app, row);
+            }
+        })
 }
 
 fn feedback(app: &mut App, hover: &PayloadHover, offered: Option<Over>, tx: &mut Tx) {

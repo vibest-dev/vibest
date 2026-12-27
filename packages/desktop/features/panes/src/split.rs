@@ -1,4 +1,4 @@
-//! Moving a tab or its whole panel, and the terminal under the row.
+//! Moving a pane or a whole item in the middle.
 use crate::{PANES, contents, focus, peek};
 use rune::{Cx, El, Tx, el};
 use vibest_client::store::STORE;
@@ -67,13 +67,18 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> 
 
 fn source(app: &App, moved: &Moved) -> Option<Item> {
     Some(match moved {
-        Moved::Project(project) => Item::Row(app[&STORE].free_row(project)?),
+        Moved::Project(project) => {
+            if app[&STORE].group().is_some_and(|group| &group.key == project) {
+                return None;
+            }
+            Item::Row(app[&STORE].free_row(project)?)
+        }
         Moved::Pane(row) => Item::Row(row.clone()),
         Moved::Item(item) => item.clone(),
     })
 }
 
-pub fn target(app: &App, frame: El, name: &str, leaf: Option<&RowId>, p: &Palette) -> El {
+pub fn target(app: &App, frame: El, name: &str, leaf: Option<&RowId>, window: (f32, f32), p: &Palette) -> El {
     let over = leaf.cloned();
     let onto = over.clone();
     takes(
@@ -81,25 +86,34 @@ pub fn target(app: &App, frame: El, name: &str, leaf: Option<&RowId>, p: &Palett
         frame,
         name,
         p,
-        move |app, moved: &Moved, side| {
+        move |app, moved: &Moved, at| {
+            let store = &app[&STORE];
             let incoming = source(app, moved)?;
             let Some(target) = over.as_ref() else {
-                return Some("Open here");
+                return Some((None, "Open here"));
             };
-            let store = &app[&STORE];
-            if let Moved::Pane(row) = moved {
-                return (row != target).then_some(if side.is_some() { "Move here" } else { "Change places" });
-            }
-            if incoming == store.item_of(target) {
+            if incoming == store.item_of(target) || matches!(moved,Moved::Pane(row) if row==target) {
                 return None;
             }
-            Some(if side.is_some() { "Open here" } else { "Show here" })
+            let side = Side::middle((at.x, at.y), (at.w, at.h), store.active_split().is_some());
+            if (side.is_some() || matches!(incoming, Item::Split { .. }))
+                && !store.fits(&incoming, target, side, window, 100.)
+            {
+                return None;
+            }
+            let words = match (moved, side) {
+                (Moved::Pane(_), Some(_)) => "Move here",
+                (Moved::Pane(_), None) => "Change places",
+                (Moved::Project(_), Some(_)) => "Open beside",
+                (Moved::Project(_), None) => "Open instead",
+                (Moved::Item(_), Some(_)) => "Open here",
+                (Moved::Item(_), None) => "Show here",
+            };
+            Some((side, words))
         },
         move |app, moved, side, tx| {
             let Some(item) = source(app, moved) else { return };
-            if let Some(row) = &onto
-                && (side.is_some() || app[&STORE].active_split().is_some())
-            {
+            if let Some(row) = &onto {
                 app[&STORE].put(item, row, side);
             } else {
                 app[&STORE].show_item(item);

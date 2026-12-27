@@ -10,7 +10,7 @@ use rune::{Icon, Tx};
 use rune_kit::{MenuEntry, MenuItem};
 use vibest_api::types::{SessionArchiveAnswer, SessionArchiveInput};
 use vibest_api::{Error, Target};
-use vibest_client::store::{Beside, STORE, Store, session_of};
+use vibest_client::store::{STORE, Store, session_of};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::confirm_text::{confirm_title, name_list};
@@ -50,7 +50,7 @@ pub fn register(app: &mut Builder) {
 }
 
 /// The menu of a session's or a terminal's tab.
-pub fn entries(app: &App, project: &ProjectKey, key: &RowId) -> Vec<MenuEntry> {
+pub fn entries(app: &App, project: &ProjectKey, key: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(tab) = store.all_tabs(project).find(|tab| &tab.row == key) else {
         return vec![];
@@ -60,8 +60,8 @@ pub fn entries(app: &App, project: &ProjectKey, key: &RowId) -> Vec<MenuEntry> {
     let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
         tabs::rename(app, &renamed.0, &renamed.1);
     })];
-    if let Some((target, shown)) = store.group().zip(store.tab()) {
-        entries.extend(splits(&target.key, tab, shown));
+    if let Some(target) = store.focused_row().filter(|_| store.tab().is_some()) {
+        entries.extend(splits(store, tab, target, window));
     }
     entries.push(MenuEntry::Separator);
     entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
@@ -140,27 +140,29 @@ pub fn close_start() -> MenuEntry {
     item("close", &icons::X, "Close tab", |app, _| app[&STORE].close_start())
 }
 
-fn splits(project: &ProjectKey, tab: &TabEntry, shown: &TabEntry) -> [MenuEntry; 2] {
+fn splits(store: &Store, tab: &TabEntry, target: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
     [
         ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
         ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),
     ]
-    .map(|(name, glyph, label, side)| {
+    .into_iter()
+    .filter_map(|(name, glyph, label, side)| {
         let key = tab.key();
-        let to = Beside {
-            project: project.clone(),
-            pane: shown.key(),
-            side,
-        };
+        let to = store.beside(side)?;
+        if !store.offers_side(&store.item_of(&key), target, side, window) {
+            return None;
+        }
         let on = tab.environment_id().to_owned();
-        item(name, glyph, label, move |app, _| {
-            if key == to.pane {
+        let same = &key == target;
+        Some(item(name, glyph, label, move |app, _| {
+            if same {
                 app[&STORE].new_terminal_beside(to.clone(), &on);
             } else {
                 app[&STORE].seat(&key, &to);
             }
-        })
+        }))
     })
+    .collect()
 }
 
 /// The pin, and for a helper that has a tab or a pane the way back under the session that started it.

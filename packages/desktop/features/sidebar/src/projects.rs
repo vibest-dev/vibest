@@ -240,20 +240,22 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .item(item("new", "New session…", |app, project, _| {
             app[&STORE].open_start(project, None);
         }));
-    if let Some(used) = store
-        .focused_row()
-        .filter(|_| store.free_row(&group.key).is_some())
-        .cloned()
+    if let Some(used) = store.focused_row()
+        && let Some(row) = store.free_row(&group.key)
+        && store.group().is_some_and(|current| current.key != group.key)
     {
-        let beside = |name, label, side| {
-            let used = used.clone();
-            item(name, label, move |app, project, _| {
-                app[&STORE].put_project(project, &used, Some(side));
-            })
-        };
-        menu = menu
-            .item(beside("right", "Open to the right", Side::Right))
-            .item(beside("below", "Open below", Side::Down));
+        let source = store.item_of(&row);
+        for (name, label, side) in [
+            ("right", "Open to the right", Side::Right),
+            ("below", "Open below", Side::Down),
+        ] {
+            if store.offers_side(&source, used, side, cx.window_size()) {
+                let used = used.clone();
+                menu = menu.item(item(name, label, move |app, project, _| {
+                    app[&STORE].put_project(project, &used, Some(side))
+                }));
+            }
+        }
     }
     menu = menu.separator();
     let folder = |member: &ProjectMember| member.project.project.directory.clone();

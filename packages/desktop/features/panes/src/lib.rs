@@ -291,7 +291,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let entries = match of {
         MenuOf::New(owner) => tabs::new_entries(app, owner, &k),
-        MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab),
+        MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab, cx.window_size()),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, project, &k),

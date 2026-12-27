@@ -26,6 +26,15 @@ impl Side {
     /// The side to which something goes that is dropped at this point of a rectangle of this size: the nearest one from
     /// its outer quarter, and none from the middle.
     pub fn at((x, y): (f32, f32), (width, height): (f32, f32)) -> Option<Side> {
+        Self::nearest((x, y), (width, height), NEAR)
+    }
+
+    /// The middle uses the full pane for one leaf, thirds for several. Panel tabs keep their quarters.
+    pub fn middle(point: (f32, f32), size: (f32, f32), split: bool) -> Option<Self> {
+        Self::nearest(point, size, if split { 1. / 3. } else { 1. })
+    }
+
+    fn nearest((x, y): (f32, f32), (width, height): (f32, f32), outer: f32) -> Option<Self> {
         let (x, y) = (x / width, y / height);
         let sides = [
             (x, Side::Left),
@@ -34,7 +43,7 @@ impl Side {
             (1. - y, Side::Down),
         ];
         let (away, side) = sides.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
-        (away < NEAR).then_some(side)
+        (away < outer).then_some(side)
     }
 
     fn axis(self) -> Axis {
