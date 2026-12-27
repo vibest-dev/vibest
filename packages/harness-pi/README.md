@@ -7,7 +7,8 @@ Pi's own packages, which Pi resolves for the extensions it loads. With `VIBEST_S
 serves the session (inbox rows taken in process and delivered as custom messages: the model gets the full text as Pi's `content`, and the TUI shows the lines `formatDelivery` makes from `details.detail`: a session's message its header alone, any other its header and first line — Pi's own `display` boolean only means the pane shows the message: an
 execution starts when Pi is idle; while it works only steered rows are taken and sent with `deliverAs: "steer"`, read
 before its next model request; a person's prompt takes nothing; execution starts and ends are sent); without it it does
-nothing. The `tool_call` listener calls `hook.guard`, which runs the pre-tool plugin hooks in vibestd. Only the TUI session
+nothing. Pi drops the steers it has not read when its turn is aborted; the extension reports them after that turn's end
+with `refused` and `draft`, and here `draft` only means that vibestd types nothing. The `tool_call` listener calls `hook.guard`, which runs the pre-tool plugin hooks in vibestd. Only the TUI session
 is the harness's root session: print, RPC and JSON modes have no PTY, so a Pi child of a session, which inherits
 `VIBEST_SESSION_ID`, takes no rows, reports nothing and does not change the TUI. Pi calls the extension factory once per
 session and awaits it, then awaits `session_shutdown`; the extension is built in a scope that lives as long as the

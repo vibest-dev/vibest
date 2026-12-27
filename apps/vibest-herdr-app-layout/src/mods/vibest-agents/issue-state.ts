@@ -5,7 +5,7 @@ import type { PanelState } from "@vibest/state/panel-state"
 import { ISSUE_ORDER } from "@vibest/state/project-focus"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import type { ProjectMember } from "@vibest/state/project-groups"
-import type { VibestState } from "@vibest/state/vibest-model"
+import { isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { InputState, ScrollHandle } from "gpui-base"
 import type { AsyncContext, Context } from "gpui-kit"
 import { notify, readTextFile } from "herdr"
@@ -28,6 +28,7 @@ export class IssueState {
   match = 0
   count = 0
   reveal = false
+  away = false
   projectId = ""
   environmentId = ""
   pullMachine: string | null | undefined
@@ -139,6 +140,7 @@ export class IssueState {
   ): void {
     this.pullMachine = githubRepositories(member.project.project.repositories).length ? member.machine : undefined
     this.projectId = member.project.project.projectId
+    this.away = isDisconnected(state, member.environmentId)
 
     if (this.memberKey !== bundle.memberKey) {
       this.memberKey = bundle.memberKey

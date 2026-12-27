@@ -149,7 +149,7 @@ export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
     () => statusMenu(t, state, issue),
   )
 
-const startAgent = ({ projectId, environmentId }: IssueState, { issueId, number, title }: VibestIssue): void => {
+export const startAgent = ({ projectId, environmentId }: IssueState, { issueId, number, title }: VibestIssue): void => {
   const { chosen } = panelProject()
 
   if (chosen)
