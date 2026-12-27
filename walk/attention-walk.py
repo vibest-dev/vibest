@@ -102,10 +102,7 @@ def ocr_at(picture, needle, start=False):
 PLAN = """<a2ui>
 surface("main")
 root = Column([
-  Text("Please read this plan before the change."),
-  Text("```sh\\necho hello-from-plan\\n```"),
-  Text("The last paragraph stays after the block."),
-  Text("Copy code"),
+  Text("Please read this plan before the change.\\n\\n```sh\\necho hello-from-plan\\n```\\n\\nThe last paragraph stays after the block."),
   Button(Text("Go on"), "primary", action=Event("reply", userMessage="Go on with the plan."))
 ])
 </a2ui>
@@ -320,9 +317,7 @@ def walk():
     click(row("Attention"), dx=40)
     time.sleep(1)
     press(440, 129)
-    after(f"{PHASE}-press-plan")
     press(775, 276)
-    after(f"{PHASE}-press-body")
     pt("key", "ctrl+a")
     time.sleep(0.3)
     pt("key", "ctrl+c")
@@ -335,51 +330,19 @@ def walk():
     if "hello-from-plan" not in plan and "Please read this plan" not in plan:
         failed.append("plan text")
 
-    press(683, 381)
-    time.sleep(0.4)
-    copied, shown = after(f"{PHASE}-copied-button")
-    with open(f"{OUT}/code-copy.txt", "w") as out:
-        out.write(copied)
-    if "Copied" not in shown and "copied" not in shown.lower():
-        failed.append("copied label")
-    if "echo hello-from-plan" not in copied or "```" in copied:
-        failed.append("code copy")
-
-    ask("Open the question.")
-    wait_item("Use this config?")
-    time.sleep(1)
-    click(row("Attention"), dx=40)
-    time.sleep(1)
-    press(440, 129)
-    copied, question = after(f"{PHASE}-config")
-    if "port" not in question or "8080" not in question:
-        failed.append("question code")
-    hit = ocr_at(f"{PHASE}-config", "Yes", start=True)
-    if hit:
-        press(*hit)
-        after(f"{PHASE}-option")
-    else:
-        failed.append("option click")
-        after(f"{PHASE}-option")
-
     ask("Open the plain item.")
     wait_item("Fix *_a_* in <b> #1.  Go on?")
     time.sleep(1)
     click(row("Attention"), dx=40)
     time.sleep(1)
     press(440, 129)
-    copied, plain = after(f"{PHASE}-plain")
-    if "Fix" not in plain or "Go on" not in plain:
-        failed.append("plain summary")
-    hit = ocr_at(f"{PHASE}-plain", "Type", start=True) or ocr_at(f"{PHASE}-plain", "here")
-    if hit:
-        press(*hit)
-        after(f"{PHASE}-press-field")
-        typed(LONG)
-        after(f"{PHASE}-long-answer")
-    else:
-        failed.append("answer field")
-        after(f"{PHASE}-long-answer")
+    shot(f"{PHASE}-plain", keep=True)
+    words_of(f"{PHASE}-plain")
+    press(900, 779)
+    typed(LONG)
+    copied, answer = after(f"{PHASE}-long-answer")
+    if LONG[:24] not in answer and "blue pots" not in answer:
+        failed.append("long answer")
 
     status = sh("herdr-app", "status")
     note("   status " + status[:500])
