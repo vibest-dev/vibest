@@ -47,6 +47,48 @@
     }
   },
   {
+    "rule": "the card says only who waits for the person while no agent works",
+    "call": "projectCard",
+    "input": {
+      "scenario": "machines",
+      "project": "git.example.com/shop/api+git.example.com/shop/web",
+      "home": "/Users/me"
+    },
+    "answer": {
+      "places": [
+        {
+          "machine": "This computer",
+          "iconMachine": null,
+          "folder": "~/work/shop"
+        }
+      ],
+      "agents": "1 needs you",
+      "status": "Needs you",
+      "lastActive": 1799999700000
+    }
+  },
+  {
+    "rule": "the card counts the open agents as idle while none works or waits for the person",
+    "call": "projectCard",
+    "input": {
+      "scenario": "focus",
+      "project": "h/idle",
+      "home": "/Users/me"
+    },
+    "answer": {
+      "places": [
+        {
+          "machine": "This computer",
+          "iconMachine": null,
+          "folder": "/work/idle"
+        }
+      ],
+      "agents": "1 agent idle",
+      "status": null,
+      "lastActive": 1799999940000
+    }
+  },
+  {
     "rule": "no agent runs in the project",
     "call": "projectCard",
     "input": {

@@ -20,7 +20,7 @@ var retryDelays = []time.Duration{100 * time.Millisecond, 300 * time.Millisecond
 const attemptTimeout = 5 * time.Second
 
 const (
-	personTimeout = 24 * time.Hour
+	personTimeout = 21 * 24 * time.Hour
 	personRetry   = time.Second
 )
 

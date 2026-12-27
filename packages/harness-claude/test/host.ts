@@ -75,6 +75,7 @@ export const host = (env: Record<string, string> = SESSION, launch?: number, unk
     answer: (_r: Request): Answer | Promise<Answer> => ({ status: 204 }),
     submit: async (_text: string): Promise<{ text: string; drop?: undefined } | { drop: string }> => ({ text: "x" }),
     box: "",
+    reasons: {} as Record<string, string>,
     clients: Promise.resolve(undefined) as Promise<Json | undefined>,
     rateLimits: undefined as ReadonlyArray<{ kind: string; percentUsed: number; resetsAt?: string }> | undefined,
   }
@@ -91,6 +92,12 @@ export const host = (env: Record<string, string> = SESSION, launch?: number, unk
       },
     },
     plugin: { name: "vibest", root: "/p" },
+    tool: {
+      check: async ({ input }: { input: { command: string } }) => ({
+        decision: "ask",
+        reason: state.reasons[input.command],
+      }),
+    },
     http: {
       fetch: async (url: string, init: { socketPath: string; headers: Record<string, string>; body: string }) => {
         const request = { url, socketPath: init.socketPath, headers: init.headers, body: JSON.parse(init.body) }
@@ -161,6 +168,20 @@ export const host = (env: Record<string, string> = SESSION, launch?: number, unk
 
         return p === "/api/inbox/wait" ? [] : [p]
       }),
+    judge: async (verdict: HookEvent, reason = "Asks first") => {
+      const event = { tool: "Bash", input: { command: "rm -rf /elsewhere" }, tool_use_id: "t1" }
+      let classified = 0
+
+      await hooks["tool.check"]!($, event, async () => ({ decision: "ask", reason }))
+
+      const answer = await hooks["tool.judge"]!($, event, async () => {
+        classified += 1
+
+        return verdict
+      })
+
+      return { ...answer, classified }
+    },
     start: async () => {
       await hooks["session.start"]!($, { cwd: "/work" }, pass)
       await settle()

@@ -402,6 +402,7 @@ export const newTop = (
     launched: null,
     originTab: activeTab(spaces()),
     task,
+    opened: Math.random(),
   })
 }
 
