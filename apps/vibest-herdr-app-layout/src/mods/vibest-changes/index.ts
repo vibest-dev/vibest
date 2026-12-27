@@ -88,6 +88,7 @@ export default class Changes extends View {
   open: FileRow | null = null
   base: string | null = null
   diff: Diff = diffOf([])
+  marked: readonly [number, number] | null = null
   folded = new Set<GroupKind>()
   loading = false
   error: string | null = null
@@ -568,6 +569,14 @@ export default class Changes extends View {
       noBase: this.shown !== null && this.base === null,
       open: this.open,
       diff: this.diff,
+      lines: {
+        marked: (index) =>
+          this.marked !== null && index >= Math.min(...this.marked) && index <= Math.max(...this.marked),
+        press: (index, extend, cx) => {
+          this.marked = [extend && this.marked ? this.marked[0] : index, index]
+          cx.notify()
+        },
+      },
       folded: this.folded,
       listShown: this.fold.shown(readPanel().changesListHidden !== true),
       toCommit: filesToCommit(this.groups),

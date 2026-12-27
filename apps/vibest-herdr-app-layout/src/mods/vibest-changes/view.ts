@@ -15,7 +15,7 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import { actionPill, chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
-import { diffView } from "../../shared/diff-view.ts"
+import { type DiffLines, diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
 import type { RowList } from "../../shared/row-list.ts"
@@ -51,6 +51,7 @@ export interface ChangesUi {
   readonly noBase: boolean
   readonly open: FileRow | null
   readonly diff: Diff
+  readonly lines: DiffLines
   readonly listShown: boolean
   readonly list: { readonly size: number; readonly max: number }
   readonly resize: (width: number, cx: Context) => void
@@ -280,7 +281,7 @@ const openDiff = (t: Theme, ui: ChangesUi): Element => {
     .size_full()
     .min_w(0)
     .when(file !== undefined, (el) => el.child(fileHeader(t, file!)))
-    .child(diffView(t, `changes-diff-${ui.open?.kind}-${file?.path}`, ui.diff))
+    .child(diffView(t, `changes-diff-${ui.open?.kind}-${file?.path}`, ui.diff, ui.lines))
 }
 
 const commitLabel = (ui: ChangesUi): string => {

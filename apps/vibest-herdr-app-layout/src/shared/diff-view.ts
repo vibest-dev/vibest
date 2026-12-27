@@ -1,6 +1,6 @@
 import type { Diff, DiffRow } from "@vibest/state/changes"
 import { h_flex, Scrollbar } from "gpui-base"
-import { type Color, div, type Element, list } from "gpui-kit"
+import { type Color, type Context, div, type Element, list } from "gpui-kit"
 
 import { button, readableLine } from "./controls.ts"
 import { monoFont, terminalFontSize } from "./text-size.ts"
@@ -65,9 +65,31 @@ const diffRow = (t: Theme, row: DiffRow, numbers: number): Element => {
     .child(wrappedLine(row))
 }
 
-export const diffView = (t: Theme, id: string, diff: Diff): Element => {
+export interface DiffLines {
+  readonly marked: (index: number) => boolean
+  readonly press: (index: number, extend: boolean, cx: Context) => void
+}
+
+const DRAG = 4
+const pointer = { x: 0, y: 0, shift: false, dragged: false }
+
+export const diffView = (t: Theme, id: string, diff: Diff, lines?: DiffLines): Element => {
   const size = terminalFontSize()
   const numbers = Math.ceil(diff.digits * size * DIGIT_WIDTH) + 2
+
+  const draw = (index: number): Element => {
+    const row = diff.rows[index]!
+    const drawn = diffRow(t, row, numbers)
+
+    if (!lines || (row.before === undefined && row.after === undefined)) return drawn
+
+    return drawn
+      .cursor_pointer()
+      .when(lines.marked(index), (el) => el.bg(t.selected))
+      .hover((s) => s.bg(t.hover))
+  }
+
+  const rows = list(id, diff.rows.length, String, draw).size_full()
 
   return div()
     .flex_1()
@@ -76,6 +98,22 @@ export const diffView = (t: Theme, id: string, diff: Diff): Element => {
     .relative()
     .font_family(monoFont())
     .text_size(size)
-    .child(list(id, diff.rows.length, String, (index) => diffRow(t, diff.rows[index]!, numbers)).size_full())
+    .when(lines !== undefined, (el) =>
+      el
+        .on_mouse_down("left", ({ position, modifiers }) => {
+          Object.assign(pointer, { x: position.x, y: position.y, shift: modifiers.shift, dragged: false })
+        })
+        .on_mouse_move(({ position, pressed_button }) => {
+          if (pressed_button === "left" && Math.hypot(position.x - pointer.x, position.y - pointer.y) > DRAG)
+            pointer.dragged = true
+        }),
+    )
+    .child(
+      lines
+        ? rows.on_item_click((key, cx) => {
+            if (!pointer.dragged) lines.press(Number(key), pointer.shift, cx)
+          })
+        : rows,
+    )
     .child(Scrollbar.vertical(id).absolute().inset_0())
 }
