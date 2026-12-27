@@ -2,7 +2,7 @@
 name: Walk
 on:
   push:
-    branches: [walk/desktop-sidebar]
+    branches: [walk/desktop-sidebar, walk/desktop-package]
 permissions:
   contents: read
   actions: read
@@ -99,7 +99,12 @@ jobs:
       - if: matrix.leg == 'restart'
         uses: ./.github/actions/e2e-tools
       - if: matrix.leg == 'restart'
-        run: pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
+        # The vibest of a release, as people have it, where the slot looks for one that was built here.
+        run: |
+          pnpm exec turbo run build --filter=vibest-herdr-app-layout
+          gh release download "$(cat walk/vibest)" -p vibest-darwin-arm64.tar.gz -D release
+          tar -xzf release/vibest-darwin-arm64.tar.gz -C packages/cli
+          rm -rf packages/cli/dist && ln -s bin packages/cli/dist
       - run: bash walk/walk.sh "${{ matrix.leg == 'restart' && 'bun real.ts' || 'python3 walk.py' }}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
