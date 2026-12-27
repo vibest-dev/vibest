@@ -1,0 +1,29 @@
+packages/desktop/crates/client/src/content_search.rs
+  s_fb409922849ace::t_7aaff6968ba638 56,150-174
+  s_fb409922849ace::t_e18b6656e5145c 15
+  s_fb409922849ace::t_f90bac7f3ba148 17
+  s_fb409922849ace::t_949d30982d5d3e 22-41,175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "393aa4ba4592806f3f913472f3b9c8c05be68a7a",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_559201313fdf81": 43,
+    "t_7aaff6968ba638": 43,
+    "t_949d30982d5d3e": 43,
+    "t_e18b6656e5145c": 43,
+    "t_f90bac7f3ba148": 43
+  }
+}
