@@ -13,7 +13,7 @@ use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::drops::{Landing, Spot};
 use vibest_client::store::sidebar::Row;
-use vibest_client::store::{Page, PanelMode, Store};
+use vibest_client::store::{Page, PanelMode, SIDEBAR_MIN, Store};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
@@ -238,7 +238,7 @@ async fn panes_change_places_however_narrow_they_are_and_one_is_taken_out_outsid
     let [a, b, _]: [RowId; 3] = rows(&store, "h/cards").try_into().unwrap();
     store.select_tab(&cards, &a);
     store.put(item(&b), &a, Some(Side::Right));
-    let narrow = (90. * 2. + 4. + 256. + 12., 760.);
+    let narrow = (90. * 2. + 4. + SIDEBAR_MIN + 12., 760.);
     let moved = Moved::Pane(b.clone());
     let beside = store.landing_of(&moved, &pane(&a, (100., 300.)), narrow);
     assert_eq!(beside, Landing::Refused);
