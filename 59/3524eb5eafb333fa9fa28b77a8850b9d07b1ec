@@ -1,0 +1,33 @@
+walk/gui_driver.py
+  s_7331c6d3e5c802::t_d8cc98af8ad3e0 93,95,146-148,192-195,225
+walk/model.mjs
+  s_7331c6d3e5c802::t_2d2223fdeaadc3 95-106
+walk/walk_herdr_app.py
+  s_7331c6d3e5c802::t_4911163395e770 232,261-268
+  s_7331c6d3e5c802::t_b587a5da4da0aa 1-2,25-26,28-29,84-85,88,90,95,100,125-140,142,144-150,152,157-159,161,164-175,179,183-210,212-228,230,233-247,249-250,252-253,255,257-259,269-305,307-322,324-337,339-340,342,345-374,376,378-379,381,384-386,388-392,394-395,397-401,403-418,420-421,423-426,428-430,433-444,449
+.github/workflows/walk-r20.yml
+  s_7331c6d3e5c802::t_f6744d58b75c66 1,4,10,14,16,19,24-28,31-44,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "593524eb5eafb333fa9fa28b77a8850b9d07b1ec",
+  "prompts": {},
+  "sessions": {
+    "s_7331c6d3e5c802": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "1b20cce4-2011-4fa8-8b42-75f8975a9c5f",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2d2223fdeaadc3": 1,
+    "t_4911163395e770": 1,
+    "t_b587a5da4da0aa": 1,
+    "t_d8cc98af8ad3e0": 1,
+    "t_f6744d58b75c66": 1
+  }
+}
