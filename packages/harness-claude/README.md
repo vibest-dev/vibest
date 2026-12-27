@@ -38,8 +38,10 @@ the clients for the person's answer, and the module runs the same command for a 
   person, and so does a call that Claude Code itself calls a possible dangerous removal, without asking the classifier: the
   module knows it by Claude's words in the reason that `tool.check` heard, and keeps no list of commands. What another
   mod blocks stays blocked. The launcher sets `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT`, without which Claude ignores a
-  hook's yes to such a removal in auto mode and refuses it after two minutes. Claude reads it
-  only when it starts, so where the module does not load it stays set, and the classifier decides such a removal.
+  hook's yes to such a removal in auto mode and refuses it after two minutes. Alone that variable would leave the removal
+  to the classifier, so the `SessionStart` hook takes it out of Claude's shell commands: a `claude` started there has no
+  such module. Claude reads it only when it starts, so where the module does not load it stays set, and the
+  classifier decides such a removal.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
@@ -92,7 +94,7 @@ This package is private: the plugin is published as part of `@vibest/cli`, whose
 The plugin directory holds exactly:
 
 - `.claude-plugin/plugin.json`, generated: `src/manifest.json` with `version` set to the version the build is given (`@vibest/cli`'s).
-- `hooks/hooks.json`: `"modules": ["./register.mjs"]` and the `PermissionRequest` command hook.
+- `hooks/hooks.json`: `"modules": ["./register.mjs"]` and the `SessionStart` and `PermissionRequest` command hooks.
 - `hooks/register.mjs`, generated: a single ES module with no imports. It bundles `src/plugin.ts` with the header
   helper it imports from `@vibest/protocol`; the build inlines the package version as `VIBEST_VERSION`. Prebuilt JS is a delivery choice; Claude Code can also load TypeScript hooks modules.
 - `README.md`, `LICENSE` and `NOTICE`.
