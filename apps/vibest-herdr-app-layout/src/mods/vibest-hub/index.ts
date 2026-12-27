@@ -541,7 +541,7 @@ export default class Hub extends View {
                   .text_color(t.muted)
                   .child(
                     disconnected
-                      ? `${machine} is disconnected. Answer when it is back.`
+                      ? `${machine === null ? state.note : `${machine} is disconnected`}. Answer when it is back.`
                       : item.sessionId === null
                         ? "No session asked this, so there is no one to answer. Resolve it when it is done."
                         : "No form for this one. Answer in the session, in your own words.",

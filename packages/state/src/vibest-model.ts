@@ -119,6 +119,8 @@ export const hcMachine = (environment: VibestEnvironment): string | undefined =>
   environment.here?.find((item) => item.runtime === "hc")?.as
 
 export const environmentDown = (state: VibestState, environmentId: string): string | null => {
+  if (cannotWatch(state.note)) return state.note
+
   const environment = state.environments.find((each) => each.environmentId === environmentId)
 
   return environment && environment.status !== "connected"
@@ -129,8 +131,11 @@ export const environmentDown = (state: VibestState, environmentId: string): stri
 export const isDisconnected = (state: VibestState, environmentId: string): boolean =>
   environmentDown(state, environmentId) !== null
 
-export const downEnvironments = (state: VibestState): ReadonlySet<string> =>
-  new Set(state.environments.filter((each) => each.status !== "connected").map((each) => each.environmentId))
+export const downEnvironments = (state: VibestState): ReadonlySet<string> => {
+  const ids = [state.localEnvironmentId, ...state.environments.map((each) => each.environmentId)]
+
+  return new Set(ids.filter((id) => id !== null).filter((id) => isDisconnected(state, id)))
+}
 
 export const withAway = (state: VibestState, agent: VibestSession): VibestSession => ({
   ...agent,
