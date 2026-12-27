@@ -7,8 +7,6 @@ import { tile, tileRadius } from "./tool-tile.ts"
 const TILE = 18
 const LETTERS = 0.46
 const BADGE = 10
-const DOT = 9
-const DOT_BOX = 14
 
 export const badged = (size: number, body: Element, badge: Color | null, ring: Color, name?: string): Element =>
   div()
@@ -75,12 +73,3 @@ export const spaceTile = (color: Color, text: string): Element =>
     .font_semibold()
     .text_color(color)
     .child(text)
-
-export const markDot = (color: Color, badge: Color | null, ring: Color, name?: string): Element =>
-  badged(
-    DOT_BOX,
-    h_flex().size_full().items_center().justify_center().child(div().size(DOT).rounded(3).bg(color)),
-    badge,
-    ring,
-    name,
-  )
