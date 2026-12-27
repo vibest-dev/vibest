@@ -125,14 +125,15 @@ While the helpers of a main agent work or need you, or one of its to-dos is open
 question of the agent itself stands there first.
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
-one message. Its button and Escape stop the agent; what you wrote and it has not taken yet goes back into the field
-first. A message of yours that the agent has not taken yet stands over the field: it is sent now, or taken back into the
-field with its files, as is one that was not delivered. The last three stand there; older ones and what agents and Vibest
-sent are one quiet line above them, "18 messages waiting", which opens. One sent now waits for the next step of the turn,
-so for the end of a long answer; Grok Build stops its answer for it. A menu in the field changes the model and the
-effort, and says when the harness keeps that for later sessions. The ring under it says how full the context is, from
-the first message on. What a harness does not say or cannot change is not there for it. Words that were not sent are
-there again after a restart, on the start page too, with the harness, the role and the model chosen there; files are not.
+one message. A picture in it is there whole, and a click shows it over the window. Its button and Escape stop the agent;
+what you wrote and it has not taken yet goes back into the field first. A message of yours that the agent has not taken
+yet stands over the field: it is sent now, or taken back into the field with its files, as is one that was not delivered.
+The last three stand there; older ones and what agents and Vibest sent are one quiet line above them, "18 messages
+waiting", which opens. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
+stops its answer for it. A menu in the field changes the model and the effort, and says when the harness keeps that for
+later sessions. The ring under it says how full the context is, from the first message on. What a harness does not say or
+cannot change is not there for it. Words that were not sent are there again after a restart, on the start page too, with
+the harness, the role and the model chosen there; files are not.
 
 An "@" lists the files of the folder the agent works in, by the letters after it, and writes the path of the chosen one
 into the message.
@@ -140,6 +141,8 @@ into the message.
 A slash at the start of the field lists the commands and skills of the harness, by the letters after it: the arrows
 choose one, Enter or Tab writes it into the field, and Enter sends it as any message: it waits its turn, can be taken
 back, and says why when it did not work. One that works only in the terminal says so in the list and cannot be chosen.
+Grok Build and Antigravity do not say which commands they have: there a command stays in the field, with a button to the
+terminal. A path such as `/etc/hosts` is a message.
 
 ## Panel
 

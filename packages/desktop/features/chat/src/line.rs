@@ -15,7 +15,6 @@ use vibest_state::model::relative_time;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::feedback::{copies, copy_button, last_copied};
-use vibest_ui::icons;
 use vibest_ui::parts::{chevron, pill, raised, working_mark};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT,
@@ -23,7 +22,9 @@ use vibest_ui::style::{
     TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS, markdown_look,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::{icons, messages};
 
+use crate::commands::REFUSED;
 use crate::conversation::{Page, head_key, toggle};
 use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
@@ -437,10 +438,13 @@ pub fn framed(el: El, p: &Palette) -> El {
     raised(el, p).px(SPACING_3).py(SPACING_2)
 }
 
-/// Leads from the chat of an agent to its terminal.
+/// Leads from the chat of an agent to its terminal, and takes away what said that a command works only there.
 pub fn to_terminal(pane: &str, k: &Kit) -> El {
     let of = pane.to_owned();
-    let button = pill("Open terminal", false).on_press(move |app: &mut App| app[&STORE].switch_chat(&of, false));
+    let button = pill("Open terminal", false).on_press(move |app: &mut App, tx: &mut Tx| {
+        app[&STORE].switch_chat(&of, false);
+        messages::close(app, REFUSED, tx);
+    });
     button.build(k).key(format!("chat-to-terminal-{pane}"))
 }
 

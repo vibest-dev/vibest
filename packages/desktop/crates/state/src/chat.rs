@@ -184,25 +184,17 @@ impl Chat {
         }
     }
 
-    /// When the turn began that goes on: with its first message, else with the last one of the person.
+    /// When the turn began that goes on: with its first message, or with the last one of the person where Vibest did not
+    /// see it begin. None as long as no page has it: a message that was sent from here may still wait.
     fn began(&self) -> Option<i64> {
-        let last = self.messages.last().filter(|last| ended(last).is_none());
-        let turn = last.and_then(|last| last.metadata.execution_id);
-        let time = |message: &VibestUiMessage| message.metadata.time.as_ref().map(|time| millis(time) as i64);
-        let first = || {
-            self.messages
-                .iter()
-                .find(|each| each.metadata.execution_id == turn)
-                .and_then(time)
+        let (told, sent) = self.messages.split_at(self.told());
+        let last = told.last().filter(|last| ended(last).is_none())?;
+        let first = match last.metadata.execution_id {
+            Some(turn) => told.iter().find(|each| each.metadata.execution_id == Some(turn)),
+            None if sent.is_empty() => told.iter().rfind(|each| each.role == Role::User),
+            None => None,
         };
-        let asked = || {
-            self.messages
-                .iter()
-                .rev()
-                .find(|each| each.role == Role::User)
-                .and_then(time)
-        };
-        turn.and_then(|_| first()).or_else(asked)
+        first?.metadata.time.as_ref().map(|time| millis(time) as i64)
     }
 
     /// Keeps what the agent asks; None when that could not be read, which leaves what is there.
@@ -754,6 +746,22 @@ mod tests {
         }
         assert_eq!(words(&chat, AgentStatus::Working).as_deref(), Some("Working · 1m 12s"));
         assert_eq!(duration(3_780_000), "1h 3m");
+    }
+
+    #[test]
+    fn the_time_counts_from_the_turn_that_runs_and_not_from_a_message_on_its_way() {
+        let says = |page: SessionMessagePage| {
+            let mut chat = Chat::default();
+            chat.take(&Which::Newest, page);
+            chat.send(letter("Go on"), 1_799_999_998_000, true);
+            chat.doing(AgentStatus::Working)
+                .map(|doing| doing.words("Antigravity", 1_800_000_000_000))
+        };
+        let mut page: SessionMessagePage = example("message");
+        assert_eq!(says(page.clone()).as_deref(), Some("Working · 1m 12s"));
+        // The newest are first: without them the last turn is over.
+        page.data.drain(..2);
+        assert_eq!(says(page).as_deref(), Some("Working"));
     }
 
     #[test]

@@ -9,11 +9,15 @@ use vibest_state::composer::mentioned;
 use vibest_state::file_meta::filter_repo_files;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::look::for_list;
+use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT};
 
 use crate::field::{DRAFTS, Draft, choose, name};
+use crate::line::to_terminal;
 
 const LIST: &str = "chat-commands";
+/// What says that a command was not given.
+pub const REFUSED: &str = "chat-command-refused";
 /// The most of the list that shows at once.
 const HEIGHT: f32 = 240.0;
 /// So many files are offered for what is typed.
@@ -136,6 +140,16 @@ pub fn hear(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
         _ => return false,
     }
     true
+}
+
+/// Says that a command works only in the terminal of the agent, and leads there.
+pub fn refuse(app: &mut App, pane: &str, command: &str, tx: &mut Tx) {
+    let of = pane.to_string();
+    let message = Message::new(Kind::Failed, "Couldn't give the command")
+        .text(format!("/{command} works only in the agent's terminal"))
+        .key(REFUSED)
+        .more(move |_, cx| to_terminal(&of, &cx.kit()).self_start());
+    messages::show(app, message, tx);
 }
 
 /// Writes a command or the path of a file into the field, where words can follow it.

@@ -9,9 +9,10 @@ use vibest_api::types::{
     SessionSwitchModelInput,
 };
 use vibest_api::{Error, Target};
-use vibest_state::commands::offered;
+use vibest_state::commands::{named, offered};
 use vibest_state::composer::{Attached, Letter};
 use vibest_state::fresh::Fresh;
+use vibest_state::harness::Harness;
 use vibest_state::runs::{Offers, Runs, Used, in_use, offers, runs, used};
 
 use super::Store;
@@ -60,11 +61,16 @@ impl Store {
         let chosen = self.reading(pane)?.running.chosen.as_ref();
         let chosen = chosen.filter(|(was, _)| *was == now).map(|(_, to)| to.clone());
         let models = self.models.get(&self.models_key(pane)?);
-        let mut lists = self.snapshot.state.harnesses.iter();
-        let list = lists.find(|list| list.environment_id == session.environment_id());
-        let harness = list.and_then(|list| list.harnesses.iter().find(|each| each.id == session.session.harness));
-        let switches = harness.and_then(|harness| harness.switch_model);
+        let switches = self.harness_in(pane).and_then(|harness| harness.switch_model);
         Some((chosen.or(now), models.map_or(&[], Vec::as_slice), switches))
+    }
+
+    /// The harness of the agent in a pane, as its machine lists it.
+    fn harness_in(&self, pane: &str) -> Option<&Harness> {
+        let session = self.session_at(pane)?;
+        let mut lists = self.snapshot.state.harnesses.iter();
+        let list = lists.find(|list| list.environment_id == session.environment_id())?;
+        list.harnesses.iter().find(|each| each.id == session.session.harness)
     }
 
     /// How much of its context the agent in a pane uses; None before the first message and while it is not known.
@@ -110,6 +116,15 @@ impl Store {
     pub fn commands(&self, pane: &str, typed: &str) -> Vec<&SessionCommand> {
         let reading = self.reading(pane);
         reading.map_or(vec![], |reading| offered(typed, &reading.running.commands))
+    }
+
+    /// The command that a message would give to a program which does not say what commands it has, such as Grok Build. As
+    /// words it opens a menu in the terminal, which nobody sees and which takes the next message.
+    pub fn only_in_terminal<'t>(&self, pane: &str, text: &'t str) -> Option<&'t str> {
+        // Any other program has no commands either until it has said them, but its model can be changed from here.
+        let is_silent = self.harness_in(pane)?.switch_model.is_none();
+        let has_none = self.reading(pane)?.running.commands.is_empty();
+        named(text).filter(|_| is_silent && has_none)
     }
 
     /// Sends the agent a message, or gives it the command that the message begins with. It shows at once.

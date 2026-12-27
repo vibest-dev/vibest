@@ -15,8 +15,8 @@ use crate::turns::File;
 
 /// The room of a picture.
 const PICTURE: [f32; 2] = [240.0, 160.0];
-/// The room of one that is folded into a line, under that line.
-const SMALL: [f32; 2] = [72.0, 48.0];
+/// The room of one that is folded into a line, under that line, and of one in the field.
+pub const SMALL: [f32; 2] = [72.0, 48.0];
 
 /// So many of the small pictures under a line are shown in a column of this width. Where there is no room for all, the
 /// last place says how many more there are.
