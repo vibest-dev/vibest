@@ -76,12 +76,13 @@ helpers it started keep running, waiting messages ask once more before dropping 
 path, and the archived session leaves the lists.
 
 New session under the rows offers a terminal and the harnesses that are installed, on each machine of the project, and
-shows what is chosen in the panel last used. "Start with a task…" there, and "New session" in the menu File, open the
-start page instead: it takes a task, with files and pictures as in a conversation, and starts a session with the harness,
-the role, the model, on the machine and in the project chosen there. A role that names a harness and a model brings them
-along. The page stays in the panel it was opened in, also while another one is in use, and its session comes there. A
-draft stays with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it
-with the task written, and the session takes that name; a session started from an issue is linked to it.
+shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the start page instead:
+it takes a task, with files and pictures as in a conversation, and starts a session with the harness, the role, the
+model, on the machine and in the project chosen there. A role that names a harness and a model brings them along. The
+page stays in the panel it was opened in, also while another one is in use. Its session opens alone, and takes neither
+the window nor the keyboard when you are elsewhere by then. A draft stays with its project, and a refusal says why.
+"Start an agent" on an issue, a pull request or a branch opens it with the task written, and the session takes that
+name; a session started from an issue is linked to it.
 
 Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
 terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it alone, or everything it

@@ -4,7 +4,8 @@
 //! reducer with its model, project grouping, agent cards, the Overview focus, project marks and harness lists, and the
 //! logic behind a page. packages/state/fixtures/*.json and fixtures/logic/*.json, computed by the TypeScript code, test
 //! these (tests/fixtures.rs, tests/logic): both implementations must give the same answers. How the window is arranged is
-//! the client's own, with tests of its own: the rows of a project (`project_tabs`) and what stands side by side (`splits`).
+//! the client's own, with tests of its own: the rows of a project (`project_tabs`), the pinned ones (`pins`) and what
+//! stands side by side (`splits`).
 //!
 //! Not ported, as only herdr-app uses them: the published view strings (`published`, `viewOf`, `placed`, `kindsOf`),
 //! mark choices (`chosenMark`), project favicons, the cards of Ctrl+Tab (switcher.ts), and spaces (space-tabs.ts,
