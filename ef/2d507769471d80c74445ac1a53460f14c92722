@@ -1,0 +1,50 @@
+.agents/rules/harness-integration.md
+  s_675f270862b075::t_d89ba5c440c379 8
+packages/core/src/session/executions.ts
+  s_675f270862b075::t_6c67ba6cfdd0ee 17,23-27,47,76-83,85,88-89,100,106,136-137,141
+  s_675f270862b075::t_a89223663b8e66 90-99,101-102,105,107-109,111
+packages/core/src/session/delivery.ts
+  s_675f270862b075::t_31a340bc6fc2a0 5,29,49,164,168-169,181,184,186-187,190-191,193-196,201-209,211-213,254,279
+  s_675f270862b075::t_c3e233a98ba0db 210
+packages/plugin-harnesses/src/agy.ts
+  s_675f270862b075::t_a3f2a43bef23ea 206-209,211,213
+  s_675f270862b075::t_2fa142b08c75dd 210
+  s_913e81e7e1550c::t_1fedcb5e8d3b06 212
+packages/core/src/session/requests.ts
+  s_675f270862b075::t_9d309faeb8abb1 6,88,193
+  s_675f270862b075::t_6f74c06bbca7ab 16-17,19-20,25-28,34-36,38,104,130-135,157,163,188,190,198,201,205,208,210,212,215,219,222-223,233-234,267,281
+  s_675f270862b075::t_2be764b69d72d4 179-187,189,191-192,194-197,199-200,202-204,206-207,209,211,213-214,216-218,220-221,224-230
+  s_675f270862b075::t_47cb816e4e8bec 18,37,231
+packages/core/src/harness/integration.ts
+  s_675f270862b075::t_8c05e1ca95f820 5,58,67-68,76-80,83-85,87
+  s_675f270862b075::t_b10f1a5a9c433e 86
+packages/cli/test/integration/server/typed-questions.test.ts
+  s_675f270862b075::t_c1d15bff8782b7 13,28,30,82,116,123,139-140,175-211,216-227,232,236,249-250,258
+  s_675f270862b075::t_2be764b69d72d4 29,212-215
+docs/features/sessions.md
+  s_675f270862b075::t_8f4c91fc9ca43d 580-582
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ef2d507769471d80c74445ac1a53460f14c92722",
+  "prompts": {},
+  "sessions": {
+    "s_675f270862b075": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "bee87795-cda7-49db-8d71-d78b32b3f0ae",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    },
+    "s_913e81e7e1550c": {
+      "agent_id": {
+        "tool": "pi",
+        "id": "202e39c8-9139-45f6-8e8e-fff22695b07b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
