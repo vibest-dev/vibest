@@ -8,7 +8,7 @@ English | [简体中文](README.zh-CN.md)
 
 **The multi-agent harness.** Run Claude Code, Grok Build, Pi, Antigravity and OpenCode as one system.
 
-Any agent can start others, give them work, message them and get their answers back, whichever coding agent each one runs. Each has its own terminal and inbox, and you can open any of them and step in. A running task can move to a different coding agent without losing its messages or changing its working folder. In a Git project, agents can also run in your other environments, such as a second computer.
+Any agent can start others, give them work, message them and get their answers back, whichever coding agent each one runs. Each has its own terminal and inbox, and you can open any of them and step in. A running task can move to a different coding agent without losing its messages or changing its working folder. In a Git project, agents can also run in your other environments, such as one on a second computer.
 
 Close the window and the agents keep working. Restart Vibest and the sessions and waiting messages are still there. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
 
