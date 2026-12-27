@@ -239,7 +239,7 @@ export default class Agents extends View {
       )
     }
 
-    this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, this.cx)
+    this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, flipped, this.cx)
 
     const ui: InspectorUi = {
       tab: this.tab,

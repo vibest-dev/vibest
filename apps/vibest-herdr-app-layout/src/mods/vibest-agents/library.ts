@@ -1,25 +1,22 @@
 import { Text } from "@vibest/schema/text"
-import { libraryRoots } from "@vibest/state/file-meta"
 import {
   fileSize,
   folderKey,
   type LibraryColumn,
-  libraryEntries,
   type LibraryEntry,
-  libraryRows,
   type LibrarySort,
   modifiedDate,
-  recentFiles,
   sortBy,
 } from "@vibest/state/library"
 import { markdownDocument } from "@vibest/state/markdown"
 import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
 import { fileName } from "@vibest/state/panel-file"
 import type { ProjectMember } from "@vibest/state/project-groups"
-import { h_flex, v_flex } from "gpui-base"
+import { h_flex, Scrollbar, v_flex, v_virtual_list } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg } from "gpui-kit"
 import { exec, readTextFile } from "herdr"
 
+import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
@@ -28,31 +25,17 @@ import { showPanelFile } from "../../shared/panel-tabs.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, panelDivider, RADIUS } from "../../shared/tokens.ts"
+import { LibraryFiles, type Location } from "./library-files.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
-const listLibrary = `set -e
-[ -e "$1" ] || exit 0
-cd "$1"
-shift
-for path do
-  if [ -e "$path" ]; then
-    if [ "$(uname)" = Darwin ]; then
-      find "$path" -type d -exec stat -f 'd %z %m %N' {} + -o -type f -exec stat -f 'f %z %m %N' {} +
-    else
-      find "$path" -type d -exec stat -c 'd %s %Y %n' {} + -o -type f -exec stat -c 'f %s %Y %n' {} +
-    fi
-  fi
-done`
+const HEAD_HEIGHT = 36
+const ROW_HEIGHT = 40
+const LEAST_ROWS = 4
 
-interface Location {
-  readonly directory: string
-  readonly on: string | null
-}
-
-const thumbnails = async (where: Location, entries: readonly LibraryEntry[]) => {
+const thumbnails = async (where: Location, recent: readonly LibraryEntry[]) => {
   const previews = new Map<string, string>()
   await Promise.all(
-    recentFiles(entries).map(async (entry) => {
+    recent.map(async (entry) => {
       if (!isMarkdown(entry.path) || entry.size > 1024 * 1024) return
       const text = await readTextFile(where.directory + "/" + entry.path, { on: where.on }).catch((): null => null)
 
@@ -75,44 +58,50 @@ const metadata = (t: Theme, size: string | Element, date: string | Element): Ele
     .child(div().w(80).text_right().child(date))
 
 export class Library {
-  where?: Location
-  entries: LibraryEntry[] = []
+  files?: LibraryFiles
   previews = new Map<string, string>()
   sort: LibrarySort = { column: "name", descending: false }
-  message = ""
 
-  follow(directory: string | undefined, on: string | null | undefined, cx: AsyncContext): void {
+  follow(
+    directory: string | undefined,
+    on: string | null | undefined,
+    flipped: ReadonlySet<string>,
+    cx: AsyncContext,
+  ): void {
     if (!directory || on === undefined) {
-      this.where = undefined
+      this.files = undefined
 
       return
     }
 
-    if (this.where?.directory === directory && this.where.on === on) return
-    const where = { directory, on }
-    this.where = where
-    this.entries = []
-    this.previews.clear()
-    this.message = LOADING
+    if (this.files?.where.directory !== directory || this.files.where.on !== on) {
+      this.files = new LibraryFiles(exec, { directory, on }, this.sort)
+      this.previews.clear()
+      this.showRecent(this.files, cx)
+    }
+
+    const files = this.files
+    const read = files.follow(flipped)
+
+    if (read) this.show(files, cx, read)
+  }
+
+  show(files: LibraryFiles, cx: AsyncContext, read: (task: AsyncContext) => Promise<void>): void {
     cx.spawn(async (task) => {
-      try {
-        const r = await exec("sh", ["-c", listLibrary, "library", directory, ...libraryRoots], { on })
-
-        if (r.code !== 0) throw new Error("Couldn't read the project folder")
-        const entries = libraryEntries(r.stdout)
-
-        if (this.where !== where) return
-        this.entries = entries
-        this.message = entries.length === 0 ? "No project files yet." : ""
-        task.notify()
-        const previews = await thumbnails(where, entries)
-
-        if (this.where === where) this.previews = previews
-      } catch {
-        if (this.where === where) this.message = "Couldn't read the project folder"
-      }
-
+      await read(task).catch(() => {
+        files.message = "Couldn't read the project folder"
+      })
       task.notify()
+    })
+  }
+
+  showRecent(files: LibraryFiles, cx: AsyncContext): void {
+    this.show(files, cx, async (task) => {
+      await files.readRecent()
+      task.notify()
+      const previews = await thumbnails(files.where, files.recent)
+
+      if (this.files === files) this.previews = previews
     })
   }
 
@@ -126,6 +115,7 @@ export class Library {
       .cursor_pointer()
       .on_click((_e, cx) => {
         this.sort = sortBy(this.sort, column)
+        this.files?.sortBy(this.sort)
         cx.notify()
       })
       .child(label + (active ? arrow : ""))
@@ -175,6 +165,38 @@ export class Library {
       )
   }
 
+  row(t: Theme, entry: LibraryEntry, expanded: boolean): Element {
+    const depth = entry.path.split("/").length - 1
+
+    return h_flex()
+      .id(folderKey(entry.path))
+      .role("button")
+      .accessibility_label(controlName(entry.dir ? (expanded ? "Collapse" : "Expand") : "Open", entry.path))
+      .w_full()
+      .h(ROW_HEIGHT)
+      .flex_none()
+      .pl(10 + depth * 16)
+      .pr(10)
+      .gap(6)
+      .items_center()
+      .rounded(RADIUS)
+      .hover((s) => s.bg(t.hover))
+      .cursor_pointer()
+      .tooltip(entry.path)
+      .when(entry.dir, (row) =>
+        row
+          .child(
+            svg(icon(expanded ? "chevron-down" : "chevron-right"))
+              .size(INLINE_ICON)
+              .text_color(t.dim),
+          )
+          .child(svg(icon("folder")).size(INLINE_ICON).text_color(t.muted)),
+      )
+      .when(!entry.dir, (row) => row.child(fileBadge(t, entry.path, true)))
+      .child(div().flex_1().min_w(0).truncate().child(fileName(entry.path)))
+      .child(metadata(t, entry.dir ? "" : fileSize(entry.size), modifiedDate(entry.modified)))
+  }
+
   body(
     t: Theme,
     label: string | undefined,
@@ -184,37 +206,38 @@ export class Library {
     toggle: (key: string, cx: Context) => void,
   ): Element {
     if (!member) return noProject(t)
-    const where = this.where
+    const files = this.files
 
-    if (!where)
+    if (!files)
       return paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
+    const { where } = files
     const project = { directory: where.directory, label: label ?? "Project" }
     const open = (path: string) => showPanelFile({ path: where.directory + "/" + path, on: where.on, project })
-    const rows = libraryRows(this.entries, flipped, this.sort)
-    const recent = recentFiles(this.entries)
+    const { rows, recent, message } = files
 
     return v_flex()
       .id("library")
       .flex_1()
       .min_h(0)
-      .overflow_y_scrollbar()
+      .overflow_y_scroll()
       .p(CARD_INSET_X)
       .gap(12)
       .text_size(BODY)
       .text_color(t.foreground)
       .child(
         h_flex()
+          .flex_none()
           .items_center()
           .gap(8)
           .child(div().flex_1().font_semibold().child("Recent files"))
           .child(
             iconButton(t, "library-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh library", (cx) => {
-              this.where = undefined
+              this.files = undefined
               cx.notify()
             }).tooltip("Refresh library"),
           ),
       )
-      .when(this.message !== "", (el) => el.child(paneText(t, this.message)))
+      .when(message !== "", (el) => el.child(paneText(t, message)))
       .when(recent.length > 0, (el) =>
         el.child(
           h_flex()
@@ -230,10 +253,12 @@ export class Library {
       .when(rows.length > 0, (el) =>
         el.child(
           v_flex()
-            .flex_none()
+            .flex_1()
+            .min_h(HEAD_HEIGHT + LEAST_ROWS * ROW_HEIGHT)
             .child(
               h_flex()
-                .h(36)
+                .h(HEAD_HEIGHT)
+                .flex_none()
                 .px(10)
                 .items_center()
                 .bg(t.hover)
@@ -242,37 +267,27 @@ export class Library {
                 .child(this.heading("name", "Name"))
                 .child(metadata(t, this.heading("size", "Size"), this.heading("modified", "Modified"))),
             )
-            .children(
-              rows.map((entry) => {
-                const key = folderKey(entry.path)
-                const expanded = flipped.has(key)
-                const depth = entry.path.split("/").length - 1
-
-                return button(key, entry.dir ? (expanded ? "Collapse" : "Expand") : "Open", entry.path)
-                  .h(40)
-                  .flex_none()
-                  .pl(10 + depth * 16)
-                  .pr(10)
-                  .gap(6)
-                  .items_center()
-                  .rounded(RADIUS)
-                  .hover((s) => s.bg(t.hover))
-                  .cursor_pointer()
-                  .tooltip(entry.path)
-                  .on_click((_e, cx) => (entry.dir ? toggle(key, cx) : open(entry.path)))
-                  .when(entry.dir, (row) =>
-                    row
-                      .child(
-                        svg(icon(expanded ? "chevron-down" : "chevron-right"))
-                          .size(INLINE_ICON)
-                          .text_color(t.dim),
-                      )
-                      .child(svg(icon("folder")).size(INLINE_ICON).text_color(t.muted)),
+            .child(
+              div()
+                .relative()
+                .flex_1()
+                .min_h(0)
+                .child(
+                  v_virtual_list(
+                    "library-files",
+                    rows.length,
+                    ROW_HEIGHT,
+                    (index) => rows[index]!.path,
+                    ({ start, end }) =>
+                      rows.slice(start, end).map((entry) => this.row(t, entry, flipped.has(folderKey(entry.path)))),
                   )
-                  .when(!entry.dir, (row) => row.child(fileBadge(t, entry.path, true)))
-                  .child(div().flex_1().min_w(0).truncate().child(fileName(entry.path)))
-                  .child(metadata(t, entry.dir ? "" : fileSize(entry.size), modifiedDate(entry.modified)))
-              }),
+                    .size_full()
+                    .on_item_click((path, cx) => {
+                      if (rows.find((entry) => entry.path === path)?.dir) toggle(folderKey(path), cx)
+                      else open(path)
+                    }),
+                )
+                .child(Scrollbar.vertical("library-files").absolute().inset_0()),
             ),
         ),
       )
