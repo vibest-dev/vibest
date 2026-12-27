@@ -15,14 +15,14 @@
       "t": 1.6,
       "type": "drag",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
-      "dy": 350,
-      "dur": 0.3,
-      "dx": 250
+      "to": "terminal-panel-h/cards-0",
+      "dur": 0.3
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
-    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
     "all(.elements[]; .key != \"drop\")"
   ]
 }

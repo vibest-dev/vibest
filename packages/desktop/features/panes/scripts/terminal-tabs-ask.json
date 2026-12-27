@@ -67,26 +67,17 @@
     },
     {
       "t": 0.6,
-      "menu": "panel.toggle"
+      "type": "secondary-click",
+      "key": "project-h/quiet"
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
-    },
-    {
-      "t": 1.6,
-      "type": "secondary-click",
-      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
-    },
-    {
-      "t": 2.1,
-      "type": "tap",
-      "key": "tab-menu-close-others"
+      "key": "project-menu-close-extra"
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Close 2 tabs?\")",
-    "any(.elements[]; .text == \"This ends what runs there: node, vim.\")"
+    "any(.elements[]; .text == \"Close 3 tabs?\")",
+    "any(.elements[]; .text == \"This ends what runs there: node ×2, vim.\")"
   ]
 }

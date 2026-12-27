@@ -21,6 +21,6 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .itemSelected)",
-    "all(.elements[]; .key != \"tab-start\")"
+    "all(.elements[]; .key != \"start-page-h/cards\")"
   ]
 }

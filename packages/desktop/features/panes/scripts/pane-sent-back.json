@@ -2,10 +2,6 @@
   "fixture": "crates/state/fixtures/split.json",
   "events": [
     {
-      "t": 0.6,
-      "menu": "panel.toggle"
-    },
-    {
       "t": 1.1,
       "menu": "pane.split-right-with"
     },
@@ -21,11 +17,16 @@
     },
     {
       "t": 2.67,
-      "type": "secondary-click",
-      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+      "type": "tap",
+      "key": "tab-agents"
     },
     {
       "t": 3.17,
+      "type": "secondary-click",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+    },
+    {
+      "t": 3.67,
       "type": "tap",
       "key": "tab-menu-send-back"
     }

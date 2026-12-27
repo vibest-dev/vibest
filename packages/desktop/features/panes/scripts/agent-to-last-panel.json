@@ -28,9 +28,10 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
     "all(.elements[]; .key != \"peek-open\")",
-    "first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[1]) as $row | any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\" and .rect[1] == $row)",
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
+    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
+    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\") | .rect[1]) > first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[1])",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)"
   ]
 }

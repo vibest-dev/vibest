@@ -37,17 +37,11 @@
       "t": 3.67,
       "type": "tap",
       "key": "pane-zoom-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
-    },
-    {
-      "t": 4.17,
-      "type": "tap",
-      "key": "new-session-1"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"pane-edge-0\")",
-    "any(.elements[]; .key == \"new-terminal\")",
-    "any(.elements[]; .key == \"harness-pi\")",
+    "any(.elements[]; .key == \"pane-zoom-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"pane-chat-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
   ]
 }

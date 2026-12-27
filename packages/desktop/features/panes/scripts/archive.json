@@ -73,11 +73,8 @@
     },
     {
       "t": 2.6,
-      "menu": "tab.previous"
-    },
-    {
-      "t": 2.8,
-      "menu": "tab.previous"
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
     },
     {
       "t": 3.1,
@@ -112,7 +109,7 @@
   ],
   "expect": [
     "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
-    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
+    "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\")",
     "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .text == \"No agents yet\")",

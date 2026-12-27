@@ -27,9 +27,9 @@
     {
       "t": 2.67,
       "type": "drag",
-      "key": "session-tabs-github.com/acme/vibest-free",
-      "dx": 390,
-      "dy": 600,
+      "key": "panel-name-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+      "dx": 640,
+      "dy": 670,
       "dur": 0.3
     }
   ],

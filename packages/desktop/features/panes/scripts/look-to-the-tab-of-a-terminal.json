@@ -47,6 +47,7 @@
   ],
   "expect": [
     "all(.elements[]; .key != \"peek-open\")",
-    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t90\" and .itemSelected)"
+    "any(.elements[]; .key == \"pane-terminal:00000000-0000-4000-8000-000000000001/t90\")",
+    "any(.elements[]; .key == \"project-h/quiet\" and .itemSelected)"
   ]
 }

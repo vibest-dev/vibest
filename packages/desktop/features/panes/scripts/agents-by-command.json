@@ -15,5 +15,8 @@
       "menu": "agent.next"
     }
   ],
-  "expect": ["any(.elements[]; .role == \"tab\" and .label == \"Pi · Asker\" and .itemSelected)"]
+  "expect": [
+    "any(.elements[]; (.key // \"\" | startswith(\"panel-name-session:\")) and .label == \"Asker\")",
+    "any(.elements[]; .key == \"project-h/focus\" and .itemSelected)"
+  ]
 }

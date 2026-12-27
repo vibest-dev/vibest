@@ -19,7 +19,7 @@
     {
       "t": 1.6,
       "type": "tap",
-      "key": "project-out-h/focus"
+      "key": "pane-close-h/focus-0"
     }
   ],
   "expect": [

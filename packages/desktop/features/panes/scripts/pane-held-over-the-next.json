@@ -15,13 +15,14 @@
       "t": 1.6,
       "type": "drag",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
-      "dy": 650,
-      "dur": 0.3
+      "dy": 454,
+      "dur": 0.3,
+      "dx": 596
     },
     {
       "t": 2.3,
       "type": "down",
-      "key": "session-tabs-h/cards-free"
+      "key": "panel-name-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
     },
     {
       "t": 2.4,
@@ -43,7 +44,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"session-tabs-h/cards-free\" and .rect[3] == 28)",
+    "any(.elements[]; .key == \"drop\")",
     "all(.elements[]; .key != \"cannot-drop\")",
     "first(.elements[] | select(.key == \"terminal-panel-h/cards-1\") | .rect) as $next | first(.elements[] | select(.key == \"drop\") | .rect) | .[1] >= $next[1] - 1 and .[1] + .[3] <= $next[1] + $next[3] / 2 + 1"
   ]

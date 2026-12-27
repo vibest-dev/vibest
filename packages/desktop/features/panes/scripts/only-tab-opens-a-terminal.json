@@ -48,7 +48,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t9\" and .itemSelected)",
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
     "any(.elements[]; .key == \"pane-edge-0\")",
     "any(.elements[]; .key == \"terminal-t9\" and .focused)"
   ]

@@ -9,7 +9,6 @@
   "expect": [
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .label == \"Pi · Plan the release\")",
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture\" and .label == \"Pi · Plan the release on mac-mini\")",
-    "[.elements[] | select(.role == \"tab\" and (.key | startswith(\"session-row-session:\"))) | .rect[2]] == [75, 95]"
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture\" and .label == \"Pi · Plan the release on mac-mini\")"
   ]
 }
