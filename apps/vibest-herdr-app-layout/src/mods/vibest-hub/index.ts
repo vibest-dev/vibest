@@ -76,7 +76,7 @@ import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention
 import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
 import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
-import { markdown, plain } from "./selectable-text.ts"
+import { markdown, plain, ShownBodies } from "./selectable-text.ts"
 
 const PAGE_TOP = 2
 const PAGE_X = 16
@@ -140,6 +140,7 @@ export default class Hub extends View {
   selection: AttentionSelection
   issue: AskedIssue | null
   asker: { key: string; session: AskContext | null } | null
+  bodies: ShownBodies
   selectedAutomation: string | null
   hovered: string | null
   opened: Set<string>
@@ -154,6 +155,7 @@ export default class Hub extends View {
     this.selection = new AttentionSelection()
     this.issue = null
     this.asker = null
+    this.bodies = new ShownBodies()
     this.selectedAutomation = null
     this.hovered = null
     this.opened = new Set()
@@ -480,7 +482,7 @@ export default class Hub extends View {
       div()
         .text_size(BODY)
         .text_color(t.foreground)
-        .child(markdown(t, id, text))
+        .child(markdown(t, this.bodies, item.attentionId, id, text))
 
     const open =
       group === null || target === null
@@ -499,7 +501,12 @@ export default class Hub extends View {
 
     const parts =
       shown?.state === "drawn" && tree
-        ? drawnUi(t, item, shown, tree, { sending, closed, answer: (message, cx) => this.send(item, message, cx) })
+        ? drawnUi(t, item, shown, tree, {
+            sending,
+            closed,
+            bodies: this.bodies,
+            answer: (message, cx) => this.send(item, message, cx),
+          })
         : null
 
     const answer = parts
@@ -649,6 +656,7 @@ export default class Hub extends View {
                 this.selection.closed,
                 this.questions.status(state, chosen.agent.session),
                 this.cx,
+                this.bodies,
               )
             : this.askDetail(t, state, group, chosen, this.selection.closed),
         ),

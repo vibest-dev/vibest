@@ -19,7 +19,7 @@ import { answerSession, type SessionAnswer, sessionRequests } from "../../shared
 import { mark } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
 import { fieldsOfRequest, INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
-import { markdown, plain } from "./selectable-text.ts"
+import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 
 class Draft extends QuestionAnswer {
   readonly inputs = new Map<string, TextareaState>()
@@ -146,6 +146,7 @@ export const agentDetail = (
   kept: boolean,
   status: Read["status"],
   tasks: AsyncContext,
+  bodies: ShownBodies,
 ): Element => {
   const { agent, summary, facts, updatedAt } = item
   const { session } = agent
@@ -179,7 +180,7 @@ export const agentDetail = (
         div()
           .text_size(BODY)
           .text_color(t.foreground)
-          .child(markdown(t, "attention-asked-" + key, more!)),
+          .child(markdown(t, bodies, key, "attention-asked-" + key, more!)),
       ),
     )
     .children(facts.map((fact, i) => text(plain(`attention-fact-${key}-${i}`, fact))))

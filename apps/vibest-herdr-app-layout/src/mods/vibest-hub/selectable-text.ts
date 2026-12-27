@@ -1,72 +1,77 @@
-import { TextView, v_flex } from "gpui-base"
-import { div, type Element } from "gpui-kit"
+import { h_flex, TextView, v_flex } from "gpui-base"
+import type { Element } from "gpui-kit"
 
-import { iconButton } from "../../shared/icon-button.ts"
+import { actionPill } from "../../shared/card.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { escaped, markdownParts } from "./markdown-parts.ts"
+import { INLINE_GAP } from "../../shared/tokens.ts"
+import { codeBlocks, plainSource } from "./markdown-text.ts"
 
-const KEEP_GAP_BELOW = "\n\n[vibest-code-gap]: #"
-const COPY_INSET = 4
-const HEADING_GAP = 16
-
-interface Pointer {
-  over: string | null
-  copied: string | null
+interface Body {
+  readonly text: string
+  readonly blocks: readonly string[]
 }
 
-const pointer: Pointer = { over: null, copied: null }
+export class ShownBodies {
+  readonly bodies = new Map<string, Body>()
+  item = ""
+  copied: string | null = null
 
-const view = (id: string, source: string) =>
+  blocks(item: string, id: string, text: string): readonly string[] {
+    if (this.item !== item) {
+      this.item = item
+      this.copied = null
+      this.bodies.clear()
+    }
+
+    const known = this.bodies.get(id)
+
+    if (known?.text === text) return known.blocks
+
+    const blocks = codeBlocks(text)
+    this.bodies.set(id, { text, blocks })
+
+    return blocks
+  }
+}
+
+const view = (id: string, source: string): Element =>
   TextView.markdown(id, source)
     .raw_html(false)
     .selectable(true)
     .on_link_click((url, cx) => cx.open_url(url))
 
-export const plain = (id: string, text: string): Element => view(id, escaped(text))
+export const plain = (id: string, text: string): Element => view(id, plainSource(text))
 
-export const markdown = (t: Theme, id: string, text: string): Element => {
-  const parts = markdownParts(text)
+export const markdown = (t: Theme, shown: ShownBodies, item: string, id: string, text: string): Element => {
+  const blocks = shown.blocks(item, id, text)
 
-  if (!parts.some(({ code }) => code !== null)) return view(id, text)
+  if (blocks.length === 0) return view(id, text)
 
-  return v_flex().children(
-    parts.map(({ source, code }, i) => {
-      const key = `${id}-${i}`
-      const drawn = view(key, i + 1 < parts.length ? source + KEEP_GAP_BELOW : source)
+  return v_flex()
+    .gap(INLINE_GAP)
+    .child(view(id, text))
+    .child(
+      h_flex()
+        .flex_wrap()
+        .gap(INLINE_GAP)
+        .children(
+          blocks.map((code, i) => {
+            const name = blocks.length === 1 ? "Copy code" : `Copy code ${i + 1}`
 
-      if (code === null) return i > 0 && /^\s*#{1,6} /.test(source) ? div().pt(HEADING_GAP).child(drawn) : drawn
-
-      const copied = pointer.copied === key
-
-      return div()
-        .id(`${key}-code`)
-        .relative()
-        .on_hover((hovered, cx) => {
-          if (!hovered && pointer.over !== key) return
-          pointer.over = hovered ? key : null
-          pointer.copied = null
-          cx.notify()
-        })
-        .child(drawn)
-        .when(pointer.over === key, (el) =>
-          el.child(
-            iconButton(
+            return actionPill(
               t,
-              `${key}-copy`,
-              copied ? "check" : "mods/vibest-hub/copy.svg",
-              copied ? "Copied" : "Copy code",
+              `${id}-copy-${i}`,
+              name,
+              shown.copied === code ? "✓ Copied" : name,
+              false,
+              false,
               (cx) => {
                 cx.write_to_clipboard(code)
-                pointer.copied = key
+                shown.copied = code
                 cx.notify()
               },
             )
-              .absolute()
-              .top(COPY_INSET)
-              .right(COPY_INSET)
-              .bg(t.background),
-          ),
-        )
-    }),
-  )
+          }),
+        ),
+    )
 }

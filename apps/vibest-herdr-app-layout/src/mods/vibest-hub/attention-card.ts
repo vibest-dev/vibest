@@ -19,7 +19,7 @@ import {
   splitAnswer,
   type Surface,
 } from "./attention-ui.ts"
-import { markdown, plain } from "./selectable-text.ts"
+import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 
 export type UiField = { readonly input: InputState } | { readonly area: TextareaState }
 
@@ -37,6 +37,7 @@ export type ShownUi =
 export interface Answering {
   readonly sending: boolean
   readonly closed: boolean
+  readonly bodies: ShownBodies
   answer(message: string, cx: Context): void
 }
 
@@ -168,7 +169,7 @@ export const drawnUi = (
           : grown(div(), d.grow)
               .text_size(BODY)
               .text_color(t.foreground)
-              .child(markdown(t, at(d.id), d.text))
+              .child(markdown(t, ui.bodies, item.attentionId, at(d.id), d.text))
 
       case "button": {
         const reply = d.reply

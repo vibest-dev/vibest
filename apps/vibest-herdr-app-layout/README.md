@@ -226,10 +226,10 @@ form load. An answer resumes a stopped session. If someone else closes the item,
 see **Closed elsewhere** and leave or choose another item.
 
 The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
-Plain text goes through the Markdown view with its punctuation escaped, the only view that can select. A code block at
-the top level shows a copy button while the pointer is on it. For that the Markdown is split at its fences; a hidden
-link definition after each part keeps the gap below it. A block in a list or a quote has no button, and neither does
-any block of a text with link definitions, because a link could then lose its target. A text with a fence that never closes is drawn whole too.
+Plain text goes through the Markdown view, the only one that can select, with its punctuation escaped. That view folds
+spaces, so a plain text with indented lines or several spaces in a row is drawn as a code block, which keeps them.
+A body stays one view, so Select All takes all of it. Below it is one **Copy code** button for each top-level code
+block; a block in a list or a quote has none. The blocks of the shown item are kept until its text changes.
 
 Agents groups helpers under their starters, with waiting branches first, then pinned agents. Fold a branch to see
 how many helpers are under it and how many need you. Failed helpers show why they stopped. Right-click a row for its session menu.
