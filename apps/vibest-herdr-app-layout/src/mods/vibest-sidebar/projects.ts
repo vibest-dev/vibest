@@ -9,6 +9,8 @@ import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
 
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
+import { firstStartNow } from "../../shared/first-start-now.ts"
+import { pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
@@ -112,7 +114,9 @@ export class Projects implements ProjectsUi {
     if (note) notify({ title: note, level: "warning" })
   }
 
-  startAdded(groups: readonly ProjectGroup[]): void {
+  followAdded(groups: readonly ProjectGroup[]): void {
+    if (this.addedProjectId === null) return
+
     const group = groups.find((g) =>
       g.members.some(
         (m) =>
@@ -186,6 +190,8 @@ export class Projects implements ProjectsUi {
 
       return
     }
+
+    if (name === "add-project") return this.addProject()
 
     if (name === "confirm-stop") return confirmStop(this.cx)
 
@@ -272,7 +278,7 @@ export class Projects implements ProjectsUi {
     if (!checking()) {
       this.tiles.find(groups)
 
-      if (this.addedProjectId !== null) this.startAdded(groups)
+      this.followAdded(groups)
 
       const page = projectPageKey()
 
@@ -295,6 +301,8 @@ export class Projects implements ProjectsUi {
       selected: this.selected,
     })
 
-    return { rows, linkRows, note: state.note }
+    const note = !checking() && pageSaysNote(firstStartNow()) ? "" : state.note
+
+    return { rows, linkRows, note, connected: state.note === "" }
   }
 }

@@ -1,0 +1,342 @@
+import { harnessFixLabel, harnessProblem } from "@vibest/state/harness-list"
+import { projectMark } from "@vibest/state/project-mark"
+import { shortPath, usable } from "@vibest/state/start"
+import { MODS_OUTDATED, type VibestHarness } from "@vibest/state/vibest-model"
+import { h_flex, v_flex } from "gpui-base"
+import { type Context, div, type Element, type FocusHandle, svg } from "gpui-kit"
+import { home } from "herdr"
+
+import { actionPill } from "../../shared/card.ts"
+import { controlName } from "../../shared/control-name.ts"
+import { button } from "../../shared/controls.ts"
+import type { FirstPage } from "../../shared/first-start.ts"
+import { harnessVisual } from "../../shared/harness-visual.ts"
+import { CHROME_ICON, harnessRowIcon, icon, iconButton } from "../../shared/icon-button.ts"
+import { appTile } from "../../shared/mark-tile.ts"
+import { menuHint, menuLabel } from "../../shared/menu.ts"
+import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
+import type { Theme } from "../../shared/theme-colors.ts"
+import { CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, raisedSurface } from "../../shared/tokens.ts"
+import { INSTALL_LINE } from "./install-line.ts"
+import type { Folder, Offered } from "./start.ts"
+
+const BUTTON_HEIGHT = 32
+const FIELD_HEIGHT = 38
+const ROW = 32
+const POPUP_TITLE = 20
+const POPUP_INSET = 20
+const FOUND_WIDTH = 360
+const LINE_WIDTH = 520
+const WORDS_WIDTH = 400
+
+const GIVE_LINE = "Give this line to the coding agent you already use. It asks you before it installs anything."
+
+const GIT_HINT = "Best in a Git repository: each started agent gets its own worktree."
+
+type Click = (cx: Context) => void
+
+export interface HarnessesShown extends Offered {
+  readonly loading: boolean
+  readonly failed: boolean
+}
+
+export interface ProgramShown {
+  readonly starting: boolean
+  readonly failed: boolean
+  readonly copied: boolean
+  readonly start: Click
+  readonly copy: Click
+}
+
+export interface PageShown {
+  readonly page: FirstPage | null
+  readonly program: ProgramShown
+  readonly harnesses: HarnessesShown
+  readonly chooseFolder: Click
+  readonly fix: (harness: VibestHarness, cx: Context) => void
+}
+
+export interface PopupShown extends PageShown {
+  readonly handle: FocusHandle
+  readonly folder: Folder | null
+  readonly chosen: VibestHarness | null
+  readonly starting: boolean
+  readonly note: string
+  readonly pick: (harness: VibestHarness, cx: Context) => void
+  readonly begin: Click
+  readonly dismiss: Click
+}
+
+const bigButton = (t: Theme, id: string, label: string, primary: boolean, disabled: boolean, onClick: Click): Element =>
+  actionPill(t, id, label, label, primary, disabled, onClick).h(BUTTON_HEIGHT).px(16).text_size(BODY)
+
+const startButton = (t: Theme, { starting, start }: ProgramShown): Element =>
+  starting
+    ? bigButton(t, "vibest-start", "Starting…", false, true, start)
+    : bigButton(t, "vibest-start", "Start Vibest", true, false, start)
+
+const copyButton = (t: Theme, { copied, copy }: ProgramShown): Element =>
+  bigButton(t, "install-copy", copied ? "Copied" : "Copy", true, false, copy)
+
+const installLine = (t: Theme): Element =>
+  raisedSurface(t, div().w_full().px(CARD_INSET_X).py(10))
+    .font_family(monoFont())
+    .text_size(META)
+    .text_color(t.foreground)
+    .child(INSTALL_LINE)
+
+const failure = (t: Theme, text: string): Element => div().text_size(META).text_color(t.blocked).child(text)
+
+const harnessRow = (
+  t: Theme,
+  harness: VibestHarness,
+  row: Element,
+  fix: (harness: VibestHarness, cx: Context) => void,
+): Element => {
+  const { icon: look, label } = harnessVisual(harness.id, [])
+  const fixLabel = harnessFixLabel(harness)
+
+  return row
+    .h(ROW)
+    .px(INLINE_GAP)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .child(harnessRowIcon(look, harness.availability !== "missing"))
+    .child(menuLabel(label))
+    .child(menuHint(t, usable(harness) ? "Ready" : harnessProblem(harness.availability)))
+    .when(fixLabel !== undefined, (el) =>
+      el.child(
+        actionPill(t, `fix-${harness.id}`, controlName(fixLabel!, label), fixLabel!, false, false, (cx) =>
+          fix(harness, cx),
+        ),
+      ),
+    )
+}
+
+const harnessesStatus = (t: Theme, { loading, failed, rows }: HarnessesShown): Element[] => {
+  if (rows.length > 0) return []
+
+  const words = failed ? "Couldn't load your coding agents" : loading ? "Looking for coding agents…" : ""
+
+  return [div().h(ROW).px(INLINE_GAP).flex().items_center().text_size(META).text_color(t.dim).child(words)]
+}
+
+const foundHarnesses = (t: Theme, shown: PageShown): Element => {
+  const { harnesses, fix } = shown
+
+  return v_flex()
+    .w(FOUND_WIDTH)
+    .max_w_full()
+    .mt(32)
+    .gap(INLINE_GAP_TIGHT)
+    .child(
+      div()
+        .px(CARD_INSET_X)
+        .text_size(META)
+        .text_color(t.dim)
+        .child(harnesses.noneInstalled ? "Install one of these coding agents first" : "Coding agents on this computer"),
+    )
+    .child(
+      raisedSurface(t, v_flex().p(INLINE_GAP_TIGHT))
+        .text_size(BODY)
+        .children(harnessesStatus(t, harnesses))
+        .children(harnesses.rows.map((harness) => harnessRow(t, harness, h_flex(), fix))),
+    )
+}
+
+const words = (t: Theme, title: string, text: string): Element[] => [
+  div().text_size(TITLE).text_color(t.foreground).child(title),
+  ...(text === "" ? [] : [div().max_w(WORDS_WIDTH).text_center().text_color(t.muted).child(text)]),
+]
+
+const pageContent = (t: Theme, shown: PageShown): Element[] => {
+  const { page, program } = shown
+
+  if (page === "stopped")
+    return [
+      ...words(t, "Vibest isn't running", "Start it to see your projects and agents."),
+      div().mt(INLINE_GAP).child(startButton(t, program)),
+      ...(program.failed ? [failure(t, "Couldn't start Vibest")] : []),
+    ]
+
+  if (page === "missing")
+    return [
+      ...words(t, "Vibest isn't installed yet", GIVE_LINE),
+      div().mt(INLINE_GAP).w(LINE_WIDTH).max_w_full().child(installLine(t)),
+      div().mt(INLINE_GAP).child(copyButton(t, program)),
+    ]
+
+  if (page === "folder")
+    return [
+      ...words(t, "Which folder do you want to work in?", "It becomes your first project."),
+      div()
+        .mt(INLINE_GAP)
+        .child(bigButton(t, "folder-choose", "Choose folder", true, false, shown.chooseFolder)),
+      foundHarnesses(t, shown),
+    ]
+
+  if (page === "mismatched") return words(t, MODS_OUTDATED, "")
+
+  return []
+}
+
+export const firstPageView = (t: Theme, shown: PageShown): Element =>
+  v_flex()
+    .id("vibest-first-page")
+    .size_full()
+    .p(16)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .justify_center()
+    .bg(t.background)
+    .text_size(BODY)
+    .children(pageContent(t, shown))
+
+const fieldLabel = (t: Theme, text: string): Element =>
+  div().mt(16).mb(INLINE_GAP_TIGHT).text_size(META).text_color(t.muted).child(text)
+
+const folderField = (t: Theme, { folder, chooseFolder }: PopupShown): Element => {
+  if (folder === null)
+    return button("popup-folder", "Choose folder")
+      .w_full()
+      .h(FIELD_HEIGHT)
+      .gap(INLINE_GAP)
+      .items_center()
+      .justify_center()
+      .rounded(RADIUS)
+      .border(1)
+      .border_color(t.border)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => chooseFolder(cx))
+      .child(svg(icon("folder")).size(CHROME_ICON).flex_none().text_color(t.muted))
+      .child("Choose folder")
+
+  const name = folder.directory.split("/").filter(Boolean).at(-1) ?? folder.directory
+
+  return h_flex()
+    .h(FIELD_HEIGHT)
+    .pl(CARD_INSET_X)
+    .pr(INLINE_GAP)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(RADIUS)
+    .border(1)
+    .border_color(t.border)
+    .child(appTile(projectMark(name), null, null, t.popover))
+    .child(div().flex_none().child(name))
+    .child(
+      div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(shortPath(folder.directory, home())),
+    )
+    .child(actionPill(t, "popup-folder-change", "Change folder", "Change", false, false, chooseFolder))
+}
+
+const harnessField = (t: Theme, shown: PopupShown): Element => {
+  const { harnesses, chosen, pick, fix } = shown
+
+  return v_flex()
+    .id("popup-harnesses")
+    .role("radio_group")
+    .p(INLINE_GAP_TIGHT)
+    .rounded(RADIUS)
+    .border(1)
+    .border_color(t.border)
+    .children(harnessesStatus(t, harnesses))
+    .children(
+      harnesses.rows.map((harness) => {
+        if (!usable(harness)) return harnessRow(t, harness, h_flex(), fix)
+
+        const on = harness.id === chosen?.id
+
+        const row = button(`popup-harness-${harness.id}`, controlName("Use", harnessVisual(harness.id, []).label))
+          .role("radio_button")
+          .cursor_pointer()
+          .when(on, (el) => el.bg(t.border))
+          .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+          .on_click((_e, cx) => pick(harness, cx))
+
+        return harnessRow(t, harness, row, fix).child(
+          svg(icon("circle-check"))
+            .size(CHROME_ICON)
+            .flex_none()
+            .when(!on, (el) => el.opacity(0)),
+        )
+      }),
+    )
+}
+
+const popupEnd = (t: Theme, note: string, end: Element): Element =>
+  h_flex()
+    .mt(16)
+    .gap(INLINE_GAP)
+    .items_center()
+    .justify_end()
+    .when(note !== "", (el) => el.child(failure(t, note)))
+    .child(end)
+
+const popupContent = (t: Theme, shown: PopupShown): Element[] => {
+  const { page, program, folder, harnesses, chosen, starting, note } = shown
+
+  if (page === "stopped")
+    return [
+      div().mt(16).child("Vibest isn't running."),
+      popupEnd(t, program.failed ? "Couldn't start Vibest" : "", startButton(t, program)),
+    ]
+
+  if (page === "missing")
+    return [
+      div().mt(16).child(`Vibest isn't installed yet. ${GIVE_LINE}`),
+      div().mt(INLINE_GAP).child(installLine(t)),
+      popupEnd(t, "", copyButton(t, program)),
+    ]
+
+  if (page !== null) return []
+
+  return [
+    fieldLabel(t, "Folder"),
+    folderField(t, shown),
+    ...(folder?.git ? [] : [div().mt(INLINE_GAP_TIGHT).text_size(META).text_color(t.muted).child(GIT_HINT)]),
+    fieldLabel(t, harnesses.noneInstalled ? "Install one of these coding agents first" : "Coding agent"),
+    harnessField(t, shown),
+    popupEnd(
+      t,
+      note,
+      starting
+        ? bigButton(t, "popup-start", "Starting…", false, true, shown.begin)
+        : bigButton(t, "popup-start", "Start", true, folder === null || chosen === null, shown.begin),
+    ),
+  ]
+}
+
+export const popupView = (t: Theme, shown: PopupShown): Element =>
+  v_flex()
+    .id("vibest-welcome")
+    .track_focus(shown.handle)
+    .w_full()
+    .p(POPUP_INSET)
+    .bg(t.popover)
+    .text_size(BODY)
+    .text_color(t.foreground)
+    .child(
+      h_flex()
+        .items_center()
+        .justify_between()
+        .child(div().text_size(POPUP_TITLE).child("Welcome to Vibest"))
+        .child(iconButton(t, "popup-close", "x", "Close", shown.dismiss)),
+    )
+    .child(div().text_color(t.muted).child("Run projects, not sessions."))
+    .children(popupContent(t, shown))
+
+export const terminalBar = (t: Theme, title: string, dismiss: Click): Element =>
+  h_flex()
+    .size_full()
+    .pl(CARD_INSET_X)
+    .pr(INLINE_GAP_TIGHT)
+    .gap(INLINE_GAP)
+    .items_center()
+    .bg(t.background)
+    .text_size(BODY)
+    .text_color(t.foreground)
+    .child(div().flex_1().min_w(0).truncate().child(title))
+    .child(iconButton(t, "terminal-close", "x", "Close", dismiss))

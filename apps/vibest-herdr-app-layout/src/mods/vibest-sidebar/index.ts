@@ -1,6 +1,6 @@
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { nextCommand } from "herdr"
+import { checking, nextCommand } from "herdr"
 
 import { processContextAction } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -9,6 +9,7 @@ import { followPendingLaunch, followProjects, followSpace, hubPage } from "../..
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { viewState } from "../../shared/view-state.ts"
+import { FirstStartFollower } from "./first-start.ts"
 import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
 import {
@@ -25,6 +26,7 @@ import Spaces from "./spaces.js"
 export default class Sidebar extends View {
   projects: Projects
   spaces: Spaces
+  firstStart: FirstStartFollower
   scroll: SidebarScroll
   revealedKey: string | null
   listHeight: number
@@ -38,6 +40,7 @@ export default class Sidebar extends View {
     this.revealedKey = null
     this.listHeight = 0
     this.cx = cx
+    this.firstStart = new FirstStartFollower(cx)
 
     if (!isKeyCopy()) {
       this.spaces = new Spaces()
@@ -69,6 +72,11 @@ export default class Sidebar extends View {
       followProjects(groups, this.moving, this.cx)
       followSpace()
 
+      if (!checking()) {
+        this.projects.followAdded(groups)
+        this.firstStart.follow(groups)
+      }
+
       return div()
     }
 
@@ -92,7 +100,7 @@ export default class Sidebar extends View {
 
     return new SidebarView(theme).render(
       hubRows,
-      projectsView.list(frame.rows, frame.linkRows, frame.note),
+      projectsView.list(frame.rows, frame.linkRows, frame.note, frame.connected),
       spaceList,
       this.scroll,
       (height, cx) => this.resized(height, reveal, cx),

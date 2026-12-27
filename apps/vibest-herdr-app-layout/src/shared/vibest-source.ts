@@ -137,6 +137,9 @@ export const earlierSessions = (projectId: string, environmentId: string, limit:
     environmentId,
   })
 
+export const everTalked = async (): Promise<boolean> =>
+  ((await call("session.list", { query: { allProjects: "true", stopped: "true", limit: "1" } }))?.data.length ?? 0) > 0
+
 export const createIssue = async (projectId: string, environmentId: string, title: string) =>
   call("issue.create", { payload: { title }, projectId, environmentId })
 

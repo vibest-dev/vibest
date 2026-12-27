@@ -493,7 +493,13 @@ export class ProjectsView {
       .child(div().flex_none().text_size(SECTION).text_color(this.t.muted).child(text))
   }
 
-  list({ pinned, projects }: SidebarRows, links: readonly MachineLinkRow[], note: string) {
+  addRow(): Element {
+    return this.row("project-add", "Add project", false, () => this.ui.addProject())
+      .child(svg(icon("plus")).size(CHROME_ICON).flex_none().text_color(this.t.muted))
+      .child(div().text_size(BODY).text_color(this.t.muted).child("Add project"))
+  }
+
+  list({ pinned, projects }: SidebarRows, links: readonly MachineLinkRow[], note: string, connected: boolean) {
     const named = withControlNames([...pinned, ...projects], rowName)
     const groups = new Map(projects.flatMap((row) => (row.kind === "project" ? [[row.group.key, row.group]] : [])))
 
@@ -506,16 +512,7 @@ export class ProjectsView {
       return this.member(row, (named[at + 1]?.kind ?? "project") === "project")
     })
 
-    const empty =
-      rows.length === 0 && note === ""
-        ? [
-            readable("projects-empty", "No vibest projects yet.")
-              .mx(SIDEBAR_INSET)
-              .p(SIDEBAR_PAD)
-              .text_size(BODY)
-              .text_color(this.t.muted),
-          ]
-        : []
+    const empty = rows.length === 0 && connected ? [this.addRow()] : []
 
     return {
       pinned: pinned.length === 0 ? [] : [this.heading("Pinned"), ...rows.slice(0, pinned.length)],
