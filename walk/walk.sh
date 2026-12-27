@@ -26,7 +26,11 @@ git config --global user.email sam@fernway.example
 
 before=6ebd9955d
 head=9a7808502e605d47f56d6cbcf1a60fb96e87b728
-files=${FILES:-30005}
+if [ "$(uname -s)" = Darwin ]; then
+  counts=${FILES:-60000}
+else
+  counts="${FILES:-30005} 60000"
+fi
 
 build() {
   local target=$1
@@ -65,12 +69,14 @@ run_phase() {
 }
 
 fault=0
-for count in $files 60000 100000; do
+shown=60000
+for count in $counts; do
   echo "== before with $count files"
   if run_phase before "$before" "$count"; then
     if grep -q '^fault yes' "$root/walk-out/before-fault.txt" 2>/dev/null; then
       echo "before showed the fault with $count files"
       fault=1
+      shown=$count
       break
     fi
     echo "before did not show the fault with $count files"
@@ -84,13 +90,14 @@ if [ "$fault" != 1 ]; then
   echo "before never showed the fault" | tee "$root/walk-out/before-missing.txt"
 fi
 
-echo "== after"
-run_phase after "$head" "${AFTER_FILES:-30005}"
+after_files=${AFTER_FILES:-$shown}
+echo "== after with $after_files files"
+run_phase after "$head" "$after_files"
 after=$?
 
 stop_all
 cp "$HOME/.vibest/vibestd.log" "$root/walk-out/" 2>/dev/null || true
-cp "$root/walk-out/after-${AFTER_FILES:-30005}/after-failed.txt" "$root/walk-out/after-failed.txt" 2>/dev/null || true
+cp "$root/walk-out/after-${after_files}/after-failed.txt" "$root/walk-out/after-failed.txt" 2>/dev/null || true
 if [ "$fault" = 1 ] && [ "$after" = 0 ]; then
   exit 0
 fi
