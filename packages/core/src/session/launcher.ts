@@ -1,5 +1,4 @@
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
-import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import type { SessionId } from "@vibest/schema/id"
@@ -11,7 +10,7 @@ import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Predicate
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
-import { definitionIn, withProcess, type Launch } from "../agent/launch.ts"
+import { definitionIn, terminalEnv, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import {
@@ -148,13 +147,6 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const vibestEnv = (session: SessionRow) => ({
-    [SESSION_ID_ENV]: session.id,
-    VIBEST_HOME: layout.home,
-    [SECRETS_KEY_ENV]: "",
-    DISABLE_AUTO_UPDATE: "true",
-  })
-
   const issuesOf = Effect.fn("Launcher.issuesOf")(function* (session: SessionRow) {
     return ownIssues({ environmentId: self.id, sessionId: session.id }, yield* issueStore.list(session.projectId))
   })
@@ -257,7 +249,7 @@ export const make = Effect.gen(function* () {
     const resumeThis = known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
     const relaunched = adapter.ownHarnessSessionId && (session.process?.placedAt ?? null) !== null
     const id = resumeThis || !relaunched ? known : yield* secureRandom.uuidV4()
-    const env = { ...vibestEnv(session), ...(yield* cliEnv(vibest, adapter.id)) }
+    const env = { ...terminalEnv(session.id, layout.home), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const scratchpadDir = layout.scratchpadDir(session.projectId)
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)

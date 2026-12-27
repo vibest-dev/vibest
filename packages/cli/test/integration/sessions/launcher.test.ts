@@ -222,7 +222,7 @@ describe.concurrent("Launcher project near-terminal", () => {
   )
 
   test(
-    "SessionLaunch.launch starts the harness with the PATH Harness found its binary on",
+    "SessionLaunch.launch starts the harness with the PATH Harness found its binary on, in a terminal with oh-my-zsh's update question switched off",
     Effect.gen(function* () {
       const entry = yield* SessionLaunch.Service
       const fake = yield* FakeRuntime
@@ -245,6 +245,8 @@ describe.concurrent("Launcher project near-terminal", () => {
       const started = (yield* fake.callsTo("run")).at(-1)
       assert.include(started?.argv ?? [], "pi")
       assert.include(started?.env ?? [], `PATH=${yield* (yield* Harness.Service).path}`)
+      const [opened] = yield* fake.callsTo("open")
+      assert.strictEqual(opened?.env.DISABLE_AUTO_UPDATE, "true")
     }),
   )
 
