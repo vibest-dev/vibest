@@ -109,7 +109,7 @@ impl Attention {
     /// works on is left out.
     fn has_form(&self, store: &Store, ask: &OpenAsk) -> bool {
         let form = self.forms.get(&key_of(ask));
-        ask.ask.info.ui.is_some() && answering(store, ask).is_some() && form.is_none_or(Form::is_there)
+        asks_form(ask.ask.info) && form.map_or(!is_away(store, ask), Form::is_there)
     }
 
     /// The shown item when it is open no more and the person has filled in something that was not sent. It stays on the
@@ -173,7 +173,7 @@ impl Attention {
             }
         };
         self.agent = None;
-        if ask.ask.info.ui.is_some() && answering(store, ask).is_some() && !self.forms.contains_key(&key) {
+        if asks_form(ask.ask.info) && !is_away(store, ask) && !self.forms.contains_key(&key) {
             let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
             self.forms.insert(key.clone(), form);
         }
@@ -231,11 +231,22 @@ pub(crate) fn answers(app: &App) -> Vec<String> {
     shown.map(|ask| answer_key(&ask.1)).collect()
 }
 
-/// The session that asks, on a machine that answers. A form answers its session: with none to send the answer to,
-/// vibestd refuses it, so none is offered.
-fn answering<'g>(store: &Store, ask: &OpenAsk<'g, '_>) -> Option<&'g Session> {
-    let on = ask.ask.environment_id;
-    asker(ask.group, ask.ask.info, on).filter(|_| !is_disconnected(&store.snapshot().state, on))
+/// Whether the item has a form and a session to answer with it. That one need not run: the answer starts it again. With
+/// none to send the answer to, vibestd refuses it, so none is offered.
+fn asks_form(info: &AttentionInfo) -> bool {
+    info.ui.is_some() && info.session_id.is_some()
+}
+
+fn is_away(store: &Store, ask: &OpenAsk) -> bool {
+    is_disconnected(&store.snapshot().state, ask.ask.environment_id)
+}
+
+/// Why the item takes no answer now: its machine is away.
+fn why_away(store: &Store, ask: &OpenAsk) -> Option<String> {
+    let (state, on) = (&store.snapshot().state, ask.ask.environment_id);
+    let machine = is_disconnected(state, on).then(|| environment_place(state, on).label)?;
+    let machine = machine.unwrap_or_else(|| HERE.into());
+    Some(format!("{machine} is disconnected. Answer when it is back."))
 }
 
 /// Whether the item is on its way to vibestd.
@@ -471,10 +482,8 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     let store = &app[&STORE];
     let (info, on) = (ask.ask.info, ask.ask.environment_id);
     let id = info.attention_id.as_str();
-    let tone = match is_disconnected(&store.snapshot().state, on) {
-        true => p.dim,
-        false => p.foreground,
-    };
+    let away = why_away(store, ask);
+    let tone = if away.is_some() { p.dim } else { p.foreground };
     let asker = asker(ask.group, info, on);
     let issue = issue_of(store.snapshot(), info, on);
     let head = col()
@@ -496,8 +505,9 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
         let task = prose(format!("attention-task-{id}"), task, k);
         part("Working on", task, &p)
     });
-    let form = is_kept || (info.ui.is_some() && answering(store, ask).is_some());
-    let form = form.then(|| form::view(app, &key_of(ask), info.project_id.as_str(), is_kept, k));
+    let form = is_kept || asks_form(info);
+    let (key, project_id) = (key_of(ask), info.project_id.as_str());
+    let form = form.then(|| form::view(app, &key, project_id, is_kept, away.as_deref(), k));
     let (words, answer, open) = match form.flatten() {
         Some((words, answer)) => (Some(words), answer, to_session(ask)),
         None => (None, Some(without_form(app, ask, k)), None),
@@ -601,11 +611,12 @@ fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, is_named: boo
 
 /// Leads to the session that asks, or to the project's own when none does.
 fn to_session(ask: &OpenAsk) -> Option<Button> {
-    let info = ask.ask.info;
-    let session_id = info.session_id.as_ref().map(|id| id.as_str());
-    let on = ask.ask.environment_id;
-    let target = attention_target(ask.group, on, info.project_id.as_str(), session_id).session?;
-    Some(open_button(target))
+    let (info, on) = (ask.ask.info, ask.ask.environment_id);
+    let target = match info.session_id {
+        Some(_) => asker(ask.group, info, on),
+        None => attention_target(ask.group, on, info.project_id.as_str(), None).session,
+    };
+    target.map(open_button)
 }
 
 fn open_button(session: &Session) -> Button {
@@ -617,18 +628,11 @@ fn open_button(session: &Session) -> Button {
 /// What to do with an item that has no form to answer.
 fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
     let info = ask.ask.info;
-    let state = &app[&STORE].snapshot().state;
-    let is_away = is_disconnected(state, ask.ask.environment_id);
-    let words = match info.session_id {
-        _ if is_away => {
-            let machine = environment_place(state, ask.ask.environment_id).label;
-            let machine = machine.unwrap_or_else(|| HERE.into());
-            format!("{machine} is disconnected. Answer when it is back.")
-        }
+    let words = why_away(&app[&STORE], ask).unwrap_or_else(|| match info.session_id {
         Some(_) if info.ui.is_some() => "This form cannot be shown here. Open the session to answer.".into(),
         Some(_) => "No form for this one. Answer in the session, in your own words.".into(),
         None => "No session asked this, so there is no one to answer. Resolve it when it is done.".into(),
-    };
+    });
     let words = text(words)
         .font(TEXT_SM)
         .color(k.ext::<Palette>().muted_foreground)

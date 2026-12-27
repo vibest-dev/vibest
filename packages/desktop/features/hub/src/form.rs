@@ -135,10 +135,19 @@ impl Filled {
 }
 
 /// The form of the item that is shown: its text, and the answer that floats over the end of it. None where the summary
-/// stands alone. One of an item that is open no more says so, and sends nothing.
-pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, is_kept: bool, k: &Kit) -> Option<(El, Option<El>)> {
+/// stands alone. One of an item that is open no more says so, and sends nothing. So does one whose machine is away, for
+/// which `away` says why; what is written in it stays, and can be gone on with.
+pub(crate) fn view(
+    app: &App,
+    ask: &AskKey,
+    project_id: &str,
+    is_kept: bool,
+    away: Option<&str>,
+    k: &Kit,
+) -> Option<(El, Option<El>)> {
     let p = k.ext::<Palette>();
     match app[&ATTENTION].forms.get(ask) {
+        None | Some(Form::Failed(_)) if away.is_some() => None,
         None | Some(Form::Reading(_)) => {
             Some((text("Loading the form…").font(TEXT_XS).color(p.muted_foreground), None))
         }
@@ -150,18 +159,21 @@ pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, is_kept: bool, k: 
                 ask,
                 project_id,
                 fields: &filled.fields,
-                missed: filled.missed.as_deref().filter(|_| !is_kept),
+                missed: filled.missed.as_deref().filter(|_| !is_kept && away.is_none()),
                 is_sending,
                 is_closed: is_kept && !is_sending,
+                away,
                 k,
             };
             let (form, dock) = split(filled.drawn());
+            // Without its buttons only the field of an answer is left.
+            let dock = dock.filter(|dock| away.is_none() || dock.field.is_some());
             let dock = dock.map(|dock| ui.dock(&dock));
-            let closed = ui.is_closed.then(|| {
-                let words = ui.reason(CLOSED).w_full().padding(INPUT_PADDING);
+            let stopped = ui.why_stopped().map(|why| {
+                let words = ui.reason(why).w_full().padding(INPUT_PADDING);
                 floating(Some(words), vec![], false, k)
             });
-            Some((ui.node(&form), dock.or(closed)))
+            Some((ui.node(&form), dock.or(stopped)))
         }
     }
 }
@@ -241,12 +253,19 @@ struct Ui<'a> {
     is_sending: bool,
     /// It was closed elsewhere: what is in it can be read and copied.
     is_closed: bool,
+    /// Why its machine takes no answer now. The buttons are gone until it does.
+    away: Option<&'a str>,
     k: &'a Kit,
 }
 
 impl Ui<'_> {
     fn name(&self, id: &str) -> String {
         format!("att-{}-{id}", self.ask.1)
+    }
+
+    /// Why nothing can be sent, whatever is written.
+    fn why_stopped(&self) -> Option<&str> {
+        self.is_closed.then_some(CLOSED).or(self.away)
     }
 
     /// What a press does that sets a value of the form's data.
@@ -259,12 +278,12 @@ impl Ui<'_> {
     fn dock(&self, Dock { field, buttons }: &Dock) -> El {
         let missed = buttons.iter().find_map(|button| self.missed(button));
         let wrong = field.as_ref().and_then(|field| field.error.as_deref());
-        let wrong = wrong.filter(|wrong| !wrong.is_empty() && !self.is_closed);
+        let wrong = wrong.filter(|wrong| !wrong.is_empty() && self.why_stopped().is_none());
         // The reason can be about a choice in the text; the field has no fault then.
         let about = missed.and_then(|blocked| blocked.about.as_ref());
         let is_wrong = wrong.is_some() || field.as_ref().is_some_and(|field| about == Some(&field.id));
         let why = missed.map(|blocked| blocked.why.as_str()).or(wrong);
-        let why = if self.is_closed { Some(CLOSED) } else { why };
+        let why = self.why_stopped().or(why);
         let field = field.as_ref().and_then(|field| {
             let words = [field.label.as_str(), field.placeholder.as_str()];
             let words = words.into_iter().filter(|words| !words.is_empty());
@@ -276,7 +295,8 @@ impl Ui<'_> {
                 .plain();
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
-        let buttons = buttons.iter().map(|button| self.button(button, ControlSize::Regular));
+        let buttons = buttons.iter().filter(|_| self.away.is_none());
+        let buttons = buttons.map(|button| self.button(button, ControlSize::Regular));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
         floating(field, buttons.collect(), is_wrong, self.k)
     }
@@ -306,8 +326,8 @@ impl Ui<'_> {
 
     fn reason(&self, why: &str) -> El {
         let p = self.k.ext::<Palette>();
-        // One that was closed elsewhere is no fault of what was written.
-        let tone = if self.is_closed {
+        // One that was closed elsewhere, or whose machine is away, is no fault of what was written.
+        let tone = if self.why_stopped().is_some() {
             p.blocked
         } else {
             p.destructive_foreground
@@ -374,6 +394,7 @@ impl Ui<'_> {
                 true => grown(small(text, k), *grow),
                 false => grown(prose(self.name(id), text, k), *grow),
             },
+            Drawn::Button(_) if self.away.is_some() => el(),
             Drawn::Button(button) => row()
                 .gap(INLINE_GAP)
                 .center_y()
