@@ -7,10 +7,11 @@ import { Linking, Platform, StyleSheet, View } from "react-native"
 
 import type { ComputerStore } from "./credentials.ts"
 import { ICONS } from "./icon.tsx"
+import { phone } from "./iroh.ts"
 import { radius, space, useTheme } from "./theme.ts"
 import { Button, Callout, Coded, Field, Muted, Screen, Section, Txt } from "./ui.tsx"
 
-const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
+const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", phoneId: "demo" }
 
 const phoneName = () => Constants.deviceName ?? (Platform.OS === "ios" ? "iPhone" : "Android phone")
 
@@ -48,7 +49,7 @@ export function Connect({
     setScanning(false)
     setProblem("")
     setBusy(true)
-    void signIn(text, phoneName()).then(save, (error: Error) => failed(error.message))
+    void signIn(text, phoneName(), phone).then(save, (error: Error) => failed(error.message))
   }
 
   const scan = () => {
@@ -68,8 +69,8 @@ export function Connect({
   if (asked !== null && link !== undefined)
     return (
       <Screen>
-        <Head text="This link signs this phone in to the computer. It can then read and steer your agents there." />
-        <Txt kind="headline">{`Connect to ${asked.host}?`}</Txt>
+        <Head text="This link connects this phone. It can then read and steer your agents there." />
+        <Txt kind="headline">Connect to this environment?</Txt>
         <View style={styles.actions}>
           <Button onPress={() => connect(link)} testID="connect-go">
             Connect
@@ -97,11 +98,11 @@ export function Connect({
       <Head
         text={
           store.demoOnly
-            ? "The web preview runs the demo only. Connect to a computer from the phone app."
-            : "Run `vibest device add` on the computer, then scan the code it shows."
+            ? "The web preview runs the demo only. Connect from the phone app."
+            : "Run `vibest environment invite`, then scan the code."
         }
       />
-      {store.demoOnly ? null : <Muted>Says unknown command? Update Vibest on that computer first.</Muted>}
+      {store.demoOnly ? null : <Muted>No QR code? Update Vibest there first.</Muted>}
       {problem === "" ? null : (
         <Callout
           action={
@@ -128,13 +129,13 @@ export function Connect({
             {scanning ? "Stop scanning" : "Scan the code"}
           </Button>
           <Section
-            footer="The phone reaches the computer through Tailscale: install it on both and sign in to the same account."
+            footer="The phone reaches it from anywhere, over an encrypted connection only the two can read."
             title="Or paste the link"
           >
             <Field
               label="Link"
               onChange={setPasted}
-              placeholder="https://…ts.net/auth/enter?code=…"
+              placeholder="vibest://connect?link=…"
               testID="connect-link"
               url
               value={pasted}

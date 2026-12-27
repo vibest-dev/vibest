@@ -285,7 +285,7 @@ describe("the conversation of an agent", () => {
       inbox: (session) => unless(() => app.api.inbox(session)),
     })
 
-    const sentence = "Chat needs a newer Vibest on Mac mini."
+    const sentence = "Chat needs Vibest 0.0.9 or newer on Mac mini."
 
     await screen.findByText(sentence)
     expect(screen.queryByLabelText(/^Message /)).toBeNull()

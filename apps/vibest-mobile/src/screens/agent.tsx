@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import type { SessionDetail } from "@vibest/app-api/api"
 import { useChat } from "@vibest/app-api/chat"
+import { CHAT_SINCE } from "@vibest/app-api/connection-problem"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { useConversation } from "@vibest/app-api/conversation"
 import { RETRY_MS } from "@vibest/app-api/live"
@@ -117,7 +118,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   const name = useLive(({ environments }) => environments.find((each) => each.environmentId === environmentId)?.name)
   const old = tooOld === "computer" ? name : hostName(environmentId)
-  const needs = tooOld === null ? null : `Chat needs a newer Vibest on ${old}.`
+  const needs = tooOld === null ? null : `Chat needs Vibest ${CHAT_SINCE} or newer on ${old}.`
 
   const chat = useChat(detail?.session ?? session, conversation, DRAFTS)
 
@@ -320,11 +321,7 @@ export function AgentScreen({ environmentId, sessionId }: { environmentId: strin
       {isPending ? (
         <Loading />
       ) : (
-        <EmptyState
-          icon={ICONS.archive}
-          text="It is not on this computer, or it was archived."
-          title="This agent isn't here"
-        />
+        <EmptyState icon={ICONS.archive} text="It is not here, or it was archived." title="This agent isn't here" />
       )}
     </Screen>
   )

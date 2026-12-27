@@ -19,7 +19,7 @@ import { space } from "../theme.ts"
 import { EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBanner } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 
-export const ADD_PROJECT = "Run `vibest` in a repository on your computer: it becomes a project and shows up here."
+export const ADD_PROJECT = "Run `vibest` in a repository: it becomes a project and shows up here."
 
 const PILLS: readonly { readonly inbox: InboxGroup; readonly text: (count: number) => string }[] = [
   { inbox: "needs-you", text: needYou },

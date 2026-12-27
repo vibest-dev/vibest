@@ -33,7 +33,7 @@ export function SettingsScreen() {
       <Section
         footer={demo ? "The demo runs on this phone alone." : undefined}
         inset={ICON_ROW_INSET}
-        title="Computers"
+        title="Environments"
       >
         {environments.map(({ environmentId, name, kind, status }) => (
           <ListRow
@@ -43,7 +43,7 @@ export function SettingsScreen() {
             label={`${name}, ${computerLook(status).text}`}
             leading={<RowIcon name={computerIcon(kind)} />}
             onPress={() => router.push(computerHref(environmentId))}
-            subtitle={paired.has(environmentId) ? undefined : "Through another computer"}
+            subtitle={paired.has(environmentId) ? undefined : "Through another environment"}
             title={name}
             trailing={<StatusDot tone={computerLook(status).tone} />}
           />
@@ -53,7 +53,7 @@ export function SettingsScreen() {
             leading={<RowIcon color={theme.tint} name={ICONS.add} />}
             onPress={() => router.push(CONNECT)}
             testID="add-computer"
-            title="Add a computer"
+            title="Add an environment"
           />
         )}
       </Section>
@@ -73,7 +73,7 @@ export function SettingsScreen() {
         <ListRow
           leading={<RowIcon name={demo ? ICONS.leave : ICONS.demo} />}
           onPress={() => void (demo ? leaveDemo() : showDemo())}
-          subtitle={demo ? undefined : "Made-up computers and agents. Yours come back when you leave it."}
+          subtitle={demo ? undefined : "Made-up environments and agents. Yours come back when you leave it."}
           testID="demo"
           title={demo ? "Leave the demo" : "Show the demo"}
         />

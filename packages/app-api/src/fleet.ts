@@ -239,6 +239,10 @@ export class Fleet implements Live {
     for (const { live } of this.members) live.resume()
   }
 
+  retry(): void {
+    for (const { live } of this.members) live.retry()
+  }
+
   async refresh(): Promise<void> {
     this.resume()
 

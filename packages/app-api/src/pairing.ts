@@ -1,27 +1,34 @@
-import { DEVICE_PATH, DEVICE_SIGN_IN_PATH } from "@vibest/protocol/groups/device"
-import { Device } from "@vibest/schema/device"
+import { PIPE_BASE } from "@vibest/client/pipe"
+import { GUEST_PATH } from "@vibest/protocol/groups/environment"
 import { PROTOCOL_HEADER } from "@vibest/schema/headers"
+import { PhoneLink } from "@vibest/schema/phone-link"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Schema } from "effect"
+import { Effect, Layer, ManagedRuntime, Predicate } from "effect"
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 
 import { type Problem, problemOf } from "./connection-problem.ts"
+import { type Dial, lineLayer, type Renewed, redeemOver } from "./line.ts"
 
 export interface Computer {
   readonly id: string
   readonly name: string
   readonly url: string
   readonly token: string
-  readonly deviceId: string
+  readonly phoneId: string
+  readonly peer?: PhoneLink.Peer | undefined
+  readonly signedOut?: boolean | undefined
 }
 
-export type Invite = { readonly url: string; readonly host: string } & (
-  | { readonly code: string }
-  | { readonly computer: Computer }
-)
+export interface Phone {
+  readonly dial: (peer: PhoneLink.Peer, protocol: string) => Dial
+  readonly renewed?: Renewed
+  readonly networkBack?: (listener: () => void) => () => void
+}
 
-const ANSWER_MS = 20_000
+export type Invite = PhoneLink.Link | { readonly computer: Computer }
 
 const ENTER = "/auth/enter"
+const ANSWER_WAIT = "20 seconds"
 
 const parsed = (text: string): URL | null => {
   try {
@@ -32,24 +39,17 @@ const parsed = (text: string): URL | null => {
 }
 
 export const inviteOf = (text: string): Invite | null => {
+  const given = PhoneLink.decode(text)
+
+  if (given !== undefined) return given
   const link = parsed(text)
 
-  if (link?.protocol === "vibest:") return inviteOf(link.searchParams.get("link") ?? "")
+  if (link?.protocol !== "http:" || link.hostname !== "127.0.0.1" || link.pathname !== ENTER) return null
+  const [id = "", token = ""] = (link.searchParams.get("token") ?? "").split(".")
 
-  if (link === null || link.pathname !== ENTER) return null
-  const url = `${link.protocol}//${link.host}`
-  const given = (name: string) => link.searchParams.get(name) ?? ""
-  const code = given("code")
+  if (id === "" || token === "") return null
 
-  if (link.protocol === "https:" && link.hostname.endsWith(".ts.net") && code !== "")
-    return { url, host: link.host, code }
-
-  const [id = "", token = ""] = given("token").split(".")
-
-  if (link.protocol === "http:" && link.hostname === "127.0.0.1" && token !== "" && id !== "")
-    return { url, host: link.host, computer: { id, name: link.host, url, token, deviceId: "" } }
-
-  return null
+  return { computer: { id, name: link.host, url: `${link.protocol}//${link.host}`, token, phoneId: "" } }
 }
 
 export class SignInFailed extends Error {
@@ -60,68 +60,62 @@ export class SignInFailed extends Error {
 
 const refusal = (type: Problem["type"], message: string) => new SignInFailed({ type, message })
 
-const answer = async (fetch: typeof globalThis.fetch, url: string, init: RequestInit): Promise<Response> => {
-  const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), ANSWER_MS)
+export const httpTo = ({ peer, signedOut }: Computer, phone: Phone): Layer.Layer<HttpClient.HttpClient> =>
+  peer === undefined
+    ? FetchHttpClient.layer
+    : lineLayer(phone.dial(peer, PhoneLink.ALPN.pipe), phone.renewed, signedOut)
+
+export const signOut = async (computer: Computer, phone: Phone): Promise<boolean> => {
+  const runtime = ManagedRuntime.make(httpTo(computer, phone))
 
   try {
-    return await fetch(url, { ...init, signal: abort.signal })
-  } catch (error) {
-    throw abort.signal.aborted ? new Error("timed out") : error
+    return await runtime.runPromise(
+      HttpClient.execute(
+        HttpClientRequest.delete(`${computer.url}${GUEST_PATH}/${computer.phoneId}`).pipe(
+          HttpClientRequest.setHeader(PROTOCOL_HEADER, String(PROTOCOL)),
+          HttpClientRequest.bearerToken(computer.token),
+        ),
+      ).pipe(
+        Effect.retry({ times: 1 }),
+        Effect.map(({ status }) => status < 300 || status === 401 || status === 404),
+        Effect.timeout(ANSWER_WAIT),
+        Effect.orElseSucceed(() => false),
+      ),
+    )
   } finally {
-    clearTimeout(timer)
+    await runtime.dispose()
   }
 }
 
-export const signOut = (computer: Computer, fetch: typeof globalThis.fetch = globalThis.fetch): Promise<boolean> =>
-  answer(fetch, `${computer.url}${DEVICE_PATH}/${computer.deviceId}`, {
-    method: "DELETE",
-    headers: { authorization: `Bearer ${computer.token}`, [PROTOCOL_HEADER]: String(PROTOCOL) },
-  }).then(
-    ({ ok, status }) => ok || status === 401 || status === 404,
-    () => false,
-  )
+const bare = ManagedRuntime.make(Layer.empty)
 
-const signedIn = Schema.decodeUnknownPromise(Device.SignedIn)
+const THERE = { name: "The environment" }
 
-export const signIn = async (
-  link: string,
-  phoneName: string,
-  fetch: typeof globalThis.fetch = globalThis.fetch,
-): Promise<Computer> => {
+export const signIn = async (link: string, phoneName: string, phone: Phone): Promise<Computer> => {
   const invite = inviteOf(link)
 
   if (invite === null)
-    throw refusal(
-      "other",
-      "This is not a code of Vibest. Run `vibest device add` on the computer and scan what it shows.",
-    )
+    throw refusal("other", "This is not a code of Vibest. Run `vibest environment invite` and scan what it shows.")
 
   if ("computer" in invite) return invite.computer
-  const place = { name: invite.host.split(".")[0]!, url: invite.url }
+  const { secret, publicKey, relays } = invite
+  const peer = { publicKey, relays }
 
-  try {
-    const response = await answer(fetch, `${invite.url}${DEVICE_SIGN_IN_PATH}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", [PROTOCOL_HEADER]: String(PROTOCOL) },
-      body: JSON.stringify({ code: invite.code, name: phoneName.slice(0, 80) }),
-    })
-
-    if (response.status === 410)
-      throw refusal("code", "This code was used or is too old. Run `vibest device add` on the computer for a new one.")
-
-    if (!response.ok) throw new SignInFailed(problemOf({ status: response.status }, place))
-    const { deviceId, token, environmentId, name } = await signedIn(await response.json())
-
-    return { id: environmentId, name, url: invite.url, token, deviceId }
-  } catch (error) {
-    const problem =
-      error instanceof SignInFailed
-        ? error.problem
-        : problemOf(error instanceof Error ? error : new Error(String(error)), place)
-
-    throw problem.type === "stopped"
-      ? refusal("stopped", `This code is too old, or Vibest is not running on ${place.name}. Make a new code there.`)
-      : new SignInFailed(problem)
-  }
+  return bare.runPromise(
+    redeemOver(phone.dial(peer, PhoneLink.ALPN.redeem), { secret, name: phoneName.slice(0, 80) }).pipe(
+      Effect.map(({ environmentId, name, phoneId }) => ({
+        id: environmentId,
+        name,
+        url: PIPE_BASE,
+        token: "",
+        phoneId,
+        peer,
+      })),
+      Effect.mapError((error) =>
+        Predicate.isTagged(error, "LineRefused")
+          ? refusal("code", "This code was used or is too old. Run `vibest environment invite` for a new one.")
+          : new SignInFailed(problemOf(error, THERE)),
+      ),
+    ),
+  )
 }

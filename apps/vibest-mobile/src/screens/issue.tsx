@@ -94,7 +94,7 @@ export function IssueScreen({
           missing={away}
           what="This issue"
         >
-          <EmptyState icon={ICONS.issue} text="It isn't on this computer." title="No issue here" />
+          <EmptyState icon={ICONS.issue} text="It isn't here." title="No issue here" />
         </Nothing>
       </Screen>
     )

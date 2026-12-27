@@ -32,7 +32,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   if (environment === undefined) {
     return (
       <Screen>
-        <EmptyState icon={ICONS.computer} title="This computer was removed" />
+        <EmptyState icon={ICONS.computer} title="This environment was removed" />
       </Screen>
     )
   }

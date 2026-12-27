@@ -1,7 +1,10 @@
 import { type Computer, signOut } from "@vibest/app-api/pairing"
+import { PhoneLink } from "@vibest/schema/phone-link"
 import { Schema } from "effect"
 import * as SecureStore from "expo-secure-store"
 import { Alert } from "react-native"
+
+import { phone } from "./iroh.ts"
 
 const LIST = "vibest.computers"
 
@@ -17,7 +20,9 @@ const Saved = Schema.fromJsonString(
     name: Schema.String,
     url: Schema.String,
     token: Schema.String,
-    deviceId: Schema.String,
+    phoneId: Schema.String,
+    peer: Schema.optionalKey(PhoneLink.Peer),
+    signedOut: Schema.optionalKey(Schema.Boolean),
   }),
 )
 
@@ -25,6 +30,7 @@ export interface ComputerStore {
   readonly demoOnly: boolean
   readonly read: () => Promise<readonly Computer[]>
   readonly add: (computer: Computer) => Promise<void>
+  readonly signedOut: (id: string) => Promise<void>
   readonly remove: (id: string) => Promise<void>
 }
 
@@ -38,12 +44,14 @@ const saved = async (id: string): Promise<readonly Computer[]> => {
 }
 
 const leave = async (computer: Computer) => {
-  if (!computer.url.startsWith("http") || (await signOut(computer))) return
+  if (!computer.url.startsWith("http") || (await signOut(computer, phone))) return
   Alert.alert(
     "Removed from this phone only",
-    `${computer.name} was offline, so it still lists this phone. Remove it on ${computer.name} in Settings → Phones, or with vibest device remove.`,
+    `${computer.name} was offline, so it still lists this phone. Remove it there with vibest environment revoke.`,
   )
 }
+
+const keep = (computer: Computer) => SecureStore.setItemAsync(keyOf(computer.id), JSON.stringify(computer), options)
 
 export const deviceStore: ComputerStore = {
   demoOnly: false,
@@ -51,12 +59,13 @@ export const deviceStore: ComputerStore = {
   add: async (computer) => {
     const known = await ids()
 
-    for (const before of await saved(computer.id)) void signOut(before)
-
-    await SecureStore.setItemAsync(keyOf(computer.id), JSON.stringify(computer), options)
+    await keep(computer)
 
     if (!known.includes(computer.id))
       await SecureStore.setItemAsync(LIST, JSON.stringify([...known, computer.id]), options)
+  },
+  signedOut: async (id) => {
+    for (const computer of await saved(id)) await keep({ ...computer, signedOut: true })
   },
   remove: async (id) => {
     const removed = await saved(id)
