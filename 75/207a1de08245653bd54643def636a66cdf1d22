@@ -1,0 +1,45 @@
+.github/workflows/walk-r20.yml
+  s_15a93171e0ad52::t_b5ec8d7f2a3156 14
+  s_15a93171e0ad52::t_1926a6baaac80f 65
+  s_15a93171e0ad52::t_3310a8e62edb57 60
+  s_15a93171e0ad52::t_ec61aba4eef7e2 18-22
+  s_15a93171e0ad52::t_3f60b15abc120c 24
+  s_15a93171e0ad52::t_ef5d6aee5630a8 28
+walk/walk_ask_once.py
+  s_15a93171e0ad52::t_97550b580ccf43 5-6,14-15,28-55,127-128,130,132-133,135,137-140,143-145,149-150,157,161,165,173-176,184,187,189-190,198-200,208-211,213,216,225-229,234,236,246-249,275-281,283-287,290,294-307,309-316,320-337,342-344,347,349-369,371-394
+walk/run_containers.sh
+  s_15a93171e0ad52::t_474298c3b9fdd2 295
+  s_15a93171e0ad52::t_49490fcd928857 22-33
+  s_15a93171e0ad52::t_78b3078b1ef9a3 114-116
+walk/model.mjs
+  s_15a93171e0ad52::t_5e98c78d6b171f 270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "75207a1de08245653bd54643def636a66cdf1d22",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1926a6baaac80f": 33,
+    "t_3310a8e62edb57": 33,
+    "t_3f60b15abc120c": 33,
+    "t_474298c3b9fdd2": 33,
+    "t_49490fcd928857": 33,
+    "t_5e98c78d6b171f": 33,
+    "t_78b3078b1ef9a3": 33,
+    "t_97550b580ccf43": 33,
+    "t_b5ec8d7f2a3156": 33,
+    "t_ec61aba4eef7e2": 33,
+    "t_ef5d6aee5630a8": 33
+  }
+}
