@@ -341,8 +341,16 @@ const ago = (minutes: number) => NOW - minutes * MIN
 const machines = (): Fixture => {
   const event = eventsOf()
 
-  const entry = (n: number, p: number, minutes: number, environmentId = LOCAL) =>
-    session({ n, project: p, environmentId, title: "entry", agent: "coordinator", activeAt: ago(minutes), hc: true })
+  const main = (n: number, p: number, minutes: number, environmentId = LOCAL) =>
+    session({
+      n,
+      project: p,
+      environmentId,
+      title: "Plan the release",
+      agent: "coordinator",
+      activeAt: ago(minutes),
+      hc: true,
+    })
 
   const helper = (n: number, p: number, parent: number, title: string, minutes: number, environmentId = LOCAL) =>
     session({ n, project: p, environmentId, title, parent, activeAt: ago(minutes) })
@@ -371,13 +379,13 @@ const machines = (): Fixture => {
           project(5, "/Users/me/notes", [null]),
         ],
         sessions: [
-          entry(1, 1, 1),
+          main(1, 1, 1),
           helper(2, 1, 1, "Fix slow session list", 3),
           helper(3, 1, 1, "Review web hub PR", 12),
-          entry(6, 3, 300),
-          entry(7, 4, 30),
+          main(6, 3, 300),
+          main(7, 4, 30),
           helper(8, 4, 7, "Checkout page copy", 5),
-          entry(9, 5, 600),
+          main(9, 5, 600),
         ],
         statuses: [
           status(1, "working", "main"),
@@ -394,7 +402,7 @@ const machines = (): Fixture => {
       connected(event, MINI),
       lists(MINI, {
         projects: [project(2, "/Volumes/SSD/vibest", ["github.com/acme/vibest"]), project(6, "/srv/tool", ["h/tool"])],
-        sessions: [entry(4, 2, 40, MINI), helper(5, 2, 4, "Loopback WebSocket for Watch", 2, MINI)],
+        sessions: [main(4, 2, 40, MINI), helper(5, 2, 4, "Loopback WebSocket for Watch", 2, MINI)],
         statuses: [status(4, "idle", "main", MINI), status(5, "working", "feat/loopback", MINI)],
         harnesses: [
           harness("pi", {

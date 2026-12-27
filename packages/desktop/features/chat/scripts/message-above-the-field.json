@@ -57,7 +57,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"entry finished\")",
+    "any(.elements[]; .text == \"Plan the release finished\")",
     "first(.elements[] | select(.key == \"messages\") | .rect) as $message | first(.elements[] | select(.key == \"chat-dock-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect) as $field | $field[0] + $field[2] > $message[0] and $message[1] + $message[3] <= $field[1]"
   ]
 }

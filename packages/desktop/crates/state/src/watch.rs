@@ -763,7 +763,7 @@ mod tests {
         let mut ended_after = |task: Value, terminal: Value, execution: Value| {
             let session = json!({
                 "sessionId": id, "environmentId": here, "projectId": "prj_000000000001FixtureFixture",
-                "parentSessionId": null, "title": "entry", "agent": "general", "harness": "pi",
+                "parentSessionId": null, "title": "Plan the release", "agent": "general", "harness": "pi",
                 "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": terminal,
                 "to": [], "task": task, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
             });
