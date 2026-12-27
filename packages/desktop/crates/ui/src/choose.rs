@@ -10,18 +10,20 @@ use rune_kit::{Kit, KitCx as _, PopupItem, PopupList, TextInput, popover};
 use vibest_kernel::{App, Slot};
 use vibest_state::find::fit;
 
+use crate::dialog::room;
 use crate::icons;
 use crate::look::for_list;
-use crate::style::{GAP, MENU_ITEM_HEIGHT, RADIUS_MD, TEXT_SM};
+use crate::style::{
+    COMMAND_POPUP_ROUNDED, COMMAND_POPUP_WIDTH, DIALOG_POPUP_TOP, GAP, INPUT_HEIGHT, MENU_ITEM_HEIGHT, SPACING_1,
+    SPACING_2, TEXT_SM,
+};
 
-const WIDTH: f32 = 560.0;
-/// The same over a button.
+/// The width of a list over a button.
 const NARROW: f32 = 340.0;
-/// How far under the top of the window it is.
-const TOP: f32 = 70.0;
 /// The most of the list that shows at once.
 const HEIGHT: f32 = 400.0;
-const FIELD: f32 = 40.0;
+/// What stands over and under the rows: the field, a line, and what is free around both.
+const AROUND: f32 = INPUT_HEIGHT + 4.0 * SPACING_2 + 1.0;
 const LIST: &str = "choices";
 
 type Does = Box<dyn FnOnce(&mut App, &mut Tx)>;
@@ -176,6 +178,7 @@ impl Choosing {
         rows.collect()
     }
 
+    /// `height` is that of what shows of the rows.
     fn view(&self, app: &App, k: &Kit, (width, height): (f32, f32)) -> El {
         let (rows, asks) = (self.rows(), self.choices.asks);
         let chosen = rows.get(self.at);
@@ -188,7 +191,7 @@ impl Choosing {
             .placeholder(asks)
             .plain()
             .text_style(TEXT_SM)
-            .height(FIELD)
+            .height(INPUT_HEIGHT)
             .width(None)
             .leading_icon(&icons::SEARCH)
             .active_descendant(chosen.map(|(_, row)| format!("{LIST}-option-{}", row.id)))
@@ -196,16 +199,22 @@ impl Choosing {
             .on_change(|app: &mut App, _: &mut Tx| mark(app, 0))
             .autofocus()
             .build(k);
+        // Its icon stands over those of the rows.
+        let field = col().px(SPACING_1).py(SPACING_2).child(field.key("choices-field"));
         let list = PopupList::new(LIST, "")
             .label(asks)
             .max_height(height)
-            .header(field.key("choices-field"))
+            .padding(SPACING_2)
+            .header(field)
             .items(items)
             .active(chosen.map(|(line, _)| *line))
             .on_active(point)
             .on_choose(|app: &mut App, id: &str, tx: &mut Tx| pick(app, id, tx))
             .build_list(&for_list(k));
-        col().w(width).on_key_preview(hear).child(list)
+        col()
+            .w(width)
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| hear(app, event, height, tx))
+            .child(list)
     }
 }
 
@@ -218,17 +227,19 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         Some(([x, y, button, _], [left, ..])) => {
             let right = x + button;
             let left = left.max(right - NARROW);
-            let size = (right - left, HEIGHT.min(y - TOP - FIELD));
+            let size = (right - left, HEIGHT.min(y - DIALOG_POPUP_TOP - AROUND));
             let place = col().items_start().justify_end().pl(left);
             (size, place.pb(cx.window_size().1 - y + GAP), el())
         }
         None => {
-            let place = col().items_center().pt(TOP);
-            ((WIDTH, HEIGHT), place, el().fill(k.c.scrim))
+            let (width, height) = room(cx);
+            let size = (COMMAND_POPUP_WIDTH.min(width), HEIGHT.min(height - AROUND));
+            let place = col().items_center().pt(DIALOG_POPUP_TOP);
+            (size, place, el().fill(k.c.scrim))
         }
     };
     // It is there at once and gone at once: whoever opens it types already.
-    let list = popover::raised(&k, open.view(app, &k, size), RADIUS_MD).transition(Transition::none());
+    let list = popover::raised(&k, open.view(app, &k, size), COMMAND_POPUP_ROUNDED).transition(Transition::none());
     Dialog::new(open.choices.own)
         .open(true)
         .label(open.choices.asks)
@@ -254,12 +265,13 @@ fn point(app: &mut App, line: usize) {
     }
 }
 
-fn hear(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+/// `height` is that of what shows of the rows, for a whole page of them.
+fn hear(app: &mut App, event: &KeyEvent, height: f32, tx: &mut Tx) -> bool {
     let Some(open) = &app[&CHOOSING] else { return false };
     let rows = open.rows();
     let chosen = rows.get(open.at).map(|(_, row)| row.id.clone());
     let keys = NavPolicy::search_list(open.field.text.is_empty());
-    match keys.decode(event, page_size(HEIGHT, MENU_ITEM_HEIGHT)) {
+    match keys.decode(event, page_size(height, MENU_ITEM_HEIGHT)) {
         Some(NavAction::Move { step, .. }) => {
             if let Some(at) = step.target(Some(open.at), rows.len(), true) {
                 mark(app, at);
