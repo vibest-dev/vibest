@@ -63,6 +63,7 @@ export type StartNow = {
   readonly splitFrom?: SessionId | undefined
   readonly env?: Readonly<Record<string, string>> | undefined
   readonly target?: string | undefined
+  readonly onPlaced?: Effect.Effect<void> | undefined
 }
 
 export const make = Effect.gen(function* () {
@@ -561,7 +562,10 @@ export const make = Effect.gen(function* () {
             ...(beside !== undefined && { split: true }),
           }),
           (terminal) => closeGone(h, terminal).pipe(Effect.ignore),
-        ).pipe(Effect.tap((terminal) => show(h, session, terminal, root))),
+        ).pipe(
+          Effect.tap(() => now.onPlaced ?? Effect.void),
+          Effect.tap((terminal) => show(h, session, terminal, root)),
+        ),
       )
 
       const pickup = yield* plan.deliver(h, session, terminal)
