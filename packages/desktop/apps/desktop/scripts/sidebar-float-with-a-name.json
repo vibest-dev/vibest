@@ -1,0 +1,35 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 0.6,
+      "type": "move",
+      "x": 2,
+      "y": 400
+    },
+    {
+      "t": 1,
+      "type": "double-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "Notes"
+    },
+    {
+      "t": 2,
+      "type": "move",
+      "x": 680,
+      "y": 400
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 4 and .rect[1] == 4)",
+    "any(.elements[]; .focused and (.path | contains(\"sidebar-drawer\")))"
+  ]
+}

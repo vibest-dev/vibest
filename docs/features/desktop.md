@@ -40,6 +40,12 @@ another press closes the list. An open project under the pointer shows a card wi
 closed one its list. Pressing a project or a pull request’s Changes dismisses its card until the pointer leaves and
 comes back.
 
+While the sidebar is hidden, rest the pointer at the left edge of the window and it floats in over the page, which keeps
+its size. It goes a moment after the pointer has left it, but stays while one of its menus or a name's field is open and
+while its edge is dragged. Cmd+B or the button beside the traffic lights puts it beside the page again, as wide as it was
+made. Clicks and scrolling on it do not reach the terminal below. A row dragged out of it has it slide away, so that the
+panels can be reached, and back at the edge it comes again. With “Reduce motion” it is simply there.
+
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
 colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
