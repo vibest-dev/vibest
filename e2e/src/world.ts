@@ -155,6 +155,18 @@ export const expect = (ok: boolean, message: string) => {
   if (!ok) fail(message)
 }
 
+export const parentOf = (pid: number) => {
+  const parent = Number(
+    Bun.spawnSync(["ps", "-o", "ppid=", "-p", String(pid)])
+      .stdout.toString()
+      .trim(),
+  )
+
+  expect(parent > 0, `ps named no parent of ${pid}`)
+
+  return parent
+}
+
 export class World {
   readonly home = os.homedir()
   readonly vibestHome: string

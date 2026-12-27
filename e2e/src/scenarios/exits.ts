@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, heldModel, piDir } from "../fake-model.ts"
-import { expect, herdr, needs, row, runId, SESSIONS, until, vibestd, type World } from "../world.ts"
+import { expect, herdr, needs, parentOf, row, runId, SESSIONS, until, vibestd, type World } from "../world.ts"
 import { curl, dropHerdrSession, project } from "./inbox.ts"
 
 export const piProject = async (w: World, name: string) => {
@@ -294,11 +294,7 @@ const checks: ReadonlyArray<Check> = [
         await until("idle", () => p.idle(sub), 60_000)
         const harness = p.pid(sub) ?? undefined
         expect(harness !== undefined, "the subagent has no pid")
-        shell = Number(
-          Bun.spawnSync(["ps", "-o", "ppid=", "-p", String(harness)])
-            .stdout.toString()
-            .trim(),
-        )
+        shell = parentOf(harness!)
         process.kill(shell, "SIGSTOP")
         stopped = harness
         process.kill(harness!, "SIGSTOP")
