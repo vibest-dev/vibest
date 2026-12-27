@@ -1,0 +1,28 @@
+packages/core/test/retry.test.ts
+  s_d3c2e3734b81bb::t_850a1861c7e529 19
+  s_d3c2e3734b81bb::t_da29667c0629f0 1-18,20-125
+packages/core/src/project/store.ts
+  s_d3c2e3734b81bb::t_d1440fe166d018 13,124,149,155
+packages/core/src/provider/retry.ts
+  s_d3c2e3734b81bb::t_3e64a6ef9a0f9b 2,7-8,10-12,17,19,47
+packages/core/src/worktree/git.ts
+  s_d3c2e3734b81bb::t_cea387431732a4 78-83,122
+packages/core/src/worktree/service.ts
+  s_d3c2e3734b81bb::t_d6fc1e870051a0 3,29-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3ceb01dae36b8a89a83d4b37d1d43e4193c4f0dc",
+  "prompts": {},
+  "sessions": {
+    "s_d3c2e3734b81bb": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "acbd5218-0e50-4880-ad10-919ffe038ee9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
