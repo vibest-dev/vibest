@@ -1,5 +1,5 @@
 # Walks through the desktop client in a real window. walk/README.md says how. Only for these branches; they are never merged.
-# One Mac at a time for all of it.
+# One Mac at a time for all of it. A job that no Mac takes is cancelled after a while; the next one then asks for another.
 name: Walk
 on:
   push:
@@ -25,42 +25,146 @@ jobs:
           run=$(cat walk/run)
           [ "$(gh run view "$run" --json headSha -q .headSha)" = "$(cat walk/ref)" ]
           gh run watch "$run" --exit-status --interval 30 > /dev/null
-  walk:
+  walk-1:
     needs: package
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        leg: [walk, restart]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
-      - if: matrix.leg == 'restart'
-        # The client that a person had before: the app of that commit of main.
+      - run: bash walk/walk.sh "python3 walk.py"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk/out
+          retention-days: 7
+  walk-2:
+    needs: [package, walk-1]
+    if: always() && needs.package.result == 'success' && needs.walk-1.result == 'cancelled'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - run: bash walk/walk.sh "python3 walk.py"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk/out
+          retention-days: 7
+  walk-3:
+    needs: [package, walk-2]
+    if: always() && needs.package.result == 'success' && needs.walk-2.result == 'cancelled'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - run: bash walk/walk.sh "python3 walk.py"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk/out
+          retention-days: 7
+  restart-1:
+    needs: [package, walk-3]
+    if: always() && needs.package.result == 'success'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - # The client that a person had before: the app of that commit of main.
         run: |
           commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(cat walk/earlier)" --jq .sha)
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=Vibest.app&per_page=100" \
             --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_sha == \"$commit\")][0].workflow_run.id")
           gh run download "$run" -n Vibest.app -D earlier
-      - if: matrix.leg == 'restart'
-        uses: ./.github/actions/setup
-      - if: matrix.leg == 'restart'
-        uses: ./.github/actions/e2e-tools
-      - if: matrix.leg == 'restart'
-        # The vibest of a release, as people have it, where the slot looks for one that was built here.
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - # The vibest of a release, as people have it, where the slot looks for one that was built here.
         run: |
           pnpm exec turbo run build --filter=vibest-herdr-app-layout
           gh release download "$(cat walk/vibest)" -p vibest-darwin-arm64.tar.gz -D release
           tar -xzf release/vibest-darwin-arm64.tar.gz -C packages/cli
           rm -rf packages/cli/dist && ln -s bin packages/cli/dist
-      - run: bash walk/walk.sh "${{ matrix.leg == 'restart' && 'bun real.ts' || 'python3 walk.py' }}"
+      - run: bash walk/walk.sh "bun real.ts"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ matrix.leg }}
+          name: restart
+          path: walk/out
+          retention-days: 7
+  restart-2:
+    needs: [package, restart-1]
+    if: always() && needs.package.result == 'success' && needs.restart-1.result == 'cancelled'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - # The client that a person had before: the app of that commit of main.
+        run: |
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(cat walk/earlier)" --jq .sha)
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=Vibest.app&per_page=100" \
+            --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_sha == \"$commit\")][0].workflow_run.id")
+          gh run download "$run" -n Vibest.app -D earlier
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - # The vibest of a release, as people have it, where the slot looks for one that was built here.
+        run: |
+          pnpm exec turbo run build --filter=vibest-herdr-app-layout
+          gh release download "$(cat walk/vibest)" -p vibest-darwin-arm64.tar.gz -D release
+          tar -xzf release/vibest-darwin-arm64.tar.gz -C packages/cli
+          rm -rf packages/cli/dist && ln -s bin packages/cli/dist
+      - run: bash walk/walk.sh "bun real.ts"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: restart
+          path: walk/out
+          retention-days: 7
+  restart-3:
+    needs: [package, restart-2]
+    if: always() && needs.package.result == 'success' && needs.restart-2.result == 'cancelled'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - # The client that a person had before: the app of that commit of main.
+        run: |
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(cat walk/earlier)" --jq .sha)
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=Vibest.app&per_page=100" \
+            --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_sha == \"$commit\")][0].workflow_run.id")
+          gh run download "$run" -n Vibest.app -D earlier
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - # The vibest of a release, as people have it, where the slot looks for one that was built here.
+        run: |
+          pnpm exec turbo run build --filter=vibest-herdr-app-layout
+          gh release download "$(cat walk/vibest)" -p vibest-darwin-arm64.tar.gz -D release
+          tar -xzf release/vibest-darwin-arm64.tar.gz -C packages/cli
+          rm -rf packages/cli/dist && ln -s bin packages/cli/dist
+      - run: bash walk/walk.sh "bun real.ts"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: restart
           path: walk/out
           retention-days: 7
