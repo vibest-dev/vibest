@@ -11,6 +11,14 @@
     "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/inbox": {
       "data": [],
       "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/form": {
+      "data": [],
+      "cursor": {}
     }
   },
   "events": [
@@ -25,17 +33,22 @@
       "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
     {
-      "t": 1.6,
-      "type": "secondary-click",
-      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
-    },
-    {
-      "t": 2.1,
+      "t": 1.8,
       "type": "tap",
-      "key": "tab-menu-open-right"
+      "key": "chat-helpers-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
     {
-      "t": 2.6,
+      "t": 2.3,
+      "type": "secondary-click",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
+    },
+    {
+      "t": 2.8,
+      "type": "tap",
+      "key": "tab-menu-keep-right"
+    },
+    {
+      "t": 3.3,
       "type": "tap",
       "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
     }
