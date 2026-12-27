@@ -1,7 +1,7 @@
 //! The part of the page that is about an agent which waits in its terminal: what it asks, and the card to answer it
 //! with.
 
-use rune::{Cx, El, Tx, col, row, text};
+use rune::{Cx, El, Tx, col, text};
 use rune_kit::{ControlSize, Kit};
 use vibest_client::store::{AskKey, Page, STORE, Store};
 use vibest_kernel::App;
