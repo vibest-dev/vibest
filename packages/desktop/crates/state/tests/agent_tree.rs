@@ -1,6 +1,6 @@
 use serde_json::json;
 use vibest_state::agent_tree::{AgentFolds, Earlier, agent_tree, helpers_at_work};
-use vibest_state::focus::AgentCard;
+use vibest_state::focus::{AgentCard, AgentCards, focus_of, working_among};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::{AgentStatus, Session};
 
@@ -144,4 +144,18 @@ fn an_agent_is_folded_as_the_person_left_it_and_else_as_the_settings_say() {
 fn a_folded_agent_counts_those_under_it_and_the_ones_that_wait() {
     assert_eq!(shown(&[], &[2]), [(1, 0, 3, 1), (2, 1, 1, 1), (4, 1, 0, 0)]);
     assert_eq!(shown(&[], &[2, 1]), [(1, 0, 3, 1)]);
+}
+
+#[test]
+fn the_overview_counts_the_working_agents_that_the_page_lists() {
+    let [main, idle, blocked, helper] = agents();
+    let helper = agent_of(&helper, AgentStatus::Working);
+    let all = AgentCards {
+        active: vec![main, helper.clone()],
+        finished: vec![],
+    };
+    let focus = focus_of(&all, &[], &[]);
+    assert_eq!(focus.working.len(), 2);
+    assert_eq!(working_among(&focus, &[idle, blocked, helper]), 1);
+    assert_eq!(working_among(&focus, &[]), 0);
 }

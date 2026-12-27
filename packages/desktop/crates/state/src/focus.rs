@@ -182,6 +182,11 @@ pub struct Attention<'a> {
 }
 
 /// What the Overview says first: what waits for the person, what is in review, who is working.
+pub fn working_among(focus: &Focus, agents: &[AgentCard]) -> usize {
+    let listed = |item: &&FocusItem| agents.iter().any(|agent| agent.session.key() == item.id);
+    focus.working.iter().filter(listed).count()
+}
+
 pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention]) -> Focus {
     let all: Vec<&AgentCard> = cards.active.iter().chain(&cards.finished).collect();
     let open: Vec<&Attention> = attention
