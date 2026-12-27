@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, ScrollSpec, Transition, Tx, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::library_page::LibraryPage;
 use vibest_client::preview::is_markdown;
@@ -17,6 +17,7 @@ use vibest_state::library::{
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{chevron, file_badge, icon_button, list_row, unread_tone};
 use vibest_ui::style::{
     BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON_SM,
@@ -140,12 +141,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(title)
         .children(message)
         .children(cards)
-        .children(list)
-        // Another page of the panel is there at once.
-        .mount_whole()
-        .transition(Transition::none());
+        .children(list);
     let project = app[&STORE].group().map_or("", |group| group.key.as_str());
-    k.scroll_bar(vibest_ui::reading::remember(page, project, "library"))
+    // Another page of the panel is there at once.
+    k.scroll_bar(vibest_ui::reading::remember(at_once(page), project, "library"))
 }
 
 /// One of the newest files: how it begins, its name and its age.
