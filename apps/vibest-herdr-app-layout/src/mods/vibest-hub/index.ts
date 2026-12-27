@@ -159,7 +159,7 @@ export default class Hub extends View {
   }
 
   close(): void {
-    this.questions.close()
+    this.questions.forget(new Set())
 
     for (const shown of this.uis.values()) releaseUi(shown)
   }
@@ -601,7 +601,7 @@ export default class Hub extends View {
     const requested = checking() ? null : takeHubItem()
 
     if (requested) this.selection.selected = askKey(requested)
-    const sections = groupByProject(this.questions.rows(state, data, this.selection, this.cx), groups)
+    const sections = groupByProject(this.questions.rows(state, data, this.cx), groups)
     const items = sections.flatMap((section) => section.items)
 
     const chosen = this.selection.follow(

@@ -113,7 +113,7 @@ Each question, plan or permission request counts separately from an agent's own 
 Select a request to see who asked, what would run and what else approval allows. Send a question with **Answer**. For a plan, press the button that names your decision. No approval is preselected.
 For a permission, **Yes** allows this call. **No** tells the agent what to do instead. Without words Claude stops its turn, but a Claude subagent goes on.
 An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
-if the request closes elsewhere, the unsent draft stays visible until you leave. If the agent asks the same thing again, as after a restart of vibestd, the new request has what you typed. **Open session** goes to the terminal and
+if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
 is the only action when the program or server cannot show the request. An item in Overview opens that exact item in Attention.
 An Agents card shows only its agent's own status.
 

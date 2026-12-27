@@ -17,14 +17,14 @@ import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
 import { answerSession, type SessionAnswer, sessionRequests } from "../../shared/vibest-source.ts"
 import { mark } from "./attention-card.ts"
-import { askKey, type AttentionSelection } from "./attention-selection.ts"
+import { askKey } from "./attention-selection.ts"
 import { fieldsOfRequest, INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
 
 class Draft extends QuestionAnswer {
   readonly inputs = new Map<string, TextareaState>()
 
-  constructor(ref: OpenRequest, request: Request, before?: Draft) {
-    super(ref, request, before)
+  constructor(ref: OpenRequest, request: Request) {
+    super(ref, request)
 
     for (const field of fieldsOfRequest(request)) {
       if (field.hidden || !takesWords(field)) continue
@@ -72,25 +72,7 @@ export class AgentQuestions {
     }
   }
 
-  private draft(ref: OpenRequest, request: Request, open: readonly OpenRequest[], selection: AttentionSelection) {
-    const id = askKey(ref)
-
-    if (this.drafts.has(id)) return
-
-    const still = new Set(open.map(askKey))
-    const [old, before] = [...this.drafts].find(([key, d]) => !still.has(key) && d.isAskedAgain(ref, request)) ?? []
-
-    this.drafts.set(id, new Draft(ref, request, before))
-
-    if (old === undefined) return
-
-    before!.release()
-    this.drafts.delete(old)
-
-    if (selection.selected === old) selection.selected = id
-  }
-
-  rows(state: VibestState, data: HubView, selection: AttentionSelection, cx: AsyncContext) {
+  rows(state: VibestState, data: HubView, cx: AsyncContext) {
     const asking = waitingAgents(state, []).filter(isAsking)
     const live = new Set(asking.map(({ session }) => sessionKey(session)))
 
@@ -121,7 +103,12 @@ export class AgentQuestions {
           read.status = status
           read.requests = refs
 
-          requests?.forEach((request, index) => this.draft(refs[index], request, refs, selection))
+          requests?.forEach((request, index) => {
+            const ref = refs[index]
+            const id = askKey(ref)
+
+            if (!this.drafts.has(id)) this.drafts.set(id, new Draft(ref, request))
+          })
 
           task.notify()
         })
@@ -133,14 +120,10 @@ export class AgentQuestions {
     return waiting(state, data.attention, requests, (ref) => this.drafts.get(askKey(ref))?.request)
   }
 
-  close(): void {
-    for (const draft of this.drafts.values()) draft.release()
-  }
-
   forget(keep: ReadonlySet<string>): void {
     for (const [key, draft] of this.drafts) {
-      if (keep.has(key) || draft.filled) continue
-      draft.release()
+      if (keep.has(key)) continue
+      draft?.release()
       this.drafts.delete(key)
     }
   }
