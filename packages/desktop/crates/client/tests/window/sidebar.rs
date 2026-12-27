@@ -140,6 +140,8 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
             session["sessionId"] = json!(row(n).session_ids().unwrap().1);
             session["parentSessionId"] = json!(by.map(|by| row(by).session_ids().unwrap().1.to_owned()));
             session["terminal"]["target"]["address"] = json!(format!("t{n}"));
+            session["title"] = json!(format!("Agent {n}"));
+            session["createdAt"] = json!(1_800_000_000_000_usize - n);
             if has_ended {
                 session["state"] = json!("stopped");
                 session["terminal"] = Value::Null;
@@ -159,7 +161,7 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
         store.group_of(&cards).unwrap().earlier.len() == 4
     })
     .await;
-    assert_eq!(keys(store.group_rows(&cards)), [row(4), row(6), row(1)]);
+    assert_eq!(keys(store.group_rows(&cards)), [row(6), row(4), row(1)]);
     assert_eq!(keys(store.away(&cards)), [row(8)]);
     assert_eq!(store.group_row_key(row(3)), row(1));
     assert_eq!(store.group_row_key(row(7)), row(6));

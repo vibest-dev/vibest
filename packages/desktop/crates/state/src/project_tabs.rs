@@ -1,6 +1,6 @@
 //! The inventory of a project. Where a row is shown and what it stands beside belong to the sidebar and splits.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -87,6 +87,7 @@ pub struct LiveTerminal {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LiveSessions {
+    /// Those that began first come first.
     pub sessions: Vec<LiveSession>,
     /// None until they were read.
     pub terminals: Option<Vec<LiveTerminal>>,
@@ -266,14 +267,19 @@ impl Entries {
         // An agent below one that has ended may run on a machine that is still being read.
         let pending = live.pending_environments.as_ref();
         let is_read = pending.is_some_and(|pending| pending.is_subset(&live.down_environments));
-        for top in live
-            .sessions
-            .iter()
-            .filter(|s| s.is_top && &s.project_key == project && !live.down_environments.contains(&s.environment_id))
-        {
+        let tops = live.sessions.iter().filter(|s| s.is_top && &s.project_key == project);
+        let order: HashMap<RowId, usize> = tops.clone().map(LiveSession::key).zip(0..).collect();
+        for (at, top) in tops.enumerate() {
             let entry = top.entry();
-            if self.entry(&entry.row).is_none() && (is_read || !entry.away) {
-                self.add(entry);
+            let may_come = !live.down_environments.contains(&top.environment_id) && (is_read || !entry.away);
+            if !may_come || self.entry(&entry.row).is_some() {
+                continue;
+            }
+            // One that began earlier can be read later.
+            let is_later = |tab: &TabEntry| order.get(&tab.row).is_some_and(|other| *other > at);
+            match self.rows.iter().position(is_later) {
+                Some(before) => self.rows.insert(before, entry),
+                None => self.add(entry),
             }
         }
         for terminal in live.terminals.iter().flatten().filter(|t| &t.project_key == project) {

@@ -50,7 +50,7 @@ use vibest_state::chat::Views;
 use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
-    ProjectGroup, ProjectMember, active_project_member, folder_key, main_session, project_groups,
+    ProjectGroup, ProjectMember, active_project_member, by_creation, folder_key, main_session, project_groups,
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::panel_state::Panels;
@@ -594,14 +594,9 @@ impl Store {
         let with_agents: HashSet<RowId> = state.sessions.iter().flat_map(above).map(Session::key).collect();
         let mut sessions = vec![];
         for group in &self.groups {
-            let others = group.sessions.iter().filter(|s| !group.is_main(s));
-            // The main ones come in the order the project keeps them in.
-            for session in group
-                .tops
-                .iter()
-                .chain(others)
-                .chain(group.earlier.iter().map(AsRef::as_ref))
-            {
+            let mut listed: Vec<&Session> = group.listed().collect();
+            listed.sort_by(|a, b| by_creation(a, b));
+            for session in listed {
                 let (parent_environment_id, parent_id) = session.started_by().unzip();
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),

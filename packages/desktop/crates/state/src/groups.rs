@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::identity::ProjectKey;
-use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare};
+use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare, millis};
 use crate::project_card::folder_end;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -149,10 +149,10 @@ fn by_machine(a: &Session, b: &Session) -> std::cmp::Ordering {
         .then_with(|| locale_compare(a.environment_id(), b.environment_id()))
 }
 
-fn steady(a: &Session, b: &Session) -> std::cmp::Ordering {
-    by_machine(a, b)
-        .then_with(|| locale_compare(&a.session.title, &b.session.title))
-        .then_with(|| locale_compare(a.id(), b.id()))
+/// The one that began first comes first.
+pub fn by_creation(a: &Session, b: &Session) -> std::cmp::Ordering {
+    let created = |s: &Session| millis(&s.session.created_at);
+    created(a).total_cmp(&created(b)).then_with(|| a.id().cmp(b.id()))
 }
 
 /// The session a project opens with: one that is shown, here, used last.
@@ -214,7 +214,7 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
             };
             let is_under = |s: &Session| std::iter::successors(starter(s), |by| starter(by)).any(Session::is_head);
             let mut tops: Vec<Session> = sessions.iter().filter(|s| !is_under(s)).cloned().collect();
-            tops.sort_by(steady);
+            tops.sort_by(by_creation);
             sessions.sort_by(by_recent);
             let label = label_of(&members[0].project);
             ProjectGroup {
