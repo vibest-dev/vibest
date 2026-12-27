@@ -1,0 +1,65 @@
+packages/desktop/crates/client/src/store/chat.rs
+  s_15a93171e0ad52::t_ddedcec01d3e70 23
+  s_15a93171e0ad52::t_cf229b7faa0dd6 551-553
+  s_15a93171e0ad52::t_7101f21df8106a 118-122
+packages/desktop/crates/state/src/agents.rs
+  s_15a93171e0ad52::t_8ccca8104f90c2 85-86,88-89
+packages/desktop/crates/state/tests/agents.rs
+  s_15a93171e0ad52::t_65f977c6fcc3ba 215-217,221-222
+packages/desktop/crates/state/tests/workflow.rs
+  s_15a93171e0ad52::t_d1b22d275a6dc6 69-75
+packages/desktop/crates/state/src/workflow.rs
+  s_15a93171e0ad52::t_0fb206ac7f907c 148
+  s_15a93171e0ad52::t_c0c439a008f3dd 102-103
+  s_15a93171e0ad52::t_d211e9ec39ed92 125
+  s_15a93171e0ad52::t_7b80fbae5ceb4a 137
+packages/desktop/features/chat/src/conversation.rs
+  s_15a93171e0ad52::t_052e18dc85a4aa 174
+  s_15a93171e0ad52::t_64f09fb76f6c52 234
+  s_15a93171e0ad52::t_6cef9b510e9ef1 82
+  s_15a93171e0ad52::t_6e2f95cb717ac7 237
+packages/desktop/features/panes/scripts/start-away.json
+  s_15a93171e0ad52::t_699a58879456e8 4,7-20,22-24,26-40,43-64,73-79,82-85
+packages/desktop/features/project/scripts/agents-away.json
+  s_15a93171e0ad52::t_d02fd7f287c973 4-6,9-30,33,35,38,43-53
+packages/desktop/crates/ui/src/parts.rs
+  s_15a93171e0ad52::t_433d9aa3c22fc4 259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c039de136be91b87ea3904eb40c9f92cf7c77b03",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_052e18dc85a4aa": 19,
+    "t_0fb206ac7f907c": 19,
+    "t_433d9aa3c22fc4": 20,
+    "t_64f09fb76f6c52": 19,
+    "t_65f977c6fcc3ba": 19,
+    "t_699a58879456e8": 19,
+    "t_6cef9b510e9ef1": 19,
+    "t_6e2f95cb717ac7": 19,
+    "t_7101f21df8106a": 19,
+    "t_7b80fbae5ceb4a": 19,
+    "t_8ccca8104f90c2": 19,
+    "t_c0c439a008f3dd": 19,
+    "t_cf229b7faa0dd6": 19,
+    "t_d02fd7f287c973": 19,
+    "t_d1b22d275a6dc6": 19,
+    "t_d211e9ec39ed92": 19,
+    "t_da43f44c492138": 19,
+    "t_ddedcec01d3e70": 19,
+    "t_e50b63f9b9d6a9": 19,
+    "t_fb9c19ae224735": 19
+  }
+}
