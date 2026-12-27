@@ -444,10 +444,11 @@ describe("Automation targets", () => {
           yield* Effect.all({
             creatorNotArchived: itemsAfterPause({ action: prompt, archive: [] }),
             targetNotArchived: itemsAfterPause({ action: prompt, archive: [SESSION_ID], target: toOther }),
+            scriptTargetNotArchived: itemsAfterPause({ action: script, archive: [SESSION_ID], returns: toOther }),
             scriptStartsAgent: itemsAfterPause({ action: script, archive: [SESSION_ID], returns: agent }),
             byUser: itemsAfterPause({ action: prompt, archive: [OTHER], actor: { type: "user" }, target: toOther }),
           }),
-          { creatorNotArchived: 1, targetNotArchived: 1, scriptStartsAgent: 1, byUser: 1 },
+          { creatorNotArchived: 1, targetNotArchived: 1, scriptTargetNotArchived: 1, scriptStartsAgent: 1, byUser: 1 },
         )
       }),
   )

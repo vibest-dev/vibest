@@ -137,7 +137,7 @@ export const make = Effect.gen(function* () {
 
     const nobodyLeft =
       cause === "target" && creator !== undefined && refused?.type !== "run"
-        ? Effect.forEach([creator, refused?.sessionId ?? creator], isArchived).pipe(
+        ? Effect.forEach(new Set([creator, refused?.sessionId ?? creator]), isArchived).pipe(
             Effect.flatMap((gone) => (gone.every(Boolean) ? Effect.void : askUser)),
           )
         : askUser

@@ -104,9 +104,10 @@ repair steps. A manual run while paused does not repeat it.
 
 For both prompts and scripts, Vibest notifies the creating session first. If it cannot receive messages, Vibest tries
 an existing `--send-to` session in the same project. If neither can take the notice, Vibest opens an attention item
-for the user. If a session created the automation and both it and the `--send-to` session, if any, are archived when the
-automation has something to send, it pauses quietly, with the reason in its last output. A pause never starts a new
-agent, even with `--run-agent`.
+for the user. One case is quiet: a session created the automation, a send failed because the session it was meant for (the
+`--send-to` session, the target the script returned, or else the creator) is archived, and the creator is archived too.
+Then the automation only pauses, with the reason in its last output. A refused agent start still asks. A pause never
+starts a new agent, even with `--run-agent`.
 
 - For a script error, inspect `vibest mcp types` and `vibest automation get <id>`. Replace the script with
   `vibest automation update <id> --code-file <file name>`. A valid replacement clears the failure count and retry delay
