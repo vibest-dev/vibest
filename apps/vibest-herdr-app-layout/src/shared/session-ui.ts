@@ -219,11 +219,6 @@ export const showHub = (page: HubPage): void => {
   followView()
 }
 
-export const showBelowHub = (): void => {
-  leaveHub()
-  followView()
-}
-
 export const showTabs = (): void => showStart(null)
 
 export const askStartVibest = (): void => {
