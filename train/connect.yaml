@@ -1,30 +1,15 @@
 appId: dev.vibest.mobile
 ---
-- launchApp:
-    clearState: true
-    clearKeychain: true
-- extendedWaitUntil:
-    visible: Try the demo
-    timeout: 60000
-- waitForAnimationToEnd
-- evalScript: ${output.link = encodeURIComponent(json(http.get('http://127.0.0.1:8931/link').body).link)}
-- openLink: vibest://connect?link=${output.link}
+- runFlow: common/demo.yaml
 - runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn:
-          text: Open
-          optional: true
+    file: common/open.yaml
+    env:
+      PAGE: /changes/00000000-0000-4000-8000-000000000001/ses_000000000021DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: "Connect to .*"
-    timeout: 30000
-- waitForAnimationToEnd
-- tapOn:
-    text: Connect
-    below: "Connect to .*"
-- extendedWaitUntil:
-    visible:
-      id: "agent-.*"
+    visible: "2 files.*"
     timeout: 60000
 - waitForAnimationToEnd
+- takeScreenshot: changes
+- tapOn: "src/retry.ts, .*"
+- waitForAnimationToEnd
+- takeScreenshot: changes-folded

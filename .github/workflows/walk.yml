@@ -32,9 +32,9 @@ jobs:
       - id: phone
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          run-id: 52128112523
+          run-id: 52048967406
           github-token: ${{ github.token }}
-          name: app
+          name: android
           path: kit
       - run: |
           bash train/maestro.sh
@@ -51,7 +51,10 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
-          script: bash train/phone.sh
+          script: |
+            adb shell cmd uimode night yes
+            adb shell settings put system font_scale 2.0
+            bash train/phone.sh
       - if: always() && steps.phone.outcome != 'skipped'
         run: timeout 180 bash walk.sh finish
       - if: always()

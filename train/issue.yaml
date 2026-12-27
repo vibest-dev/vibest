@@ -1,67 +1,78 @@
 appId: dev.vibest.mobile
 ---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000026DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: ".*overloaded.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-rest
+- tapOn:
+    id: message
+- inputText: "Try again, but count them first"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-typing
 - launchApp
 - extendedWaitUntil:
-    visible: Projects
-    timeout: 25000
-- waitForAnimationToEnd
-- tapOn: Projects
-- tapOn:
-    id: 'project-.*'
-    index: 0
+    visible: Needs you
+    timeout: 60000
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000026DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: Issues
-    timeout: 15000
-- waitForAnimationToEnd
-- takeScreenshot: 17-project
-- tapOn: Issues
+    visible: "Try again, but count them first"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-typed-before
 - tapOn:
-    id: issue-1
+    id: message
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: send-or-stop
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-sent
 - extendedWaitUntil:
-    visible: 'Status.*'
-    timeout: 15000
-- takeScreenshot: 18-issue
+    visible: "Done: .*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-answered
+- hideKeyboard:
+    optional: true
 - tapOn:
-    id: start-on-issue
+    id: settings
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-settings
+- tapOn: ".*GPT-6.3"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-settings-changed
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: Close
 - extendedWaitUntil:
-    visible: 'Work on I-1.*'
-    timeout: 15000
-- waitForAnimationToEnd
-- takeScreenshot: 19-start
-- evalScript: ${http.get("http://127.0.0.1:18933/start").body}
+    notVisible: "Effort"
+    timeout: 10000
 - tapOn:
-    id: start-agent
-- extendedWaitUntil:
-    visible: 'Understood: .*'
-    timeout: 35000
-- evalScript: ${http.get("http://127.0.0.1:18933/start-reply").body}
-- waitForAnimationToEnd
-- takeScreenshot: 21-new-chat
-- launchApp
-- extendedWaitUntil:
-    visible: Projects
-    timeout: 25000
-- tapOn: Projects
-- tapOn:
-    id: 'project-.*'
-    index: 0
-- tapOn: Issues
-- tapOn:
-    id: issue-1
-- waitForAnimationToEnd
-- takeScreenshot: 22-linked
-- evalScript: ${http.get("http://127.0.0.1:18933/off").body}
-- evalScript: ${http.get("http://127.0.0.1:18933/ride").body}
-- takeScreenshot: 22a-no-signal
-- evalScript: ${http.get("http://127.0.0.1:18933/on").body}
-- evalScript: ${http.get("http://127.0.0.1:18933/ride").body}
-- takeScreenshot: 22b-return
-- tapOn:
-    id: issue-status
-- waitForAnimationToEnd
-- takeScreenshot: 23-choices
-- evalScript: ${http.get("http://127.0.0.1:18933/move").body}
-- tapOn: 'In review'
-- waitForAnimationToEnd
-- evalScript: ${http.get("http://127.0.0.1:18933/marked").body}
-- takeScreenshot: 24-moved
+    id: add-files
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-attach

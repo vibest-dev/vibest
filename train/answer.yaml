@@ -1,34 +1,93 @@
 appId: dev.vibest.mobile
 ---
-- launchApp
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000022DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: Projects
+    visible: "Run this command.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-permission
+- tapOn: "Yes"
+- extendedWaitUntil:
+    visible: "Make this edit.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-permission-edit
+- tapOn:
+    id: message
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-permission-typing
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000023DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Storage.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question
+- tapOn: "In an object store.*"
+- tapOn: Next
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question-second
+- tapOn: "Small, for lists"
+- tapOn: Answer
+- extendedWaitUntil:
+    visible: ".* · In an object store, .*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question-answered
+- tapOn: ".* · In an object store, .*"
+- tapOn: "Question"
+- extendedWaitUntil:
+    visible: "Which sizes .*"
     timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: 01-home
-- tapOn: Attention
-- waitForAnimationToEnd
-- takeScreenshot: 02-inbox
-- tapOn: ".*When does station pickup close.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-question-opened
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000024DemoDemoDemoDe
 - extendedWaitUntil:
-    visible: 6 pm
-    timeout: 15000
-- waitForAnimationToEnd
-- takeScreenshot: 03-form
-- evalScript: ${http.get("http://127.0.0.1:18933/answer").body}
-- tapOn: 6 pm
-- waitForAnimationToEnd
-- evalScript: ${http.get("http://127.0.0.1:18933/answered").body}
-- takeScreenshot: 04-reply
-- launchApp
-- tapOn: Projects
-- tapOn:
-    id: 'project-.*'
-    index: 0
-- waitForAnimationToEnd
-- takeScreenshot: 05-team
-- tapOn: Issues
-- tapOn:
-    id: issue-1
-- waitForAnimationToEnd
-- takeScreenshot: 06-detail
+    visible: "Go on with this plan.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-plan
+- tapOn: Read plan
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-plan-whole
+- tapOn: Close
+- tapOn: "Yes, and ask before edits"
+- extendedWaitUntil:
+    visible: ".* · 4 steps"
+    timeout: 60000
+- tapOn: ".* · 4 steps"
+- tapOn: "Plan"
+- extendedWaitUntil:
+    visible: "Import the old orders"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-plan-opened
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000025DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Grok Build is waiting.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-terminal
