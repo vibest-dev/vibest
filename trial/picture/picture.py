@@ -40,11 +40,12 @@ def states():
 
 
 def scene_is_ready():
-    end = time.time() + 300
+    end = time.time() + 240
     while time.time() < end:
         now = states()
-        done = all((now.get(t) or (0, 0))[1] == "completed" for t in ("Cart", "Payment", "Faster checkout"))
-        if done and (now.get("Delivery day") or (0, 0, None))[2] and len(now) >= 14:
+        done = all(now.get(t, (0, 0))[1] == "completed" for t in ("Cart", "Payment", "Faster checkout"))
+        busy = all(now.get(t, (0,))[0] == "running" for t in ("Checkout page", "Order emails", "Speed test", "Catalog", "Load test"))
+        if done and busy and now.get("Delivery day", (0, 0, None))[2]:
             break
         time.sleep(3)
     for title, state in states().items():
@@ -98,12 +99,16 @@ def _():
 
 @step("3 the conversations")
 def _():
+    start("shop", "claude", "Faster checkout\nCheckout takes 5 seconds. Find the causes and have them fixed, one agent for each.")
+    scene_is_ready()
+    # Names can be read only while nothing on the screen moves, so the conversation that rests is opened before others work.
+    click(row("Project shop"), dx=60)
+    time.sleep(2)
+    start("shop", "opencode", "Plant photos\nMake the photos of the plants smaller.")
     start("api", "pi", "Stock levels\nShow how many plants are left.")
     start("api", "grok", "Price list\nWrite the prices of this week into the list.")
     start("help", "claude", "Help pages\nAnswer the questions people ask most.")
-    start("shop", "opencode", "Plant photos\nMake the photos of the plants smaller.")
-    start("shop", "claude", "Faster checkout\nCheckout takes 5 seconds. Find the causes and have them fixed, one agent for each.")
-    scene_is_ready()
+    time.sleep(20)
     show("all at work")
     shot("1-at-work")
 
@@ -148,3 +153,4 @@ def _():
 
 
 sh("herdr-app", "do", "app.quit")
+sys.exit(1 if failed else 0)

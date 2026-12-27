@@ -148,12 +148,16 @@ def shot(name, keep=False):
     print("   picture", name, said)
 
 
+failed = []
+
+
 def step(title):
     def run(body):
         print("--", title)
         try:
             body()
         except Exception as error:
+            failed.append(title)
             print("   FAILED", type(error).__name__, str(error)[:1800])
             print("   ", traceback.format_exc().splitlines()[-4].strip())
             shot(title.split()[0] + "-error", keep=True)
