@@ -1,0 +1,49 @@
+walk/walk_head.py
+  s_fb409922849ace::t_8da5032d034d01 1-86
+walk/screen_timer.py
+  s_fb409922849ace::t_1374bdefd420f0 1-186
+walk/ax.py
+  s_fb409922849ace::t_91e39035a500ea 1-43
+walk/walk_head.sh
+  s_fb409922849ace::t_002d238ec8f4c1 1-89
+.github/workflows/walk-changes-head.yml
+  s_fb409922849ace::t_a8728e21c13cc4 1-51
+walk/ui.py
+  s_fb409922849ace::t_2fe7ce0ce6b084 1-276
+walk/model.mjs
+  s_fb409922849ace::t_268aba2b0adb4c 1-570
+walk/pt.py
+  s_fb409922849ace::t_f2e9b2fca1952b 1-53
+walk/registry.mjs
+  s_fb409922849ace::t_b13580903ed3a0 1-79
+walk/common.py
+  s_fb409922849ace::t_c07ee5ec12ccaa 1-379
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a4c8125c9f39710007e060a38711d72499d92bbd",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_002d238ec8f4c1": 46,
+    "t_1374bdefd420f0": 46,
+    "t_268aba2b0adb4c": 46,
+    "t_2fe7ce0ce6b084": 46,
+    "t_8da5032d034d01": 46,
+    "t_91e39035a500ea": 46,
+    "t_a8728e21c13cc4": 46,
+    "t_b13580903ed3a0": 46,
+    "t_c07ee5ec12ccaa": 46,
+    "t_f2e9b2fca1952b": 46
+  }
+}
