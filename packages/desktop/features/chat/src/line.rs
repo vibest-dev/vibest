@@ -287,14 +287,13 @@ impl Drawing<'_> {
             }
             None => name,
         };
+        let to_whom = text("to this agent").font(TEXT_SM).color(p.muted_foreground);
         let head = row()
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
             .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
-            .child(name.shrink().min_w(0.0))
-            .child(text("to this agent").font(TEXT_SM).color(p.muted_foreground))
-            .child(spacer())
+            .child(keeps_first(name, [to_whom]).gap(INLINE_GAP).grow(1.0))
             .children(self.time(message));
         let card = framed(col(), p)
             .w_full()
@@ -365,12 +364,11 @@ impl Drawing<'_> {
     /// them, and takes no room of its own.
     fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
-        let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
+        let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground).wrap();
         let files = (result.files > 0).then(|| {
-            row()
-                .gap(INLINE_GAP_TIGHT)
-                .child(say(count(result.files, "file", "files")))
-                .children(line_counts(result.added, result.removed, p))
+            let files = say(count(result.files, "file", "files"));
+            let counts = line_counts(result.added, result.removed, p);
+            side_by_side([files].into_iter().chain(counts)).gap(INLINE_GAP_TIGHT)
         });
         let failed = (result.failed > 0).then(|| {
             let failed = count(result.failed, "command", "commands");
@@ -387,13 +385,13 @@ impl Drawing<'_> {
             row().group_opacity(0.0, 1.0).child(copy)
         });
         let has_words = took.is_some() || result.files > 0 || result.failed > 0;
-        let line = row()
-            .w_full()
-            .h(if has_words { BUTTON_XS_HEIGHT } else { SPACING_3 })
-            .gap(INLINE_GAP_TIGHT)
-            .center_y()
-            .children(parts)
-            .children(copy);
+        let line = match has_words {
+            true => row()
+                .min_h(BUTTON_XS_HEIGHT)
+                .child(side_by_side(parts).gap(INLINE_GAP_TIGHT).shrink()),
+            false => row().h(SPACING_3),
+        };
+        let line = line.w_full().gap(INLINE_GAP_TIGHT).center_y().children(copy);
         // The next turn stands clear of this one.
         let line = col()
             .w_full()
@@ -418,20 +416,33 @@ impl Drawing<'_> {
         };
         let to_terminal = (does == Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
         let words = text(words).font(TEXT_SM).color(tone).wrap().shrink().min_w(0.0);
-        let says = row().shrink().min_w(0.0).gap(INLINE_GAP).center_y();
+        let says = row().gap(INLINE_GAP).center_y();
         let says = says.child(row().w(SIZE_ICON).center().child(mark)).child(words);
-        // In a narrow pane the button goes below the words.
-        row()
+        side_by_side([says].into_iter().chain(to_terminal))
             .key(format!("chat-now-{}", self.pane))
             .w_full()
             .min_h(LIST_ROW_HEIGHT)
             .px(CONTROL_INSET_X)
-            .flex_wrap()
             .gap(INLINE_GAP)
-            .center_y()
-            .child(says)
-            .children(to_terminal)
     }
+}
+
+/// Parts beside each other. In a narrow pane those without room go below, and none is wider than the pane.
+pub fn side_by_side(parts: impl IntoIterator<Item = El>) -> El {
+    let parts = parts.into_iter().map(|part| part.shrink());
+    row().flex_wrap().center_y().children(parts)
+}
+
+/// One line that keeps its first part: words without room beside it go out of sight before it is cut.
+pub fn keeps_first(first: El, words: impl IntoIterator<Item = El>) -> El {
+    let words = words.into_iter().map(|words| words.truncate());
+    row()
+        .h(TEXT_SM.line_height)
+        .flex_wrap()
+        .clip_y()
+        .shrink()
+        .child(first.shrink())
+        .children(words)
 }
 
 /// A card of the conversation or its dock. What is read in it stands as far from its line in all of them.

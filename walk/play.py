@@ -1,6 +1,6 @@
 import json, os, signal, subprocess, time, traceback
 
-from ui import ENTER, ESC, HOME, MAC, OUT, ax, click, go, key, place, pt, sh, start_app, typed, win
+from ui import ENTER, ESC, HOME, MAC, OUT, WALK, ax, click, go, key, place, pt, sh, start_app, typed, win
 
 SCENE = os.environ["SCENE"]
 REPO, REPO2 = f"{HOME}/repo", f"{HOME}/repo-2"
@@ -40,7 +40,7 @@ def middle(*offsets):
 
 
 def card():
-    return middle((0, -90), (-150, 20), (0, 77), (100, 110), (180, 160), (207, -122))
+    return middle((0, -90), (-150, 20), (0, 77), (100, 110), (180, 160), (207, -122), (180, 90), (180, 135), (180, 180))
 
 
 def page():
@@ -158,11 +158,17 @@ def choose_folder(path):
         time.sleep(1.5)
         press("Choose", middle((0, 0)))
     else:
-        typed(path)
-        time.sleep(1)
-        key("Delete")
-        time.sleep(0.5)
-        picture("04-folder-typed")
+        go(230, 98)
+        pt("path", "down", "up")
+        time.sleep(1.5)
+        picture("03-folder-home")
+        name = os.path.basename(path)
+        places = sh("/usr/bin/python3", f"{WALK}/row.py", name).splitlines()
+        print("   rows called", name, places)
+        go(*(map(int, places[0].split()) if places else (400, 214)))
+        pt("path", "down", "up")
+        time.sleep(0.7)
+        picture("04-folder-row")
         go(1217, 837)
         pt("path", "down", "up")
     time.sleep(2)

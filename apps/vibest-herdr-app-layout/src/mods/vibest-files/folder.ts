@@ -1,5 +1,5 @@
-import { libraryRoots, treeRoot, type TreeRoot } from "@vibest/state/file-meta"
-import { type Entry, PER_FOLDER, TOTAL } from "@vibest/state/file-tree"
+import { dirtyFolderMarks, type FolderMarks, libraryRoots, treeRoot, type TreeRoot } from "@vibest/state/file-meta"
+import { type Entry, type Marks, PER_FOLDER, TOTAL } from "@vibest/state/file-tree"
 import type { PanelFile } from "@vibest/state/panel-file"
 import { visibleFile } from "@vibest/state/panel-state"
 import type { Context } from "gpui-kit"
@@ -11,6 +11,7 @@ import { pagePlace } from "../../shared/project-selection.ts"
 import { heldConversation } from "../../shared/project-tabs-store.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
 import { fileIndex } from "./file-index.ts"
+import { type ChangedMarks, changedMarks, type TreeRow, treeRows } from "./rows.ts"
 import { directory, gitMarks } from "./tree.ts"
 
 type Where = TreeRoot
@@ -28,6 +29,9 @@ export class Folder {
   pending = new Set<string>()
   marks: Record<string, string> = {}
   marksMore = 0
+  folderMarks: FolderMarks = {}
+  changed: ChangedMarks = { shown: [], more: 0 }
+  rows: readonly TreeRow[] = []
   allFiles: string[] = []
   allFilesMore = 0
   allFilesLoaded = false
@@ -75,6 +79,17 @@ export class Folder {
 
   private index(where: Where & { readonly cwd: string }) {
     return fileIndex(exec, where.cwd, where.on, where.project ? libraryRoots : undefined)
+  }
+
+  private arrange(): void {
+    this.rows = treeRows(this.entries, this.open)
+  }
+
+  private mark({ marks, more }: Marks): void {
+    this.marks = marks
+    this.marksMore = more
+    this.folderMarks = dirtyFolderMarks(marks, this.where.cwd)
+    this.changed = changedMarks(marks, this.where.cwd)
   }
 
   due(): boolean {
@@ -133,8 +148,8 @@ export class Folder {
       this.entries = new Map()
       this.open = new Set(this.saved.get(next.key))
       this.pending = new Set()
-      this.marks = {}
-      this.marksMore = 0
+      this.mark({ marks: {}, more: 0 })
+      this.arrange()
       this.allFiles = []
       this.allFilesMore = 0
       this.allFilesLoaded = false
@@ -161,11 +176,10 @@ export class Folder {
           await this.loadFolder(path, where)
         }
 
-        const { marks, more } = await gitMarks(where.cwd, where.on)
+        const marks = await gitMarks(where.cwd, where.on)
 
         if (!this.current(where)) return
-        this.marks = marks
-        this.marksMore = more
+        this.mark(marks)
 
         if (reloadIndex) {
           const { files, more: filesMore } = await this.index(where)
@@ -182,6 +196,7 @@ export class Folder {
         if (this.current(where)) this.error = "Can't read this folder"
       } finally {
         if (this.where === where) this.loading = false
+        this.arrange()
         spawned.notify()
       }
     })
@@ -215,6 +230,7 @@ export class Folder {
 
     const parts = relFolder.split("/").filter(Boolean)
     const missing: string[] = []
+    const before = this.open.size
 
     for (let i = 1; i <= parts.length; i++) {
       const folder = parts.slice(0, i).join("/")
@@ -223,6 +239,8 @@ export class Folder {
 
       if (!this.entries.has(folder) && !this.pending.has(folder)) missing.push(folder)
     }
+
+    if (this.open.size > before) this.arrange()
 
     if (missing.length === 0) return
 
@@ -241,6 +259,7 @@ export class Folder {
           for (const folder of missing) this.pending.delete(folder)
         }
 
+        this.arrange()
         spawned.notify()
       }
     })
@@ -269,6 +288,7 @@ export class Folder {
     for (const folder of this.open) this.entries.delete(folder)
 
     this.open.clear()
+    this.arrange()
     cx.notify()
   }
 
@@ -292,12 +312,14 @@ export class Folder {
             if (this.current(where)) this.error = "Can't read this folder"
           } finally {
             if (this.where === where) this.pending.delete(path)
+            this.arrange()
             spawned.notify()
           }
         })
       }
     }
 
+    this.arrange()
     cx.notify()
   }
 }
