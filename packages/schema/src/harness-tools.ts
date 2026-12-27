@@ -138,9 +138,6 @@ const GrokTodosGiven = Schema.Struct({
       status: Schema.Literals(["pending", "in_progress", "completed", "cancelled"]),
     }),
   ),
-  merge: Schema.optionalKey(Schema.Boolean).annotate({
-    description: "The to-dos change the list by their id; they are not the whole list",
-  }),
 })
 
 const grok = {

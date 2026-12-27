@@ -94,7 +94,6 @@ const todosGiven = (args: Fields) => ({
 
     return { id: todo.text(1), ...(content !== "" && { content }), status: statusOf(todo) }
   }),
-  ...(args.number(2) === 1 && { merge: true }),
 })
 
 const questionsIn = (args: Fields) =>

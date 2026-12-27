@@ -92,7 +92,10 @@ const todoTitle = (todos: Todos) => {
 }
 
 const recordedBy = (tool: HarnessTools.Tool | undefined, detail: Schema.Json | undefined) =>
-  tool?.output && Option.getOrUndefined(Schema.decodeUnknownOption(tool.output)(detail))
+  tool?.output &&
+  Option.getOrElse(Schema.decodeUnknownOption(tool.output)(detail), () =>
+    Predicate.isString(detail) ? detail : undefined,
+  )
 
 const kindOf = ({ kinds }: Dialect, toolName: string) => kinds[toolName] ?? "other"
 
@@ -253,7 +256,7 @@ export const transcriptBuilder = (dialect: Dialect) => {
 
     const ended = {
       failed,
-      output: recordedBy(tool, detail),
+      output: failed ? undefined : recordedBy(tool, detail),
       errorText: failed && tool !== undefined ? output() : undefined,
       endedAt: timeOf(at),
       ...(exitCode !== 0 && { exitCode }),
