@@ -13,6 +13,8 @@ use crate::store::Store;
 use crate::work::Job;
 
 const REFRESH: Duration = Duration::from_secs(10);
+/// Of how many folders the last answer is kept.
+const KEPT: usize = 64;
 
 /// A folder git is asked about, and its machine as herdr-core knows it. A project without a repository has none.
 type Folder = (String, Option<String>);
@@ -24,7 +26,8 @@ pub struct Checkout {
     /// None while the page is not shown.
     asked: Option<Folder>,
     reading: Option<Job<Answer>>,
-    said: Option<(Folder, Answer)>,
+    /// The last answers, the newest first: a folder seen before has its numbers at once, while git is asked again.
+    said: Vec<(Folder, Answer)>,
 }
 
 fn folder(store: &Store) -> Option<Folder> {
@@ -51,14 +54,18 @@ impl Checkout {
         let said = self.reading.as_mut().and_then(Job::take);
         if let Some((folder, said)) = self.asked.clone().zip(said) {
             self.reading = Some(ask(store, folder.clone(), REFRESH));
-            self.said = Some((folder, said));
+            // What failed for another folder is not kept: it may work by now.
+            self.said.retain(|(of, said)| *of != folder && said.is_ok());
+            self.said.insert(0, (folder, said));
+            self.said.truncate(KEPT);
         }
     }
 
-    /// What git said last of the folder the panel works in now; None until it did.
+    /// What git said last of the folder the panel works in now; None until it did, and while its machine is away.
     pub fn said(&self, store: &Store) -> Option<&Answer> {
-        let (of, said) = self.said.as_ref()?;
-        (folder(store).as_ref() == Some(of)).then_some(said)
+        let folder = folder(store).filter(|(_, on)| !store.is_away(on.as_deref()))?;
+        let (_, said) = self.said.iter().find(|(of, _)| *of == folder)?;
+        Some(said)
     }
 }
 
