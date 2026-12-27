@@ -14,18 +14,7 @@ import {
 } from "@vibest/state/panel-tabs"
 import { groupAgents, hasRepositories } from "@vibest/state/project-groups"
 import { h_flex, Popup, ScrollHandle, Tabs } from "gpui-base"
-import {
-  type AsyncContext,
-  Background,
-  type Context,
-  div,
-  type Element,
-  type FocusHandle,
-  PathBuilder,
-  svg,
-  type Task,
-  View,
-} from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, type Task, View } from "gpui-kit"
 import { checking, run, settings, spaces } from "herdr"
 
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
@@ -57,34 +46,12 @@ import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { cardTab, MENU_PAD, MENU_ROW_H, TAB_HEIGHT } from "../../shared/tokens.ts"
 
-const edgeFade = (t: Theme, side: "left" | "right") => {
-  const rect = PathBuilder.fill()
-    .add_polygon([
-      [0, 0],
-      ["100%", 0],
-      ["100%", "100%"],
-      [0, "100%"],
-    ])
-    .build()
-
-  const fade = Background.linear_gradient(side === "left" ? 270 : 90, `${t.dim}00`, `${t.dim}55`)
-
-  return window
-    .paint_path(rect, fade)
-    .absolute()
-    .top(0)
-    .h_full()
-    .w(12)
-    .when(side === "left", (el) => el.left(0))
-    .when(side === "right", (el) => el.right(0))
-}
-
 const TAB_MAX_WIDTH = 200
 
-const tabBody = (t: Theme, selected: boolean) =>
+const tabBody = (t: Theme, selected: boolean, room: number) =>
   h_flex()
     .h(TAB_HEIGHT)
-    .max_w(TAB_MAX_WIDTH)
+    .max_w(Math.min(room, TAB_MAX_WIDTH))
     .flex_none()
     .pl(6)
     .pr(2)
@@ -100,7 +67,6 @@ export default class PanelTabs extends View {
   hovered: string | null = null
   tip = false
   delay?: Task
-  settled?: Task
   handle: FocusHandle
   scroll: ScrollHandle
   selection = ""
@@ -116,7 +82,6 @@ export default class PanelTabs extends View {
 
   close(): void {
     this.delay?.cancel()
-    this.settled?.cancel()
     this.scroll.release()
     setPanelFocus("panel-tabs", false)
     this.handle.release()
@@ -203,7 +168,7 @@ export default class PanelTabs extends View {
     const showsClose = this.hovered === id && this.dragged === null
     const tooltip = builtIn ? label : item.path + (preview ? " · Double-click to keep" : "")
 
-    return tabBody(t, on)
+    return tabBody(t, on, this.stripWidth)
       .id(`${id}-body`)
       .on_hover((over, cx) => this.hover(id, over, cx))
       .when(this.dragged === item, (el) => el.opacity(0.6))
@@ -276,16 +241,11 @@ export default class PanelTabs extends View {
       .map((tab) => this.hint(t, id, tab, tooltip))
   }
 
-  strip(t: Theme, tabs: readonly Element[]): Element {
-    const left = this.scroll.offset().x
-    const fadeLeft = left > 1
-    const fadeRight = left + this.scroll.viewport_size().width < this.scroll.content_size().width - 1
-
+  strip(tabs: readonly Element[]): Element {
     return h_flex()
       .id("panel-tab-space")
-      .on_scroll_wheel((_e, cx) => {
+      .on_scroll_wheel(() => {
         this.scrolledAway = true
-        cx.notify()
       })
       .flex_1()
       .min_w(0)
@@ -307,20 +267,11 @@ export default class PanelTabs extends View {
           .overflow_x_scroll()
           .track_scroll(this.scroll)
           .children(tabs.map((tab, index) => h_flex().id(`panel-tab-slot-${index}`).flex_none().child(tab)))
-          .map((el) =>
-            Tabs.new("panel-tab-list")
-              .h_flex()
-              .relative()
-              .flex_1()
-              .min_w(0)
-              .child(el)
-              .when(fadeLeft, (row) => row.child(edgeFade(t, "left")))
-              .when(fadeRight, (row) => row.child(edgeFade(t, "right"))),
-          ),
+          .map((el) => Tabs.new("panel-tab-list").h_flex().flex_1().min_w(0).child(el)),
       )
   }
 
-  render(cx: Context): Element {
+  render(): Element {
     const t = themeColors()
     const layout = liveLayout()
     const mode = panelMode(layout)
@@ -366,8 +317,6 @@ export default class PanelTabs extends View {
     if (reveal !== null) {
       this.selection = selection
       this.scroll.scroll_to_item(reveal)
-      this.settled?.cancel()
-      this.settled = cx.timer.after(0, (later) => later.notify())
     }
 
     if (!checking()) {
@@ -388,7 +337,7 @@ export default class PanelTabs extends View {
           .flex_none()
           .on_click(() => setPanelMode("chat"))
           .child(
-            tabBody(t, chat)
+            tabBody(t, chat, this.stripWidth)
               .id("panel-chat-body")
               .on_hover((over, cx) => this.hover("panel-chat", over, cx))
               .child(svg(icon("terminal")).size(INLINE_ICON).flex_none())
@@ -466,7 +415,7 @@ export default class PanelTabs extends View {
           )
           .tooltip(PANEL_LABELS[PINNED_TAB]),
       )
-      .child(this.strip(t, tabs))
+      .child(this.strip(tabs))
       .when(closed.length > 0, (el) =>
         el.child(
           iconButton(t, "panel-tab-add", "plus", "Add panel tab", () =>
