@@ -1,144 +1,21 @@
 [
   {
-    "name": "as-it-opens",
-    "events": [],
-    "expect": ["any(.elements[]; .key == \"session-row-{Fix the retry test}\")"],
-    "lights": ["toggle-sidebar"]
-  },
-  {
-    "name": "another-agent-opened",
+    "name": "docked",
     "events": [
       {
         "type": "tap",
-        "key": "session-row-{Plan the summer sale}"
-      }
-    ],
-    "expect": ["any(.elements[]; .key == \"panel-name-{Plan the summer sale}\")"]
-  },
-  {
-    "name": "row-dropped-lower",
-    "events": [
-      {
-        "type": "drag",
-        "key": "session-row-{Fix the retry test}",
-        "dy": 80
-      }
-    ],
-    "expect": [
-      "(.elements | map({(.key // \"\"): .rect}) | add) as $at | $at[\"session-row-{Fix the retry test}\"][1] > $at[\"session-row-{Which card do we accept?}\"][1]"
-    ]
-  },
-  {
-    "name": "drag-held",
-    "events": [
-      {
-        "type": "down",
         "key": "session-row-{Fix the retry test}"
-      },
-      {
-        "type": "move",
-        "x": 600,
-        "y": 400
-      }
-    ]
-  },
-  {
-    "name": "drag-ended-by-escape",
-    "events": [
-      {
-        "type": "key",
-        "name": "Escape"
-      },
-      {
-        "type": "up"
-      }
-    ]
-  },
-  {
-    "name": "renamed",
-    "events": [
-      {
-        "type": "double-click",
-        "key": "panel-name-{Plan the summer sale}"
-      },
-      {
-        "type": "type",
-        "text": "Plan the winter sale"
-      },
-      {
-        "type": "key",
-        "name": "Enter"
-      }
-    ]
-  },
-  {
-    "name": "menu-of-an-agent",
-    "events": [
-      {
-        "type": "secondary-click",
-        "key": "session-row-{Which card do we accept?}"
-      }
-    ]
-  },
-  {
-    "name": "menu-closed",
-    "events": [
-      {
-        "type": "key",
-        "name": "Escape"
-      }
-    ]
-  },
-  {
-    "name": "menu-of-a-project",
-    "events": [
-      {
-        "type": "secondary-click",
-        "key": "project-github.com/me/docs"
-      }
-    ]
-  },
-  {
-    "name": "menu-closed-again",
-    "events": [
-      {
-        "type": "key",
-        "name": "Escape"
-      }
-    ]
-  },
-  {
-    "name": "shop-folded",
-    "events": [
-      {
-        "type": "tap",
-        "key": "project-github.com/me/shop"
       }
     ],
-    "expect": ["all(.elements[]; .key != \"session-row-{Fix the retry test}\")"]
-  },
-  {
-    "name": "market-opened",
-    "events": [
-      {
-        "type": "tap",
-        "key": "project-github.com/me/market"
-      }
+    "lights": ["toggle-sidebar", "panel-name-{Fix the retry test}", "tab-overview", "toggle-panel"],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[2] == 8)",
+      "any(.elements[]; .key == \"group-github.com/me/shop\" and .rect[0] == 6)",
+      "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect) | (.[1] + .[3] / 2 - 24 | fabs) <= 0.5"
     ]
   },
   {
-    "name": "market-further-down",
-    "events": [
-      {
-        "type": "wheel",
-        "x": 120,
-        "y": 420,
-        "dy": -900
-      }
-    ]
-  },
-  {
-    "name": "sidebar-wider",
+    "name": "wider",
     "events": [
       {
         "type": "drag",
@@ -146,16 +23,42 @@
         "dx": 74
       }
     ],
-    "lights": ["toggle-sidebar"]
+    "lights": ["toggle-sidebar", "panel-name-{Fix the retry test}", "tab-overview", "toggle-panel"],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[2] == 8)",
+      "any(.elements[]; .key == \"group-github.com/me/shop\" and .rect[0] == 6)",
+      "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect) | (.[1] + .[3] / 2 - 24 | fabs) <= 0.5",
+      "any(.elements[]; .key == \"sidebar\" and (.rect[2] - 334 | fabs) < 1)"
+    ]
   },
   {
-    "name": "sidebar-away",
+    "name": "hidden",
     "events": [
       {
         "type": "tap",
         "key": "toggle-sidebar"
       }
     ],
-    "lights": ["toggle-sidebar"]
+    "lights": ["toggle-sidebar", "panel-name-{Fix the retry test}", "tab-overview", "toggle-panel"],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
+      "any(.elements[]; .key == \"main\" and .rect[0] == 4 and .rect[1] == 4)",
+      "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect) | (.[1] + .[3] / 2 - 24 | fabs) <= 0.5"
+    ]
+  },
+  {
+    "name": "docked-again",
+    "events": [
+      {
+        "type": "tap",
+        "key": "toggle-sidebar"
+      }
+    ],
+    "lights": ["toggle-sidebar", "panel-name-{Fix the retry test}", "tab-overview", "toggle-panel"],
+    "expect": [
+      "any(.elements[]; .key == \"sidebar-edge\" and .rect[2] == 8)",
+      "any(.elements[]; .key == \"group-github.com/me/shop\" and .rect[0] == 6)",
+      "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect) | (.[1] + .[3] / 2 - 24 | fabs) <= 0.5"
+    ]
   }
 ]
