@@ -1,6 +1,7 @@
 """Walks in the real window of the client: python3 walk.py <Vibest.app>, through steps.json with made-up data in both themes, or
 python3 walk.py <Vibest.app> <world.json>, through steps-restart.json with the vibestd that real.ts has started. README.md has the
 form of a step."""
+import importlib
 import json
 import os
 import platform
@@ -15,7 +16,7 @@ import time
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-import data
+data = importlib.import_module(os.environ.get("DATA", "data"))
 
 HERE = Path(__file__).parent
 OUT = HERE / os.environ.get("OUT", "out")
@@ -123,7 +124,9 @@ class Window:
 
     def rect(self, wanted, name="key", is_last=False):
         for _ in range(10):
-            found = [one["rect"] for one in self.tree()["elements"] if is_meant(one.get(name) or "", wanted)]
+            # df0.n13/gutter/plus names an element by the end of its path.
+            is_it = lambda one: is_meant(one.get(name) or "", wanted) or name == "key" and (one.get("path") or "").endswith("/" + wanted)
+            found = [one["rect"] for one in self.tree()["elements"] if is_it(one)]
             if found:
                 return found[-1 if is_last else 0]
             time.sleep(0.3)
@@ -171,6 +174,8 @@ class Window:
             self.leave_often(event)
         elif kind == "connects":
             Path(self.world()["late"]).unlink()
+        elif kind == "away":
+            away(Path(self.world()["late"]))
         elif kind == "rows":
             self.rows(event.get("may_differ", False))
         elif kind == "show":
@@ -240,7 +245,7 @@ class Window:
 
     def listed(self):
         """The pinned rows, and those of each project, also of what has to be scrolled to."""
-        pinned, found = self.sidebar(9000)
+        pinned, found = self.sidebar(2000)
         for _ in range(40):
             now = self.sidebar(-240)[1]
             keys = [[key for key, _ in some] for some in (found, now)]
@@ -250,7 +255,7 @@ class Window:
             if both == len(now):
                 break
             found += now[both:]
-        self.sidebar(9000)
+        self.sidebar(2000)
         self.act("move", self.place[0] + 700, self.place[1] + 420, 0.2)
         self.act("wait", 0.8)
         project = []
@@ -266,7 +271,7 @@ class Window:
     def show(self, key):
         """Scrolls the list of the sidebar until the whole element is in view."""
         x, y, w, h = self.rect("sidebar-lists")
-        self.sidebar(9000)
+        self.sidebar(2000)
         for _ in range(60):
             found = [one["rect"] for one in self.tree()["elements"] if one.get("key") == key]
             if found and found[0][1] + found[0][3] <= y + h:

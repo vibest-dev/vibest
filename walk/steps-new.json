@@ -319,5 +319,191 @@
     "expect": [
       "all(.elements[]; .key != \"cannot-drop\")"
     ]
+  },
+  {
+    "name": "chat-of-the-other-computer",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 1.5
+      },
+      {
+        "type": "tap",
+        "key": "pane-chat-{Try it on the mini}",
+        "if": "pane-chat-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 3
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Try it on the mini}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))"
+    ]
+  },
+  {
+    "name": "its-computer-goes-away",
+    "events": [
+      {
+        "type": "away"
+      },
+      {
+        "type": "wait",
+        "s": 12
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))",
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)"
+    ]
+  },
+  {
+    "name": "its-menu-meanwhile",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key // \"\" | test(\"^tab-menu-\"))",
+      "all(.elements[]; .key != \"tab-menu-stop\")",
+      "all(.elements[]; .key != \"tab-menu-handoff\")"
+    ]
+  },
+  {
+    "name": "rows-meanwhile",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      },
+      {
+        "type": "kept-rows",
+        "order": "age",
+        "all": true
+      }
+    ],
+    "expect": [
+      "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)"
+    ]
+  },
+  {
+    "name": "its-computer-answers-again",
+    "events": [
+      {
+        "type": "connects"
+      },
+      {
+        "type": "wait",
+        "s": 10
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Then mark it\"))"
+    ]
+  },
+  {
+    "name": "its-menu-then",
+    "events": [
+      {
+        "type": "show",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "secondary-click",
+        "key": "session-row-{Try it on the mini}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"tab-menu-stop\")",
+      "any(.elements[]; .key == \"tab-menu-handoff\")"
+    ]
+  },
+  {
+    "name": "menu-closed",
+    "events": [
+      {
+        "type": "key",
+        "name": "Escape"
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
+      }
+    ],
+    "expect": []
   }
 ]
