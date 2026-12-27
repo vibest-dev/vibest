@@ -7,7 +7,8 @@ mkdir -p "$root/app"
 cd apps/vibest-mobile
 if [ "$1" = android ]; then
   pnpm exec expo prebuild --platform android --no-install
-  (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures="${ABIS:-x86_64}" --no-daemon --console=plain -q)
+  build() { (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures="${ABIS:-x86_64}" --no-daemon --console=plain -q); }
+  build || { sleep 60 && build; }
   cp android/app/build/outputs/apk/release/app-release.apk "$root/app/vibest.apk"
   ls -l "$root/app/vibest.apk"
   unzip -v "$root/app/vibest.apk" | awk '/iroh|jna|jnidispatch|index.android.bundle/ {print $1, $3, $8}'
