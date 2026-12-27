@@ -9,25 +9,16 @@ use vibest_ui::style::{BORDER_LINE, COMPOSER_PADDING, COMPOSER_ROUNDED, SPACING_
 use vibest_ui::theme::Palette;
 
 use crate::field::{self, DRAFTS, MAX_ROWS};
-use crate::request::{self, CARDS};
+use crate::request;
 
 fn place(pane: &RowId) -> Field {
     Field::Answer { row: pane.clone() }
 }
 
-/// Keeps the card of what the agent in a pane asks, as the page Attention read it.
-pub fn follow(app: &mut App, pane: &RowId, tx: &mut Tx) -> bool {
-    request::follow(app, &place(pane), tx)
-}
-
-/// The words that were not sent, since what they answer was answered elsewhere.
-pub fn lost<'a>(app: &'a App, pane: &RowId) -> Option<&'a str> {
-    app[&CARDS].lost.get(&place(pane)).map(String::as_str)
-}
-
-/// Forgets them.
-pub fn leave(app: &mut App, pane: &RowId) {
-    app[&CARDS].lost.remove(&place(pane));
+/// Keeps the card of what the agent in a pane asks, as the page Attention read it. The words that were not sent, once
+/// what they answer was answered elsewhere.
+pub fn follow(app: &mut App, pane: &RowId, tx: &mut Tx) -> Option<String> {
+    request::follow(app, &place(pane), tx).1
 }
 
 /// The card, with a field over its buttons where its answer takes words; None when nothing is read that the agent asks.

@@ -3,7 +3,7 @@
 
 use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::markdown::{Block, parse};
-use rune_kit::{Kit, KitCx as _, Markdown};
+use rune_kit::{Kit, KitCx as _};
 use serde_json::Value;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
@@ -15,10 +15,10 @@ use vibest_state::workflow::{
 };
 use vibest_ui::dialog;
 use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_tone, written};
+use vibest_ui::prose::{markdown, selectable};
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ, SIZE_TILE_SM,
     SIZE_TOOLBAR, SPACING_3, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
-    markdown_look,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
@@ -127,7 +127,8 @@ fn ask_to_stop(app: &mut App, at: &WorkflowRef, working: usize) {
 }
 
 fn heading(words: &str, p: &Palette) -> El {
-    text(words).font(TEXT_XS_MEDIUM).color(p.muted_foreground)
+    let words = text(words).font(TEXT_XS_MEDIUM).color(p.muted_foreground);
+    words.selection_enabled(false)
 }
 
 /// A button to the agent of a session, where it can be shown.
@@ -163,7 +164,7 @@ impl Page<'_> {
         let down = environment_down(&self.app[&STORE].snapshot().state, &self.at.environment_id);
         let why = down.or_else(|| self.app[&WORKFLOWS].problem(self.at).map(String::from))?;
         let tone = unread_tone(self.app, &self.at.environment_id, self.p);
-        let why = text(why).font(TEXT_XS).color(tone).wrap().w_full();
+        let why = selectable(text(why).font(TEXT_XS).color(tone).wrap().w_full());
         Some(row().w_full().px(CONTROL_INSET_X).pb(INLINE_GAP_TIGHT).child(why))
     }
 
@@ -303,11 +304,10 @@ impl Page<'_> {
             return vec![words.wrap_anywhere().w_full()];
         }
         let markdown = |key: String, words: &str| {
-            Markdown::new(words.to_string())
-                .key(key)
+            markdown(self.app, &key, words, self.k)
                 .wrap_anywhere(true)
                 .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| open_link(app, url, tx))
-                .render(&markdown_look(self.k))
+                .build(self.k)
         };
         pieces(words)
             .iter()

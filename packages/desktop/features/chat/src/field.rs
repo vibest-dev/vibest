@@ -7,9 +7,8 @@ use std::collections::BTreeMap;
 use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use serde_json::{Value, json};
-use vibest_client::attached::Read;
+use vibest_client::attached::Adding;
 use vibest_client::store::STORE;
-use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter, mention};
 use vibest_state::identity::{Field, RowId};
@@ -37,8 +36,8 @@ const NARROW: f32 = 380.0;
 pub struct Draft {
     pub edit: TextEdit,
     pub files: Vec<Attached>,
-    /// The files that are being read.
-    pub reading: Vec<Job<Read>>,
+    /// What goes to them as soon as it is read.
+    pub adding: Adding,
     /// Files are held over the conversation.
     pub is_over: bool,
     /// The place of the marked row in the list of commands or files.
@@ -53,8 +52,6 @@ pub struct Draft {
 pub struct Drafts {
     /// By the key of the pane, or of a project's start page.
     pub by_pane: BTreeMap<Field, Draft>,
-    /// Why files did not go with their message, as long as that was not said.
-    pub refusals: Vec<String>,
 }
 
 pub static DRAFTS: Slot<Drafts> = Slot::new();
@@ -147,7 +144,7 @@ impl Draft {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.reading.is_empty() && self.files.is_empty() && self.edit.text.trim().is_empty()
+        self.adding.is_empty() && self.files.is_empty() && self.edit.text.trim().is_empty()
     }
 }
 
@@ -211,7 +208,7 @@ pub fn choose(pane: &Field, tx: &mut Tx) {
 /// Whether what is in the field can go: all of it is there, and an agent to take it. One also starts without words.
 fn can_go(app: &App, pane: &Field) -> bool {
     let (store, draft) = (&app[&STORE], app[&DRAFTS].by_pane.get(pane));
-    let is_read = draft.is_none_or(|draft| draft.reading.is_empty());
+    let is_read = draft.is_none_or(|draft| draft.adding.is_empty());
     is_read
         && match pane.project() {
             Some(project) => store.starting_in(project).is_none() && store.start_harness(project).is_some(),
@@ -283,8 +280,8 @@ fn field(app: &App, pane: &Field, is_stacked: bool, highest: f32, k: &Kit, p: &P
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
         .on_change(move |app: &mut App, _: &mut Tx| changed(app, &changes))
-        .on_input_paste(move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
-            attach::paste(app, &pastes, content)
+        .on_input_paste(move |app: &mut App, content: &ClipboardContent, tx: &mut Tx| {
+            attach::paste(app, &pastes, content, tx)
         })
         .on_submit(move |app: &mut App, tx: &mut Tx| send(app, &submits, tx))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {

@@ -40,5 +40,5 @@ export const memoryPluginHost = Layer.mergeAll(
     stop: () => noSessions,
     finishArchive: () => noSessions,
   }),
-  Layer.succeed(Dispatch.Service, { run: () => noSessions, handoff: () => noSessions }),
+  Layer.succeed(Dispatch.Service, { run: () => noSessions, handoff: () => noSessions, reopen: () => noSessions }),
 )
