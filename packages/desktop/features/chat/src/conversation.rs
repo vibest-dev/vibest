@@ -259,9 +259,11 @@ impl Page {
         self.opened.take_if(|_| is_there)
     }
 
-    /// Whether the agent works and nothing came after this line: what it thinks there goes on.
+    /// Whether the agent works and nothing of its turn came after this line: what it thinks there goes on. What was
+    /// just sent to it is not of its turn yet.
     fn is_last(&self, at: usize) -> bool {
-        let next = self.rows.get(at + 1).map(|row| &row.line);
+        let mut after = self.rows.iter().skip(at + 1).map(|row| &row.line);
+        let next = after.find(|line| !matches!(line, Line::Item(Item::Message(sent)) if sent.is_on_its_way));
         matches!(next, Some(Line::Now(Doing::Works { .. })))
     }
 
@@ -654,7 +656,7 @@ mod tests {
     use vibest_state::chat::Which;
 
     use super::*;
-    use crate::turns::File;
+    use crate::turns::{File, Message};
 
     #[test]
     fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
@@ -699,6 +701,29 @@ mod tests {
         assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }) if text.ends_with("seconds.")));
         page.lay(&chat, &[writing(3, false, "Next")], works);
         assert_eq!(keys(&page), ["a/0", "live-1", "live-2", "live-3", NOW]);
+    }
+
+    #[test]
+    fn a_thought_goes_on_above_what_was_just_sent() {
+        let sent = Item::Message(Message {
+            id: "sent:1".into(),
+            from: Sender::Person,
+            text: "And?".into(),
+            files: vec![],
+            sent_at: None,
+            is_on_its_way: true,
+        });
+        let now = Line::Now(Doing::Works { since: None });
+        let rows = [Line::Thinks, Line::Item(sent), now].map(|line| Row {
+            key: String::new(),
+            is_inside: false,
+            line,
+        });
+        let page = Page {
+            rows: rows.into(),
+            ..Page::default()
+        };
+        assert!(page.is_last(0), "it thinks");
     }
 
     fn file(at: usize) -> File {

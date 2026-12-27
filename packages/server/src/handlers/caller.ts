@@ -150,6 +150,17 @@ export const make = Effect.gen(function* () {
         : Effect.succeed(found),
     )
 
+  const projectOfItem = <E, R>(
+    method: MethodOf<"agent" | "owner" | "cli">,
+    item: Effect.Effect<{ readonly projectId: string }, E, R>,
+  ) =>
+    Effect.gen(function* () {
+      const isUser = callingSession(yield* Caller) === undefined
+      const named = isUser ? yield* readProject : yield* project(method)
+
+      return named === undefined ? (yield* item).projectId : named.id
+    })
+
   const runtimeFromCaller = (
     method: "session.launch" | "session.run",
     input: {
@@ -236,6 +247,7 @@ export const make = Effect.gen(function* () {
     knownAt,
     callProject,
     project,
+    projectOfItem,
     readProject,
     runtimeFromCaller,
     ownProject,

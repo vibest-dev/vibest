@@ -14,7 +14,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
   none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
-  stays, dimmed, and says why it does not open. Hover a project for its **+**; a project without a conversation always shows it. Rest
+  stays, dimmed, and says why it does not open. It shows no status, in the sidebar or on the Agents page: nobody knows
+  what it does now. Hover a project for its **+**; a project without a conversation always shows it. Rest
   the pointer on a row for its whole name, its program and its machine, and on a folded project for the list of its
   conversations, where a click opens one.
   A project's plain terminals stand after its agents, those opened in the desktop client too. **Terminal** in the new
@@ -26,7 +27,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   only conversation is pinned moves there as a whole, and one whose conversations are all pinned stays as a plain line
   that opens the project. Pinned helpers stay in the Agents panel only.
 - **Spaces** under them: plain herdr spaces for quick terminals.
-- **The name** at the top: the program and the name of the conversation you see, also of a helper opened from Agents. The start page says "New session" there,
+- **The name** at the top: the program and the name of the conversation in the middle. A window Herdr opens over it to peek at another agent leaves the name as it is. After the name stands the computer it runs on, when it is not this one; the start page shows it beside the folder. The start page says "New session" there,
   with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation
   shows its start page. A conversation handed to another program stays selected, and the middle says "Starting…" until
   that program's terminal opens. A helper started from another computer counts under its starter.
@@ -258,7 +259,7 @@ shown project changes, one of the panel's own tabs is opened, the project itself
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
 the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
 open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues. Use
-**New issue** to create one from a title; right-click an issue to start an agent on it, and the branch menu in Changes starts one on the shown branch. Issue links in Attention, Overview and Agents reveal the card, and a pull
+**New issue** to create one from a title; right-click an issue to start an agent on it, or press an issue that has no agent yet, and the branch menu in Changes starts one on the shown branch. Issue links in Attention, Overview and Agents reveal the card, and a pull
 request on an issue opens in the panel for a GitHub project or in the browser otherwise.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and

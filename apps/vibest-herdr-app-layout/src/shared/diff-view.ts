@@ -2,7 +2,7 @@ import type { Diff, DiffRow } from "@vibest/state/changes"
 import { h_flex, Scrollbar } from "gpui-base"
 import { type Color, div, type Element, list } from "gpui-kit"
 
-import { button, readable } from "./controls.ts"
+import { button, readableLine } from "./controls.ts"
 import { monoFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP } from "./tokens.ts"
@@ -35,21 +35,19 @@ const wrappedLine = (row: DiffRow): Element =>
 
 const diffRow = (t: Theme, row: DiffRow, numbers: number): Element => {
   if (row.kind === "file")
-    return readable("file", row.text)
+    return readableLine("file", row.text)
       .w_full()
       .px(CONTROL_INSET_X)
       .line_height(LINE_HEIGHT)
-      .truncate()
       .bg(t.selected)
       .font_medium()
       .text_color(t.foreground)
 
   if (row.kind === "@")
-    return readable("hunk", row.text)
+    return readableLine("hunk", row.text)
       .w_full()
       .pl(numbers * 2 + GUTTER_GAP * 2)
       .line_height(LINE_HEIGHT)
-      .truncate()
       .bg(t.raised)
       .text_color(t.dim)
 

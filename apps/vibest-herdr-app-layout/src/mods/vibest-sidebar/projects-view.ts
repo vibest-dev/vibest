@@ -10,8 +10,15 @@ import { home } from "herdr"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { openProjectContextMenu, openTerminalRowMenu, openTopbarTabContextMenu } from "../../shared/context-menu.ts"
-import { controlName, environmentName, projectName, sessionName, withControlNames } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import {
+  controlName,
+  environmentName,
+  otherComputer,
+  projectName,
+  sessionName,
+  withControlNames,
+} from "../../shared/control-name.ts"
+import { button, readableLine, oneLine } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -89,7 +96,10 @@ export class ProjectsView {
       .flex_none()
       .map((el) => sidebarRow(this.t, el, on, hover))
       .cursor_pointer()
-      .on_click((_, cx) => onClick(cx))
+      .on_click((_, cx) => {
+        this.ui.closeCard(cx)
+        onClick(cx)
+      })
   }
 
   row(id: string, name: string, on: boolean, onClick: (cx: Context) => void, hover?: Color): Element {
@@ -190,7 +200,6 @@ export class ProjectsView {
 
   foldedList(g: ProjectGroup, rows: readonly MemberRow[]): Element {
     const t = this.t
-    const several = new Set(rows.map((row) => row.environmentId)).size > 1
 
     return this.surface(CARD_WIDTH)
       .rounded(SIDEBAR_RADIUS)
@@ -208,7 +217,7 @@ export class ProjectsView {
               this.filled(
                 this.button(`folded-${row.key}`, row.controlName, row.active, (cx) => this.ui.openRow(row, cx)),
                 row,
-                several ? environmentName(row) : null,
+                otherComputer(row),
               ),
             ),
           ),
@@ -506,10 +515,10 @@ export class ProjectsView {
           .cursor_pointer()
           .hover((s) => s.text_color(this.t.foreground))
           .on_click(() => this.ui.showPage())
-          .child(note)
-      : readable("project-note", note)
+          .child(oneLine(note))
+      : readableLine("project-note", note)
 
-    return words.flex_1().min_w(0).truncate().text_right().justify_end()
+    return words.flex_1().min_w(0).text_right().justify_end()
   }
 
   list(

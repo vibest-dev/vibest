@@ -96,10 +96,9 @@ export const openAgentRowMenu = (session: VibestSession): void => {
   const { environmentId, sessionId, title } = session.session
   const terminal = sessionTerminal(sessionId)
 
-  openContextMenu(
-    agentRowContextItems({ environmentId, sessionId, running: runningInHc(session), terminal }),
-    title || sessionId,
-  )
+  const running = runningInHc(session) && !session.away
+
+  openContextMenu(agentRowContextItems({ environmentId, sessionId, running, terminal }), title || sessionId)
 }
 
 export const openTopbarTabContextMenu = (tab: TopbarContextTab, title: string, spaceTabCount = 0): void => {

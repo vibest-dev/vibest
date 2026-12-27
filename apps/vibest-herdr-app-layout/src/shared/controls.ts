@@ -1,5 +1,5 @@
 import { Button, Tab } from "gpui-base"
-import type { Element } from "gpui-kit"
+import { div, type Element } from "gpui-kit"
 
 import { controlName } from "./control-name.ts"
 
@@ -16,3 +16,8 @@ export const tabItem = (id: string, name: string, selected: boolean): Element =>
 
 export const readable = (id: string, text: string, name = text): Element =>
   button(id, name).role("label").tab_stop(false).items_stretch().child(text)
+
+export const oneLine = (text: string): Element => div().min_w(0).truncate().child(text)
+
+export const readableLine = (id: string, text: string, name = text): Element =>
+  button(id, name).role("label").tab_stop(false).min_w(0).child(oneLine(text))

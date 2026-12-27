@@ -2,6 +2,7 @@ import { MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import { firstStart, type FirstStartFacts, noteLeadsToPage, pageSaysNote } from "./first-start.ts"
+import { viewShown } from "./project-space.ts"
 
 const fresh: FirstStartFacts = {
   note: "",
@@ -11,6 +12,7 @@ const fresh: FirstStartFacts = {
   projects: 0,
   middle: "nothing",
   hub: false,
+  asked: false,
 }
 
 const stopped: FirstStartFacts = { ...fresh, note: NOT_CONNECTED, installed: true, talked: null }
@@ -75,17 +77,32 @@ describe("the first start", () => {
     expect(pageSaysNote(firstStart({ ...fresh, note: "Connecting…" }))).toBe(false)
   })
 
-  it("keeps the note beside Projects while Attention or Automation is shown, and leads from there to the page", () => {
-    const start = firstStart({ ...stopped, usedBefore: true, hub: true })
+  it("leads from the note to Start Vibest over a terminal, under Attention, and with no project", () => {
+    for (const over of [{ middle: "terminal" }, { hub: true }, { middle: "terminal", projects: 1 }] as const) {
+      const facts = { ...stopped, usedBefore: true, ...over }
 
-    expect(start).toMatchObject({ popup: false, page: null, pageBelowHub: "stopped" })
-    expect(pageSaysNote(start)).toBe(false)
-    expect(noteLeadsToPage(start)).toBe(true)
-  })
+      expect(pageSaysNote(firstStart(facts))).toBe(false)
+      expect(noteLeadsToPage(firstStart(facts))).toBe(true)
+    }
 
-  it("does not lead from Attention to a page where a terminal is", () => {
-    expect(noteLeadsToPage(firstStart({ ...stopped, middle: "terminal", hub: true }))).toBe(false)
-    expect(noteLeadsToPage(firstStart({ ...fresh, projects: 1, hub: true }))).toBe(false)
     expect(noteLeadsToPage(firstStart(stopped))).toBe(false)
+    expect(noteLeadsToPage(firstStart({ ...fresh, projects: 1, hub: true }))).toBe(false)
   })
+
+  it.each([
+    { chosen: "hub", over: { hub: true } },
+    { chosen: "space", over: { middle: "terminal" } },
+  ] as const)(
+    "covers the chosen $chosen with Start Vibest, and shows it again once Vibest answers",
+    ({ chosen, over }) => {
+      const before = { ...stopped, usedBefore: true, projects: 1, ...over }
+      const during = { ...before, asked: true }
+
+      const shown = [before, during, { ...during, note: "" }].map((facts) =>
+        viewShown(facts.hub, firstStart(facts).page, null, []),
+      )
+
+      expect(shown).toEqual([chosen, "first", chosen])
+    },
+  )
 })

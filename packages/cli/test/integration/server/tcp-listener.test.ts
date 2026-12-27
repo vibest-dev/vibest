@@ -582,10 +582,9 @@ describe("the TCP listener", () => {
         yield* ok("PUT", "/api/mcp/server/demo", { type: "local", command: ["echo"] })
         yield* ok("DELETE", "/api/mcp/server/demo")
 
-        const noProject = yield* call("POST", "/api/attention/resolve", {
-          attentionId: asked.attentionId,
-          message: "again",
-        })
+        const byId = yield* call("POST", "/api/attention/resolve", { attentionId: other.attentionId })
+        assert.strictEqual(byId.status, 200, byId.body)
+        const noProject = yield* call("POST", "/api/attention/resolve", { all: true })
 
         assert.strictEqual(noProject.status, 403)
         assert.match(noProject.body, /attention\.resolve acts on a project/)

@@ -15,7 +15,7 @@ import { followView, newTop, startRequest, startTop } from "../../shared/session
 import { themeColors } from "../../shared/theme-colors.ts"
 import { addProject, SharedVibestState } from "../../shared/vibest-source.ts"
 import { INSTALL_LINE } from "./install-line.ts"
-import { Awaited, type Folder, offeredHarnesses, projectFirst, startFirst } from "./start.ts"
+import { Awaited, type Folder, nothingLeftToSay, offeredHarnesses, projectFirst, startFirst } from "./start.ts"
 import { type ProgramView, VibestProgram } from "./vibest-program.ts"
 import { firstPageView, type PageShown, popupView, terminalBar } from "./view.ts"
 
@@ -159,6 +159,8 @@ export default class FirstStartView extends View {
 
       if (overlay) this.awaited.follow(state.note === "")
       else followView()
+
+      if (overlay && nothingLeftToSay(state, this.starting)) this.dismiss()
     }
 
     const { vibest, page } = firstStartNow(state, inTheMiddle(), { installed: vibestProgram.installed })

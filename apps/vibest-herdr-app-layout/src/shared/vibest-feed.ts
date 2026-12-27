@@ -2,7 +2,7 @@ import type { Socket } from "net"
 
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
-import { NOT_CONNECTED, refusalNote, sessionKey, type WatchedState } from "@vibest/state/vibest-model"
+import { NOT_CONNECTED, refusalNote, sessionKey, type WatchedState, withAway } from "@vibest/state/vibest-model"
 import {
   applyEvent,
   harnessListsOf,
@@ -102,9 +102,13 @@ export class VibestFeed {
     if (this.stopped) return
 
     cx.spawn(async (task) => {
-      await this.watch(task).catch(() => this.set({ ...this.state, note: NOT_CONNECTED }))
+      await this.watch(task).catch(() => this.set({ ...this.state, note: this.awayNote() }))
       task.timer.after(RETRY_MS, (again) => this.follow(again))
     })
+  }
+
+  awayNote(): string {
+    return this.state.note === "" ? RECONNECTING : NOT_CONNECTED
   }
 
   set(state: WatchedState, hub = this.hub): void {
@@ -114,9 +118,12 @@ export class VibestFeed {
     const asking = new Set(hub.requests.map(sessionKey))
 
     const sessions = state.sessions.map((agent) =>
-      asking.has(sessionKey(agent.session))
-        ? { ...agent, session: { ...agent.session, needs: "answer" as const } }
-        : agent,
+      withAway(
+        state,
+        asking.has(sessionKey(agent.session))
+          ? { ...agent, session: { ...agent.session, needs: "answer" as const } }
+          : agent,
+      ),
     )
 
     const next = { ...published({ ...state, sessions }), hub, counts: JSON.stringify(hubCounts(hub, state)) }
@@ -185,7 +192,7 @@ export class VibestFeed {
   async watch(cx: AsyncContext): Promise<void> {
     const d = await this.host.server()
 
-    if (!d) return this.set({ ...this.state, note: NOT_CONNECTED })
+    if (!d) return this.set({ ...this.state, note: this.awayNote() })
 
     const { path, init } = requestFor(auth(d), "event.subscribe")
 

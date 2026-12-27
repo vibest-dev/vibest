@@ -22,8 +22,6 @@ use vibest_ui::tile::project_tile;
 
 use crate::{MenuOf, PANES, focus, new_menu, opens};
 
-const NO_ROLE: &str = "No role";
-
 /// Reads what there is to choose from, and gives the keyboard to the start page of the project in use as it comes on
 /// screen.
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
@@ -164,12 +162,8 @@ pub fn harnesses(app: &App, project: &str, k: &Kit) -> Vec<MenuEntry> {
 /// Offers the roles of the page's machine when it has some.
 fn role_picker(app: &App, group: &ProjectGroup, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
-    if store.roles(&group.key).is_empty() {
-        return None;
-    }
-    let name = store
-        .start_role(&group.key)
-        .map_or(NO_ROLE, |role| role.agent_id.as_str());
+    let chosen = store.start_role(&group.key);
+    let name = chosen.or_else(|| store.roles(&group.key).first())?.agent_id.as_str();
     let label = format!("Choose role: {name}");
     Some(picker(
         app,
@@ -182,22 +176,25 @@ fn role_picker(app: &App, group: &ProjectGroup, k: &Kit) -> Option<El> {
     ))
 }
 
-/// The roles an agent can start in, each with what it is for, and none.
+/// The roles an agent can start in, each with what it is for. The first is the one it gets when the person picks none.
 pub fn roles(app: &App, project: &str) -> Vec<MenuEntry> {
     let store = &app[&STORE];
-    let chosen = store.start_role(project).map(|role| role.agent_id.as_str());
-    let item = |name: &str, role: Option<&str>| {
-        let (project, picked) = (project.to_string(), role.map(String::from));
-        MenuItem::new(name)
-            .key(format!("role-{}", role.unwrap_or("none")))
-            .radio(role == chosen)
-            .on_select(move |app: &mut App| app[&STORE].choose_role(&project, picked.as_deref()))
-    };
-    let roles = store.roles(project).iter().map(|role| {
-        let row = item(&role.agent_id, Some(&role.agent_id));
+    let chosen = store.start_role(project).or_else(|| store.roles(project).first());
+    let chosen = chosen.map(|role| role.agent_id.as_str());
+    let rows = store.roles(project).iter().enumerate().map(|(index, role)| {
+        let (project, picked) = (project.to_string(), role.agent_id.clone());
+        let row = MenuItem::new(role.agent_id.as_str())
+            .key(format!("role-{picked}"))
+            .radio(chosen == Some(picked.as_str()))
+            .on_select(move |app: &mut App| {
+                let store = &mut app[&STORE];
+                store.choose_role(&project, Some(&picked));
+                if index == 0 {
+                    store.choose_role(&project, None);
+                }
+            });
         row.description(&role.description).help(&role.description)
     });
-    let rows = std::iter::once(item(NO_ROLE, None)).chain(roles);
     rows.map(MenuEntry::item).collect()
 }
 

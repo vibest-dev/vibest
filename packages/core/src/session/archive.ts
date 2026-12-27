@@ -143,7 +143,7 @@ export const make = Effect.gen(function* () {
       yield* requireSession(sessionStore, id)
 
       return yield* Effect.acquireUseRelease(
-        sessionLive.stop(id),
+        sessionLive.stop(id, options.actor),
         ({ already }) =>
           Effect.gen(function* () {
             if (already) return yield* new SessionBusy({ sessionId: id, message: `${id} is already being archived` })

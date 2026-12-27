@@ -475,7 +475,7 @@ export const sessionSql = (
 
       if (row === undefined || row.outcome !== null) return false
       yield* publish(SessionEvent.ExecutionUnresolved, { sessionId, executionId: execution, observation }, timed(at))
-      yield* settleExecution(sql, bus, random, sessionId, execution, false)
+      yield* settleExecution(sql, bus, random, sessionId, execution, false, yield* sessionLive.archiver(sessionId))
 
       return true
     })
@@ -756,6 +756,7 @@ export const sessionSql = (
             id,
             fact.data.executionId,
             fact.event === SessionEvent.ExecutionCompleted && (yield* sessionLive.isTyping(id)),
+            yield* sessionLive.archiver(id),
           )
 
       return result

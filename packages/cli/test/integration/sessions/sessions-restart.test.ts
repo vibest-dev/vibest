@@ -1,6 +1,6 @@
 import { assert, describe } from "@effect/vitest"
 import { runInput, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
-import { exitedAt, terminalOf } from "@vibest/core/database/rows"
+import { terminalOf } from "@vibest/core/database/rows"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { processEnds, settled, until, writeEnd } from "@vibest/core/fakes/observe"
@@ -26,7 +26,7 @@ const running = (id: SessionId, process: number) =>
   Effect.flatMap(SessionStore.Service, (store) =>
     until(
       store.getSession(id),
-      (row) => row?.process?.id === process && (row.process.readyAt ?? null) !== null && exitedAt(row) === null,
+      (row) => row?.process?.id === process && (row.process.readyAt ?? null) !== null && terminalOf(row) !== null,
     ),
   )
 

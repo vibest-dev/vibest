@@ -112,7 +112,8 @@ project used last, and the first coding agent that is ready. **Start** adds the 
 opens its first conversation, empty, with that coding agent. Nothing is added or started before that. A line under the
 folder recommends a Git repository while no folder is chosen or the chosen one is none; Start works with it. A coding
 agent that needs an update or a setup has a button for it. The × and Escape close the window, and it comes again at the next start
-of the app until there was a conversation. Nothing is stored about it.
+of the app until there was a conversation. It also closes by itself once a conversation is running, also one
+started in a terminal. Nothing is stored about it.
 
 When vibestd does not run, the window first offers **Start Vibest**; when `vibest` is not installed, it shows the line
 to give to a coding agent. Both go on by themselves once vibestd answers. When it does not answer in 15 seconds after its
@@ -121,7 +122,10 @@ middle says so. vibestd cannot be asked before it answers, so a person who
 opened a project in this layout before gets no window.
 
 While no terminal is open, the middle says the same: Vibest is not running or not installed, or which folder to work in
-when there is no project. Attention and Automation hide that page: the note beside Projects stays then, and a click on it leads back.
+when there is no project. A terminal, Attention and Automation hide that page: the note beside Projects stays then, and
+a click on it leads there. What was chosen stays chosen, and the window shows it again once vibestd answers. vibestd is
+not started by itself. While it cannot be reached, the rows stay, dimmed, with no
+state of their agents; a restart that takes a few seconds changes nothing but the note.
 With projects and none open, the last used one opens. A project whose panel was never used and
 that has no conversation starts with the panel on Agents. It counts as working when a new person gets from an empty
 computer to an open conversation with a folder, a coding agent and Start.

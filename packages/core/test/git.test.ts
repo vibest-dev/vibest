@@ -451,13 +451,13 @@ it.effect("Git.layer makes a list through an alias wait for the same repository'
 
     const { spawner } = FakeSpawner.make((call) => {
       assert.strictEqual(call.command, "git")
-      const [, verb, op] = call.args
 
-      if (verb === "rev-parse") return { stdout: call.cwd === alias ? alias : repo }
+      if (call.args.includes("rev-parse")) return { stdout: call.cwd === alias ? alias : repo }
 
-      assert.strictEqual(verb, "worktree")
+      const op = call.args[call.args.indexOf("worktree") + 1]
 
       if (op === "add") {
+        assert.include(call.args, "checkout.workers=0")
         calls.push("add")
 
         return Deferred.succeed(adding, undefined).pipe(
@@ -502,7 +502,7 @@ it.effect(
 
       const refusalWith = (head: FakeSpawner.Process) => {
         const { spawner } = FakeSpawner.make((call) => {
-          if (call.args[1] === "worktree") return { exitCode: 128, stderr: "fatal: invalid reference: HEAD" }
+          if (call.args.includes("worktree")) return { exitCode: 128, stderr: "fatal: invalid reference: HEAD" }
 
           return call.args.includes("--git-common-dir") ? { stdout: repo } : head
         })

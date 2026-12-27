@@ -44,6 +44,7 @@ export interface VibestSession {
   readonly address: string | null
   readonly status: AgentStatus
   readonly branch: string
+  readonly away?: boolean | undefined
 }
 
 export const starterOf = ({ session, parent, parentEnvironmentId }: VibestSession): SessionRef | null =>
@@ -52,7 +53,9 @@ export const starterOf = ({ session, parent, parentEnvironmentId }: VibestSessio
 export const failureOf = ({ execution }: VibestSession["session"]): string | null =>
   execution?.outcome === "failed" || execution?.outcome === "not_started" ? execution.summary : null
 
-export const shownStatus = ({ session, status }: VibestSession): AgentStatus => {
+export const shownStatus = ({ session, status, away }: VibestSession): AgentStatus => {
+  if (away) return "unknown"
+
   const live = status === "unknown" && session.state === "running" ? "working" : status
 
   if (session.needs === undefined || live === "working" || live === "blocked" || live === "error") return live
@@ -116,6 +119,8 @@ export const hcMachine = (environment: VibestEnvironment): string | undefined =>
   environment.here?.find((item) => item.runtime === "hc")?.as
 
 export const environmentDown = (state: VibestState, environmentId: string): string | null => {
+  if (cannotWatch(state.note)) return state.note
+
   const environment = state.environments.find((each) => each.environmentId === environmentId)
 
   return environment && environment.status !== "connected"
@@ -126,8 +131,16 @@ export const environmentDown = (state: VibestState, environmentId: string): stri
 export const isDisconnected = (state: VibestState, environmentId: string): boolean =>
   environmentDown(state, environmentId) !== null
 
-export const downEnvironments = (state: VibestState): ReadonlySet<string> =>
-  new Set(state.environments.filter((each) => each.status !== "connected").map((each) => each.environmentId))
+export const downEnvironments = (state: VibestState): ReadonlySet<string> => {
+  const ids = [state.localEnvironmentId, ...state.environments.map((each) => each.environmentId)]
+
+  return new Set(ids.filter((id) => id !== null).filter((id) => isDisconnected(state, id)))
+}
+
+export const withAway = (state: VibestState, agent: VibestSession): VibestSession => ({
+  ...agent,
+  away: isDisconnected(state, agent.session.environmentId) || undefined,
+})
 
 export const hiddenTerminalNote = (state: VibestState, session: VibestSession["session"]): string | null => {
   const terminal = session.terminal
