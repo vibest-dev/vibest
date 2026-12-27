@@ -1,7 +1,7 @@
 import json, os, pty, subprocess, threading, time, traceback
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from ui import *
+from ui import HOME, OUT, click, find_window, place, pt, row, see, sh, shot, start_app, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]
@@ -173,9 +173,9 @@ def start_asker():
         try:
             parsed = json.loads(said)
             rows = parsed.get("data") if isinstance(parsed, dict) else parsed
-            for row in rows if isinstance(rows, list) else []:
-                if isinstance(row, dict) and row.get("sessionId"):
-                    sid = row["sessionId"]
+            for item in rows if isinstance(rows, list) else []:
+                if isinstance(item, dict) and item.get("sessionId"):
+                    sid = item["sessionId"]
                     break
         except json.JSONDecodeError:
             found = [part for part in said.replace('"', " ").split() if part.startswith("ses_")]

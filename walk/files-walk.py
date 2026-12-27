@@ -1,6 +1,6 @@
 import json, os, subprocess, time, traceback
 
-from ui import *
+from ui import HOME, OUT, click, click_name, find_window, place, pt, row, see, sh, shot, start_app, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]

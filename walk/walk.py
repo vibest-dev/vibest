@@ -1,6 +1,6 @@
 import json, os, re, subprocess, time, traceback
 
-from ui import *
+from ui import HOME, OUT, at, ax, click, find_window, go, hunt, passing, place, point, pt, row, sh, shot, start_app, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]
@@ -452,7 +452,6 @@ def setup():
 
 def before():
     setup()
-    t0 = time.time()
     open_library()
     kind, seconds, seen = wait_list(20)
     record_time("library", seconds)
@@ -469,7 +468,6 @@ def before():
 
 def after():
     setup()
-    t0 = time.time()
     open_library()
     kind, seconds, seen = wait_list(20)
     record_time("library", seconds)
