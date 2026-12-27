@@ -50,6 +50,8 @@ export const START_TIMEOUT = Duration.seconds(120)
 
 const REQUEST_GRACE = Duration.seconds(3)
 
+const NO_EXECUTION = 0
+
 const ASKED_MAX = 200
 
 const quoted = (what: string, text: string) => {
@@ -110,12 +112,18 @@ export const make = Effect.gen(function* () {
       }),
     )
 
+  const told = new WeakSet<Harness.HarnessAsks>()
+
   const tellBlocked = (id: SessionId, execution: number | undefined, since: string) =>
     Effect.gen(function* () {
       const session = yield* sessionStore.getSession(id)
 
       if (session?.status !== "blocked" || (yield* sessionStore.openExecution(id)) !== execution) return
       const [request] = yield* requests.list(id)
+
+      if (request === undefined ? execution === undefined : told.has(request)) return
+
+      if (request !== undefined) told.add(request)
 
       yield* notice(
         session,
@@ -194,6 +202,19 @@ export const make = Effect.gen(function* () {
         yield* sessionStore.noteConversation(id, sessionId)
     }
 
+    if (state !== "blocked") yield* Ref.set(r.blockedNotified, undefined)
+    else if (
+      (yield* Ref.getAndSet(r.blockedNotified, execution ?? NO_EXECUTION)) !== (execution ?? NO_EXECUTION) &&
+      (yield* sessionStore.creatorOf(session.id)) !== undefined
+    ) {
+      const since = new Date(yield* Clock.currentTimeMillis)
+      const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
+      const tell = tellBlocked(id, execution, hhmm)
+
+      if ((open && adapter.request === undefined) || (yield* requests.list(id)).length > 0) yield* tell
+      else yield* reactor.arm(`blocked:${id}`, REQUEST_GRACE, locked(id)(tell))
+    }
+
     if (!open) return yield* delivery.wake(id)
 
     const verdict = yield* sessionStore.observeExecution(id, {
@@ -219,20 +240,6 @@ export const make = Effect.gen(function* () {
 
     if (verdict.kind === "watching" && verdict.due !== undefined)
       yield* reactor.arm(`miss:${id}`, Duration.millis(verdict.due.after), checkSession(id))
-
-    if (state !== "blocked") return yield* Ref.set(r.blockedNotified, undefined)
-
-    if (
-      (yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution &&
-      (yield* sessionStore.creatorOf(session.id)) !== undefined
-    ) {
-      const since = new Date(yield* Clock.currentTimeMillis)
-      const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
-      const tell = tellBlocked(id, execution, hhmm)
-
-      if (adapter.request === undefined || (yield* requests.list(id)).length > 0) yield* tell
-      else yield* reactor.arm(`blocked:${id}`, REQUEST_GRACE, locked(id)(tell))
-    }
   })
 
   const checkSession = (id: SessionId, bound?: number): Effect.Effect<unknown, unknown> => locked(id)(check(id, bound))
