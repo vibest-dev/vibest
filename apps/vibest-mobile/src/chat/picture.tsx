@@ -15,7 +15,7 @@ import { type Content, useAttached, useFile } from "./part.ts"
 import { PictureViewer } from "./picture-viewer.tsx"
 import { Spinner } from "./spinner.tsx"
 
-function PictureButton({
+export function PictureButton({
   name,
   content: { url, failed },
   style,

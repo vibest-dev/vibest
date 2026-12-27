@@ -223,6 +223,9 @@ describe("phone app", () => {
     await user.click(await button("Add photos or files"))
     await user.click(await button("Choose photos"))
     await button("Remove photo.jpg")
+    await user.click(screen.getByLabelText("Image photo.jpg"))
+    await user.click(await button("Close"))
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull()
     await user.click(await button("Start agent"))
 
     await waitFor(() => expect(app.pushed).toHaveLength(1))

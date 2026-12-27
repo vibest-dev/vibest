@@ -93,7 +93,8 @@ answer there is no field. Several questions come one after the other. The card f
 it. A question that only the agent's terminal can take is said as such, with the last lines of the terminal, which are
 read only.
 
-The field takes text, photos and files, and `/` lists the commands of the harness. Text that was not sent is there again
+The field takes text, photos and files, and `/` lists the commands of the harness. A photo stands whole above the field
+and opens to be zoomed before it is sent, also in New agent. Text that was not sent is there again
 after the app was closed. One button sends, and stops the agent while the field is empty; what waited then comes back
 into the field. What the person wrote for an agent that works waits above the field, the last three messages: each can
 be taken back to change it, or sent now into the running turn. All others that wait are one line (_18 messages
