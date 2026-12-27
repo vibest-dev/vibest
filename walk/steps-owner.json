@@ -1,5 +1,50 @@
 [
   {
+    "name": "other-computer-not-there-yet",
+    "events": [
+      {
+        "type": "wait",
+        "s": 3
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      },
+      {
+        "type": "rows",
+        "may_differ": true
+      }
+    ],
+    "expect": ["all(.elements[]; .key != \"session-row-{Try it on the mini}\")"]
+  },
+  {
+    "name": "other-computer-there",
+    "events": [
+      {
+        "type": "connects"
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop",
+        "unless": "session-row-{Sort out the checkout}"
+      },
+      {
+        "type": "wait",
+        "s": 8
+      },
+      {
+        "type": "move",
+        "x": 700,
+        "y": 420
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"session-row-{Try it on the mini}\")",
+      "any(.elements[]; .key == \"session-row-{Move the till to the mini}\")"
+    ]
+  },
+  {
     "name": "first-start",
     "events": [
       {
@@ -12,9 +57,7 @@
         "y": 420
       }
     ],
-    "lights": [
-      "toggle-sidebar"
-    ],
+    "lights": ["toggle-sidebar"],
     "expect": [
       "any(.elements[]; .key == \"project-github.com/me/shop\")",
       "any(.elements[]; .key == \"project-github.com/me/docs\")",
@@ -39,9 +82,7 @@
         "to": "content-github.com/me/*"
       }
     ],
-    "expect": [
-      "all(.elements[]; .key != \"project-card-card\")"
-    ]
+    "expect": ["all(.elements[]; .key != \"project-card-card\")"]
   },
   {
     "name": "all-rows",
@@ -64,9 +105,7 @@
         "type": "rows"
       }
     ],
-    "expect": [
-      "any(.elements[]; (.text // \"\") | contains(\"Working\"))"
-    ]
+    "expect": ["any(.elements[]; (.text // \"\") | contains(\"Working\"))"]
   },
   {
     "name": "a-row-opened",
@@ -85,10 +124,7 @@
         "y": 420
       }
     ],
-    "lights": [
-      "toggle-sidebar",
-      "panel-name-{Rewrite the first page}"
-    ],
+    "lights": ["toggle-sidebar", "panel-name-{Rewrite the first page}"],
     "expect": [
       "any(.elements[]; .key == \"pane-{Rewrite the first page}\")",
       "[.elements[] | select((.key // \"\") | startswith(\"panel-name-\"))] | length == 1"
@@ -264,9 +300,7 @@
         "to": "pane-{Rewrite the first page}"
       }
     ],
-    "expect": [
-      "all(.elements[]; .key != \"project-card-card\")"
-    ]
+    "expect": ["all(.elements[]; .key != \"project-card-card\")"]
   },
   {
     "name": "quickly-over-the-chat",
@@ -304,9 +338,7 @@
         "out": "right"
       }
     ],
-    "expect": [
-      "all(.elements[]; .key != \"project-card-card\")"
-    ]
+    "expect": ["all(.elements[]; .key != \"project-card-card\")"]
   },
   {
     "name": "back-to-the-terminal",
@@ -325,9 +357,7 @@
         "y": 420
       }
     ],
-    "expect": [
-      "any(.elements[]; .key == \"pane-{Rewrite the first page}\")"
-    ]
+    "expect": ["any(.elements[]; .key == \"pane-{Rewrite the first page}\")"]
   },
   {
     "name": "pinned",
@@ -354,9 +384,7 @@
         "y": 420
       }
     ],
-    "lights": [
-      "toggle-sidebar"
-    ],
+    "lights": ["toggle-sidebar"],
     "expect": [
       "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Try it on the mini}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1]), first(.elements[] | select(.key == \"project-github.com/me/shop\") | .rect[1])] | . == sort"
     ]
@@ -389,9 +417,7 @@
         "type": "rows"
       }
     ],
-    "expect": [
-      "all(.elements[]; .text != \"Pinned\")"
-    ]
+    "expect": ["all(.elements[]; .text != \"Pinned\")"]
   },
   {
     "name": "held-over-a-row",
@@ -409,10 +435,7 @@
         "s": 0.8
       }
     ],
-    "expect": [
-      "any(.elements[]; .key == \"side-by-side\")",
-      "all(.elements[]; .key != \"project-card-card\")"
-    ]
+    "expect": ["any(.elements[]; .key == \"side-by-side\")", "all(.elements[]; .key != \"project-card-card\")"]
   },
   {
     "name": "joined",
@@ -450,9 +473,7 @@
         "s": 1.2
       }
     ],
-    "expect": [
-      "any(.elements[]; .key == \"project-card-card\")"
-    ]
+    "expect": ["any(.elements[]; .key == \"project-card-card\")"]
   },
   {
     "name": "taken-apart",
@@ -505,9 +526,7 @@
         "y": 420
       }
     ],
-    "lights": [
-      "toggle-sidebar"
-    ],
+    "lights": ["toggle-sidebar"],
     "expect": [
       "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
       "all(.elements[]; .key != \"sidebar-drawer\")"
@@ -526,9 +545,7 @@
         "s": 1
       }
     ],
-    "lights": [
-      "toggle-sidebar"
-    ],
+    "lights": ["toggle-sidebar"],
     "expect": [
       "any(.elements[]; .key == \"sidebar-drawer\")",
       "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
@@ -548,12 +565,8 @@
         "s": 1
       }
     ],
-    "lights": [
-      "toggle-sidebar"
-    ],
-    "expect": [
-      "all(.elements[]; .key != \"sidebar-drawer\")"
-    ]
+    "lights": ["toggle-sidebar"],
+    "expect": ["all(.elements[]; .key != \"sidebar-drawer\")"]
   },
   {
     "name": "sidebar-back",
@@ -573,9 +586,7 @@
         "y": 420
       }
     ],
-    "lights": [
-      "toggle-sidebar"
-    ],
+    "lights": ["toggle-sidebar"],
     "expect": [
       "any(.elements[]; .key == \"sidebar\" and .rect[2] > 200)",
       "any(.elements[]; .key == \"session-row-{Try it on the mini}\")"
@@ -639,9 +650,7 @@
         "y": 420
       }
     ],
-    "lights": [
-      "toggle-sidebar"
-    ],
+    "lights": ["toggle-sidebar"],
     "expect": [
       "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-{Try it on the mini}\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1])] | . == sort",
       "any(.elements[]; (.key // \"\" | startswith(\"split-row-\")))",
@@ -717,12 +726,8 @@
         "type": "rows"
       }
     ],
-    "lights": [
-      "toggle-sidebar"
-    ],
-    "expect": [
-      "all(.elements[]; (.key // \"\" | startswith(\"split-row-\")) | not)"
-    ]
+    "lights": ["toggle-sidebar"],
+    "expect": ["all(.elements[]; (.key // \"\" | startswith(\"split-row-\")) | not)"]
   },
   {
     "name": "ended-agent-from-go-to",
@@ -774,9 +779,7 @@
         "type": "rows"
       }
     ],
-    "expect": [
-      "all(.elements[]; .key != \"session-row-{Sum up the costs}\")"
-    ]
+    "expect": ["all(.elements[]; .key != \"session-row-{Sum up the costs}\")"]
   },
   {
     "name": "ended-one-of-the-other-computer",

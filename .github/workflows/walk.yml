@@ -14,7 +14,7 @@ env:
   GH_TOKEN: ${{ github.token }}
 jobs:
   walk-1:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 90
     outputs:
       began: ${{ steps.began.outputs.began }}
@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
       # Both packages are of walk/ref.
-      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
+      - run: gh run download "$(cat walk/run-x64)" -n Vibest.app-x64 -D app
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
       - run: FRESH=1 STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"
@@ -36,7 +36,7 @@ jobs:
           path: walk/out
           retention-days: 7
   walk-2:
-    runs-on: macos-26-intel
+    runs-on: macos-26
     needs: [walk-1]
     if: always() && !cancelled() && !needs.walk-1.outputs.began
     timeout-minutes: 90
@@ -49,7 +49,7 @@ jobs:
         with:
           persist-credentials: false
       # Both packages are of walk/ref.
-      - run: gh run download "$(cat walk/run-x64)" -n Vibest.app-x64 -D app
+      - run: gh run download "$(cat walk/run)" -n Vibest.app -D app
       - uses: ./.github/actions/setup
       - run: bash walk/tools.sh
       - run: FRESH=1 STEPS=steps-owner.json bash walk/walk.sh "bun owner.ts"

@@ -16,6 +16,7 @@ type Listed = {
   environmentId: string
   sessionId: string
   parentSessionId: string | null
+  remoteParent?: { sessionId: string }
   title: string
   state: string
   createdAt: number
@@ -106,21 +107,21 @@ const ended = async (slot: Slot, project: string, titles: ReadonlyArray<string>)
   for (const title of titles) await slot.vibest(slot.work, ["stop", await open(slot, project, title)])
 }
 
+const parentOf = (one: Listed) => one.parentSessionId ?? one.remoteParent?.sessionId ?? ""
+
 /** The rows that vibest ls gives: what runs under nothing that is still there, and an ended one of the person with an agent alive. */
 const rowsOf = (sessions: ReadonlyArray<Listed>) => {
   const there = new Map(sessions.filter((one) => one.state !== "archived").map((one) => [one.sessionId, one]))
   const above = (one: Listed) => {
     const found: Array<Listed> = []
-    for (let by = there.get(one.parentSessionId ?? ""); by; by = there.get(by.parentSessionId ?? "")) found.push(by)
+    for (let by = there.get(parentOf(one)); by; by = there.get(parentOf(by))) found.push(by)
 
     return found
   }
   const lives = (one: Listed) => one.state !== "stopped"
   const has = new Set([...there.values()].filter(lives).flatMap((one) => above(one).map((by) => by.sessionId)))
   const isRow = (one: Listed) =>
-    lives(one)
-      ? !above(one).some((by) => lives(by) || !by.parentSessionId)
-      : !one.parentSessionId && has.has(one.sessionId)
+    lives(one) ? !above(one).some((by) => lives(by) || !parentOf(by)) : !parentOf(one) && has.has(one.sessionId)
 
   return [...there.values()].filter(isRow).sort((a, b) => a.createdAt - b.createdAt)
 }
@@ -132,7 +133,9 @@ try {
     await slot.make()
     await piShadow(slot.pi, "first-run", { fake: { baseUrl: `http://127.0.0.1:${model.port}/v1` } })
     for (const name of slot === here ? ["shop", "docs", "notes"] : ["shop"]) {
-      const dir = await slot.fixtureRepository(name, `# ${name}\n`)
+      const dir = slot === here ? await slot.fixtureRepository(name, `# ${name}\n`) : slot.repo(name)
+      // An agent there starts at the commit that is here.
+      if (slot === mini) await Bun.$`git clone -q ${here.repo(name)} ${dir} && git -C ${dir} remote remove origin`
       await slot.ok(dir, ["git", "remote", "add", "origin", `https://github.com/me/${name}.git`])
       await piTrust(slot.pi, dir)
     }
@@ -143,6 +146,7 @@ try {
   }
   // Beside vibest itself, which comes first on the PATH of the slot.
   const ssh = `${here.env().PATH.split(":")[0]}/ssh`
+  const late = `${here.work}/late`
   // The way to the second computer: what ssh would run there, with the environment that it has there.
   const there = Object.entries(mini.env()).map(([name, value]) => `${name}=${quote(value)}`)
   await Bun.write(
@@ -159,10 +163,21 @@ while [ $# -gt 0 ]; do
     *) [ -n "$host" ] && break; host=$1; shift;;
   esac
 done
+# While that file is there, the other computer does not answer.
+while [ -e ${late} ]; do sleep 0.2; done
+echo $$ >> ${late}.pids
 exec env -i ${there.join(" ")} bash -c "$*"
 `,
   )
   await Bun.$`chmod 755 ${ssh}`
+
+  console.log(await here.vibest(here.work, ["environment", "add", "mac-mini", "mini-host"], 120_000))
+  type Peers = { environmentId: string; data: Array<{ environmentId: string; status: string }> }
+  await until(
+    "the second computer",
+    async () => (await here.json<Peers>(here.work, ["environment", "ls"])).data[0]?.status === "connected",
+  )
+  console.log(await here.vibest(here.work, ["environment", "ls"]))
 
   const began = Date.now()
   const checkout = await open(here, "shop", "Sort out the checkout")
@@ -197,6 +212,21 @@ exec env -i ${there.join(" ")} bash -c "$*"
     ["Check the prices again"],
   )
   await here.vibest(here.work, ["archive", spring])
+  const move = await open(here, "shop", "Move the till to the mini")
+  const far = "vibest run --environment mac-mini --harness pi --title 'Set up the till' -- 'Set up the till, please.'"
+  await here.vibest(here.repo("shop"), ["send", move, "--", entryRunMessage(nextEntryRun(), far)])
+  await until(
+    "Set up the till",
+    async () => rests((await all(mini)).find((one) => one.title === "Set up the till")),
+    180_000,
+  ).catch(async (why) => {
+    console.log(JSON.stringify(await all(mini), null, 1), await here.vibest(here.work, ["read", move]))
+    throw why
+  })
+  await until("the end of the turn that starts it", async () =>
+    rests((await all(here)).find((one) => one.sessionId === move)),
+  )
+  await here.vibest(here.work, ["stop", move])
   await ended(mini, "shop", ["Free some space on the mini", "Start the till at noon", "Measure the start of the shop"])
   await open(mini, "shop", "Try it on the mini")
   await ended(here, "shop", [
@@ -257,14 +287,6 @@ exec env -i ${there.join(" ")} bash -c "$*"
     async () => (await all(here)).find((one) => one.sessionId === notes)?.execution?.outcome === null,
   )
 
-  console.log(await here.vibest(here.work, ["environment", "add", "mac-mini", "mini-host"], 120_000))
-  type Peers = { environmentId: string; data: Array<{ environmentId: string; status: string }> }
-  await until(
-    "the second computer",
-    async () => (await here.json<Peers>(here.work, ["environment", "ls"])).data[0]?.status === "connected",
-  )
-  console.log(await here.vibest(here.work, ["environment", "ls"]))
-
   const sessions = [...(await all(here)), ...(await all(mini))]
   const rows = rowsOf(sessions)
   const key = (one: Listed) => `session:${one.environmentId}:${one.sessionId}`
@@ -272,7 +294,7 @@ exec env -i ${there.join(" ")} bash -c "$*"
   const many = (state: string) => sessions.filter((one) => one.state === state).length
   console.log(
     `${sessions.length} conversations in ${((Date.now() - began) / 1000).toFixed()} s: ${many("open") + many("running")} alive, ` +
-      `${many("stopped")} ended, ${many("archived")} archived; ${sessions.filter((one) => one.parentSessionId).length} started by another`,
+      `${many("stopped")} ended, ${many("archived")} archived; ${sessions.filter(parentOf).length} started by another`,
   )
   console.log(`rows that vibest ls gives: ${rows.length}`)
   for (const one of rows) console.log("  ", projectOf(one), "·", one.title, "·", one.state)
@@ -287,6 +309,7 @@ exec env -i ${there.join(" ")} bash -c "$*"
     world,
     JSON.stringify({
       env,
+      late,
       names,
       titles: Object.fromEntries(sessions.map((one) => [key(one), one.title])),
       rows: Object.fromEntries(Object.entries(inOrder).map(([project, some]) => [project, some!.map(key)])),

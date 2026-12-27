@@ -28,7 +28,8 @@ KEYS = {name: code for code, name in enumerate(
     "a s d f h g z x c v § b q w e r y t 1 2 3 4 6 5 = 9 7 - 8 0 ] o u [ i p Enter l j ' k ; \\ , / n m . Tab Space ` Backspace".split())}
 KEYS |= {"Escape": 53, "Delete": 117, "Left": 123, "Right": 124, "Down": 125, "Up": 126}
 # The commands that a played script runs by name, where the menu bar has them.
-MENUS = {"go-to.open": ("Window", "Go to…"), "tab.next": ("Window", "Next session or terminal")}
+MENUS = {"go-to.open": ("Window", "Go to…"), "tab.next": ("Window", "Next session or terminal"),
+         "session.new": ("File", "New session")}
 results = []
 
 
@@ -162,6 +163,8 @@ class Window:
             print(f"       copied: {copied!r}")
         elif kind == "leave":
             self.leave(event)
+        elif kind == "connects":
+            Path(json.loads(Path(sys.argv[2]).read_text())["late"]).unlink()
         elif kind == "rows":
             self.rows(event.get("may_differ", False))
         elif kind == "moves":
@@ -315,6 +318,19 @@ class Film(threading.Thread):
         self.join(600)
 
 
+def away(late):
+    """The other computer is out of reach until the event connects."""
+    late.touch()
+    lines = Path(f"{late}.pids")
+    for pid in lines.read_text().split():
+        try:
+            os.kill(int(pid), signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    lines.write_text("")
+    time.sleep(3)
+
+
 def lights(window, name, picture, keys):
     """How far the middle of the three buttons is from the middle of each element, and of what is drawn in it."""
     rects = [window.rect(key) for key in keys]
@@ -391,9 +407,10 @@ if __name__ == "__main__":
             for theme in ("light", "dark"):
                 # As at the first start of the client: it finds nothing that an earlier one saved.
                 (Path(world["env"]["VIBEST_HOME"]) / "desktop/state.json").unlink(missing_ok=True)
+                away(Path(world["late"]))
                 walk(theme, steps(file, world["names"]), ["--theme", theme], world["env"])
         else:
-            walk("restart", steps(file or "steps-restart.json", world["names"]), ["--theme", "light"], world["env"], EARLIER[0])
+            walk("restart", steps(file or "steps-restart.json", world["names"]), ["--theme", "light"], world["env"], EARLIER[0] if EARLIER else CLIENT)
     else:
         (HOME / "Library").mkdir(parents=True, exist_ok=True)
         env = {"HOME": str(HOME), "VIBEST_HOME": str(HOME / ".vibest"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": "/tmp"}
