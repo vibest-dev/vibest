@@ -344,7 +344,7 @@ fn list(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         .w(340.0)
         .h(400.0)
         .scroll(ScrollSpec { stick_bottom: false })
-        .child(section_label("In progress", &p))
+        .child(section_label("In progress", p.muted_foreground))
         .child(rows(&k, 40));
     page(vec![pane(&k, k.scroll_bar(list)).size(340., 400.)])
 }

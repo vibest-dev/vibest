@@ -4,7 +4,7 @@
 //! The panel's Overview: where the open conversation works, what waits for the person in this project, and the way to its
 //! agents and issues.
 
-use rune::{Cx, El, Icon, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
@@ -68,14 +68,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(focus_section(
             "overview-needs-you",
             &focus.headline,
+            p.blocked,
             cards(&focus.needs_you),
-            &p,
         ))
         .children(focus_section(
             "overview-to-review",
             "Ready to review",
+            p.done,
             cards(&focus.to_review),
-            &p,
         ))
         .child(elsewhere(focus.working.len(), data.open_issues, &p));
     scrolls(app, "overview", page, &k)
@@ -229,13 +229,13 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
 }
 
 /// The cards under a heading, which goes with the last one.
-fn focus_section(name: &str, title: &str, cards: Vec<El>, p: &Palette) -> Option<El> {
+fn focus_section(name: &str, title: &str, tone: Color, cards: Vec<El>) -> Option<El> {
     (!cards.is_empty()).then(|| {
         col()
             .key(name)
             .w_full()
             .gap(SPACING_1)
-            .child(section_label(title, p))
+            .child(section_label(title, tone))
             .children(cards)
     })
 }

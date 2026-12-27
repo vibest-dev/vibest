@@ -250,13 +250,13 @@ pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
         ])
 }
 
-/// The heading of a group in a list.
-pub fn section_label(label: &str, p: &Palette) -> El {
+/// The heading of a group in a list: `muted_foreground`, or the colour of the state that it says.
+pub fn section_label(label: &str, tone: Color) -> El {
     row()
         .h(LIST_ROW_HEIGHT)
         .px(LIST_ROW_PADDING)
         .center_y()
-        .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground).truncate())
+        .child(text(label).font(TEXT_XS_MEDIUM).color(tone).truncate())
 }
 
 /// A surface that stands out from its pane.

@@ -148,7 +148,7 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
             .key("overview-workflows")
             .w_full()
             .gap(SPACING_1)
-            .child(section_label("Workflows", p))
+            .child(section_label("Workflows", p.muted_foreground))
             .child(card),
     )
 }
