@@ -1,0 +1,60 @@
+name: Cost of the desktop client
+on:
+  push:
+    branches: ["trial/desktop-cost"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ZIG_VERSION: 0.16.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev fonts-noto-core lsof linux-tools-common "linux-tools-$(uname -r)"
+          sudo sysctl kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0
+          perf --version; nproc; lscpu | grep 'Model name'; df -h /
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install
+        working-directory: packages/desktop
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+      - run: |
+          rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
+          cargo install --locked --quiet --debug --git https://github.com/anomalyco/rune --rev "$rune" rune-cli --root "$RUNNER_TEMP/rune"
+          echo "$RUNNER_TEMP/rune/bin" >> "$GITHUB_PATH"
+        working-directory: packages/desktop
+      - run: bash cost/build.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 52028000434
+          github-token: ${{ github.token }}
+          name: cli
+          path: kit
+      - run: bash cost/start.sh
+      - run: |
+          export PATH="$HOME/.local/bin:$(dirname "$(mise which node)"):$PATH"
+          . "$HOME/.agents-env"
+          python3 cost/measure.py
+      - if: always()
+        run: bash cost/profile.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cost
+          path: cost-out/
+          retention-days: 7
