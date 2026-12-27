@@ -1,10 +1,16 @@
 import http from "node:http"
 import type { AddressInfo } from "node:net"
 
+import { Integrations } from "@vibest/core/integration/integration"
+import { Mcp as CoreMcp } from "@vibest/core/mcp"
+import { Provider } from "@vibest/core/provider/provider"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { Deferred, Effect, Layer } from "effect"
+import { TestClock } from "effect/testing"
 import { describe, expect, it } from "vitest"
 
+import { McpCredential } from "../src/credential.ts"
+import { Mcp } from "../src/index.ts"
 import * as McpOAuthCallbackNode from "../src/oauth-callback.node.ts"
 import { McpOAuthCallback } from "../src/oauth-callback.ts"
 import { McpOAuth } from "../src/oauth.ts"
@@ -136,6 +142,65 @@ describe("the OAuth loopback callback", () => {
 
         expect(signedIn.access).toBe("loopback-access")
         expect(as.tokenBodies.at(-1)).toContain("code=code-7")
+      } finally {
+        as.server.close()
+      }
+    })
+  })
+  it("expires an unanswered sign-in after its lifetime and releases its callback port", async () => {
+    await withTempDirAsync("vibest-mcp-expire-port-", async (vibestHome) => {
+      const as = await fakeAuthorizationServer()
+      const probe = http.createServer()
+      await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve))
+      const port = (probe.address() as AddressInfo).port
+      await new Promise<void>((resolve) => probe.close(() => resolve()))
+
+      try {
+        const noProvider = Layer.succeed(
+          Provider.Service,
+          Provider.Service.of({ configured: Effect.succeed({}), definitions: Effect.succeed([]) }),
+        )
+
+        const base = Layer.merge(testMcpEnv(vibestHome), McpOAuthCallbackNode.layer)
+        const integrationsLayer = Integrations.layer.pipe(Layer.provide(Layer.merge(base, noProvider)))
+
+        const env = Layer.merge(
+          Mcp.layer().pipe(Layer.provideMerge(Layer.merge(base, integrationsLayer))),
+          TestClock.layer(),
+        )
+
+        const status = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const mcp = yield* CoreMcp.Service
+              const integrations = yield* Integrations.Service
+              const serverUrl = `${as.base}/mcp`
+
+              yield* mcp.add("expire-port", {
+                type: "remote",
+                url: serverUrl,
+                oauth: {
+                  authServerMetadataUrl: `${as.base}/.well-known/oauth-authorization-server`,
+                  callbackPort: port,
+                },
+              })
+
+              const integrationId = McpCredential.integrationID("expire-port", serverUrl)
+              const first = yield* integrations.oauth.connect(integrationId)
+              expect(new URL(first.url).searchParams.get("redirect_uri")).toBe(`http://127.0.0.1:${port}/callback`)
+
+              yield* TestClock.adjust("11 minutes")
+              const expired = yield* integrations.oauth.status({ integrationId, attemptId: first.attemptID })
+
+              const second = yield* integrations.oauth.connect(integrationId)
+              expect(new URL(second.url).searchParams.get("redirect_uri")).toBe(`http://127.0.0.1:${port}/callback`)
+
+              return expired
+            }),
+          ).pipe(Effect.provide(env)),
+        )
+
+        expect(status.status).toBe("expired")
       } finally {
         as.server.close()
       }
