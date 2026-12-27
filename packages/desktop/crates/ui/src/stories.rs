@@ -22,8 +22,9 @@ use crate::parts::{
 };
 use crate::split::shade;
 use crate::style::{
-    CARD_INSET_X, CODE, INLINE_GAP, INPUT_HEIGHT, QUESTION, READING, ROW_HEIGHT, SIZE_ICON, SIZE_ICON_SM,
-    TEXT_BASE_SEMIBOLD, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON, SIZE_ICON_SM, SPACING_6,
+    TEXT_BASE_SEMIBOLD, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XL_SEMIBOLD,
+    TEXT_XS, TEXT_XS_MEDIUM,
 };
 use crate::theme::Palette;
 use crate::{dialog, icons};
@@ -86,7 +87,7 @@ pub const STORIES: &[Story] = &[
             .more(|app, cx| {
                 let k = cx.kit();
                 let p = k.ext::<Palette>();
-                let command = text("vibest login").font(CODE).color(p.foreground);
+                let command = text("vibest login").font(TEXT_SM_MONO).color(p.foreground);
                 let copy = copy_button(app, "copy-login", "Copy", "vibest login".into(), &k);
                 row().gap(INLINE_GAP).center_y().child(command).child(copy)
             });
@@ -113,7 +114,7 @@ pub const STORIES: &[Story] = &[
                 .words(machine)
                 .here(name == "Pi")
                 .lead(|_, k| icon(&icons::TERMINAL, SIZE_ICON).color(k.ext::<Palette>().muted_foreground))
-                .end(move |_, k| text(machine).font(TEXT_XS).color(k.ext::<Palette>().dim))
+                .end(move |_, k| text(machine).font(TEXT_XS).color(k.ext::<Palette>().muted_foreground))
         };
         let machines = [("This machine", ["Terminal", "Pi"]), ("mac-mini", ["Shell", "Claude"])];
         let sections = machines.map(|(machine, rows)| {
@@ -134,8 +135,8 @@ fn page(groups: Vec<El>) -> El {
     col()
         .w_full()
         .h_full()
-        .padding(24.0)
-        .gap(24.0)
+        .padding(SPACING_6)
+        .gap(SPACING_6)
         .items_start()
         .children(groups)
 }
@@ -319,8 +320,8 @@ fn rows(k: &Kit, count: usize) -> El {
         row()
             .key(format!("row-{at}"))
             .w_full()
-            .h(ROW_HEIGHT)
-            .px(CARD_INSET_X)
+            .h(LIST_ROW_HEIGHT)
+            .px(LIST_ROW_PADDING)
             .gap(INLINE_GAP)
             .center_y()
             .hover(p.accent)
@@ -443,15 +444,15 @@ fn words(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let styles = [
-        ("Question", QUESTION),
-        ("Reading", READING),
+        ("Question", TEXT_XL_SEMIBOLD),
+        ("Reading", TEXT_SM_PROSE),
         ("Title", TEXT_LG_SEMIBOLD),
         ("Heading", TEXT_BASE_SEMIBOLD),
         ("Body", TEXT_SM),
         ("Body medium", TEXT_SM_MEDIUM),
         ("Small", TEXT_XS),
         ("Small medium", TEXT_XS_MEDIUM),
-        ("let code = 0;", CODE),
+        ("let code = 0;", TEXT_SM_MONO),
     ];
     let tones = [
         ("Text", p.foreground),

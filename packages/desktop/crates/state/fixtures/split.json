@@ -40,7 +40,7 @@
             "sessionId": "ses_000000000001FixtureFixture",
             "projectId": "prj_000000000001FixtureFixture",
             "parentSessionId": null,
-            "title": "entry",
+            "title": "Plan the release",
             "agent": "coordinator",
             "harness": "pi",
             "provider": null,

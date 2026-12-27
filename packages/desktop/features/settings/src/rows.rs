@@ -16,8 +16,8 @@ use vibest_ui::icons;
 use vibest_ui::look::for_list;
 use vibest_ui::parts::icon_button;
 use vibest_ui::style::{
-    BORDER_LINE, CARD_INSET_X, CARD_ROUNDED, INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, SPACING_0_5, SPACING_2,
-    SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -179,7 +179,7 @@ pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
     let count = rows.len();
     let card = col()
         .w_full()
-        .px(CARD_INSET_X)
+        .px(SPACING_3)
         .radius(CARD_ROUNDED)
         .border(BORDER_LINE, p.border)
         .fill(p.card);

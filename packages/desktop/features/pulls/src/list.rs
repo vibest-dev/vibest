@@ -20,12 +20,12 @@ use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, empty_state, ringed};
 use vibest_ui::style::{
-    CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST, SIZE_TOOLBAR, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST, SIZE_TOOLBAR, SPACING_1_5, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, filter, note, page};
+use crate::{PULLS, PageId, filter, note, notice_tone, page};
 
 /// The room of the age, so that the counts stand in one line.
 const AGE: f32 = 36.0;
@@ -90,15 +90,15 @@ fn open(app: &mut App, id: PageId, pull: &PullRow, keep: bool, tx: &mut Tx) {
 /// `many` says that the project has more than one repository, whose names tell the rows apart.
 pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
     let Some(pulls) = app[&PULLS][id].page.list() else {
-        return note("Loading pull requests…", p);
+        return note("Loading pull requests…", p.muted_foreground);
     };
     let notice = pulls.list.notice.as_str();
     let Some(list) = pulls.list.value.as_ref().filter(|list| !list.rows.is_empty()) else {
         return match (pulls.list.at, notice.is_empty()) {
-            (_, false) => note(notice, p),
+            (_, false) => note(notice, notice_tone(app, notice, p)),
             (None, _) => note(
                 &no_folder(&app[&STORE]).unwrap_or_else(|| "Loading pull requests…".into()),
-                p,
+                p.muted_foreground,
             ),
             (Some(_), _) => empty_state(
                 "No pull requests yet",
@@ -129,7 +129,7 @@ pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         .min_h(0.0)
         .gap(INLINE_GAP_TIGHT)
         .child(toolbar(app, id, pulls, k))
-        .children((!notice.is_empty()).then(|| small(notice, p.muted_foreground).key("prs-notice")))
+        .children((!notice.is_empty()).then(|| small(notice, notice_tone(app, notice, p)).key("prs-notice")))
         .child(shown)
         .children(searched.map(|searched| small(&searched, p.muted_foreground)))
 }
@@ -268,7 +268,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         .w_full()
         .h(LIST_ROW_TWO_LINES)
         .px(LIST_ROW_PADDING)
-        .py(CARD_INSET_Y)
+        .py(SPACING_1_5)
         .gap(INLINE_GAP)
         .center_y()
         .radius(LIST_ROW_ROUNDED)

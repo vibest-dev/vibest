@@ -22,7 +22,6 @@ use crate::work::Job;
 const REFRESH: Duration = Duration::from_secs(60);
 /// So soon GitHub knows whether a pull request can be merged.
 const SOON: Duration = Duration::from_secs(3);
-const UNREADABLE: &str = "Cannot preview this diff";
 
 /// What was asked from GitHub, and why the last question had no answer.
 pub struct Asked<T> {
@@ -118,10 +117,12 @@ pub const SECTIONS: [Section; 5] = [
 pub enum Patch {
     #[default]
     Unread,
-    Reading(Job<Result<String, String>>),
+    Reading(Job<Result<Option<String>, String>>),
     Read(String),
-    /// Why GitHub gave none; the files are listed.
-    Missing(String),
+    /// It cannot be previewed; the files are listed.
+    Missing,
+    /// Why GitHub did not give them; the files are listed.
+    Failed(String),
 }
 
 /// The page of one pull request.
@@ -270,8 +271,9 @@ impl PullsPage {
             && let Some(patch) = job.take()
         {
             self.detail.patch = match patch {
-                Ok(patch) if patch.contains("diff --git ") => Patch::Read(patch),
-                _ => Patch::Missing(UNREADABLE.into()),
+                Ok(Some(patch)) => Patch::Read(patch),
+                Ok(None) => Patch::Missing,
+                Err(why) => Patch::Failed(why),
             };
         }
         let taken = match self.asking.take_if(|asking| asking.is_ready()) {
@@ -457,7 +459,7 @@ impl PullsPage {
 
     /// Asks at once, also for a diff that GitHub did not give.
     pub fn refresh(&mut self, store: &Store) {
-        if matches!(self.detail.patch, Patch::Missing(_)) {
+        if matches!(self.detail.patch, Patch::Missing | Patch::Failed(_)) {
             self.detail.patch = Patch::Unread;
         }
         self.read_patch(store);

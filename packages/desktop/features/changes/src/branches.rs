@@ -47,7 +47,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
         .child(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground))
         .child(title_text.truncate().shrink().min_w(0.0))
         .children(name)
-        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.dim));
+        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
     Menu::new(MENU)
         .trigger(button)
         .open(changes.branches.is_open())
@@ -71,7 +71,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let mut menu = Menu::new(MENU).min_width(SIZE_POPOVER).max_width(SIZE_POPOVER);
     let options = changes.page.options();
     if options.is_empty() {
-        menu = menu.item(menu_note(&note(app)));
+        menu = menu.item(menu_note(&note(app).0));
     }
     for option in options {
         let (project, key) = (target.place.project.clone(), option.key.clone());

@@ -10,7 +10,7 @@ use rune::{El, col, row, text};
 use rune_kit::Kit;
 use rune_kit::diff::{Annotation, DiffState, parse};
 use vibest_client::changes_page::ChangesPage;
-use vibest_client::preview::Content;
+use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
@@ -24,7 +24,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
-use crate::{CHANGES, comments, unreadable, with_page};
+use crate::{CHANGES, comments, unread_tone, unreadable, with_page};
 
 /// The lines of the open file.
 pub const LINES: &str = "diff-lines";
@@ -77,20 +77,25 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         FileStatus::Deleted => "Deleted",
         FileStatus::Conflicted => "Unmerged",
     };
-    let picture = page.picture().map(|picture| match picture.content() {
-        Content::Message(words) => words.as_str(),
-        _ => "",
-    });
-    let words = if let Some(words) = picture {
-        (!words.is_empty()).then(|| words.to_string())
+    let unread = unread_tone(app, p);
+    let said = |words: &str| Some((words.to_string(), p.muted_foreground));
+    let picture = page.picture().map(Preview::content);
+    let words = if let Some(picture) = picture {
+        match picture {
+            Content::Message(words) if !words.is_empty() => said(words),
+            Content::Unread(why) => Some((why.clone(), unread)),
+            _ => None,
+        }
     } else if page.is_loading() {
-        Some("Loading this diff…".to_string())
+        said("Loading this diff…")
     } else if let Some(problem) = page.unread() {
-        Some(unreadable("this diff", problem))
+        Some((unreadable("this diff", problem), unread))
     } else if shown.diff.files().is_empty() && !shown.patch.is_empty() {
-        Some("Cannot preview this diff".into())
+        said("Cannot preview this diff")
+    } else if shown.more > 0 {
+        said(&format!("… {} more lines", shown.more))
     } else {
-        (shown.more > 0).then(|| format!("… {} more lines", shown.more))
+        None
     };
     let path = text(file.path.as_str()).font(TEXT_XS_MEDIUM).color(p.foreground);
     let seen = icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(open))
@@ -128,8 +133,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
             },
         ),
     };
-    let words =
-        words.map(|words| note(text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full()).key("diff-note"));
+    let words = words.map(|(words, tone)| note(text(words).font(TEXT_XS).color(tone).wrap().w_full()).key("diff-note"));
     // It ends the lines, or stands in their place.
     let (instead, after) = match shown.diff.files().is_empty() {
         true => (words, None),

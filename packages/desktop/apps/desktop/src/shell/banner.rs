@@ -15,8 +15,8 @@ use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{beside_lights, pill, working_mark};
 use vibest_ui::stories::{self, Story};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, CARD_INSET_X, CARD_INSET_Y, CODE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON,
-    TEXT_SM, TEXT_SM_MEDIUM,
+    BORDER_LINE, BUTTON_ICON_XS_SIZE, CARD_ROUNDED, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SPACING_1_5,
+    SPACING_3, SPACING_6, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
 };
 use vibest_ui::theme::Palette;
 
@@ -44,7 +44,7 @@ pub const STORIES: &[Story] = &[("banner", |app| {
             message: "This client is newer than the server.".into(),
             action: action.map(Into::into),
         };
-        col().w_full().padding(24.0).gap(24.0).children([
+        col().w_full().padding(SPACING_6).gap(SPACING_6).children([
             card(app, &Problem::NotRunning, Start::Offered, &k),
             card(app, &Problem::NotRunning, Start::Runs, &k),
             card(app, &Problem::NotRunning, Start::Missing, &k),
@@ -94,7 +94,7 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         Problem::Refused { message, action: None } => ("vibest refused the connection", message.clone()),
     };
     let install = is_missing.then(|| {
-        let line = text(INSTALL).font(CODE).color(p.foreground);
+        let line = text(INSTALL).font(TEXT_SM_MONO).color(p.foreground);
         row()
             .key("install-vibest")
             .center_y()
@@ -131,10 +131,10 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         .min_w(0.0)
         .center_y()
         .gap(INLINE_GAP)
-        .px(CARD_INSET_X)
-        .py(CARD_INSET_Y)
-        .radius(RADIUS_MD)
-        .border(1.0, k.c.warning.border)
+        .px(SPACING_3)
+        .py(SPACING_1_5)
+        .radius(CARD_ROUNDED)
+        .border(BORDER_LINE, k.c.warning.border)
         .fill(p.background)
         .child(icon(&glyphs::WARNING, SIZE_ICON).color(k.c.warning.icon))
         .child(words)

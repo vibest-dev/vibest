@@ -11,7 +11,7 @@ use rune::{Cursor, Drag, El, PayloadHover, PayloadHoverPhase, Phase, PointerEven
 use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
-use crate::style::{CONTROL_INSET_X, GAP, RADIUS_LG, RADIUS_XS, ROW_HEIGHT, TEXT_XS_MEDIUM};
+use crate::style::{BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, GAP, RADIUS_LG};
 use crate::theme::Palette;
 
 /// A press that moves less than this is a click.
@@ -151,12 +151,12 @@ fn feedback(app: &mut App, hover: &PayloadHover, offered: Option<Over>, tx: &mut
 
 fn badge(words: &str, p: &Palette) -> El {
     row()
-        .h(ROW_HEIGHT)
-        .px(CONTROL_INSET_X)
+        .h(BADGE_HEIGHT)
+        .px(BADGE_PADDING)
         .center_y()
-        .radius(RADIUS_XS)
+        .radius(BADGE_ROUNDED)
         .fill(p.primary)
-        .child(text(words).font(TEXT_XS_MEDIUM).color(p.primary_foreground))
+        .child(text(words).font(BADGE_TYPOGRAPHY).color(p.primary_foreground))
 }
 
 /// Covers what a drop gets of the element it is over: the half on that side, or all of it.

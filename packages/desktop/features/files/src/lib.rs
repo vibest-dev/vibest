@@ -14,9 +14,10 @@ mod path;
 mod preview;
 mod tree;
 
-use rune::{Cx, El, Transition, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, Transition, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
+use vibest_client::folder::Folder;
 use vibest_client::panel_pages::{PageId, Pages};
 use vibest_client::preview::Content;
 use vibest_client::store::{STORE, Store};
@@ -25,7 +26,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, segmented};
+use vibest_ui::parts::{icon_button, segmented, unread_tone};
 use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TOOLBAR, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
@@ -249,6 +250,15 @@ fn folder_name(folder: Option<&str>) -> &str {
 
 /// Says what there is instead of files.
 fn note(words: &str, p: &Palette) -> El {
-    let words = text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
+    said(words, p.muted_foreground)
+}
+
+/// Says why the files of this folder could not be read.
+fn unread(app: &App, folder: &Folder, why: &str, p: &Palette) -> El {
+    said(why, unread_tone(app[&STORE].is_away(folder.root().on.as_deref()), p))
+}
+
+fn said(words: &str, tone: Color) -> El {
+    let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
     col().w_full().padding(EDGE).child(words)
 }

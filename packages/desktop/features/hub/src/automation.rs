@@ -23,7 +23,7 @@ use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::style::{
-    CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_SM,
+    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SPACING_0_5, SPACING_2, SPACING_3, TEXT_SM,
     TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
@@ -159,7 +159,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
         let words = if is_open { "Show less" } else { "Show all" };
         row()
             .key(format!("automation-fold-{}", title.to_lowercase()))
-            .px(CARD_INSET_X)
+            .px(SPACING_3)
             .py(ROW_PAD)
             .radius(RADIUS_MD)
             .hover_fill(p.accent)
@@ -177,7 +177,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .h(LIST_ROW_HEIGHT)
-        .px(CARD_INSET_X)
+        .px(SPACING_3)
         .child(text(title).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(note(count.to_string(), &p));
     let items = items.into_iter().take(rows);
@@ -226,8 +226,8 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         .key(format!("automation-{}", key.1))
         .w_full()
         .center_y()
-        .gap(CARD_INSET_X)
-        .px(CARD_INSET_X)
+        .gap(SPACING_3)
+        .px(SPACING_3)
         .py(ROW_PAD)
         .radius(RADIUS_MD)
         .children(group.map(|group| tile(app, group)))

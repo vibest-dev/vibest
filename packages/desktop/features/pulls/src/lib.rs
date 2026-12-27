@@ -11,7 +11,7 @@ mod list;
 mod next;
 mod page;
 
-use rune::{Cx, El, TextEdit, Transition, Tx, col, text};
+use rune::{Color, Cx, El, TextEdit, Transition, Tx, col, text};
 use rune_kit::diff::{DiffState, parse};
 use rune_kit::{KitCx as _, MenuState};
 use vibest_client::files_page::no_folder;
@@ -22,7 +22,8 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::pulls::PullRow;
+use vibest_state::pulls::{OFFLINE, PullRow};
+use vibest_ui::parts::unread_tone;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
@@ -112,7 +113,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let p = k.ext::<Palette>();
     let page = &app[&PULLS][id].page;
     let shown = match (page.project(), page.pull()) {
-        (None, _) => note(&no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()), &p),
+        (None, _) => note(
+            &no_folder(&app[&STORE]).unwrap_or_else(|| NO_GITHUB.into()),
+            p.muted_foreground,
+        ),
         (Some(_), Some(pull)) => page::view(app, cx, id, pull, &k, &p),
         (Some((_, github)), None) => list::view(app, id, github.repositories.len() > 1, &k, &p),
     };
@@ -129,13 +133,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         .transition(Transition::none())
 }
 
+/// The colour of why GitHub gave no answer. That this computer is offline is no failure.
+fn notice_tone(app: &App, notice: &str, p: &Palette) -> Color {
+    let place = app[&STORE].project_place();
+    let on = place.as_ref().and_then(|place| place.place.on.as_deref());
+    unread_tone(notice == OFFLINE || app[&STORE].is_away(on), p)
+}
+
 /// Says what there is instead of pull requests.
-fn note(words: &str, p: &Palette) -> El {
-    let words = text(words)
-        .font(TEXT_SM)
-        .color(p.muted_foreground)
-        .wrap()
-        .w_full()
-        .key("prs-note");
+fn note(words: &str, tone: Color) -> El {
+    let words = text(words).font(TEXT_SM).color(tone).wrap().w_full().key("prs-note");
     col().w_full().padding(CONTROL_INSET_X).child(words)
 }

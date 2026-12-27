@@ -4,7 +4,7 @@
 //! A look at a terminal without leaving the page: the terminal over the window, the way to its tab and the pin, and for a
 //! session the question it asks in Attention, its changes, the ways to keep it and its end.
 
-use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el, row, spacer, text};
+use rune::{Cx, El, PointerButton, PointerEvent, Tx, col, el, row, spacer, text};
 use rune_kit::headless::Dialog;
 use rune_kit::{Kit, KitCx as _, popover};
 use vibest_client::store::{STORE, Store, ask_key};
@@ -133,8 +133,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 close(app);
             }
         });
-    let sheet =
-        popover::raised(&k, sheet, RADIUS_XL).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    let sheet = popover::raised(&k, sheet, RADIUS_XL).transition(motion::sheet());
     Dialog::new("peek")
         .open(true)
         .modal(true)

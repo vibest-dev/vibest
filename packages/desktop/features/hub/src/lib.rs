@@ -10,7 +10,7 @@ mod automation;
 mod form;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Kit, KitCx as _, Markdown, MarkdownStyle};
+use rune_kit::{Kit, KitCx as _, Markdown};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
@@ -65,7 +65,6 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, body: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let unread = unread_lines(&store.snapshot().state, list);
     let title = text(title).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
     let bar = match store.sidebar_open() {
         true => bar.pl(PAGE_X),
@@ -86,7 +85,7 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
                 .wrap()
                 .w_full(),
         )
-        .children(unread.into_iter().map(|line| note(line, &p).wrap().w_full()))
+        .children(unread(app, list, &p))
         .child(body);
     col()
         .w_full()
@@ -174,19 +173,22 @@ fn line(words: impl Into<String>, p: &Palette) -> El {
     text(words.into()).font(TEXT_SM).color(p.foreground)
 }
 
+/// A line for each machine that could not say its part of a list.
+fn unread(app: &App, list: &List, p: &Palette) -> Vec<El> {
+    let lines = unread_lines(&app[&STORE].snapshot().state, list).into_iter();
+    let line = |why: String| text(why).font(TEXT_XS).color(p.destructive_foreground).wrap().w_full();
+    lines.map(line).collect()
+}
+
 fn note(words: impl Into<String>, p: &Palette) -> El {
     text(words.into()).font(TEXT_XS).color(p.muted_foreground)
 }
 
 fn prose(name: String, words: &str, k: &Kit) -> El {
-    written(name, words, &markdown_look(k))
-}
-
-fn written(name: String, words: &str, look: &MarkdownStyle) -> El {
     Markdown::new(words)
         .key(name)
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .render(look)
+        .render(&markdown_look(k))
 }
 
 /// Markdown that scrolls past this height.

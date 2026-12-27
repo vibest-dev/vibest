@@ -23,6 +23,7 @@ use vibest_state::model::{Session, is_disconnected};
 use vibest_state::panel_state::{PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
 use vibest_state::pulls::PullRow;
+use vibest_ui::parts;
 use vibest_ui::stories::Story;
 use vibest_ui::theme::Palette;
 
@@ -121,12 +122,9 @@ fn pulls(app: &App) -> &[PullRow] {
     app[&OTHERS].map_or(&[], |others| (others.pulls)(app))
 }
 
-/// The colour of why something could not be loaded. That its machine is away is no failure.
+/// The colour of why something of this machine could not be loaded.
 fn unread_tone(app: &App, environment_id: &str, p: &Palette) -> Color {
-    match is_disconnected(&app[&STORE].snapshot().state, environment_id) {
-        true => p.muted_foreground,
-        false => p.destructive_foreground,
-    }
+    parts::unread_tone(is_disconnected(&app[&STORE].snapshot().state, environment_id), p)
 }
 
 /// Lets a page scroll in the room that is left, with a bar beside it.

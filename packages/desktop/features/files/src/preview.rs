@@ -19,6 +19,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
 use vibest_ui::style::{EDGE, SPACING_4, TEXT_SM, markdown_look};
 use vibest_ui::theme::Palette;
@@ -211,14 +212,16 @@ fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
 
 pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
+    let message = |words: &str, tone| {
+        let words = text(words).font(TEXT_SM).color(tone).wrap().w_full();
+        col().key("file-message").w_full().padding(EDGE).child(words)
+    };
     match files.page.preview().content() {
-        Content::Message(message) => col().key("file-message").w_full().padding(EDGE).child(
-            text(message.as_str())
-                .font(TEXT_SM)
-                .color(p.muted_foreground)
-                .wrap()
-                .w_full(),
-        ),
+        Content::Message(words) => message(words, p.muted_foreground),
+        Content::Unread(why) => {
+            let on = files.page.file().and_then(|file| file.on.as_deref());
+            message(why, unread_tone(app[&STORE].is_away(on), p))
+        }
         Content::Image(_) => image(&files.preview, p),
         Content::Text {
             document: Some(document),

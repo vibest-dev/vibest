@@ -19,14 +19,14 @@ use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::parts::{badge, icon_button, pill};
 use vibest_ui::style::{
-    CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_MD,
-    SIZE_ICON_SM, SIZE_TOOLBAR, TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_MD, SIZE_ICON_SM,
+    SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
     markdown_look,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, next, with_page};
+use crate::{PULLS, PageId, next, notice_tone, with_page};
 
 pub fn scope(url: &str) -> String {
     format!("pull-{url}")
@@ -54,16 +54,15 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .gap(INLINE_GAP)
         .child(header(app, id, pull, state, detail, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
-        let words = if notice.is_empty() {
-            "Loading pull request…"
-        } else {
-            notice
+        let (words, tone) = match notice {
+            "" => ("Loading pull request…", p.muted_foreground),
+            notice => (notice, notice_tone(app, notice, p)),
         };
         // The parts are there for the keyboard before what is in them.
         let shown = page.map(|page| page.section).unwrap_or_default();
         return shell
             .child(tabs(cx, id, None, shown, p))
-            .child(line(words, p).key("pull-note"));
+            .child(line(words, tone).key("pull-note"));
     };
     let title = text(detail.title.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground);
     let author = detail.author.as_deref();
@@ -79,7 +78,7 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
     shell
         .child(col().w_full().px(CONTROL_INSET_X).child(title.wrap().w_full()))
         .child(branches)
-        .children((!notice.is_empty()).then(|| cut(notice, p).key("pull-notice")))
+        .children((!notice.is_empty()).then(|| cut(notice, notice_tone(app, notice, p)).key("pull-notice")))
         .children(next::line(app, id, page, k, p))
         .child(tabs(cx, id, Some(detail), page.section, p))
         .child(part(app, id, pull, page, detail, k, p))
@@ -237,10 +236,12 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {
-        Patch::Missing(why) => Some(line(why, p).key("pull-missing")),
+        Patch::Missing => Some(line("Cannot preview this diff", p.muted_foreground)),
+        Patch::Failed(why) => Some(line(&format!("Can't read this diff. {why}"), notice_tone(app, why, p))),
         _ => None,
     };
-    let empty = |words: &str| (vec![line(words, p)], None);
+    let missing = missing.map(|line| line.key("pull-missing"));
+    let empty = |words: &str| (vec![line(words, p.muted_foreground)], None);
     let markdown = |name: String, words: &str| {
         Markdown::new(words)
             .key(name)
@@ -298,19 +299,19 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         .gap(INLINE_GAP_TIGHT)
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
-        .children(more.map(|more| cut(&more, p)));
+        .children(more.map(|more| cut(&more, p.muted_foreground)));
     let key = id.key(&format!("pull-{number}-{:?}", page.section));
     k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
 }
 
-fn line(words: &str, p: &Palette) -> El {
-    let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
+fn line(words: &str, tone: Color) -> El {
+    let words = text(words).font(TEXT_SM).color(tone).wrap().w_full();
     col().w_full().px(CONTROL_INSET_X).child(words)
 }
 
-/// Says how much of a list is shown.
-pub fn cut(words: &str, p: &Palette) -> El {
-    let words = text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
+/// A small line, such as how much of a list is shown.
+pub fn cut(words: &str, tone: Color) -> El {
+    let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
     col().w_full().px(CONTROL_INSET_X).child(words)
 }
 
@@ -379,6 +380,6 @@ fn review(review: &PullReview, p: &Palette) -> El {
         .w_full()
         .gap(INLINE_GAP_TIGHT)
         .px(CONTROL_INSET_X)
-        .py(CARD_INSET_Y)
+        .py(SPACING_1_5)
         .child(head)
 }

@@ -20,8 +20,8 @@ use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button};
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, SIDEBAR_FOOTER, SIDEBAR_MENU_BUTTON_HEIGHT,
-    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_ICON, SPACING_1, SPACING_2, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_ROUNDED,
+    SIZE_ICON, SPACING_1, SPACING_2, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -207,7 +207,7 @@ fn footer(k: &Kit) -> El {
         .on_press(|app: &mut App, _: &mut Tx| app[&STORE].open(Page::Settings));
     row()
         .w_full()
-        .h(SIDEBAR_FOOTER)
+        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
         // The glyph stands under those of the rows.
         .px(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.0)
         .center_y()

@@ -343,6 +343,8 @@ Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts
 - `xs_medium` in `muted_foreground` is the heading of every group in a list. One that says a state and names no group has the
   colour of that state: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
 - `sm_mono` in the chat, the diff and the terminal alike.
+- Markdown looks the same wherever it stands: its first heading `lg_semibold`, its second `base_semibold`, any other as large as
+  the text and as bold as a heading.
 
 ## Layout
 
@@ -407,7 +409,8 @@ the 50 % that Rune's kit fixes.
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
-- **Card.** `card` with a line, no shadow. Cards in a column stand `1` from it and from each other.
+- **Card.** `card` with a line, no shadow. Cards in a column stand `1` from it and from each other. In the chat its words begin `3`
+  from the line at the sides, as in a field.
 - **Badge.** Tint and word of one colour, optional icon. The state of an agent is a coloured word without a ground.
 - **Key cap.** On `accent`, without a line.
 - **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a
@@ -418,7 +421,8 @@ the 50 % that Rune's kit fixes.
 
 ## Do's and Don'ts
 
-- Do take a size, colour or text style from here. A number in a view is only for its own measure, such as a column's width.
+- Do take a size, colour or text style from here. A number in a view is only for its own measure, such as a column's width: a
+  test of the desktop client refuses any other.
 - Do add a value here first when none fits, with its reason.
 - Don't mark what is chosen in any other way than by its fill.
 - Don't use colour for decoration, or `link` for a state.

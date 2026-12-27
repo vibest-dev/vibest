@@ -3,7 +3,8 @@
   "programs": [
     {
       "words": ["gh", "repos/acme/vibest/pulls/31"],
-      "code": 1
+      "code": 1,
+      "stderr": "gh: Server Error (HTTP 502)\n"
     },
     {
       "words": [
@@ -59,6 +60,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"pull-missing\")",
+    "any(.elements[]; .text == \"Can't read this diff. Server Error (HTTP 502)\")",
     "any(.elements[]; .key == \"pull-file-app/cart.go\")",
     "any(.elements[]; (.text // \"\") | contains(\"Showing the first 2 of 240 files.\"))"
   ]

@@ -5,6 +5,7 @@
 use serde_json::json;
 use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
+use vibest_state::machine_links::is_away;
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
 use vibest_state::panel_tabs::{FileMark, FilePull, IssueRef, PanelFile, PanelTab};
@@ -37,6 +38,11 @@ impl Store {
     pub fn project_place(&self) -> Option<ProjectPlace<'_>> {
         let place = launch::place_of(self.member()?);
         place_in(self.group()?, self.followed(), None, Some(&place))
+    }
+
+    /// Nothing on this hc machine can be read now. None is this computer.
+    pub fn is_away(&self, on: Option<&str>) -> bool {
+        is_away(&self.snapshot.state.environments, on)
     }
 
     /// The folder whose files and changes the panel shows: the one a terminal without a session is in while it has the

@@ -2,7 +2,7 @@
   "fixture": "../state/fixtures/machines.json",
   "answers": {
     "GET /api/session/ses_000000000002FixtureFixture/read 00000000-0000-4000-8000-000000000001": {
-      "text": "$ vibest ls\nentry  working"
+      "text": "$ vibest ls\nPlan the release  working"
     }
   },
   "events": [
@@ -30,5 +30,5 @@
       "name": "Enter"
     }
   ],
-  "expect": ["any(.elements[]; .text == \"$ vibest ls\")", "any(.elements[]; .text == \"entry  working\")"]
+  "expect": ["any(.elements[]; .text == \"$ vibest ls\")", "any(.elements[]; .text == \"Plan the release  working\")"]
 }
