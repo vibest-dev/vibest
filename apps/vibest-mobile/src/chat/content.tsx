@@ -57,13 +57,13 @@ function Drawn({ content, step }: { content: StepContent; step: Step }) {
         </View>
       ))
     case "answers":
-      return content.answers.map(({ question, answer }, n) => (
+      return content.answers.map(({ question, choices, answer }, n) => (
         <View key={n}>
           <Txt color={theme.mutedForeground} kind="subhead" selectable>
             {question}
           </Txt>
           <Txt kind="subhead" selectable>
-            {answer === "" ? "Not answered" : answer}
+            {[...choices.map((choice) => `• ${choice}`), answer === "" ? "Not answered" : answer].join("\n")}
           </Txt>
         </View>
       ))

@@ -18,9 +18,9 @@ const [WHERE, WHOM, WHEN] = ["Where should it show?", "Whom do we tell?", "Which
 const ANSWERS = {
   type: "answers",
   answers: [
-    { question: WHERE, answer: 'In the cart, as "about Friday"' },
-    { question: WHOM, answer: "The shop, The warehouse" },
-    { question: WHEN, answer: "" },
+    { question: WHERE, choices: [], answer: 'In the cart, as "about Friday"' },
+    { question: WHOM, choices: [], answer: "The shop, The warehouse" },
+    { question: WHEN, choices: [], answer: "" },
   ],
 }
 
@@ -162,17 +162,21 @@ describe("a question, a plan and a to-do list", () => {
 
     expect(contentOf("claude", recorded("AskUserQuestion", { questions: asked }, output))).toEqual({
       type: "answers",
-      answers: [{ question: [WHERE, WHOM, WHEN].join("\n"), answer: "Ask me tomorrow" }],
+      answers: [{ question: [WHERE, WHOM, WHEN].join("\n"), choices: [], answer: "Ask me tomorrow" }],
     })
   })
 
-  it("shows a question the person declined without an answer", () => {
-    const declined = Transcript.toolResult(called("AskUserQuestion", { questions: asked.slice(0, 1) }), {
-      failed: true,
-    })
+  it.each(CASES.filter(([, , , , shown]) => shown === ANSWERS))(
+    "%s %s: a question that ended before an answer keeps its choices",
+    (harness, toolName, input) => {
+      const choices = ["The shop", "The warehouse"]
 
-    expect(contentOf("claude", declined)).toEqual({ type: "answers", answers: [{ question: WHERE, answer: "" }] })
-  })
+      expect(contentOf(harness, Transcript.toolResult(called(toolName, input), { failed: true }))).toEqual({
+        type: "answers",
+        answers: [WHERE, WHOM, WHEN].map((question) => ({ question, choices, answer: "" })),
+      })
+    },
+  )
 
   it("leaves a tool without a type one line, whatever its name and title are", () => {
     const steps = stepsOf("pi", [

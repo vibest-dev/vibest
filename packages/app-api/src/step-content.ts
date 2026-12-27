@@ -9,6 +9,7 @@ export interface Todo {
 
 export interface Answered {
   readonly question: string
+  readonly choices: readonly string[]
   readonly answer: string
 }
 
@@ -47,9 +48,14 @@ const asks = <I, O>(
     const output = recorded(part)
     const isUnknown = part.state === "output-available" && output === undefined
 
-    return input === undefined || isUnknown ? null : { type: "answers", answers: answersIn(input, output) }
+    if (input === undefined || isUnknown) return null
+    const answers = answersIn(input, output)
+
+    return { type: "answers", answers: output === undefined ? answers : answers.map((of) => ({ ...of, choices: [] })) }
   }
 }
+
+const labelsOf = (options: ReadonlyArray<{ readonly label: string }>) => options.map(({ label }) => label)
 
 const plans =
   (planIn: (part: Transcript.ToolPart) => string | null | undefined): Read =>
@@ -99,11 +105,12 @@ const READERS: Readers = {
   claude: {
     AskUserQuestion: asks(claude.AskUserQuestion, ({ questions }, output) =>
       output?.response === undefined
-        ? questions.map(({ question }) => ({
+        ? questions.map(({ question, options }) => ({
             question,
+            choices: labelsOf(options),
             answer: [output?.answers[question], output?.annotations?.[question]?.notes].filter(Boolean).join(", "),
           }))
-        : [{ question: questions.map(({ question }) => question).join("\n"), answer: output.response }],
+        : [{ question: questions.map(({ question }) => question).join("\n"), choices: [], answer: output.response }],
     ),
     ExitPlanMode: plans((part) => claudePlan.recorded(part)?.plan ?? claudePlan.given(part)?.plan),
     TodoWrite: lists((part) =>
@@ -114,13 +121,21 @@ const READERS: Readers = {
   },
   opencode: {
     question: asks(opencode.question, ({ questions }, output) =>
-      questions.map(({ question }, n) => ({ question, answer: output?.answers[n]?.join(", ") ?? "" })),
+      questions.map(({ question, options }, n) => ({
+        question,
+        choices: labelsOf(options),
+        answer: output?.answers[n]?.join(", ") ?? "",
+      })),
     ),
     todowrite: lists((part) => openCodeTodos(part)?.todos.map(({ status, content }) => todo(status, content))),
   },
   grok: {
     AskQuestion: asks(grok.AskQuestion, ({ questions }, output) =>
-      questions.map(({ prompt }, n) => ({ question: prompt, answer: output?.answers[n]?.chosen.join(", ") ?? "" })),
+      questions.map(({ prompt, options }, n) => ({
+        question: prompt,
+        choices: labelsOf(options),
+        answer: output?.answers[n]?.chosen.join(", ") ?? "",
+      })),
     ),
     CreatePlan: plans((part) => grokPlan(part)?.plan),
     UpdateTodos: readGrokTodos,
@@ -128,7 +143,7 @@ const READERS: Readers = {
   },
   agy: {
     ask_question: asks(agy.ask_question, ({ questions }, output) =>
-      questions.map(({ question }, n) => ({ question, answer: output?.answers[n] ?? "" })),
+      questions.map(({ question, options }, n) => ({ question, choices: options, answer: output?.answers[n] ?? "" })),
     ),
     update_steps: lists((part) => agySteps(part)?.steps.map(({ status, title }) => todo(status, title))),
   },
