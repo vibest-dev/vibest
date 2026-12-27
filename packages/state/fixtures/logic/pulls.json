@@ -86,7 +86,7 @@
       ],
       "of": "open"
     },
-    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } r1: repository(owner: \"shop\", name: \"api\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } r1: repository(owner: \"shop\", name: \"api\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"
   },
   {
     "rule": "the merged ones are read with another",
@@ -97,7 +97,7 @@
       ],
       "of": "merged"
     },
-    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+    "answer": "query { r0: repository(owner: \"shop\", name: \"web\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
   },
   {
     "rule": "the page of a pull request is read with another",
@@ -397,11 +397,7 @@
           "additions": 13,
           "deletions": 5,
           "updatedAt": 1770120000000,
-          "blockers": [
-            "checks",
-            "conflicts",
-            "changes"
-          ],
+          "blockers": [],
           "agent": "Fix cart totals"
         },
         {

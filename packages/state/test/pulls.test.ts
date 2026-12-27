@@ -81,6 +81,8 @@ describe("pull request list", () => {
     expect(query).toContain('r0: repository(owner: "shop", name: "web")')
     expect(query).toContain('r1: repository(owner: "shop", name: "api")')
     expect(query.match(/pullRequests\(first: 100, states: MERGED,/g)).toHaveLength(2)
+    expect(query).not.toMatch(/mergeable|statusCheckRollup/)
+    expect(listQuery(["shop/web"], "open")).toMatch(/mergeable .*statusCheckRollup/)
   })
 
   it("names an agent on a branch only when one session works on it", () => {
@@ -189,7 +191,7 @@ describe("pull request list", () => {
     expect(numbers({ query: "#1" })).toEqual([12, 13])
     expect(numbers({ query: "DISCOUNTS" })).toEqual([12, 13, 8])
     expect(numbers({ states: new Set(["draft"]) })).toEqual([13])
-    expect(numbers({ blockers: new Set(["conflicts"]) })).toEqual([12, 8])
+    expect(numbers({ blockers: new Set(["conflicts"]) })).toEqual([12])
     expect(numbers({ agents: new Set(["Nobody"]) })).toEqual([])
   })
 

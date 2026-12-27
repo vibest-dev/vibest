@@ -34,9 +34,9 @@ interface ListedPull {
   readonly deletions: number
   readonly updatedAt: string
   readonly headRefName: string
-  readonly mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
-  readonly reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
-  readonly commits: { readonly nodes: readonly { commit: { statusCheckRollup: { state: string } | null } }[] }
+  readonly mergeable?: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
+  readonly reviewDecision?: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
+  readonly commits?: { readonly nodes: readonly { commit: { statusCheckRollup: { state: string } | null } }[] }
 }
 
 export interface GitHubRepository {
@@ -58,10 +58,9 @@ export interface PullRow {
   readonly agent: string | null
 }
 
-const ROW = `fragment Row on PullRequest {
-  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-}`
+const ROW = "number title url state isDraft additions deletions updatedAt headRefName"
+
+const STEPS = "mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }"
 
 export const repositoryQuery = (name: string, index: number, fields: string) => {
   const [owner, repo] = name.split("/")
@@ -74,15 +73,16 @@ export type Connection = "open" | "merged" | "closed"
 export const CONNECTIONS: readonly Connection[] = ["open", "merged", "closed"]
 
 export const listQuery = (names: readonly string[], of: Connection): string => {
-  const newest = `pullRequests(first: 100, states: ${of.toUpperCase()}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }`
+  const row = of === "open" ? `${ROW} ${STEPS}` : ROW
+  const newest = `pullRequests(first: 100, states: ${of.toUpperCase()}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ${row} } }`
 
-  return `query { ${names.map((name, i) => repositoryQuery(name, i, newest)).join(" ")} } ${ROW}`
+  return `query { ${names.map((name, i) => repositoryQuery(name, i, newest)).join(" ")} }`
 }
 
 export const pullState = (state: GitHubState, draft: boolean): PullState =>
   state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : draft ? "draft" : "open"
 
-const checksOf = (pull: ListedPull): string | undefined => pull.commits.nodes[0]?.commit.statusCheckRollup?.state
+const checksOf = (pull: ListedPull): string | undefined => pull.commits?.nodes[0]?.commit.statusCheckRollup?.state
 
 const progress = (pull: ListedPull): Progress[] => {
   if (pull.state !== "OPEN") return []
@@ -98,6 +98,8 @@ const progress = (pull: ListedPull): Progress[] => {
 }
 
 const blockers = (pull: ListedPull): Blocker[] => {
+  if (pull.state !== "OPEN") return []
+
   const checks = checksOf(pull)
 
   return [

@@ -4,7 +4,7 @@
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"
       ],
       "once": true,
       "code": 1,
@@ -13,7 +13,7 @@
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
       ],
       "once": true,
       "code": 1,
@@ -22,7 +22,7 @@
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
       ],
       "once": true,
       "code": 1,
@@ -31,21 +31,21 @@
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"
       ],
       "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":1,\"nodes\":[{\"number\":31,\"title\":\"Include discounts in the cart total\",\"url\":\"https://github.com/acme/vibest/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":137,\"deletions\":31,\"updatedAt\":\"2026-12-23T12:00:00Z\",\"headRefName\":\"fix/cart\",\"mergeable\":\"CONFLICTING\",\"reviewDecision\":\"CHANGES_REQUESTED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"FAILURE\"}}}]}}]}}}}"
     },
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
       ],
       "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
     },
     {
       "words": [
         "gh",
-        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } } } } fragment Row on PullRequest {\n  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision\n  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }\n}"
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
       ],
       "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
     },

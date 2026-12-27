@@ -140,10 +140,9 @@ impl Progress {
     }
 }
 
-const ROW: &str = "fragment Row on PullRequest {
-  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-}";
+const ROW: &str = "number title url state isDraft additions deletions updatedAt headRefName";
+/// Only an open one has steps before it. They are what GitHub takes long for.
+const STEPS: &str = " mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
 
 pub(crate) fn repository_query(name: &str, index: usize, fields: &str) -> String {
     let (owner, name) = name.split_once('/').unwrap_or((name, ""));
@@ -173,20 +172,20 @@ fn connection_of(state: PullState) -> Connection {
 
 /// Asks for the newest pull requests of each repository in one connection.
 pub fn list_query(names: &[String], of: Connection) -> String {
-    let state = match of {
-        Connection::Open => "OPEN",
-        Connection::Merged => "MERGED",
-        Connection::Closed => "CLOSED",
+    let (state, steps) = match of {
+        Connection::Open => ("OPEN", STEPS),
+        Connection::Merged => ("MERGED", ""),
+        Connection::Closed => ("CLOSED", ""),
     };
     let newest = format!(
         "pullRequests(first: 100, states: {state}, orderBy: {{field: UPDATED_AT, direction: DESC}}) \
-         {{ totalCount nodes {{ ...Row }} }}"
+         {{ totalCount nodes {{ {ROW}{steps} }} }}"
     );
     let repositories: Vec<String> = (0..)
         .zip(names)
         .map(|(index, name)| repository_query(name, index, &newest))
         .collect();
-    format!("query {{ {} }} {ROW}", repositories.join(" "))
+    format!("query {{ {} }}", repositories.join(" "))
 }
 
 /// Asks for the page of one pull request.
@@ -272,15 +271,15 @@ struct ListedPull {
     deletions: u64,
     updated_at: String,
     head_ref_name: String,
-    mergeable: String,
+    mergeable: Option<String>,
     review_decision: Option<String>,
-    commits: Nodes<CommitNode<Checked<RollupState>>>,
+    commits: Option<Nodes<CommitNode<Checked<RollupState>>>>,
 }
 
 /// What the checks of the last commit say together; None without any.
 fn checks(pull: &ListedPull) -> Option<&str> {
-    let checks = pull.commits.nodes.first()?.commit.status_check_rollup.as_ref()?;
-    Some(&checks.state)
+    let last = pull.commits.as_ref()?.nodes.first()?;
+    Some(&last.commit.status_check_rollup.as_ref()?.state)
 }
 
 fn progress(pull: &ListedPull) -> Vec<Progress> {
@@ -301,12 +300,15 @@ fn progress(pull: &ListedPull) -> Vec<Progress> {
 }
 
 fn blockers(pull: &ListedPull) -> Vec<Blocker> {
+    if !matches!(pull.state, GitHubState::Open) {
+        return vec![];
+    }
     [
         (
             Blocker::Checks,
             checks(pull).is_some_and(|state| ["FAILURE", "ERROR"].contains(&state)),
         ),
-        (Blocker::Conflicts, pull.mergeable == "CONFLICTING"),
+        (Blocker::Conflicts, pull.mergeable.as_deref() == Some("CONFLICTING")),
         (
             Blocker::Changes,
             pull.review_decision.as_deref() == Some("CHANGES_REQUESTED"),
