@@ -373,9 +373,6 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       get toolsMeta() {
         return live().toolsMeta
       },
-      get prompts() {
-        return live().prompts
-      },
       start: Effect.gen(function* () {
         const selected = yield* input.select
         state.selected = selected
@@ -389,12 +386,9 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         yield* clear
         yield* input.events.changed("tools")
         yield* input.events.changed("resources")
-        yield* input.events.changed("prompts")
       }),
-      refreshTools: () => live().refreshTools(),
       recovering: (client, request) =>
         state.shared ? state.shared.recovering(client, request) : (state.own ?? configured).recovering(client, request),
-      catalog: (client) => live().catalog(client),
       pinStream: () =>
         Effect.suspend(() => (state.sharedKey ? RcMap.getOption(slots, state.sharedKey) : Effect.void)).pipe(
           Effect.asVoid,
