@@ -84,7 +84,8 @@ do. Any other message that arrives while that execution is still open stays out 
 A handoff report must name the row for it to count as delivered. A take, launch arguments, a start report, terminal
 activity or another input on the same execution is not enough. An expired, unaccepted pull claim returns to `pending`;
 a late acceptance before the next take still delivers it once. If the harness may already have received the input,
-the row stays `delivering`: Vibest neither repeats it nor reports failure. A failed resume or an exit before the
+the row stays `delivering` and Vibest does not repeat it. When its execution ends `not_started`, another session that
+sent it gets the creator's notice too, with the message. A failed resume or an exit before the
 harness took its launch messages fails those messages (S48). A reported handoff failure also counts as a failure.
 Withdrawal before launch drops the original message.
 

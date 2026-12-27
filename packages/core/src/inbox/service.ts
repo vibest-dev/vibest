@@ -82,6 +82,7 @@ export interface Interface {
   readonly hand: (sessionId: string, process: number, switchModel: SessionModel.Switch) => Effect.Effect<boolean>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly lost: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<string>
+  readonly notStarted: (session: SessionRow, execution: number, message: string) => Effect.Effect<void>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
 }
 
@@ -325,7 +326,10 @@ export const layer = Layer.effect(
         .pipe(Effect.andThen(inboxStore.tellSenders(session.id, rows, notDelivered(session, reason))), Effect.asVoid),
     )
 
-    const lost = Effect.fn("Inbox.lost")(function* (session: SessionRow, rows: Undelivered, reason: string) {
+    const fromOthers = Effect.fn("Inbox.fromOthers")(function* <Row extends Undelivered[number]>(
+      session: SessionRow,
+      rows: ReadonlyArray<Row>,
+    ) {
       const creator = yield* sessionStore.nearestAlive(session.id)
 
       const told =
@@ -337,12 +341,31 @@ export const layer = Layer.effect(
                 : { type: "session", environmentId: creator.remote, sessionId: creator.session },
             )
 
-      const others = rows.filter((r) => {
+      return rows.filter((r) => {
         const sender = sendingSession(r.sender)
 
         return sender !== undefined && sender !== told
       })
+    })
 
+    const notStarted = Effect.fn("Inbox.notStarted")(function* (
+      session: SessionRow,
+      execution: number,
+      message: string,
+    ) {
+      yield* inboxStore.insertInbox({ sessionId: session.id, text: message })
+      const handed = yield* inboxStore.handedIn(session.id, execution)
+
+      const others = yield* fromOthers(
+        session,
+        handed.filter((r) => r.status === "delivering"),
+      )
+
+      yield* inboxStore.tellSenders(session.id, others, message)
+    })
+
+    const lost = Effect.fn("Inbox.lost")(function* (session: SessionRow, rows: Undelivered, reason: string) {
+      const others = yield* fromOthers(session, rows)
       const rest = rows.filter((r) => !others.includes(r))
 
       if (others.length > 0) yield* undelivered(session, others, reason)
@@ -384,6 +407,7 @@ export const layer = Layer.effect(
       hand,
       undelivered,
       lost,
+      notStarted,
       dropQueue,
     })
   }),

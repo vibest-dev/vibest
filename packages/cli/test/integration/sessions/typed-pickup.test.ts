@@ -1,13 +1,17 @@
 import { assert, describe } from "@effect/vitest"
-import { runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
+import { runInput, runWorking, sqlNotices, test } from "@vibest/cli/fakes/sessions-helpers"
 import { executionStateOf } from "@vibest/core/database/rows"
-import { replyOf, settled, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
+import { joinVirtual, replyOf, settled, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
+import { Session } from "@vibest/core/session"
 import { noticeEnvelope } from "@vibest/core/session/replies"
+import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import type { Actor } from "@vibest/schema/event"
+import { SessionId } from "@vibest/schema/id"
 import { Effect, Fiber } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 const EMPTY_BOX = "Shift+Tab:mode  │  Ctrl+.:shortcuts"
@@ -75,6 +79,22 @@ const idleGrok = Effect.gen(function* () {
     ),
   }
 })
+
+const otherSession = Effect.gen(function* () {
+  const { sessionId } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository, "grok"))
+  const { environmentId } = yield* SessionStore.Service
+
+  return { type: "session", environmentId, sessionId: SessionId.make(sessionId) } as const
+})
+
+const toldAbout = (recipient: string, text: string) =>
+  Effect.flatMap(SqlClient.SqlClient, (sql) =>
+    sql<{ text: string }>`SELECT text FROM inbox WHERE recipient_session_id = ${recipient}
+      AND sender_type = 'vibest' AND instr(text, ${text}) > 0`.pipe(
+      Effect.orDie,
+      Effect.map((rows) => rows.map((row) => row.text)),
+    ),
+  )
 
 describe.concurrent("a message typed into a harness", () => {
   test(
@@ -152,6 +172,50 @@ describe.concurrent("a message typed into a harness", () => {
       assert.deepStrictEqual(yield* grok.waiting, [])
     }),
     { hooked: ["grok"] },
+  )
+
+  test(
+    "a message the harness did not start on is told once to the session that sent it, and to the creator as before; it still counts when the report comes late",
+    Effect.gen(function* () {
+      const rt = yield* FakeRuntime
+      const grok = yield* idleGrok
+      const sender = yield* otherSession
+      yield* grok.take("FROM ANOTHER", sender)
+      yield* grok.confirmTimeout
+      yield* grok.check
+      assert.strictEqual(yield* grok.state, "not_started")
+      const told = yield* toldAbout(sender.sessionId, "FROM ANOTHER")
+      assert.lengthOf(told, 1)
+      assert.include(told[0], "did not start the execution it was sent")
+      assert.lengthOf(yield* sqlNotices(grok.id), 1)
+
+      yield* grok.reports((yield* rt.callsTo("send")).at(-1)!.text!)
+      yield* grok.ends("did it")
+      assert.deepStrictEqual(
+        (yield* grok.handed).map(([, status]) => status),
+        ["delivered"],
+      )
+      assert.lengthOf(yield* toldAbout(sender.sessionId, "FROM ANOTHER"), 1)
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
+    "a message that woke a harness which reports nothing is told to the session that sent it",
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const sender = yield* otherSession
+      const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "grok"))
+      const state = Effect.map(sessionStore.getSession(id), (session) => executionStateOf(session!))
+      yield* untilVirtual(state, (now) => now === "not_started", "1 second")
+      yield* joinVirtual(sessions.stop(id, { type: "user" }))
+      yield* sessions.send(id, "WAKE UP", sender)
+      const told = yield* untilVirtual(toldAbout(sender.sessionId, "WAKE UP"), (rows) => rows.length > 0, "1 second")
+      assert.lengthOf(told, 1)
+      assert.include(told[0], "reported nothing to vibest within 60 s")
+    }),
+    { hooked: ["grok"], promptsIgnored: true },
   )
 
   test(

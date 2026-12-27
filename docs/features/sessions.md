@@ -72,7 +72,7 @@ ended `not_started`, belongs to that execution, never a later one.
 
 When a harness reports nothing about the message it was started with within 60 seconds, that execution ends `not_started`
 and the session's creator is told so, with the last lines of its terminal: the harness may be signed out, or its hooks did
-not run. Without its hooks it may be working all the same, but Vibest does not see its turns end and does not check its
+not run. Another session that sent the message is told the same. Without its hooks it may be working all the same, but Vibest does not see its turns end and does not check its
 tool calls.
 
 A prompt the user types in a subagent’s terminal starts one execution of that subagent. It ends once and `vibest result`

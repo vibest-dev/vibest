@@ -23,7 +23,7 @@ export type Pickup = Data.TaggedEnum<{
   Taken: {}
   Exited: {}
   Unproved: {}
-  NotStarted: { readonly message: string }
+  NotStarted: { readonly execution: number; readonly message: string }
 }>
 
 export const Pickup = Data.taggedEnum<Pickup>()

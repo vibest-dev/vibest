@@ -223,7 +223,7 @@ export const make = Effect.gen(function* () {
 
     if (notReady) return yield* new NotReady({ sessionId: session.id, message })
 
-    return Pickup.NotStarted({ message })
+    return Pickup.NotStarted({ execution, message })
   }, Effect.scoped)
 
   const awaitCandidate = Effect.fn("Executions.awaitCandidate")(function* (

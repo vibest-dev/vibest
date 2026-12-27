@@ -125,7 +125,8 @@ export const make = Effect.gen(function* () {
           Effect.gen(function* () {
             const closed = yield* sessionStore.closeExecution(session.id, execution, status, { failure })
 
-            if (closed) yield* notice(session, message)
+            if (closed)
+              yield* status === "not_started" ? inbox.notStarted(session, execution, message) : notice(session, message)
 
             return closed
           }),
@@ -570,7 +571,7 @@ export const make = Effect.gen(function* () {
 
       const pickup = yield* plan.deliver(h, session, terminal)
 
-      if (Predicate.isTagged(pickup, "NotStarted")) yield* notice(session, pickup.message)
+      if (Predicate.isTagged(pickup, "NotStarted")) yield* inbox.notStarted(session, pickup.execution, pickup.message)
 
       return pickup
     },
