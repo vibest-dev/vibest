@@ -1,0 +1,26 @@
+.github/workflows/walk-r21.yml
+  h_66d22fd53e2972 16,57,68,87
+walk/model.mjs
+  h_66d22fd53e2972 130-133
+walk/seed.py
+  h_66d22fd53e2972 35
+walk/walk.sh
+  h_66d22fd53e2972 26,66-67
+walk/walk_desktop.py
+  h_66d22fd53e2972 14,26-30,64-67,76-83,85-92,99-102,105,110,112,114-118,122-126,160-163,172,176-179,183-193,198,211-216,219,224,229,234-239,241-246,303-320,327-332,335-338,340,343,345-349,354-379
+walk/walk_herdr.py
+  h_66d22fd53e2972 5,10,15,36-56,59,77,79,114-128,134-137,148-152,191-220
+walk/world.sh
+  h_66d22fd53e2972 61,67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "187798539002b29c05f87c9b9eab385a438d1c1c",
+  "prompts": {},
+  "humans": {
+    "h_66d22fd53e2972": {
+      "author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
