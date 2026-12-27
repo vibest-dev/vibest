@@ -91,17 +91,21 @@ const BUCKET = {
 const count = (group: ProjectGroup, bucket: "working" | "blocked" | "idle"): number =>
   group.sessions.filter((s) => BUCKET[shownStatus(s)] === bucket).length
 
-export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply[]): SwitcherCard => ({
-  kind: "Project",
-  key: group.key,
-  label: group.label,
-  machine: [...new Set(group.members.map((m) => m.label ?? HERE))].join(", "),
-  working: count(group, "working"),
-  blocked: count(group, "blocked"),
-  idle: count(group, "idle"),
-  latest: group.sessions[0]?.session.title ?? null,
-  reply: lastReply(group, replies),
-})
+export const switcherCard = (group: ProjectGroup, replies: readonly SessionReply[]): SwitcherCard => {
+  const machine = [...new Set(group.members.map((m) => m.label ?? HERE))].join(", ")
+
+  return {
+    kind: "Project",
+    key: group.key,
+    label: group.label.replace(` · ${machine}`, ""),
+    machine,
+    working: count(group, "working"),
+    blocked: count(group, "blocked"),
+    idle: count(group, "idle"),
+    latest: group.sessions[0]?.session.title ?? null,
+    reply: lastReply(group, replies),
+  }
+}
 
 const tabs = (space: SwitcherSpace, statuses: readonly string[]): number =>
   space.tabs.filter((tab) => tab.status !== null && statuses.includes(tab.status)).length
