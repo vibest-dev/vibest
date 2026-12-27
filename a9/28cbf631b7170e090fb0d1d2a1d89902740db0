@@ -1,0 +1,30 @@
+packages/desktop/apps/desktop/scripts/sidebar-float-resized.json
+  s_aee29b22a0a24b::t_d5523c6ae525ab 22
+packages/desktop/apps/desktop/scripts/sidebar-float-docked.json
+  s_aee29b22a0a24b::t_2fb3cee39fe5ce 27
+packages/desktop/apps/desktop/src/shell/view.rs
+  s_aee29b22a0a24b::t_4447ec3bb79879 86
+  s_aee29b22a0a24b::t_ac58652becd005 106,109-110,113-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a928cbf631b7170e090fb0d1d2a1d89902740db0",
+  "prompts": {},
+  "sessions": {
+    "s_aee29b22a0a24b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bca64a8-66b2-49cf-99d9-417069658aae",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2fb3cee39fe5ce": 4,
+    "t_4447ec3bb79879": 4,
+    "t_ac58652becd005": 4,
+    "t_d5523c6ae525ab": 4
+  }
+}
