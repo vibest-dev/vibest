@@ -1,0 +1,71 @@
+packages/cli/test/integration/server/machines-user-access.test.ts
+  s_496e594eadb9dd::t_702c1a9d03b140 10
+  s_496e594eadb9dd::t_b16daa4134124a 112-164
+packages/core/src/attention/store.ts
+  s_496e594eadb9dd::t_a92b171f64ea13 119
+packages/core/src/attention/sql.ts
+  s_496e594eadb9dd::t_236ef3a4fc38d0 42,46-47
+packages/server/src/handlers/attention.ts
+  s_496e594eadb9dd::t_1c8e46b5bdf53a 15,40,42,49-52,55-56,61
+packages/server/src/handlers/caller.ts
+  s_496e594eadb9dd::t_180492fc3c59eb 153-163,250
+packages/cli/test/integration/server/tcp-listener.test.ts
+  s_496e594eadb9dd::t_9c3653a496a5be 585-587
+packages/cli/test/machines-forwarded.test.ts
+  s_496e594eadb9dd::t_c2b0c41d570014 66-88
+  s_496e594eadb9dd::t_b96bea11e8511c 3
+docs/features/project.md
+  s_496e594eadb9dd::t_15a3372739a82a 188-189
+.agents/rules/identity-context.md
+  s_496e594eadb9dd::t_eb30d0c4c4cd14 9
+packages/server/src/handlers/issue.ts
+  s_496e594eadb9dd::t_bc6ef3f51fa2c2 14,30,32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "383c38376623d4b0ea6877a5aa00e3f8624cf9fd",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_15a3372739a82a": 3,
+    "t_180492fc3c59eb": 3,
+    "t_1c8e46b5bdf53a": 3,
+    "t_236ef3a4fc38d0": 3,
+    "t_2a02f1b0efa0ad": 3,
+    "t_3461b4df6f2662": 3,
+    "t_3a3c3b3fd4f89e": 3,
+    "t_4328bc40c91cc0": 3,
+    "t_432b1d7fa60cce": 3,
+    "t_50e4e100559148": 3,
+    "t_57788eba9a5527": 3,
+    "t_6276bc64fa3bb2": 3,
+    "t_702c1a9d03b140": 3,
+    "t_76220b9986ee3e": 3,
+    "t_7ad180c9c82247": 3,
+    "t_83b49b632e9526": 3,
+    "t_8f5af65e628350": 3,
+    "t_9c3653a496a5be": 3,
+    "t_9de1da7eb3ab1a": 3,
+    "t_a92b171f64ea13": 3,
+    "t_b16daa4134124a": 3,
+    "t_b96bea11e8511c": 3,
+    "t_ba5f6177505c14": 3,
+    "t_bc6ef3f51fa2c2": 3,
+    "t_c2b0c41d570014": 3,
+    "t_d3829197a3857a": 3,
+    "t_e5e06e8b7ea1c0": 3,
+    "t_e63ee132f1dfc8": 3,
+    "t_eb30d0c4c4cd14": 3,
+    "t_f95ffb97218ffd": 3
+  }
+}
