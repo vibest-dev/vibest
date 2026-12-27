@@ -24,26 +24,31 @@ import {
 import { type ProjectTerminal, projectTerminals } from "@vibest/state/space-tabs"
 import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element } from "gpui-kit"
-import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
+import {
+  checking,
+  hc,
+  notify,
+  openOverlay,
+  type PaneInfo,
+  panes,
+  run,
+  setShared,
+  shared,
+  type SpaceInfo,
+  spaces,
+} from "herdr"
 
 import { readable } from "./controls.ts"
+import { firstPageNow } from "./first-start-now.ts"
 import { type Selected, tabInFront } from "./focus-target.ts"
-import { HUB_PAGES, type HubPage } from "./hub-data.ts"
+import type { HubPage } from "./hub-data.ts"
 import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE, panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
 import type { MainChild, ProjectPage } from "./project-page.ts"
-import {
-  memberKeyOf,
-  projectHomeKey,
-  projectPageKey,
-  selected,
-  startPlace,
-  startPlaces,
-  startRequest,
-} from "./project-selection.ts"
+import { hubPage, memberKeyOf, projectHomeKey, projectPageKey, selected, startRequest } from "./project-selection.ts"
 import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewBelowHub } from "./project-space.ts"
 import {
   activeFocus,
@@ -55,6 +60,7 @@ import {
   removeProjectTab,
   sessionTabEntryFrom,
 } from "./project-tabs-store.ts"
+import { startPlace, startPlaces } from "./start-places.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { launch, linkIssue } from "./vibest-source.ts"
@@ -77,7 +83,7 @@ const PENDING_LAUNCH_MS = 30_000
 
 const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.session.sessionId}`
 
-export { projectHomeKey, projectPageKey, selected, type Selected, startPlace, type StartPlace, startRequest }
+export { hubPage, projectHomeKey, projectPageKey, selected, type Selected, startPlace, type StartPlace, startRequest }
 
 export interface ProjectRef {
   readonly key: string
@@ -146,21 +152,24 @@ export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo
   return target
 }
 
-export type ViewMode = "project" | "space" | "hub"
+export type ViewMode = "project" | "space" | "hub" | "first"
 
 const VIEW_CHILD = new Map<ViewMode, string>([
   ["project", "project-view"],
   ["space", "space-view"],
   ["hub", "hub-view"],
+  ["first", "first-view"],
 ])
-
-export const hubPage = (): HubPage | null => HUB_PAGES.find((page) => page === shared(SIGNAL.hubPage)) ?? null
 
 const leaveHub = (): void => {
   if (hubPage() !== null) setShared(SIGNAL.hubPage, null)
 }
 
-export const viewMode = (): ViewMode => (hubPage() === null ? viewBelowHub(projectPageKey(), spaces()) : "hub")
+export const viewMode = (): ViewMode => {
+  if (hubPage() !== null) return "hub"
+
+  return !checking() && firstPageNow() !== null ? "first" : viewBelowHub(projectPageKey(), spaces())
+}
 
 export const followView = (): boolean => {
   const child = VIEW_CHILD.get(viewMode())!
@@ -196,6 +205,11 @@ const showStart = (request: StartRequest | null): void => {
 
 export const showHub = (page: HubPage): void => {
   setShared(SIGNAL.hubPage, page)
+  followView()
+}
+
+export const showBelowHub = (): void => {
+  leaveHub()
   followView()
 }
 
@@ -392,6 +406,10 @@ export const newTop = (
   environmentId: string = group.members[0]!.environmentId,
   task?: StartTask,
 ): void => {
+  const panelKey = memberKeyOf(group.members[0]!)
+
+  if (group.sessions.length === 0 && !(panelKey in viewState.panels.get())) updatePanel({ active: "agents" }, panelKey)
+
   remember(group.key)
   showStart({
     key: group.key,
@@ -708,7 +726,7 @@ export const closeActiveTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
-  if (viewMode() === "hub") return
+  if (viewMode() === "hub" || viewMode() === "first") return
 
   if (viewMode() === "space") {
     run("tab.close")

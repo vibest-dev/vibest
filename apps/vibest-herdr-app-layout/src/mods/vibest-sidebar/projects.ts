@@ -9,6 +9,8 @@ import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
 
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
+import { firstStartNow, inTheMiddle } from "../../shared/first-start-now.ts"
+import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
@@ -22,6 +24,7 @@ import {
   type Selected,
   selected,
   selectTabIndex,
+  showBelowHub,
   showTabs,
   projectPageKey,
   switchRecentTab,
@@ -78,6 +81,10 @@ export class Projects implements ProjectsUi {
     })
   }
 
+  showPage(): void {
+    showBelowHub()
+  }
+
   copyLogin(command: string, cx: Context): void {
     cx.write_to_clipboard(command)
     this.copiedLogin = command
@@ -112,7 +119,9 @@ export class Projects implements ProjectsUi {
     if (note) notify({ title: note, level: "warning" })
   }
 
-  startAdded(groups: readonly ProjectGroup[]): void {
+  followAdded(groups: readonly ProjectGroup[]): void {
+    if (this.addedProjectId === null) return
+
     const group = groups.find((g) =>
       g.members.some(
         (m) =>
@@ -186,6 +195,8 @@ export class Projects implements ProjectsUi {
 
       return
     }
+
+    if (name === "add-project") return this.addProject()
 
     if (name === "confirm-stop") return confirmStop(this.cx)
 
@@ -272,7 +283,7 @@ export class Projects implements ProjectsUi {
     if (!checking()) {
       this.tiles.find(groups)
 
-      if (this.addedProjectId !== null) this.startAdded(groups)
+      this.followAdded(groups)
 
       const page = projectPageKey()
 
@@ -295,6 +306,15 @@ export class Projects implements ProjectsUi {
       selected: this.selected,
     })
 
-    return { rows, linkRows, note: state.note }
+    const connected = state.note === ""
+    const start = connected || checking() ? null : firstStartNow(state, inTheMiddle())
+
+    return {
+      rows,
+      linkRows,
+      note: start && pageSaysNote(start) ? "" : state.note,
+      connected,
+      noteLeadsToPage: start !== null && noteLeadsToPage(start),
+    }
   }
 }

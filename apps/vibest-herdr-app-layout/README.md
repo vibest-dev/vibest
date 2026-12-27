@@ -5,6 +5,9 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 
 ## What it shows
 
+- **The first start**: a popup asks for a folder and a coding agent, and Start opens the first conversation
+  ([S99](../../docs/features/entry.md#s99-the-first-start-in-the-herdr-app)). While nothing is open, the middle says
+  what to do next, or opens the project used last.
 - **Projects** on the left: vibest projects from every connected machine. The same repository on several machines
   shows as one project. A project with two or more running conversations holds them as rows: its program, its name and
   its status. Click the project's name to fold or unfold it, and a row to open that conversation. A folded project keeps
@@ -117,7 +120,8 @@ See the [layout tree](src/layouts/vibest.json). Zero-height copies of the sideba
 `topbar-keys`) keep their commands available even when the corresponding view is hidden.
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
-third, `hub-view`, over either): `project-view` has the name of the
+third, `hub-view`, over either; `first-view` takes their place while nothing is open or vibest cannot be reached, but
+never that of an open terminal): `project-view` has the name of the
 conversation or of the project's terminal, the start page and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They have the
 same cards, and share no top bar code. Which one shows follows
@@ -138,6 +142,12 @@ are draggable: the sidebar's edge facing the workspace and the right panel's edg
 padding, not dividers. Dragging resizes within each node's `min` and `max`, and herdr-app remembers the width in
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
 `vibest-new-menu`, `vibest-panel-menu`, `vibest-new-issue` and `vibest-handoff` are overlays the other mods open.
+
+`firstStart` in `src/shared/first-start.ts` decides from plain facts whether the popup comes and which page the middle
+shows. `sidebar-keys` opens the popup, once per start of the app, and the last used project; `vibest-first-start` draws
+both the popup and the page. It asks vibestd once whether there was ever a session. While vibest is not installed, it
+looks for the program every 3 seconds. Herdr puts a window under a dialog, so the terminal of Update or Set up opens
+as a second dialog above the popup.
 
 ## Mods
 

@@ -179,7 +179,10 @@ export const agentsBody = (
     .overflow_y_scrollbar()
     .when(cards.length === 0, (el) =>
       el.child(
-        readable("agents-empty", group ? "No agents under this conversation." : "No vibest projects yet.")
+        readable(
+          "agents-empty",
+          group ? "Ask your agent to start others. They appear here." : "No vibest projects yet.",
+        )
           .text_size(BODY)
           .text_color(t.muted),
       ),

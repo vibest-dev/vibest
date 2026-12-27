@@ -137,6 +137,9 @@ export const earlierSessions = (projectId: string, environmentId: string, limit:
     environmentId,
   })
 
+export const everTalked = async (): Promise<boolean> =>
+  ((await call("session.list", { query: { allProjects: "true", stopped: "true", limit: "1" } }))?.data.length ?? 0) > 0
+
 export const createIssue = async (projectId: string, environmentId: string, title: string) =>
   call("issue.create", { payload: { title }, projectId, environmentId })
 
@@ -326,7 +329,7 @@ export class SharedVibestState {
   repliesRaw = ""
   replyList: readonly SessionReply[] = []
 
-  get state(): VibestState {
+  get listed(): VibestState {
     const raw = String(shared(STATE) ?? "")
 
     if (raw !== this.raw) {
@@ -334,7 +337,11 @@ export class SharedVibestState {
       this.value = leadingInHc(withRemoteHelpers(viewOf(raw, CONNECTING)))
     }
 
-    return placed(this.value, sessionTerminals())
+    return this.value
+  }
+
+  get state(): VibestState {
+    return placed(this.listed, sessionTerminals())
   }
 
   get harnesses(): readonly HarnessList[] {

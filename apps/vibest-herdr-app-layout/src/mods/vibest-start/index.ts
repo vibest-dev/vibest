@@ -4,10 +4,11 @@ import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable,
 import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
-import { checking, home, knownAgents, type Program, props, run } from "herdr"
+import { checking, home, knownAgents, type Program, props } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { controlName, environmentName } from "../../shared/control-name.ts"
+import { runFix } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { CHROME_ICON, harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -147,7 +148,7 @@ export default class Start extends View {
 
   runFix(harness: VibestHarness, cx: Context): void {
     this.menu = null
-    run("tab.new", { name: harness.fix!.join(" "), argv: [...harness.fix!] })
+    runFix(harness)
     cx.notify()
   }
 
@@ -219,9 +220,11 @@ export default class Start extends View {
     const trigger = selectButton(
       t,
       "start-harness",
-      controlName("Choose harness", visual?.label),
+      controlName("Choose coding agent", visual?.label),
       this.menu === "harness",
-      visual === null ? [div().child("No harness")] : [toolTile(visual.icon, CHROME_ICON), div().child(visual.label)],
+      visual === null
+        ? [div().child("No coding agent")]
+        : [toolTile(visual.icon, CHROME_ICON), div().child(visual.label)],
     )
 
     const items = harnesses.map((harness) => {
@@ -295,9 +298,9 @@ export default class Start extends View {
   }
 
   status(loading: boolean, place: EnvironmentPlace | null): string {
-    if (this.starting !== null) return `Starting ${this.starting}…`
+    if (this.starting !== null) return `Starting ${harnessVisual(this.starting, this.known).label}…`
 
-    if (loading && place !== null) return `Loading harnesses on ${placeName(place).toLowerCase()}…`
+    if (loading && place !== null) return "Looking for coding agents…"
 
     return ""
   }
@@ -401,7 +404,7 @@ export default class Start extends View {
 
     if (!checking() && group) this.tiles.find([group])
 
-    const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
+    const note = this.note || (listed?.failed ? "Couldn't load your coding agents" : "")
 
     const status = this.status(listed?.loading === true, place)
     const where = place === null ? "" : shortPath(place.directory, home())
