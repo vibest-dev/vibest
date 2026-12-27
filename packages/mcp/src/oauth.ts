@@ -106,33 +106,68 @@ export const extractInsufficientScope = (response: Response): string | undefined
   return scopeMatch?.[1] ?? ""
 }
 
-const configuredDiscovery = async (
+const toStoredClient = (info?: {
+  readonly clientId?: string | undefined
+  readonly clientSecret?: string | undefined
+}): StoredOAuthClientInformation | undefined =>
+  info?.clientId
+    ? { client_id: info.clientId, ...(info.clientSecret !== undefined && { client_secret: info.clientSecret }) }
+    : undefined
+
+const discoverServer = async (
   config: Mcp.RemoteServerConfig,
   fetchFn: FetchLike,
-): Promise<OAuthDiscoveryState | undefined> => {
+  resourceMetadataUrl?: URL,
+  saved?: McpCredential.Discovery,
+) => {
   const url = config.oauth ? config.oauth.authServerMetadataUrl : undefined
+  let state: OAuthDiscoveryState
 
-  if (!url) return undefined
-  const response = await fetchFn(url, { headers: { accept: "application/json" } })
+  if (url) {
+    const response = await fetchFn(url, { headers: { accept: "application/json" } })
 
-  if (!response.ok) throw new Error(`HTTP ${response.status} loading OAuth authorization server metadata`)
-  const body = await response.json()
-  const metadata = OAuthMetadataSchema.safeParse(body).data ?? OpenIdProviderDiscoveryMetadataSchema.parse(body)
+    if (!response.ok) throw new Error(`HTTP ${response.status} loading OAuth authorization server metadata`)
+    const body = await response.json()
+    const metadata = OAuthMetadataSchema.safeParse(body).data ?? OpenIdProviderDiscoveryMetadataSchema.parse(body)
+
+    state = {
+      authorizationServerUrl: metadata.issuer,
+      authorizationServerMetadata: metadata,
+      resourceMetadata: { resource: resourceUrlFromServerUrl(config.url).toString() },
+    }
+  } else if (saved) {
+    const metadata = await discoverAuthorizationServerMetadata(saved.authorizationServer, { fetchFn })
+
+    state = {
+      authorizationServerUrl: saved.authorizationServer,
+      ...(metadata !== undefined && { authorizationServerMetadata: metadata }),
+    }
+  } else {
+    state = await discoverOAuthServerInfo(config.url, {
+      ...(resourceMetadataUrl !== undefined && { resourceMetadataUrl }),
+      fetchFn,
+    })
+  }
+
+  const issuer = state.authorizationServerMetadata?.issuer ?? state.authorizationServerUrl
+  const resource = saved?.resource ?? selectResource(config.url, state.resourceMetadata?.resource).toString()
 
   return {
-    authorizationServerUrl: metadata.issuer,
-    authorizationServerMetadata: metadata,
-    resourceMetadata: { resource: resourceUrlFromServerUrl(config.url).toString() },
+    state,
+    issuer,
+    resource,
+    discovery: url ? undefined : { authorizationServer: state.authorizationServerUrl, resource },
   }
 }
+
+type DiscoveredServer = Awaited<ReturnType<typeof discoverServer>>
 
 const toCredential = (input: {
   readonly server: string
   readonly serverUrl: string
   readonly tokens: StoredOAuthTokens
   readonly clientInfo?: StoredOAuthClientInformation | undefined
-  readonly discovery?: McpCredential.Discovery | undefined
-  readonly issuer?: string | undefined
+  readonly discovered: DiscoveredServer
   readonly now: number
 }): Schemas.OAuth => ({
   type: "oauth",
@@ -147,8 +182,8 @@ const toCredential = (input: {
         ...(input.clientInfo.client_secret !== undefined && { clientSecret: input.clientInfo.client_secret }),
       },
     }),
-    ...(input.discovery !== undefined && { discovery: input.discovery }),
-    ...(input.issuer !== undefined && { issuer: input.issuer }),
+    ...(input.discovered.discovery !== undefined && { discovery: input.discovered.discovery }),
+    issuer: input.discovered.issuer,
     ...(input.tokens.scope !== undefined && { scope: input.tokens.scope }),
   },
 })
@@ -187,62 +222,31 @@ const exchangeRefresh = (input: {
 
         const oauth = resolvedConfig.oauth || undefined
         const metadata = McpCredential.metadataOf(input.current)
-
-        const client: StoredOAuthClientInformation | undefined = oauth?.clientId
-          ? {
-              client_id: oauth.clientId,
-              ...(oauth.clientSecret !== undefined && { client_secret: oauth.clientSecret }),
-            }
-          : metadata.clientInfo
-            ? {
-                client_id: metadata.clientInfo.clientId,
-                ...(metadata.clientInfo.clientSecret !== undefined && {
-                  client_secret: metadata.clientInfo.clientSecret,
-                }),
-              }
-            : undefined
+        const client = toStoredClient(oauth) ?? toStoredClient(metadata.clientInfo)
 
         if (!client) throw new RefreshRejected({ message: "no OAuth client information" })
         const refreshToken = input.current.refresh
 
         if (refreshToken === "") throw new RefreshRejected({ message: "no refresh token available" })
-        const saved = metadata.discovery
-        const configured = await configuredDiscovery(resolvedConfig, fetchFn)
 
-        const server =
-          configured ??
-          (saved
-            ? {
-                authorizationServerUrl: saved.authorizationServer,
-                authorizationServerMetadata: await discoverAuthorizationServerMetadata(saved.authorizationServer, {
-                  fetchFn,
-                }),
-                resourceMetadata: undefined,
-              }
-            : await discoverOAuthServerInfo(resolvedConfig.url, {
-                ...(input.resourceMetadataUrl !== undefined && { resourceMetadataUrl: input.resourceMetadataUrl }),
-                fetchFn,
-              }))
-
-        const foundIssuer = server.authorizationServerMetadata?.issuer ?? server.authorizationServerUrl
+        const discovered = await discoverServer(resolvedConfig, fetchFn, input.resourceMetadataUrl, metadata.discovery)
         const savedIssuer = metadata.issuer
 
         if (
           !oauth?.skipIssuerValidation &&
           savedIssuer !== undefined &&
-          foundIssuer.replace(/\/$/, "") !== savedIssuer.replace(/\/$/, "")
+          discovered.issuer.replace(/\/$/, "") !== savedIssuer.replace(/\/$/, "")
         ) {
-          throw new IssuerChanged({ message: `issued by ${savedIssuer}, but discovery names ${foundIssuer}` })
+          throw new IssuerChanged({ message: `issued by ${savedIssuer}, but discovery names ${discovered.issuer}` })
         }
 
-        const resource =
-          saved?.resource ?? selectResource(resolvedConfig.url, server.resourceMetadata?.resource).toString()
-
-        const tokens = await refreshAuthorization(server.authorizationServerUrl, {
-          ...(server.authorizationServerMetadata !== undefined && { metadata: server.authorizationServerMetadata }),
+        const tokens = await refreshAuthorization(discovered.state.authorizationServerUrl, {
+          ...(discovered.state.authorizationServerMetadata !== undefined && {
+            metadata: discovered.state.authorizationServerMetadata,
+          }),
           clientInformation: client,
           refreshToken,
-          resource,
+          resource: discovered.resource,
           fetchFn,
         })
 
@@ -251,8 +255,7 @@ const exchangeRefresh = (input: {
           serverUrl: resolvedConfig.url,
           tokens: { refresh_token: refreshToken, ...tokens },
           clientInfo: client,
-          issuer: foundIssuer,
-          discovery: configured ? undefined : { authorizationServer: server.authorizationServerUrl, resource },
+          discovered,
           now: input.now,
         })
       },
@@ -419,7 +422,7 @@ interface FlowStoreState {
 
 interface PendingExchange {
   oauthProvider: OAuthClientProvider | undefined
-  discovery: OAuthDiscoveryState | undefined
+  discovered: DiscoveredServer | undefined
   scope: string | undefined
 }
 
@@ -498,30 +501,16 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
     }
 
     const existing = yield* McpCredential.active(credentials, server, config.url)
-    const existingClient = existing === undefined ? undefined : McpCredential.metadataOf(existing.value).clientInfo
-
-    if (existingClient) {
-      storeState.client = {
-        client_id: existingClient.clientId,
-        ...(existingClient.clientSecret !== undefined && { client_secret: existingClient.clientSecret }),
-      }
-    }
-
-    const staticClient = oauth?.clientId
-      ? {
-          client_id: oauth.clientId,
-          ...(oauth.clientSecret !== undefined && { client_secret: oauth.clientSecret }),
-        }
-      : undefined
-
-    const flow: PendingExchange = { oauthProvider: undefined, discovery: undefined, scope: undefined }
+    storeState.client = toStoredClient(existing ? McpCredential.metadataOf(existing.value).clientInfo : undefined)
+    const staticClient = toStoredClient(oauth)
+    const flow: PendingExchange = { oauthProvider: undefined, discovered: undefined, scope: undefined }
 
     const finish = (code: string, iss: string | undefined) =>
       Effect.gen(function* () {
         const oauthProvider = flow.oauthProvider
-        const discovery = flow.discovery
+        const discovered = flow.discovered
 
-        if (oauthProvider === undefined || discovery === undefined || (yield* Deferred.isDone(signedIn)))
+        if (oauthProvider === undefined || discovered === undefined || (yield* Deferred.isDone(signedIn)))
           return yield* new OAuthFlowError({ server, message: "OAuth sign-in expired or already completed" })
 
         yield* Effect.tryPromise({
@@ -542,9 +531,6 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
           return yield* new OAuthFlowError({ server, message: `MCP server "${server}" did not return OAuth tokens` })
         }
 
-        const issuer = discovery.authorizationServerMetadata?.issuer ?? discovery.authorizationServerUrl
-        const resource = selectResource(config.url, discovery.resourceMetadata?.resource).toString()
-
         yield* Deferred.succeed(
           signedIn,
           toCredential({
@@ -552,10 +538,7 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
             serverUrl: config.url,
             tokens,
             clientInfo: staticClient ?? storeState.client,
-            issuer,
-            discovery: oauth?.authServerMetadataUrl
-              ? undefined
-              : { authorizationServer: discovery.authorizationServerUrl, resource },
+            discovered,
             now: yield* Clock.currentTimeMillis,
           }),
         )
@@ -596,15 +579,12 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
       Effect.orElseSucceed(() => ({ resourceMetadataUrl: undefined, scope: undefined })),
     )
 
-    const discovery = yield* Effect.tryPromise({
-      try: async () =>
-        (await configuredDiscovery(config, fetchFn)) ??
-        discoverOAuthServerInfo(config.url, {
-          ...(challenge.resourceMetadataUrl !== undefined && { resourceMetadataUrl: challenge.resourceMetadataUrl }),
-          fetchFn,
-        }),
+    const discovered = yield* Effect.tryPromise({
+      try: () => discoverServer(config, fetchFn, challenge.resourceMetadataUrl),
       catch: (error) => new OAuthFlowError({ server, message: messageOf(error) }),
     })
+
+    const discovery = discovered.state
 
     storeState.discovery = {
       ...discovery,
@@ -698,7 +678,7 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
     }
 
     flow.oauthProvider = oauthProvider
-    flow.discovery = discovery
+    flow.discovered = discovered
     flow.scope = effectiveScope
 
     return {

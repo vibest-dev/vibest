@@ -1,7 +1,5 @@
 import { normalized } from "../shared.mjs"
 
-const pending = ["/packages/mcp/src/connection.ts", "/packages/mcp/src/entry.ts"]
-
 const message =
   "No dependency bags: take services from the service graph when the layer is built, not as a record parameter."
 
@@ -27,7 +25,7 @@ export const noDependencyBags = {
   create(context) {
     const file = normalized(context)
 
-    if (!/\/packages\/[^/]+\/src\//u.test(file) || pending.some((part) => file.includes(part))) return {}
+    if (!/\/packages\/[^/]+\/src\//u.test(file)) return {}
     const local = new Map()
 
     const membersOf = (type) =>
