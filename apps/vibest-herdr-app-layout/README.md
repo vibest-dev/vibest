@@ -11,12 +11,12 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
   none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
-  stays, dimmed. Rest the pointer on a row for its whole name, its program and its machine, and on a folded project for
+  stays, dimmed. Hover a project for its **+**; a project without a conversation always shows it. Rest the pointer on a row for its whole name, its program and its machine, and on a folded project for
   the list of its conversations, where a click opens one.
   A project's plain terminals stand after its agents, those opened in the desktop client too. **Terminal** in the new
   session menu opens one in the project's folder; the row's menu pins, renames and closes it. A project with a terminal is
   always a group, so that the terminal has its row.
-- **Pinned** above the projects, once something is pinned: Pin and Unpin are in the row's menu, and the pin is herdr's own,
+- **Pinned** above the projects, once something is pinned; it stays in place while the lists scroll. Pin and Unpin are in the row's menu, and the pin is herdr's own,
   so every herdr window shows it and it ends with the terminal. A pinned conversation leaves its project; a project whose
   only conversation is pinned moves there as a whole. Pinned helpers stay in the Agents panel only.
 - **Spaces** under them: plain herdr spaces for quick terminals.
@@ -101,7 +101,7 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 ```
 
 Settings > Look > Marks (`settings.json` `layouts.vibest.space_marks`, as in herdr's own layout) marks projects and
-spaces with a color dot (default) or a colored square with letters; a project's favicon is looked for and shown only in the letter style.
+spaces with a colored square with letters (default) or a color dot; a project's favicon is looked for and shown only in the letter style.
 The layout is titled Vibest in herdr-app's layout list.
 
 ## Layout
@@ -164,6 +164,9 @@ Which rows the sidebar has, what a folded project keeps and which status it show
 `packages/state/src/sidebar-rows.ts`. It works from the project's stored tabs, brought up to date with the same function
 as the top bar's (`liveProjectTabs`), and the sidebar never writes them. The unfolded projects are stored as a list of
 project keys in `vibest.open-projects`; without it every project is folded.
+
+The sidebar follows the desktop client's measures, not the spacing of the other mods. They are in
+[sidebar-row.ts](src/shared/sidebar-row.ts), for the Attention and Automation rows, the projects and the spaces alike.
 
 Key sessions by `(environmentId, sessionId)`, never by display name. See [startFeed](src/shared/vibest-source.ts)
 for per-environment reads and [ListOrder](../../packages/state/src/watch-state.ts) for buffering and replay.

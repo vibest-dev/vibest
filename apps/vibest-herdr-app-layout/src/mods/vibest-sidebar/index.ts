@@ -11,13 +11,21 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
-import { followSwitch, listReveal, type Reveal, revealed, SidebarView, sidebarCommand } from "./sidebar.ts"
+import {
+  followSwitch,
+  listReveal,
+  type Reveal,
+  revealed,
+  type SidebarScroll,
+  SidebarView,
+  sidebarCommand,
+} from "./sidebar.ts"
 import Spaces from "./spaces.js"
 
 export default class Sidebar extends View {
   projects: Projects
   spaces: Spaces
-  scroll: ScrollHandle
+  scroll: SidebarScroll
   revealedKey: string | null
   listHeight: number
   cx: AsyncContext
@@ -26,7 +34,7 @@ export default class Sidebar extends View {
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.projects = new Projects()
     this.projects.init(cx)
-    this.scroll = ScrollHandle.new()
+    this.scroll = { pinned: ScrollHandle.new(), lists: ScrollHandle.new() }
     this.revealedKey = null
     this.listHeight = 0
     this.cx = cx
@@ -97,9 +105,9 @@ export default class Sidebar extends View {
 
     this.listHeight = height
 
-    if (reveal.index < 0) return
+    if (reveal.index < 0 || reveal.pinned) return
 
-    this.scroll.scroll_to_item(reveal.index)
+    this.scroll.lists.scroll_to_item(reveal.index)
     cx.notify()
   }
 }

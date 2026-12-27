@@ -82,14 +82,13 @@ export const openProjectContextMenu = (group: ProjectGroup, loneAgent: SessionRo
   const list = projectTabList(readProjectTabs(), group.key)
   const closableCount = loneAgent ? 0 : list.entries.filter(isClosableEntry).length
   const isMac = window()?.platform === "macos"
-  const items = projectContextItems({ group, closableCount, isMac })
 
-  if (loneAgent === null) return openContextMenu(items, projectName(group))
+  const agent =
+    loneAgent === null
+      ? []
+      : topbarTabContextItems({ tab: loneAgent, spaceTabCount: 0, terminal: sessionTerminal(loneAgent.sessionId) })
 
-  const terminal = sessionTerminal(loneAgent.sessionId)
-  const agentItems = topbarTabContextItems({ tab: loneAgent, spaceTabCount: 0, terminal })
-
-  openContextMenu([...agentItems, { kind: "separator" }, ...items], projectName(group))
+  openContextMenu(projectContextItems({ group, closableCount, isMac, agent }), projectName(group))
 }
 
 export const openAgentRowMenu = (session: VibestSession): void => {

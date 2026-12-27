@@ -39,6 +39,14 @@ import { lettersOn } from "../../shared/mark-style.ts"
 import { markDot, spaceTile } from "../../shared/mark-tile.ts"
 import { openMenu } from "../../shared/menu-overlay.ts"
 import { selectSpace, showTabs, viewMode } from "../../shared/session-ui.ts"
+import {
+  SIDEBAR_HEADER,
+  SIDEBAR_INSET,
+  SIDEBAR_PAD,
+  SIDEBAR_RADIUS,
+  SIDEBAR_ROW,
+  sidebarRow,
+} from "../../shared/sidebar-row.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
@@ -66,7 +74,6 @@ function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id))
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder
 }
-const rowHeight = () => 32
 const RAIL_CELL = 32
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
@@ -437,9 +444,9 @@ export default class Spaces {
     const loadingRow = (m) =>
       h_flex()
         .id(`machine-loading-${m ?? "local"}`)
-        .h(32)
+        .h(SIDEBAR_ROW)
         .flex_none()
-        .px(collapsed ? 0 : 8)
+        .px(collapsed ? 0 : SIDEBAR_PAD)
         .items_center()
         .when(collapsed, (el) => el.justify_center())
         .text_size(META)
@@ -476,9 +483,9 @@ export default class Spaces {
           this.pickingIcon = this.pickingIcon === m ? undefined : m
           cx.notify()
         })
-        .h(32)
+        .h(SIDEBAR_ROW)
         .flex_none()
-        .px(collapsed ? 0 : 8)
+        .px(collapsed ? 0 : SIDEBAR_PAD)
         .gap(8)
         .items_center()
         .text_size(META)
@@ -602,9 +609,9 @@ export default class Spaces {
       const chosen = chosenKinds()[m ?? "local"]
       const picker = () =>
         h_flex()
-          .h(32)
+          .h(SIDEBAR_ROW)
           .flex_none()
-          .px(8)
+          .px(SIDEBAR_PAD)
           .gap(4)
           .items_center()
           .text_size(META)
@@ -647,12 +654,12 @@ export default class Spaces {
           )
       const head = !collapsed && this.pickingIcon === m ? v_flex().flex_none().child(bar).child(picker()) : bar
       const empty = button(`machine-new-${m ?? "local"}`, "Create first space on", m ?? "This computer")
-        .h(32)
+        .h(SIDEBAR_ROW)
         .flex_none()
-        .px(collapsed ? 0 : 8)
+        .px(collapsed ? 0 : SIDEBAR_PAD)
         .gap(8)
         .items_center()
-        .rounded(RADIUS)
+        .rounded(SIDEBAR_RADIUS)
         .text_size(META)
         .text_color(t.dim)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -764,15 +771,11 @@ export default class Spaces {
       .flex_col()
       .items_stretch()
       .relative()
-      .px(8)
-      .h(rowHeight({ tree }))
+      .px(SIDEBAR_PAD)
+      .h(SIDEBAR_ROW)
       .flex_none()
       .justify_center()
-      .rounded(RADIUS)
-      .border(1)
-      .border_color(on ? t.border : CLEAR)
-      .when(on, (el) => el.bg(t.selected).shadow_xs())
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .map((el) => sidebarRow(t, el, on))
       .cursor_pointer()
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) =>
@@ -814,16 +817,7 @@ export default class Spaces {
           .when(!tree, (el) =>
             el.child(lettersOn() ? spaceTile(fill, projectMark(w.name).text) : markDot(fill, null, t.chrome)),
           )
-          .child(
-            div()
-              .flex_initial()
-              .min_w(SIDE_MIN)
-              .truncate()
-              .text_size(BODY)
-              .font_medium()
-              .text_color(t.foreground)
-              .child(w.name),
-          )
+          .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_size(BODY).text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       )
       .map((row) =>
@@ -847,7 +841,7 @@ export default class Spaces {
       button(`space-${w.id}`, "Space", w.name, w.machine)
         .relative()
         .w(RAIL_CELL)
-        .h(32)
+        .h(SIDEBAR_ROW)
         .rounded(RADIUS)
         .justify_center()
         .items_center()
@@ -883,16 +877,17 @@ export default class Spaces {
     if (changed) setShared("space.colors", kept)
     const list = this.grouped(t, collapsed)
     const header = h_flex()
-      .h(32)
+      .h(SIDEBAR_HEADER)
       .mt(12)
-      .pl(12)
-      .pr(8)
+      .mx(SIDEBAR_INSET)
+      .pl(SIDEBAR_PAD)
+      .pr(5)
       .items_center()
       .justify_between()
       .text_size(META)
       .text_color(t.dim)
       .when(collapsed, (el) => el.pl(0).pr(0).justify_center())
-      .when(!collapsed, (el) => el.child(div().text_size(SECTION).font_semibold().text_color(t.muted).child("Spaces")))
+      .when(!collapsed, (el) => el.child(div().text_size(SECTION).text_color(t.muted).child("Spaces")))
       .child(
         button("space-new", "New space")
           .size(HIT_BOX)
@@ -908,7 +903,7 @@ export default class Spaces {
       )
     return {
       header,
-      items: list.map((el) => (collapsed ? el : el.mx(4))),
+      items: list.map((el) => (collapsed ? el : el.mx(SIDEBAR_INSET))),
       activeAt: this.activeAt,
       clearPress: (cx) => {
         this.pressed = null

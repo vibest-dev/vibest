@@ -17,7 +17,7 @@
       "kind": "choice",
       "label": "Marks",
       "description": "How projects and spaces are marked in the sidebar.",
-      "default": "color",
+      "default": "letter",
       "choices": [
         { "value": "color", "label": "Color" },
         { "value": "letter", "label": "Letter" }

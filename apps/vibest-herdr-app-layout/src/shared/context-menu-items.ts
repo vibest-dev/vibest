@@ -98,10 +98,13 @@ export interface ProjectContextInput {
   readonly group: ProjectGroup
   readonly closableCount: number
   readonly isMac: boolean
+  readonly agent?: readonly ContextMenuItem[]
 }
 
 export const projectContextItems = (input: ProjectContextInput): ContextMenuItem[] => {
-  const { group, closableCount, isMac } = input
+  const { group, closableCount, isMac, agent = [] } = input
+  const agentEnd = agent.map((item) => item.kind).lastIndexOf("separator")
+  const agentTop = agent.slice(0, Math.max(0, agentEnd))
   const primary = group.members[0] ?? null
   const localDir = group.members.find((m) => m.machine === null)?.project.project.directory || null
 
@@ -165,9 +168,13 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     action: { kind: "archive-project", projectKey: group.key },
   }
 
-  return bottom.length > 0
-    ? [...top, { kind: "separator" }, ...bottom, { kind: "separator" }, archiveItem]
-    : [...top, { kind: "separator" }, archiveItem]
+  return [
+    ...[top, agentTop, bottom].flatMap((part): ContextMenuItem[] =>
+      part.length > 0 ? [...part, { kind: "separator" }] : [],
+    ),
+    ...agent.slice(agentEnd + 1),
+    archiveItem,
+  ]
 }
 
 export interface AgentRowInput extends SessionRef {
@@ -213,6 +220,7 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
       icon: "square",
       action: { kind: "stop-session", session: { environmentId, sessionId } },
     })
+    items.push({ kind: "separator" })
   }
 
   items.push({

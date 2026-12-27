@@ -18,9 +18,18 @@ import { CHROME_ICON, iconButton, INLINE_ICON } from "../../shared/icon-button.t
 import { machineIcon } from "../../shared/machine-icons.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
 import { openProject, openProjectNewMenu, showHub, statusText } from "../../shared/session-ui.ts"
+import {
+  SIDEBAR_GAP,
+  SIDEBAR_HEADER,
+  SIDEBAR_INSET,
+  SIDEBAR_PAD,
+  SIDEBAR_RADIUS,
+  SIDEBAR_ROW,
+  sidebarRow,
+} from "../../shared/sidebar-row.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_STACK_GAP, CLEAR, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
+import { hoverOnGround, rowText, type Theme } from "../../shared/theme-colors.ts"
+import { INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 
 export interface ProjectsUi {
@@ -38,17 +47,17 @@ export interface ProjectsUi {
   upgrade(argv: readonly string[]): void
 }
 
-const ROW = 32
 const CARD_WIDTH = 280
 const CARD_DELAY = 500
 const CARD_STAY = 300
 const CARD_LIST_MAX = 320
 const CARD_ROW = 24
 const LINK_ROW = 44
-const HEADER = 32
-const HARNESS_TILE = 18
+const HARNESS_TILE = 16
 const FRAME_BORDER = 1
-const FRAME_INSET = 16
+const FRAME_LEFT = 16
+const FRAME_END = 3
+const FRAME_SPACE = 2
 
 type Named<Row> = Row & { readonly controlName: string }
 
@@ -66,28 +75,15 @@ export class ProjectsView {
     readonly ui: ProjectsUi,
   ) {}
 
-  row(
-    id: string,
-    name: string,
-    height: number,
-    on: boolean,
-    onClick: (cx: Context) => void,
-    hover = this.t.hover,
-  ): Element {
-    const t = this.t
-
+  row(id: string, name: string, on: boolean, onClick: (cx: Context) => void, hover = this.t.hover): Element {
     return button(id, name)
-      .h(height)
-      .mx(4)
-      .px(8)
+      .h(SIDEBAR_ROW)
+      .mx(SIDEBAR_INSET)
+      .px(SIDEBAR_PAD)
       .gap(8)
       .items_center()
-      .rounded(RADIUS)
       .flex_none()
-      .border(1)
-      .border_color(on ? t.border : CLEAR)
-      .when(on, (el) => el.bg(t.selected).shadow_xs())
-      .when(!on, (el) => el.hover((s) => s.bg(hover)))
+      .map((el) => sidebarRow(this.t, el, on, hover))
       .cursor_pointer()
       .on_click((_, cx) => onClick(cx))
       .on_hover(this.ui.hover(id))
@@ -99,7 +95,7 @@ export class ProjectsView {
       .min_w(0)
       .truncate()
       .text_size(BODY)
-      .text_color(strong ? this.t.foreground : this.t.muted)
+      .text_color(strong ? this.t.foreground : rowText(this.t))
       .child(text)
   }
 
@@ -236,15 +232,16 @@ export class ProjectsView {
       )
   }
 
-  frame(framed: boolean, row: Element): Element {
+  frame(framed: boolean, afterFrame: boolean, row: Element): Element {
     const t = this.t
 
     if (!framed) return row
 
     return v_flex()
       .flex_none()
-      .mx(4)
-      .rounded_t(RADIUS)
+      .mx(SIDEBAR_INSET)
+      .when(!afterFrame, (el) => el.mt(FRAME_SPACE))
+      .rounded_t(SIDEBAR_RADIUS)
       .border_t(FRAME_BORDER)
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
@@ -253,18 +250,21 @@ export class ProjectsView {
       .child(row)
   }
 
-  project(line: Named<ProjectRow>): Element {
+  project(line: Named<ProjectRow>, afterFrame: boolean): Element {
     const t = this.t
     const ui = this.ui
     const { group: g, index, fold, framed, active: on } = line
     const id = `group-${g.key}`
     const hovered = ui.hovered === id
     const label = statusText(t, line.status)
-    const title = this.title(g.label, true).font_medium()
+    const title = this.title(g.label, true)
+    const empty = fold === null && line.loneAgent === null
+    const away = (line.loneAgent?.down ?? null) !== null
 
     const open = (cx: Context): void => (fold === null ? openProject(g, cx) : ui.fold(g.key, fold === "open"))
 
-    const row = this.row(id, line.controlName, ROW, on, open, framed ? t.border : t.hover)
+    const row = this.row(id, line.controlName, on, open, framed ? hoverOnGround(t) : t.hover)
+      .when(away, (el) => el.opacity(0.6))
       .when(framed, (el) => el.mx(-FRAME_BORDER).mt(-FRAME_BORDER))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
@@ -279,13 +279,14 @@ export class ProjectsView {
               .min_w(0)
               .gap(INLINE_GAP_TIGHT)
               .items_center()
-              .child(title.flex_initial())
-              .child(chevron(fold === "open").text_color(t.dim)),
+              .child(title.flex_initial().font_semibold())
+              .child(chevron(fold === "open").text_color(t.muted)),
       )
 
     const withCard = (trigger: Element): Element =>
       this.frame(
         framed,
+        afterFrame,
         this.withCard(id, trigger, () => this.card(g, line.folded)),
       )
 
@@ -303,14 +304,14 @@ export class ProjectsView {
 
     return withCard(
       row
-        .when(hovered, (el) =>
+        .when(hovered || empty, (el) =>
           el.child(
             iconButton(t, `new-${g.key}`, "plus", controlName("New session in", projectName(g)), () =>
               openProjectNewMenu(g),
             ),
           ),
         )
-        .when(!hovered && label !== null, (el) => el.child(label!)),
+        .when(label !== null, (el) => el.child(label!)),
     )
   }
 
@@ -320,7 +321,7 @@ export class ProjectsView {
     const id = `row-${row.key}`
     const open = (cx: Context): void => this.ui.openRow(row, cx)
 
-    const line = this.row(id, row.controlName, ROW, row.active, open, framed ? t.border : t.hover)
+    const line = this.row(id, row.controlName, row.active, open, framed ? hoverOnGround(t) : t.hover)
       .when(framed, (el) => el.mx(0))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
@@ -341,30 +342,36 @@ export class ProjectsView {
 
     return v_flex()
       .flex_none()
-      .mx(4)
-      .mt(-CARD_STACK_GAP)
-      .pt(CARD_STACK_GAP)
-      .pl(FRAME_INSET)
-      .pr(CARD_STACK_GAP)
+      .mx(SIDEBAR_INSET)
+      .mt(-SIDEBAR_GAP)
+      .pt(SIDEBAR_GAP)
+      .pl(FRAME_LEFT - FRAME_BORDER)
+      .pr(FRAME_END - FRAME_BORDER)
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
       .border_color(t.border)
       .bg(t.hover)
-      .when(last, (el) => el.pb(CARD_STACK_GAP).border_b(FRAME_BORDER).rounded_b(RADIUS))
+      .when(last, (el) =>
+        el
+          .pb(FRAME_END - FRAME_BORDER)
+          .mb(FRAME_SPACE)
+          .border_b(FRAME_BORDER)
+          .rounded_b(SIDEBAR_RADIUS),
+      )
       .child(this.line(row, true))
   }
 
   hubRow(page: HubPage, label: string, on: boolean, count: number, loud: boolean): Element {
     const t = this.t
 
-    return this.row(`hub-${page}`, label, ROW, on, () => showHub(page))
+    return this.row(`hub-${page}`, label, on, () => showHub(page))
       .child(
         svg(`mods/vibest-sidebar/${page}.svg`)
           .size(CHROME_ICON)
           .flex_none()
           .text_color(on ? t.foreground : t.muted),
       )
-      .child(this.title(label, true).font_medium())
+      .child(this.title(label, true))
       .when(count > 0, (el) =>
         el.child(
           div()
@@ -383,8 +390,8 @@ export class ProjectsView {
     return h_flex()
       .id(`machine-link-${row.environmentId}`)
       .h(LINK_ROW)
-      .mx(4)
-      .px(8)
+      .mx(SIDEBAR_INSET)
+      .px(SIDEBAR_PAD)
       .gap(8)
       .items_center()
       .flex_none()
@@ -430,22 +437,24 @@ export class ProjectsView {
 
   heading(text: string): Element {
     return h_flex()
-      .h(HEADER)
-      .pl(12)
-      .pr(8)
+      .h(SIDEBAR_HEADER)
+      .mx(SIDEBAR_INSET)
+      .pl(SIDEBAR_PAD)
+      .pr(5)
       .flex_none()
       .items_center()
       .text_size(META)
       .text_color(this.t.dim)
       .gap(8)
-      .child(div().flex_none().text_size(SECTION).font_semibold().text_color(this.t.muted).child(text))
+      .child(div().flex_none().text_size(SECTION).text_color(this.t.muted).child(text))
   }
 
-  list({ pinned, projects }: SidebarRows, links: readonly MachineLinkRow[], note: string): Element[] {
+  list({ pinned, projects }: SidebarRows, links: readonly MachineLinkRow[], note: string) {
     const named = withControlNames([...pinned, ...projects], rowName)
 
     const rows = named.map((row, at) => {
-      if (row.kind === "project") return this.project(row)
+      if (row.kind === "project")
+        return this.project(row, at > pinned.length && (named[at - 1]?.kind ?? "project") !== "project")
 
       if (at < pinned.length) return this.line(row, false)
 
@@ -456,23 +465,23 @@ export class ProjectsView {
       rows.length === 0 && note === ""
         ? [
             readable("projects-empty", "No vibest projects yet.")
-              .mx(4)
-              .px(8)
-              .pt(8)
+              .mx(SIDEBAR_INSET)
+              .p(SIDEBAR_PAD)
               .text_size(BODY)
               .text_color(this.t.muted),
           ]
         : []
 
-    return [
-      ...(pinned.length === 0 ? [] : [this.heading("Pinned")]),
-      ...rows.slice(0, pinned.length),
-      this.heading("Projects")
-        .child(readable("project-note", note).flex_1().min_w(0).truncate().text_right().justify_end())
-        .child(iconButton(this.t, "project-new", "plus", "Add project", () => this.ui.addProject())),
-      ...empty,
-      ...rows.slice(pinned.length),
-      ...links.map((row) => this.link(row)),
-    ]
+    return {
+      pinned: pinned.length === 0 ? [] : [this.heading("Pinned"), ...rows.slice(0, pinned.length)],
+      projects: [
+        this.heading("Projects")
+          .child(readable("project-note", note).flex_1().min_w(0).truncate().text_right().justify_end())
+          .child(iconButton(this.t, "project-new", "plus", "Add project", () => this.ui.addProject())),
+        ...empty,
+        ...rows.slice(pinned.length),
+        ...links.map((row) => this.link(row)),
+      ],
+    }
   }
 }
