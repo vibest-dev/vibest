@@ -21,9 +21,9 @@ export interface SwitcherUi {
 }
 
 const CARD_W = 200
-const CARD_H = 140
 const PICKED_W = 236
-const PICKED_H = 164
+const REPLY_LINE = 18
+const REPLY_LINES = 3
 const GAP = 16
 const SLIDE = { duration: 160, easing: "ease-out" } as const
 const GROW = { duration: 120, easing: "ease-out" } as const
@@ -51,9 +51,7 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
     .v_flex()
     .flex_none()
     .w(picked ? PICKED_W : CARD_W)
-    .h(picked ? PICKED_H : CARD_H)
     .transition("width", GROW)
-    .transition("height", GROW)
     .p(12)
     .gap(6)
     .overflow_hidden()
@@ -84,10 +82,11 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
     .when(card.reply !== null, (el) =>
       el.child(
         div()
-          .flex_1()
-          .min_h(0)
+          .flex_none()
+          .max_h(REPLY_LINE * REPLY_LINES)
           .overflow_hidden()
           .text_size(META)
+          .line_height(REPLY_LINE)
           .text_color(t.dim)
           .child(card.reply ?? ""),
       ),
@@ -116,8 +115,12 @@ export const switcherView = (t: Theme, ui: SwitcherUi): Element =>
           .bottom(0)
           .left(rowLeft(ui.width, ui.pick))
           .transition("left", SLIDE)
-          .gap(GAP)
           .items_center()
-          .children(ui.cards.map((card, index) => cardView(t, ui, card, index))),
+          .child(
+            h_flex()
+              .items_stretch()
+              .gap(GAP)
+              .children(ui.cards.map((card, index) => cardView(t, ui, card, index))),
+          ),
       ),
     )
