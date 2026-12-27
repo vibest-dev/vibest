@@ -20,7 +20,6 @@ export interface FirstStart {
   readonly vibest: VibestIs
   readonly popup: boolean
   readonly page: FirstPage | null
-  readonly pageBelowHub: FirstPage | null
 }
 
 const vibestIs = ({ note, installed }: FirstStartFacts): VibestIs => {
@@ -51,18 +50,11 @@ const popupFor = (vibest: VibestIs, { talked, usedBefore }: FirstStartFacts): bo
 
 export const firstStart = (facts: FirstStartFacts): FirstStart => {
   const vibest = vibestIs(facts)
-  const page = pageFor(vibest, facts)
 
-  return {
-    vibest,
-    popup: popupFor(vibest, facts),
-    page: facts.hub ? null : page,
-    pageBelowHub: facts.hub ? page : null,
-  }
+  return { vibest, popup: popupFor(vibest, facts), page: facts.hub ? null : pageFor(vibest, facts) }
 }
 
-const says = (vibest: VibestIs, page: FirstPage | null): boolean => page === vibest && vibest !== "waiting"
+export const pageSaysNote = ({ vibest, page }: FirstStart): boolean => page === vibest && vibest !== "waiting"
 
-export const pageSaysNote = ({ vibest, page }: FirstStart): boolean => says(vibest, page)
-
-export const noteLeadsToPage = ({ vibest, pageBelowHub }: FirstStart): boolean => says(vibest, pageBelowHub)
+export const noteLeadsToPage = ({ vibest, page }: FirstStart): boolean =>
+  page !== vibest && vibest !== "ready" && vibest !== "waiting"

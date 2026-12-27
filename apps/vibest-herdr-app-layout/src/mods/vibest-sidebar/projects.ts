@@ -9,7 +9,7 @@ import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
 
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
-import { firstStartNow, inTheMiddle } from "../../shared/first-start-now.ts"
+import { firstStartNow, inTheMiddle, lastUsedProject } from "../../shared/first-start-now.ts"
 import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
@@ -25,6 +25,7 @@ import {
   selected,
   selectTabIndex,
   showBelowHub,
+  showProjectHome,
   showTabs,
   projectPageKey,
   switchRecentTab,
@@ -83,6 +84,9 @@ export class Projects implements ProjectsUi {
   }
 
   showPage(): void {
+    const group = inTheMiddle() === "terminal" ? lastUsedProject(projectGroups(this.feed.state)) : undefined
+
+    if (group) showProjectHome(group)
     showBelowHub()
   }
 

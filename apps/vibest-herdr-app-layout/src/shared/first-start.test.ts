@@ -75,17 +75,16 @@ describe("the first start", () => {
     expect(pageSaysNote(firstStart({ ...fresh, note: "Connecting…" }))).toBe(false)
   })
 
-  it("keeps the note beside Projects while Attention or Automation is shown, and leads from there to the page", () => {
-    const start = firstStart({ ...stopped, usedBefore: true, hub: true })
+  it("leads from the note to the page wherever the page is not shown, over a terminal or under Attention", () => {
+    for (const over of [{ middle: "terminal" }, { hub: true }] as const) {
+      const start = firstStart({ ...stopped, installed: null, usedBefore: true, ...over })
 
-    expect(start).toMatchObject({ popup: false, page: null, pageBelowHub: "stopped" })
-    expect(pageSaysNote(start)).toBe(false)
-    expect(noteLeadsToPage(start)).toBe(true)
-  })
+      expect(start).toMatchObject({ popup: false, page: null })
+      expect(pageSaysNote(start)).toBe(false)
+      expect(noteLeadsToPage(start)).toBe(true)
+    }
 
-  it("does not lead from Attention to a page where a terminal is", () => {
-    expect(noteLeadsToPage(firstStart({ ...stopped, middle: "terminal", hub: true }))).toBe(false)
-    expect(noteLeadsToPage(firstStart({ ...fresh, projects: 1, hub: true }))).toBe(false)
     expect(noteLeadsToPage(firstStart(stopped))).toBe(false)
+    expect(noteLeadsToPage(firstStart({ ...fresh, projects: 1, hub: true }))).toBe(false)
   })
 })
