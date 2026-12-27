@@ -2,22 +2,14 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import { projectAfterLastTab, type ShownConversation } from "@vibest/state/project-page"
 import { isProjectSpace } from "@vibest/state/project-space"
 import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
-import {
-  downEnvironments,
-  environmentDown,
-  hiddenTerminalNote,
-  sameSession,
-  sessionKey,
-} from "@vibest/state/vibest-model"
+import { downEnvironments, sessionKey } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
-import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { checking, nextCommand, notify, panes, setBadge, spaces, window } from "herdr"
+import { checking, nextCommand, panes, setBadge, spaces, window } from "herdr"
 
-import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
-import { findNode } from "../../shared/layout-tree.ts"
+import { findNode, PROJECT_HOME } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { togglePanel } from "../../shared/panel-tabs.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
@@ -25,20 +17,22 @@ import { tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
 import {
   activeFocus,
   readProjectTabs,
+  sessionInFront,
   type SyncedProjectTabs,
   syncProjectTabs,
 } from "../../shared/project-tabs-store.ts"
 import {
   closeActiveTab,
-  closeCurrentProjectTab,
   closeStartTab,
-  focusProjectTab,
   followMain,
   followView,
   holdConversation,
-  type MenuAnchor,
+  hubPage,
+  newTop,
   openProjectNewMenu,
+  openTerminals,
   openSpaceNewMenu,
+  selected,
   selectTabIndex,
   switchRecentTab,
   projectPageKey,
@@ -51,8 +45,8 @@ import { themeColors } from "../../shared/theme-colors.ts"
 import type { VibestFeed } from "../../shared/vibest-feed.ts"
 import { markSeen, SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
-import { type TopbarUi, topbarView } from "./view.ts"
+import { topbarState } from "./topbar-state.ts"
+import { topbarView } from "./view.ts"
 
 interface ActiveProject {
   readonly key: string | null
@@ -68,19 +62,14 @@ const activeProject = (
 
   const tabFallbackProject = findProjectForSession(synced.tabs, tabSessionRef(focusedTab ?? "", groups))
 
-  const key = pageKey ?? synced.focused?.group.key ?? tabFallbackProject
+  const key = pageKey ?? synced.focused?.group.key ?? tabFallbackProject ?? selected(groups)?.group.key ?? null
 
   return { key, group: key ? (groups.find((g) => g.key === key) ?? null) : null }
 }
 
 export default class Topbar extends View {
-  hovered: string | null = null
-  scroll: ScrollHandle
-  selectedKey: string | null = null
   shown: ShownConversation | null = null
   page: ProjectPage
-  selectedIndex = -1
-  scrolledAway = false
   feed: SharedVibestState
   owner: VibestFeed | null = null
   markedSeen: string | null = null
@@ -88,13 +77,8 @@ export default class Topbar extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.badge = null
-    this.hovered = null
-    this.scroll = ScrollHandle.new()
-    this.selectedKey = null
     this.shown = null
     this.page = new ProjectPage()
-    this.selectedIndex = -1
-    this.scrolledAway = false
     this.feed = new SharedVibestState()
 
     if (checking() || !isKeyCopy()) return
@@ -109,7 +93,7 @@ export default class Topbar extends View {
     const state = this.feed.state
     const groups = projectGroups(state)
 
-    if (name === "new" || name === "new-menu") return this.openNewMenu(true)
+    if (name === "new" || name === "new-menu") return this.openNewMenu()
 
     if (name === "toggle-panel") {
       if (viewMode() === "project") togglePanel()
@@ -128,10 +112,10 @@ export default class Topbar extends View {
     }
   }
 
-  openNewMenu(fromKeyboard: boolean): void {
+  openNewMenu(): void {
     const tree = liveLayout()
     const sidebarHidden = Boolean(findNode(tree ?? undefined, "sidebar")?.hidden)
-    const at: MenuAnchor = fromKeyboard ? { x: sidebarHidden ? 16 : 264, y: 44 } : "pointer"
+    const at = { x: sidebarHidden ? 16 : 264, y: 44 }
 
     const pageKey = projectPageKey()
 
@@ -157,15 +141,6 @@ export default class Topbar extends View {
         startRequest()?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
       openProjectNewMenu(activeGroup, defaultEnvironmentId, at)
-    }
-  }
-
-  hover(key: string) {
-    return (on: boolean, cx: Context): void => {
-      if (on) this.hovered = key
-      else if (this.hovered === key) this.hovered = null
-
-      cx.notify()
     }
   }
 
@@ -202,7 +177,9 @@ export default class Topbar extends View {
       const left = projectAfterLastTab(this.shown, groups, allSpaces)
 
       if (left && this.shown) {
-        holdConversation(left, this.shown.session)
+        if (this.shown.session !== null) holdConversation(left, this.shown.session)
+        else if (hubPage() === null) newTop(left, false)
+
         page = syncProjectPage(this.page, allSpaces)
       }
     }
@@ -220,19 +197,23 @@ export default class Topbar extends View {
 
     if (!checking() && !followView()) followMain(page?.child ?? "terminals")
 
-    const { key: activeProjectKey, group: activeGroup } = activeProject(page?.key ?? null, synced, groups)
+    const { key: activeProjectKey } = activeProject(page?.key ?? null, synced, groups)
 
+    const terminal = checking() ? undefined : openTerminals(groups).find((t) => t.active)
     const space = allSpaces.find((s) => s.active)
     const tabId = space?.tabs.find((tab) => tab.active)?.id
 
     if (page || !space || !isProjectSpace(space.id)) this.shown = null
+    else if (terminal && tabId)
+      this.shown = { projectKey: terminal.projectKey, session: null, spaceId: space.id, tabId }
     else if (synced.focused && tabId) {
       const { group, session } = synced.focused
 
       this.shown = { projectKey: group.key, session: session.session, spaceId: space.id, tabId }
     } else if (this.shown?.spaceId !== space.id) this.shown = null
 
-    const lookedAt = page === null && window()?.active ? synced.focused?.session.session : undefined
+    const front = checking() ? null : (sessionInFront(groups, live.sessions, allPanes)?.session ?? null)
+    const lookedAt = page === null && window()?.active ? front?.session : undefined
     const unseen = lookedAt?.needs === "look" ? sessionKey(lookedAt) : null
 
     if (unseen !== this.markedSeen) {
@@ -243,55 +224,13 @@ export default class Topbar extends View {
 
     const state = topbarState({
       layout: tree,
+      page: page?.start ? "start" : page?.child === PROJECT_HOME ? "home" : "conversation",
       state: live,
       projectTabs: synced.tabs,
       activeProjectKey,
-      hasActiveGroup: activeGroup !== null,
-      sessions: live.sessions,
-      start: page?.start ?? null,
+      focused: front,
+      terminal: terminal?.title ?? null,
     })
-
-    const active = activeTopbarTab(state.tabs)
-
-    if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
-      this.selectedKey = active.key
-      this.selectedIndex = active.index
-      this.scrolledAway = false
-
-      if (active.index >= 0) this.scroll.scroll_to_item(active.index)
-    }
-
-    const ui: TopbarUi = {
-      hovered: this.hovered,
-      scroll: this.scroll,
-      reveal: (cx: Context) => {
-        if (this.selectedIndex >= 0 && !this.scrolledAway) {
-          this.scroll.scroll_to_item(this.selectedIndex)
-          cx.notify()
-        }
-      },
-      hover: (key) => this.hover(key),
-      scrolled: () => {
-        this.scrolledAway = true
-      },
-      select: (tab: TopbarTab, cx: Context) => {
-        if (tab.kind === "start" || focusProjectTab(tab.projectKey, tab.entry, groups, live.sessions, cx)) return
-
-        const shown = live.sessions.find((s) => sameSession(s.session, tab.entry))
-
-        const note =
-          environmentDown(live, tab.entry.environmentId) ?? (shown ? hiddenTerminalNote(live, shown.session) : null)
-
-        if (note) notify({ title: note, level: "warning" })
-      },
-      close: (tab: TopbarTab, cx: Context) => {
-        if (tab.kind === "start") return closeStartTab(groups, cx)
-
-        closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
-      },
-      menu: (tab: TopbarTab) => openTopbarTabContextMenu(tab, tab.controlName),
-      add: () => this.openNewMenu(false),
-    }
 
     return topbarView(
       themeColors(),
@@ -301,7 +240,7 @@ export default class Topbar extends View {
         buttons: Boolean(window()?.buttons),
         pad: BAR_PAD,
       },
-      ui,
+      (cx) => closeStartTab(groups, cx),
     )
   }
 }

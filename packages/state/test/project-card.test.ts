@@ -80,18 +80,26 @@ describe("projectCard", () => {
     expect(card.lastActive).toBe(20)
   })
 
-  it("says no agent runs when none does", () => {
+  it("says that no agent runs in a project without one", () => {
     expect(projectCard(group([]), "/Users/me")).toMatchObject({
       agents: "No agent running",
       lastActive: null,
     })
   })
 
-  it("says no agent runs once the last one finished, though its session is still open", () => {
-    expect(projectCard(group([session({ status: "done" })]), "/Users/me").agents).toBe("No agent running")
-    expect(projectCard(group([session({ status: "blocked" })]), "/Users/me").agents).toBe(
-      "No agent running · 1 needs you",
-    )
+  it("counts the open agents as idle while none works or waits for the person", () => {
+    const idle = session({ sessionId: "a", status: "idle" })
+    const done = session({ sessionId: "b", status: "done" })
+
+    expect(projectCard(group([done]), "/Users/me").agents).toBe("1 agent idle")
+    expect(projectCard(group([idle, done]), "/Users/me").agents).toBe("2 agents idle")
+  })
+
+  it("says only who waits for the person while no agent works", () => {
+    const waiting = session({ sessionId: "a", status: "blocked" })
+    const idle = session({ sessionId: "b", status: "idle" })
+
+    expect(projectCard(group([waiting, idle]), "/Users/me").agents).toBe("1 needs you")
   })
 })
 

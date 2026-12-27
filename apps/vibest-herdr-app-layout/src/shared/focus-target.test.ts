@@ -5,7 +5,14 @@ import type { VibestSession } from "@vibest/state/vibest-model"
 import type { PaneInfo, SpaceInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { type FocusInfo, lastSelection, resolveActiveFocus, resolveFocusedVibestSession } from "./focus-target.ts"
+import {
+  type FocusInfo,
+  lastSelection,
+  resolveActiveFocus,
+  resolveFocusedVibestSession,
+  resolveSessionInFront,
+  tabInFront,
+} from "./focus-target.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
   sessionOf({
@@ -118,6 +125,27 @@ describe("resolveActiveFocus and resolveFocusedVibestSession", () => {
     const peek = makeFocus({ tab: "tb-a", pane: null, terminal: "t-peeked" })
 
     expect(resolveFocusedVibestSession([group], [a, b], panes, peek)?.session).toBe(a)
+  })
+
+  it("has a helper in front while it is peeked over its starter, and the starter again after that", () => {
+    const starter = makeSession()
+    const helper = makeSession({ sessionId: "ses_2", parentSessionId: "ses_1", address: "t-helper" })
+    const group = { ...makeGroup(starter), sessions: [starter, helper] }
+    const panes = [{ tab: "tb-a", terminal: "t18p" }]
+    const inFront = (focus: FocusInfo) => resolveSessionInFront([group], [starter, helper], panes, focus)?.session
+
+    expect(inFront(makeFocus({ tab: "tb-a", pane: null, terminal: "t-helper" }))).toBe(helper)
+    expect(inFront(makeFocus({ tab: "tb-a", pane: "p-a", terminal: "t18p" }))).toBe(starter)
+  })
+})
+
+describe("tabInFront", () => {
+  it("is not the tab while a helper is peeked over it or a panel fills the window", () => {
+    const terminal = makeFocus({ tab: "tb-a", pane: "p-a", terminal: "t-shell" })
+
+    expect(tabInFront(makeFocus({ tab: "tb-a", pane: null, terminal: "t-helper" }), "split")).toBe(false)
+    expect(tabInFront(terminal, "split")).toBe(true)
+    expect(tabInFront(terminal, "panel")).toBe(false)
   })
 })
 
