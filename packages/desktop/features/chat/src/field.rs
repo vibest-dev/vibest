@@ -240,7 +240,7 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
                 .child(field(app, pane, is_narrow, words, &k, &p))
-                .children(model::context(app, pane, &k, &p)),
+                .child(model::context(app, pane, &k, &p)),
         )
 }
 
