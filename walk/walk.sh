@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Opens the display and walks: bash walk/walk.sh, with the zip of Vibest.app in app/.
+set -euo pipefail
+sw_vers; uname -m
+ditto -x -k app/*.zip app/out
+xattr -dr com.apple.quarantine app/out 2> /dev/null || true
+cd walk
+mkdir -p out
+clang -fobjc-arc -framework AppKit display.m -o display
+swiftc -O -swift-version 5 hand.swift -o hand
+./hand rights
+./display 2 > out/display.txt 2>&1 &
+display=$!
+trap 'kill $display' EXIT
+for _ in $(seq 30); do grep -q ready out/display.txt && break; sleep 1; done
+cat out/display.txt
+python3 walk.py ../app/out/Vibest.app
