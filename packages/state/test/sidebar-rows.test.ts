@@ -107,7 +107,11 @@ describe("sidebarRows", () => {
     let looks = 0
 
     const sessions = Array.from({ length: 300 }, (_, n) => {
-      const session = agent(`s${n}`, `Agent ${n}`, n % 2 === 1 ? { parentSessionId: `s${n - 1}`, status: "working" } : {})
+      const session = agent(
+        `s${n}`,
+        `Agent ${n}`,
+        n % 2 === 1 ? { parentSessionId: `s${n - 1}`, status: "working" } : {},
+      )
       const { parent } = session
 
       return Object.defineProperty({ ...session }, "parent", {
