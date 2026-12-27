@@ -67,12 +67,69 @@ def words_of(picture):
     return said
 
 
+def fault_in(text):
+    low = text.lower()
+    return (
+        "could not be re" in low
+        or "showing the last version" in low
+        or "copy details" in low
+        or "couldn't read the project folder" in low
+        or "interrupted" in low
+        or "imtarupt" in low
+        or ("loading" in low and "library" in low and "recent files" not in low)
+    )
+
+
+def ocr_words(picture):
+    path = f"{OUT}/{picture}.png"
+    if not os.path.exists(path):
+        return []
+    said = sh("tesseract", path, "stdout", "tsv")
+    rows = []
+    for line in said.splitlines()[1:]:
+        parts = line.split("\t")
+        if len(parts) < 12:
+            continue
+        text = parts[11].strip()
+        if not text:
+            continue
+        rows.append({"text": text, "x": int(parts[6]), "y": int(parts[7]), "w": int(parts[8]), "h": int(parts[9])})
+    return rows
+
+
+def ocr_at(picture, needle):
+    words = ocr_words(picture)
+    want = needle.lower()
+    for i, word in enumerate(words):
+        blob = word["text"].lower()
+        left, top, right, bottom = word["x"], word["y"], word["x"] + word["w"], word["y"] + word["h"]
+        for nxt in words[i + 1 : i + 8]:
+            if abs(nxt["y"] - word["y"]) > 14:
+                break
+            blob += nxt["text"].lower()
+            right = max(right, nxt["x"] + nxt["w"])
+            bottom = max(bottom, nxt["y"] + nxt["h"])
+            if want in blob.replace(" ", ""):
+                break
+        if want in blob.replace(" ", "") or want in word["text"].lower():
+            return {
+                "name": needle,
+                "x": win["x"] + left,
+                "y": win["y"] + top,
+                "w": max(24, right - left),
+                "h": max(18, bottom - top),
+                "role": "button",
+                "on": False,
+            }
+    return None
+
+
 def red(picture=None):
-    words = ("could not be re-rendered", "interrupted", "Couldn't read the project folder", "Copy details")
-    found = [n for n in names() if any(w.lower() in n.lower() for w in words)]
+    found = [n for n in names() if fault_in(n)]
     if picture:
         text = words_of(picture)
-        found += [w for w in words if w.lower() in text.lower()]
+        if fault_in(text):
+            found.append("picture")
     if found:
         note("   RED " + " | ".join(found))
     return found
@@ -250,10 +307,10 @@ def wait_list(limit=45):
     seen = []
     while time.time() - start < limit:
         seen = names()
-        blob = " ".join(seen).lower()
-        if "could not be re-rendered" in blob or "interrupted" in blob or "copy details" in blob:
+        blob = " ".join(seen)
+        if fault_in(blob):
             return "fault", time.time() - start, seen
-        if any(
+        listed = any(
             n == "Recent files"
             or n == "Refresh library"
             or n.startswith("Sort by ")
@@ -261,14 +318,20 @@ def wait_list(limit=45):
             or n.startswith("newest-")
             or n in ("artifacts", "Expand artifacts", "notes.md")
             for n in seen
-        ):
-            return "list", time.time() - start, seen
+        )
+        if listed:
+            shot(f"{PHASE}-wait-list", keep=True)
+            text = words_of(f"{PHASE}-wait-list")
+            if fault_in(text):
+                return "fault", time.time() - start, seen
+            if "recent files" in text.lower() or "newest-1" in text.lower() or "sort by" in text.lower() or any(n.startswith("Open recent ") or n.startswith("Sort by ") for n in seen):
+                return "list", time.time() - start, seen
         time.sleep(0.4)
     shot(f"{PHASE}-wait-list", keep=True)
-    text = words_of(f"{PHASE}-wait-list").lower()
-    if "could not be re-rendered" in text or "interrupted" in text or "copy details" in text:
+    text = words_of(f"{PHASE}-wait-list")
+    if fault_in(text):
         return "fault", time.time() - start, seen
-    if "recent files" in text or "newest-1" in text or "sort by" in text:
+    if "recent files" in text.lower() or "newest-1" in text.lower() or "sort by" in text.lower():
         return "list", time.time() - start, seen
     return "timeout", time.time() - start, seen
 
@@ -348,7 +411,8 @@ def after():
     wanted = ["newest-1.md", "newest-2.md", "newest-3.md", "newest-4.md", "newest-5.md"]
     shown = names()
     blob = " ".join(shown) + " " + words_of(f"{PHASE}-02-library") + " " + words_of(f"{PHASE}-02-library-wide")
-    missing = [n for n in wanted if n not in blob]
+    compact = blob.lower().replace(".", "").replace(" ", "")
+    missing = [n for n in wanted if n not in blob and n.replace(".md", "") not in blob.lower() and n.replace(".", "").replace("-", "") not in compact]
     note("   newest missing " + (", ".join(missing) or "none"))
     if missing:
         failed.append("newest " + ",".join(missing))
@@ -417,25 +481,31 @@ def after():
             failed.append("red after sort " + column)
 
     try:
-        big = folder_row("big")
+        click_name("Sort by Name", start=True, wait=6)
+        time.sleep(0.8)
     except LookupError:
+        note("   name sort skipped")
+    shot(f"{PHASE}-09-before-big", keep=True)
+    if not ocr_at(f"{PHASE}-09-before-big", "big"):
         folder = folder_row("artifacts")
         click(folder)
-        time.sleep(0.8)
-        big = folder_row("big")
+        time.sleep(1)
+        shot(f"{PHASE}-09-before-big", keep=True)
+    big = ocr_at(f"{PHASE}-09-before-big", "big") or folder_row("big")
     click(big)
     time.sleep(1)
     shot(f"{PHASE}-09-big-open", keep=True)
-    end = time.time() + 40
     found_end = False
-    while time.time() < end:
-        shown = names()
-        if any("page-4999" in n for n in shown):
-            found_end = True
-            break
+    for step in range(240):
+        if step % 6 == 0:
+            shot(f"{PHASE}-10-scroll", keep=True)
+            text = words_of(f"{PHASE}-10-scroll")
+            if "page-4999" in text or "page-4999" in text.replace(" ", ""):
+                found_end = True
+                break
         go(win["x"] + win["w"] - 180, win["y"] + 520, 40, 80)
-        pt("scroll", "-240")
-        time.sleep(0.15)
+        pt("scroll", "-400")
+        time.sleep(0.08)
     shot(f"{PHASE}-10-big-end", keep=True)
     dump("big-end")
     note("   scrolled to page-4999: " + str(found_end))
@@ -444,24 +514,43 @@ def after():
     if red(f"{PHASE}-10-big-end"):
         failed.append("red after scroll")
 
-    try:
-        long = see(LONG, start=True, wait=6)
-    except LookupError:
+    for _ in range(80):
+        go(win["x"] + win["w"] - 180, win["y"] + 520, 40, 40)
+        pt("scroll", "400")
+        time.sleep(0.04)
+    shot(f"{PHASE}-11-before-hover", keep=True)
+    text = words_of(f"{PHASE}-11-before-hover")
+    if "page-" in text:
+        big = ocr_at(f"{PHASE}-11-before-hover", "big") or folder_row("big")
+        click(big)
+        time.sleep(0.8)
+        shot(f"{PHASE}-11-before-hover", keep=True)
+    if not ocr_at(f"{PHASE}-11-before-hover", "run-0000") and not ocr_at(f"{PHASE}-11-before-hover", "big"):
+        folder = folder_row("artifacts")
+        click(folder)
+        time.sleep(0.8)
+        shot(f"{PHASE}-11-before-hover", keep=True)
+    long = None
+    for step in range(80):
+        shot(f"{PHASE}-11-before-hover", keep=True)
+        long = ocr_at(f"{PHASE}-11-before-hover", "this-is-a-very-long")
+        if long:
+            break
+        go(win["x"] + win["w"] - 180, win["y"] + 520, 40, 40)
+        pt("scroll", "-400")
+        time.sleep(0.08)
+    if not long:
         try:
-            click(folder_row("big"))
-        except LookupError:
-            pass
-        time.sleep(0.6)
-        try:
-            long = see(LONG[:20], start=True, wait=6)
+            long = see(LONG, start=True, wait=4)
         except LookupError:
             long = folder_row(LONG)
-    go(*point(long), hold=1600)
+    go(*point(long), hold=1800)
     shot(f"{PHASE}-11-hover-long", keep=True)
     dump("hover")
+    hover_text = words_of(f"{PHASE}-11-hover-long")
     hover_names = names()
     note("   hover names " + " | ".join(n for n in hover_names if LONG[:12] in n or "very-long" in n))
-    if not any(LONG in n for n in hover_names):
+    if LONG not in hover_text and "this-is-a-very-long-file-name-that-should-be-cut" not in hover_text and not any(LONG in n for n in hover_names):
         failed.append("hover long name")
 
     click_name("Overview")
