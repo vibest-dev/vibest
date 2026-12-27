@@ -214,8 +214,6 @@ const pullNext = (now: NextRepository, pull: PullDetail): PullNext | null => {
 
   const { id, headRefOid, mergeable, mergeStateStatus, reviewDecision } = now.pullRequest
 
-  if (pull.state === "draft") return { kind: "do", act: ready(id) }
-
   const ask = (label: string, words: string): PullNext => ({ kind: "ask", errand: pullErrand(now, pull, label, words) })
 
   if (mergeable === "CONFLICTING")
@@ -225,6 +223,8 @@ const pullNext = (now: NextRepository, pull: PullDetail): PullNext | null => {
 
   if (failing.length > 0)
     return ask("Fix the failing checks", `Fix the failing checks (${failing.join(", ")}) of ${pull.url}`)
+
+  if (pull.state === "draft") return { kind: "do", act: ready(id) }
 
   if (pull.checks.some((check) => check.state === "pending")) return wait(PROGRESS_LABELS.checksRunning)
 

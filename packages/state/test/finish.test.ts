@@ -195,6 +195,15 @@ describe("what is next for a pull request", () => {
     expect(pullSteps(answer(), detail("merged"))).toEqual({ next: null, follow: null })
   })
 
+  it("has the conflicts and the failing checks of a draft repaired before it is ready", () => {
+    const next = (state: "fail" | "pending", pull: Fields = {}) =>
+      pullSteps(answer(pull), detail("draft", [{ name: "test", state }])).next
+
+    expect(next("fail", { mergeable: "CONFLICTING" })).toMatchObject({ errand: { label: "Resolve the conflicts" } })
+    expect(next("fail")).toMatchObject({ errand: { label: "Fix the failing checks" } })
+    expect(next("pending")).toMatchObject({ act: { label: "Ready for review" } })
+  })
+
   it("is followed by an active automation with its name", () => {
     const name = "Follow shop/web#12"
 
