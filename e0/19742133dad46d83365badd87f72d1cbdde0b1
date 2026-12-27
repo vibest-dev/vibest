@@ -1,0 +1,117 @@
+packages/desktop/crates/client/src/store/widths.rs
+  s_e55e4f434d4d97::t_50d612efc3d34e 134-135
+  s_e55e4f434d4d97::t_f164e07cc4d9b1 107
+  s_e55e4f434d4d97::t_d8b91725151251 119,121,123-124
+  s_e55e4f434d4d97::t_b4c970f488d35d 144-145
+  s_e55e4f434d4d97::t_3f445500b87650 9
+  s_e55e4f434d4d97::t_84e085f64478a4 97-106,108-111
+packages/desktop/crates/client/tests/projects.rs
+  s_e55e4f434d4d97::t_1c5b3568e0cf47 324-326
+packages/desktop/crates/client/src/store/drops.rs
+  s_e55e4f434d4d97::t_5307c79b150e5b 153
+  s_e55e4f434d4d97::t_27f5e1c9b9636e 194-203
+  s_e55e4f434d4d97::t_7bbc925b928259 96-105
+  s_e55e4f434d4d97::t_2acb0d67b1d903 58-64,69,72
+  s_e55e4f434d4d97::t_5301371c44d038 36-37
+  s_e55e4f434d4d97::t_f164e07cc4d9b1 80
+  s_e55e4f434d4d97::t_49bbeb3e94f6dd 5
+  s_e55e4f434d4d97::t_17b80e28ba386a 27,31
+  s_e55e4f434d4d97::t_c6109623d375a8 77-79,81
+  s_e55e4f434d4d97::t_4f791c62c349d7 213,217-218
+packages/desktop/features/panes/src/split.rs
+  s_e55e4f434d4d97::t_fbf6e99f21845f 115
+  s_e55e4f434d4d97::t_749a7e26c157c8 90
+  s_e55e4f434d4d97::t_f33d15fde23e38 108
+packages/desktop/features/sidebar/src/rows.rs
+  s_e55e4f434d4d97::t_a3306f3c752f42 134
+  s_e55e4f434d4d97::t_c47832a64b5d61 151-158
+packages/desktop/features/panes/src/projects.rs
+  s_e55e4f434d4d97::t_5db8b5e4cb6979 141
+packages/desktop/crates/client/src/store/projects.rs
+  s_e55e4f434d4d97::t_db356a7f33be45 212-218
+packages/desktop/crates/client/tests/drops.rs
+  s_e55e4f434d4d97::t_2bff50c748ed16 15
+  s_e55e4f434d4d97::t_a782d59cd21d89 53
+  s_e55e4f434d4d97::t_bb487e5adc744d 182-250
+packages/desktop/apps/desktop/src/shell/view.rs
+  s_e55e4f434d4d97::t_588d3025d71ead 87-99
+  s_e55e4f434d4d97::t_794cfa55a016d8 13
+  s_e55e4f434d4d97::t_5649f595265819 21
+packages/desktop/crates/ui/src/split.rs
+  s_e55e4f434d4d97::t_b973ccb3691e42 147-148
+  s_e55e4f434d4d97::t_9d7403850dd352 121-126
+  s_e55e4f434d4d97::t_18a2386a73eddd 163
+  s_e55e4f434d4d97::t_3d30cc4382dc71 110-111
+packages/desktop/features/sidebar/src/drag.rs
+  s_e55e4f434d4d97::t_0dc32f80ca59ea 62
+  s_e55e4f434d4d97::t_16ad6224c0216a 67-75
+  s_e55e4f434d4d97::t_a92bffb76741e4 14
+  s_e55e4f434d4d97::t_75c4354130e5c2 78-79
+  s_e55e4f434d4d97::t_28a149fa35b01a 84
+  s_e55e4f434d4d97::t_5fd194a5719303 47-57
+packages/desktop/features/sidebar/src/lib.rs
+  s_e55e4f434d4d97::t_fd3aa9b3c009e9 14-15
+  s_e55e4f434d4d97::t_74e9cdf883891c 54-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e019742133dad46d83365badd87f72d1cbdde0b1",
+  "prompts": {},
+  "sessions": {
+    "s_e55e4f434d4d97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "573b9908-48c4-4d2a-a965-2e25c38b554e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0dc32f80ca59ea": 5,
+    "t_16ad6224c0216a": 5,
+    "t_17b80e28ba386a": 5,
+    "t_18a2386a73eddd": 5,
+    "t_1c5b3568e0cf47": 5,
+    "t_27f5e1c9b9636e": 5,
+    "t_28a149fa35b01a": 5,
+    "t_2acb0d67b1d903": 5,
+    "t_2bff50c748ed16": 5,
+    "t_3d30cc4382dc71": 5,
+    "t_3f445500b87650": 5,
+    "t_49bbeb3e94f6dd": 5,
+    "t_4f791c62c349d7": 5,
+    "t_50d612efc3d34e": 5,
+    "t_5301371c44d038": 5,
+    "t_5307c79b150e5b": 5,
+    "t_5649f595265819": 5,
+    "t_588d3025d71ead": 5,
+    "t_5db8b5e4cb6979": 5,
+    "t_5fd194a5719303": 5,
+    "t_749a7e26c157c8": 5,
+    "t_74e9cdf883891c": 5,
+    "t_75c4354130e5c2": 5,
+    "t_794cfa55a016d8": 5,
+    "t_7bbc925b928259": 5,
+    "t_84e085f64478a4": 5,
+    "t_93ddc6467ab8ac": 5,
+    "t_9d7403850dd352": 5,
+    "t_a3306f3c752f42": 5,
+    "t_a782d59cd21d89": 5,
+    "t_a92bffb76741e4": 5,
+    "t_b4c970f488d35d": 5,
+    "t_b973ccb3691e42": 5,
+    "t_bb487e5adc744d": 5,
+    "t_c47832a64b5d61": 5,
+    "t_c6109623d375a8": 5,
+    "t_d8b91725151251": 5,
+    "t_db356a7f33be45": 5,
+    "t_de5d2f7e4908fb": 5,
+    "t_f164e07cc4d9b1": 5,
+    "t_f33d15fde23e38": 5,
+    "t_fbf6e99f21845f": 5,
+    "t_fd3aa9b3c009e9": 5,
+    "t_fe182b6e4baeb9": 5
+  }
+}
