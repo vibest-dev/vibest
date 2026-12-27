@@ -8,7 +8,7 @@ use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::{FIRST, Moved, PanelItem, TabDrop};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::split_layout::Side;
-use vibest_ui::parts::{DRAWER, bar, pane};
+use vibest_ui::parts::{bar, is_on_sidebar, pane};
 use vibest_ui::split;
 use vibest_ui::stories::Story;
 use vibest_ui::style::TAB_HEIGHT;
@@ -74,7 +74,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
             move |app: &mut App, _: PointerButton, at: PointerEvent, tx: &mut Tx| {
                 if (0.0..at.w).contains(&at.x)
                     && (0.0..at.h).contains(&at.y)
-                    && !tx.is_hovered(DRAWER)
+                    && !is_on_sidebar(tx)
                     && app[&STORE].panel().layout.tree.focused() != place
                 {
                     change_panel(app, |panel| panel.layout.tree.focus(&place));

@@ -1,0 +1,51 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 0.6,
+      "type": "move",
+      "x": 2,
+      "y": 400
+    },
+    {
+      "t": 1,
+      "type": "down",
+      "key": "sidebar-edge"
+    },
+    {
+      "t": 1.1,
+      "type": "move",
+      "x": 500,
+      "y": 400
+    },
+    {
+      "t": 1.2,
+      "type": "move",
+      "x": 700,
+      "y": 400
+    },
+    {
+      "t": 2,
+      "type": "move",
+      "x": 300,
+      "y": 400
+    },
+    {
+      "t": 2.1,
+      "type": "up",
+      "x": 300,
+      "y": 400
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 4 and .rect[1] == 4)",
+    "any(.elements[]; .key == \"sidebar-face\" and (.rect[2] - 294 | fabs) < 1)",
+    "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
+    "any(.elements[]; .key == \"panel\" and .rect[2] == 468)",
+    "any(.elements[]; .key == \"main\" and .rect[0] == 4 and (.rect[2] - 724 | fabs) < 1)"
+  ]
+}

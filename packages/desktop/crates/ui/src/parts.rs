@@ -6,7 +6,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::text::advance;
-use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
+use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
     Badge, Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem,
     SegmentedControl,
@@ -89,8 +89,16 @@ pub fn menu_note(words: &str) -> MenuItem {
     MenuItem::new(words).key("menu-note").wrap(true).aria_disabled(true)
 }
 
-/// The key of the sidebar, which can float over the page: a press on it is none on the pane below.
+/// The key of the sidebar, which can float over the page.
 pub const DRAWER: &str = "sidebar-drawer";
+
+/// Whether the pointer is on the sidebar, on the button that stands over it or on a project's card, which hangs on it. A
+/// press there is none on the page below.
+pub fn is_on_sidebar(tx: &Tx) -> bool {
+    [DRAWER, "toggle-sidebar", "project-card-card"]
+        .iter()
+        .any(|key| tx.is_hovered(key))
+}
 
 /// The room between two panes, which a drag moves. There is no line in it.
 pub fn divider(key: &'static str) -> El {

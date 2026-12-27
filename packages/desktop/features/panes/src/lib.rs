@@ -104,9 +104,10 @@ pub fn editing_row(app: &App) -> bool {
     app[&PANES].editing.is_some()
 }
 
-/// Whether a menu of a session, an agent or the start page is open.
-pub fn has_menu(app: &App) -> bool {
-    app[&PANES].menu.is_open()
+/// Whether the menu of a row or of a project's new session is open, which the sidebar opens too.
+pub fn has_row_menu(app: &App) -> bool {
+    let panes = &app[&PANES];
+    panes.menu.is_open() && matches!(panes.menu_of, Some(MenuOf::New(_) | MenuOf::Tab(..)))
 }
 
 pub fn register(app: &mut Builder) {

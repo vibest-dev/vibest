@@ -18,7 +18,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{DRAWER, bar, beside_lights, divider, icon_button, pane};
+use vibest_ui::parts::{DRAWER, bar, beside_lights, divider, icon_button, is_on_sidebar, pane};
 use vibest_ui::split::{Over, hint, lands};
 use vibest_ui::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, PANE_FRAME, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
 use vibest_ui::theme::Palette;
@@ -51,7 +51,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         true => p.sidebar,
         false => p.sidebar.alpha(FRAME_COVER),
     };
+    // What comes and goes before it must not make another page of it, which would lose its scrolling and its keyboard.
     let page = row()
+        .key("shell-page")
         .w_full()
         .h_full()
         .px(PANE_FRAME)
@@ -92,6 +94,7 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
         .w(PANE_HANDLE)
         .absolute(wide - OVERHANG, 0.)
         .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            reveal::hold(app, drag.phase != Phase::Up);
             if let Some(wanted) = dragged(drag, wide) {
                 let widths = share_out(window, (wanted, true), share(&app[&STORE]));
                 reveal::resize(app, widths.sidebar);
@@ -243,7 +246,7 @@ fn hears_clicks(panel: El) -> El {
         let is_inside = (0.0..at.w).contains(&at.x)
             && (0.0..at.h).contains(&at.y)
             && !vibest_feature_panes::is_looking(app)
-            && !tx.is_hovered(DRAWER);
+            && !is_on_sidebar(tx);
         if app[&STORE].in_panel() != is_inside {
             app[&STORE].set_in_panel(is_inside);
         }
