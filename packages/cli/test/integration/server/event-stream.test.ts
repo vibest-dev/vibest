@@ -297,6 +297,44 @@ describe("the event stream", () => {
   )
 
   test(
+    "when many sessions change at once, git is asked for two of them at a time and each gets its answer",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const { git } = yield* FakeGit
+      const { repo } = yield* withEntry
+      const { next } = yield* watching(repo)
+      yield* next(isSnapshot)
+      const read = git.state
+      let reading = 0
+      let most = 0
+
+      Object.assign(git, {
+        state: (dir: string) =>
+          Effect.sync(() => (most = Math.max(most, ++reading))).pipe(
+            Effect.andThen(Effect.forEach(Array.from({ length: 50 }), () => Effect.yieldNow, { discard: true })),
+            Effect.andThen(read(dir)),
+            Effect.ensuring(Effect.sync(() => reading--)),
+          ),
+      })
+
+      const waiting = new Set<string>()
+
+      for (const pane of ["w1:p5", "w1:p6", "w1:p7", "w1:p8", "w1:p9"]) waiting.add((yield* entryAt(pane)).entryId)
+      yield* Effect.forEach(waiting, (id) => sessionStore.setStatus(id, "working"), { concurrency: "unbounded" })
+
+      while (waiting.size > 0) {
+        const { data } = yield* next(
+          (e): e is Of<"session.status"> => e.type === "session.status" && e.data.status.git?.type === "known",
+        )
+
+        waiting.delete(data.status.sessionId)
+      }
+
+      assert.strictEqual(most, 2)
+    }),
+  )
+
+  test(
     "a branch an agent makes while it works arrives with its next hook report",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service

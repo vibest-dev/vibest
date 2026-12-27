@@ -96,7 +96,8 @@ ended `session.status` says `idle`, until its next turn starts. After a failed t
 request or an attention item is open. The session's `needs` follows it: it is not `answer` then.
 On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
-then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
+then asks git, and sends `session.status` again only when the answer differs, so a slow repository does not hold back anything else of the session. These reads run two at a time, and changes of a session
+that arrive while its read waits are answered by one read.
 It asks git again at each accepted hook report (a prompt, a tool call, a turn end), so a branch an agent makes in the middle of a turn
 arrives with its next tool call.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.

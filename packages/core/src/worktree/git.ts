@@ -461,7 +461,8 @@ export const layer = Layer.effect(
         const branch = head === undefined || head === "(detached)" ? "" : head
         const dirty = lines.some((line) => line !== "" && !line.startsWith("#"))
 
-        const contained = !!branch || !!(yield* containingBranch(worktree).pipe(Effect.orElseSucceed(() => undefined)))
+        const contained =
+          dirty || !!branch || !!(yield* containingBranch(worktree).pipe(Effect.orElseSucceed(() => undefined)))
 
         const pushed = header("ab")?.startsWith("+0 ") === true
         const why = dirty ? "uncommitted changes" : !contained ? "commits not on any branch" : ""

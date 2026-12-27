@@ -17,7 +17,9 @@ import { ProjectId } from "@vibest/schema/id"
 import { pageOf, sessionTie, type PageRequest, type Paged } from "@vibest/schema/page"
 import type { Session as SessionSchema } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Predicate } from "effect"
+import { Context, Effect, Layer, Predicate, Semaphore } from "effect"
+
+const GIT_READS_AT_ONCE = 2
 
 export const change = (event: EventStream.Change): EventStream.Change => event
 
@@ -122,9 +124,12 @@ const make = Effect.gen(function* () {
         : [change({ type: "session.updated", data: { session } }), ...(yield* watchStatus(identity.id))]
     })
 
+  const gitReads = yield* Semaphore.make(GIT_READS_AT_ONCE)
+
   const readGit = (id: SessionSchema.Id) =>
     sessions.status(id).pipe(
       Effect.catchTag("SessionNotFound", () => Effect.void),
+      gitReads.withPermit,
       Effect.as([]),
     )
 

@@ -176,7 +176,7 @@ it.effect("Git.layer reads status without optional locks and distinguishes loose
     const dir = yield* tempDirectory("vibest-status-")
     let status = "# branch.head (detached)\n"
 
-    const { spawner } = FakeSpawner.make((call) => {
+    const { spawner, calls } = FakeSpawner.make((call) => {
       assert.strictEqual(call.command, "git")
       assert.strictEqual(call.args[0], "--no-optional-locks")
 
@@ -198,7 +198,9 @@ it.effect("Git.layer reads status without optional locks and distinguishes loose
       why: "commits not on any branch",
     })
     status += "? edits.txt\n"
+    const before = calls.length
     assert.strictEqual((yield* git.state(dir))!.why, "uncommitted changes")
+    assert.lengthOf(calls.slice(before), 1)
     status = "# branch.head main\n# branch.ab +0 -2\n"
     assert.deepStrictEqual(yield* git.state(dir), { branch: "main", pushed: true, saved: true, why: "" })
   }).pipe(Effect.provide(files)),
