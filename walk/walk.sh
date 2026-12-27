@@ -63,7 +63,7 @@ seed_chrome() {
 
 case "$kind" in
   library) head=2d2fb8cb9c8a792e7bdaca2c51d5f66040aaf546; script=walk.py; phase=after; files=60000 ;;
-  files) head=2ed992abccf0f7e1c6ad5a090d5665607b013b80; script=files-walk.py; phase=files; files=5000 ;;
+  files) head=3104b192258fbdb8b59bbbd3557eb4100a159479; script=files-walk.py; phase=files; files=5000 ;;
   attention) head=0ea9a297050cda912177606b69c7cd170bc68bdf; script=attention-walk.py; phase=attention; files=0 ;;
   *) echo "unknown walk $kind"; exit 1 ;;
 esac

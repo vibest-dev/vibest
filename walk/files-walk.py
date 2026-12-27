@@ -1,6 +1,6 @@
 import json, os, subprocess, time, traceback
 
-from ui import DOWN, ESC, HOME, OUT, click, click_name, find_window, go, key, place, pt, row, sh, shot, start_app, wake, win
+from ui import DOWN, ESC, HOME, OUT, click, find_window, go, key, place, pt, sh, shot, start_app, wake, win
 
 PHASE = os.environ["PHASE"]
 TARGET = os.environ["TARGET"]
@@ -87,21 +87,9 @@ def ocr_at(picture, needle):
     return None
 
 
-OPENED = 0
-
-
 def named(name):
     rows = [r for r in wake() if r["name"] == name and r["x"] - win["x"] > 255]
     return rows[0] if rows else None
-
-
-def click_ocr(picture, *needles):
-    for needle in needles:
-        hit = ocr_at(picture, needle)
-        if hit:
-            click(hit)
-            return True
-    return False
 
 
 def press(x, y):
@@ -128,38 +116,10 @@ def ocr_tree(picture, *needles):
     return None
 
 
-def open_tab(name):
-    global OPENED
-    OPENED += 1
-    tag = f"{PHASE}-open{OPENED}-{name}"
-    shot(f"{tag}-look", keep=True)
-    found = named(name)
-    if found:
-        click(found)
-        time.sleep(0.8)
-        return
-    add = named("Add panel tab")
-    if not add:
-        add = {"name": "Add panel tab", "x": win["x"] + win["w"] - 62, "y": win["y"] + 27, "w": 24, "h": 24, "role": "button", "on": False}
-        issues = ocr_at(f"{tag}-look", "Issues")
-        if issues:
-            add = {"name": "Add panel tab", "x": issues["x"] + issues["w"] + 18, "y": issues["y"], "w": 24, "h": 24, "role": "button", "on": False}
-    click(add)
-    time.sleep(0.6)
-    shot(f"{tag}-add", keep=True)
-    item = ocr_at(f"{tag}-add", name)
-    if not item:
-        issues = ocr_at(f"{tag}-look", "Issues")
-        if issues:
-            click({"name": "Add panel tab", "x": issues["x"] + issues["w"] + 18, "y": issues["y"], "w": 24, "h": 24, "role": "button", "on": False})
-            time.sleep(0.6)
-            shot(f"{tag}-add-again", keep=True)
-            item = ocr_at(f"{tag}-add-again", name)
-    if item:
-        click(item)
-        time.sleep(0.8)
-        return
-    click_name(name)
+def menu_files(picture):
+    text = words_of(picture)
+    hit = ocr_at(picture, "Files")
+    return hit, "files" in text.lower()
 
 
 def fill_files():
@@ -203,52 +163,71 @@ def walk():
     key(ESC)
     time.sleep(0.6)
     shot(f"{PHASE}-00-open", keep=True)
-    click(row("Project shop"), dx=60)
-    time.sleep(2)
-    shot(f"{PHASE}-01-shop", keep=True)
-
-    open_tab("Files")
+    go(win["x"] + 530, win["y"] + 650)
+    time.sleep(1)
+    press(1479, 26)
+    shot(f"{PHASE}-01-plus", keep=True)
+    hit, opened = menu_files(f"{PHASE}-01-plus")
+    menu = f"{PHASE}-01-plus"
+    if opened:
+        note("   one press opened the menu")
+    else:
+        note("   one press did not open the menu")
+        failed.append("plus once")
+        press(1479, 26)
+        menu = f"{PHASE}-01-plus-again"
+        shot(menu, keep=True)
+        hit, opened = menu_files(menu)
+    if hit:
+        click(hit)
+    else:
+        failed.append("files menu")
     time.sleep(1)
     shot(f"{PHASE}-02-files", keep=True)
     text = words_of(f"{PHASE}-02-files")
     if not ocr_at(f"{PHASE}-02-files", "Files") and "uncommitted" not in text.lower():
-        open_tab("Files")
-        time.sleep(1)
-        shot(f"{PHASE}-02-files", keep=True)
-        text = words_of(f"{PHASE}-02-files")
-        if not ocr_at(f"{PHASE}-02-files", "Files") and "uncommitted" not in text.lower():
-            failed.append("files tab")
+        failed.append("files tab")
     if "new" not in text.lower() and "part-0" not in text.lower() and "part-o" not in text.lower():
         failed.append("files list")
     press(1392, 139)
     time.sleep(0.6)
+    shot(f"{PHASE}-03-new", keep=True)
+    words_of(f"{PHASE}-03-new")
     press(1415, 168)
     time.sleep(0.8)
-    shot(f"{PHASE}-03-part-0", keep=True)
-    text = words_of(f"{PHASE}-03-part-0")
+    shot(f"{PHASE}-04-part-0", keep=True)
+    text = words_of(f"{PHASE}-04-part-0")
     if "file-000" not in text.lower().replace(" ", "") and "file-001" not in text.lower().replace(" ", ""):
         failed.append("part-0 files")
-    hit = ocr_tree(f"{PHASE}-03-part-0", "file-001.txt", "file-001")
+    hit = ocr_tree(f"{PHASE}-04-part-0", "file-001.txt", "file-001")
     if hit:
         click(hit)
         time.sleep(0.4)
     else:
         failed.append("file-001")
+    shot(f"{PHASE}-05-file-001", keep=True)
+    words_of(f"{PHASE}-05-file-001")
     for _ in range(3):
         key(DOWN)
-    shot(f"{PHASE}-04-down", keep=True)
-    words_of(f"{PHASE}-04-down")
+    shot(f"{PHASE}-06-down", keep=True)
+    words_of(f"{PHASE}-06-down")
     found = named("Files")
     if found:
         click(found)
     else:
-        open_tab("Files")
+        tab = ocr_at(f"{PHASE}-06-down", "Files")
+        if tab:
+            click(tab)
+        else:
+            failed.append("files tab")
     time.sleep(0.6)
+    shot(f"{PHASE}-07-files-tab", keep=True)
+    words_of(f"{PHASE}-07-files-tab")
     go(win["x"] + 1200, win["y"] + 400)
     pt("scroll", "-240")
     time.sleep(0.6)
-    shot(f"{PHASE}-05-wheel", keep=True)
-    words_of(f"{PHASE}-05-wheel")
+    shot(f"{PHASE}-08-wheel", keep=True)
+    words_of(f"{PHASE}-08-wheel")
 
     status = sh("herdr-app", "status")
     note("   status " + status[:500])
