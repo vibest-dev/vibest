@@ -11,7 +11,8 @@ import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import { alive, Runtimes } from "../runtime/registry.ts"
-import { Session } from "../session.ts"
+import { Delivery } from "../session/delivery.ts"
+import { Reconcile } from "../session/reconcile.ts"
 import { jsonObject, promptOf, executionEndOf, type ObservedEnd } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
 import { Harnesses } from "./registry.ts"
@@ -29,7 +30,8 @@ const make = Effect.gen(function* () {
   const bus = yield* Bus.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
-  const sessions = yield* Session.Service
+  const delivery = yield* Delivery.Service
+  const reconcile = yield* Reconcile.Service
   const harnesses = yield* Harnesses.Service
   const plugins = yield* Plugins.Service
   const runtimes = yield* Runtimes.Service
@@ -110,7 +112,7 @@ const make = Effect.gen(function* () {
     if (end.status === "interrupted" && (yield* terminalClosed(who))) {
       yield* Effect.log(`execution end ${who.id} (${end.harness}, interrupted as its terminal closed: an exit)`)
 
-      return yield* sessions.check(who.id, who.process)
+      return yield* reconcile.check(who.id, who.process)
     }
 
     const written = yield* observedEnd(who, end.limited ? yield* withReset(who, end) : end)
@@ -127,10 +129,10 @@ const make = Effect.gen(function* () {
 
     if (prompt === undefined) return
 
-    if ("compacting" in prompt) return yield* sessions.compaction(who.id, prompt.compacting)
+    if ("compacting" in prompt) return yield* reconcile.compaction(who.id, prompt.compacting)
 
     if ("messageIds" in prompt) {
-      if (prompt.refused) return yield* sessions.refused(who.id, prompt.messageIds, prompt.draft)
+      if (prompt.refused) return yield* delivery.refused(who.id, prompt.messageIds, prompt.draft)
       const execution = yield* sessionStore.acceptClaim(who.id, prompt.messageIds)
 
       return execution === undefined ? undefined : { executionId: execution }
@@ -157,7 +159,7 @@ const make = Effect.gen(function* () {
       return { executionId: launchMessage }
     }
 
-    const execution = yield* sessions.userPrompt(
+    const execution = yield* delivery.userPrompt(
       who.id,
       prompt.text,
       yield* Clock.currentTimeMillis,
@@ -232,7 +234,8 @@ export const node = LayerNode.make({
     Harnesses.node,
     Plugins.node,
     Runtimes.node,
-    Session.node,
+    Delivery.node,
+    Reconcile.node,
     Subscriptions.node,
     PlatformNode.layout,
     PlatformNode.path,

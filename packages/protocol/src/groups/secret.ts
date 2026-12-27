@@ -2,16 +2,17 @@ import { InvalidRequest } from "@vibest/schema/error"
 import { ServiceUnavailable } from "@vibest/schema/provider"
 import { Secret } from "@vibest/schema/secret"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 const nameParam = { secret: Schema.String }
 
-const endpoints = HttpApiGroup.make("server.secret").add(
+export const SecretGroup = callerGroup(
+  "secret",
+  "Stored secrets: names, get, set, remove, and files read or written with placeholders; a stored value never comes back out",
   HttpApiEndpoint.get("secret.list", "/api/secret", {
     success: Page("SecretPage", Secret.Info),
     error: [Forbidden, ServiceUnavailable],
@@ -63,16 +64,3 @@ const endpoints = HttpApiGroup.make("server.secret").add(
     }),
   ),
 )
-
-export type SecretEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const SecretGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "secret",
-      description:
-        "Stored secrets: names, get, set, remove, and files read or written with placeholders; a stored value never comes back out",
-    }),
-  )

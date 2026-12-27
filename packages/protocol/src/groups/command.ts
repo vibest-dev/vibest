@@ -3,15 +3,16 @@ import { EnvironmentIncompatible, EnvironmentUnavailable, EnvironmentNotFound } 
 import { SessionPrefix } from "@vibest/schema/id"
 import { SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
 import { SESSION_ID_HELP } from "../cli.ts"
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
-const endpoints = HttpApiGroup.make("server.command").add(
+export const CommandGroup = callerGroup(
+  "command",
+  "The commands and skills a session's harness offers",
   HttpApiEndpoint.get("experimental.command.list", "/api/experimental/command", {
     query: Schema.Struct({
       sessionId: Schema.String.check(Schema.isPattern(SessionPrefix)).annotate({ description: SESSION_ID_HELP }),
@@ -25,15 +26,3 @@ const endpoints = HttpApiGroup.make("server.command").add(
     }),
   ),
 )
-
-export type CommandEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const CommandGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "command",
-      description: "The commands and skills a session's harness offers",
-    }),
-  )

@@ -1,7 +1,7 @@
 import type { Frame, HerdrFailure, HerdrClient, results } from "@vibest/herdr-sdk"
 import type * as VibestPlugin from "@vibest/plugin/builtin"
 import { Runtime as RuntimeApi } from "@vibest/plugin/builtin"
-import { typedLine } from "@vibest/plugin/builtin/launch"
+import { isInteractiveShell, typedLine } from "@vibest/plugin/builtin/launch"
 import type { RuntimeLocation, RuntimeUnreachable } from "@vibest/schema/session"
 import { Cause, Clock, Config, Duration, Effect, Option, Predicate, Schedule, Schema, type Scope, Stream } from "effect"
 import { FileSystem, Path } from "effect"
@@ -129,7 +129,6 @@ const TICK = Schedule.spaced("500 millis")
 
 const OUTPUT_TIMEOUT = Duration.seconds(30)
 const READY_RETRIES = 60
-const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
 
 const HERDR_METADATA_MAX_LENGTH = 80
 
@@ -518,9 +517,7 @@ export const fromPool = (
             if (r.type !== "pane_process_info") return false
             const fg = r.process_info.foreground_processes ?? []
 
-            return (
-              fg.length > 0 && fg.every((p) => INTERACTIVE_SHELLS.has(p.name.replace(/^-/, "").replace(/^.*\//, "")))
-            )
+            return fg.length > 0 && fg.every((p) => isInteractiveShell(p.name))
           }),
         )
 

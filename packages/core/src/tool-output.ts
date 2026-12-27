@@ -58,6 +58,11 @@ export const byteBoundary = (text: string, budget: number): number => {
   return start + (graphemes.segment(text.slice(start, index + 2)).containing(index - start)?.index ?? index - start)
 }
 
+const fits = (text: string, maxBytes: number = MAX_BYTES): boolean =>
+  countLines(text) <= MAX_LINES && utf8ByteLength(text) <= maxBytes
+
+const withMarker = (shown: string, marker: string): string => (shown.length > 0 ? `${shown}\n\n${marker}` : marker)
+
 const decodeBase64Option = Schema.decodeUnknownOption(Schema.Uint8ArrayFromBase64)
 
 const decodeBase64 = (raw: string): Uint8Array =>
@@ -219,51 +224,31 @@ export const layer = Layer.effect(
         ),
       )
 
-    const formatMarker = (
-      text: string,
-      end: number,
-      shown: string,
-      totalLines: number,
-      file: string,
-      failure: string | undefined,
-    ): string => {
-      const shownLines = countLines(text.slice(0, end))
-
-      const lastLineCut =
-        shownLines > 0 &&
-        shown.length < text.length &&
-        !text.startsWith("\n", shown.length) &&
-        !text.startsWith("\r\n", shown.length)
-
-      const range = shownLines === 0 ? "0 lines" : `lines 1-${shownLines}`
-
-      const savedPart =
-        failure === undefined ? `full output saved to ${file}` : `full output could not be saved: ${failure}`
-
-      return `[showing ${range} of ${totalLines}${lastLineCut ? " (last line cut)" : ""}; ${savedPart}]`
-    }
-
-    const spillText = (input: {
-      readonly text: string
-      readonly maxBytes: number
-      readonly projectId: string | undefined
-      readonly label: string
-    }) =>
+    const spillText = (text: string, label: string, projectId: string | undefined, maxBytes: number = MAX_BYTES) =>
       Effect.gen(function* () {
-        const totalLines = countLines(input.text)
-        const end = Math.min(afterLines(input.text, MAX_LINES), byteBoundary(input.text, input.maxBytes))
-        const shown = stripTrailingLineBreak(input.text, end)
+        const totalLines = countLines(text)
+        const end = Math.min(afterLines(text, MAX_LINES), byteBoundary(text, maxBytes))
+        const shown = stripTrailingLineBreak(text, end)
+        const { file, failure } = yield* spill.save({ projectId, label, extension: ".txt", content: text })
+        const shownLines = countLines(text.slice(0, end))
 
-        const { file, failure } = yield* spill.save({
-          projectId: input.projectId,
-          label: input.label,
-          extension: ".txt",
-          content: input.text,
-        })
+        const lastLineCut =
+          shownLines > 0 &&
+          shown.length < text.length &&
+          !text.startsWith("\n", shown.length) &&
+          !text.startsWith("\r\n", shown.length)
 
-        const marker = formatMarker(input.text, end, shown, totalLines, file, failure)
+        const range = shownLines === 0 ? "0 lines" : `lines 1-${shownLines}`
 
-        return { shown, file, failure, marker }
+        const savedPart =
+          failure === undefined ? `full output saved to ${file}` : `full output could not be saved: ${failure}`
+
+        return {
+          shown,
+          file,
+          failure,
+          marker: `[showing ${range} of ${totalLines}${lastLineCut ? " (last line cut)" : ""}; ${savedPart}]`,
+        }
       })
 
     const truncateCallResult = Effect.fn("ToolOutput.truncateCallResult")(function* (
@@ -271,21 +256,14 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Mcp.CallResult> {
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
-
+      const label = `${input.server}_${input.tool}`
+      const redact = input.redact ?? unredacted
       const normalizedContent: Array<Mcp.CallContent> = []
       let savedMediaFile: string | undefined
 
-      const redact = input.redact ?? unredacted
-
       for (const item of input.result.content) {
         if (item.type === "media") {
-          const saved = yield* saveMedia(
-            input.projectId,
-            `${input.server}_${input.tool}`,
-            decodeBase64(item.data),
-            item.mimeType,
-          )
-
+          const saved = yield* saveMedia(input.projectId, label, decodeBase64(item.data), item.mimeType)
           savedMediaFile ??= saved.file
           normalizedContent.push({ type: "text", text: saved.text })
           continue
@@ -305,7 +283,7 @@ export const layer = Layer.effect(
         (countLines(baseText) + countLines(structuredText) <= MAX_LINES &&
           utf8ByteLength(baseText) + utf8ByteLength(structuredText) <= maxBytes)
 
-      if (countLines(baseText) <= MAX_LINES && utf8ByteLength(baseText) <= maxBytes && structuredFits) {
+      if (fits(baseText, maxBytes) && structuredFits) {
         return {
           ...input.result,
           content: normalizedContent,
@@ -320,13 +298,7 @@ export const layer = Layer.effect(
           : normalizedContent
 
       const text = structuredText !== undefined ? joinParts([...textParts, structuredText]) : baseText
-
-      const { shown, file, failure, marker } = yield* spillText({
-        text,
-        maxBytes,
-        projectId: input.projectId,
-        label: `${input.server}_${input.tool}`,
-      })
+      const { shown, file, failure, marker } = yield* spillText(text, label, input.projectId, maxBytes)
 
       const bounded = sliceTextItems({
         items: contentForSlice,
@@ -349,16 +321,15 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Mcp.ReadResourceResult> {
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
-
+      const label = `${input.server}_resource`
+      const redact = input.redact ?? unredacted
       const normalizedContents: Array<Mcp.ResourceContent> = []
       let savedBlobFile: string | undefined
-
-      const redact = input.redact ?? unredacted
 
       for (const item of input.result.contents) {
         if (item.blob !== undefined) {
           const mimeType = item.mimeType ?? "application/octet-stream"
-          const saved = yield* saveMedia(input.projectId, `${input.server}_resource`, decodeBase64(item.blob), mimeType)
+          const saved = yield* saveMedia(input.projectId, label, decodeBase64(item.blob), mimeType)
           savedBlobFile ??= saved.file
           normalizedContents.push({ uri: item.uri, mimeType: "text/plain", text: saved.text })
           continue
@@ -367,11 +338,9 @@ export const layer = Layer.effect(
         normalizedContents.push(item.text === undefined ? item : { ...item, text: redact(item.text) })
       }
 
-      const textParts = normalizedContents.flatMap((item) => (item.text !== undefined ? [item.text] : []))
-      const text = joinParts(textParts)
-      const totalLines = countLines(text)
+      const text = joinParts(normalizedContents.flatMap((item) => (item.text !== undefined ? [item.text] : [])))
 
-      if (totalLines <= MAX_LINES && utf8ByteLength(text) <= maxBytes) {
+      if (fits(text, maxBytes)) {
         return {
           ...input.result,
           contents: normalizedContents,
@@ -380,12 +349,7 @@ export const layer = Layer.effect(
         }
       }
 
-      const { shown, file, failure, marker } = yield* spillText({
-        text,
-        maxBytes,
-        projectId: input.projectId,
-        label: `${input.server}_resource`,
-      })
+      const { shown, file, failure, marker } = yield* spillText(text, label, input.projectId, maxBytes)
 
       const bounded = sliceTextItems({
         items: normalizedContents,
@@ -411,19 +375,12 @@ export const layer = Layer.effect(
 
       const redact = options?.redact ?? unredacted
       const logsText = redact(result.logs.join("\n"))
-      const logsOver = countLines(logsText) > MAX_LINES || utf8ByteLength(logsText) > MAX_BYTES
       let nextLogs = result.logs
       let truncated = false
       let outputFile: string | undefined
 
-      if (logsOver) {
-        const { shown, file, failure, marker } = yield* spillText({
-          text: logsText,
-          maxBytes: MAX_BYTES,
-          projectId: options?.projectId,
-          label: "codemode_logs",
-        })
-
+      if (!fits(logsText)) {
+        const { shown, file, failure, marker } = yield* spillText(logsText, "codemode_logs", options?.projectId)
         nextLogs = shown.length > 0 ? [shown, marker] : [marker]
         truncated = true
 
@@ -437,7 +394,7 @@ export const layer = Layer.effect(
       if (result.outcome === "failed") {
         const message = redact(result.error.message)
 
-        if (countLines(message) <= MAX_LINES && utf8ByteLength(message) <= MAX_BYTES) return logsOnly
+        if (fits(message)) return logsOnly
 
         return {
           ...result,
@@ -459,22 +416,14 @@ export const layer = Layer.effect(
             : JSON.stringify(result.value, null, 2),
       )
 
-      const valueOver = countLines(serializedValue) > MAX_LINES || utf8ByteLength(serializedValue) > MAX_BYTES
+      if (fits(serializedValue)) return logsOnly
 
-      if (!valueOver) return logsOnly
-
-      const { shown, file, failure, marker } = yield* spillText({
-        text: serializedValue,
-        maxBytes: MAX_BYTES,
-        projectId: options?.projectId,
-        label: "codemode",
-      })
-
+      const { shown, file, failure, marker } = yield* spillText(serializedValue, "codemode", options?.projectId)
       const finalOutputFile = failure === undefined ? file : outputFile
 
       return {
         ...result,
-        value: shown.length > 0 ? `${shown}\n\n${marker}` : marker,
+        value: withMarker(shown, marker),
         logs: nextLogs,
         truncated: true,
         ...(finalOutputFile !== undefined && { outputFile: finalOutputFile }),
@@ -482,16 +431,11 @@ export const layer = Layer.effect(
     })
 
     const boundText = Effect.fn("ToolOutput.boundText")(function* (input: BoundTextInput) {
-      if (countLines(input.text) <= MAX_LINES && utf8ByteLength(input.text) <= MAX_BYTES) return input.text
+      if (fits(input.text)) return input.text
 
-      const { shown, marker } = yield* spillText({
-        text: input.text,
-        maxBytes: MAX_BYTES,
-        projectId: input.projectId,
-        label: input.label,
-      })
+      const { shown, marker } = yield* spillText(input.text, input.label, input.projectId)
 
-      return shown.length > 0 ? `${shown}\n\n${marker}` : marker
+      return withMarker(shown, marker)
     })
 
     const boundServerInfo = (info: Mcp.ServerInfo, projectId: string | undefined) =>
@@ -507,8 +451,7 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Spilled | undefined> {
       if (utf8ByteLength(input.text) <= SPILL_BYTES) return undefined
       const text = (input.redact ?? unredacted)(input.text)
-
-      const hash = yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(text))
+      const hash = yield* digest.digestHex(Digest.sha256, encoder.encode(text))
 
       const { file, failure } = yield* spill.save({
         projectId: input.session?.projectId,

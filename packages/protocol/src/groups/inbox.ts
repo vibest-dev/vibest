@@ -1,11 +1,13 @@
 import { InboxSignal, InboxTakeInput, InboxWaited, Taken } from "@vibest/schema/session"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { AgentMiddleware } from "../middleware.ts"
 
-const endpoints = HttpApiGroup.make("server.inbox").add(
+export const InboxGroup = callerGroup(
+  "inbox",
+  "A session's inbox of messages: take a batch, wait for one, subscribe to wakeups",
   HttpApiEndpoint.post("inbox.take", "/api/inbox/take", {
     payload: InboxTakeInput,
     success: [Taken, HttpApiSchema.NoContent],
@@ -35,15 +37,3 @@ const endpoints = HttpApiGroup.make("server.inbox").add(
     .middleware(AgentMiddleware)
     .pipe(described("Subscribe to inbox wakeups and interrupts", "session", { here: "process", raw: false })),
 )
-
-export type InboxEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const InboxGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "inbox",
-      description: "A session's inbox of messages: take a batch, wait for one, subscribe to wakeups",
-    }),
-  )

@@ -12,7 +12,7 @@ export interface CodeModeTool {
   readonly inputSchema?: Schema.JsonObject | undefined
   readonly outputSchema?: Schema.JsonObject | undefined
   readonly output?: SchemaType.Declared | undefined
-  readonly execute: (
+  readonly execute?: (
     args: Schema.Json | undefined,
   ) => Effect.Effect<Schema.Json | undefined, { readonly message: string }>
 }
@@ -195,17 +195,6 @@ export const mountMcpTools = Effect.fn("CodeModeMcpBridge.mountMcpTools")(functi
         ...(tool.description !== undefined && { description: tool.description }),
         inputSchema: tool.inputSchema,
         ...(tool.outputSchema !== undefined && { outputSchema: tool.outputSchema }),
-        execute: (args) =>
-          mcp
-            .call({
-              server: tool.server,
-              tool: tool.name,
-              args: isJsonObject(args) ? args : {},
-            })
-            .pipe(
-              Effect.mapError((error) => ({ message: error.message })),
-              Effect.flatMap(unwrapMcpCallResult),
-            ),
       })
     }
   }

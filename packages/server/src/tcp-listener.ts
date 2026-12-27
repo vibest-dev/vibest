@@ -1,47 +1,30 @@
 import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
-import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden, ProtocolRejected, ServerStopping, Unauthorized } from "@vibest/protocol/errors"
-import {
-  Caller,
-  CallerMiddleware,
-  type CallerIdentity,
-  ProtocolMiddleware,
-  StableCallerMiddleware,
-} from "@vibest/protocol/middleware"
-import { protocolMismatch } from "@vibest/protocol/protocol"
+import { Forbidden, ServerStopping, Unauthorized } from "@vibest/protocol/errors"
+import { Caller, CallerMiddleware, ProtocolMiddleware, StableCallerMiddleware } from "@vibest/protocol/middleware"
 import { AUTHORIZATION_HEADER, bearerToken, HEADERS, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
+import { Context, Effect, Layer, Option, Predicate, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
 import {
-  Etag,
   Headers,
   HttpBody,
   HttpMiddleware,
-  HttpPlatform,
   HttpRouter,
   HttpServer,
   HttpServerRequest,
   HttpServerResponse,
 } from "effect/http"
-import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
 import { Devices } from "./devices.ts"
-import { Forward } from "./environment/forward.ts"
-import { Relay } from "./environment/relay.ts"
-import { EventFeed } from "./event-feed.ts"
-import { AdmissionLive, DefectLive, CallerGuardsLive, reader, RemoteCallsLive, userProject } from "./gates.ts"
-import * as Listing from "./listing.ts"
+import { checkLocalProtocol, protocolRejected, tcpCallerIdentity, tcpCallerOf } from "./gates.ts"
 import { frameworkResponseLayer } from "./middleware/framework-response.ts"
-import { schemaErrorLayer } from "./middleware/schema-error.ts"
-import * as AnswerSpill from "./middleware/spill.ts"
 import { Requests } from "./requests.ts"
-import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
+import { apiRoutes, errorResponseLogger, handlerDeps, listenerFeeds, platformLayer } from "./server.ts"
 import { TailnetDoor } from "./tailnet-door.ts"
 import { WebAssets } from "./web-assets.ts"
 import { sameToken, WebLogin } from "./web-login.ts"
@@ -64,8 +47,6 @@ export type Endpoint = typeof Endpoint.Type
 
 export class Service extends Context.Service<Service, Endpoint>()("@vibest/server/TcpListener") {}
 
-const Callers = Data.taggedEnum<CallerIdentity>()
-
 export const ProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,
   Effect.gen(function* () {
@@ -74,15 +55,15 @@ export const ProtocolMiddlewareLive = Layer.effect(
     return ProtocolMiddleware.of((effect, { endpoint }) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
-        const sent = Option.getOrUndefined(Headers.get(request.headers, PROTOCOL_HEADER))
 
-        if (sent === String(PROTOCOL)) return yield* effect
+        const rejected = checkLocalProtocol(
+          Option.getOrUndefined(Headers.get(request.headers, PROTOCOL_HEADER)),
+          version,
+        )
 
-        return yield* new ProtocolRejected({
-          ...protocolMismatch(sent === undefined ? undefined : Number(sent), PROTOCOL, version, undefined),
-          method: endpoint.identifier,
-          callerProtocol: sent ?? null,
-        })
+        if (rejected) return yield* protocolRejected(endpoint.identifier, rejected)
+
+        return yield* effect
       }),
     )
   }),
@@ -90,7 +71,7 @@ export const ProtocolMiddlewareLive = Layer.effect(
 
 const tcpCaller = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
-    Effect.provideService(effect, Caller, Callers.Tcp(userProject(reader(request.headers)))),
+    Effect.provideService(effect, Caller, tcpCallerIdentity(request.headers)),
   )
 
 export const CallerMiddlewareLive = Layer.mergeAll(
@@ -203,19 +184,11 @@ const listener = Layer.unwrap(
       { global: true },
     )
 
-    const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json" }).pipe(
-      Layer.provide(handlersCore),
-      Layer.provide(CallerGuardsLive),
-      Layer.provide(CallerMiddlewareLive),
-      Layer.provide(ProtocolMiddlewareLive),
-      Layer.provide(AdmissionLive),
-      Layer.provide(DefectLive),
-      Layer.provide(RemoteCallsLive),
-      Layer.provide(schemaErrorLayer),
-      Layer.merge(authLayer),
-      Layer.merge(frameworkResponseLayer),
-      Layer.provide(Forward.tcpMiddleware.combine(AnswerSpill.tcpMiddleware).combine(Requests.matched).layer),
-    )
+    const routes = apiRoutes({
+      caller: CallerMiddlewareLive,
+      protocol: ProtocolMiddlewareLive,
+      callerOf: tcpCallerOf,
+    }).pipe(Layer.merge(authLayer), Layer.merge(frameworkResponseLayer))
 
     const endpoint = Layer.effect(
       Service,
@@ -250,22 +223,16 @@ const listener = Layer.unwrap(
     const serve = Layer.effectDiscard(
       Effect.gen(function* () {
         const memoMap = yield* Layer.makeMemoMap
-        const app = yield* HttpRouter.toHttpEffect(apiRoutes).pipe(Effect.provideService(Layer.CurrentMemoMap, memoMap))
+        const app = yield* HttpRouter.toHttpEffect(routes).pipe(Effect.provideService(Layer.CurrentMemoMap, memoMap))
         yield* HttpServer.serveEffect(errorResponseLogger(Requests.counted(app)))
       }),
     )
 
-    return endpoint.pipe(
-      Layer.provideMerge(serve),
-      Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
-      Layer.provide(listen),
-    )
+    return endpoint.pipe(Layer.provideMerge(serve), Layer.provide(platformLayer), Layer.provide(listen))
   }),
 )
 
-export const layer = listener.pipe(
-  Layer.provide(Layer.merge(EventFeed.layer.pipe(Layer.provideMerge(Listing.layer)), Relay.layer)),
-)
+export const layer = listener.pipe(Layer.provide(listenerFeeds))
 
 export const node = LayerNode.make({
   service: Service,

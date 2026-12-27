@@ -6,18 +6,19 @@ import {
   TailscaleUnavailable,
 } from "@vibest/schema/device"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { Page } from "../page.ts"
 
 export const DEVICE_PATH = "/api/experimental/device"
 
 export const DEVICE_SIGN_IN_PATH = `${DEVICE_PATH}/sign-in` as const
 
-const endpoints = HttpApiGroup.make("server.device").add(
+export const DeviceGroup = callerGroup(
+  "device",
+  "Phones that are signed in to this vibestd: add, list, remove",
   HttpApiEndpoint.post("experimental.device.add", "/api/experimental/device", {
     payload: Device.AddInput,
     success: Device.Invite,
@@ -72,15 +73,3 @@ const endpoints = HttpApiGroup.make("server.device").add(
     }),
   ),
 )
-
-export type DeviceEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const DeviceGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "device",
-      description: "Phones that are signed in to this vibestd: add, list, remove",
-    }),
-  )

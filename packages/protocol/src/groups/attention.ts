@@ -2,12 +2,12 @@ import { Attention } from "@vibest/schema/attention"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { SessionNotFound } from "@vibest/schema/session"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
 import { TEXT_HELP } from "../cli.ts"
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
@@ -20,7 +20,9 @@ const ITEM_REF = { name: "id", help: "An attention item id (att_…), or a uniqu
 
 const LOOKUP_ERRORS = [Forbidden, ProjectNotFound, Attention.AttentionNotFound, Attention.AmbiguousAttention] as const
 
-const endpoints = HttpApiGroup.make("server.attention").add(
+export const AttentionGroup = callerGroup(
+  "attention",
+  "Items that wait on the user: ask for a decision, review or unblock, list, read the ui, answer, resolve",
   HttpApiEndpoint.post("attention.open", "/api/attention", {
     headers: ProjectHeaders,
     payload: Attention.OpenInput,
@@ -99,16 +101,3 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     }),
   ),
 )
-
-export type AttentionEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const AttentionGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "attention",
-      description:
-        "Items that wait on the user: ask for a decision, review or unblock, list, read the ui, answer, resolve",
-    }),
-  )

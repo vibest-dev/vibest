@@ -5,6 +5,7 @@ import { Identity } from "@vibest/core/identity"
 import { Processes } from "@vibest/core/runtime/processes"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { VibestApi } from "@vibest/protocol/api"
+import type { CallerMiddleware, ProtocolMiddleware, StableCallerMiddleware } from "@vibest/protocol/middleware"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effect/http"
@@ -18,11 +19,13 @@ import { Relay } from "./environment/relay.ts"
 import { EventFeed } from "./event-feed.ts"
 import {
   AdmissionLive,
+  type CallerOf,
   DefectLive,
   CallerGuardsLive,
   CallerMiddlewareLive,
   ProtocolMiddlewareLive,
   RemoteCallsLive,
+  unixCallerOf,
 } from "./gates.ts"
 import { AgentHandler } from "./handlers/agent.ts"
 import { AttentionHandler } from "./handlers/attention.ts"
@@ -106,23 +109,35 @@ export const handlersCore = Layer.mergeAll(
   Layer.provide(PersonSession.layer.pipe(Layer.provideMerge(routingLayer), Layer.provideMerge(CallerChecks.layer))),
 )
 
-export const handlers = handlersCore.pipe(
-  Layer.provide(Layer.merge(EventFeed.layer.pipe(Layer.provideMerge(Listing.layer)), Relay.layer)),
-)
+export const listenerFeeds = Layer.merge(EventFeed.layer.pipe(Layer.provideMerge(Listing.layer)), Relay.layer)
 
-const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json" }).pipe(
-  Layer.provide(handlersCore),
-  Layer.provide(CallerGuardsLive),
-  Layer.provide(CallerMiddlewareLive),
-  Layer.provide(AdmissionLive),
-  Layer.provide(DefectLive),
-  Layer.provide(ProtocolMiddlewareLive),
-  Layer.provide(RemoteCallsLive),
-  Layer.provide(schemaErrorLayer),
-  Layer.merge(frameworkResponseLayer),
-  Layer.merge(redactResponseLayer),
-  Layer.provide(Forward.middleware.combine(AnswerSpill.middleware).combine(Requests.matched).layer),
-)
+export const platformLayer = Layer.merge(HttpPlatform.layer, Etag.layerWeak)
+
+export const apiRoutes = <R1, E1, R2, E2>(options: {
+  readonly caller: Layer.Layer<CallerMiddleware | StableCallerMiddleware, E1, R1>
+  readonly protocol: Layer.Layer<ProtocolMiddleware, E2, R2>
+  readonly callerOf: CallerOf
+}) =>
+  HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json" }).pipe(
+    Layer.provide(handlersCore),
+    Layer.provide(CallerGuardsLive),
+    Layer.provide(options.caller),
+    Layer.provide(AdmissionLive),
+    Layer.provide(DefectLive),
+    Layer.provide(options.protocol),
+    Layer.provide(RemoteCallsLive),
+    Layer.provide(schemaErrorLayer),
+    Layer.provide(
+      Forward.middleware(options.callerOf).combine(AnswerSpill.middleware(options.callerOf)).combine(Requests.matched)
+        .layer,
+    ),
+  )
+
+const unixRoutes = apiRoutes({
+  caller: CallerMiddlewareLive,
+  protocol: ProtocolMiddlewareLive,
+  callerOf: unixCallerOf,
+}).pipe(Layer.merge(frameworkResponseLayer), Layer.merge(redactResponseLayer))
 
 export const errorResponseLogger = HttpMiddleware.make((app) =>
   HttpMiddleware.logger(
@@ -132,15 +147,13 @@ export const errorResponseLogger = HttpMiddleware.make((app) =>
   ),
 )
 
-const unixServerLayer = HttpRouter.serve(apiRoutes, {
+const unixServerLayer = HttpRouter.serve(unixRoutes, {
   disableLogger: true,
   disableListenLog: true,
   middleware: (app) => errorResponseLogger(Requests.counted(app)),
-}).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))
+}).pipe(Layer.provide(platformLayer))
 
-export const layer = unixServerLayer.pipe(
-  Layer.provide(Layer.merge(EventFeed.layer.pipe(Layer.provideMerge(Listing.layer)), Relay.layer)),
-)
+export const layer = unixServerLayer.pipe(Layer.provide(listenerFeeds))
 
 export class HttpServerLayer extends Context.Service<HttpServerLayer, Layer.Layer<HttpServer.HttpServer, ServeError>>()(
   "@vibest/server/HttpServerLayer",

@@ -15,13 +15,18 @@ import {
   Session,
 } from "@vibest/schema/session"
 import { RemoteRunInput } from "@vibest/schema/session-event"
-import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware } from "../middleware.ts"
 
-const endpoints = HttpApiGroup.make("server.remote").add(
+export const RemoteGroup = callerGroup(
+  "remote",
+  {
+    description: "Calls between vibestd instances on different environments; not for agents or the CLI",
+    strictPayload: true,
+  },
   HttpApiEndpoint.post("remote.hello", "/api/remote/hello", {
     payload: Environment.HelloInput,
     success: Environment.Report,
@@ -78,16 +83,3 @@ const endpoints = HttpApiGroup.make("server.remote").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Unlink remote sessions", "remote", { here: "link" })),
 )
-
-export type RemoteEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const RemoteGroup = endpoints
-  .annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "remote",
-      description: "Calls between vibestd instances on different environments; not for agents or the CLI",
-    }),
-  )
