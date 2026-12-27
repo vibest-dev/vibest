@@ -273,11 +273,6 @@ pub fn asked(session: &Session, ask: Option<&Ask>) -> Asked {
 
 /// What the agent wants to do, in words. A tool of no kind we know says its name.
 fn wants(agent: &str, asked: &SessionPermission) -> String {
-    let server = asked.action.strip_prefix("mcp__");
-    let tool = match server.and_then(|tool| tool.split_once("__")) {
-        Some((server, tool)) => format!("{server}: {tool}").replace('_', " "),
-        None => asked.action.clone(),
-    };
     match kind_of(asked) {
         Kind::Command => format!("{agent} wants to run a command"),
         Kind::Edit => format!("{agent} wants to change a file"),
@@ -285,13 +280,28 @@ fn wants(agent: &str, asked: &SessionPermission) -> String {
         Kind::Search => format!("{agent} wants to search the files"),
         Kind::Web => format!("{agent} wants to use the web"),
         Kind::Agent => format!("{agent} wants to start a helper"),
-        Kind::Other => format!("{agent} wants to use {tool}"),
+        Kind::Other => format!("{agent} wants to use {}", tool_name(&asked.action)),
     }
+}
+
+/// The name of a tool, as the server writes it in the title of a step.
+fn tool_name(action: &str) -> String {
+    let tool = action.strip_prefix("mcp__").and_then(|tool| tool.split_once("__"));
+    tool.map_or_else(
+        || action.into(),
+        |(server, tool)| format!("{server}: {}", tool.replace('_', " ")),
+    )
 }
 
 /// The title of the step, unless it only repeats a part of what would run. A path is said from the session's folder on.
 fn reason(asked: &SessionPermission, directory: &str) -> Option<String> {
-    let title = asked.title.as_str();
+    // That of a tool of no kind we know begins with the tool's name, which `wants` says.
+    let name = tool_name(&asked.action);
+    let title = match asked.title.split_once(" · ") {
+        Some((first, rest)) if first == name => rest,
+        None if asked.title == name => return None,
+        _ => asked.title.as_str(),
+    };
     // A title that was cut short ends in an ellipsis.
     if title.is_empty() || asked.detail.contains(title.trim_end_matches('…')) {
         return None;

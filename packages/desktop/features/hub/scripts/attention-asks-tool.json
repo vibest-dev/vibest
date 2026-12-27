@@ -6,7 +6,7 @@
         {
           "id": "req_1",
           "action": "mcp__github__create_issue",
-          "title": "Retry",
+          "title": "github: create issue",
           "detail": "{\n  \"title\": \"Retry\"\n}",
           "facts": [],
           "always": null
@@ -33,6 +33,7 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"Stuck wants to use github: create issue\")",
+    "all(.elements[]; .text != \"github: create issue\")",
     "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
   ]
 }
