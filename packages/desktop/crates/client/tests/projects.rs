@@ -331,37 +331,38 @@ async fn putting_away_a_starter_also_leaves_the_helper_it_was_showing() {
 async fn putting_away_the_last_session_and_restoring_it_reveals_the_conversation() {
     let mut data: serde_json::Value =
         serde_json::from_str(include_str!("../../../../state/fixtures/focus.json")).unwrap();
-    let session = data["steps"][2]["lists"]["sessions"]
-        .as_array_mut()
-        .unwrap()
-        .last_mut()
-        .unwrap();
-    session["state"] = json!("stopped");
-    session["terminal"] = serde_json::Value::Null;
     let idle = ProjectKey::repository("h/idle");
     let service = FakeVibestd::from_state_fixture(&data);
-    let (mut store, woken) = store(&service).await;
-    until(&woken, || {
-        store.poll();
-        store.all_tabs(&idle).next().is_some()
-    })
-    .await;
-    let mut early = store.snapshot().as_ref().clone();
-    early.state.earlier.clear();
+    let (mut before, _) = store(&service).await;
+    let mut early = before.snapshot().as_ref().clone();
+    let sessions = &before.group_of(&idle).unwrap().sessions;
+    early.state.sessions.retain(|session| !sessions.contains(session));
     let (mut writing, explicit) = receiving(&service, early.clone());
     writing.open_start(&idle, None);
-    explicit.send(store.snapshot().clone()).unwrap();
+    explicit.send(before.snapshot().clone()).unwrap();
     writing.poll();
     assert!(writing.start().is_some());
     let (mut waiting, tx) = receiving(&service, early);
     waiting.open(Page::Project(idle.clone()));
     assert!(waiting.start().is_some());
-    tx.send(store.snapshot().clone()).unwrap();
+    tx.send(before.snapshot().clone()).unwrap();
     waiting.poll();
-    store.open(Page::Project(idle.clone()));
-    let row = store.focused_row().unwrap().clone();
+    before.open(Page::Project(idle.clone()));
+    let row = before.focused_row().unwrap().clone();
     assert_eq!(waiting.shown_key().as_ref(), Some(&row));
-    assert!(waiting.is_chat(&row));
+
+    let sessions = data["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    let session = sessions.last_mut().unwrap();
+    session["state"] = json!("stopped");
+    session["terminal"] = serde_json::Value::Null;
+    let service = FakeVibestd::from_state_fixture(&data);
+    let (mut store, woken) = store(&service).await;
+    store.restore(before.saved());
+    until(&woken, || {
+        store.poll();
+        !store.group_of(&idle).unwrap().earlier.is_empty()
+    })
+    .await;
     assert_eq!(store.shown_key().as_ref(), Some(&row));
     assert!(store.is_chat(&row));
     store.put_away(&idle, &row);

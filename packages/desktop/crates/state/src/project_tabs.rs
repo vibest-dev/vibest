@@ -93,9 +93,10 @@ impl LiveSession {
         RowId::session(&self.environment_id, &self.session_id)
     }
 
+    /// The row that a session starts with: put away when it had ended before it got one.
     pub fn entry(&self) -> TabEntry {
         TabEntry {
-            away: false,
+            away: !self.running,
             row: self.key(),
             title: self.title.clone(),
             name: None,

@@ -35,6 +35,10 @@ fn the_hundredth_session_is_still_there_after_switching_starting_and_reopening()
             .collect::<Vec<_>>()
     };
     let mut expected = live.sessions.iter().map(LiveSession::key).collect::<Vec<_>>();
+    // 90 of them end after they got a row.
+    let mut before = live.clone();
+    before.sessions.iter_mut().for_each(|session| session.running = true);
+    inventory.prune(&before);
     inventory.prune(&live);
     assert_eq!(rows(&inventory), expected);
     for n in [1, 50, 100, 1] {

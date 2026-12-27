@@ -71,7 +71,8 @@ The sessions a person started and the terminals of a project stand under it in t
 the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by a drag, renamed,
 put away and brought back from New session. Closing a terminal asks first while a program runs in it. A session is
 stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays until it is
-closed. Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good
+closed. One that had ended before it came to the sidebar is put away from the start. An agent that another one started has
+no row while that one is not archived, whether it has ended or not. Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good
 while its messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal;
 helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
 path, and the archived session leaves the lists.
