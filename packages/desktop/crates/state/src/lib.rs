@@ -44,6 +44,7 @@ pub mod model;
 pub mod panel_data;
 pub mod panel_state;
 pub mod panel_tabs;
+pub mod pins;
 pub mod places;
 pub mod project_card;
 pub mod project_page;

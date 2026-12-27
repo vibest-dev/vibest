@@ -44,6 +44,16 @@ another press closes the list. An open project under the pointer shows a card wi
 closed one its list. Pressing a project or a pull request’s Changes dismisses its card until the pointer leaves and
 comes back.
 
+Pin in the menu of a row takes it out of its project and puts it last under Pinned, above Projects; Unpin puts it back
+where it was. Pinned rows change places by a drag among themselves, and go onto a panel as any other row does. A row of
+several panels is pinned as a whole, by the row that the others were put beside: after Separate that one stays pinned,
+and each of the others is again where it was, pinned or not. A project with one session moves up whole, and one whose
+rows are all pinned stays as a line with a plus. The card of a pinned row names its project. Pinned takes at most 45 % of
+the sidebar's height and then scrolls by itself; without a pinned row it has no heading. A pin stays after a restart,
+when its session ends or is handed off, and when a terminal becomes a session. It goes when the row is unpinned, put
+away, archived or closed. Next session goes through the pinned rows first. The preview of a row has the same pin; that of
+a helper has the one of Agents, which is another.
+
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
 colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
@@ -114,6 +124,8 @@ it does not fit, or would change nothing, the window says "Can't drop here".
   that was chosen a panel may be as small as 100 by 80 points. A row that is in view already cannot be dropped there again. On a page
   that starts a session the row opens alone.
 - **A joined row** moves whole, with the proportions of its panels.
+- **A pinned row** changes its place among the pinned rows at the upper and lower nine points of another one. Everywhere
+  else on a row, and between a pinned row and one that is not, a drop puts the two side by side.
 - **A project.** With one session it is that session, as what is dragged and as what is dropped on; its outer nine points
   change the order of the projects. The header of a project with several rows changes that order in the sidebar, and in the
   middle brings its last used row that stands alone.

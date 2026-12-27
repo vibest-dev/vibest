@@ -12,6 +12,7 @@ use serde_json::json;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::drops::{Landing, Spot};
+use vibest_client::store::sidebar::Row;
 use vibest_client::store::{Page, PanelMode, Store};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::project_tabs::TabEntry;
@@ -141,9 +142,12 @@ async fn a_project_with_one_session_is_that_session_and_moves_among_the_projects
     store.land(joined);
     let pair = store.item_of(&quiet_rows[0]);
     assert_eq!(store.item_projects(&pair).len(), 2);
-    let sections = store.sidebar_rows();
+    let sections = store.sidebar_rows().projects;
     let home = sections.iter().find(|section| section.project == idle).unwrap();
-    assert_eq!((home.mixed.as_slice(), home.visible), ([pair].as_slice(), false));
+    assert_eq!(
+        (home.mixed.as_slice(), home.visible),
+        ([Row::Mixed(pair)].as_slice(), false)
+    );
 }
 
 #[tokio::test]
@@ -247,4 +251,43 @@ async fn panes_change_places_however_narrow_they_are_and_one_is_taken_out_outsid
     assert_eq!(outside, store.landing_of(&moved, &line(&cards, None, MIDDLE), WINDOW));
     store.land(outside);
     assert_eq!(store.item_of(&b), item(&b));
+}
+
+#[tokio::test]
+async fn pinned_rows_change_their_order_at_the_edges_and_join_in_the_middle() {
+    let mut store = store().await;
+    let cards = project("h/cards");
+    let [a, b, c]: [Item; 3] = rows(&store, "h/cards")
+        .iter()
+        .map(item)
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    store.pin_item(&a, true);
+    store.pin_item(&b, true);
+    let moved = Moved::Item(b.clone());
+    let above = store.landing_of(&moved, &line(&cards, Some(&a), TOP), WINDOW);
+    store.land(above);
+    let pinned = |store: &Store| -> Vec<Item> {
+        let rows = store.sidebar_rows().pinned;
+        rows.iter().map(|row| row.item().clone()).collect()
+    };
+    assert_eq!(pinned(&store), [b.clone(), a.clone()]);
+    let whole = Moved::Project(project("h/quiet"));
+    assert_eq!(
+        store.landing_of(&whole, &line(&cards, Some(&a), TOP), WINDOW),
+        Landing::Refused
+    );
+    for (from, onto) in [(&c, &a), (&a, &c)] {
+        let joined = store.landing_of(&Moved::Item(from.clone()), &line(&cards, Some(onto), TOP), WINDOW);
+        assert_eq!(side(&joined), Some(Side::Right));
+    }
+    let joined = store.landing_of(&moved, &line(&cards, Some(&a), MIDDLE), WINDOW);
+    store.land(joined);
+    let Item::Split { split_id } = pinned(&store)[0] else {
+        panic!("two pinned rows did not join")
+    };
+    assert_eq!(pinned(&store).len(), 1);
+    store.separate(split_id);
+    assert_eq!(pinned(&store), [b, a]);
 }

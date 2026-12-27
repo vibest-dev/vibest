@@ -78,6 +78,7 @@ pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32
             entries.push(item("separate", &icons::LAYERS, "Separate", move |app, _| {
                 app[&STORE].separate(id)
             }));
+            entries.push(pin_row(store, source));
             if let Some(target) = store.focused_row() {
                 entries.extend(splits(store, source, target, window));
             }
@@ -99,7 +100,13 @@ pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32
             entries.extend(splits(store, source, target, window));
         }
     }
-    let mut does = of_pane(store, key);
+    let mut does = vec![];
+    if store.split_of(key).is_none() {
+        does.push(pin_row(store, source));
+    } else if store.parent_of(key).is_some() {
+        does.extend(pin_agent(store, key));
+    }
+    does.extend(send_back(store, key));
     let put_away = (project.clone(), key.clone());
     let mut ends = vec![item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
         app[&STORE].put_away(&put_away.0, &put_away.1);
@@ -132,7 +139,8 @@ pub fn of_agent(app: &App, pane: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
         Some(_) => ways_to(store, session, window),
         None => vec![],
     };
-    entries.extend(of_pane(store, pane));
+    entries.extend(pin_agent(store, pane));
+    entries.extend(send_back(store, pane));
     entries.extend(of_session(store, session));
     entries.extend([MenuEntry::Separator, archiving(session)]);
     entries
@@ -209,25 +217,38 @@ fn splits(store: &Store, source: &Item, target: &RowId, window: (f32, f32)) -> V
     .collect()
 }
 
-/// The pin, and for a helper that has a tab or a pane the way back under the session that started it.
-fn of_pane(store: &Store, pane: &RowId) -> Vec<MenuEntry> {
-    let pin = store.pinned(pane).map(|is_pinned| {
-        let pane = pane.clone();
-        let (glyph, label) = match is_pinned {
-            true => (&icons::PIN_OFF, "Unpin"),
-            false => (&icons::PIN, "Pin"),
-        };
-        item("pin", glyph, label, move |app, _| app[&STORE].pin(&pane, !is_pinned))
-    });
+fn pin(is_pinned: bool, choose: impl Fn(&mut App, &mut Tx) + 'static) -> MenuEntry {
+    let (glyph, label) = match is_pinned {
+        true => (&icons::PIN_OFF, "Unpin"),
+        false => (&icons::PIN, "Pin"),
+    };
+    item("pin", glyph, label, choose)
+}
+
+fn pin_row(store: &Store, source: &Item) -> MenuEntry {
+    let is_pinned = store.is_pinned(source);
+    let source = source.clone();
+    pin(is_pinned, move |app, tx| {
+        tabs::pin(app, &source, !is_pinned, tx);
+    })
+}
+
+fn pin_agent(store: &Store, pane: &RowId) -> Option<MenuEntry> {
+    let is_pinned = store.pinned(pane)?;
+    let pane = pane.clone();
+    Some(pin(is_pinned, move |app, _| app[&STORE].pin(&pane, !is_pinned)))
+}
+
+/// For a helper that has a tab or a pane, the way back under the session that started it.
+fn send_back(store: &Store, pane: &RowId) -> Option<MenuEntry> {
     let parent = store.parent_of(pane).filter(|_| store.has_place(pane));
-    let back = parent.map(|parent| {
+    parent.map(|parent| {
         let pane = pane.clone();
         let label = format!("Send back to {}", name_of(parent));
         item("send-back", &icons::LAYERS, &label, move |app, _| {
             app[&STORE].send_back(&pane);
         })
-    });
-    pin.into_iter().chain(back).collect()
+    })
 }
 
 /// What a session has and a terminal has not: the changes a helper made, its id, and a way to hand it off or stop it.

@@ -16,16 +16,17 @@ use super::{ROW, ROW_GAP, SIDEBAR};
 /// The project whose lines this is one of.
 fn owner<'a>(store: &'a Store, line: &'a Line) -> Option<&'a ProjectKey> {
     match line {
-        Line::Project(section, _) => Some(&section.project),
-        Line::Mixed(item) | Line::Member(item, _) => Some(store.item_entry(item)?.0),
+        Line::Project(project, ..) => Some(project),
+        Line::Row(row) => Some(store.item_entry(row.item())?.0),
+        Line::Member(item, _) => Some(store.item_entry(item)?.0),
         _ => None,
     }
 }
 
 fn item(line: &Line) -> Option<&Item> {
     match line {
-        Line::Project(section, _) if section.single => section.local.first(),
-        Line::Mixed(item) | Line::Member(item, _) => Some(item),
+        Line::Row(row) => Some(row.item()),
+        Line::Member(item, _) => Some(item),
         _ => None,
     }
 }
@@ -63,7 +64,7 @@ fn answer(
     };
     let landing = store.landing_of(moved, &spot, window);
     let over = match &landing {
-        Landing::Row { after, .. } => Over::Insert(lines[at].id(), *after),
+        Landing::Row { after, .. } | Landing::Pin { after, .. } => Over::Insert(lines[at].id(), *after),
         Landing::Project { after, .. } => {
             let (first, last) = ends();
             let seen = &app[&SIDEBAR].seen;
@@ -83,7 +84,7 @@ fn answer(
 
 /// Lets a line take what is dragged.
 pub fn target(line: El, lines: &Rc<Vec<Line>>, at: usize, window: (f32, f32)) -> El {
-    if !matches!(lines[at], Line::Project(..) | Line::Mixed(_) | Line::Member(..)) {
+    if !matches!(lines[at], Line::Project(..) | Line::Row(_) | Line::Member(..)) {
         return line;
     }
     let (shown, dropped) = (lines.clone(), lines.clone());

@@ -38,13 +38,14 @@ for file; do
   out=captures/$(basename "$folder")-$(basename "$file" .json)
   echo "$file"
   rm -f "$out.state.json"
-  jq -s --arg state "$out.state.json" '.[0] + (if .[1].restart then { state: $state } else {} end) + {
+  jq -s --arg kept "$out.state.json" '.[0] + (if .[1].restart then { kept: $kept } else {} end) + {
     settings: ((.[0].settings // {}) + (.[1].settings // {})),
     programs: ((.[1].programs // []) + (.[0].programs // [])),
     answers: ((.[0].answers // {}) + (.[1].answers // {})),
     after: ((.[0].after // {}) + (.[1].after // {})),
     core: (.[0].core + .[1].core),
-    terminals: ((.[0].terminals // {}) + (.[1].terminals // {}))
+    terminals: ((.[0].terminals // {}) + (.[1].terminals // {})),
+    state: (.[1].state // .[0].state)
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
   scene=$(jq -r '.scene // empty' "$file")
   at=$(jq -r '.at // empty' "$file")

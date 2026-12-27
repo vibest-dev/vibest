@@ -49,6 +49,12 @@ pub enum Landing {
         beside: RowId,
         after: bool,
     },
+    /// Another place among the pinned rows.
+    Pin {
+        item: Item,
+        beside: Item,
+        after: bool,
+    },
     /// Another place among the projects.
     Project {
         project: ProjectKey,
@@ -92,6 +98,7 @@ impl Store {
                 beside,
                 after,
             } => self.place_group_row(&project, &row, &beside, after),
+            Landing::Pin { item, beside, after } => self.place_pin(&item, &beside, after),
             Landing::Project { project, beside, after } => self.place_group(&project, &beside, after),
             Landing::Shown { item, page, .. } => {
                 if let Some(row) = page.filter(|row| self.item_rows(&item).contains(&row))
@@ -128,7 +135,8 @@ impl Store {
             .find_map(|side| self.placed(item, pane, Some(side), window, minimum(side)))
     }
 
-    /// What a drop between two lines does. A project with one row moves among the projects.
+    /// What a drop between two lines does. A project with one row moves among the projects, and what is pinned only among
+    /// the pinned rows.
     fn order(&self, moved: &Moved, spot: &Spot) -> Option<Landing> {
         let Spot::Line {
             project,
@@ -139,6 +147,18 @@ impl Store {
         else {
             return None;
         };
+        let pin = match moved {
+            Moved::Item(item) if self.is_pinned(item) => Some(item),
+            _ => None,
+        };
+        let beside = item.filter(|item| self.is_pinned(item));
+        if pin.is_some() || beside.is_some() {
+            return pin.zip(beside).map(|(item, beside)| Landing::Pin {
+                item: item.clone(),
+                beside: beside.clone(),
+                after: ends.1 < ends.0,
+            });
+        }
         let whole = match moved {
             Moved::Project(project) => Some(project),
             Moved::Item(item) => self.alone(item),

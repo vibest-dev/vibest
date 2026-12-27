@@ -5,6 +5,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
+use vibest_state::splits::Item;
 use vibest_state::terminal_tabs::CoreTerminals;
 
 use super::{Beside, PanelMode, Store, pane_of, session_of};
@@ -34,11 +35,13 @@ impl Store {
             .map_or(pane, pane_of)
     }
 
+    /// The rows that are not pinned change places among themselves, a joined one by its anchor.
     pub fn place_group_row(&mut self, project: &ProjectKey, key: &RowId, target: &RowId, after: bool) {
-        let Some(list) = self.inventory.by_project.get_mut(project) else {
-            return;
-        };
-        let order = &mut list.rows;
+        let entries = self.entries(project).iter().enumerate();
+        let (places, mut order): (Vec<_>, Vec<_>) = entries
+            .filter(|(_, entry)| !self.keeps_place(&entry.row))
+            .map(|(at, entry)| (at, entry.clone()))
+            .unzip();
         let Some(from) = order.iter().position(|entry| &entry.row == key) else {
             return;
         };
@@ -48,6 +51,11 @@ impl Store {
         if from != at && key.address().is_some() == target.address().is_some() {
             let row = order.remove(from);
             order.insert(at - usize::from(from < at) + usize::from(after), row);
+        }
+        if let Some(list) = self.inventory.by_project.get_mut(project) {
+            for (place, entry) in places.into_iter().zip(order) {
+                list.rows[place] = entry;
+            }
         }
     }
 
@@ -210,15 +218,22 @@ impl Store {
 
     /// Move within the sessions or within the terminals, just like dragging a sidebar row.
     pub fn move_group_row(&mut self, by: isize) {
-        let Some((group, tab)) = self.group().zip(self.tab()) else {
+        let Some(row) = self.focused_row().filter(|_| self.tab().is_some()).cloned() else {
             return;
         };
-        let project = group.key.clone();
-        let key = self.group_row_key(tab.key());
+        let item = match self.item_of(&row) {
+            Item::Row(row) => self.item_of(&self.group_row_key(row)),
+            split => split,
+        };
+        let Some((project, entry)) = self.item_entry(&item) else {
+            return;
+        };
+        let (project, key) = (project.clone(), entry.key());
         let keys: Vec<_> = self
             .group_rows(&project)
             .into_iter()
-            .filter(|other| std::mem::discriminant(&other.row) == std::mem::discriminant(&tab.row))
+            .filter(|other| std::mem::discriminant(&other.row) == std::mem::discriminant(&key))
+            .filter(|other| !self.keeps_place(&other.row))
             .map(TabEntry::key)
             .collect();
         if let Some(at) = keys.iter().position(|k| k == &key) {

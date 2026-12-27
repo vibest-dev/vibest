@@ -172,7 +172,8 @@ shortest.
   script compares pictures.
 - `restart` in a script holds the `events` after the client was quit and opened again with what it kept. `expect` is asked
   after them.
-- `"settings": { "zoom": 1.5 }` in a script or its fixture stands for the person's `settings.json`.
+- `"settings": { "zoom": 1.5 }` in a script or its fixture stands for the person's `settings.json`, and `"state"` for the
+  `state.json` that the window left before a restart.
 - The package compiles on Linux for this alone. What only a Mac has is behind `cfg(target_os = "macos")` with a plain
   substitute, and is tried on a Mac: input methods, Option, glass, the menu bar, notifications, sound, the bundle.
 

@@ -4,16 +4,64 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, loudest};
+use vibest_state::pins::Pins;
 use vibest_state::splits::{Item, Split};
+
+/// A line that stands for an item of its own. A project with one session is that session's line.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Row {
+    Project(ProjectKey, Item),
+    Mixed(Item),
+    Item(Item),
+}
+
+impl Row {
+    pub fn item(&self) -> &Item {
+        match self {
+            Self::Project(_, item) | Self::Mixed(item) | Self::Item(item) => item,
+        }
+    }
+
+    pub fn key(&self) -> String {
+        match self {
+            Self::Project(project, _) => project_key(project),
+            Self::Mixed(item) | Self::Item(item) => item_key(item),
+        }
+    }
+}
+
+pub fn project_key(project: &ProjectKey) -> String {
+    format!("project-{project}")
+}
+
+pub fn item_key(item: &Item) -> String {
+    match item {
+        Item::Row(row) => format!("session-row-{row}"),
+        Item::Split { split_id } => format!("split-row-{split_id}"),
+    }
+}
 
 /// A project's slot in sidebar order. Mixed views precede it even when the heading itself disappears.
 #[derive(Debug, PartialEq)]
 pub struct Section {
     pub project: ProjectKey,
-    pub mixed: Vec<Item>,
-    pub local: Vec<Item>,
-    pub single: bool,
+    pub mixed: Vec<Row>,
+    pub local: Vec<Row>,
     pub visible: bool,
+}
+
+/// Every row once: under Pinned or in its project.
+pub struct SidebarRows {
+    pub pinned: Vec<Row>,
+    pub projects: Vec<Section>,
+}
+
+impl SidebarRows {
+    pub fn all(&self) -> impl Iterator<Item = &Row> {
+        let loose = self.projects.iter();
+        let loose = loose.flat_map(|section| section.mixed.iter().chain(&section.local));
+        self.pinned.iter().chain(loose)
+    }
 }
 
 use super::{SIDEBAR_WIDTH, Store};
@@ -23,6 +71,8 @@ pub(super) struct Sidebar {
     pub open: bool,
     pub width: f32,
     pub projects: Vec<Home>,
+    #[serde(default)]
+    pub pinned: Pins,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -37,6 +87,7 @@ impl Default for Sidebar {
             open: true,
             width: SIDEBAR_WIDTH,
             projects: vec![],
+            pinned: Pins::default(),
         }
     }
 }
@@ -72,10 +123,7 @@ impl Sidebar {
 
 impl Store {
     pub fn item_entry<'a>(&'a self, item: &Item) -> Option<(&'a ProjectKey, &'a vibest_state::project_tabs::TabEntry)> {
-        self.inventory.find(match item {
-            Item::Row(row) => row,
-            Item::Split { .. } => &self.item_split(item)?.anchor,
-        })
+        self.inventory.find(self.anchor(item)?)
     }
 
     pub fn sidebar_item(&self) -> Option<Item> {
@@ -121,56 +169,69 @@ impl Store {
     }
 
     /// The full order, independent of disclosure and scrolling. An item stands only at its anchor.
-    pub fn sidebar_rows(&self) -> Vec<Section> {
-        let mixed: HashSet<_> = self
-            .splits
-            .iter()
-            .filter(|split| self.item_projects(&split.item()).len() > 1)
-            .map(|split| split.id)
-            .collect();
-        self.groups
-            .iter()
-            .map(|group| {
-                let mut section = Section {
-                    project: group.key.clone(),
-                    mixed: vec![],
-                    local: vec![],
-                    single: false,
-                    visible: true,
-                };
-                let rows = self.group_rows(&group.key);
-                section.single = rows.len() == 1 && self.split_of(&rows[0].row).is_none();
-                section.visible = rows.is_empty();
-                for tab in rows {
-                    match self.split_of(&tab.row) {
-                        Some(split) if mixed.contains(&split.id) => {
-                            if split.anchor == tab.row {
-                                section.mixed.push(split.item());
-                            }
-                        }
-                        Some(split) if split.anchor != tab.row => {}
-                        _ => {
-                            section.visible = true;
-                            section.local.push(self.item_of(&tab.row));
-                        }
-                    }
+    pub fn sidebar_rows(&self) -> SidebarRows {
+        let mut pinned = vec![];
+        let sections = self.groups.iter().map(|group| {
+            let rows = self.group_rows(&group.key);
+            let mut section = Section {
+                project: group.key.clone(),
+                mixed: vec![],
+                local: vec![],
+                visible: rows.is_empty(),
+            };
+            for tab in &rows {
+                if self.split_of(&tab.row).is_some_and(|split| split.anchor != tab.row) {
+                    continue;
                 }
-                section
-            })
-            .collect()
+                let row = match self.item_of(&tab.row) {
+                    item @ Item::Row(_) if rows.len() == 1 => Row::Project(group.key.clone(), item),
+                    item @ Item::Split { .. } if self.item_projects(&item).len() > 1 => Row::Mixed(item),
+                    item => Row::Item(item),
+                };
+                let pin = self.sidebar.pinned.iter().position(|pin| *pin == tab.row);
+                section.visible |= match row {
+                    Row::Project(..) => pin.is_none(),
+                    Row::Mixed(_) => false,
+                    Row::Item(_) => true,
+                };
+                match pin {
+                    Some(at) => pinned.push((at, row)),
+                    None if matches!(row, Row::Mixed(_)) => section.mixed.push(row),
+                    None => section.local.push(row),
+                }
+            }
+            section
+        });
+        let projects = sections.collect();
+        pinned.sort_by_key(|(at, _)| *at);
+        SidebarRows {
+            pinned: pinned.into_iter().map(|(_, row)| row).collect(),
+            projects,
+        }
+    }
+
+    /// The key of the line where an item is to be seen: its own, or the one of its project while that hides it.
+    pub fn sidebar_line(&self, item: &Item) -> Option<String> {
+        let item = match item {
+            Item::Row(row) => self.item_of(row),
+            Item::Split { .. } => item.clone(),
+        };
+        let project = self.item_entry(&item)?.0;
+        let is_alone = matches!(item, Item::Row(_)) && self.group_rows(project).len() == 1;
+        let is_shown = self.is_pinned(&item)
+            || self.expanded(project)
+            || self.sidebar_item().as_ref() == Some(&item)
+            || self.item_projects(&item).len() > 1;
+        Some(match is_shown && !is_alone {
+            true => item_key(&item),
+            false => project_key(project),
+        })
     }
 
     pub(super) fn navigation_rows(&self) -> Vec<RowId> {
-        let mut rows = vec![];
-        for section in self.sidebar_rows() {
-            for item in section.mixed.into_iter().chain(section.local) {
-                match item {
-                    Item::Row(row) => rows.push(row),
-                    Item::Split { .. } => rows.extend(self.item_rows(&item).into_iter().cloned()),
-                }
-            }
-        }
-        rows
+        let rows = self.sidebar_rows();
+        let panes = rows.all().flat_map(|row| self.item_rows(row.item()));
+        panes.cloned().collect()
     }
 
     pub fn expanded(&self, project: &ProjectKey) -> bool {

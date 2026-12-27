@@ -300,6 +300,7 @@ impl Store {
                 Change::HandOver(from, to) => {
                     let old = self.item_of(&from);
                     self.splits.hand_over(&from, &to);
+                    self.sidebar.pinned.hand_over(&from, &to);
                     (from, old, Page::Item(self.item_of(&to)))
                 }
                 Change::Gone(project, row) => {
@@ -318,5 +319,6 @@ impl Store {
             self.replace_work(old, next);
             self.presenting.retain(|(root, helper)| root != &row && helper != &row);
         }
+        self.drop_departed_pins();
     }
 }

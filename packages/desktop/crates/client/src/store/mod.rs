@@ -22,6 +22,7 @@ mod machine_kinds;
 mod mentions;
 mod needs;
 mod panel;
+mod pins;
 mod project;
 mod project_colors;
 mod projects;
