@@ -12,19 +12,29 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: true
 jobs:
-  display:
+  pictures:
     runs-on: macos-26-intel
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The clients of the workflow "Trial text, build".
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: 52085014245
+          github-token: ${{ github.token }}
+          path: got
       - run: |
-          clang -fobjc-arc -framework AppKit packages/desktop/trial/display.m -o display
-          for scale in 1 2; do
-            ./display $scale > log-$scale.txt 2>&1 & pid=$!
-            for _ in $(seq 20); do grep -q ready log-$scale.txt && break; sleep 1; done
-            cat log-$scale.txt
-            screencapture -x screen-$scale.png; sips -g pixelWidth -g pixelHeight screen-$scale.png
-            kill $pid; sleep 3
+          for which in before after; do
+            mkdir -p packages/desktop/trial/clients/$which
+            tar xzf got/client-$which/client.tgz -C packages/desktop/trial/clients/$which
           done
+          ls -l packages/desktop/trial/clients/*
+          bash packages/desktop/trial/pictures.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pictures
+          path: packages/desktop/trial/shots
+          retention-days: 7
