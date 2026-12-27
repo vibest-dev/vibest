@@ -236,7 +236,7 @@ that is not listed yet counts as one with a repository.
 Overview, Files, Changes and PRs read git, folders and GitHub only while their tab is on screen and the window is visible
 (`panelShows` in `panel-tabs.ts`); Spaces reads git and the machines only while the window is visible, and notes which
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
-read at once.
+read at once. Overview keeps the last branch and numbers of each folder and shows them until git has answered again.
 
 Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed helpers stay with their starters.
 
