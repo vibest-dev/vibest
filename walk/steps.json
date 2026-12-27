@@ -331,6 +331,243 @@
     ]
   },
   {
+    "name": "row-at-the-left",
+    "events": [
+      {
+        "type": "tap",
+        "key": "session-row-{Which card do we accept?}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{Fix the retry test}",
+        "to": "pane-{Which card do we accept?}",
+        "to_at": [0.12, 0.5],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Fix the retry test}\")",
+      "any(.elements[]; .key == \"pane-{Which card do we accept?}\")",
+      "first(.elements[] | select(.key == \"pane-{Fix the retry test}\") | .rect[0]) < first(.elements[] | select(.key == \"pane-{Which card do we accept?}\") | .rect[0])"
+    ]
+  },
+  {
+    "name": "row-at-the-right",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Which card do we accept?}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{Fix the retry test}",
+        "to": "pane-{Which card do we accept?}",
+        "to_at": [0.88, 0.5],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Fix the retry test}\")",
+      "any(.elements[]; .key == \"pane-{Which card do we accept?}\")",
+      "first(.elements[] | select(.key == \"pane-{Fix the retry test}\") | .rect[0]) > first(.elements[] | select(.key == \"pane-{Which card do we accept?}\") | .rect[0])"
+    ]
+  },
+  {
+    "name": "row-above",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Which card do we accept?}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{Fix the retry test}",
+        "to": "pane-{Which card do we accept?}",
+        "to_at": [0.5, 0.1],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Fix the retry test}\")",
+      "any(.elements[]; .key == \"pane-{Which card do we accept?}\")",
+      "first(.elements[] | select(.key == \"pane-{Fix the retry test}\") | .rect[1]) < first(.elements[] | select(.key == \"pane-{Which card do we accept?}\") | .rect[1])"
+    ]
+  },
+  {
+    "name": "row-below",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Which card do we accept?}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "drag",
+        "key": "session-row-{Fix the retry test}",
+        "to": "pane-{Which card do we accept?}",
+        "to_at": [0.5, 0.9],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Fix the retry test}\")",
+      "any(.elements[]; .key == \"pane-{Which card do we accept?}\")",
+      "first(.elements[] | select(.key == \"pane-{Fix the retry test}\") | .rect[1]) > first(.elements[] | select(.key == \"pane-{Which card do we accept?}\") | .rect[1])"
+    ]
+  },
+  {
+    "name": "two-projects",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "tap",
+        "key": "session-row-{Which card do we accept?}"
+      },
+      {
+        "type": "wait",
+        "s": 0.8
+      },
+      {
+        "type": "drag",
+        "key": "project-github.com/me/notes",
+        "to": "pane-{Which card do we accept?}",
+        "to_at": [0.88, 0.5],
+        "dur": 0.8
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "any(.elements[]; .key == \"pane-{Sort the notes of May}\")",
+      "any(.elements[]; .key == \"pane-{Which card do we accept?}\")",
+      "any(.elements[]; (.key // \"\" | startswith(\"split-row-\")))",
+      "all(.elements[]; .key != \"project-github.com/me/notes\")",
+      "first(.elements[] | select(.key // \"\" | startswith(\"split-row-\")) | .rect[1]) < first(.elements[] | select(.key == \"project-github.com/me/shop\") | .rect[1])"
+    ]
+  },
+  {
+    "name": "two-projects-separated",
+    "events": [
+      {
+        "type": "secondary-click",
+        "key": "split-row-*"
+      },
+      {
+        "type": "wait",
+        "s": 0.6
+      },
+      {
+        "type": "tap",
+        "key": "tab-menu-separate"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      }
+    ],
+    "expect": [
+      "all(.elements[]; (.key // \"\" | startswith(\"split-row-\")) | not)",
+      "any(.elements[]; .key == \"project-github.com/me/notes\")",
+      "any(.elements[]; .key == \"session-row-{Which card do we accept?}\")"
+    ]
+  },
+  {
     "name": "sidebar-hidden",
     "events": [
       {
@@ -365,6 +602,22 @@
       {
         "type": "wait",
         "s": 1
+      }
+    ],
+    "lights": ["toggle-sidebar"],
+    "expect": ["any(.elements[]; .key == \"sidebar-drawer\")"]
+  },
+  {
+    "name": "sidebar-slid-out-wider",
+    "events": [
+      {
+        "type": "drag",
+        "key": "sidebar-edge",
+        "dx": 44
+      },
+      {
+        "type": "wait",
+        "s": 0.6
       }
     ],
     "lights": ["toggle-sidebar"],

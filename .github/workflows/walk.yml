@@ -86,8 +86,8 @@ jobs:
   walk:
     needs: [find, build]
     if: "!cancelled() && needs.find.result == 'success' && needs.build.result != 'failure'"
-    # Macs with 26 are scarce; only what the window's buttons are measured by needs one.
-    runs-on: ${{ matrix.leg == 'walk' && 'macos-26' || 'macos-15' }}
+    # Macs with 26 are scarce.
+    runs-on: macos-15
     timeout-minutes: 30
     strategy:
       fail-fast: false
