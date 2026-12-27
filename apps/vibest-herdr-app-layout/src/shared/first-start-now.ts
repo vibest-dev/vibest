@@ -1,9 +1,10 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
-import { machines, spaces } from "herdr"
+import { machines, shared, spaces } from "herdr"
 
 import { type FirstPage, type FirstStart, firstStart, type InTheMiddle } from "./first-start.ts"
 import { feed, hubPage, projectPageKey } from "./project-selection.ts"
+import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
 
 export const inTheMiddle = (): InTheMiddle => {
@@ -27,13 +28,10 @@ export const firstStartNow = (
     projects: projects.length,
     middle,
     hub: hubPage() !== null,
+    asked: Boolean(shared(SIGNAL.startAsked)),
   })
 
-export const firstPageNow = (): FirstPage | null => {
-  const middle = inTheMiddle()
-
-  return middle === "terminal" ? null : firstStartNow(feed.listed, middle).page
-}
+export const firstPageNow = (): FirstPage | null => firstStartNow(feed.listed, inTheMiddle()).page
 
 export const lastUsedProject = (groups: readonly ProjectGroup[]): ProjectGroup | undefined => {
   const recent = viewState.recentProjects.get()

@@ -10,6 +10,7 @@ export interface FirstStartFacts {
   readonly projects: number
   readonly middle: InTheMiddle
   readonly hub: boolean
+  readonly asked: boolean
 }
 
 export type VibestIs = "waiting" | "looking" | "stopped" | "missing" | "mismatched" | "ready"
@@ -20,7 +21,6 @@ export interface FirstStart {
   readonly vibest: VibestIs
   readonly popup: boolean
   readonly page: FirstPage | null
-  readonly pageBelowHub: FirstPage | null
 }
 
 const vibestIs = ({ note, installed }: FirstStartFacts): VibestIs => {
@@ -33,7 +33,9 @@ const vibestIs = ({ note, installed }: FirstStartFacts): VibestIs => {
   return installed === null ? "looking" : installed ? "stopped" : "missing"
 }
 
-const pageFor = (vibest: VibestIs, { middle, projects }: FirstStartFacts): FirstPage | null => {
+const pageFor = (vibest: VibestIs, { middle, projects, asked }: FirstStartFacts): FirstPage | null => {
+  if (asked && vibest !== "ready") return vibest
+
   if (middle === "terminal") return null
 
   if (middle === "loading") return "waiting"
@@ -51,18 +53,13 @@ const popupFor = (vibest: VibestIs, { talked, usedBefore }: FirstStartFacts): bo
 
 export const firstStart = (facts: FirstStartFacts): FirstStart => {
   const vibest = vibestIs(facts)
-  const page = pageFor(vibest, facts)
 
-  return {
-    vibest,
-    popup: popupFor(vibest, facts),
-    page: facts.hub ? null : page,
-    pageBelowHub: facts.hub ? page : null,
-  }
+  const underHub = facts.hub && !(facts.asked && vibest !== "ready")
+
+  return { vibest, popup: popupFor(vibest, facts), page: underHub ? null : pageFor(vibest, facts) }
 }
 
-const says = (vibest: VibestIs, page: FirstPage | null): boolean => page === vibest && vibest !== "waiting"
+export const pageSaysNote = ({ vibest, page }: FirstStart): boolean => page === vibest && vibest !== "waiting"
 
-export const pageSaysNote = ({ vibest, page }: FirstStart): boolean => says(vibest, page)
-
-export const noteLeadsToPage = ({ vibest, pageBelowHub }: FirstStart): boolean => says(vibest, pageBelowHub)
+export const noteLeadsToPage = ({ vibest, page }: FirstStart): boolean =>
+  page !== vibest && vibest !== "ready" && vibest !== "waiting"

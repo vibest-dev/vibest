@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest"
 import type { FirstStart } from "../../shared/first-start.ts"
 import { FirstPopup } from "./first-popup.ts"
 
-const stopped: FirstStart = { vibest: "stopped", popup: true, page: "stopped", pageBelowHub: null }
+const stopped: FirstStart = { vibest: "stopped", popup: true, page: "stopped" }
 
-const ready = (popup: boolean): FirstStart => ({ vibest: "ready", popup, page: "folder", pageBelowHub: null })
+const ready = (popup: boolean): FirstStart => ({ vibest: "ready", popup, page: "folder" })
 
 const setup = (talked: boolean) => {
   const calls: string[] = []

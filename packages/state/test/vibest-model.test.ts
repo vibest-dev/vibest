@@ -94,4 +94,17 @@ describe("environmentDown", () => {
     expect(environmentDown(state, "gone")).toBeNull()
     expect([...downEnvironments(state)]).toEqual([MINI])
   })
+
+  it("holds every computer out of reach while vibestd cannot be watched, not while it reconnects", () => {
+    const state = {
+      ...mockState(0),
+      localEnvironmentId: LOCAL,
+      environments: [environmentOf(MINI, "mini", "connected")],
+      note: NOT_CONNECTED,
+    }
+
+    expect(environmentDown(state, LOCAL)).toBe(NOT_CONNECTED)
+    expect([...downEnvironments(state)]).toEqual([LOCAL, MINI])
+    expect([...downEnvironments({ ...state, note: "Reconnecting to vibest…" })]).toEqual([])
+  })
 })

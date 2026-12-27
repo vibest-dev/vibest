@@ -102,9 +102,13 @@ export class VibestFeed {
     if (this.stopped) return
 
     cx.spawn(async (task) => {
-      await this.watch(task).catch(() => this.set({ ...this.state, note: NOT_CONNECTED }))
+      await this.watch(task).catch(() => this.set({ ...this.state, note: this.awayNote() }))
       task.timer.after(RETRY_MS, (again) => this.follow(again))
     })
+  }
+
+  awayNote(): string {
+    return this.state.note === "" ? RECONNECTING : NOT_CONNECTED
   }
 
   set(state: WatchedState, hub = this.hub): void {
@@ -188,7 +192,7 @@ export class VibestFeed {
   async watch(cx: AsyncContext): Promise<void> {
     const d = await this.host.server()
 
-    if (!d) return this.set({ ...this.state, note: NOT_CONNECTED })
+    if (!d) return this.set({ ...this.state, note: this.awayNote() })
 
     const { path, init } = requestFor(auth(d), "event.subscribe")
 

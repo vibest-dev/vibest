@@ -17,6 +17,7 @@ import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
+  askStartVibest,
   closeActiveTab,
   focusProjectTab,
   openProject,
@@ -25,7 +26,6 @@ import {
   type Selected,
   selected,
   selectTabIndex,
-  showBelowHub,
   showTabs,
   projectPageKey,
   switchRecentTab,
@@ -84,7 +84,7 @@ export class Projects implements ProjectsUi {
   }
 
   showPage(): void {
-    showBelowHub()
+    askStartVibest()
   }
 
   copyLogin(command: string, cx: Context): void {
@@ -212,7 +212,7 @@ export class Projects implements ProjectsUi {
       return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
-      if (viewMode() === "hub") return
+      if (viewMode() === "hub" || viewMode() === "first") return
 
       const terminal = focused()?.terminal ?? null
 

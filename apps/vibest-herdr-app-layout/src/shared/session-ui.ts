@@ -49,8 +49,16 @@ import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
 import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
 import type { MainChild, ProjectPage } from "./project-page.ts"
-import { hubPage, memberKeyOf, projectHomeKey, projectPageKey, selected, startRequest } from "./project-selection.ts"
-import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewBelowHub } from "./project-space.ts"
+import {
+  feed,
+  hubPage,
+  memberKeyOf,
+  projectHomeKey,
+  projectPageKey,
+  selected,
+  startRequest,
+} from "./project-selection.ts"
+import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewShown } from "./project-space.ts"
 import {
   activeFocus,
   focusedVibestSession,
@@ -163,16 +171,17 @@ const VIEW_CHILD = new Map<ViewMode, string>([
 ])
 
 const leaveHub = (): void => {
+  if (shared(SIGNAL.startAsked)) setShared(SIGNAL.startAsked, null)
+
   if (hubPage() !== null) setShared(SIGNAL.hubPage, null)
 }
 
-export const viewMode = (): ViewMode => {
-  if (hubPage() !== null) return "hub"
-
-  return !checking() && firstPageNow() !== null ? "first" : viewBelowHub(projectPageKey(), spaces())
-}
+export const viewMode = (): ViewMode =>
+  viewShown(hubPage() !== null, checking() ? null : firstPageNow(), projectPageKey(), spaces())
 
 export const followView = (): boolean => {
+  if (shared(SIGNAL.startAsked) && feed.listed.note === "") setShared(SIGNAL.startAsked, null)
+
   const child = VIEW_CHILD.get(viewMode())!
 
   if (findNode(liveLayout(), WORKSPACE)?.active === child) return false
@@ -205,16 +214,17 @@ const showStart = (request: StartRequest | null): void => {
 }
 
 export const showHub = (page: HubPage): void => {
+  setShared(SIGNAL.startAsked, null)
   setShared(SIGNAL.hubPage, page)
   followView()
 }
 
-export const showBelowHub = (): void => {
-  leaveHub()
+export const showTabs = (): void => showStart(null)
+
+export const askStartVibest = (): void => {
+  setShared(SIGNAL.startAsked, "asked")
   followView()
 }
-
-export const showTabs = (): void => showStart(null)
 
 export interface HubItem {
   readonly environmentId: string

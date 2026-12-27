@@ -402,7 +402,7 @@ export default class Start extends View {
 
     if (!checking() && group) this.tiles.find([group])
 
-    const away = place !== null && isDisconnected(this.feed.state, place.environmentId)
+    const away = place !== null && place.label !== null && isDisconnected(this.feed.state, place.environmentId)
     const failed = away ? `${place!.label} is disconnected.` : "Couldn't load your coding agents"
     const note = this.note || (listed?.failed ? failed : "")
 
