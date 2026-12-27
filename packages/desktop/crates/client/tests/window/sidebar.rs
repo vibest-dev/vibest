@@ -31,7 +31,7 @@ async fn row_commands_follow_the_sidebar_order_across_panels() {
     assert_eq!(store.shown_key().as_ref(), Some(&c));
     store.move_group_row(-1);
     assert_eq!(store.focused_row(), Some(&c));
-    assert_eq!(order(&store), [b, c, a]);
+    assert_eq!(order(&store), [a, b, c]);
 }
 
 #[tokio::test]

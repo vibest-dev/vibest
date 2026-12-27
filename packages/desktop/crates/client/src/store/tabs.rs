@@ -32,7 +32,7 @@ impl Store {
             .map_or(pane, pane_of)
     }
 
-    /// The rows that are not pinned change places among themselves.
+    /// The rows that are not pinned change places among themselves, a joined one by its anchor.
     pub fn place_group_row(&mut self, project: &ProjectKey, key: &RowId, target: &RowId, after: bool) {
         let entries = self.entries(project).iter().enumerate();
         let (places, mut order): (Vec<_>, Vec<_>) = entries
@@ -215,15 +215,16 @@ impl Store {
 
     /// Move within the sessions or within the terminals, just like dragging a sidebar row.
     pub fn move_group_row(&mut self, by: isize) {
-        let Some((group, tab)) = self.group().zip(self.tab()) else {
+        let Some(tab) = self.tab() else { return };
+        let item = self.item_of(&self.group_row_key(tab.key()));
+        let Some((project, entry)) = self.item_entry(&item) else {
             return;
         };
-        let project = group.key.clone();
-        let key = self.group_row_key(tab.key());
+        let (project, key) = (project.clone(), entry.key());
         let keys: Vec<_> = self
             .group_rows(&project)
             .into_iter()
-            .filter(|other| std::mem::discriminant(&other.row) == std::mem::discriminant(&tab.row))
+            .filter(|other| std::mem::discriminant(&other.row) == std::mem::discriminant(&key))
             .filter(|other| !self.keeps_place(&other.row))
             .map(TabEntry::key)
             .collect();

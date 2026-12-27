@@ -15,9 +15,9 @@ impl Store {
         self.anchor(item).is_some_and(|row| self.sidebar.pinned.holds(row))
     }
 
-    /// Whether a row is under Pinned or comes back to its place from there.
+    /// Whether a row is pinned or beside another one, and comes back to its place from there.
     pub(super) fn keeps_place(&self, row: &RowId) -> bool {
-        self.sidebar.pinned.holds(row) || self.is_pinned(&self.item_of(row))
+        self.sidebar.pinned.holds(row) || self.anchor(&self.item_of(row)) != Some(row)
     }
 
     pub fn pin_item(&mut self, item: &Item, pin: bool) {
