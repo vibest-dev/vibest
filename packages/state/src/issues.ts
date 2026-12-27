@@ -90,9 +90,10 @@ const issueRow = (issue: VibestIssue, links: IssueLinks, mark: (s: string) => Is
     const key = sessionKey(ref)
     const session = links.live.get(key) ?? null
     const past = links.past.get(key)
-    const state = session ? statusLabel(shownStatus(session)) : past?.state === "archived" ? "Archived" : "Stopped"
+    const live = session?.away ? "Disconnected" : session && statusLabel(shownStatus(session))
+    const state = live || (past?.state === "archived" ? "Archived" : "Stopped")
 
-    if (session) statuses.push(shownStatus(session))
+    if (session && !session.away) statuses.push(shownStatus(session))
     else if (past) subtitle = state
     const name = session?.session.title || past?.title
 

@@ -1,7 +1,7 @@
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
-import type { StartTask } from "@vibest/state/project-page"
+import type { StartPlace, StartTask } from "@vibest/state/project-page"
 import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable, withTask } from "@vibest/state/start"
-import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
+import { type EnvironmentPlace, isDisconnected, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking, home, knownAgents, type Program, props } from "herdr"
@@ -24,6 +24,7 @@ import {
   startTop,
   takeStartTask,
 } from "../../shared/session-ui.ts"
+import { startPlaces } from "../../shared/start-places.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
@@ -107,10 +108,10 @@ export default class Start extends View {
     cx.notify()
   }
 
-  pickPlace(environmentId: string, cx: Context): void {
+  pickPlace(environmentId: string, places: readonly StartPlace[], cx: Context): void {
     this.menu = null
     this.note = ""
-    chooseEnvironment(environmentId)
+    chooseEnvironment(environmentId, places)
     cx.notify()
   }
 
@@ -265,7 +266,7 @@ export default class Start extends View {
     return this.picker(t, "role", trigger, items, ROLE_MENU_WIDTH)
   }
 
-  placePicker(t: Theme, places: readonly EnvironmentPlace[], place: EnvironmentPlace): Element {
+  placePicker(t: Theme, places: readonly StartPlace[], place: EnvironmentPlace): Element {
     const icon = (each: EnvironmentPlace) =>
       svg(machineIcon(each.machine === undefined ? each.environmentId : each.machine))
         .size(INLINE_ICON)
@@ -287,7 +288,7 @@ export default class Start extends View {
         each.environmentId === place.environmentId,
         true,
       )
-        .on_click((_e, cx) => this.pickPlace(each.environmentId, cx))
+        .on_click((_e, cx) => this.pickPlace(each.environmentId, places, cx))
         .child(icon(each))
         .child(menuLabel(environmentName(each))),
     )
@@ -402,7 +403,11 @@ export default class Start extends View {
 
     if (!checking() && group) this.tiles.find([group])
 
-    const note = this.note || (listed?.failed ? "Couldn't load your coding agents" : "")
+    const away = place !== null && isDisconnected(this.feed.state, place.environmentId)
+    const places = group ? startPlaces(group) : (request?.places ?? [])
+
+    const failed = away ? `${place!.label} is disconnected.` : "Couldn't load your coding agents"
+    const note = this.note || (listed?.failed ? failed : "")
 
     const status = this.status(listed?.loading === true, place)
     const where = place === null ? "" : shortPath(place.directory, home())
@@ -414,9 +419,7 @@ export default class Start extends View {
         el.child(this.harnessPicker(t, harnesses, chosen, place?.environmentId === this.feed.state.localEnvironmentId)),
       )
       .when(harnesses.length > 0 && role !== null, (el) => el.child(this.rolePicker(t, role!)))
-      .when(place !== null && (request?.places.length ?? 0) > 1, (el) =>
-        el.child(this.placePicker(t, request!.places, place!)),
-      )
+      .when(place !== null && places.length > 1, (el) => el.child(this.placePicker(t, places, place!)))
 
     return v_flex()
       .size_full()
