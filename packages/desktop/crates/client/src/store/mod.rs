@@ -60,7 +60,7 @@ use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions};
 use vibest_state::splits::{Item, Splits};
 use vibest_state::start::Chosen;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
-use vibest_state::watch::{News, pending_environments};
+use vibest_state::watch::{List, News, pending_environments, reading, why_unread};
 
 use crate::cores::{Cores, Refusal};
 use crate::exec::Exec;
@@ -592,18 +592,31 @@ impl Store {
         let state = &self.snapshot.state;
         let above = |s| std::iter::successors(state.starter(s), |by| state.starter(by));
         let with_agents: HashSet<RowId> = state.sessions.iter().flat_map(above).map(Session::key).collect();
+        let history = List::Earlier;
+        let may_answer = |on: &&str| why_unread(state, on, List::Sessions).is_none();
+        let unread: HashSet<&str> = reading(state, &history).filter(may_answer).collect();
         let mut sessions = vec![];
         for group in &self.groups {
             let mut listed: Vec<&Session> = group.listed().collect();
             listed.sort_by(|a, b| by_creation(a, b));
             for session in listed {
                 let (parent_environment_id, parent_id) = session.started_by().unzip();
+                // Its starter can still come with the history. Until then it stays as it was.
+                let is_unsure =
+                    state.starter(session).is_none() && parent_environment_id.is_some_and(|on| unread.contains(on));
+                let had_row = || {
+                    let known = self.inventory.find(&session.key());
+                    known.is_some_and(|(_, entry)| entry.top_level)
+                };
                 sessions.push(LiveSession {
                     environment_id: session.environment_id().into(),
                     session_id: session.id().into(),
                     project_key: group.key.clone(),
                     title: session.session.title.clone(),
-                    is_top: group.is_main(session),
+                    is_top: match is_unsure {
+                        true => had_row(),
+                        false => group.is_main(session),
+                    },
                     running: session.is_live(),
                     has_agents: with_agents.contains(&session.key()),
                     parent_id: parent_id.map(String::from),

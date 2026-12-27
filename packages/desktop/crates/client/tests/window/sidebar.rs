@@ -131,7 +131,10 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
         (6, Some(5), false),
         (7, Some(6), false),
         (8, None, true),
+        // In a project without another one.
+        (10, Some(9), true),
     ];
+    let idle = ProjectKey::repository("h/idle");
     let sample = sessions[0].clone();
     *sessions = list
         .into_iter()
@@ -142,6 +145,9 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
             session["terminal"]["target"]["address"] = json!(format!("t{n}"));
             session["title"] = json!(format!("Agent {n}"));
             session["createdAt"] = json!(1_800_000_000_000_usize - n);
+            if n == 10 {
+                session["projectId"] = json!("prj_00000000000eFixtureFixture");
+            }
             if has_ended {
                 session["state"] = json!("stopped");
                 session["terminal"] = Value::Null;
@@ -162,15 +168,110 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
     })
     .await;
     assert_eq!(keys(store.group_rows(&cards)), [row(6), row(4), row(1)]);
-    assert_eq!(keys(store.away(&cards)), [row(8)]);
+    assert_eq!(keys(store.away(&cards).iter().collect()), [row(8)]);
     assert_eq!(store.group_row_key(row(3)), row(1));
     assert_eq!(store.group_row_key(row(7)), row(6));
     let group = store.group_of(&cards).unwrap();
     let agents = group_agents(group, store.session_at(&row(1)).unwrap());
     assert_eq!(agents.iter().map(Session::key).collect::<Vec<_>>(), [row(3)]);
-    store.open_session(&on, row(5).session_ids().unwrap().1);
-    assert_eq!(store.shown_key(), Some(row(5)));
-    assert!(!keys(store.group_rows(&cards)).contains(&row(5)));
+    store.open(Page::Project(idle.clone()));
+    assert!(store.start().is_some());
+    store.open_session(&on, row(10).session_ids().unwrap().1);
+    assert_eq!(store.shown_key(), Some(row(10)));
+    assert!(store.start().is_none());
+    assert!(store.group_rows(&idle).is_empty());
+    store.select_tab(&cards, &row(8));
+    assert_eq!(store.shown_key(), Some(row(8)));
+    assert_eq!(keys(store.group_rows(&cards)), [row(8), row(6), row(4), row(1)]);
+}
+
+#[tokio::test]
+async fn one_that_ended_gets_its_row_when_the_computer_of_its_agent_answers() {
+    let cards = ProjectKey::repository("h/cards");
+    let there = "00000000-0000-4000-8000-000000000002";
+    let machine = |status: &str| {
+        let target = json!({ "type": "ssh", "destination": "mini" });
+        json!({ "name": "mini", "environmentId": there, "target": target, "status": status })
+    };
+    let mut data = fixture("focus");
+    data["steps"][0]["inventory"]["data"] = json!([machine("connecting")]);
+    let lists = data["steps"][2]["lists"].clone();
+    let here = lists["environmentId"].as_str().unwrap();
+    let row = |on: &str, n: usize| RowId::session(on, &format!("ses_{n:012x}FixtureFixture"));
+    // 1 and 4 are of the person. 1 started 2 on the other computer, and that one 3. Only 3 runs.
+    let session = |on: &str, n: usize| {
+        let mut session = lists["sessions"][0].clone();
+        session["environmentId"] = json!(on);
+        session["sessionId"] = json!(row(on, n).session_ids().unwrap().1);
+        session["parentSessionId"] = Value::Null;
+        session["state"] = json!("stopped");
+        session["terminal"] = Value::Null;
+        session
+    };
+    let [mut middle, mut agent] = [2, 3].map(|n| session(there, n));
+    middle["remoteParent"] = json!({ "environmentId": here, "sessionId": session(here, 1)["sessionId"] });
+    agent["parentSessionId"] = middle["sessionId"].clone();
+    agent["state"] = json!("running");
+    agent["terminal"] = lists["sessions"][0]["terminal"].clone();
+    let mut of_there = lists.clone();
+    of_there["environmentId"] = json!(there);
+    of_there["statuses"] = json!([]);
+    of_there["sessions"] = json!([middle, agent]);
+    data["steps"][2]["lists"]["statuses"] = json!([]);
+    data["steps"][2]["lists"]["sessions"] = json!([session(here, 1), session(here, 4)]);
+    data["steps"].as_array_mut().unwrap().push(json!({ "lists": of_there }));
+    let rows = |store: &Store| {
+        store
+            .group_rows(&cards)
+            .into_iter()
+            .map(TabEntry::key)
+            .collect::<Vec<_>>()
+    };
+    let ended = |store: &Store| store.group_of(&cards).unwrap().earlier.len();
+
+    let service = FakeVibestd::from_state_fixture(&data);
+    let (mut store, woken) = store_over(&service, &json!([])).await;
+    until(&woken, || {
+        store.poll();
+        ended(&store) == 2
+    })
+    .await;
+    assert!(rows(&store).is_empty());
+    assert_eq!(store.away(&cards).len(), 2);
+    let said = |kind: &str, on: &str, data: Value| {
+        let id = "evt_000000000099FixtureFixture";
+        json!({ "type": kind, "eventId": id, "createdAt": 99, "environmentId": on, "data": data })
+    };
+    service.say(&[
+        said(
+            "environment.updated",
+            here,
+            json!({ "environment": machine("connected") }),
+        ),
+        said("server.connected", there, json!({ "stream": "s2" })),
+    ]);
+    until(&woken, || {
+        store.poll();
+        assert!(!rows(&store).contains(&row(there, 3)));
+        ended(&store) == 3
+    })
+    .await;
+    assert_eq!(rows(&store), [row(here, 1)]);
+    assert_eq!(store.group_row_key(row(there, 3)), row(here, 1));
+    assert_eq!(
+        store.away(&cards).iter().map(TabEntry::key).collect::<Vec<_>>(),
+        [row(here, 4)]
+    );
+
+    // It is kept while that computer connects at the next start.
+    let (mut again, woken) = store_over(&FakeVibestd::from_state_fixture(&data), &json!([])).await;
+    again.restore(store.saved());
+    until(&woken, || {
+        again.poll();
+        ended(&again) == 2
+    })
+    .await;
+    assert_eq!(rows(&again), [row(here, 1)]);
 }
 
 #[tokio::test]

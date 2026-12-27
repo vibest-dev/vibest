@@ -1,6 +1,8 @@
 //! Opening a session or a terminal. A helper normally takes its starter's place until the person goes back.
 
-use vibest_state::groups::ProjectGroup;
+use std::collections::HashSet;
+
+use vibest_state::groups::{ProjectGroup, by_creation};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
 use vibest_state::project_tabs::TabEntry;
@@ -9,6 +11,17 @@ use vibest_state::splits::Item;
 use vibest_state::terminal_tabs::CoreTerminals;
 
 use super::{Beside, PanelMode, Store, session_of};
+
+fn entry_of(group: &ProjectGroup, session: &Session) -> TabEntry {
+    TabEntry {
+        away: false,
+        row: session.key(),
+        title: session.session.title.clone(),
+        name: None,
+        top_level: group.is_main(session),
+        running: session.is_live(),
+    }
+}
 
 impl Store {
     pub(super) fn entries(&self, project: &ProjectKey) -> &[TabEntry] {
@@ -59,9 +72,16 @@ impl Store {
         }
     }
 
-    pub fn away(&self, project: &ProjectKey) -> Vec<&TabEntry> {
+    /// What the person put away, and what had ended before it got a row.
+    pub fn away(&self, project: &ProjectKey) -> Vec<TabEntry> {
         let away = self.entries(project).iter().filter(|entry| entry.away);
-        away.filter(|entry| entry.has_row() || entry.running).collect()
+        let away = away.filter(|entry| entry.has_row() || entry.running).cloned();
+        let ended = self.group_of(project).into_iter().flat_map(|group| {
+            let ended = group.earlier.iter().filter(move |session| group.is_main(session));
+            let without_row = ended.filter(|session| !self.has_place(&session.key()));
+            without_row.map(move |session| entry_of(group, session))
+        });
+        away.chain(ended).collect()
     }
 
     pub fn displayed(&self, row: &RowId) -> Option<(&ProjectKey, &TabEntry)> {
@@ -135,17 +155,16 @@ impl Store {
             let session = group.listed().find(|s| s.is(environment_id, session_id))?;
             Some((group, session))
         })?;
-        let entry = TabEntry {
-            away: false,
-            row: session.key(),
-            title: session.session.title.clone(),
-            name: None,
-            top_level: group.is_main(session),
-            running: session.is_live(),
-        };
+        let entry = entry_of(group, session);
         let (project, key) = (group.key.clone(), entry.key());
         if !session.is_live() {
             self.views.show(&key, true);
+        }
+        if entry.top_level && !self.has_place(&key) {
+            let later = group.listed().filter(|other| by_creation(session, other).is_lt());
+            let later: HashSet<RowId> = later.map(Session::key).collect();
+            let is_later = |tab: &TabEntry| tab.top_level && later.contains(&tab.row);
+            self.inventory.place(&project, entry.clone(), is_later);
         }
         Some((project, entry))
     }
@@ -201,6 +220,8 @@ impl Store {
         let list = self.inventory.by_project.get(project);
         if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
             self.activate(project.clone(), entry);
+        } else if let Some((on, id)) = key.session_ids() {
+            self.open_session(on, id);
         }
     }
 
