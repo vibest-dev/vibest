@@ -1,0 +1,38 @@
+packages/plugin-idle-stop/test/idle-stop.test.ts
+  s_9e72635b5965af::t_4f4c5bec55a885 132-135,161-174
+  s_9e72635b5965af::t_852471a41a2c17 136
+  s_9e72635b5965af::t_9493ba5d2c1c0e 120-131,137-143
+  s_9e72635b5965af::t_84d46ff938d26b 151
+docs/features/plugins.md
+  s_9e72635b5965af::t_83f6457ddaf05a 135-137,145-146,150-153
+packages/plugin-idle-stop/src/index.ts
+  s_9e72635b5965af::t_8d2f0c22feeb84 25-27
+  s_9e72635b5965af::t_43bfbec760e25f 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a861279f7cf185048ce74c7d2af2ac8c3e8a931b",
+  "prompts": {},
+  "sessions": {
+    "s_9e72635b5965af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f7bac33-f59f-4e31-8375-e51258e09027",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_43bfbec760e25f": 1,
+    "t_4f4c5bec55a885": 1,
+    "t_83f6457ddaf05a": 1,
+    "t_84d46ff938d26b": 1,
+    "t_852471a41a2c17": 1,
+    "t_8d2f0c22feeb84": 1,
+    "t_92d04d6c1116e3": 1,
+    "t_9493ba5d2c1c0e": 1,
+    "t_f2d3197d415ca5": 1
+  }
+}
