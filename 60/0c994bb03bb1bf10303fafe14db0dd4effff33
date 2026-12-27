@@ -1,0 +1,41 @@
+packages/desktop/features/chat/src/step.rs
+  s_b817ac30d8f1cd::t_815c3b494698bc 28,39,44,52,159,169-170,176
+packages/desktop/features/chat/src/cards.rs
+  s_b817ac30d8f1cd::t_5d1ac8cef62700 63-65,68-71,381-388,393-395
+  s_b817ac30d8f1cd::t_2795c2570adaa6 389-392
+  s_b817ac30d8f1cd::t_86dfd49d5337bd 396-397
+packages/desktop/features/chat/src/conversation.rs
+  s_b817ac30d8f1cd::t_2d983ff8ed4216 88
+  s_b817ac30d8f1cd::t_7e7f2cd6dc402a 322
+packages/desktop/features/chat/scripts/opens-an-answer-in-words.json
+  s_b817ac30d8f1cd::t_42c23444022bdc 1-34,36-163,165-193
+  s_b817ac30d8f1cd::t_2795c2570adaa6 35,164
+packages/desktop/features/chat/src/turns.rs
+  s_b817ac30d8f1cd::t_a7352c3e28108f 360-366
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "600c994bb03bb1bf10303fafe14db0dd4effff33",
+  "prompts": {},
+  "sessions": {
+    "s_b817ac30d8f1cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32625ac7-2a7b-4a5a-9114-ea6fe4926a50",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0d6268bd508f04": 7,
+    "t_2795c2570adaa6": 7,
+    "t_2d983ff8ed4216": 7,
+    "t_42c23444022bdc": 7,
+    "t_5d1ac8cef62700": 7,
+    "t_7e7f2cd6dc402a": 7,
+    "t_815c3b494698bc": 7,
+    "t_a7352c3e28108f": 7
+  }
+}
