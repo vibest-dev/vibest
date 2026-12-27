@@ -77,6 +77,7 @@ export const grok: Harness.HarnessDefinition = {
   id: "grok",
   binary: "grok",
   delivery: "typed",
+  planTool: "exit_plan_mode",
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: { keys: ["ctrl+c"], questionKeys: () => ["esc", "ctrl+c"] },

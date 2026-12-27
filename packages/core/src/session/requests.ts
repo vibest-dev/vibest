@@ -13,6 +13,12 @@ import { requireSession, SessionStore } from "./store.ts"
 
 export * as SessionRequests from "./requests.ts"
 
+export const NOBODY_HERE =
+  "Nobody is here to answer: this run was scheduled.\nGo on without it, and say in your result what you left out."
+
+const refusal = (asks: Harness.HarnessAsks) =>
+  asks.type === "permission" ? asks.answer({ decision: "reject", message: NOBODY_HERE }) : asks.cancelled(NOBODY_HERE)
+
 type Submit = (
   reply: Schema.Json,
   closed: Effect.Effect<boolean>,
@@ -231,7 +237,13 @@ export const layer = Layer.effect(
 
     return Service.of({
       report: Effect.fn("SessionRequests.report")((id, { call, asks }, submit) =>
-        asks == null ? Effect.as(settle(id, call, asks === null), undefined) : ask(id, call, asks, submit),
+        asks == null
+          ? Effect.as(settle(id, call, asks === null), undefined)
+          : Effect.flatMap(sessionStore.unattended(id), (unattended) => {
+              if (!unattended) return ask(id, call, asks, submit)
+
+              return Effect.succeed(submit === undefined ? refusal(asks) : undefined)
+            }),
       ),
       list: Effect.fn("SessionRequests.list")((id) =>
         Effect.map(requireSession(sessionStore, id), () =>

@@ -539,6 +539,8 @@ its `attachment` reads a picture that the record keeps elsewhere, which only the
 
 What an agent asks the person in its terminal, a client of vibest can answer too, where the harness lets vibest see the
 question and answer it. The terminal and a client show the same request, and the first answer counts.
+One exception: while an agent works on an execution that an automation started, nobody is there, so Vibest refuses the
+question at once, as a person's No with words (AUTO14).
 Only the user may read and answer it. The event stream says when a request opens and when it is over, with the answer when a
 client gave it.
 
@@ -590,7 +592,7 @@ terminal is not listed; the session needs an `answer` then when its terminal run
 to Claude takes the person's words with it, and Claude goes on with them; without words it stops, as in its terminal,
 while a subagent goes on. After a client's yes to a subagent of Claude, the terminal's dialog stays until the call has
 ended, and an answer there changes nothing. An answer for a request that is closed, or `always` where it is not offered,
-answers `PermissionNotFound` or `FormNotFound`, and one that does not fit the form's fields `InvalidFormAnswer`. vibest stores no request and answers none itself: a request is open only while the harness
+answers `PermissionNotFound` or `FormNotFound`, and one that does not fit the form's fields `InvalidFormAnswer`. vibest stores no request and answers none itself, except as AUTO14 says: a request is open only while the harness
 waits. After a restart of vibestd a waiting integration asks again; the choice questions of Grok and agy stay in the
 terminal alone. What may run without asking stays the harness's own setting.
 

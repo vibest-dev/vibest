@@ -244,6 +244,19 @@ const make = Effect.gen(function* () {
     return { processId: process, ...(executionId !== undefined && { executionId }) }
   })
 
+  const refusedUnattended = Effect.fn("Integration.refusedUnattended")(function* (
+    id: SessionId,
+    adapter: HarnessDefinition,
+    raw: string,
+  ) {
+    if (adapter.delivery !== "typed") return undefined
+    const plans = adapter.planTool !== undefined && jsonObject(raw)?.toolName === adapter.planTool
+
+    if (!plans && (yield* requestOf(adapter, raw))?.asks == null) return undefined
+
+    return (yield* sessionStore.unattended(id)) ? SessionRequests.NOBODY_HERE : undefined
+  })
+
   const guard = Effect.fn("Integration.guard")(
     function* (sessionId: string, raw: string) {
       const row = yield* sessionStore.sessionIdentity(sessionId)
@@ -270,7 +283,7 @@ const make = Effect.gen(function* () {
       sessionStore.noteConversation(id, conversation, process),
   )
 
-  return { executionEnd, observedEnd, prompt, ready, conversation, guard, request }
+  return { executionEnd, observedEnd, prompt, ready, conversation, guard, refusedUnattended, request }
 })
 
 export type Interface = Effect.Success<typeof make>

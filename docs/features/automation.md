@@ -41,9 +41,9 @@ Write the prompt after `--`. Choose a target for the automation:
 A script’s `send.target` overrides the choice for that run. Each delivery has a request id: `aut:<id>:<run>`, with
 `:send` appended for a script.
 
-For a scheduled prompt, if the previous message to that session is still pending, the next scheduled run records
-`lastOutcome: "skipped"` and advances the schedule without sending a duplicate. This check does not apply to `run-now`,
-event triggers or scripts.
+A scheduled prompt is skipped while the run before it is not finished: with `--send-to` its message is still pending; with
+`--run-agent` its agent still works, waits for a place or has not taken its task. The run records
+`lastOutcome: "skipped"` and advances the schedule. This check does not apply to `run-now`, event triggers or scripts.
 
 ## AUTO4. Operational single-table SQLite persistence and optimistic CAS `settle`
 
@@ -138,3 +138,23 @@ worktree of its own.
 
 A send names its creator, even after that session is archived, or the user if no session created it. Only Vibest’s
 own notices come from Vibest. No notice goes to a session in another project.
+
+## AUTO14. Nobody is asked while a scheduled agent works
+
+While an agent that `--run-agent` started works on the execution the automation started (its task has the request id
+`aut:<automation>:<run>`), Vibest refuses each permission, question and plan at once, never says yes and chooses no
+option. The model reads:
+
+```
+Nobody is here to answer: this run was scheduled.
+Go on without it, and say in your result what you left out.
+```
+
+The refused question never appears in Attention or as "Needs you" and tells the starter nothing. Grok Build and
+Antigravity refuse in the guard of the tool call, before the dialog opens. Pi's dialogs carry no words back, so an
+extension only sees the dialog dismissed. A block that no answer can end (a sign-in, a menu of the terminal) ends the
+execution as failed after three seconds, and the starter is told. A person who writes to the same agent afterwards
+starts a new execution, whose questions wait for them. `--send-to` and workflow runs are unchanged.
+
+Working means an automation's agent asks, reads the refusal, ends its turn by itself and no request is listed; the next
+run is skipped while it works; a question in a later execution that a person started is listed.

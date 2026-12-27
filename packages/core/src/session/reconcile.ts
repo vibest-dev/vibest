@@ -60,6 +60,12 @@ const quoted = (what: string, text: string) => {
   return line === "" ? what : `${what} "${Text.cut(line, ASKED_MAX)}"`
 }
 
+const hhmm = (at: number) => {
+  const date = new Date(at)
+
+  return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
+}
+
 const askedLine = (asks: Harness.HarnessAsks, redact: (text: string) => string) => {
   if (asks.type === "permission") {
     const { action, detail } = asks.permission
@@ -107,6 +113,7 @@ export const make = Effect.gen(function* () {
         yield* reactor.cancel(`miss:${id}`)
         yield* reactor.cancel(`claim:${id}`)
         yield* reactor.cancel(`blocked:${id}`)
+        yield* reactor.cancel(`stuck:${id}`)
         yield* sessionLive.forget(id)
         yield* planReview.watch(id, undefined)
       }),
@@ -131,6 +138,21 @@ export const make = Effect.gen(function* () {
           ? `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${since}`
           : `${sessionLabel(session)} waits for the user since ${since}: ${askedLine(request, secrets.redact)}. Only the user can answer, in its pane or in the app.`,
       )
+    })
+
+  const failStuck = (id: SessionId, execution: number) =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+      const terminal = session === undefined ? undefined : terminalOf(session)?.target
+
+      if (session === undefined || terminal === undefined || (yield* sessionStore.openExecution(id)) !== execution)
+        return
+
+      if (stateOf(yield* agentState(yield* live(session), terminal)) !== "blocked") return
+      const since = hhmm(yield* Clock.currentTimeMillis)
+      const message = `${sessionLabel(session)} (${harnessIdOf(session)}) is reported blocked by its terminal runtime since ${since}`
+      yield* sessionStore.setStatus(id, "blocked")
+      yield* closeWithNotice(session, execution, "failed", { message }, message)
     })
 
   const check = Effect.fn("Reconcile.check")(function* (id: SessionId, bound?: number) {
@@ -169,7 +191,13 @@ export const make = Effect.gen(function* () {
 
     if (state === "blocked" || session.status === "blocked") yield* Ref.set(r.blockedAt, yield* Clock.currentTimeMillis)
 
-    if (state !== undefined && session.status !== state) yield* sessionStore.setStatus(session.id, state)
+    const held =
+      execution !== undefined &&
+      state === "blocked" &&
+      session.status !== "blocked" &&
+      (yield* sessionStore.unattended(id))
+
+    if (state !== undefined && !held && session.status !== state) yield* sessionStore.setStatus(session.id, state)
     const planWaits = harnesses.find(harnessIdOf(session))?.planWaits
     yield* planReview.watch(
       id,
@@ -203,13 +231,14 @@ export const make = Effect.gen(function* () {
     }
 
     if (state !== "blocked") yield* Ref.set(r.blockedNotified, undefined)
-    else if (
+    else if (held) {
+      if ((yield* Ref.getAndSet(r.blockedNotified, execution)) !== execution)
+        yield* reactor.arm(`stuck:${id}`, REQUEST_GRACE, locked(id)(failStuck(id, execution)))
+    } else if (
       (yield* Ref.getAndSet(r.blockedNotified, execution ?? NO_EXECUTION)) !== (execution ?? NO_EXECUTION) &&
       (yield* sessionStore.creatorOf(session.id)) !== undefined
     ) {
-      const since = new Date(yield* Clock.currentTimeMillis)
-      const hhmm = [since.getHours(), since.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":")
-      const tell = tellBlocked(id, execution, hhmm)
+      const tell = tellBlocked(id, execution, hhmm(yield* Clock.currentTimeMillis))
 
       if ((open && adapter.request === undefined) || (yield* requests.list(id)).length > 0) yield* tell
       else yield* reactor.arm(`blocked:${id}`, REQUEST_GRACE, locked(id)(tell))

@@ -124,6 +124,7 @@ export interface HarnessRequest {
 }
 
 export interface HarnessDefinition {
+  readonly planTool?: string
   readonly id: string
   readonly binary: string
   readonly integration?: string
