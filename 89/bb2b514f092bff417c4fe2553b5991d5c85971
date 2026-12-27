@@ -1,0 +1,22 @@
+walk/run_containers.sh
+  s_34fd1977dd7dc3::t_904de2cee7fbb2 29,127-130,161,164-166,228-229,234-235
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "89bb2b514f092bff417c4fe2553b5991d5c85971",
+  "prompts": {},
+  "sessions": {
+    "s_34fd1977dd7dc3": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2c1c4915-35de-43dd-968e-8b01a1172ad3",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_904de2cee7fbb2": 1
+  }
+}
