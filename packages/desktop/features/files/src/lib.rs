@@ -26,6 +26,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
 use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TOOLBAR, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
@@ -130,7 +131,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .child(tree::view(app, id, &k, &p))
     } else {
         let shown = match is_open {
-            true => preview::view(app, id, cx, &k, &p),
+            true => at_once(preview::view(app, id, cx, &k, &p)),
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));
