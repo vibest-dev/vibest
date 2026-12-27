@@ -10,6 +10,7 @@ use vibest_state::places::Moved as Part;
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::terminal_of;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, status_word};
 use vibest_ui::split::{between, movable};
 use vibest_ui::style::{
@@ -70,6 +71,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
     let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP);
     let title = if let Some(tab) = tab {
         let key = tab.key();
+        let title = title.key(format!("panel-title-{key}"));
         let parent = root(store, &key).filter(|_| wide >= BACK_ROOM).map(|starter| {
             let (env, session) = (starter.environment_id().to_owned(), starter.id().to_owned());
             let name = store
@@ -112,9 +114,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
     };
     bar.key(format!("panel-header-{project}-{id}"))
         .gap(INLINE_GAP_TIGHT)
-        .child(moves(title))
-        .children(tab.and_then(|tab| switch(app, &tab.key(), &k)))
-        .children(ends)
+        .child(at_once(moves(title)))
+        .children(tab.and_then(|tab| switch(app, &tab.key(), &k)).map(at_once))
+        .children(ends.into_iter().map(at_once))
 }
 
 fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {

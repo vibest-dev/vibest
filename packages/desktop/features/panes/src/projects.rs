@@ -1,7 +1,7 @@
 //! The projects on screen, each in a rounded pane of its own under the row of its tabs: how they stand beside and above
 //! each other, which of them is in use, and what a drag of one does there.
 
-use rune::{Cx, El, PointerButton, PointerEvent, Transition, Tx, col, el};
+use rune::{Cx, El, PointerButton, PointerEvent, Tx, col, el};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{PanelMode, STORE};
@@ -177,13 +177,7 @@ fn panels(
                 &p,
             )
         };
-        let body = body
-            .mount_whole()
-            .transition(Transition::none())
-            .w_full()
-            .grow(1.)
-            .shrink()
-            .min_h(0.);
+        let body = motion::at_once(body).w_full().grow(1.).shrink().min_h(0.);
         let active = projects.focused() == group.key && tree.focused() == id;
         let fade = app[&FILES].settings().pane_fade as f32;
         let veil = (!active && fade > 0.).then(|| {

@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use rune::{Anim, Curve, Easing, Spring, SpringPair, Transition};
+use rune::{Anim, Curve, Easing, El, Spring, SpringPair, Transition};
 
 use crate::style::SPACING_2;
 
@@ -31,6 +31,11 @@ pub const PANEL_TIME: Duration = Duration::from_millis(100);
 /// A way to a new place that takes this long.
 pub const fn glide(seconds: f32) -> Anim {
     Anim::new(Curve::tween(seconds, GLIDE))
+}
+
+/// What takes another's place whole, without a moment in which both are there: a page, or the name over a conversation.
+pub fn at_once(el: El) -> El {
+    el.mount_whole().transition(Transition::none())
 }
 
 /// How a row, a menu or a dialog comes and goes.
