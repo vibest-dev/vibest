@@ -155,7 +155,7 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
   }
 
   return distinct(
-    [...groups].map(([key, { members, sessions }]) => {
+    [...groups].map(([key, { members, sessions }]): ProjectGroup => {
       const sorted = members.sort(
         (a, b) =>
           Number(b.environmentId === state.localEnvironmentId) - Number(a.environmentId === state.localEnvironmentId) ||
