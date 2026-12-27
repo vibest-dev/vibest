@@ -1,0 +1,33 @@
+packages/server/src/environment/relay.ts
+  s_3dda705fa74e8f::t_ae88e8c5ffaf94 43-47
+packages/core/src/environment/peer-event.ts
+  s_3dda705fa74e8f::t_8d41fdab8b50f3 12,14-15,17-21
+packages/core/test/address.test.ts
+  s_3dda705fa74e8f::t_adf1193ac87ac2 29,49,63-64,73,115,121,127,131-135
+packages/server/src/environment/forward.ts
+  s_3dda705fa74e8f::t_10a6aea4709046 156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "0496fcc5ea17bbac39188e126ee17fda68551da8",
+  "prompts": {},
+  "sessions": {
+    "s_3dda705fa74e8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16f38a36-f3d3-4386-a064-a7c90eb53345",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_10a6aea4709046": 3,
+    "t_61d6cb29328cfa": 3,
+    "t_8d41fdab8b50f3": 3,
+    "t_aa6a5a15b90313": 3,
+    "t_adf1193ac87ac2": 3,
+    "t_ae88e8c5ffaf94": 3
+  }
+}
