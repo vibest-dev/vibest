@@ -10,7 +10,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Environment } from "@vibest/schema/environment"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { EdgeMutual, type Session } from "@vibest/schema/session"
-import { Effect, Stream } from "effect"
+import { Deferred, Effect, Stream } from "effect"
 import { SqlClient, Statement } from "effect/sql"
 
 const outboxCount = Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -64,6 +64,48 @@ const linkedPair = Effect.gen(function* () {
   )
 
   return { net, a, b, entryId, onA, onB }
+})
+
+describe("messages waiting for another environment", () => {
+  it.effect("are stored while an acknowledgement is under way, and acknowledged in groups of at most 50", () =>
+    Effect.gen(function* () {
+      const { net, a, b, onA, onB } = yield* linkedPair
+      const inbound = yield* b.run(Inbound.Service)
+      const groups: Array<ReadonlyArray<string>> = []
+      const answer = yield* Deferred.make<void>()
+      const { ack } = inbound
+
+      Object.assign(inbound, {
+        ack: (remote: string, ids: ReadonlyArray<string>) =>
+          Effect.suspend(() => {
+            groups.push(ids)
+
+            return ack(remote, ids).pipe(Effect.tap(() => Deferred.await(answer)))
+          }),
+      })
+
+      net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+      yield* net.cutAll("b-host")
+      const texts = Array.from({ length: 60 }, (_, i) => `WAITING-${i}.`)
+      yield* Effect.forEach(texts, (text) => sendFrom(b, onB.sessionId, onA, text), { discard: true })
+      net.route("b-host", b.layout.socket)
+
+      const stored = yield* untilVirtual(holding(a, onA.sessionId, "WAITING-"), (rows) => rows.length === texts.length)
+
+      assert.deepStrictEqual(
+        stored.map((row) => /WAITING-\d+\./.exec(row.content)?.[0]),
+        texts,
+      )
+      assert.lengthOf(groups, 1)
+      yield* Deferred.succeed(answer, undefined)
+      yield* until(b.run(outboxCount), (n) => n === 0)
+
+      assert.strictEqual(new Set(groups.flat()).size, texts.length)
+      assert.strictEqual(groups.flat().length, texts.length)
+      assert.isAtMost(Math.max(...groups.map((group) => group.length)), 50)
+      assert.isAtMost(groups.length, 3)
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
 })
 
 describe("a message that another environment could not deliver", () => {
