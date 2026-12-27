@@ -59,7 +59,6 @@ export interface HeldConversation {
   readonly key: string
   readonly session: SessionRef
   readonly since: number
-  readonly originTab: string | null
 }
 
 export const afterHold = (group: ProjectGroup, held: SessionRef, hasPane: (terminal: string) => boolean) => {

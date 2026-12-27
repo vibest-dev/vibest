@@ -41,14 +41,7 @@ import { EDGE } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import {
-  followView,
-  hubPage,
-  openSessionOrStart,
-  openTop,
-  showProjectHome,
-  takeHubItem,
-} from "../../shared/session-ui.ts"
+import { hubPage, openSessionOrStart, openTop, showProjectHome, takeHubItem } from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -941,8 +934,6 @@ export default class Hub extends View {
 
     const copy = PAGE_COPY.get(page ?? "attention")!
     const state = this.feed.state
-
-    if (!checking()) followView()
 
     const heading = div()
       .flex_1()
