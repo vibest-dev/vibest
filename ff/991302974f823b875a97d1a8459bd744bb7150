@@ -1,0 +1,22 @@
+walk/swarm-load.ts
+  s_3dda705fa74e8f::t_6c26b8bce6bfda 238
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ff991302974f823b875a97d1a8459bd744bb7150",
+  "prompts": {},
+  "sessions": {
+    "s_3dda705fa74e8f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16f38a36-f3d3-4386-a064-a7c90eb53345",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_6c26b8bce6bfda": 2
+  }
+}
