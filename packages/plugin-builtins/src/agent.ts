@@ -200,22 +200,22 @@ export const reviewer: AgentDefinition = {
   system: REVIEWER_SYSTEM,
 }
 
+const roles = [coordinator, general, explorer, planner, reviewer] as const
+
+const [openedByPerson] = roles
+
 export const agentPlugin = Plugin.define({
   id: "vibest.agent",
   effect: (ctx) =>
     ctx.agent
       .transform((editor) => {
-        editor.add(coordinator)
-        editor.add(general)
-        editor.add(explorer)
-        editor.add(planner)
-        editor.add(reviewer)
+        for (const role of roles) editor.add(role)
       })
       .pipe(
         Effect.andThen(
           ctx.agent.hook("experimental.choose.before", (event) =>
             Effect.sync(() => {
-              event.agent ??= general.id
+              event.agent ??= (event.entry ? openedByPerson : general).id
             }),
           ),
         ),

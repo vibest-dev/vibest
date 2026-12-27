@@ -149,6 +149,20 @@ func TestTheFirstRunAndTheNextAskForTheAgentWithCoordinatorPreselectedAndSaveOnl
 	}
 }
 
+func TestTheAgentListedFirstIsPreselectedAndTheOrderOfTheServerIsKept(t *testing.T) {
+	socket := startScriptedServer(t, testkit.TempDir(t), func(_, _, _ string) (int, string) {
+		return 200, `{"data":[{"agentId":"reviewer","description":"reviews","plugin":"p"},{"agentId":"coordinator","description":"directs the work","plugin":"vibest.agent"}],"cursor":{},"invalid":[]}`
+	})
+	ui := newScriptedUI(true, "\n")
+	picked, err := chooseAgent(userClient(socket), ui, "Agent:")
+	if err != nil || picked.AgentId != "reviewer" {
+		t.Fatalf("%+v %v", picked, err)
+	}
+	if got := ui.asked.String(); got != "Agent:\n  1. reviewer      reviews\n  2. coordinator   directs the work\nChoose [1]: " {
+		t.Fatalf("asked %q", got)
+	}
+}
+
 func TestFirstRunInARuntimesTerminalAsksAmongSeveralHarnessesAndKeepsTheOtherKeys(t *testing.T) {
 	w := newFirstRunWorld(t, map[string]string{"claude": available, "pi": available})
 	w.place = inHerdr

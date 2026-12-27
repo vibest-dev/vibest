@@ -23,7 +23,7 @@ import { Integrations } from "@vibest/core/integration/integration"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Location } from "@vibest/core/location"
 import { Mcp } from "@vibest/core/mcp"
-import { Plugins } from "@vibest/core/plugin"
+import { defaultsNode, Plugins } from "@vibest/core/plugin"
 import * as PluginHost from "@vibest/core/plugin/host"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
@@ -94,6 +94,7 @@ export const services = LayerNode.group([
   Inbox.node,
   Subscriptions.node,
   Plugins.node,
+  defaultsNode,
   HarnessWarmUp.node,
   Mcp.node,
   ToolOutput.node,

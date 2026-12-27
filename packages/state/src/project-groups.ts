@@ -208,14 +208,33 @@ export interface AgentRow {
 
 const MAX_DEPTH = 3
 
-export const agentTree = (sessions: readonly VibestSession[], parent: SessionRef, depth = 0): AgentRow[] =>
-  sessions
-    .filter((s) => {
-      const starter = starterOf(s)
+export type AgentsByStarter = ReadonlyMap<string, readonly VibestSession[]>
 
-      return starter !== null && sameSession(starter, parent)
-    })
-    .flatMap((s) => [{ session: s, depth: Math.min(depth, MAX_DEPTH) }, ...agentTree(sessions, s.session, depth + 1)])
+export const agentsByStarter = (sessions: readonly VibestSession[]): AgentsByStarter => {
+  const started = new Map<string, VibestSession[]>()
+
+  for (const session of sessions) {
+    const starter = starterOf(session)
+
+    if (starter === null) continue
+    const key = sessionKey(starter)
+    const siblings = started.get(key)
+
+    if (siblings) siblings.push(session)
+    else started.set(key, [session])
+  }
+
+  return started
+}
+
+export const agentsUnder = (started: AgentsByStarter, parent: SessionRef, depth = 0): AgentRow[] =>
+  (started.get(sessionKey(parent)) ?? []).flatMap((s) => [
+    { session: s, depth: Math.min(depth, MAX_DEPTH) },
+    ...agentsUnder(started, s.session, depth + 1),
+  ])
+
+export const agentTree = (sessions: readonly VibestSession[], parent: SessionRef): AgentRow[] =>
+  agentsUnder(agentsByStarter(sessions), parent)
 
 export const groupAgents = (group: ProjectGroup, top: VibestSession | null): AgentRow[] =>
   top ? agentTree(group.sessions, top.session) : []
