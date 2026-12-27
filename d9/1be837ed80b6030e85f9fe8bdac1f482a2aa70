@@ -1,0 +1,101 @@
+packages/desktop/crates/state/tests/agents.rs
+  s_15a93171e0ad52::t_0a10b66bd4545b 37
+  s_15a93171e0ad52::t_21aad4bd5ff2c0 202-218
+  s_15a93171e0ad52::t_b76b14655d7159 7
+packages/desktop/crates/state/tests/workflow.rs
+  s_15a93171e0ad52::t_8d5314d6462551 64
+packages/desktop/features/project/src/issue_card.rs
+  s_15a93171e0ad52::t_7f2278f8758460 14
+  s_15a93171e0ad52::t_322ac453af4cc1 200
+packages/desktop/features/project/src/agents.rs
+  s_15a93171e0ad52::t_ab1f6d99eee5ee 175
+  s_15a93171e0ad52::t_bdcb9ee96a10fb 201
+  s_15a93171e0ad52::t_2cf63d80cf6a00 162
+packages/desktop/crates/state/src/watch.rs
+  s_15a93171e0ad52::t_577372707f876d 86
+packages/desktop/crates/state/src/project_card.rs
+  s_15a93171e0ad52::t_0a1483bbf86d1a 66-69
+packages/desktop/features/panes/scripts/start-away.json
+  s_15a93171e0ad52::t_f8c294af5ceb07 1-32,34
+  s_15a93171e0ad52::t_f479d29edc4c58 33
+packages/desktop/crates/state/src/model.rs
+  s_15a93171e0ad52::t_8c8826c588e0e5 432-439
+  s_15a93171e0ad52::t_b22527c51f7e97 79
+  s_15a93171e0ad52::t_3ce51b6a6c9038 361-369
+  s_15a93171e0ad52::t_4d1688d1f29980 154-156
+packages/desktop/features/hub/src/attention.rs
+  s_15a93171e0ad52::t_457144884467c6 638
+  s_15a93171e0ad52::t_2461284ad7142d 537
+  s_15a93171e0ad52::t_e07759dd2ac991 639-642
+  s_15a93171e0ad52::t_3ac3fe9d05cb5a 670
+packages/desktop/crates/client/src/live.rs
+  s_15a93171e0ad52::t_1941c35297b441 21
+  s_15a93171e0ad52::t_d876c2de5265f4 257
+packages/desktop/features/project/src/issue_page.rs
+  s_15a93171e0ad52::t_46a72ad3e0126a 13
+  s_15a93171e0ad52::t_038bbd89ee8e78 220
+packages/desktop/features/panes/src/start.rs
+  s_15a93171e0ad52::t_b5c524fb356808 65-73
+  s_15a93171e0ad52::t_5f07b3717ba293 13
+packages/desktop/features/project/scripts/agents-away.json
+  s_15a93171e0ad52::t_19e3344d667431 1-38
+packages/desktop/crates/state/tests/agent_tree.rs
+  s_15a93171e0ad52::t_12318b8c5e5637 43
+packages/desktop/crates/state/tests/issues.rs
+  s_15a93171e0ad52::t_f062b18441f41d 55
+packages/desktop/features/hub/scripts/attention-away.json
+  s_15a93171e0ad52::t_11541d0d19a08a 20-65,83-84
+packages/desktop/crates/state/src/session_archive.rs
+  s_15a93171e0ad52::t_7d5f2be705656f 174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "d91be837ed80b6030e85f9fe8bdac1f482a2aa70",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_038bbd89ee8e78": 14,
+    "t_0a10b66bd4545b": 14,
+    "t_0a1483bbf86d1a": 14,
+    "t_11541d0d19a08a": 14,
+    "t_12318b8c5e5637": 14,
+    "t_1941c35297b441": 14,
+    "t_19e3344d667431": 14,
+    "t_1d0bacf278a412": 14,
+    "t_21aad4bd5ff2c0": 14,
+    "t_2461284ad7142d": 14,
+    "t_2cf63d80cf6a00": 14,
+    "t_322ac453af4cc1": 14,
+    "t_3ac3fe9d05cb5a": 14,
+    "t_3ce51b6a6c9038": 14,
+    "t_457144884467c6": 14,
+    "t_46a72ad3e0126a": 14,
+    "t_4d1688d1f29980": 14,
+    "t_577372707f876d": 14,
+    "t_5f07b3717ba293": 14,
+    "t_7d5f2be705656f": 14,
+    "t_7f2278f8758460": 14,
+    "t_8c8826c588e0e5": 14,
+    "t_8d5314d6462551": 14,
+    "t_ab1f6d99eee5ee": 14,
+    "t_b22527c51f7e97": 14,
+    "t_b5c524fb356808": 14,
+    "t_b76b14655d7159": 14,
+    "t_bdcb9ee96a10fb": 14,
+    "t_d876c2de5265f4": 14,
+    "t_e07759dd2ac991": 14,
+    "t_f062b18441f41d": 14,
+    "t_f479d29edc4c58": 14,
+    "t_f8c294af5ceb07": 14
+  }
+}
