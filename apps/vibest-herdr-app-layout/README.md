@@ -241,6 +241,7 @@ request on an issue opens in the panel for a GitHub project or in the browser ot
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
 memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.
 A folder is read when it is first opened, and the shell on that machine picks the five.
+The table is one Tab stop: up and down move the selection, enter opens the file or folds the folder.
 Markdown previews omit YAML front matter. Source shows the original text. Library excludes session storage and scratch files.
 Files browses the workspace instead. The same viewer opens files from either source, with sibling menus in the
 breadcrumb and a Preview/Source switch for Markdown. The first time this layout loads, each project starts with the

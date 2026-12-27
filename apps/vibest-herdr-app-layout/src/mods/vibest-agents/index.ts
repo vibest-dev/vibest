@@ -73,7 +73,7 @@ export default class Agents extends View {
     this.cx = cx
     this.handle = cx.focus_handle()
     this.tab = "overview"
-    this.library = new Library()
+    this.library = new Library(cx.focus_handle())
     this.work = new WorkContextState()
     this.issues = new IssueState(cx)
     this.bundles = new Map()
@@ -136,6 +136,7 @@ export default class Agents extends View {
   close(): void {
     setPanelFocus("agents", false)
     this.issues.close()
+    this.library.close()
     this.handle.release()
   }
 
@@ -209,7 +210,7 @@ export default class Agents extends View {
     )
 
     if (!checking()) {
-      const focused = this.handle.is_focused() || this.issues.inputFocused
+      const focused = this.handle.is_focused() || this.library.handle.is_focused() || this.issues.inputFocused
 
       if (showing && bundle && member) {
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
