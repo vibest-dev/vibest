@@ -1,0 +1,34 @@
+walk/walk_cli_disrupt.py
+  s_34fd1977dd7dc3::t_e6eea258513a8a 70,148,217,224,262,269,325
+walk/walk_cli_daily.py
+  s_34fd1977dd7dc3::t_50953dc9d82bf8 178,181-187,192,250,319
+walk/walk_herdr_app.py
+  s_34fd1977dd7dc3::t_5346c381e62517 207,249,287
+walk/run_containers.sh
+  s_34fd1977dd7dc3::t_9f839048b21db8 14,16
+.github/workflows/walk-r20.yml
+  s_34fd1977dd7dc3::t_6a14329ad1d264 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "79f16e06e78f21417d6e66abca605b6d5198a4ba",
+  "prompts": {},
+  "sessions": {
+    "s_34fd1977dd7dc3": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2c1c4915-35de-43dd-968e-8b01a1172ad3",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_50953dc9d82bf8": 1,
+    "t_5346c381e62517": 1,
+    "t_6a14329ad1d264": 1,
+    "t_9f839048b21db8": 1,
+    "t_e6eea258513a8a": 1
+  }
+}
