@@ -53,7 +53,7 @@ export class ProjectTiles {
 
   tile(g: ProjectGroup, badge: Color | null, ring: Color, status?: string, size?: number): Element {
     const choice = viewState.projectMarks.get()[g.key]
-    const mark = chosenMark(g.label, choice)
+    const mark = chosenMark(g.name, choice)
 
     return appTile(mark, choice ? null : this.favicon(g), badge, ring, status, size)
   }

@@ -106,6 +106,23 @@ describe("projectGroups", () => {
     expect(labelOf("/work/MyRepo", "github.com/acme/myrepo")).toBe("MyRepo")
     expect(labelOf("/work/shop-fix", "github.com/acme/shop")).toBe("shop")
   })
+
+  it("tells two folders of one name apart by their end, or by their machine, and keeps the name for the mark", () => {
+    const at = (environmentId: string, directory: string): VibestProject =>
+      base({ projectId: directory, environmentId, directory })
+
+    const labels = (projects: VibestProject[]): string[] =>
+      projectGroups({ ...mockState(NOW), projects, sessions: [] })
+        .filter((g) => g.name === "shop")
+        .map((g) => g.label)
+
+    const here = at(LOCAL, "/Users/me/code/a/shop")
+    const there = at(MINI, "/Users/me/code/a/shop")
+
+    expect(labels([here])).toEqual(["shop"])
+    expect(labels([here, there])).toEqual(["shop", "shop · mac-mini"])
+    expect(labels([here, at(LOCAL, "/Users/me/code/b/shop")])).toEqual(["…/a/shop", "…/b/shop"])
+  })
 })
 
 describe("otherEnvironments", () => {

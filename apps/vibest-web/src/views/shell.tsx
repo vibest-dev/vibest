@@ -60,7 +60,7 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: Current
         onClick={() => setOpenMobile(false)}
         render={<Link to="/p/$project" {...projectLink(member)} />}
       >
-        <ColorDot color={projectMark(group.label).color} />
+        <ColorDot color={projectMark(group.name).color} />
         <span>{group.label}</span>
       </SidebarMenuButton>
       {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (
