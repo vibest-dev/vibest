@@ -10,7 +10,7 @@ import { Integration } from "@vibest/core/harness/integration"
 import { agy, grok } from "@vibest/plugin-harnesses"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { Effect } from "effect"
+import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
 const native = agy(textFiles(() => undefined))
@@ -24,6 +24,9 @@ const order = [
   { question: "Size", options: ["Small", "Large"], is_multi_select: false },
   { question: "Toppings", options: ["Cheese", "Olives", "Peppers"], is_multi_select: true },
 ]
+
+const dialog = (page: number, count: number) =>
+  `Question 2/2: not part of the dialog\nQuestion\n────────────\n\nQuestion ${page}/${count}: ${order[page - 1]?.question}\n  enter Select · esc Skip`
 
 const asking = Effect.fnUntraced(function* (harness: "grok" | "agy", count: number) {
   const repo = yield* makeRepository
@@ -76,7 +79,7 @@ const asking = Effect.fnUntraced(function* (harness: "grok" | "agy", count: numb
   const show = (status: "working" | "blocked" | "idle", screen = "") =>
     runtime.updateAgent(id, (agent) => ({ ...agent, status, screen }))
 
-  yield* show("blocked", `Question 1/${count}: Size`)
+  yield* show("blocked", dialog(1, count))
   yield* sessions.check(id)
   const before = (yield* runtime.callsTo("send")).length
 
@@ -110,15 +113,14 @@ for (const harness of ["grok", "agy"] as const) {
       Effect.gen(function* () {
         const count = action === "one" ? 1 : 2
         const q = yield* asking(harness, count)
-        yield* action === "dismiss" ? q.cancel : q.reply
-        yield* q.closed
+        const answering = yield* Effect.forkChild(action === "dismiss" ? q.cancel : q.reply)
         yield* untilVirtual(q.presses, (n) => n === 1)
         yield* TestClock.adjust("500 millis")
         assert.strictEqual(yield* q.presses, 1)
         const skips = harness === "agy" ? count : 1
 
         if (skips > 1) {
-          yield* q.show("blocked", "Question 2/2: Toppings")
+          yield* q.show("blocked", dialog(2, count))
           yield* untilVirtual(q.presses, (n) => n === 2)
         }
 
@@ -134,6 +136,8 @@ for (const harness of ["grok", "agy"] as const) {
             JSON.stringify({ hook_event_name: "StopCancelled", cancelledBy: "user" }),
           )
         yield* untilVirtual(q.sessionStore.latestReply(q.id), (last) => last?.outcome === "interrupted")
+        yield* Fiber.join(answering)
+        yield* q.closed
         yield* q.sessions.check(q.id)
 
         if (action === "dismiss") {
@@ -169,13 +173,67 @@ for (const harness of ["grok", "agy"] as const) {
 }
 
 test(
+  "S96 a choice steers ahead of a user message that was already waiting",
+  Effect.gen(function* () {
+    const q = yield* asking("grok", 1)
+    yield* q.sessions.send(q.id, "for later")
+    const answering = yield* Effect.forkChild(q.reply)
+    yield* untilVirtual(q.presses, (n) => n === 1)
+    yield* q.hook("PostToolUse")
+    yield* q.show("working")
+    yield* untilVirtual(q.presses, (n) => n === 2)
+    assert.isEmpty(yield* q.typed)
+    yield* q.show("idle")
+    yield* (yield* Integration.Service).executionEnd(
+      { id: q.id, harness: "grok" },
+      JSON.stringify({ hook_event_name: "StopCancelled", cancelledBy: "user" }),
+    )
+    yield* Fiber.join(answering)
+    yield* q.sessions.check(q.id)
+    assert.deepStrictEqual(yield* untilVirtual(q.typed, (all) => all.length > 0), ["Large\n\nfor later"])
+  }),
+  options,
+)
+
+test(
+  "S96 a second question blocks the stop: the first stays retryable with its choices and cannot inherit a later stop",
+  Effect.gen(function* () {
+    const q = yield* asking("agy", 2)
+    const [first] = yield* q.listed
+    const answering = yield* Effect.forkChild(Effect.exit(q.reply))
+    yield* untilVirtual(q.presses, (n) => n === 1)
+    yield* q.hook("PostToolUse")
+    yield* q.hook("PreToolUse", "second")
+    yield* untilVirtual(q.presses, (n) => n === 2)
+    yield* TestClock.adjust("11 seconds")
+    assert.strictEqual(failureTag(yield* Fiber.join(answering)), "InvalidFormAnswer")
+    const open = yield* until(q.listed, (forms) => forms.length === 2)
+    const original = open.find((form) => form.id === first!.id)
+    assert.deepStrictEqual(
+      original?.fields.map((field) => field.default),
+      ["Large", ["Cheese", "Peppers"]],
+    )
+    assert.isEmpty(yield* q.typed)
+    yield* q.hook("PostToolUse", "second")
+    yield* q.show("idle")
+    yield* q.sessionStore.closeExecution(q.id, (yield* q.sessionStore.openExecution(q.id))!, "interrupted")
+    yield* q.closed
+    yield* q.sessions.check(q.id)
+    yield* settled
+    assert.isEmpty(yield* q.typed)
+  }),
+  options,
+)
+
+test(
   "S96 no answer is typed if the turn finishes before its interrupt",
   Effect.gen(function* () {
     const q = yield* asking("grok", 1)
-    yield* q.reply
+    const answering = yield* Effect.forkChild(Effect.exit(q.reply))
     yield* untilVirtual(q.presses, (n) => n === 1)
     yield* q.show("idle")
     yield* q.sessionStore.closeExecution(q.id, (yield* q.sessionStore.openExecution(q.id))!, "completed")
+    assert.strictEqual(failureTag(yield* Fiber.join(answering)), "InvalidFormAnswer")
     yield* q.sessions.check(q.id)
     yield* settled
     assert.strictEqual(yield* q.presses, 1)
@@ -188,8 +246,8 @@ test(
   "S96 agy: if the terminal is already on the last question, only that one is skipped",
   Effect.gen(function* () {
     const q = yield* asking("agy", 2)
-    yield* q.show("blocked", "Question 2/2: Toppings")
-    yield* q.cancel
+    yield* q.show("blocked", dialog(2, 2))
+    const dismissing = yield* Effect.forkChild(q.cancel)
     yield* untilVirtual(q.presses, (n) => n === 1)
     yield* TestClock.adjust("500 millis")
     assert.strictEqual(yield* q.presses, 1)
@@ -197,6 +255,7 @@ test(
     yield* untilVirtual(q.presses, (n) => n === 2)
     yield* q.show("idle", "⎿  Interrupted · What should Antigravity CLI do instead?")
     yield* untilVirtual(q.sessionStore.latestReply(q.id), (last) => last?.outcome === "interrupted")
+    yield* Fiber.join(dismissing)
     assert.isEmpty(yield* q.typed)
   }),
   options,

@@ -14,11 +14,16 @@ import { agentState, alive, type Runtime, type Terminal } from "../runtime/regis
 import { SessionLive } from "./live.ts"
 import { Screen } from "./screen.ts"
 import { SessionStore } from "./store.ts"
-import { notReadyMessage, Pickup, READY_TIMEOUT, shows, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
+import { notReadyMessage, Pickup, READY_TIMEOUT, STARTUP_DIALOG_POLL, Typed } from "./typed.ts"
 
 export * as Executions from "./executions.ts"
 
 export const STOP_WAIT = Duration.seconds(10)
+
+export interface Question {
+  readonly count: number
+  readonly closed: Effect.Effect<boolean>
+}
 
 const QUESTION_POLL = Schedule.spaced("200 millis")
 
@@ -39,7 +44,7 @@ export const make = Effect.gen(function* () {
     session: SessionRow,
     terminal: Terminal,
     actor?: Actor,
-    questions?: number,
+    dialog?: Question,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
     const interrupt = adapter?.interrupt
@@ -68,28 +73,42 @@ export const make = Effect.gen(function* () {
             Effect.forkScoped,
           )
 
+    const page =
+      question === undefined || dialog === undefined || dialog.count < 2
+        ? Effect.undefined
+        : h.read(terminal, 0).pipe(
+            Effect.map((screen) => question(screen, dialog.count)),
+            Effect.orElseSucceed(() => undefined),
+          )
+
     const stopPastQuestion = (execution: number, first: number) =>
-      (session.status !== "blocked" && questions === undefined) ||
-      interrupt === undefined ||
-      interrupt === "integration"
+      (session.status !== "blocked" && dialog === undefined) || interrupt === undefined || interrupt === "integration"
         ? Effect.void
         : Effect.gen(function* () {
-            if (question !== undefined && questions !== undefined) {
-              for (let index = first + 1; index <= questions; index++) {
-                yield* shows(h, terminal, (screen) => question(screen, questions) === index).pipe(
-                  Effect.repeat({ until: (shown) => shown, schedule: QUESTION_POLL }),
-                )
+            let current = first
 
-                if ((yield* sessionStore.openExecution(session.id)) !== execution) return
-                yield* stop
+            const advance = Effect.gen(function* () {
+              const closed = dialog !== undefined && (yield* dialog.closed)
+              const seen = closed ? undefined : yield* agentState(h, terminal)
+              const interruptTurn = closed || seen === "working"
+
+              if (!interruptTurn) {
+                if (dialog === undefined) return seen !== "blocked"
+
+                if (current >= dialog.count) return false
+                const now = yield* page
+
+                if (now === undefined || now <= current) return false
+                current = now
               }
-            }
 
-            const seen = yield* agentState(h, terminal).pipe(
-              Effect.repeat({ until: (state) => state !== "blocked", schedule: QUESTION_POLL }),
-            )
+              if ((yield* sessionStore.openExecution(session.id)) !== execution) return true
+              yield* stop
 
-            if (seen === "working" && (yield* sessionStore.openExecution(session.id)) === execution) yield* stop
+              return interruptTurn
+            })
+
+            yield* advance.pipe(Effect.repeat({ until: (done) => done, schedule: QUESTION_POLL }))
           }).pipe(Effect.ignore, Effect.forkScoped)
 
     const open = yield* sessionStore.openExecution(session.id)
@@ -114,14 +133,12 @@ export const make = Effect.gen(function* () {
 
     if (interrupt === "integration") yield* inbox.interrupt(session.id, open)
 
-    const first =
-      questions !== undefined && questions > 1 && question !== undefined
-        ? question(yield* h.read(terminal, 0).pipe(Effect.orElseSucceed(() => "")), questions)
-        : undefined
+    const closed = dialog !== undefined && (yield* dialog.closed)
+    const first = yield* page
 
     const stopped = yield* awaitEvent(
       stop.pipe(
-        Effect.andThen(stopPastQuestion(open, first ?? 1)),
+        Effect.andThen(closed ? Effect.void : stopPastQuestion(open, first ?? 1)),
         Effect.andThen(endOnScreen(open)),
         Effect.andThen(ended),
         Effect.map((done) => (done ? Option.some(true) : Option.none())),

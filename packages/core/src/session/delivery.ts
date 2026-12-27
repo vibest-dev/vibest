@@ -2,7 +2,7 @@ import type { Actor } from "@vibest/schema/event"
 import { Session, SessionNotFound, RuntimeUnreachable } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref } from "effect"
+import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref, type Schema } from "effect"
 
 import { Bus } from "../bus.ts"
 import {
@@ -26,6 +26,7 @@ import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
+import { Sends } from "./sends.ts"
 import { SessionStore, requireSession } from "./store.ts"
 import { type Into, Typed } from "./typed.ts"
 
@@ -45,6 +46,7 @@ export const make = Effect.gen(function* () {
   const sessionLive = yield* SessionLive.Service
   const locks = yield* SessionLocks.Service
   const { interruptAgent } = yield* Executions.Service
+  const sends = yield* Sends.Service
   const typed = yield* Typed.Service
   const exits = yield* Exits.Service
   const { taskInput } = yield* Launcher.Service
@@ -159,11 +161,12 @@ export const make = Effect.gen(function* () {
 
   const wake = (id: string) => wakes.wake(id, { rows: new Set(), queued: true })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (
+  const stop = Effect.fnUntraced(function* (
     id: Session.Id,
     only?: number,
     actor?: Actor,
-    questions?: number,
+    question?: Executions.Question,
+    reply?: Schema.Json,
   ) {
     const known = yield* requireSession(sessionStore, id)
 
@@ -175,28 +178,38 @@ export const make = Effect.gen(function* () {
         const execution = yield* sessionStore.openExecution(id)
 
         if (execution === undefined || (only !== undefined && execution !== only))
-          return {
-            message: `${id} is not working; its execution had already finished and its reply is recorded`,
-          }
+          return `${id} is not working; its execution had already finished and its reply is recorded`
 
         if (terminal === undefined || !(yield* sessionStore.executionTaken(id)))
-          return { message: `${id} is not working; nothing to interrupt` }
+          return `${id} is not working; nothing to interrupt`
 
-        if (!(yield* interruptAgent(h, session, terminal, actor, questions)))
-          return {
-            message: `${id} did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its execution is unchanged and it may still be working`,
-          }
+        if (!(yield* interruptAgent(h, session, terminal, actor, question)))
+          return `${id} did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its execution is unchanged and it may still be working`
         const last = yield* sessionStore.latestReply(id)
 
-        if (last?.executionId === execution && last.outcome === "interrupted")
-          return { message: `${id} interrupted; its terminal, worktree and session are kept` }
+        if (last?.executionId !== execution || last.outcome !== "interrupted")
+          return `${id} finished its execution before the interrupt took effect; its reply is recorded`
 
-        return {
-          message: `${id} finished its execution before the interrupt took effect; its reply is recorded`,
-        }
+        if (Predicate.isString(reply))
+          yield* sends
+            .send(id, reply, { type: "user" }, undefined, "steer")
+            .pipe(Effect.catchTag("RequestConflict", Effect.die))
       }),
     ).pipe(Effect.catchTags({ RuntimeError: unreachable(known) }))
   })
+
+  const interrupt = Effect.fn("Delivery.interrupt")((id: Session.Id, only?: number, actor?: Actor) =>
+    Effect.map(stop(id, only, actor), (message) => ({
+      message: message ?? `${id} interrupted; its terminal, worktree and session are kept`,
+    })),
+  )
+
+  const answerQuestion = Effect.fn("Delivery.answerQuestion")(
+    (id: Session.Id, execution: number, question: Executions.Question, reply: Schema.Json) =>
+      stop(id, execution, { type: "user" }, question, reply).pipe(
+        Effect.catch((error) => Effect.succeed(error.message)),
+      ),
+  )
 
   const userPrompt = Effect.fn("Delivery.userPrompt")(function* (
     id: string,
@@ -238,7 +251,7 @@ export const make = Effect.gen(function* () {
     wakes.wake(event.data.sessionId, { rows: new Set([event.data.messageId]), queued: false }),
   )
 
-  return { deliverQueued, wake, interrupt, userPrompt, refused }
+  return { deliverQueued, wake, interrupt, answerQuestion, userPrompt, refused }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -263,5 +276,6 @@ export const node = LayerNode.make({
     SessionLive.node,
     SessionLocks.node,
     Typed.node,
+    Sends.node,
   ],
 })

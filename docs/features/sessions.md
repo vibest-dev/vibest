@@ -577,8 +577,9 @@ Grok Build and Antigravity (agy) show their choice questions in the terminal and
 closes the form. If Grok refuses to show a question, the form goes away too. Answering in a client dismisses the dialog,
 stops the turn so the agent cannot guess, then sends the chosen labels as the person's next message. For one question
 that is just the answer, for example `Large`. For several, each question goes with its answer, in order, for example
-`Size: Large. Toppings: Cheese, Peppers.` Dismissing the form stops the turn without sending a message. An unfinished
-form goes away when the turn or the program ends.
+`Size: Large. Toppings: Cheese, Peppers.` The answer comes before waiting messages. Dismissing the form stops the turn
+without sending a message. If the program does not confirm the stop, the person sees why and can retry with the same
+choices. An unfinished form goes away when the turn or the program ends.
 
 OpenCode, Grok and agy run without permission prompts, and Pi has none. Grok still asks, in its terminal only, before a
 shell command that an `ask` rule of the person's Grok or Claude Code settings fits.

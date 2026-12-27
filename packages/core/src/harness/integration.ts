@@ -2,7 +2,7 @@ import { type SessionId, sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, Layer, Option, Path, Predicate, Stream } from "effect"
+import { Clock, Context, Effect, Layer, Option, Path, Stream } from "effect"
 
 import * as Guard from "../agent/guard.ts"
 import { Bus } from "../bus.ts"
@@ -17,7 +17,6 @@ import { Delivery } from "../session/delivery.ts"
 import { Reconcile } from "../session/reconcile.ts"
 import { jsonObject, promptOf, executionEndOf, requestOf, type ObservedEnd } from "../session/replies.ts"
 import { SessionRequests } from "../session/requests.ts"
-import { Sends } from "../session/sends.ts"
 import { SessionStore } from "../session/store.ts"
 import { EXECUTION_ENDED } from "../session/transition.ts"
 import { Harnesses } from "./registry.ts"
@@ -44,7 +43,6 @@ const make = Effect.gen(function* () {
   const layout = yield* Layout
   const path = yield* Path.Path
   const requests = yield* SessionRequests.Service
-  const sends = yield* Sends.Service
   const scope = yield* Effect.scope
 
   const request = Effect.fn("Integration.request")(function* (
@@ -56,9 +54,8 @@ const make = Effect.gen(function* () {
     const reported = yield* requestOf(adapter, raw)
 
     if (reported === undefined) return
-    const answer = requests.report(id, reported)
 
-    if (adapter.delivery !== "typed" || reported.asks?.type !== "form") return yield* answer
+    if (adapter.delivery !== "typed" || reported.asks?.type !== "form") return yield* requests.report(id, reported)
     const count = reported.asks.form.fields.length
 
     const question = Effect.gen(function* () {
@@ -67,6 +64,8 @@ const make = Effect.gen(function* () {
 
       if (execution === undefined || (yield* sessionStore.currentProcessId(id)) !== process) return
 
+      let expired = false
+
       yield* Stream.fromSubscription(ends).pipe(
         Stream.filter(
           ({ data }) =>
@@ -74,17 +73,18 @@ const make = Effect.gen(function* () {
             ("executionId" in data ? data.executionId === execution : data.processId === process),
         ),
         Stream.runHead,
-        Effect.andThen(requests.report(id, { call: reported.call, asks: null })),
+        Effect.andThen(() => {
+          expired = true
+
+          return requests.report(id, { call: reported.call, asks: null })
+        }),
         Effect.forkScoped,
       )
-      const reply = yield* answer
-
-      if (reply === undefined) return
-      yield* delivery.interrupt(id, execution, { type: "user" }, count)
-      const last = yield* sessionStore.latestReply(id)
-
-      if (last?.executionId === execution && last.outcome === "interrupted" && Predicate.isString(reply))
-        yield* sends.send(id, reply)
+      yield* requests.report(id, reported, (reply, closed) =>
+        delivery
+          .answerQuestion(id, execution, { count, closed }, reply)
+          .pipe(Effect.map((message) => (message === undefined ? undefined : { message, expired }))),
+      )
     })
 
     yield* question.pipe(
@@ -292,7 +292,6 @@ export const node = LayerNode.make({
     Delivery.node,
     Reconcile.node,
     SessionRequests.node,
-    Sends.node,
     Subscriptions.node,
     PlatformNode.layout,
     PlatformNode.path,

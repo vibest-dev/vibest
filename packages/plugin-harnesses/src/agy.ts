@@ -203,7 +203,14 @@ const agyDefinition: Harness.HarnessDefinition = {
     keys: ["esc"],
     stopped: agyStopped,
     question: (screen, count) => {
-      const page = Array.from(screen.matchAll(/Question (\d+)\/(\d+):/g)).at(-1)
+      const lines = screen.split("\n")
+      const header = lines.findLastIndex((line) => line.trim() === "Question")
+
+      if (header < 0 || !lines.slice(header).some((line) => line.trimEnd().endsWith("esc Skip"))) return undefined
+
+      const page = /^\s*Question (\d+)\/(\d+):/.exec(
+        lines.slice(header + 1).find((line) => !/^[\s─]*$/.test(line)) ?? "",
+      )
 
       return page && Number(page[2]) === count ? Number(page[1]) : undefined
     },
