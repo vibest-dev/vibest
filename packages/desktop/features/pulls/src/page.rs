@@ -18,11 +18,11 @@ use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pu
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{badge, icon_button, pill};
+use vibest_ui::parts::{badge, icon_button, list_line, pill};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_MD, SIZE_ICON_SM,
-    SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT,
+    TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
@@ -317,16 +317,6 @@ pub fn cut(words: &str, tone: Color) -> El {
     col().w_full().px(CONTROL_INSET_X).child(words)
 }
 
-fn listed(key: String) -> El {
-    row()
-        .key(key)
-        .w_full()
-        .h(LIST_ROW_HEIGHT)
-        .px(LIST_ROW_PADDING)
-        .gap(INLINE_GAP)
-        .center_y()
-}
-
 fn main_words(words: &str, p: &Palette) -> El {
     text(words)
         .font(TEXT_SM)
@@ -338,7 +328,8 @@ fn main_words(words: &str, p: &Palette) -> El {
 }
 
 pub fn file(list: &str, file: &PullFile, p: &Palette) -> El {
-    listed(format!("{list}-{}", file.path))
+    list_line()
+        .key(format!("{list}-{}", file.path))
         .child(icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground))
         .child(main_words(&file.path, p))
         .children(line_counts(file.additions, file.deletions, p))
@@ -347,7 +338,8 @@ pub fn file(list: &str, file: &PullFile, p: &Palette) -> El {
 fn commit(commit: &PullCommit, p: &Palette) -> El {
     let small = |words: &str, tone| text(words).font(TEXT_XS).color(tone);
     let author = commit.author.as_deref();
-    listed(format!("pull-commit-{}", commit.oid))
+    list_line()
+        .key(format!("pull-commit-{}", commit.oid))
         .child(small(&commit.oid, p.muted_foreground))
         .child(main_words(&commit.headline, p))
         .children(author.map(|author| small(author, p.muted_foreground)))
@@ -360,7 +352,8 @@ fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
         CheckState::Fail => (&icons::X, p.destructive_foreground),
         CheckState::Pending => (&icons::MINUS, p.blocked),
     };
-    listed(format!("pull-check-{at}"))
+    list_line()
+        .key(format!("pull-check-{at}"))
         .child(icon(glyph, SIZE_ICON_SM).color(tone))
         .child(main_words(&check.name, p))
 }

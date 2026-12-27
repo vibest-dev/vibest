@@ -2,7 +2,8 @@
 //! has a button that copies it. What is pressed is none of it: names of buttons, tabs, rows and headings stay as they are.
 
 use rune::el::ElFlags;
-use rune::{El, Tx, col, row};
+use rune::memo::{cached, digest};
+use rune::{El, KeyEvent, Tx, col, row};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::App;
 
@@ -46,6 +47,24 @@ fn read(part: &mut El) {
     }
 }
 
+/// The usual copy, for what is selected in a page while a field has the keyboard, as one mostly has here: Rune copies it
+/// only while none has. The window hears it, and so does what covers the window, whose keys do not reach the window.
+pub fn copy_selected(_: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if tx.focused().is_none() {
+        return false;
+    }
+    let Some(words) = tx.text_selection().map(|selection| selection.text.to_string()) else {
+        return false;
+    };
+    let copies = event.edit_command() == Some('c');
+    match copies {
+        true => tx.copy(words),
+        // What is typed or selected in the field goes before it from now on.
+        false => tx.clear_text_selection(),
+    }
+    copies
+}
+
 /// Markdown as it stands everywhere. `name` is its key, and its blocks of code go by it.
 pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
     let copied = last_copied(app).filter(|copied| copied.starts_with(name));
@@ -58,38 +77,46 @@ pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
     let (code, last, kit) = (format!("{name}-code"), copied.clone(), k.clone());
     let drawn = drawn.code_frame(move |card, block| {
         let name = format!("{code}-{}", block.index);
-        with_copy(card.pr(CORNER), &name, last.as_deref(), block.source, &kit)
+        with_copy(card, &name, last.as_deref(), block.source, &kit)
     });
-    // Rune draws words with this frame anew each time.
-    if !words.contains("diff") && !words.contains("patch") {
+    // Rune keeps the words as they were drawn only without this frame.
+    if !has_patch(words) {
         return drawn;
     }
     let (diff, kit) = (format!("{name}-diff"), k.clone());
-    drawn.diff_frame(move |mut card, block| {
-        card.expand_memo();
-        for line in &mut card.children {
-            line.set_pr(CORNER);
-        }
+    drawn.diff_frame(move |card, block| {
         let name = format!("{diff}-{}", block.index);
         with_copy(card, &name, copied.as_deref(), block.source, &kit)
     })
 }
 
-/// A block of code with its button in the upper right corner, which shows while the pointer is on the block.
+/// Whether a block of code is a diff, which has a frame of its own. In doubt it is.
+fn has_patch(words: &str) -> bool {
+    let mut fences = words.match_indices("```").chain(words.match_indices("~~~"));
+    fences.any(|(at, _)| {
+        let language = words[at..].trim_start_matches(['`', '~', ' ', '\t']);
+        ["diff", "patch"].iter().any(|patch| {
+            let start = language.get(..patch.len());
+            start.is_some_and(|start| start.eq_ignore_ascii_case(patch))
+        })
+    })
+}
+
+/// A block of code with its button in the upper right corner, which shows while the pointer is on the block. Its lines
+/// end before that corner. The button and the code it copies are kept until one of them changes.
 fn with_copy(card: El, name: &str, last_copied: Option<&str>, code: &str, k: &Kit) -> El {
-    let copy = copies(
-        last_copied,
-        name,
-        "Copy code",
-        code.trim_end_matches(['\n', '\r']).into(),
-        k,
-    );
+    let is_copied = last_copied == Some(name);
+    let kept = digest(&("copy-code", name, is_copied, k.dark, k.c.icon_base, k.c.bg_base, code));
+    let copy = cached(kept, || {
+        let code = code.trim_end_matches(['\n', '\r']);
+        copies(last_copied, name, "Copy code", code.into(), k)
+    });
     let corner = row().pin(None, Some(INLINE_GAP), Some(INLINE_GAP), None);
     col()
         .key(format!("{name}-frame"))
         .w_full()
         .hover_group()
-        .child(card)
+        .child(card.pr(CORNER))
         .child(corner.group_opacity(0.0, 1.0).child(copy))
 }
 
@@ -101,6 +128,20 @@ mod tests {
 
     fn can_select(el: &El) -> bool {
         el.text.as_ref().is_some_and(|text| text.selectable)
+    }
+
+    #[test]
+    fn only_a_block_that_is_a_diff_is_one() {
+        for words in [
+            "```diff\n-a\n```",
+            "- one\n  ~~~~ Patch\n  +b\n  ~~~~",
+            "```sh\nls\n```\n\n```DIFF\n+a\n```",
+        ] {
+            assert!(has_patch(words), "{words}");
+        }
+        for words in ["A different diff, to dispatch a patch.", "```sh\ngit diff\n```\ndiff"] {
+            assert!(!has_patch(words), "{words}");
+        }
     }
 
     #[test]

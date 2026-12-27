@@ -14,10 +14,9 @@ use vibest_client::settings::{Range, Settings};
 use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::look::for_list;
-use vibest_ui::parts::icon_button;
+use vibest_ui::parts::{icon_button, raised, section_label};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
-    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, INLINE_GAP, INPUT_HEIGHT, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -177,18 +176,12 @@ pub fn choice<T: Copy + PartialEq + 'static>(
 pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let count = rows.len();
-    let card = col()
-        .w_full()
-        .px(SPACING_3)
-        .radius(CARD_ROUNDED)
-        .border(BORDER_LINE, p.border)
-        .fill(p.card);
+    let card = raised(col(), &p).w_full().px(SPACING_3);
     let card = rows.into_iter().enumerate().fold(card, |card, (at, row)| {
         card.child(setting(app, row, k))
             .children((at + 1 < count).then(|| rule(BORDER_LINE, p.border)))
     });
-    let title = text(title).font(TEXT_XS_MEDIUM).color(p.muted_foreground);
-    let title = row().h(LIST_ROW_HEIGHT).center_y().child(title);
+    let title = section_label(title, p.muted_foreground).px(0.0);
     col().w_full().gap(SECTION_GAP).child(title).child(card)
 }
 

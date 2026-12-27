@@ -8,14 +8,11 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::model::locale_compare;
-use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::status_letter;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{empty_state, faded, file_glyph, ringed};
-use vibest_ui::style::{
-    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIZE_ICON, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
-};
+use vibest_ui::parts::{empty_state, faded, file_glyph, file_words, list_row};
+use vibest_ui::style::{EDGE, INLINE_GAP, LIST_ROW_PADDING, SIZE_ICON, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{Files, open_file};
@@ -42,37 +39,13 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
         _ => format!("{}+", changed.len()),
     };
     let rows = changed.iter().take(CHANGED).map(|(path, status)| {
-        let (parent, _) = path.rsplit_once('/').unwrap_or_default();
         let file = root.file(path);
-        draggable(ringed(row(), p), file.clone())
+        draggable(list_row(false, p), file.clone())
             .key(format!("changed-{path}"))
             .label(*path)
             .focusable(true)
-            .w_full()
-            .h(LIST_ROW_HEIGHT)
-            .px(LIST_ROW_PADDING)
-            .gap(INLINE_GAP)
-            .center_y()
-            .radius(LIST_ROW_ROUNDED)
-            .hover_fill(p.accent)
             .child(file_glyph(path, p))
-            .child(
-                text(file_name(path))
-                    .font(TEXT_SM)
-                    .color(p.foreground)
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
-            )
-            .child(
-                text(parent)
-                    .font(TEXT_XS)
-                    .color(p.muted_foreground)
-                    .truncate()
-                    .grow(1.0)
-                    .shrink()
-                    .min_w(0.0),
-            )
+            .children(file_words(path, p))
             .child(status_letter(*status, p))
             .on_press(move |app: &mut App| open_file(app, file.clone()))
     });
