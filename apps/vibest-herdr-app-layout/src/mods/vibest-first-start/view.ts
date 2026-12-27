@@ -315,7 +315,6 @@ export const popupView = (t: Theme, shown: PopupShown): Element =>
     .track_focus(shown.handle)
     .w_full()
     .p(POPUP_INSET)
-    .bg(t.popover)
     .text_size(BODY)
     .text_color(t.foreground)
     .child(
