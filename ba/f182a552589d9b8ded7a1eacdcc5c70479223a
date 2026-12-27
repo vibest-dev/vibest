@@ -1,0 +1,67 @@
+packages/state/fixtures/logic/pulls.json
+  s_15a93171e0ad52::t_7251a6e8d0f76c 1107,1136
+apps/vibest-herdr-app-layout/src/shared/control-name.ts
+  s_15a93171e0ad52::t_6b3d502ab01bb7 33-34
+packages/state/test/archive-failure.test.ts
+  s_15a93171e0ad52::t_05166b7e7676b0 10
+  s_15a93171e0ad52::t_ec2f78ba201ba4 11
+packages/state/fixtures/logic/project-card.json
+  s_15a93171e0ad52::t_ec0b625d754960 184
+packages/state/src/pulls.ts
+  s_15a93171e0ad52::t_38cdf76f646832 389,398
+apps/vibest-herdr-app-layout/src/mods/vibest-new-menu/index.ts
+  s_15a93171e0ad52::t_d8826fec81feee 330
+  s_15a93171e0ad52::t_f519b6efc3e737 356
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/projects-view.ts
+  s_15a93171e0ad52::t_45ddace76f3380 160,211
+apps/vibest-herdr-app-layout/src/shared/control-name.test.ts
+  s_15a93171e0ad52::t_b7eecb8f6588fe 48
+apps/vibest-herdr-app-layout/src/mods/vibest-start/index.ts
+  s_15a93171e0ad52::t_6754429298c64c 292
+  s_15a93171e0ad52::t_d28f11986bff17 277
+  s_15a93171e0ad52::t_64eb7c1c4b8224 279
+  s_15a93171e0ad52::t_8ac91ea47f5041 286
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/index.ts
+  s_15a93171e0ad52::t_985072f01582f3 724
+  s_15a93171e0ad52::t_2331f761813d8b 462
+apps/vibest-herdr-app-layout/src/mods/vibest-hub/attention-ui.test.ts
+  s_15a93171e0ad52::t_4685ee5385f7a7 93
+  s_15a93171e0ad52::t_17faa9004380b8 110
+packages/state/src/archive-failure.ts
+  s_15a93171e0ad52::t_7d2cae2b246a9b 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "baf182a552589d9b8ded7a1eacdcc5c70479223a",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_05166b7e7676b0": 6,
+    "t_17faa9004380b8": 6,
+    "t_2331f761813d8b": 6,
+    "t_38cdf76f646832": 6,
+    "t_45ddace76f3380": 6,
+    "t_4685ee5385f7a7": 6,
+    "t_64eb7c1c4b8224": 6,
+    "t_6754429298c64c": 6,
+    "t_6b3d502ab01bb7": 6,
+    "t_7d2cae2b246a9b": 6,
+    "t_8ac91ea47f5041": 6,
+    "t_985072f01582f3": 6,
+    "t_b7eecb8f6588fe": 6,
+    "t_d28f11986bff17": 6,
+    "t_d8826fec81feee": 6,
+    "t_ec2f78ba201ba4": 6,
+    "t_f519b6efc3e737": 6
+  }
+}
