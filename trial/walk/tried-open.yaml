@@ -1,0 +1,13 @@
+appId: dev.vibest.mobile
+---
+- launchApp:
+    stopApp: false
+- openLink: vibest:///
+- tapOn:
+    text: Open
+    optional: true
+- extendedWaitUntil:
+    visible: ${SEEN}
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${PICTURE}

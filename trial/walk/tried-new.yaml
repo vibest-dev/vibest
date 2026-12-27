@@ -1,0 +1,34 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    visible: "New agent"
+    timeout: 30000
+- tapOn:
+    text: "New agent"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: task
+    timeout: 30000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible: "Coding agent: Claude Code"
+    commands:
+      - tapOn:
+          id: program
+      - waitForAnimationToEnd
+      - tapOn: "Claude Code"
+      - waitForAnimationToEnd
+- tapOn:
+    id: task
+- inputText: What does this project do?
+- waitForAnimationToEnd
+- takeScreenshot: tried-new
+- tapOn: Start agent
+- extendedWaitUntil:
+    visible:
+      id: message
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: tried-started

@@ -1,0 +1,74 @@
+# The folder a person tries the phone with (trial/showing), tried on a Mac before it is handed over. The programs come from
+# the runs that built them, checked against SHA256SUMS. The pictures show codes, so they are sealed for trial/seal.pem.
+# Never merged into main.
+name: Proof showing phone, Mac
+on:
+  push:
+    branches: ["trial/showing-phone-mac"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: proof-showing-mac
+  cancel-in-progress: true
+env:
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: "true"
+jobs:
+  tried:
+    name: The folder on a Mac
+    runs-on: macos-15
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: trial/pictures
+          path: .kit
+          persist-credentials: false
+      - name: The files of the folder
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp -R trial/showing "$RUNNER_TEMP/files"
+          cd "$RUNNER_TEMP/files"
+          gh run download 52045144958 -R "$GITHUB_REPOSITORY" -n vibest-darwin-arm64 -D ../a
+          gh run download 52005770963 -R "$GITHUB_REPOSITORY" -n Vibest.app -D ../b
+          gh run download 52048967406 -R "$GITHUB_REPOSITORY" -n android -D ../c
+          cp ../a/vibest-darwin-arm64.tar.gz ../b/vibest-desktop-macos-aarch64.app.zip ../c/vibest.apk .
+          shasum -a 256 -c SHA256SUMS
+      - run: sudo xcode-select -s /Applications/Xcode_26.3.app
+      - uses: ./.github/actions/setup
+      - id: app
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: app
+          key: showing-iphone-app-205663332
+      - name: The phone app for the simulator
+        if: steps.app.outputs.cache-hit != 'true'
+        run: bash trial/app.sh iphone
+      - if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: app
+          key: showing-iphone-app-205663332
+      - name: A simulator and Maestro
+        run: |
+          echo '{"devices":["iphone"]}' > "$RUNNER_TEMP/request.json"
+          REQUEST="$RUNNER_TEMP/request.json" bash .kit/prepare.sh
+      - run: bash trial/tried.sh "$RUNNER_TEMP/files"
+      - name: Seal
+        if: always()
+        run: |
+          [ -d "$RUNNER_TEMP/tried" ] || exit 0
+          tar -czf "$RUNNER_TEMP/tried.tar.gz" -C "$RUNNER_TEMP" tried
+          openssl smime -encrypt -binary -aes256 -in "$RUNNER_TEMP/tried.tar.gz" -outform DER -out "$RUNNER_TEMP/tried.sealed" trial/seal.pem
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: tried
+          path: ${{ runner.temp }}/tried.sealed
+          if-no-files-found: ignore
+          retention-days: 14

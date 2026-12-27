@@ -1,0 +1,27 @@
+appId: dev.vibest.mobile
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible: "Connect to this environment.*"
+    timeout: 30000
+- tapOn:
+    id: connect-go
+- extendedWaitUntil:
+    visible: "Projects"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${PICTURE}-home
+- tapOn: Projects
+- extendedWaitUntil:
+    visible:
+      id: project-shop
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: ${PICTURE}-projects
+- tapOn: Agents
