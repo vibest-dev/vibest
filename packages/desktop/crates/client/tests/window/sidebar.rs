@@ -102,7 +102,7 @@ async fn sessions_that_ended_keep_their_home_and_open_their_conversation_after_a
     assert_eq!(rows[2]["away"], true);
     after.restore(saved);
     assert!(!order(&after).contains(row));
-    assert!(after.away(&cards).iter().any(|tab| &tab.row == row));
+    assert!(after.away(&cards).any(|tab| &tab.row == row));
     after.select_tab(&cards, row);
     assert_eq!(order(&after), home);
     after.select_tab(&cards, &last);
@@ -131,8 +131,10 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
         (6, Some(5), false),
         (7, Some(6), false),
         (8, None, true),
-        // In a project without another one.
+        // In a project where nothing runs.
         (10, Some(9), true),
+        (11, None, true),
+        (12, Some(11), true),
     ];
     let idle = ProjectKey::repository("h/idle");
     let sample = sessions[0].clone();
@@ -145,7 +147,7 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
             session["terminal"]["target"]["address"] = json!(format!("t{n}"));
             session["title"] = json!(format!("Agent {n}"));
             session["createdAt"] = json!(1_800_000_000_000_usize - n);
-            if n == 10 {
+            if n >= 10 {
                 session["projectId"] = json!("prj_00000000000eFixtureFixture");
             }
             if has_ended {
@@ -158,6 +160,7 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
     let service = FakeVibestd::from_state_fixture(&data);
     let (mut store, woken) = store_over(&service, &json!([])).await;
     let keys = |tabs: Vec<&TabEntry>| tabs.into_iter().map(TabEntry::key).collect::<Vec<_>>();
+    let away = |store: &Store, project: &ProjectKey| store.away(project).map(|tab| tab.key()).collect::<Vec<_>>();
     // An earlier version kept a row for 5, and one that was put away for 2.
     let rows = [entry(5, false), entry(2, true)];
     let saved = json!({ "inventory": [{ "project": cards, "value": { "rows": rows, "recent": [] } }] });
@@ -168,7 +171,7 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
     })
     .await;
     assert_eq!(keys(store.group_rows(&cards)), [row(6), row(4), row(1)]);
-    assert_eq!(keys(store.away(&cards).iter().collect()), [row(8)]);
+    assert_eq!(away(&store, &cards), [row(8)]);
     assert_eq!(store.group_row_key(row(3)), row(1));
     assert_eq!(store.group_row_key(row(7)), row(6));
     let group = store.group_of(&cards).unwrap();
@@ -176,10 +179,24 @@ async fn only_what_the_person_started_or_runs_without_its_starter_has_a_row() {
     assert_eq!(agents.iter().map(Session::key).collect::<Vec<_>>(), [row(3)]);
     store.open(Page::Project(idle.clone()));
     assert!(store.start().is_some());
-    store.open_session(&on, row(10).session_ids().unwrap().1);
-    assert_eq!(store.shown_key(), Some(row(10)));
-    assert!(store.start().is_none());
-    assert!(store.group_rows(&idle).is_empty());
+    // The starter of 10 is archived, and that of 12 was never opened.
+    for n in [10, 12] {
+        store.open_session(&on, row(n).session_ids().unwrap().1);
+        assert_eq!(store.group().map(|group| &group.key), Some(&idle));
+        assert!(store.project().is_some());
+        assert_eq!(store.shown_key(), Some(row(n)));
+        assert!(store.is_chat(&row(n)));
+        assert!(store.start().is_none());
+        assert!(store.group_rows(&idle).is_empty());
+        assert_eq!(away(&store, &idle), [row(11)]);
+    }
+    store.select_tab(&idle, &row(11));
+    assert_eq!(keys(store.group_rows(&idle)), [row(11)]);
+    store.put_away(&idle, &row(11));
+    store.open_session(&on, row(12).session_ids().unwrap().1);
+    assert_eq!(store.group().map(|group| &group.key), Some(&idle));
+    assert_eq!(store.shown_key(), Some(row(12)));
+    assert_eq!(away(&store, &idle), [row(11)]);
     store.select_tab(&cards, &row(8));
     assert_eq!(store.shown_key(), Some(row(8)));
     assert_eq!(keys(store.group_rows(&cards)), [row(8), row(6), row(4), row(1)]);
@@ -237,7 +254,7 @@ async fn one_that_ended_gets_its_row_when_the_computer_of_its_agent_answers() {
     })
     .await;
     assert!(rows(&store).is_empty());
-    assert_eq!(store.away(&cards).len(), 2);
+    assert_eq!(store.away(&cards).count(), 2);
     let said = |kind: &str, on: &str, data: Value| {
         let id = "evt_000000000099FixtureFixture";
         json!({ "type": kind, "eventId": id, "createdAt": 99, "environmentId": on, "data": data })
@@ -259,7 +276,7 @@ async fn one_that_ended_gets_its_row_when_the_computer_of_its_agent_answers() {
     assert_eq!(rows(&store), [row(here, 1)]);
     assert_eq!(store.group_row_key(row(there, 3)), row(here, 1));
     assert_eq!(
-        store.away(&cards).iter().map(TabEntry::key).collect::<Vec<_>>(),
+        store.away(&cards).map(|tab| tab.key()).collect::<Vec<_>>(),
         [row(here, 4)]
     );
 

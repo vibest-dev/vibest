@@ -267,7 +267,7 @@ impl Store {
             });
             if !known && !may_have_some && self.focused_row().is_none() {
                 let place = self.start_place(&project, None);
-                let fresh = !self.away(&project).is_empty();
+                let fresh = self.away(&project).next().is_some();
                 self.set_start(place.map(|place| Start::new(&project, place, None, fresh)));
             }
         }
