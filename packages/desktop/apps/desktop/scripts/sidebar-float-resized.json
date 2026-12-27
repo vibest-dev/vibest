@@ -19,7 +19,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"sidebar-drawer\" and (.rect[2] - 300 | fabs) < 1)",
+    "any(.elements[]; .key == \"sidebar-face\" and (.rect[2] - 300 | fabs) < 1)",
     "any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)",
     "any(.elements[]; .key == \"panel\" and .rect[2] == 468)",
     "any(.elements[]; .key == \"main\" and .rect[0] == 4 and (.rect[2] - 724 | fabs) < 1)"

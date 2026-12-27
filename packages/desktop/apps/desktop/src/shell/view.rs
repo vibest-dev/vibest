@@ -83,7 +83,7 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
                 reveal::resize(app, widths.sidebar);
             }
         });
-    let sidebar = col()
+    let contents = col()
         .key("sidebar-contents")
         .w_full()
         .h_full()
@@ -103,14 +103,17 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
         true => Transition::none(),
         false => motion::from_left(),
     };
-    let face = face
+    let drawer = el()
         .key(DRAWER)
         .pin(Some(PANE_FRAME), Some(gap), None, Some(gap))
-        .w(wide)
+        // The divider stands past the sidebar's own edge.
+        .w(wide + PANE_HANDLE - OVERHANG)
         .paint_order(1)
         .motion(motion::PANEL)
-        .transition(way);
-    reveal::heard(face).child(sidebar).child(edge)
+        .transition(way)
+        .child(face.key("sidebar-face").w(wide).h_full().child(contents))
+        .child(edge);
+    reveal::heard(drawer)
 }
 
 /// The button beside the traffic lights that hides and shows the sidebar. The sidebar and the page pass under it.
