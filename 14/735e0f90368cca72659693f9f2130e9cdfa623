@@ -1,0 +1,35 @@
+.github/workflows/walk-desktop-marked.yml
+  s_fb409922849ace::t_93b79e1349904a 1-45
+packages/desktop/features/files/scripts/marked-en-light.json
+  s_fb409922849ace::t_768c444ba6db8e 1-72
+packages/desktop/features/files/scripts/marked-zh-light.json
+  s_fb409922849ace::t_cab4f82379430d 1-67
+packages/desktop/features/files/scripts/marked-en-dark.json
+  s_fb409922849ace::t_8b0687dbb9da3e 1-72
+packages/desktop/features/files/scripts/marked-zh-dark.json
+  s_fb409922849ace::t_7540c5ee7efde0 1-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "14735e0f90368cca72659693f9f2130e9cdfa623",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_7540c5ee7efde0": 71,
+    "t_768c444ba6db8e": 71,
+    "t_8b0687dbb9da3e": 71,
+    "t_93b79e1349904a": 71,
+    "t_9f02c16746b328": 71,
+    "t_cab4f82379430d": 71
+  }
+}
