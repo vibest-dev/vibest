@@ -49,7 +49,14 @@ const engineOf = Effect.gen(function* () {
   const scope = yield* Scope.make()
 
   const context = yield* Layer.buildWithScope(
-    Layer.fresh(WorkflowEngine.layer).pipe(Layer.provide(Layer.succeed(WorkflowScript.Service, WorkflowRuntime))),
+    Layer.fresh(WorkflowEngine.layer).pipe(
+      Layer.provide(
+        Layer.succeed(WorkflowScript.Service, {
+          check: (code) => Effect.succeed(WorkflowRuntime.check(code)),
+          run: WorkflowRuntime.run,
+        }),
+      ),
+    ),
     scope,
   )
 

@@ -14,7 +14,7 @@ export interface Agent {
 export type Start = (args: ReadonlyArray<unknown>, tasks: "one" | "several") => Agent
 
 export interface Interface {
-  readonly check: (code: string) => string | undefined
+  readonly check: (code: string) => Effect.Effect<string | undefined>
   readonly run: (code: string, start: Start) => Effect.Effect<Schema.Json, Failure>
 }
 

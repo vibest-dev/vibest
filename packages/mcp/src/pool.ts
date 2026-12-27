@@ -25,7 +25,7 @@ import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
-import { McpClient } from "./client.ts"
+import type { McpClient } from "./client.ts"
 import { ConnectError, NeedsAuthError, SessionExpiredError } from "./errors.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpSecrets } from "./secrets.ts"
@@ -302,16 +302,19 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
           const authProvider = yield* input.authProvider.pipe(Scope.provide(scope))
           const config = input.config
 
-          const result = yield* McpClient.connect({
-            server: input.name,
-            config,
-            directory: input.directory,
-            authProvider,
-            baseFetch: options?.baseFetch,
-            clientInfo: input.clientInfo,
-            roots: !input.shared,
-            events: input.mcpEvents,
-          }).pipe(
+          const result = yield* Effect.promise(() => import("./client.ts")).pipe(
+            Effect.flatMap(({ McpClient }) =>
+              McpClient.connect({
+                server: input.name,
+                config,
+                directory: input.directory,
+                authProvider,
+                baseFetch: options?.baseFetch,
+                clientInfo: input.clientInfo,
+                roots: !input.shared,
+                events: input.mcpEvents,
+              }),
+            ),
             Effect.flatMap(
               (
                 client,

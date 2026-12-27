@@ -140,7 +140,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (wake.queued && (yield* inboxStore.hasQueued(id))) return true
 
-      return wake.rows.size > 0 && (yield* inboxStore.pendingInbox(id)).some((r) => wake.rows.has(r.id))
+      return wake.rows.size > 0 && (yield* inboxStore.hasPendingSend(id, [...wake.rows]))
     })
 
   const deliverWoken = (id: Session.Id, wake: Wake) =>
