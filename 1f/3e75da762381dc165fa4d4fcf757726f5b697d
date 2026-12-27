@@ -1,0 +1,35 @@
+.github/workflows/walk-pull-page.yml
+  s_fb409922849ace::t_2c4763525a3e4c 22-25
+walk/walk_page.py
+  s_fb409922849ace::t_d363dca81e1c3a 153
+  s_fb409922849ace::t_9d7fcab9a43414 164
+  s_fb409922849ace::t_714ae13897ddb7 150
+  s_fb409922849ace::t_9dfdc74a098175 122-146
+walk/walk_head.sh
+  s_fb409922849ace::t_4eb85a62998b11 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "1f3e75da762381dc165fa4d4fcf757726f5b697d",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1fc69f2369b693": 66,
+    "t_2c4763525a3e4c": 66,
+    "t_4eb85a62998b11": 66,
+    "t_714ae13897ddb7": 66,
+    "t_9d7fcab9a43414": 66,
+    "t_9dfdc74a098175": 66,
+    "t_d363dca81e1c3a": 66
+  }
+}
