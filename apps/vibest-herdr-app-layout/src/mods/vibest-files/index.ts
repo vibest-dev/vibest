@@ -388,13 +388,7 @@ export default class Files extends View {
     const rows: Element[] = []
 
     if (more)
-      rows.push(
-        note(
-          hits.length === CONTENT_LIMIT
-            ? `Showing the first ${CONTENT_LIMIT} matches. Narrow your search to see fewer.`
-            : "Some matches aren’t shown. Narrow your search.",
-        ),
-      )
+      rows.push(note(hits.length === CONTENT_LIMIT ? `First ${CONTENT_LIMIT} matches` : "Some matches aren’t shown"))
     else if (hits.length === 0) rows.push(note("No matching lines"))
 
     hits.forEach((hit, at) => {
@@ -427,7 +421,7 @@ export default class Files extends View {
           .on_click((event, cx) => this.openHit(hit, cx, event.click_count === 2))
           .child(div().flex_none().mr(8).text_color(t.muted).child(String(line)))
           .child(div().min_w(0).truncate().text_ellipsis_start().child(before))
-          .child(div().flex_none().font_semibold().bg(t.selected).child(match))
+          .child(div().flex_none().font_semibold().bg(t.selection).child(match))
           .child(div().flex_1().min_w(0).truncate().child(after)),
       )
     })
