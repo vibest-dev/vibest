@@ -6,6 +6,7 @@ import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill } from "../../shared/card.ts"
+import { fileLine } from "../../shared/changed-file.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
@@ -78,36 +79,22 @@ const partial =
   (el: Element): Element =>
     text ? el.child(readable(id, text).px(CONTROL_INSET_X).text_size(META).text_color(t.dim)) : el
 
-const filePath = (t: Theme, path: string): Element => {
-  const parts = path.split("/")
-  const name = parts.pop() ?? path
-
-  return h_flex()
-    .flex_1()
-    .min_w(0)
-    .child(
-      div()
-        .min_w(0)
-        .text_color(t.dim)
-        .truncate()
-        .text_ellipsis_start()
-        .child(parts.length > 0 ? `${parts.join("/")}/` : ""),
-    )
-    .child(div().flex_shrink_0().max_w_full().truncate().text_color(t.foreground).child(name))
-}
-
 const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
   detail.files.map((file) =>
-    h_flex()
-      .id(`${id}-${file.path}`)
-      .min_w(0)
-      .h(HEADING_HEIGHT)
-      .px(CONTROL_INSET_X)
-      .gap(INLINE_GAP)
-      .items_center()
-      .child(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted))
-      .child(filePath(t, file.path))
-      .child(lineCounts(t, file.additions, file.deletions, META)),
+    fileLine(
+      t,
+      h_flex()
+        .id(`${id}-${file.path}`)
+        .min_w(0)
+        .h(HEADING_HEIGHT)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP)
+        .items_center()
+        .child(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted)),
+      file.path,
+      file.additions,
+      file.deletions,
+    ),
   )
 
 const changedFilesCard = (t: Theme, detail: PullDetail): Element =>
