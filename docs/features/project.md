@@ -93,8 +93,8 @@ actions.
 With the sidebar hidden, resting the pointer at the window's left edge brings it out over the terminal, which keeps its
 size. It is the same sidebar, scrolled to the row in use; a short moment after the pointer leaves, it goes again. An open
 menu holds it, and Cmd+B or its button puts it back for good. It counts as working when a click on a row in it opens the
-project, typing goes to the terminal as before, and a pointer that only passes the edge or drags a selection there
-brings nothing out.
+project, typing goes to the terminal as before, a drag out of it lets it go once the button is released, and a pointer
+that only passes the edge or drags a selection there brings nothing out.
 
 ## P11. Attention queue
 

@@ -1,4 +1,4 @@
-import { type AsyncContext, div, type Element, type MouseMoveEvent } from "gpui-kit"
+import { type AsyncContext, div, type Element, type Point } from "gpui-kit"
 import { closeOverlay, openOverlay, setShared, settings, shared } from "herdr"
 
 import { findNode, type LayoutNode } from "../../shared/layout-tree.ts"
@@ -7,7 +7,7 @@ import { endClickedMenu, endMenu, menuOpen } from "../../shared/menu-overlay.ts"
 import { FLOAT_GAP } from "../../shared/sidebar-toggle.ts"
 import { RADIUS } from "../../shared/tokens.ts"
 import { SIGNAL } from "../../shared/view-state-slots.ts"
-import { EdgeTiming } from "./edge-timing.ts"
+import { EdgeTiming, type PointerStep } from "./edge-timing.ts"
 
 const zoom = (): number => Number(settings().zoom ?? 1)
 
@@ -16,7 +16,6 @@ export const holdSidebar = (over: boolean): void => {
 }
 
 export class EdgeSidebar {
-  private x: number | null = null
   private overlay: string | null = null
   private readonly timing: EdgeTiming
 
@@ -32,7 +31,6 @@ export class EdgeSidebar {
     const sidebar = findNode(liveLayout(), "sidebar")
 
     if (!sidebar?.hidden) {
-      this.x = null
       this.timing.shut()
 
       return div()
@@ -41,20 +39,22 @@ export class EdgeSidebar {
     this.look(sidebar)
 
     return div()
-      .on_window_mouse_move((event) => this.follow(event, sidebar))
-      .on_window_mouse_up("left", () => endClickedMenu())
+      .on_window_mouse_move(({ position, pressed_button }) =>
+        this.follow(position, pressed_button ? "drag" : "move", sidebar),
+      )
+      .on_window_mouse_up("left", ({ position }) => {
+        endClickedMenu()
+        this.follow(position, "release", sidebar)
+      })
   }
 
-  private follow({ position, pressed_button }: MouseMoveEvent, sidebar: LayoutNode): void {
-    if (pressed_button) return
-
-    this.x = position.x / zoom()
+  private follow({ x }: Point, step: PointerStep, sidebar: LayoutNode): void {
+    this.timing.point(x / zoom(), step)
     this.look(sidebar)
   }
 
   private look(sidebar: LayoutNode): void {
     this.timing.look({
-      x: this.x,
       end: FLOAT_GAP + (sidebar.size?.px ?? 0),
       held: menuOpen() || Boolean(shared(SIGNAL.sidebarCard)),
     })

@@ -2,8 +2,9 @@ const ZONE = 4
 const OPEN_MS = 150
 const CLOSE_MS = 300
 
+export type PointerStep = "move" | "drag" | "release"
+
 export interface EdgeLook {
-  readonly x: number | null
   readonly end: number
   readonly held: boolean
 }
@@ -12,6 +13,7 @@ const within = (x: number | null, end: number): boolean => x !== null && x >= 0 
 
 export class EdgeTiming {
   open = false
+  private x: number | null = null
   private wanted = false
   private turn = 0
 
@@ -20,8 +22,12 @@ export class EdgeTiming {
     private readonly moved: (open: boolean) => void,
   ) {}
 
-  look({ x, end, held }: EdgeLook): void {
-    const wanted = this.open ? held || within(x, end) : within(x, ZONE)
+  point(x: number, step: PointerStep): void {
+    if (step === "move" || (step === "release" && this.open)) this.x = x
+  }
+
+  look({ end, held }: EdgeLook): void {
+    const wanted = this.open ? held || within(this.x, end) : within(this.x, ZONE)
 
     if (wanted === this.wanted) return
 
@@ -36,6 +42,7 @@ export class EdgeTiming {
   }
 
   shut(): void {
+    this.x = null
     this.turn++
     this.wanted = false
 

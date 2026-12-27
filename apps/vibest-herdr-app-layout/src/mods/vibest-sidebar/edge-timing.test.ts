@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 
-import { EdgeTiming } from "./edge-timing.ts"
+import { EdgeTiming, type PointerStep } from "./edge-timing.ts"
 
 const END = 260
 const INSIDE = 120
@@ -12,7 +12,10 @@ describe("the hidden sidebar at the edge of the window", () => {
   let moves: boolean[]
   let edge: EdgeTiming
 
-  const look = (x: number | null, held = false): void => edge.look({ x, end: END, held })
+  const look = (x: number, held = false, step: PointerStep = "move"): void => {
+    edge.point(x, step)
+    edge.look({ end: END, held })
+  }
 
   const wait = (ms: number): void => {
     now += ms
@@ -81,6 +84,31 @@ describe("the hidden sidebar at the edge of the window", () => {
     look(OUTSIDE, false)
     wait(300)
     expect(moves).toEqual([true, false])
+  })
+
+  it("goes 300 ms after a drag out of it was let go, and not during the drag", () => {
+    comeOut()
+    look(INSIDE)
+    look(OUTSIDE, false, "drag")
+    wait(1000)
+    expect(moves).toEqual([true])
+
+    look(OUTSIDE, false, "release")
+    wait(299)
+    expect(moves).toEqual([true])
+
+    wait(1)
+    expect(moves).toEqual([true, false])
+  })
+
+  it("stays hidden when a drag ends at the edge", () => {
+    look(OUTSIDE)
+    look(1, false, "drag")
+    wait(1000)
+    look(1, false, "release")
+    wait(1000)
+
+    expect(moves).toEqual([])
   })
 
   it("goes at once when the sidebar is put back, and does not come out from an old rest at the edge", () => {
