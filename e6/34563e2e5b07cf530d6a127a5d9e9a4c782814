@@ -1,0 +1,22 @@
+.github/workflows/e2e.yml
+  s_496e594eadb9dd::t_cc8b558551fc2c 41,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "e634563e2e5b07cf530d6a127a5d9e9a4c782814",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_cc8b558551fc2c": 22
+  }
+}
