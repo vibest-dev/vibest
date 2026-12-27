@@ -1,0 +1,84 @@
+packages/desktop/AGENTS.md
+  s_aee29b22a0a24b::t_5b314a2e5ea974 173-174
+packages/desktop/features/sidebar/scripts/drop-below-at-199.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-23
+packages/desktop/features/sidebar/scripts/drop-two-projects-separated.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-41
+packages/desktop/features/sidebar/src/lib.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 9,15-16,59-60,127-128,171
+packages/desktop/features/sidebar/scripts/drop-two-projects.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-34
+packages/desktop/scripts/play.sh
+  s_aee29b22a0a24b::t_5b314a2e5ea974 40-41,53-56
+packages/desktop/features/panes/src/projects.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 140,142,144
+packages/desktop/features/sidebar/scripts/drop-right-at-200.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-23
+packages/desktop/crates/client/src/store/drops.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-241
+packages/desktop/features/sidebar/scripts/drop-pinned-joined.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-43
+packages/desktop/features/sidebar/scripts/drop-anchor-taken-out.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-37
+packages/desktop/crates/ui/src/split.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 15,28-30,33,35-37,93,101,110-112,114-115,119-121,123-126,130-148,151,154-157,165-168,171
+  s_aee29b22a0a24b::t_faf638a2dcc515 163-164
+packages/desktop/apps/desktop/src/shell/view.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 14,22,72-84
+docs/features/desktop.md
+  s_aee29b22a0a24b::t_5b314a2e5ea974 87-90,96-97,119-143
+  s_aee29b22a0a24b::t_48511290ecfac3 144
+packages/desktop/crates/client/tests/drops.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-293
+packages/desktop/features/sidebar/src/pins.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 15,34
+packages/desktop/features/panes/scripts/groups-row-dropped.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 8
+packages/desktop/features/sidebar/scripts/drop-refused.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-45
+packages/desktop/crates/client/src/start.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 6-7,10,65-66,92-94
+packages/desktop/crates/client/src/store/mod.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 15
+packages/desktop/crates/client/src/store/projects.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 212-218
+packages/desktop/crates/client/tests/projects.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 389-391
+packages/desktop/features/sidebar/src/drag.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-102
+packages/desktop/features/sidebar/scripts/drop-in-the-centre.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-30
+packages/desktop/features/sidebar/scripts/drop-joined-row.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-42
+packages/desktop/features/sidebar/scripts/drop-project-between.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-31
+packages/desktop/features/sidebar/src/rows.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 4,18,30,45,59-66,93-96,99-105,112,119,124-125,137-143,292,489
+packages/desktop/features/panes/src/split.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 3,5,10,68-87,90-102,104-109,111,113-119
+packages/desktop/crates/client/src/store/widths.rs
+  s_aee29b22a0a24b::t_5b314a2e5ea974 9,65,97-111,119,121,123-124,134-135,144-145
+packages/desktop/features/sidebar/scripts/drop-divider-after-a-restart.json
+  s_aee29b22a0a24b::t_5b314a2e5ea974 1-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "399602d0396795ad5b08118b08d822b27a2cbb06",
+  "prompts": {},
+  "sessions": {
+    "s_aee29b22a0a24b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9bca64a8-66b2-49cf-99d9-417069658aae",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_5b314a2e5ea974": 7,
+    "t_d8bbec3df03e00": 7,
+    "t_faf638a2dcc515": 7
+  }
+}
