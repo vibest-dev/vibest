@@ -1,0 +1,22 @@
+walk/play.py
+  s_a59b7ce4168991::t_58993bf5644b4f 372-378,390,392-393,398,410-415,417-425,427-429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "285af75c25975ea18122f17856a83ddc61ad8847",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_58993bf5644b4f": 45
+  }
+}
