@@ -405,6 +405,7 @@ export const newTop = (
   fresh: boolean,
   environmentId: string = group.members[0]!.environmentId,
   task?: StartTask,
+  behindPopup = false,
 ): void => {
   const panelKey = memberKeyOf(group.members[0]!)
 
@@ -420,7 +421,7 @@ export const newTop = (
     launched: null,
     originTab: activeTab(spaces()),
     task,
-    opened: Math.random(),
+    opened: behindPopup ? undefined : Math.random(),
   })
 }
 

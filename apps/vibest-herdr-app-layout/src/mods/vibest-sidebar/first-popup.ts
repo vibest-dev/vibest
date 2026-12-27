@@ -8,6 +8,7 @@ export interface PopupHost {
 
 export class FirstPopup {
   talked: boolean | null = null
+  answered = false
   private asked = false
   private welcomed = false
   private shown: string | null = null
@@ -18,10 +19,17 @@ export class FirstPopup {
     return this.talked === true && this.shown === null
   }
 
+  get covers(): boolean {
+    return this.talked === false || this.shown !== null
+  }
+
   follow({ vibest, popup, page }: FirstStart): void {
     if (vibest === "ready" && !this.asked) {
       this.asked = true
-      this.host.askTalked((talked) => (this.talked = talked))
+      this.host.askTalked((talked) => {
+        this.talked = talked
+        this.answered = true
+      })
     }
 
     if (popup && !this.welcomed && page !== "last-project") {
