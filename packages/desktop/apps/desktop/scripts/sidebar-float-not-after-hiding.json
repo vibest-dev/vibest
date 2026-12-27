@@ -1,0 +1,22 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "move",
+      "x": 2,
+      "y": 400
+    },
+    {
+      "t": 0.6,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 1.4,
+      "type": "move",
+      "x": 2,
+      "y": 420
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"sidebar\" and .rect[2] == 0)", "all(.elements[]; .key != \"sidebar-drawer\")"]
+}

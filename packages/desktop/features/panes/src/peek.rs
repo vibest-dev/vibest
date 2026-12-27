@@ -251,7 +251,7 @@ fn of_terminal(store: &Store, project: &ProjectKey, pane: &RowId, title: &str, k
     let (to, key) = (project.clone(), pane.clone());
     let open = pill(open_label(true), false).on_press(move |app: &mut App| {
         close(app);
-        app[&STORE].open_terminal(&to, &key);
+        app[&STORE].select_tab(&to, &key);
     });
     let buttons = pin(store, pane, k).into_iter().chain([open.build(k).key("peek-open")]);
     let runs = tabs::terminal_app(store, pane);

@@ -21,6 +21,8 @@ pub struct Reveal {
     width: Option<f32>,
     /// Its divider is held, which the pointer can be far from past the widest it gets.
     is_resized: bool,
+    /// It was hidden with the pointer at the edge, which has to leave that once before the sidebar comes.
+    waits: bool,
 }
 
 impl Default for Reveal {
@@ -29,6 +31,7 @@ impl Default for Reveal {
             timer: TooltipState::new(REST, GRACE),
             width: None,
             is_resized: false,
+            waits: false,
         }
     }
 }
@@ -56,7 +59,11 @@ pub fn hold(app: &mut App, is_resized: bool) {
 
 /// Shows the sidebar beside the page, as wide as it was over it, or hides it.
 pub fn toggle(app: &mut App, tx: &mut Tx) {
-    let over = std::mem::take(&mut app[&REVEAL]);
+    let next = Reveal {
+        waits: tx.is_hovered(EDGE),
+        ..Reveal::default()
+    };
+    let over = std::mem::replace(&mut app[&REVEAL], next);
     let store = &mut app[&STORE];
     if let Some(width) = over.width {
         store.set_sidebar_width(width);
@@ -81,6 +88,9 @@ pub fn heard(part: El) -> El {
 pub fn follow(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app[&STORE].sidebar_open() {
         return false;
+    }
+    if app[&REVEAL].waits && !tx.is_hovered(EDGE) {
+        app[&REVEAL].waits = false;
     }
     let mut timer = app[&REVEAL].timer;
     let pointer = match is_wanted(app, tx) {
@@ -115,5 +125,5 @@ fn is_wanted(app: &App, tx: &Tx) -> bool {
             || vibest_feature_sidebar::is_held(app)
             || vibest_feature_panes::has_row_menu(app)
     };
-    tx.is_hovered(EDGE) || (is_out && is_held())
+    (tx.is_hovered(EDGE) && !app[&REVEAL].waits) || (is_out && is_held())
 }

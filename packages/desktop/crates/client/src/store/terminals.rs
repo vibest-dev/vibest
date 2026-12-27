@@ -320,12 +320,6 @@ impl Store {
         }
     }
 
-    /// The name of the tab on screen.
-    pub fn renaming_shown(&self) -> Option<Renaming> {
-        let (project, key) = self.shown()?;
-        self.renaming_tab(&project, &key)
-    }
-
     pub fn renaming_tab(&self, project: &ProjectKey, key: &RowId) -> Option<Renaming> {
         let tab = self.all_tabs(project).find(|tab| &tab.row == key)?;
         Some(Renaming {
@@ -343,11 +337,6 @@ impl Store {
         }
         let name = Some(name).filter(|name| !name.is_empty());
         self.rename_tab(&renaming.project, &renaming.key, name);
-    }
-
-    /// The project and the key of the tab on screen.
-    fn shown(&self) -> Option<(ProjectKey, RowId)> {
-        Some((self.group()?.key.clone(), self.tab()?.key()))
     }
 
     /// Asks the core of this computer to do something with a terminal. Its answer is what the terminal is now.

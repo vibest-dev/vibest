@@ -205,20 +205,3 @@ pub fn file_name(path: &str) -> &str {
         _ => path,
     }
 }
-
-/// The place in the strip of what is shown, tabs first and files after them, and its key.
-pub fn active_panel_tab(
-    open: &[PanelTab],
-    files: &[PanelFile],
-    shown: Option<PanelTab>,
-    file: Option<&PanelFile>,
-) -> Option<(usize, String)> {
-    if let Some(file) = file {
-        let at = files.iter().position(|each| each.same(file))?;
-        let on = file.on.as_deref().unwrap_or_default();
-        return Some((open.len() + at, format!("file:{on}:{}", file.path)));
-    }
-    let shown = shown?;
-    let at = open.iter().position(|tab| *tab == shown)?;
-    Some((at, format!("tab:{}", shown.name())))
-}

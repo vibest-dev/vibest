@@ -17,26 +17,16 @@ impl Store {
         };
     }
 
-    /// This pane is over all others until it goes.
-    pub fn cover_panes(&mut self, pane: PaneId) {
-        self.covers.push(pane);
-    }
-
     pub fn forget_pane(&mut self, pane: PaneId) {
         self.set_picture(pane, None);
-        if self.covers.contains(&pane) {
-            self.covers.retain(|cover| *cover != pane);
-        }
     }
 
     /// The panes in front of the person, each with the key of its session: on screen with a current picture, in a
-    /// window that is visible and has the focus. Under a look into a session no other pane is.
+    /// window that is visible and has the focus.
     pub fn looked_at(&self, has_focus: bool) -> Vec<(PaneId, &RowId)> {
         if !self.visible || !has_focus {
             return vec![];
         }
-        let front = |pane: PaneId| self.covers.last().is_none_or(|cover| *cover == pane);
-        let pictures = self.pictures.iter().map(|(pane, key)| (*pane, key));
-        pictures.filter(|(pane, _)| front(*pane)).collect()
+        self.pictures.iter().map(|(pane, key)| (*pane, key)).collect()
     }
 }

@@ -1,26 +1,13 @@
 use serde_json::{Value, json};
 use vibest_api::types::{AttentionInfo, IssueInfo};
 use vibest_state::IssueUpdate;
-use vibest_state::attention::{attention_target, chosen_attention, group_by_project, issue_update, one_line};
+use vibest_state::attention::{attention_target, issue_update, one_line};
 use vibest_state::focus::Attention;
 
-use crate::input::{arg, group, groups, list, maybe, read_from, text};
+use crate::input::{group, list, read_from, text};
 
 pub fn answer(call: &str, input: &Value) -> Value {
     match call {
-        "groupByProject" => {
-            let asks: Vec<(String, AttentionInfo)> = list(input, "items").iter().map(read_from).collect();
-            let groups = groups(input);
-            group_by_project(&asks, &groups, |(environment_id, ask)| {
-                (environment_id, &ask.project_id)
-            })
-            .iter()
-            .map(|section| {
-                let asks: Vec<&str> = section.items.iter().map(|(_, ask)| ask.attention_id.as_str()).collect();
-                json!({ "project": section.group.map(|group| &group.label), "items": asks })
-            })
-            .collect()
-        }
         "attentionTarget" => {
             let group = group(input);
             let (environment_id, ask): (_, AttentionInfo) = read_from(&input["item"]);
@@ -32,10 +19,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
                 "fresh": target.fresh,
             })
         }
-        "chosenAttention" => json!(chosen_attention(
-            &arg::<Vec<String>>(input, "keys"),
-            maybe(input, "selected")
-        )),
         "issueUpdate" => {
             let updates: Vec<IssueUpdate> = list(input, "updates")
                 .iter()

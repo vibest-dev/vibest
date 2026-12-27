@@ -45,20 +45,21 @@ closed one its list. Pressing a project or a pull request’s Changes dismisses 
 comes back.
 
 While the sidebar is hidden, rest the pointer at the left edge of the window and it floats in over the page, which keeps
-its size. It goes a moment after the pointer has left it, but stays while one of its menus or a name's field is open and
-while its edge is dragged. Cmd+B or the button beside the traffic lights puts it beside the page again, as wide as it was
-made. Clicks and scrolling on it do not reach the terminal below. A row dragged out of it has it slide away, so that the
-panels can be reached, and back at the edge it comes again. With “Reduce motion” it is simply there.
+its size. A pointer that is there when Cmd+B hides the sidebar has to leave the edge once first. It goes a moment after
+the pointer has left it, but stays while one of its menus or a name's field is open and while its edge is dragged. Cmd+B
+or the button beside the traffic lights puts it beside the page again, as wide as it was made. Clicks and scrolling on
+it do not reach the terminal below. A row dragged out of it has it slide away, so that the panels can be reached, and
+back at the edge it comes again. With “Reduce motion” it is simply there.
 
 Pin in the menu of a row takes it out of its project and puts it last under Pinned, above Projects; Unpin puts it back
-where it was. Pinned rows change places by a drag among themselves, and go onto a panel as any other row does. A row of
-several panels is pinned as a whole, by the row that the others were put beside: after Separate that one stays pinned,
-and each of the others is again where it was, pinned or not. A project with one session moves up whole, and one whose
-rows are all pinned stays as a line with a plus. The card of a pinned row names its project. Pinned takes at most 45 % of
-the sidebar's height and then scrolls by itself; without a pinned row it has no heading. A pin stays after a restart,
-when its session ends or is handed off, and when a terminal becomes a session. It goes when the row is unpinned, put
-away, archived or closed. Next session goes through the pinned rows first. The preview of a row has the same pin; that of
-a helper has the one of Agents, which is another.
+where it was. Pinned rows change places by a drag among themselves or by Move row up and Move row down, and go onto a
+panel as any other row does. A row of several panels is pinned as a whole, by the row that the others were put beside:
+after Separate that one stays pinned, and each of the others is again where it was, pinned or not. A project with one
+session moves up whole, and one whose rows are all pinned stays as a line with a plus. The card of a pinned row names
+its project. Pinned takes at most 45 % of the sidebar's height and then scrolls by itself; without a pinned row it has
+no heading. A pin stays after a restart, when its session ends or is handed off, and when a terminal becomes a session.
+It goes when the row is unpinned, put away, archived or closed. Next session goes through the pinned rows first. The
+preview of a row has the same pin; that of a helper has the one of Agents, which is another.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
@@ -76,12 +77,13 @@ helpers it started keep running, waiting messages ask once more before dropping 
 path, and the archived session leaves the lists.
 
 New session under the rows offers a terminal and the harnesses that are installed, on each machine of the project, and
-shows what is chosen in the panel last used. "Start with a task…" there, and "New session" in the menu File, open the
-start page instead: it takes a task, with files and pictures as in a conversation, and starts a session with the harness,
-the role, the model, on the machine and in the project chosen there. A role that names a harness and a model brings them
-along. The page stays in the panel it was opened in, also while another one is in use, and its session comes there. A
-draft stays with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it
-with the task written, and the session takes that name; a session started from an issue is linked to it.
+shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the start page instead:
+it takes a task, with files and pictures as in a conversation, and starts a session with the harness, the role, the
+model, on the machine and in the project chosen there. A role that names a harness and a model brings them along. The
+page stays in the panel it was opened in, also while another one is in use. Its session opens alone, and takes neither
+the window nor the keyboard when you are elsewhere by then. A draft stays with its project, and a refusal says why.
+"Start an agent" on an issue, a pull request or a branch opens it with the task written, and the session takes that
+name; a session started from an issue is linked to it.
 
 Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
 terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it alone, or everything it

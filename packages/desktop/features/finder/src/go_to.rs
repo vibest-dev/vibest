@@ -148,9 +148,7 @@ fn terminal(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> Option<Choic
     let argv = store.terminals().and_then(|terminals| terminals.argv(address));
     let runs = program(argv.unwrap_or_default());
     let (project, key, name) = (group.key.clone(), pane.to_string(), group.full_name());
-    let choice = Choice::new(&key, label, {
-        move |app, _| app[&STORE].open_terminal(&project, &pane)
-    });
+    let choice = Choice::new(&key, label, move |app, _| app[&STORE].select_tab(&project, &pane));
     let choice = choice
         .words(&name)
         .here(is_shown)

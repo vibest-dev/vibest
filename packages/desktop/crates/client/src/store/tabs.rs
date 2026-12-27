@@ -8,7 +8,7 @@ use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, PanelMode, Store, pane_of, session_of};
+use super::{Beside, PanelMode, Store, session_of};
 
 impl Store {
     pub(super) fn entries(&self, project: &ProjectKey) -> &[TabEntry] {
@@ -32,7 +32,7 @@ impl Store {
     pub fn group_row_key(&self, pane: RowId) -> RowId {
         self.session_at(&pane)
             .and_then(|session| self.snapshot().state.root_of(session))
-            .map_or(pane, pane_of)
+            .map_or(pane, Session::key)
     }
 
     /// The rows that are not pinned change places among themselves, a joined one by its anchor.
@@ -87,14 +87,6 @@ impl Store {
             return None;
         }
         Some(self.displayed(self.focused_row()?)?.1)
-    }
-
-    pub fn tab_in(&self, project: &ProjectKey) -> Option<&TabEntry> {
-        let row = self.home_row(project)?;
-        if self.start_at(project, Some(row)).is_some() {
-            return None;
-        }
-        Some(self.displayed(row)?.1)
     }
 
     pub fn terminals(&self) -> Option<&CoreTerminals> {
@@ -157,10 +149,6 @@ impl Store {
         }
         Some((project, entry))
     }
-    pub fn open_terminal(&mut self, project: &ProjectKey, key: &RowId) {
-        self.select_tab(project, key);
-    }
-
     pub fn focus_terminal(&mut self, key: &RowId) {
         self.focus_row(&self.leaf(key));
     }
@@ -216,7 +204,7 @@ impl Store {
         }
     }
 
-    /// Move within the sessions or within the terminals, just like dragging a sidebar row.
+    /// Move among the pinned rows, or within the sessions or the terminals, just like dragging a sidebar row.
     pub fn move_group_row(&mut self, by: isize) {
         let Some(row) = self.focused_row().filter(|_| self.tab().is_some()).cloned() else {
             return;
@@ -225,6 +213,13 @@ impl Store {
             Item::Row(row) => self.item_of(&self.group_row_key(row)),
             split => split,
         };
+        let goes = |at: usize, len: usize| (at as isize + by).rem_euclid(len as isize) as usize;
+        let pinned = self.sidebar_rows().pinned;
+        if let Some(at) = pinned.iter().position(|row| *row.item() == item) {
+            let to = goes(at, pinned.len());
+            self.place_pin(&item, pinned[to].item(), to > at);
+            return;
+        }
         let Some((project, entry)) = self.item_entry(&item) else {
             return;
         };
@@ -237,7 +232,7 @@ impl Store {
             .map(TabEntry::key)
             .collect();
         if let Some(at) = keys.iter().position(|k| k == &key) {
-            let to = (at as isize + by).rem_euclid(keys.len() as isize) as usize;
+            let to = goes(at, keys.len());
             self.place_group_row(&project, &key, &keys[to], to > at);
         }
     }
