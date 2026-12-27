@@ -11,7 +11,16 @@ import { McpClient } from "../src/client.ts"
 import { EventStreamRejectedError, EventStreamTerminatedError } from "../src/errors.ts"
 import { Mcp } from "../src/index.ts"
 import { McpPool } from "../src/pool.ts"
-import { type McpReply, type McpRequest, served, testMcpEnv, withoutSecrets, withTempDirAsync } from "./support.ts"
+import {
+  fakeProcesses,
+  type McpReply,
+  type McpRequest,
+  mcpServer,
+  served,
+  testMcpEnv,
+  withoutSecrets,
+  withTempDirAsync,
+} from "./support.ts"
 
 const reply = (request: McpRequest, result: Schema.JsonObject) => ({ jsonrpc: "2.0", id: request.id, result })
 
@@ -889,6 +898,81 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
       expect(result.rejected).toBeInstanceOf(EventStreamRejectedError)
       expect(result.terminated).toBeInstanceOf(EventStreamTerminatedError)
+    })
+  })
+
+  it("teardown closes held servers in parallel and emits no Bus events", async () => {
+    await withTempDirAsync("vibest-mcp-teardown-", async (dir) => {
+      let closing = 0
+      let closedInParallel = false
+      const bothClosing = Deferred.makeUnsafe<void>()
+      const published: Array<string> = []
+
+      const baseAnswer = standard()
+
+      const fake = fakeProcesses(() => ({
+        serve: (stdin, pid) =>
+          Stream.concat(
+            mcpServer(baseAnswer)(stdin, pid),
+            Stream.fromEffect(
+              Effect.gen(function* () {
+                closing++
+
+                if (closing >= 2) {
+                  yield* Deferred.succeed(bothClosing, undefined)
+                } else {
+                  yield* Deferred.await(bothClosing)
+                  closedInParallel = true
+                }
+              }),
+            ).pipe(Stream.flatMap(() => Stream.empty)),
+          ),
+      }))
+
+      const recordingBus = Layer.succeed(
+        Bus.Service,
+        Bus.Service.of({
+          subscribe: () => Effect.die("unused"),
+          publish: (event) =>
+            Effect.sync(() => {
+              published.push(event.type)
+
+              return undefined as never
+            }),
+          transaction: (effect) => effect,
+          afterCommit: () => Effect.undefined,
+          logPage: () => Effect.die("unused"),
+          storedOf: () => Effect.die("unused"),
+          sequenceOf: () => Effect.die("unused"),
+          project: () => Effect.undefined,
+          rebuild: Effect.void,
+        }),
+      )
+
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const serviceScope = yield* Scope.make()
+          const rt = yield* Mcp.make().pipe(Scope.provide(serviceScope))
+
+          for (const name of ["first", "second"]) {
+            yield* rt.add(name, {
+              type: "local",
+              command: ["server"],
+              directory: dir,
+              pool: false,
+              protocol: "legacy",
+            })
+            yield* rt.connect(name)
+          }
+
+          published.length = 0
+          yield* Scope.close(serviceScope, Exit.void)
+        }).pipe(Effect.provide(Layer.merge(testMcpEnv(path.join(dir, "vibest-home"), fake), recordingBus))),
+      )
+
+      expect(closing).toBe(2)
+      expect(closedInParallel).toBe(true)
+      expect(published).toEqual([])
     })
   })
 })

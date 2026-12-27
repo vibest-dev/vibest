@@ -72,6 +72,7 @@ interface DirectConnection {
   readonly toolsMeta: McpClient.ToolListMeta | undefined
   readonly start: Effect.Effect<void>
   readonly stop: Effect.Effect<void>
+  readonly close: Effect.Effect<void>
   readonly recovering: <A, E extends Error>(
     client: McpClient.Connection,
     run: (client: McpClient.Connection) => Effect.Effect<A, E>,
@@ -245,18 +246,23 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
           }),
         )
 
-      const stop: Effect.Effect<void> = Effect.gen(function* () {
+      const closeScope = Effect.suspend(() => {
         const scope = state.scope
 
-        if (!scope) return
+        if (!scope) return Effect.succeed(false)
         state.scope = undefined
         state.client = undefined
         state.tools = undefined
         state.toolsMeta = undefined
-        yield* Scope.close(scope, Exit.void)
-        yield* input.events.changed("tools")
-        yield* input.events.changed("resources")
+
+        return Scope.close(scope, Exit.void).pipe(Effect.as(true))
       })
+
+      const close: Effect.Effect<void> = Effect.asVoid(closeScope)
+
+      const stop: Effect.Effect<void> = Effect.flatMap(closeScope, (closed) =>
+        closed ? input.events.changed("tools").pipe(Effect.andThen(input.events.changed("resources"))) : Effect.void,
+      )
 
       const recover = (client: McpClient.Connection) =>
         Effect.gen(function* () {
@@ -387,6 +393,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         },
         start,
         stop,
+        close,
         recovering,
       }
     })
@@ -616,6 +623,13 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         yield* clear
         yield* input.events.changed("tools")
         yield* input.events.changed("resources")
+      }),
+      close: Effect.suspend(() => {
+        if (state.claim) return clear
+        const own = state.own
+        state.own = undefined
+
+        return own ? own.close : Effect.void
       }),
       recovering: (client, request) => {
         const target = state.shared ?? state.own

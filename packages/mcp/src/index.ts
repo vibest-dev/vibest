@@ -182,9 +182,10 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
   yield* Scope.addFinalizer(
     root,
-    Effect.forEach(heldEntries.values(), (entry) => entry.connection.stop, { discard: true }).pipe(
-      Effect.andThen(Effect.sync(() => heldEntries.clear())),
-    ),
+    Effect.forEach(heldEntries.values(), (entry) => entry.connection.close, {
+      concurrency: "unbounded",
+      discard: true,
+    }).pipe(Effect.andThen(Effect.sync(() => heldEntries.clear()))),
   )
 
   const authProvider = (
