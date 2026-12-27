@@ -9,7 +9,7 @@ import { openOverlay } from "herdr"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { button, readable, readableLine } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
@@ -139,7 +139,7 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
         .when(closed, (el) => el.line_through())
         .child(highlighted(t, title, state.match)),
     )
-    .when(!!subtitle, (el) => el.child(readable("subtitle", subtitle).text_size(META).text_color(t.muted).truncate()))
+    .when(!!subtitle, (el) => el.child(readableLine("subtitle", subtitle).text_size(META).text_color(t.muted)))
 
   const links = h_flex()
     .min_w(0)
