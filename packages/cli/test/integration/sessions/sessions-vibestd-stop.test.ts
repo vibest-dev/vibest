@@ -1,11 +1,13 @@
 import { assert, describe } from "@effect/vitest"
-import { restartSessions, type TestServices } from "@vibest/cli/fakes/session"
+import { restartAutomations, restartSessions, type TestServices } from "@vibest/cli/fakes/session"
 import { idleSession, sessionWorktree, runInput, sqlNotices, test } from "@vibest/cli/fakes/sessions-helpers"
+import { AutomationService } from "@vibest/core/automation/service"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY, CLAUDE, PI } from "@vibest/core/fakes/harnesses"
 import { until, processEnds, settled } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { Identity } from "@vibest/core/identity"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime, type HoldMethod } from "@vibest/plugin/fakes/fake-runtime"
@@ -164,6 +166,38 @@ describe.concurrent("after a vibestd stop", () => {
   test(
     "a process this vibestd admitted after its startup reconcile is left to its start by any later check",
     admittedAfterRestart(false),
+    { hooked: ["pi"] },
+  )
+
+  test(
+    "an automation that came due while vibestd was stopped wakes its session, whose terminal is gone, once",
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const herdr = yield* FakeRuntime
+      const { id, sessionStore } = yield* idleSession(yield* makeRepository)
+
+      const { automationId } = yield* (yield* AutomationService.Service).create({
+        name: "check-in",
+        projectId: (yield* sessionStore.getSession(id))!.projectId,
+        actor: { type: "session", environmentId: (yield* Identity.Service).id, sessionId: id },
+        trigger: { type: "every", every: "5 minutes" },
+        action: { type: "prompt", prompt: "check in" },
+      })
+
+      yield* sql`UPDATE automation SET next_due_at = 0`
+      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
+      const opens = (yield* herdr.callsTo("open")).length
+      const automations = yield* restartAutomations
+      yield* until(automations.get(automationId), (a) => a.runCount === 1)
+
+      const sent = yield* until(
+        sql<{ status: string }>`SELECT status FROM inbox WHERE recipient_session_id = ${id} AND text LIKE '%check in%'`,
+        (rows) => rows.every((row) => row.status === "delivered" || row.status === "failed"),
+      )
+
+      assert.deepStrictEqual(sent, [{ status: "delivered" }])
+      assert.lengthOf(yield* herdr.callsTo("open"), opens + 1)
+    }),
     { hooked: ["pi"] },
   )
 

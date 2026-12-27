@@ -1,8 +1,11 @@
 import { compile as compileUi } from "@vibest/a2ui/compile"
 import { Agents } from "@vibest/core/agent/registry"
 import { App } from "@vibest/core/app"
+import { AttentionStore } from "@vibest/core/attention/store"
 import { AttentionUi } from "@vibest/core/attention/ui"
+import { AutomationService } from "@vibest/core/automation/service"
 import { Bus } from "@vibest/core/bus"
+import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { tempDirectory } from "@vibest/core/fakes/directory"
@@ -18,6 +21,7 @@ import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
+import { Mcp } from "@vibest/core/mcp"
 import { type Candidate, makeHost, Plugins } from "@vibest/core/plugin"
 import type { HarnessDefinition, RuntimeDefinition } from "@vibest/core/plugin/domains"
 import { Hooks } from "@vibest/core/plugin/hooks"
@@ -40,6 +44,7 @@ import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
+import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { WorktreeSetup } from "@vibest/core/worktree/setup"
@@ -534,7 +539,9 @@ export { sessionFrom as testLayer }
 const heldServices = Effect.gen(function* () {
   return [
     Agents.node.replace(Layer.succeed(Agents.Service, yield* Agents.Service)),
+    AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
     Bus.node.replace(Layer.succeed(Bus.Service, yield* Bus.Service)),
+    CodeMode.node.replace(Layer.succeed(CodeMode.Service, yield* CodeMode.Service)),
     Database.node.replace(Layer.succeed(Database.Service, yield* Database.Service)),
     ProjectStore.node.replace(Layer.succeed(ProjectStore.Service, yield* ProjectStore.Service)),
     SessionStore.node.replace(Layer.succeed(SessionStore.Service, yield* SessionStore.Service)),
@@ -548,9 +555,11 @@ const heldServices = Effect.gen(function* () {
     HarnessStates.node.replace(Layer.succeed(HarnessStates.Service, yield* HarnessStates.Service)),
     Harnesses.node.replace(Layer.succeed(Harnesses.Service, yield* Harnesses.Service)),
     Inbox.node.replace(Layer.succeed(Inbox.Service, yield* Inbox.Service)),
+    Mcp.node.replace(Layer.succeed(Mcp.Service, yield* Mcp.Service)),
     Processes.node.replace(Layer.succeed(Processes.Service, yield* Processes.Service)),
     Secret.node.replace(Layer.succeed(Secret.Service, yield* Secret.Service)),
     Subscriptions.node.replace(Layer.succeed(Subscriptions.Service, yield* Subscriptions.Service)),
+    ToolOutput.node.replace(Layer.succeed(ToolOutput.Service, yield* ToolOutput.Service)),
     PlatformNode.childProcessSpawner.replace(
       Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, yield* ChildProcessSpawner.ChildProcessSpawner),
     ),
@@ -570,11 +579,15 @@ const restartContext = Effect.gen(function* () {
   ]
 
   return yield* Layer.build(
-    Layer.fresh(LayerNode.compile(LayerNode.group([Session.node, Delivery.node]), { replacements: held })),
+    Layer.fresh(
+      LayerNode.compile(LayerNode.group([Session.node, Delivery.node, AutomationService.node]), { replacements: held }),
+    ),
   )
 })
 
 export const restartSessions = Effect.map(restartContext, (fresh) => Context.get(fresh, Session.Service))
+
+export const restartAutomations = Effect.map(restartContext, (fresh) => Context.get(fresh, AutomationService.Service))
 
 export const restartDelivery = Effect.map(restartContext, (fresh) => Context.get(fresh, Delivery.Service))
 

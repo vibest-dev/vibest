@@ -8,7 +8,8 @@ decides whether to wake an agent.
 `vibest automation create` accepts `at` (a delay such as `in 10 minutes`, an ISO instant with offset or a zoned wall time),
 `every` (a duration such as `30 seconds`) and `cron` with an IANA time zone. Vibest sets a timer for the next run,
 including any retry delay, without polling. After downtime, missed intervals coalesce into one run without shifting
-the schedule. A repeated wall time when daylight saving ends does not fire a cron job twice.
+the schedule. That run starts after vibestd has checked which sessions still run, so it wakes a session whose terminal
+is gone. A repeated wall time when daylight saving ends does not fire a cron job twice.
 
 ## AUTO2. 0-Token CodeMode gate (`action.type === "code"`)
 
