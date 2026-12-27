@@ -246,12 +246,22 @@ describe("Claude plugin requests", () => {
     )
   })
 
+  it("a client's answer to a subagent's call in auto mode is not put to the classifier again", async () => {
+    const { h, result, finished, answered } = await subagentAsks()
+    await answered({ behavior: "allow" })
+    const { decision, classified } = await h.judge({ decision: "deny" })
+    assert.deepStrictEqual({ decision, classified }, { decision: "ask", classified: 0 })
+    finished.resolve()
+    await result
+  })
+
   it("does nothing outside VIBEST: no take, no report, tool calls pass", async () => {
     const h = host({})
     await h.start()
     await h.executionComplete({ reason: "answer", answer: "x" })
     await h.prompt("hi", { kind: "composer" })
     assert.deepStrictEqual(await h.preTool({ tool: "Bash", command: "ls" }), { tool: "Bash", command: "ls" })
+    assert.deepStrictEqual(await h.judge({ decision: "deny" }), { decision: "deny", classified: 1 })
     assert.deepStrictEqual(h.requests, [])
   })
 

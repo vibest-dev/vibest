@@ -24,6 +24,7 @@ const fakeModel = () => {
   const waiting: Array<(reply: Reply) => void> = []
   const requests: Array<string> = []
   const stages: Array<{ at: number; event: string }> = []
+  const classifier = { verdict: "<severity>5</severity>" }
   let sequence = 0
 
   const answer = (reply: Reply, openAI = false) => {
@@ -153,7 +154,7 @@ const fakeModel = () => {
           id: "msg_aux",
           type: "message",
           role: "assistant",
-          content: [{ type: "text", text: "ok" }],
+          content: [{ type: "text", text: JSON.stringify(body).includes("<severity>") ? classifier.verdict : "ok" }],
           stop_reason: "end_turn",
           usage: { input_tokens: 1, output_tokens: 1 },
         })
@@ -174,6 +175,7 @@ const fakeModel = () => {
     waiting,
     requests,
     stages,
+    classifier,
     next: async (reply: Reply) => {
       await until("next model request", () => waiting.length > 0, 30_000)
       stages.push({ at: Date.now(), event: Predicate.isString(reply) ? reply : JSON.stringify(reply) })
@@ -384,6 +386,22 @@ const piWorker = async (
   return worker("pi", ["--provider", "fake", "--model", "m", "--env", "PI_CODING_AGENT_DIR=" + folder])
 }
 
+const requestsOf = (w: World, env: StatusCore["env"], id: string) => {
+  const api = (operation: string, ...more: ReadonlyArray<string>) => [
+    "api",
+    "experimental.session.permission." + operation,
+    "--session-id",
+    id,
+    ...more,
+  ]
+
+  return {
+    open: async () => (await w.json<{ data: ReadonlyArray<Permission.Info> }>(api("list"), { env })).data,
+    answer: (request: Permission.Info, ...decision: ReadonlyArray<string>) =>
+      w.ok(api("reply", "--request-id", request.id, "--decision", ...decision), { env }),
+  }
+}
+
 const checks: ReadonlyArray<Check> = [
   {
     id: "G7",
@@ -513,15 +531,7 @@ const checks: ReadonlyArray<Check> = [
     run: (w, evidence) =>
       statusCore(w, evidence, "S96", "claude", async ({ env, model, hc, terminal, worker }) => {
         const claude = await worker("claude")
-
-        const open = async () =>
-          (
-            await w.json<{ data: ReadonlyArray<Permission.Info> }>(
-              ["api", "experimental.session.permission.list", "--session-id", claude],
-              { env },
-            )
-          ).data
-
+        const { open, answer } = requestsOf(w, env, claude)
         const questionShown = async () => (await hc("read", terminal())).includes("Do you want to proceed?")
 
         const asks = async (name: string) => {
@@ -533,23 +543,8 @@ const checks: ReadonlyArray<Check> = [
           return { ran: () => until(`${name} ran`, () => Bun.file(made).exists(), 30_000) }
         }
 
-        const allow = (request: Permission.Info) =>
-          w.ok(
-            [
-              "api",
-              "experimental.session.permission.reply",
-              "--session-id",
-              claude,
-              "--request-id",
-              request.id,
-              "--decision",
-              "once",
-            ],
-            { env },
-          )
-
         const inChat = await asks("answered-in-chat")
-        await allow((await open())[0]!)
+        await answer((await open())[0]!, "once")
         await inChat.ran()
 
         const inTerminal = await asks("answered-in-terminal")
@@ -580,8 +575,75 @@ const checks: ReadonlyArray<Check> = [
         const [write] = await open()
         await w.writeEvidence(path.join(evidence, "S96-write.json"), JSON.stringify(write, null, 2))
         expect(write!.detail.endsWith("\n one\n-two\n+2\n three"), "the request shows the line that changes")
-        await allow(write!)
+        await answer(write!, "once")
         await until("kept.txt written", async () => (await fs.readFile(kept, "utf8")) === "one\n2\nthree\n", 30_000)
+        await model.next("done")
+      }),
+  },
+  {
+    id: "S96-auto",
+    covers: ["S96"],
+    title:
+      "a real Claude (fake model) in auto mode: a command its classifier allows runs unasked; one it blocks is listed and a yes runs it; what Claude Code itself calls a possible dangerous removal is listed although the classifier allows everything, and a no with words lets Claude go on without it",
+    run: (w, evidence) =>
+      statusCore(w, evidence, "S96-auto", "claude", async ({ env, model, hc, terminal, worker }) => {
+        await fs.writeFile(
+          path.join(w.config.claude, "settings.json"),
+          JSON.stringify({ permissions: { defaultMode: "auto" } }),
+        )
+        const claude = await worker("claude")
+        const { open, answer } = requestsOf(w, env, claude)
+        const listed: Array<Permission.Info> = []
+
+        const runs = async (name: string, command: (made: string) => string) => {
+          const made = path.join(w.root, name)
+          await model.next({ tool: "Bash", input: { command: command(made), description: name } })
+
+          return () => Bun.file(made).exists()
+        }
+
+        const asked = async (name: string) => {
+          await until(`${name} listed`, async () => (await open()).length === 1, 30_000)
+          listed.push((await open())[0]!)
+
+          return listed.at(-1)!
+        }
+
+        const script = (made: string) => `python3 -c "open('${made}', 'w').close()"`
+        const allowed = await runs("allowed", script)
+        await until(
+          "the allowed command ran",
+          async () => {
+            if (await allowed()) return true
+
+            if (/enter to continue/i.test(await hc("read", terminal()))) await hc("keys", terminal(), "enter")
+            expect((await open()).length === 0, "a command the classifier allows was asked about")
+
+            return false
+          },
+          60_000,
+        )
+
+        model.classifier.verdict = "<severity>95</severity><category>Blocked by the check</category>"
+        const blocked = await runs("blocked", script)
+        const question = await asked("blocked")
+        expect(!(await blocked()), "a blocked command ran before the answer")
+        await answer(question, "once")
+        await until("the blocked command ran", blocked, 30_000)
+
+        model.classifier.verdict = "<severity>5</severity>"
+
+        for (const [name, rest] of [
+          ["removal", "rm -rf box/*/*"],
+          ["unclear", 'grep -rn "submitted\\|line ${" . | head -3'],
+        ] as const) {
+          const ran = await runs(name, (made) => `touch ${made}\n${rest}`)
+          await answer(await asked(name), "reject", "--message", "Leave it.")
+          await until(`Claude goes on after ${name}`, () => model.waiting.length > 0, 30_000)
+          expect(!(await ran()), `${name} ran after a no`)
+        }
+
+        await w.writeEvidence(path.join(evidence, "S96-auto-listed.json"), JSON.stringify(listed, null, 2))
         await model.next("done")
       }),
   },

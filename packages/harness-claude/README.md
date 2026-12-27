@@ -23,8 +23,8 @@ the clients for the person's answer, and the module runs the same command for a 
 - **Requests to the person.** `PermissionRequest` in `hooks/hooks.json` runs beside Claude's open dialog, for a permission,
   a question (`AskUserQuestion`) and a plan (`ExitPlanMode`). It posts the request to `/api/hook/claude/request` and waits;
   vibestd answers with the hook output for the person's choice, and Claude closes the dialog. It is a command hook because
-  Claude takes no answer to a question or a plan from a module's own `classic.PermissionRequest`, and it waits up to a day,
-  as the dialog does; while vibestd restarts it asks again every second. When the person answers in the terminal instead, the module tells vibestd: `tool.check` keeps each
+  Claude takes no answer to a question or a plan from a module's own `classic.PermissionRequest`, and it waits up to three weeks;
+  while vibestd restarts it asks again every second. When the person answers in the terminal instead, the module tells vibestd: `tool.check` keeps each
   call that Claude asks about, and `tool.run` or the end of `tool.call` posts it as `{ type: "settled" }` with the agent that made it. The waiting hook
   then ends without output. No matcher names `ExitPlanMode`, since that changes how Claude shows a plan.
 - **Requests of Claude's own subagents.** For a subagent in the background Claude shows its dialog only once every
@@ -34,6 +34,15 @@ the clients for the person's answer, and the module runs the same command for a 
   hook calls `next` again and `classic.PermissionRequest` answers that second try. Claude keeps the first dialog open until
   the call has ended, and `tool.run` refuses a late yes there. The person's own
   `PreToolUse` hooks run again for the second try. A subagent's plan is answered in the terminal alone.
+- **Auto mode.** `tool.judge` fires before Claude asks its classifier. What the classifier blocks becomes a question to the
+  person, and so does a call that Claude Code itself calls a possible dangerous removal, whatever the classifier says: the
+  module knows it by Claude's words in the reason that `tool.check` heard, and keeps no list of commands. Where that reason
+  only lists the parts of a command that need approval, the module asks Claude about each with `$.tool.check`. What another
+  mod blocks stays blocked. The launcher sets `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT`, without which Claude ignores a
+  hook's yes to such a removal in auto mode and refuses it after two minutes. Alone that variable would leave the removal
+  to the classifier, so the `SessionStart` hook takes it out of Claude's shell commands: a `claude` started there has no
+  such module. Claude reads it only when it starts, so where the module does not load it stays set, and the
+  classifier decides such a removal.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
@@ -86,7 +95,7 @@ This package is private: the plugin is published as part of `@vibest/cli`, whose
 The plugin directory holds exactly:
 
 - `.claude-plugin/plugin.json`, generated: `src/manifest.json` with `version` set to the version the build is given (`@vibest/cli`'s).
-- `hooks/hooks.json`: `"modules": ["./register.mjs"]` and the `PermissionRequest` command hook.
+- `hooks/hooks.json`: `"modules": ["./register.mjs"]` and the `SessionStart` and `PermissionRequest` command hooks.
 - `hooks/register.mjs`, generated: a single ES module with no imports. It bundles `src/plugin.ts` with the header
   helper it imports from `@vibest/protocol`; the build inlines the package version as `VIBEST_VERSION`. Prebuilt JS is a delivery choice; Claude Code can also load TypeScript hooks modules.
 - `README.md`, `LICENSE` and `NOTICE`.
@@ -117,7 +126,7 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
 chunk on unchanged and reports the text the main loop writes, and of its thinking only that it thinks. It is added in
 `session.start`, not in `register`: a name Claude does not know in `register` refuses the whole module, and the guard with
-it. There it costs only the live text.
+it. There it costs only the live text. `tool.judge` stands in `register` all the same: Claude Code 2.1.333 never calls one added later.
 
 **Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
 `tool.call` listener can refuse calls but grants no approvals; the `PermissionRequest` hook passes on only what the person

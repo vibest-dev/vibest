@@ -29,6 +29,7 @@ export function nativeHost($: EngineInterface) {
     conversation: () => $.session.id(),
     cwd: () => $.session.cwd(),
     plugin: () => $.plugin.name,
+    reasonFor: async (command: string) => (await $.tool.check({ tool: "Bash", input: { command } })).reason,
     fetch: (socketPath: string, path: string, headers: Record<string, string>, body: string) =>
       $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
     submit: (text: string, wait?: false) => $.prompt.submit(wait === false ? { text, wait } : { text }),
