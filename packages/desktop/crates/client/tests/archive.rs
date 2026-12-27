@@ -68,7 +68,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     store.select_tab(&ProjectKey::repository("h/cards"), &helper_b_tab);
     store.put_away(&ProjectKey::repository("h/cards"), &helper_a_tab);
     assert_eq!(store.tab().map(TabEntry::key), Some(helper_b_tab.clone()));
-    assert_eq!(store.away(&ProjectKey::repository("h/cards")).len(), 1);
+    assert_eq!(store.away(&ProjectKey::repository("h/cards")).count(), 1);
     store.take_events();
 
     let archive_b = format!("POST /api/session/{HELPER_B}/archive");
@@ -173,7 +173,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
         store.is_archived(LOCAL, HELPER_A)
     })
     .await;
-    assert!(store.away(&ProjectKey::repository("h/cards")).is_empty());
+    assert!(store.away(&ProjectKey::repository("h/cards")).next().is_none());
     assert_eq!(vibestd.asked(&archive_b)[0].body, Some(json!({})));
     assert_eq!(vibestd.asked(&archive_a)[0].body, Some(json!({ "yes": true })));
 
@@ -215,7 +215,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     })
     .await;
     assert_ne!(store.shown_key(), Some(helper_d_tab));
-    assert!(store.away(&cards).is_empty(), "another session had started it");
+    assert!(store.away(&cards).next().is_none(), "another session had started it");
 }
 
 #[tokio::test]

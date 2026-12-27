@@ -41,11 +41,14 @@ impl Store {
             .collect()
     }
 
-    /// A helper is represented by the row of the conversation that started it.
+    /// A helper is represented by the row of the conversation that started it, and by itself while that one was never
+    /// opened.
     pub fn group_row_key(&self, pane: RowId) -> RowId {
         self.session_at(&pane)
             .and_then(|session| self.snapshot().state.root_of(session))
-            .map_or(pane, Session::key)
+            .map(Session::key)
+            .filter(|root| self.has_place(root))
+            .unwrap_or(pane)
     }
 
     /// The rows that are not pinned change places among themselves, a joined one by its anchor.
@@ -73,15 +76,15 @@ impl Store {
     }
 
     /// What the person put away, and what had ended before it got a row.
-    pub fn away(&self, project: &ProjectKey) -> Vec<TabEntry> {
+    pub fn away(&self, project: &ProjectKey) -> impl Iterator<Item = TabEntry> {
         let away = self.entries(project).iter().filter(|entry| entry.away);
         let away = away.filter(|entry| entry.has_row() || entry.running).cloned();
-        let ended = self.group_of(project).into_iter().flat_map(|group| {
+        let ended = self.group_of(project).into_iter().flat_map(move |group| {
             let ended = group.earlier.iter().filter(move |session| group.is_main(session));
-            let without_row = ended.filter(|session| !self.has_place(&session.key()));
+            let without_row = ended.filter(move |session| !self.has_place(&session.key()));
             without_row.map(move |session| entry_of(group, session))
         });
-        away.chain(ended).collect()
+        away.chain(ended)
     }
 
     pub fn displayed(&self, row: &RowId) -> Option<(&ProjectKey, &TabEntry)> {
