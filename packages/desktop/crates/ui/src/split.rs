@@ -22,6 +22,8 @@ const STILL: f32 = 4.0;
 const SHADE: f32 = 0.1;
 /// Where the words on the shade begin: above its middle, where the name beside the pointer would cover them.
 const WORDS_TOP: f32 = 24.0;
+/// The bar at the top of the window: words beside the pointer leave its buttons free.
+const BAR: f32 = 44.0;
 
 /// Where what is dragged now goes when it is dropped.
 #[derive(Clone, PartialEq)]
@@ -150,7 +152,7 @@ pub fn hint(app: &App, window: El, width: f32, p: &Palette) -> El {
         Some(Over::Landing(bounds, words)) => Some(highlight(*bounds, words, p).inert()),
         Some(over @ (Over::Refused(x, y) | Over::TakeOut(x, y) | Over::Join(_, x, y))) => {
             let left = (x - 56.).clamp(0., (width - 120.).max(0.));
-            let top = if *y < 40. { y + 36. } else { y - 40. };
+            let top = if *y < BAR + 40. { y + 36. } else { y - 40. };
             let (words, key) = match over {
                 Over::TakeOut(..) => ("Take out", "take-out"),
                 Over::Join(..) => ("Side by side", "side-by-side"),
