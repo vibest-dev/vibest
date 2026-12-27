@@ -4,13 +4,14 @@
 //! The panel's Notes: the project's notes.md as formatted text.
 
 use rune::{Cx, El, Tx, col, text};
-use rune_kit::{KitCx as _, Markdown};
+use rune_kit::KitCx as _;
 use vibest_client::notes::Notes;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_data::{LOADING, NO_PROJECT};
 use vibest_ui::parts::{empty_state, pane_text};
-use vibest_ui::style::{SPACING_2, SPACING_4, TEXT_XS, markdown_look};
+use vibest_ui::prose::{markdown, selectable};
+use vibest_ui::style::{SPACING_2, SPACING_4, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{scrolls, unread_tone};
@@ -52,12 +53,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let failed = has_failed.then(|| {
         let failed = text(LOAD_FAILED).font(TEXT_XS).color(tone);
-        col().px(SPACING_4).pt(SPACING_2).child(failed)
+        col().px(SPACING_4).pt(SPACING_2).child(selectable(failed))
     });
-    let words = Markdown::new(words)
-        .key(format!("notes-{project_id}"))
-        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .render(&markdown_look(&k));
+    let words = markdown(app, &format!("notes-{project_id}"), words, &k).build(&k);
     let page = col().label("Notes").padding(SPACING_4).child(words);
     col()
         .w_full()

@@ -13,6 +13,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::model::HERE_WITHIN;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{beside_lights, pill, working_mark};
+use vibest_ui::prose::readable;
 use vibest_ui::stories::{self, Story};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_ICON_XS_SIZE, CARD_ROUNDED, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SPACING_1_5,
@@ -137,7 +138,7 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         .border(BORDER_LINE, k.c.warning.border)
         .fill(p.background)
         .child(icon(&glyphs::WARNING, SIZE_ICON).color(k.c.warning.icon))
-        .child(words)
+        .child(readable(words))
         .children(start)
 }
 

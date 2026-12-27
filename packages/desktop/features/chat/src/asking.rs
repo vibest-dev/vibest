@@ -8,7 +8,7 @@ use vibest_ui::style::{BORDER_LINE, COMPOSER_PADDING, COMPOSER_ROUNDED, SPACING_
 use vibest_ui::theme::Palette;
 
 use crate::field::{self, DRAFTS, MAX_ROWS};
-use crate::request::{self, CARDS};
+use crate::request;
 
 const PLACE: &str = "attention:";
 
@@ -21,19 +21,10 @@ pub fn pane_at(place: &str) -> Option<&str> {
     place.strip_prefix(PLACE)
 }
 
-/// Keeps the card of what the agent in a pane asks, as the page Attention read it.
-pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
-    request::follow(app, &place(pane), tx)
-}
-
-/// The words that were not sent, since what they answer was answered elsewhere.
-pub fn lost<'a>(app: &'a App, pane: &str) -> Option<&'a str> {
-    app[&CARDS].lost.get(&place(pane)).map(String::as_str)
-}
-
-/// Forgets them.
-pub fn leave(app: &mut App, pane: &str) {
-    app[&CARDS].lost.remove(&place(pane));
+/// Keeps the card of what the agent in a pane asks, as the page Attention read it. The words that were not sent, once
+/// what they answer was answered elsewhere.
+pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> Option<String> {
+    request::follow(app, &place(pane), tx).1
 }
 
 /// The card, with a field over its buttons where its answer takes words; None when nothing is read that the agent asks.
