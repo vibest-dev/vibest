@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{AppSpec, Chrome, Cx, El, GpuBackend, KeyboardDispatch, Titlebar, Tx, col};
+use rune::{AppSpec, Chrome, Cx, El, GpuBackend, KeyEvent, KeyboardDispatch, Titlebar, Tx, col};
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
 use vibest_feature_alerts as alerts;
@@ -130,6 +130,22 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         // Enter presses the button that has the keyboard, as Space does.
         cx.press_on_return();
         app.listen(col().w_full().h_full())
+            // Rune copies what is selected in a page only while no field has the keyboard, and here one mostly has.
+            .on_key_preview(|_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                if tx.focused().is_none() {
+                    return false;
+                }
+                let Some(words) = tx.text_selection().map(|selection| selection.text.to_string()) else {
+                    return false;
+                };
+                let copies = event.edit_command() == Some('c');
+                match copies {
+                    true => tx.copy(words),
+                    // What is typed or selected in the field goes before it from now on.
+                    false => tx.clear_text_selection(),
+                }
+                copies
+            })
             .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {
                 if !is_within {
                     vibest_feature_panes::focus(app, tx);
