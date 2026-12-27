@@ -1,0 +1,32 @@
+packages/desktop/features/chat/scripts/opens-an-answer-in-words.json
+  s_b817ac30d8f1cd::t_7c9e5a749cc2e7 172-207,209-220,224-229,231-251,254,263-265
+  s_b817ac30d8f1cd::t_deb26134a3b707 208
+packages/desktop/features/chat/src/conversation.rs
+  s_b817ac30d8f1cd::t_71b9dcccfb0d96 325
+  s_b817ac30d8f1cd::t_525772a7022025 171-173
+packages/desktop/features/chat/src/cards.rs
+  s_b817ac30d8f1cd::t_0252070aced732 80-87,95-96,110,137,156,180,412
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "47dd9b90d71d2a767995afda0f47a494d6ce8645",
+  "prompts": {},
+  "sessions": {
+    "s_b817ac30d8f1cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32625ac7-2a7b-4a5a-9114-ea6fe4926a50",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0252070aced732": 12,
+    "t_525772a7022025": 12,
+    "t_71b9dcccfb0d96": 12,
+    "t_7c9e5a749cc2e7": 12,
+    "t_deb26134a3b707": 12
+  }
+}
