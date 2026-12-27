@@ -38,6 +38,8 @@ const FEW = 3
 
 const SENDS_TO = "Sends to "
 
+const RECEIPT = "Sent prompt to "
+
 const toneOf = (automation: HubAutomation, now: number): ToneName => {
   if (hasFailed(automation, now)) return "error"
 
@@ -174,6 +176,8 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const group = projectFinder(groups)(item)
   const target = targetText(item, creatorOf(item, group), group)
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
+  const output = receiver !== null && item.lastOutput?.startsWith(RECEIPT) ? undefined : item.lastOutput
+  const ran = item.status !== "active" && item.lastRunAt !== undefined && !hasFailed(item, now)
 
   return (
     <Screen onRefresh={refresh} reading>
@@ -186,7 +190,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
           trailing={<StatusPill tone={toneOf(item, now)}>{STATUS_TEXT.get(item.status) ?? item.status}</StatusPill>}
         />
         <ListRow subtitle={triggerWithZone(item)} title="Runs" />
-        {away ? null : <ListRow subtitle={automationNow(item, now)} title="Now" />}
+        {away || ran ? null : <ListRow subtitle={automationNow(item, now)} title="Now" />}
         {item.lastRunAt === undefined ? null : (
           <ListRow subtitle={`${ago(item.lastRunAt, now)} · ${runCounts(item)}`} title="Last run" />
         )}
@@ -200,10 +204,10 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
           <Markdown text={item.action.type === "prompt" ? item.action.prompt : fenced(item.action.code, "js")} />
         </View>
       </Section>
-      {item.lastOutput === undefined ? null : (
+      {output === undefined ? null : (
         <Section title="Last output">
           <View style={styles.block}>
-            <Txt>{item.lastOutput}</Txt>
+            <Txt>{output}</Txt>
           </View>
         </Section>
       )}

@@ -1,8 +1,8 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Api, LaunchRequest } from "@vibest/app-api/api"
+import type { Api, LaunchRequest, VibestAutomation } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
-import { demoAsks, demoHarnesses } from "@vibest/app-api/demo-data"
+import { demoAsks, demoAutomations, demoHarnesses } from "@vibest/app-api/demo-data"
 import type { LastSeen } from "@vibest/app-api/fleet"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -679,5 +679,33 @@ describe("phone app", () => {
     await screen.findByText("Summarise yesterday's merged PRs")
     await user.click(await button("Run now"))
     expect(await screen.findByText(/^now · /)).toBeTruthy()
+  })
+
+  it("says once when an automation ran and to whom it sent, and keeps its output and errors", async () => {
+    const [gate] = demoAutomations(Date.now())
+
+    const show = async (change: Partial<VibestAutomation>) => {
+      cleanup()
+
+      const item = { ...gate!, environmentId: DEMO_MACHINE, ...change }
+
+      open({ automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [item] : []) }).show(
+        <AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />,
+      )
+      await screen.findByText("Ship 1.4, the session that created it")
+      expect(screen.getByText("Last run")).toBeTruthy()
+    }
+
+    await show({ status: "done", lastOutput: `Sent prompt to ${DEMO.release}` })
+    expect(screen.queryByText("Now")).toBeNull()
+    expect(screen.queryByText("Last output")).toBeNull()
+
+    await show({ status: "active" })
+    expect(screen.getByText(/^Next run /)).toBeTruthy()
+    expect(screen.getByText("CI green on 431fcee")).toBeTruthy()
+
+    await show({ status: "paused", lastOutcome: "failed", lastOutput: "The session was archived" })
+    expect(screen.getByText("Last run failed")).toBeTruthy()
+    expect(screen.getByText("The session was archived")).toBeTruthy()
   })
 })
