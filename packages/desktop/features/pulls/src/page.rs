@@ -17,6 +17,7 @@ use vibest_state::start::pull_task;
 use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::{badge, icon_button, pill};
 use vibest_ui::style::{
     CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_MD, SIZE_ICON_SM,
@@ -81,7 +82,7 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .children((!notice.is_empty()).then(|| cut(notice, notice_tone(app, notice, p)).key("pull-notice")))
         .children(next::line(app, id, page, k, p))
         .child(tabs(cx, id, Some(detail), page.section, p))
-        .child(part(app, id, pull, page, detail, k, p))
+        .child(at_once(part(app, id, pull, page, detail, k, p)))
 }
 
 fn header(
