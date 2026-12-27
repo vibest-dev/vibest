@@ -197,3 +197,53 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     let page = pulls.page().unwrap();
     assert_eq!((page.next.as_ref(), page.refused.as_ref()), (None, None));
 }
+
+#[tokio::test]
+async fn the_open_pull_requests_are_shown_also_when_github_does_not_answer_for_the_others() {
+    let is_back = Arc::new(AtomicBool::new(false));
+    let answers = is_back.clone();
+    let exec = Exec::fake(move |command| {
+        if asks(command, "states: OPEN") {
+            let pull = json!({ "number": 14, "title": "Wait longer", "url": PULL, "state": "OPEN", "isDraft": false,
+                "additions": 1, "deletions": 1, "updatedAt": "2026-02-03T12:00:00Z", "headRefName": "fix/retry",
+                "mergeable": "MERGEABLE", "reviewDecision": null, "commits": { "nodes": [] } });
+            replied(&json!({ "pullRequests": { "totalCount": 1, "nodes": [pull] } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else if answers.load(Ordering::Relaxed) {
+            replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
+        } else {
+            Output {
+                code: Some(1),
+                stderr: "gh: HTTP 502".into(),
+                ..Output::default()
+            }
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd(), exec).await;
+    store.open(Page::Project("github.com/me/shop".into()));
+    store.show_tab(PanelTab::Prs);
+    let item = Some(store.panel().focused().active());
+    let mut pulls = PullsPage::default();
+    let said = |pulls: &PullsPage| {
+        let list = &pulls.list()?.list;
+        list.at?;
+        let numbers: Vec<u64> = list.value.as_ref()?.rows.iter().map(|row| row.number).collect();
+        Some((list.notice.clone(), numbers))
+    };
+    until(&woken, || {
+        pulls.poll(&store, item);
+        said(&pulls).is_some()
+    })
+    .await;
+    assert_eq!(said(&pulls), Some(("GitHub did not answer".into(), vec![14])));
+
+    is_back.store(true, Ordering::Relaxed);
+    pulls.refresh(&store);
+    until(&woken, || {
+        pulls.poll(&store, item);
+        said(&pulls).is_some()
+    })
+    .await;
+    assert_eq!(said(&pulls), Some((String::new(), vec![14])));
+}

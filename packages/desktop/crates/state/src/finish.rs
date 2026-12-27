@@ -8,7 +8,7 @@ use serde_json::Value;
 use vibest_api::types::{AutomationInfo, AutomationStatus};
 
 use crate::pulls::{
-    CheckState, GitHubState, Nodes, OFFLINE, Progress, PullDetail, PullState, gh_failed, github_pull, pull_state,
+    CheckState, GitHubState, NO_ANSWER, Nodes, Progress, PullDetail, PullState, gh_failed, github_pull, pull_state,
     reply, repository_query,
 };
 use crate::start::pull_task;
@@ -364,7 +364,7 @@ fn merge(now: &NextPull, pull: &PullDetail, (way, commits): (&str, &str)) -> Act
 pub fn gh_refused(code: i32, stderr: &str, machine: Option<&str>) -> String {
     let what_to_do = gh_failed(code, stderr, machine);
     match stderr.trim().strip_prefix("gh: ") {
-        Some(why) if what_to_do == OFFLINE => why.into(),
+        Some(why) if what_to_do == NO_ANSWER => why.into(),
         _ => what_to_do,
     }
 }

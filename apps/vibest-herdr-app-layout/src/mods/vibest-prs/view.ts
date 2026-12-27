@@ -7,7 +7,7 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import { chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
-import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -56,7 +56,11 @@ export interface PullListUi {
   readonly toggleFilter: (kind: "states" | "blockers" | "agents", value: string, cx: Context) => void
   readonly toggleGroup: (state: PullState, cx: Context) => void
   readonly open: (row: PullRow, keep: boolean) => void
+  readonly refresh: ((cx: Context) => void) | null
 }
+
+const refreshButton = (t: Theme, refresh: (cx: Context) => void): Element =>
+  iconButton(t, "prs-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh", refresh).tooltip("Refresh")
 
 const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
   const done = pull.state === "merged" || pull.state === "closed"
@@ -332,6 +336,7 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
         .trigger(trigger)
         .when(open, (el) => el.content(filterMenu(t, ui))),
     )
+    .when(ui.refresh !== null, (el) => el.child(refreshButton(t, ui.refresh!)))
 }
 
 export const pullListView = (t: Theme, ui: PullListUi): Element => {
@@ -346,7 +351,14 @@ export const pullListView = (t: Theme, ui: PullListUi): Element => {
     .text_color(t.muted)
 
   if (!ui.total) {
-    if (ui.notice) return body.child(readable("prs-note", ui.notice).px(CONTROL_INSET_X))
+    if (ui.notice)
+      return body.child(
+        h_flex()
+          .items_center()
+          .gap(INLINE_GAP_TIGHT)
+          .child(readable("prs-note", ui.notice).flex_1().min_w(0).px(CONTROL_INSET_X))
+          .when(ui.refresh !== null, (el) => el.child(refreshButton(t, ui.refresh!))),
+      )
 
     if (ui.loading) return body.child(readable("prs-loading", "Loading pull requests…").px(CONTROL_INSET_X))
 

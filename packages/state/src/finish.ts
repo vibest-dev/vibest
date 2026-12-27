@@ -3,7 +3,7 @@ import { githubPull, type PullState } from "./github-pull.ts"
 import {
   ghFailed,
   type GitHubState,
-  OFFLINE,
+  NO_ANSWER,
   PROGRESS_LABELS,
   type PullDetail,
   pullState,
@@ -292,7 +292,7 @@ export const ghRefused = (code: number, stderr: string, machine: string | null):
   const what = ghFailed(code, stderr, machine)
   const why = /^gh: ([^]*)$/.exec(stderr.trim())?.[1]
 
-  return why !== undefined && what === OFFLINE ? why : what
+  return why !== undefined && what === NO_ANSWER ? why : what
 }
 
 const holding = (folders: readonly string[], folder: string): string | undefined =>

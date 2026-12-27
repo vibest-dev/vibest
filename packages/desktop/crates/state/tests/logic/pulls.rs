@@ -20,16 +20,19 @@ pub fn answer(call: &str, input: &Value) -> Value {
             input,
             "repositories"
         ))),
-        "listQuery" => json!(list_query(&arg::<Vec<String>>(input, "repositories"))),
+        "listQuery" => json!(list_query(&arg::<Vec<String>>(input, "repositories"), arg(input, "of"))),
         "detailQuery" => json!(detail_query(text(input, "repository"), arg(input, "number"))),
-        "pullRows" => json!(
-            pull_rows(
+        "pullRows" => {
+            let (rows, total) = pull_rows(
                 &input["reply"].to_string(),
                 &arg::<Vec<GitHubRepository>>(input, "repositories"),
                 &arg::<Vec<OwnerSession>>(input, "owners"),
             )
-            .unwrap()
-        ),
+            .unwrap();
+            let mut list: PullList = arg(input, "known");
+            list.renew(arg(input, "of"), rows, total);
+            json!(list)
+        }
         "pullGroups" => {
             let filter = PullFilter {
                 query: arg(input, "query"),
