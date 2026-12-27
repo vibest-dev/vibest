@@ -19,3 +19,11 @@ it("keeps the open project when its last session or native tab exits", () => {
     projectAfterLastTab(shown, [{ ...group, tops: [sessionOf({ sessionId: "other", address: "t1" })] }], []),
   ).toBeNull()
 })
+
+it("returns to the project when its last terminal closes, not while its space is still there", () => {
+  const group = projectGroups(mockState(0))[0]!
+  const shown = { projectKey: group.key, spaceId: "vibest-prj_1", tabId: "tb1", session: null }
+
+  expect(projectAfterLastTab(shown, [group], [])).toBe(group)
+  expect(projectAfterLastTab(shown, [group], [{ active: true, id: "vibest-prj_1", tabs: [] }])).toBeNull()
+})

@@ -1,5 +1,5 @@
 import { githubRepositories } from "./github-pull.ts"
-import { activeProjectMember, type ProjectGroup } from "./project-groups.ts"
+import { activeProjectMember, type ProjectGroup, type ProjectMember } from "./project-groups.ts"
 import type { StartPlace } from "./project-page.ts"
 import type { VibestSession } from "./vibest-model.ts"
 
@@ -57,7 +57,7 @@ export interface Place {
 }
 
 export const placeIn = (
-  chosen: { readonly group: ProjectGroup; readonly top: VibestSession | null },
+  chosen: { readonly group: ProjectGroup; readonly top: VibestSession | null; readonly member?: ProjectMember },
   focus: { readonly group: ProjectGroup; readonly session: VibestSession } | null,
   page: StartPlace | undefined,
 ) => {
@@ -67,7 +67,7 @@ export const placeIn = (
     ? chosen.group.members.find(
         (m) => m.environmentId === page.environmentId && m.project.project.projectId === page.projectId,
       )
-    : activeProjectMember(chosen.group, session)
+    : (chosen.member ?? activeProjectMember(chosen.group, session))
 
   if (!member || member.machine === undefined) return null
 

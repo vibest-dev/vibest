@@ -2,16 +2,23 @@ import { archiveFailure, archiveOffer } from "@vibest/state/archive-failure"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import { machineLinkRows, upgradeSpace } from "@vibest/state/machine-links"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import { type MemberRow, sidebarRows } from "@vibest/state/sidebar-rows"
+import { downEnvironments, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
+import { pendingEnvironments } from "@vibest/state/watch-state"
 import { type AsyncContext, type Context } from "gpui-kit"
-import { checking, focused, notify, openOverlay, pickFolder, run, spaces } from "herdr"
+import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
 
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
+import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
+import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
   closeActiveTab,
-  newTop,
+  focusProjectTab,
   openProject,
+  openTerminal,
+  openTerminals,
   type Selected,
   selected,
   selectTabIndex,
@@ -21,6 +28,7 @@ import {
   viewMode,
 } from "../../shared/session-ui.ts"
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
 import type { ProjectsUi } from "./projects-view.ts"
 
 const HINT_MS = 2000
@@ -85,6 +93,25 @@ export class Projects implements ProjectsUi {
     else run("tab.new", { space, name, argv: [...argv] })
   }
 
+  fold(projectKey: string, folded: boolean): void {
+    const others = viewState.openProjects.get().filter((key) => key !== projectKey)
+
+    viewState.openProjects.set(folded ? others : [...others, projectKey])
+  }
+
+  openRow(row: MemberRow, cx: Context): void {
+    if (row.kind === "terminal") return openTerminal(row.shell)
+
+    const state = this.feed.state
+
+    if (focusProjectTab(row.projectKey, row.entry, projectGroups(state), state.sessions, cx)) return
+
+    const live = state.sessions.find((s) => sameSession(s.session, row))
+    const note = row.down ?? (live ? hiddenTerminalNote(state, live.session) : null)
+
+    if (note) notify({ title: note, level: "warning" })
+  }
+
   startAdded(groups: readonly ProjectGroup[]): void {
     const group = groups.find((g) =>
       g.members.some(
@@ -97,8 +124,7 @@ export class Projects implements ProjectsUi {
 
     this.addedProjectId = null
 
-    if (group.tops.length === 0) newTop(group, false)
-    else openProject(group, this.cx)
+    openProject(group, this.cx)
   }
 
   archiveGroup(group: ProjectGroup, force = false): void {
@@ -206,6 +232,11 @@ export class Projects implements ProjectsUi {
     }
   }
 
+  closeCard(cx: Context): void {
+    this.lastHovered = null
+    cx.notify()
+  }
+
   watchCtrl(held: boolean, cx: Context): void {
     if (!held) {
       this.ctrlAt = null
@@ -249,9 +280,21 @@ export class Projects implements ProjectsUi {
     }
 
     const linkRows = watching ? machineLinkRows(state.environments) : []
-    const chosen = this.selected
-    const projectIndex = chosen === null ? -1 : groups.findIndex((g) => g.key === chosen.group.key)
 
-    return { groups, linkRows, note: state.note, projectIndex }
+    const rows = sidebarRows({
+      state,
+      groups,
+      tabs: liveProjectTabs({
+        groups,
+        pendingEnvironments: pendingEnvironments(state, this.feed.harnesses),
+        downEnvironments: downEnvironments(state),
+      }),
+      openProjects: viewState.openProjects.get(),
+      terminals: checking() ? [] : openTerminals(groups),
+      pinnedTerminals: pinnedTerminals(terminals()),
+      selected: this.selected,
+    })
+
+    return { rows, linkRows, note: state.note }
   }
 }
