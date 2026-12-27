@@ -1,0 +1,63 @@
+walk/walk_cli_daily.py
+  s_34fd1977dd7dc3::t_0ec267ffccb3f2 1-332
+walk/Dockerfile.gui
+  s_34fd1977dd7dc3::t_18234034630886 1-10
+walk/Dockerfile.base
+  s_34fd1977dd7dc3::t_60a0c7e61c5f35 1-12
+walk/common.py
+  s_34fd1977dd7dc3::t_5dbf4346bd1735 1-134
+walk/walk_herdr_app.py
+  s_34fd1977dd7dc3::t_d15d49d5489a3a 1-359
+walk/run_containers.sh
+  s_34fd1977dd7dc3::t_ceee83ad3d8209 10
+  s_34fd1977dd7dc3::t_daa78e8501d325 1-9,11-69,73-256
+  s_34fd1977dd7dc3::t_182cecd3655dab 70-72
+walk/ax.py
+  s_34fd1977dd7dc3::t_ce0722ac76b807 1-43
+walk/model.mjs
+  s_34fd1977dd7dc3::t_7f665c4772f690 1-363
+walk/screen_timer.py
+  s_34fd1977dd7dc3::t_ce0722ac76b807 1-186
+walk/walk_cli_disrupt.py
+  s_34fd1977dd7dc3::t_ea1ef7b88060cf 1-233,235-277,279-343
+  s_34fd1977dd7dc3::t_c49e4ae54462d0 234,278
+.github/workflows/walk-r20.yml
+  s_34fd1977dd7dc3::t_4c78583e736fca 1-43
+walk/pt.py
+  s_34fd1977dd7dc3::t_ce0722ac76b807 1-53
+walk/gui_driver.py
+  s_34fd1977dd7dc3::t_5131c0aa5f7136 1-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7068e24ed38785e3ace1b300404fced3ee940caf",
+  "prompts": {},
+  "sessions": {
+    "s_34fd1977dd7dc3": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2c1c4915-35de-43dd-968e-8b01a1172ad3",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_0ec267ffccb3f2": 1,
+    "t_18234034630886": 1,
+    "t_182cecd3655dab": 1,
+    "t_4c78583e736fca": 1,
+    "t_5131c0aa5f7136": 1,
+    "t_5dbf4346bd1735": 1,
+    "t_60a0c7e61c5f35": 1,
+    "t_7f665c4772f690": 1,
+    "t_ba64b93bd1629e": 1,
+    "t_c49e4ae54462d0": 1,
+    "t_ce0722ac76b807": 1,
+    "t_ceee83ad3d8209": 1,
+    "t_d15d49d5489a3a": 1,
+    "t_daa78e8501d325": 1,
+    "t_ea1ef7b88060cf": 1
+  }
+}
