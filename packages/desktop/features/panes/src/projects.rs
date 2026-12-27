@@ -84,7 +84,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
             &key,
             &p,
             move |app, moved: &MovedProject, side| offered(app, &moved.0, &over, side),
-            move |app, moved: &MovedProject, side, _| app[&STORE].put_project(&moved.0, &onto, side),
+            move |app, moved: &MovedProject, side, _| app[&STORE].put_group(&moved.0, &onto, side),
         ));
     }
     let dividers = can_move.then(|| layout.dividers()).into_iter().flatten();

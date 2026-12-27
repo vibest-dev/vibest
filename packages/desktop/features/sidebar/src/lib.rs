@@ -10,12 +10,13 @@ mod machines;
 mod projects;
 
 use rune::{Cursor, Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Kit, KitCx as _, MenuItem, context_menu};
-use vibest_client::store::{Page, STORE};
+use rune_kit::{Kit, KitCx as _, MenuEntry, MenuItem, context_menu};
+use vibest_client::store::{Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::machine_link_rows;
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button};
@@ -31,11 +32,17 @@ const SIDE: f32 = 4.0;
 const PAD: f32 = 8.0;
 const BOTTOM: f32 = 16.0;
 
-type GroupItems = fn(&App, &ProjectGroup, &Kit, bool) -> Vec<El>;
+#[derive(Clone, Copy)]
+pub struct Rows {
+    pub items: fn(&App, &ProjectGroup, &[&TabEntry], &Kit, bool) -> Vec<El>,
+    pub single: fn(&App, &ProjectGroup, Option<&TabEntry>, El, &Kit) -> El,
+    pub menu: fn(&App, &str, &str, bool) -> Vec<MenuEntry>,
+    pub program: fn(&Store, &ProjectGroup, &str) -> &'static vibest_ui::apps::Row,
+}
 
 #[derive(Default)]
 struct Sidebar {
-    items: Option<GroupItems>,
+    rows: Option<Rows>,
     /// The project whose menu is open.
     menu: Option<projects::Open>,
     /// Where the menu of the list itself is open.
@@ -59,8 +66,8 @@ pub fn register(app: &mut Builder) {
     projects::register(app);
 }
 
-pub fn join(app: &mut App, items: GroupItems) {
-    app[&SIDEBAR].items = Some(items);
+pub fn join(app: &mut App, rows: Rows) {
+    app[&SIDEBAR].rows = Some(rows);
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {

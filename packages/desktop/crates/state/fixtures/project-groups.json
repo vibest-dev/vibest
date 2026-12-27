@@ -54,6 +54,28 @@
                 "identity": "github.com/acme/website"
               }
             ]
+          },
+          {
+            "projectId": "prj_000000000008FixtureFixture",
+            "directory": "/Users/me/code/website-accessibility-review",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/code/website-accessibility-review",
+                "identity": "github.com/acme/website-accessibility-review"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_000000000009FixtureFixture",
+            "directory": "/Users/me/code/playground",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/code/playground",
+                "identity": "github.com/acme/playground"
+              }
+            ]
           }
         ],
         "sessions": [
@@ -231,6 +253,31 @@
             "state": "running",
             "createdAt": 1799999940000,
             "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000008FixtureFixture",
+            "projectId": "prj_000000000008FixtureFixture",
+            "parentSessionId": null,
+            "title": "Review the homepage",
+            "agent": "coordinator",
+            "harness": "gemini",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t8"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799998000000,
+            "activeAt": 1799998000000
           }
         ],
         "statuses": [
@@ -310,6 +357,18 @@
             "environmentId": "00000000-0000-4000-8000-000000000001",
             "sessionId": "ses_000000000007FixtureFixture",
             "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000008FixtureFixture",
+            "status": "blocked",
             "git": {
               "type": "known",
               "branch": "main",

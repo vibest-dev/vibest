@@ -1,0 +1,23 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.15,
+      "type": "move",
+      "key": "project-github.com/acme/notebook"
+    },
+    {
+      "t": 0.85,
+      "type": "move",
+      "key": "project-github.com/acme/notebook"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"new-session-github.com/acme/notebook\")",
+    "any(.elements[]; .text == \"Draft release notes\")",
+    "all(.elements[]; .key != \"project-preview\")"
+  ]
+}

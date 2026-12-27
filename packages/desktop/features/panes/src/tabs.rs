@@ -192,118 +192,135 @@ fn sidebar_line(p: &Palette) -> El {
 }
 
 /// Closed groups get a short strip of icons. The hover card and open group share the actual rows.
-pub fn group_items(app: &App, group: &ProjectGroup, k: &Kit, expanded: bool) -> Vec<El> {
+pub fn group_items(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], k: &Kit, expanded: bool) -> Vec<El> {
     let store = &app[&STORE];
-    let project = &group.key;
-    let tabs = store.group_rows(project);
     if !expanded {
         return tabs
-            .into_iter()
+            .iter()
             .take(3)
             .map(|tab| apps::tile(app_of(store, group, &tab.key()), SIZE_ICON_SM, None, k))
             .collect();
     }
-    let p = k.ext::<Palette>();
-    let marked = |key| store.group_row_key(key);
-    let selected = store.shown_key().map(marked);
-    let shown: Vec<_> = store.shown_terminals().into_iter().map(marked).collect();
-    let mut rows = vec![];
+    let mut rows = Vec::with_capacity(tabs.len() + 1);
     for tab in tabs {
-        let key = tab.key();
-        let active = selected.as_ref() == Some(&key);
-        let line = group_row(app, group, tab, active, k);
-        rows.push(if active {
-            line.fill(p.selected)
-        } else if shown.contains(&key) {
-            line.fill(p.accent)
-        } else {
-            line
-        });
+        rows.push(group_row(app, group, tab, None, k));
     }
-    let add = sidebar_line(&p)
+    rows.push(add_session(app, &group.key, false, k));
+    rows
+}
+
+fn add_session(app: &App, project: &str, compact: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let add = if compact {
+        row()
+            .size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)
+            .center()
+            .radius(RADIUS_SM)
+            .hover_fill(p.accent)
+            .cursor(Cursor::Pointer)
+    } else {
+        sidebar_line(&p)
+    };
+    let add = add
         .key(format!("new-session-{project}"))
         .label("New session")
         .focusable(true)
         .child(icon(&icons::PLUS, SIZE_TILE_SM).color(p.muted_foreground))
-        .child(label("New session", &p).color(p.muted_foreground));
-    rows.push(opens(
+        .children((!compact).then(|| label("New session", &p).color(p.muted_foreground)));
+    opens(
         app,
         project,
-        store.focused_row(project),
-        MenuOf::New(project.clone()),
+        app[&STORE].focused_row(project),
+        MenuOf::New(project.to_owned()),
         add,
         k,
-    ));
-    rows
+    )
 }
 
-fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &Kit) -> El {
+/// A lone session uses the project's name, tile and context menu instead of its own.
+pub fn single(app: &App, group: &ProjectGroup, tab: Option<&TabEntry>, line: El, k: &Kit) -> El {
+    let line = if let Some(tab) = tab {
+        group_row(app, group, tab, Some(line), k)
+    } else {
+        let project = group.key.clone();
+        let active = app[&STORE].group().is_some_and(|shown| shown.key == project);
+        let line = line
+            .focus_selected(active)
+            .a11y_selected(active)
+            .on_press(move |app: &mut App| app[&STORE].open_start(&project, None));
+        if active {
+            line.fill(k.ext::<Palette>().selected)
+        } else {
+            line
+        }
+    };
+    let adding = app[&PANES].is_open(&MenuOf::New(group.key.clone()));
+    line.children(
+        (adding || hover::current(app) == Some(group.key.as_str())).then(|| add_session(app, &group.key, true, k)),
+    )
+}
+
+fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, project_line: Option<El>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let state = &store.snapshot().state;
-    let (key, on) = (tab.key(), tab.environment_id());
-    let name_here = format!("session-row-{key}");
-    let quiet = if is_on { p.muted_foreground } else { p.dim };
-    let is_down = environment_down(state, on).is_some();
-    let status = store.status_of(&key).unwrap_or(AgentStatus::Idle);
-    let ink = if is_down || store.has_ended(&key) {
-        quiet
-    } else if is_on {
-        p.foreground
-    } else {
-        p.muted_foreground
+    let key = tab.key();
+    let active = store.shown_key().is_some_and(|pane| store.group_row_key(pane) == key);
+    let single = project_line.is_some();
+    let about = about(store, group, tab);
+    let line = match project_line {
+        Some(line) => line.label(format!("{} · {about}", group.label)),
+        None => row_contents(app, group, tab, active, k)
+            .label(about.as_str())
+            .help(about.as_str()),
     };
-    let pin = (store.pinned(&key) == Some(true)).then(|| icon(&icons::PIN, SIZE_ICON_XS).color(quiet));
-    let close = (tab.closable() && app[&PANES].hovered.as_ref() == Some(&key)).then(|| {
-        let (project, key) = (group.key.clone(), key.clone());
-        let press = move |app: &mut App| {
-            let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
-            close(app, closing);
-        };
-        close_button(format!("close-{name_here}"), "Close", press, k)
-    });
-    let chosen = (group.key.clone(), key.clone());
-    let renamed = chosen.clone();
+    let line = if active {
+        line.fill(p.selected)
+    } else if store
+        .shown_terminals()
+        .into_iter()
+        .any(|pane| store.group_row_key(pane) == key)
+    {
+        line.fill(p.accent)
+    } else {
+        line
+    };
+    let status = store.status_of(&key).unwrap_or(AgentStatus::Idle);
+    let owner = group.key.clone();
+    let line = line
+        .children(status_word(status, &p))
+        .focus_selected(active)
+        .a11y_selected(active)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            hover::press(app, tx);
+            app[&STORE].select_tab(&owner, &key);
+        });
+    if single {
+        return line;
+    }
     let moved = Moved {
         project: group.key.clone(),
         part: Part::Tab(tab.clone()),
     };
-    let about = about(store, group, tab);
-    let owner = group.key.clone();
-    let card = sidebar_line(&p)
-        .key(name_here)
-        .focusable(true)
-        .focus_selected(is_on)
-        .a11y_selected(is_on)
-        .label(about.as_str())
-        .help(about.as_str())
-        .opacity(if is_down { 0.6 } else { 1. })
-        .child(apps::tile(app_of(store, group, &key), SIZE_TILE_SM, None, k))
-        .child(label(tab.label(), &p).grow(1.).color(ink))
-        .children(pin)
-        .children(machine(store, tab, &p))
-        .children(status_word(status, &p))
-        .children(close)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            hover::press(app, tx);
-            app[&STORE].select_tab(&chosen.0, &chosen.1);
-        })
-        .on_double_press(move |app: &mut App| rename(app, &renamed.0, &renamed.1))
-        .on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
-            hover::press(app, tx);
-            app[&PANES].open_menu(MenuOf::Tab(owner.clone(), key.clone(), at.x, at.y));
-        });
     let card = if tab.closable() {
         let id = tab.key();
-        card.on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-            if inside {
-                app[&PANES].hovered = Some(id.clone());
-            } else if app[&PANES].hovered.as_ref() == Some(&id) {
-                app[&PANES].hovered = None;
-            }
-        })
+        let close = (app[&PANES].hovered.as_ref() == Some(&id)).then(|| {
+            let (project, key) = (group.key.clone(), id.clone());
+            let press = move |app: &mut App| {
+                let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
+                close(app, closing);
+            };
+            close_button(format!("close-session-row-{id}"), "Close", press, k)
+        });
+        line.children(close)
+            .on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
+                if inside {
+                    app[&PANES].hovered = Some(id.clone());
+                } else if app[&PANES].hovered.as_ref() == Some(&id) {
+                    app[&PANES].hovered = None;
+                }
+            })
     } else {
-        card
+        line
     };
     let (project, to) = (group.key.clone(), tab.key());
     let (accepts, target) = (project.clone(), tab.clone());
@@ -323,6 +340,39 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
             }
         },
     )
+}
+
+fn row_contents(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let state = &store.snapshot().state;
+    let (key, on) = (tab.key(), tab.environment_id());
+    let name_here = format!("session-row-{key}");
+    let quiet = if is_on { p.muted_foreground } else { p.dim };
+    let is_down = environment_down(state, on).is_some();
+    let ink = if is_down || store.has_ended(&key) {
+        quiet
+    } else if is_on {
+        p.foreground
+    } else {
+        p.muted_foreground
+    };
+    let pin = (store.pinned(&key) == Some(true)).then(|| icon(&icons::PIN, SIZE_ICON_XS).color(quiet));
+    let renamed = (group.key.clone(), key.clone());
+    let owner = group.key.clone();
+    sidebar_line(&p)
+        .key(name_here)
+        .focusable(true)
+        .opacity(if is_down { 0.6 } else { 1. })
+        .child(apps::tile(app_of(store, group, &key), SIZE_TILE_SM, None, k))
+        .child(label(tab.label(), &p).grow(1.).color(ink))
+        .children(pin)
+        .children(machine(store, tab, &p))
+        .on_double_press(move |app: &mut App| rename(app, &renamed.0, &renamed.1))
+        .on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
+            hover::press(app, tx);
+            app[&PANES].open_menu(MenuOf::Tab(owner.clone(), key.clone(), at.x, at.y));
+        })
 }
 
 /// Asks for the name of a tab.

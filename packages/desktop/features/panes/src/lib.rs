@@ -30,7 +30,8 @@ pub use peek::{close as close_look, look_into};
 pub use projects::view;
 use start::Start;
 use tab_menu::Stopping;
-pub use tabs::group_items;
+pub use tab_menu::entries as row_menu;
+pub use tabs::{app_of, group_items, single};
 
 /// The terminals of panes. Another part of the app has them, and the app hands them over with [`join`]. A pane is empty
 /// without them.
@@ -285,7 +286,7 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let project = app[&STORE].group().map(|group| group.key.as_str()).unwrap_or_default();
     let entries = match of {
         MenuOf::New(owner) => tabs::new_entries(app, owner, &k),
-        MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab),
+        MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab, true),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
         MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, &k),

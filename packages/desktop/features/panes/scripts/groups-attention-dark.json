@@ -1,0 +1,17 @@
+{
+  "fixture": "../state/fixtures/attention.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "attention"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000020FixtureFixture\")"
+  ]
+}

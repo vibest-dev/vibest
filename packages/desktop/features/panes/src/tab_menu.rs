@@ -49,7 +49,7 @@ pub fn register(app: &mut Builder) {
 }
 
 /// The menu of a session's or a terminal's tab.
-pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
+pub fn entries(app: &App, project: &str, key: &str, open_beside: bool) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(layout) = store.terminal_layout(project) else {
         return vec![];
@@ -62,7 +62,9 @@ pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
     let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
         tabs::rename(app, &renamed.0, &renamed.1);
     })];
-    entries.extend(splits(project, tab, layout.focused().current()));
+    if open_beside {
+        entries.extend(splits(project, tab, layout.focused().current()));
+    }
     entries.push(MenuEntry::Separator);
     entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
         app[&STORE].put_away(&put_away.0, &put_away.1);

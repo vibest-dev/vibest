@@ -249,11 +249,24 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             app[&STORE].open_start(project, None);
         }));
     let used = store.group().filter(|used| used.key != group.key);
+    let tabs = store.group_rows(&open.project);
+    if let ([tab], Some(rows)) = (tabs.as_slice(), app[&SIDEBAR].rows) {
+        let entries = (rows.menu)(app, &open.project, &tab.key(), used.is_none());
+        menu = menu.separator();
+        for entry in entries {
+            menu = match entry {
+                MenuEntry::Item(item) => menu.item(item.on_select(|app: &mut App| app[&SIDEBAR].menu = None)),
+                MenuEntry::Separator => menu.separator(),
+                MenuEntry::Label(label) => menu.group_label(label),
+                MenuEntry::Custom(content) => menu.custom(content),
+            };
+        }
+    }
     if let Some(used) = used.map(|used| used.key.clone()) {
         let beside = |name, label, side| {
             let used = used.clone();
             item(name, label, move |app, project, _| {
-                app[&STORE].put_project(project, &used, Some(side));
+                app[&STORE].put_group(project, &used, Some(side));
             })
         };
         menu = menu
@@ -272,7 +285,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
-    if store.all_tabs(&open.project).any(TabEntry::closable) {
+    if tabs.len() > 1 && store.all_tabs(&open.project).any(TabEntry::closable) {
         menu = menu.item(item("close-extra", "Close extra tabs", |app, project, _| {
             close_extra(app, project)
         }));
@@ -371,7 +384,27 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .children(places)
         .child(el().w_full().h(1.0).fill(p.border))
         .child(agents);
-    let body = if expanded(store, &group.key) {
+    let tabs = store.group_rows(&group.key);
+    let body = if let ([tab], Some(rows)) = (tabs.as_slice(), sidebar.rows) {
+        let program = (rows.program)(store, group, &tab.key());
+        let machine = group
+            .members
+            .iter()
+            .find(|member| member.place.environment_id == tab.environment_id())
+            .and_then(|member| member.place.label.as_deref())
+            .unwrap_or(vibest_state::model::HERE);
+        col()
+            .w_full()
+            .padding(CARD_PAD)
+            .gap(INLINE_GAP_TIGHT)
+            .child(text(tab.label()).font(TEXT_SM_MEDIUM).color(p.foreground).wrap())
+            .child(
+                text(format!("{} · {machine}", program.name))
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .wrap(),
+            )
+    } else if tabs.is_empty() || expanded(store, &group.key) {
         body
     } else {
         col()
@@ -381,7 +414,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .padding(INLINE_GAP_TIGHT)
             .gap(INLINE_GAP_TIGHT)
             .scroll(ScrollSpec::default())
-            .children(items(app, group, &k, true))
+            .children(items(app, group, &tabs, &k, true))
     };
     HoverCard::new("project-card")
         .anchor_key(row_key(&group.key))
@@ -451,18 +484,63 @@ fn toggle(app: &mut App, project: &str) {
     store.keep(OPEN_GROUPS, open);
 }
 
-fn items(app: &App, group: &ProjectGroup, k: &Kit, expanded: bool) -> Vec<El> {
+fn items(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], k: &Kit, expanded: bool) -> Vec<El> {
     app[&SIDEBAR]
-        .items
-        .map_or_else(Vec::new, |draw| draw(app, group, k, expanded))
+        .rows
+        .map_or_else(Vec::new, |rows| (rows.items)(app, group, tabs, k, expanded))
 }
 
 pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
+    let project = group.key.clone();
+    let asked = project.clone();
+    let tabs = store.group_rows(&project);
+    let line = line(false, &p)
+        .label(group.full_name())
+        .key(row_key(&project))
+        .child(mark(app, group))
+        .on_secondary_press(move |app: &mut App, at, tx| {
+            hover::press(app, tx);
+            app[&SIDEBAR].menu = Some(Open {
+                project: asked.clone(),
+                at,
+                shows_colors: false,
+            });
+        });
+    let card = if tabs.len() < 2 {
+        let line = line
+            .mx(super::SIDE + INLINE_GAP_TIGHT)
+            .child(name(&group.label, &p).font(TEXT_SM_MEDIUM).grow(1.));
+        let line = match app[&SIDEBAR].rows {
+            Some(rows) => (rows.single)(app, group, tabs.first().copied(), line, k),
+            None => line,
+        };
+        movable(
+            hover::trigger(line, project.clone(), 0.4, 0.3),
+            MovedProject(project.clone()),
+            &group.label,
+        )
+    } else {
+        group_card(app, group, &tabs, line, k)
+    };
+    let accepts = project.clone();
+    between(
+        app,
+        card,
+        row_key(&project),
+        &p,
+        move |moved: &MovedProject| moved.0 != accepts,
+        move |app, moved, after| app[&STORE].place_group(&moved.0, &project, after),
+    )
+}
+
+fn group_card(app: &App, group: &ProjectGroup, tabs: &[&TabEntry], line: El, k: &Kit) -> El {
+    let store = &app[&STORE];
+    let p = k.ext::<Palette>();
     let on = store.group().is_some_and(|shown| shown.key == group.key);
     let open = expanded(store, &group.key);
-    let (opened, asked) = (group.key.clone(), group.key.clone());
+    let opened = group.key.clone();
     let title = row()
         .center_y()
         .grow(1.)
@@ -478,7 +556,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         );
     let state = project_status(&group.sessions, 0);
     let (summary, rows) = if open {
-        (None, items(app, group, k, true))
+        (None, items(app, group, tabs, k, true))
     } else {
         let word = status_label_of(state).map_or(0., |word| written(word, TEXT_XS) + INLINE_GAP_TIGHT);
         let moving = if state == AgentStatus::Working {
@@ -497,7 +575,7 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         let summary = row()
             .center_y()
             .gap(INLINE_GAP_TIGHT)
-            .children(items(app, group, k, false).into_iter().take(count))
+            .children(items(app, group, tabs, k, false).into_iter().take(count))
             .children(status_word(state, &p));
         (Some(summary), vec![])
     };
@@ -506,27 +584,19 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
     } else {
         &icons::CHEVRON_RIGHT
     };
-    let head = line(on && !open, &p)
-        .focus_selected(on)
-        .label(group.full_name())
+    let head = line
         .mx(0.)
-        .key(row_key(&group.key))
-        .child(mark(app, group))
+        .focus_selected(on)
         .child(title.child(icon(arrow, SIZE_ICON_SM).color(p.dim)))
         .children(summary)
-        .on_press(move |app: &mut App, _: &mut Tx| toggle(app, &opened))
-        .on_secondary_press(move |app: &mut App, at, tx| {
-            hover::press(app, tx);
-            app[&SIDEBAR].menu = Some(Open {
-                project: asked.clone(),
-                at,
-                shows_colors: false,
-            });
-        });
+        .on_press(move |app: &mut App, _: &mut Tx| toggle(app, &opened));
+    let head = if on && !open {
+        head.fill(p.selected).border(1., p.border)
+    } else {
+        head
+    };
     let head = hover::trigger(head, group.key.clone(), 0.4, 0.3);
-    let project = group.key.clone();
-    let accepts = project.clone();
-    let card = col()
+    col()
         .key(format!("group-{}", group.key))
         .mx(super::SIDE)
         .padding(INLINE_GAP_TIGHT)
@@ -535,13 +605,5 @@ pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .fill(p.card)
         .border(1., p.border)
         .child(movable(head, MovedProject(group.key.clone()), &group.label))
-        .children(rows);
-    between(
-        app,
-        card,
-        row_key(&project),
-        &p,
-        move |moved: &MovedProject| moved.0 != accepts,
-        move |app, moved, after| app[&STORE].place_group(&moved.0, &project, after),
-    )
+        .children(rows)
 }

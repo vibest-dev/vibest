@@ -268,6 +268,33 @@ async fn a_hidden_window_reads_nothing() {
 }
 
 #[tokio::test]
+async fn a_single_row_dropped_beside_or_in_place_of_a_project_shows_its_session() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut store, woken) = store_over(&vibestd, &json!([])).await;
+    let project = "h/cards";
+    store.open(Page::Project(project.into()));
+    until(&woken, || {
+        store.poll();
+        store.group_rows(project).len() == 3
+    })
+    .await;
+    let rows: Vec<_> = store.group_rows(project).into_iter().map(|row| row.key()).collect();
+    store.select_tab(project, &rows[0]);
+    store.put_away(project, &rows[2]);
+    store.put_away(project, &rows[1]);
+    assert_eq!(store.group_rows(project).len(), 1);
+    store.open_start(project, None);
+    store.open(Page::Project("h/focus".into()));
+    store.put_group(project, "h/focus", Some(vibest_state::split_layout::Side::Right));
+    assert!(store.shown_projects().unwrap().is_split());
+    assert_eq!(store.shown_key().as_ref(), Some(&rows[0]));
+    store.take_out_project(project);
+    store.put_group(project, "h/focus", None);
+    assert!(!store.shown_projects().unwrap().is_split());
+    assert_eq!(store.shown_key().as_ref(), Some(&rows[0]));
+}
+
+#[tokio::test]
 async fn row_commands_follow_the_sidebar_order_across_panels() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_over(&vibestd, &json!([])).await;

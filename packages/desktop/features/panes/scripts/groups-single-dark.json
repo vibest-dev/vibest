@@ -1,0 +1,25 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/notebook"
+    },
+    {
+      "t": 0.8,
+      "type": "move",
+      "x": 700,
+      "y": 600
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"project-github.com/acme/notebook\" and .itemSelected)",
+    "all(.elements[]; .key != \"group-github.com/acme/notebook\" and .key != \"new-session-github.com/acme/notebook\")",
+    "any(.elements[]; .key == \"group-github.com/acme/vibest\")",
+    "any(.elements[]; .text == \"Needs you\")"
+  ]
+}

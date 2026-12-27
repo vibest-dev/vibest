@@ -101,6 +101,14 @@ impl Store {
         }
     }
 
+    /// The sidebar line doubles as the choice of its only session, even when a helper or the start page was showing.
+    pub fn put_group(&mut self, project: &str, target: &str, side: Option<Side>) {
+        self.put_project(project, target, side);
+        if let [tab] = self.group_rows(project).as_slice() {
+            self.select_tab(project, &tab.key());
+        }
+    }
+
     /// Takes a project out of the view. What runs in it goes on, and the one used before it is in use.
     pub fn take_out_project(&mut self, project: &str) {
         let before = self.arrangement(project);

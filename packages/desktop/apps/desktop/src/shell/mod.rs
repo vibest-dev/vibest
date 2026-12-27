@@ -95,7 +95,15 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         choose: vibest_feature_chat::choose,
     };
     vibest_feature_panes::join(&mut app, terminals, chats, vibest_feature_hub::show_ask);
-    vibest_feature_sidebar::join(&mut app, vibest_feature_panes::group_items);
+    vibest_feature_sidebar::join(
+        &mut app,
+        vibest_feature_sidebar::Rows {
+            items: vibest_feature_panes::group_items,
+            single: vibest_feature_panes::single,
+            menu: vibest_feature_panes::row_menu,
+            program: vibest_feature_panes::app_of,
+        },
+    );
     panes::join(&mut app, vibest_feature_panes::look_into);
     vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
     window
