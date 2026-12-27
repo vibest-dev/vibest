@@ -1,11 +1,16 @@
 packages/core/src/automation/service.ts
   s_d3c2e3734b81bb::t_1c74c244bc56c0 6,11,30,79-80,86,495
+  s_d3c2e3734b81bb::t_e7a5e5ccceeddc 6,11,30,79-80,86,495
 packages/core/src/automation/watch.ts
   s_d3c2e3734b81bb::t_18ec257511ca56 2,7,16
+  s_d3c2e3734b81bb::t_69ef69583031a3 2,7,16
 packages/core/src/codemode/mcp-bridge.ts
   s_d3c2e3734b81bb::t_d02236828228a3 15
+  s_d3c2e3734b81bb::t_344683b7084112 15
 packages/core/src/reactor.ts
   s_d3c2e3734b81bb::t_bd23dfe93dab24 28-44,63
+  s_d3c2e3734b81bb::t_d1961cd188c30e 31,42-44,63
+  s_d3c2e3734b81bb::t_4a86b560082b9f 28-30,32-41
 ---
 {
   "schema_version": "authorship/3.0.0",
