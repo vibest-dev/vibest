@@ -26,12 +26,27 @@ const decodeStep = Schema.decodeUnknownOption(Schema.fromJsonString(Step))
 
 const RESULTS = new Set(["GENERIC", "SYSTEM_MESSAGE"])
 
+const BLOCK = /^(?=[QA]\d+: )/m
+
+const ANSWER = /^A\d+: ([\s\S]*)$/
+
+const UNANSWERED = "User Skipped"
+
+const answersIn = (text: string) => ({
+  answers: text.split(BLOCK).flatMap((block) => {
+    const answer = ANSWER.exec(block)?.[1]?.trim()
+
+    return answer === undefined ? [] : [answer === UNANSWERED ? null : answer]
+  }),
+})
+
 export const agyLine = ({ ref, text }: T.Line, isWhole: boolean) => {
   const step = Option.getOrUndefined(decodeStep(text))
 
-  if (isWhole || step === undefined || !RESULTS.has(step.type)) return { ref, step }
+  if (step === undefined || !RESULTS.has(step.type)) return { ref, step }
+  const { content = "" } = step
 
-  return { ref, step: { ...step, content: edgesOf(step.content ?? "") } }
+  return { ref, step: { ...step, content: isWhole ? content : edgesOf(content) }, recorded: answersIn(content) }
 }
 
 const KINDS = {
@@ -127,20 +142,6 @@ const inputOf = (args: Schema.JsonObject, isFull: boolean): Schema.Json => {
 
 const HEADER = /^(?:Created At: .*\n)?(?:Completed At: .*\n)?/
 
-const BLOCK = /^(?=[QA]\d+: )/m
-
-const ANSWER = /^A\d+: ([\s\S]*)$/
-
-const UNANSWERED = "User Skipped"
-
-const answersIn = (text: string) => ({
-  answers: text.split(BLOCK).flatMap((block) => {
-    const answer = ANSWER.exec(block)?.[1]?.trim()
-
-    return answer === undefined ? [] : [answer === UNANSWERED ? null : answer]
-  }),
-})
-
 const FINISHED =
   /timestamp=(\S+)[\s\S]*Task id "[^"]*\/task-(\d+)" finished with result:\n(?:Duration: .*\n)?(?:Command exited with code (\d+)\.)?/
 
@@ -206,7 +207,7 @@ export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, 
             at,
             failed: step.status === "ERROR" || step.status === "CANCELED",
             output: () => text,
-            detail: answersIn(text),
+            detail: line.recorded,
             exitCode: step.exit_code,
             files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
           })

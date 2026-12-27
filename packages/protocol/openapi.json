@@ -36301,7 +36301,7 @@
         "required": [
           "questions"
         ],
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "ClaudeAskUserQuestionOutput": {
         "type": "object",
@@ -36359,7 +36359,7 @@
             "type": "string"
           }
         },
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "ClaudeExitPlanModeOutput": {
         "type": "object",
@@ -36399,7 +36399,7 @@
         "required": [
           "todos"
         ],
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "ClaudeTodoWriteOutput": {
         "type": "object",
@@ -36445,8 +36445,7 @@
                     "required": [
                       "label",
                       "description"
-                    ],
-                    "additionalProperties": false
+                    ]
                   }
                 },
                 "multiple": {
@@ -36457,15 +36456,14 @@
                 "question",
                 "header",
                 "options"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
         "required": [
           "questions"
         ],
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "OpenCodeQuestionOutput": {
         "type": "object",
@@ -36510,15 +36508,14 @@
               "required": [
                 "content",
                 "status"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
         "required": [
           "todos"
         ],
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "OpenCodeTodoWriteOutput": {
         "type": "object",
@@ -36586,8 +36583,7 @@
                     "required": [
                       "id",
                       "label"
-                    ],
-                    "additionalProperties": false
+                    ]
                   }
                 }
               },
@@ -36595,15 +36591,14 @@
                 "id",
                 "prompt",
                 "options"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
         "required": [
           "questions"
         ],
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "GrokAskQuestionOutput": {
         "type": "object",
@@ -36621,7 +36616,11 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "The labels, and last what the person wrote; empty where they did not answer"
+                  "description": "The labels of the options"
+                },
+                "freeformText": {
+                  "type": "string",
+                  "description": "What the person wrote"
                 }
               },
               "required": [
@@ -36647,7 +36646,47 @@
             "type": "string"
           }
         },
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
+      },
+      "GrokUpdateTodosInput": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "completed",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "status"
+              ]
+            }
+          },
+          "merge": {
+            "type": "boolean",
+            "description": "The to-dos change the list by their id; they are not the whole list"
+          }
+        },
+        "required": [
+          "todos"
+        ],
+        "description": "What the program was given; it may have more fields than these"
       },
       "GrokTodosOutput": {
         "type": "object",
@@ -36708,15 +36747,14 @@
               "required": [
                 "question",
                 "options"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
         "required": [
           "questions"
         ],
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "AgyAskQuestionOutput": {
         "type": "object",
@@ -36764,15 +36802,14 @@
               "required": [
                 "title",
                 "status"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
         "required": [
           "steps"
         ],
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "PiTodoInput": {
         "type": "object",
@@ -36792,7 +36829,7 @@
         "required": [
           "action"
         ],
-        "additionalProperties": false
+        "description": "What the program was given; it may have more fields than these"
       },
       "PiTodoOutput": {
         "type": "object",
@@ -36850,8 +36887,7 @@
         "required": [
           "content",
           "status"
-        ],
-        "additionalProperties": false
+        ]
       },
       "ClaudeQuestion": {
         "type": "object",
@@ -36879,8 +36915,7 @@
               },
               "required": [
                 "label"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "multiSelect": {
@@ -36890,8 +36925,7 @@
         "required": [
           "question",
           "options"
-        ],
-        "additionalProperties": false
+        ]
       },
       "InvalidRequestErrorEncoded": {
         "type": "object",
