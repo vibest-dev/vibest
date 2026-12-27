@@ -165,7 +165,7 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
         "panels": store.saved()["panels"],
         "panelMode": "hidden",
         "mainShare": 0.5,
-        "sidebar": { "open": false, "width": 300.0, "projects": store.saved()["sidebar"]["projects"] },
+        "sidebar": { "open": false, "width": 300.0, "projects": store.saved()["sidebar"]["projects"], "pinned": [] },
         "projectColors": [],
         "agentFolds": [{ "row": RowId::session("machine", "a"), "folded": true }],
         "of a later version": [1],

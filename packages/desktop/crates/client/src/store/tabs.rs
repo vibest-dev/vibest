@@ -217,6 +217,7 @@ impl Store {
             .group_rows(&project)
             .into_iter()
             .filter(|other| std::mem::discriminant(&other.row) == std::mem::discriminant(&tab.row))
+            .filter(|other| !self.sidebar.pinned.holds(&other.row))
             .map(TabEntry::key)
             .collect();
         if let Some(at) = keys.iter().position(|k| k == &key) {

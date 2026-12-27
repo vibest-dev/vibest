@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::pins::Pins;
 use vibest_state::splits::{Item, Split};
 
 /// A project's slot in sidebar order. Mixed views precede it even when the heading itself disappears.
@@ -22,6 +23,8 @@ pub(super) struct Sidebar {
     pub open: bool,
     pub width: f32,
     pub projects: Vec<Home>,
+    #[serde(default)]
+    pub pinned: Pins,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -36,6 +39,7 @@ impl Default for Sidebar {
             open: true,
             width: SIDEBAR_WIDTH,
             projects: vec![],
+            pinned: Pins::default(),
         }
     }
 }
@@ -131,14 +135,17 @@ impl Store {
                 for tab in rows {
                     match self.split_of(&tab.row) {
                         Some(split) if mixed.contains(&split.id) => {
-                            if split.anchor == tab.row {
+                            if split.anchor == tab.row && !self.sidebar.pinned.holds(&tab.row) {
                                 section.mixed.push(split.item());
                             }
                         }
                         Some(split) if split.anchor != tab.row => {}
                         _ => {
-                            section.visible = true;
-                            section.local.push(self.item_of(&tab.row));
+                            let pinned = self.sidebar.pinned.holds(&tab.row);
+                            section.visible = !(section.single && pinned);
+                            if section.single || !pinned {
+                                section.local.push(self.item_of(&tab.row));
+                            }
                         }
                     }
                 }
@@ -148,16 +155,16 @@ impl Store {
     }
 
     pub(super) fn navigation_rows(&self) -> Vec<RowId> {
-        let mut rows = vec![];
-        for section in self.sidebar_rows() {
-            for item in section.mixed.into_iter().chain(section.local) {
-                match item {
-                    Item::Row(row) => rows.push(row),
-                    Item::Split { .. } => rows.extend(self.item_rows(&item).into_iter().cloned()),
-                }
-            }
-        }
-        rows
+        let loose = self
+            .sidebar_rows()
+            .into_iter()
+            .flat_map(|section| section.mixed.into_iter().chain(section.local))
+            .filter(|item| !self.is_pinned(item));
+        self.pinned_items()
+            .into_iter()
+            .chain(loose)
+            .flat_map(|item| self.item_rows(&item).into_iter().cloned().collect::<Vec<_>>())
+            .collect()
     }
 
     pub fn expanded(&self, project: &ProjectKey) -> bool {
