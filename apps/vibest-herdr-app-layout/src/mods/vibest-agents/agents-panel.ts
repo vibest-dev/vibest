@@ -92,6 +92,7 @@ const agentCard = (
     })
     .ml(item.depth * 16)
     .text_color(t.muted)
+    .when(s.away === true, (el) => el.opacity(0.6))
     .gap(CARD_PART_GAP)
     .child(
       h_flex()
@@ -121,7 +122,7 @@ const agentCard = (
         .when(item.pinned, (el) => el.child(cardAttribute(t, "Pinned")))
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
         .child(div().flex_1())
-        .child(statusText(t, shownStatus(s)))
+        .when(!s.away, (el) => el.child(statusText(t, shownStatus(s))))
         .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
     .when(why !== null, (el) => el.child(cardAttribute(t, why!)))

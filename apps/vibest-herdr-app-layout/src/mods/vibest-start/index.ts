@@ -1,7 +1,7 @@
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
 import type { StartTask } from "@vibest/state/project-page"
 import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable, withTask } from "@vibest/state/start"
-import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
+import { type EnvironmentPlace, isDisconnected, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking, home, knownAgents, type Program, props } from "herdr"
@@ -402,7 +402,9 @@ export default class Start extends View {
 
     if (!checking() && group) this.tiles.find([group])
 
-    const note = this.note || (listed?.failed ? "Couldn't load your coding agents" : "")
+    const away = place !== null && isDisconnected(this.feed.state, place.environmentId)
+    const failed = away ? `${place!.label} is disconnected.` : "Couldn't load your coding agents"
+    const note = this.note || (listed?.failed ? failed : "")
 
     const status = this.status(listed?.loading === true, place)
     const where = place === null ? "" : shortPath(place.directory, home())

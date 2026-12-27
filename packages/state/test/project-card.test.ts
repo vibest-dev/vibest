@@ -95,6 +95,12 @@ describe("projectCard", () => {
     expect(projectCard(group([idle, done]), "/Users/me").agents).toBe("2 agents idle")
   })
 
+  it("does not call an agent idle while its machine is away", () => {
+    const away = { ...session({ status: "working" }), away: true }
+
+    expect(projectCard(group([away]), "/Users/me").agents).toBe("1 agent")
+  })
+
   it("says only who waits for the person while no agent works", () => {
     const waiting = session({ sessionId: "a", status: "blocked" })
     const idle = session({ sessionId: "b", status: "idle" })
