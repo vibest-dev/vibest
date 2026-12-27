@@ -470,9 +470,9 @@ A message has these parts:
   `input`, and as `output` what the harness recorded, not the sentence it wrote for the model. Each harness has its own
   types, in [harness-tools.ts](../../packages/schema/src/harness-tools.ts) and as schemas of the contract
   (`ClaudeAskUserQuestionOutput`); `metadata.harness` and `toolName` say which one it is. vibest does not make one form of
-  them, and a tool without a type is a step like any other. A field the type does not name is left out. Only agy records an answer as text, which vibest splits into
-  one for each question. When it does not find an answer for each, `output` is `null` in a list, and agy's own text in the
-  message read alone. `output` is also `null` where the harness recorded nothing, as for a plan of Grok or the list of agy,
+  them, and a tool without a type is a step like any other. A field the type does not name is left out. vibest splits agy's answer, a text, into one for
+  each question. An answer of agy or Grok that it cannot read is `null` in a list and the recorded text in the message read
+  alone. `output` is also `null` where the harness recorded nothing, as for a plan of Grok or the list of agy,
   which is in the `input`. A question the person declined is a failed step.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started. `added` and `removed` are absent when the record does not say what the file held before,
