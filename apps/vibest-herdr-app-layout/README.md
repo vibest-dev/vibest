@@ -35,8 +35,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   role with its description; a pick holds for that session only. "Start with a task…"
   in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
-  Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
-  Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
+  A tab is as wide as its name, up to a limit where the name is cut. Hover to close a tab or see its full name or file path.
+  The strip scrolls to keep the selected tab in view. Click a file to open a preview tab, named in italics. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
   Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
   or dragging moves it.

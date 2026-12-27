@@ -55,9 +55,9 @@ fn normal(value: Value) -> Value {
 }
 
 /// What only the layout does: Kit's menus move their own selection, the store decides when a start page closes, a
-/// machine that is away says so without the words of ssh, no key selects a tab by its number, the client's tabs are as
-/// wide as their words, and each start page has a field of its own as the conversations have.
-const ONLY_LAYOUT: [&str; 11] = [
+/// machine that is away says so without the words of ssh, no key selects a tab by its number, and each start page has a
+/// field of its own as the conversations have.
+const ONLY_LAYOUT: [&str; 9] = [
     "agentRows",
     "nextMenuHover",
     "closeStartPage",
@@ -65,9 +65,7 @@ const ONLY_LAYOUT: [&str; 11] = [
     "projectAfterLastTab",
     "environmentNote",
     "projectTabAtIndex",
-    "panelTabSize",
     "panelTabControls",
-    "panelTabStrip",
     "firstPrompt",
 ];
 
