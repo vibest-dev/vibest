@@ -23,6 +23,7 @@ use vibest_state::issues::has_pull;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{PullRow, is_no_failure};
+use vibest_ui::motion::at_once;
 use vibest_ui::parts::unread_tone;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
@@ -127,7 +128,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         .shrink()
         .min_h(0.0)
         .padding(EDGE)
-        .child(shown)
+        .child(at_once(shown))
         // Another page of the panel is there at once.
         .mount_whole()
         .transition(Transition::none())
