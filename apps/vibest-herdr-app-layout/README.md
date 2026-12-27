@@ -6,12 +6,25 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 ## What it shows
 
 - **Projects** on the left: vibest projects from every connected machine. The same repository on several machines
-  shows as one project.
+  shows as one project. A project with two or more running conversations holds them as rows: its program, its name and
+  its status. Click the project's name to fold or unfold it, and a row to open that conversation. A folded project keeps
+  the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
+  none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
+  agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
+  stays, dimmed. Hover a project for its **+**; a project without a conversation always shows it. Rest
+  the pointer on a row for its whole name, its program and its machine, and on a folded project for the list of its
+  conversations, where a click opens one.
+  A project's plain terminals stand after its agents, those opened in the desktop client too. **Terminal** in the new
+  session menu opens one in the project's folder; the row's menu pins, renames and closes it. A project with a terminal is
+  always a group, so that the terminal has its row.
+- **Pinned** above the projects, once something is pinned; it stays in place while the lists scroll. Pin and Unpin are in the row's menu, and the pin is herdr's own,
+  so every herdr window shows it and it ends with the terminal. A pinned conversation leaves its project; a project whose
+  only conversation is pinned moves there as a whole. Pinned helpers stay in the Agents panel only.
 - **Spaces** under them: plain herdr spaces for quick terminals.
-- **Tabs** at the top: the project's running conversations. When an agent stops, its tab closes. Stopping the open
-  project's last conversation shows its start page. A tab's menu pins, hands off, stops and archives its agent. A
-  conversation handed to another program stays selected, and the middle says "Starting…" until that program's terminal
-  opens. A helper started from another computer counts under its starter.
+- **The name** at the top: the program and the name of the conversation you see. The start page says "New session" there,
+  with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation
+  shows its start page. A conversation handed to another program stays selected, and the middle says "Starting…" until
+  that program's terminal opens. A helper started from another computer counts under its starter.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness. "Start with a task…"
   in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
@@ -46,8 +59,8 @@ vibest's raw error text.
 
 - `cmd-t` or `cmd-n` opens the new session menu in a project. Choose a harness to start a session. On Attention and
   Automation it opens the menu of the project or space you came from.
-- `cmd-1` through `cmd-9` select a tab by position. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
-- `cmd-w` closes New session, a closable panel tab or a tab in a plain space. It closes the panel tab when your last
+- `cmd-1` through `cmd-9` open a conversation of the project by its position, folded or not, or a tab of a plain space. `ctrl-1` through `ctrl-9` open a project by position in the sidebar.
+- `cmd-w` closes New session, a closable panel tab, a tab in a plain space or a project's terminal. It closes the panel tab when your last
   click was in the right panel. Closing New session returns to the project's previous conversation or, if none is
   running, its Overview. It does not close a running top-level session.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
@@ -88,8 +101,8 @@ fonts, sizes, theme, colors and appearance. The vibest themes are optional; pick
 "theme": {"light": "vibest-light", "dark": "vibest-dark"}
 ```
 
-Settings > Look > Marks (`settings.json` `layouts.vibest.space_marks`, as in herdr's own layout) marks projects and
-spaces with a color dot (default) or a colored square with letters; a project's favicon is looked for and shown only in the letter style.
+Projects and spaces are marked with a colored square with letters, as in the desktop client; a project with a favicon
+shows that instead.
 The layout is titled Vibest in herdr-app's layout list.
 
 ## Layout
@@ -99,7 +112,7 @@ See the [layout tree](src/layouts/vibest.json). Zero-height copies of the sideba
 
 A hidden sidebar comes out over the terminal when the pointer rests in the leftmost 4 px of the window for 150 ms, and
 goes 300 ms after the pointer has left it (`mods/vibest-sidebar/edge-timing.ts`). It stays while a menu opened in it is
-open. `cmd-b` or its button puts it back for good. `sidebar-keys` follows the pointer in the whole window and opens the
+open or the pointer is in one of its cards. `cmd-b` or its button puts it back for good. `sidebar-keys` follows the pointer in the whole window and opens the
 layout's own `sidebar` node as an overlay (`edge.ts`), so the terminal keeps its size and there is one sidebar to
 maintain. A copy in the overlay (`isFloatingCopy`) leaves its background to the overlay, whose corners are round, and
 stops a press, which would otherwise drag the overlay (`sidebarPart` in `src/shared/sidebar-toggle.ts`). Every menu
@@ -107,16 +120,16 @@ opens through `openMenu` and says when it closes (`menuClosed`). Herdr's own men
 next click counts as its end.
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
-third, `hub-view`, over either): `project-view` has the project's conversations as
-tabs (vibest sessions only: a plain terminal belongs to a space), the start page and the right panel;
-`space-view` has the space's own tabs and its terminals, and nothing of a project. They look the same (the same tab
-pills and cards), and share no top bar code. Which one shows follows
+third, `hub-view`, over either): `project-view` has the name of the
+conversation or of the project's terminal, the start page and the right panel;
+`space-view` has the space's own tabs and its terminals, and nothing of a project. They have the
+same cards, and share no top bar code. Which one shows follows
 the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
 start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
 the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
 Projects list also takes the queued project actions.
 
-Closing a tab does not delete the session. To reopen a stopped local root conversation, run
+Stopping an agent does not delete its session. To reopen a stopped local root conversation, run
 `vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. With
 `--harness <harness>` another harness goes on with its task, messages and replies so far. To read its latest
 reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.
@@ -156,6 +169,14 @@ external, and copies `layouts/`, `themes/` and each `mod.json` beside them.
 `vibest.environment.state`, `vibest.environment.harnesses`, `vibest.environment.issues`, `vibest.environment.replies`,
 `vibest.attention`, `vibest.hub` and `vibest.hub-counts`. Write only changed values after startup: herdr-app saves them all on every write.
 Request IDs, commands, file contents and unsent answers stay in memory. The feed shares only the badge count, the session’s need for an answer and a revision number. Attention reads the requests again when the revision changes.
+
+Which rows the sidebar has, what a folded project keeps and which status it shows is one pure function, `sidebarRows` in
+`packages/state/src/sidebar-rows.ts`. It works from the project's stored tabs, brought up to date with the same function
+as the top bar's (`liveProjectTabs`), and the sidebar never writes them. The unfolded projects are stored as a list of
+project keys in `vibest.open-projects`; without it every project is folded.
+
+The sidebar follows the desktop client's measures, not the spacing of the other mods. They are in
+[sidebar-row.ts](src/shared/sidebar-row.ts), for the Attention and Automation rows, the projects and the spaces alike.
 
 Key sessions by `(environmentId, sessionId)`, never by display name. See [startFeed](src/shared/vibest-source.ts)
 for per-environment reads and [ListOrder](../../packages/state/src/watch-state.ts) for buffering and replay.

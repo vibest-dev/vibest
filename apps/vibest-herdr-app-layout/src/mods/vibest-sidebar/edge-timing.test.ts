@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 
 import { EdgeTiming } from "./edge-timing.ts"
 
@@ -7,45 +7,52 @@ const INSIDE = 120
 const OUTSIDE = 500
 
 describe("the hidden sidebar at the edge of the window", () => {
+  let now: number
+  let timers: { readonly at: number; readonly run: () => void }[]
   let moves: boolean[]
   let edge: EdgeTiming
 
-  const look = (x: number | null, menuOpen = false): void => edge.look({ x, end: END, menuOpen })
+  const look = (x: number | null, held = false): void => edge.look({ x, end: END, held })
+
+  const wait = (ms: number): void => {
+    now += ms
+    const due = timers.filter((timer) => timer.at <= now)
+
+    timers = timers.filter((timer) => timer.at > now)
+    due.forEach((timer) => timer.run())
+  }
 
   const comeOut = (): void => {
     look(1)
-    vi.advanceTimersByTime(150)
+    wait(150)
   }
 
   beforeEach(() => {
-    vi.useFakeTimers()
+    now = 0
+    timers = []
     moves = []
     edge = new EdgeTiming(
-      (ms, run) => void setTimeout(run, ms),
+      (ms, run) => void timers.push({ at: now + ms, run }),
       (open) => moves.push(open),
     )
   })
 
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
   it("comes out once the pointer has rested at the edge for 150 ms", () => {
     look(3)
-    vi.advanceTimersByTime(100)
+    wait(100)
     look(2)
-    vi.advanceTimersByTime(49)
+    wait(49)
     expect(moves).toEqual([])
 
-    vi.advanceTimersByTime(1)
+    wait(1)
     expect(moves).toEqual([true])
   })
 
   it("stays hidden when the pointer only touches the edge", () => {
     look(3)
-    vi.advanceTimersByTime(149)
+    wait(149)
     look(4)
-    vi.advanceTimersByTime(1000)
+    wait(1000)
 
     expect(moves).toEqual([])
   })
@@ -54,25 +61,25 @@ describe("the hidden sidebar at the edge of the window", () => {
     comeOut()
     look(INSIDE)
     look(OUTSIDE)
-    vi.advanceTimersByTime(299)
+    wait(299)
     look(INSIDE)
-    vi.advanceTimersByTime(1000)
+    wait(1000)
     expect(moves).toEqual([true])
 
     look(OUTSIDE)
-    vi.advanceTimersByTime(300)
+    wait(300)
     expect(moves).toEqual([true, false])
   })
 
-  it("stays while a menu is open and goes after it", () => {
+  it("stays while a menu or a card holds it and goes after it", () => {
     comeOut()
     look(INSIDE, true)
     look(OUTSIDE, true)
-    vi.advanceTimersByTime(5000)
+    wait(5000)
     expect(moves).toEqual([true])
 
     look(OUTSIDE, false)
-    vi.advanceTimersByTime(300)
+    wait(300)
     expect(moves).toEqual([true, false])
   })
 
@@ -83,7 +90,7 @@ describe("the hidden sidebar at the edge of the window", () => {
 
     look(1)
     edge.shut()
-    vi.advanceTimersByTime(1000)
+    wait(1000)
     expect(moves).toEqual([true, false])
   })
 })

@@ -1,7 +1,8 @@
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import type { StartPlace, StartRequest } from "@vibest/state/project-page"
+import { groupOfSpace, isProjectTab } from "@vibest/state/project-space"
 import type { VibestState } from "@vibest/state/vibest-model"
-import { checking, panes, shared } from "herdr"
+import { checking, panes, shared, spaces } from "herdr"
 
 import { lastSelection, resolveSelection, type Selected } from "./focus-target.ts"
 import { projectGroups } from "./hc-tabs.ts"
@@ -65,7 +66,10 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
     ...(f?.pane ? [f.terminal, f.shown] : []).filter((t): t is string => Boolean(t)),
   ])
 
-  return resolveSelection(groups, drawn)
+  const space = spaces().find((s) => s.active)
+  const terminalGroup = isProjectTab(tab) ? null : groupOfSpace(groups, space)
+
+  return resolveSelection(groups, drawn) ?? (terminalGroup ? { group: terminalGroup, top: null } : null)
 }
 
 const feed = new SharedVibestState()

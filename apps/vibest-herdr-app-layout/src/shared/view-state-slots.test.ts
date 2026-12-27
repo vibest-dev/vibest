@@ -21,6 +21,7 @@ describe("view state slots", () => {
     expect(VIEW.machineIcons.parse(null)).toEqual({})
     expect(VIEW.hubCounts.parse(null)).toEqual({ attention: 0, automation: 0 })
     expect(VIEW.foldedMachines.parse(null)).toEqual([])
+    expect(VIEW.openProjects.parse(null)).toEqual([])
     expect(VIEW.recentProjects.parse(null)).toEqual([])
     expect(VIEW.recentProjects.parse("local:ses_1")).toEqual([])
   })
@@ -60,6 +61,7 @@ describe("view state slots", () => {
     })
     expect(roundTrip(VIEW.machineKinds, { local: "desktop" })).toEqual({ local: "desktop" })
     expect(roundTrip(VIEW.foldedMachines, ["mac-mini"])).toEqual(["mac-mini"])
+    expect(VIEW.openProjects.serialize(["github.com/acme/vibest"])).toEqual(["github.com/acme/vibest"])
   })
 })
 

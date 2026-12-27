@@ -85,6 +85,7 @@ export const VIEW = {
     },
     serialize: (value) => JSON.stringify(value),
   } satisfies Slot<readonly string[]>,
+  openProjects: listSlot("vibest.open-projects"),
   recentProjects: listSlot("vibest.recent"),
   recentPlaces: listSlot("vibest.recent-places"),
 } as const
@@ -102,6 +103,7 @@ export const SIGNAL = {
   panelShownAt: "vibest.panel-shown-at",
   contextAction: "vibest.environment.context-action",
   openMenu: "vibest.open-menu",
+  sidebarCard: "vibest.sidebar-card",
   filesAction: "vibest.files-action",
   stopPending: "vibest.stop-pending",
   archivePending: "vibest.archive-pending",

@@ -5,7 +5,7 @@ const CLOSE_MS = 300
 export interface EdgeLook {
   readonly x: number | null
   readonly end: number
-  readonly menuOpen: boolean
+  readonly held: boolean
 }
 
 const within = (x: number | null, end: number): boolean => x !== null && x >= 0 && x < end
@@ -20,8 +20,8 @@ export class EdgeTiming {
     private readonly moved: (open: boolean) => void,
   ) {}
 
-  look({ x, end, menuOpen }: EdgeLook): void {
-    const wanted = this.open ? menuOpen || within(x, end) : within(x, ZONE)
+  look({ x, end, held }: EdgeLook): void {
+    const wanted = this.open ? held || within(x, end) : within(x, ZONE)
 
     if (wanted === this.wanted) return
 

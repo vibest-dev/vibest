@@ -1,12 +1,17 @@
 import { type AsyncContext, div, type Element, type MouseMoveEvent } from "gpui-kit"
-import { closeOverlay, openOverlay, settings } from "herdr"
+import { closeOverlay, openOverlay, setShared, settings, shared } from "herdr"
 
 import { findNode, type LayoutNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { endClickedMenu, endMenu, menuOpen } from "../../shared/menu-overlay.ts"
 import { FLOAT_GAP } from "../../shared/sidebar-toggle.ts"
 import { RADIUS } from "../../shared/tokens.ts"
+import { SIGNAL } from "../../shared/view-state-slots.ts"
 import { EdgeTiming } from "./edge-timing.ts"
+
+export const holdSidebar = (over: boolean): void => {
+  if (Boolean(shared(SIGNAL.sidebarCard)) !== over) setShared(SIGNAL.sidebarCard, over || null)
+}
 
 export class EdgeSidebar {
   private x: number | null = null
@@ -39,23 +44,28 @@ export class EdgeSidebar {
       .on_window_mouse_up("left", () => endClickedMenu())
   }
 
-  private follow({ position, bounds, pressed_button }: MouseMoveEvent, sidebar: LayoutNode): void {
+  private follow({ position, local_position, pressed_button }: MouseMoveEvent, sidebar: LayoutNode): void {
     if (pressed_button) return
 
     const zoom = Number(settings().zoom ?? 1)
 
     this.x = position.x / zoom
-    this.bottom = bounds.y / zoom
+    this.bottom = (position.y - local_position.y) / zoom
     this.look(sidebar)
   }
 
   private look(sidebar: LayoutNode): void {
-    this.timing.look({ x: this.x, end: FLOAT_GAP + (sidebar.size?.px ?? 0), menuOpen: menuOpen() })
+    this.timing.look({
+      x: this.x,
+      end: FLOAT_GAP + (sidebar.size?.px ?? 0),
+      held: menuOpen() || Boolean(shared(SIGNAL.sidebarCard)),
+    })
   }
 
   private show(): void {
     const sidebar = findNode(liveLayout(), "sidebar")
 
+    holdSidebar(false)
     this.overlay = openOverlay({
       kind: "window",
       layout: { ...sidebar, hidden: false, radius: RADIUS },
