@@ -1,0 +1,25 @@
+docs/features/desktop.md
+  s_5f1347ce57646a::t_d7f39bf40f9772 50-51
+packages/desktop/features/panes/src/peek.rs
+  s_5f1347ce57646a::t_ecefbc0fa6be1b 265-268
+  s_5f1347ce57646a::t_c2fe89db134c9c 259,261-264,269,276-279
+packages/desktop/features/sidebar/scripts/pinned-from-a-look.json
+  s_5f1347ce57646a::t_ae6faf6bd60856 14
+  s_5f1347ce57646a::t_d60999e052541d 1-13,15-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "15abbff406e2f22b15b0bd4285f822b7124bba6c",
+  "prompts": {},
+  "sessions": {
+    "s_5f1347ce57646a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a516dc76-b7e9-4820-9fc3-d7950cbfe0b1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
