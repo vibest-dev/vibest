@@ -77,6 +77,13 @@ const reasonOf = (line: Line, error: { readonly message: string }) =>
     ),
   )
 
+interface Held {
+  readonly http: HttpClient.HttpClient
+  readonly cutOff: (
+    error: HttpClientError.HttpClientError,
+  ) => Effect.Effect<never, HttpClientError.HttpClientError | LineRefused>
+}
+
 export type Renewed = (renew: () => void) => () => void
 
 export const lineLayer = (
@@ -90,10 +97,7 @@ export const lineLayer = (
       const run = yield* FiberSet.makeRuntime()
       let refused = signedOut
 
-      const held: RcRef.RcRef<
-        HttpClient.HttpClient.With<HttpClientError.HttpClientError | LineRefused>,
-        LineFailed | LineRefused
-      > = yield* RcRef.make({
+      const held: RcRef.RcRef<Held, LineFailed | LineRefused> = yield* RcRef.make({
         acquire: Effect.gen(function* () {
           if (refused) return yield* new LineRefused({ message: "signed out" })
           const line = yield* dial
@@ -112,13 +116,14 @@ export const lineLayer = (
             Effect.forkScoped,
           )
 
-          return HttpClient.transformResponse(http, (response) =>
-            Effect.catch(response, (error) =>
-              Deferred.isDoneUnsafe(ended)
-                ? Effect.catchTag(reasonOf(line, error), "LineFailed", () => Effect.fail(error))
-                : Effect.fail(error),
-            ),
-          )
+          const cutOff: Held["cutOff"] = (error) =>
+            Deferred.isDoneUnsafe(ended)
+              ? Effect.mapError(reasonOf(line, error), (reason) =>
+                  Predicate.isTagged(reason, "LineRefused") ? reason : error,
+                )
+              : Effect.fail(error)
+
+          return { http, cutOff }
         }),
         idleTimeToLive: Duration.infinity,
       })
@@ -130,7 +135,7 @@ export const lineLayer = (
 
       return HttpClient.make((request) =>
         Effect.scoped(RcRef.get(held)).pipe(
-          Effect.flatMap((http) => http.execute(request)),
+          Effect.flatMap(({ http, cutOff }) => Effect.catch(http.execute(request), cutOff)),
           Effect.catchTag("LineRefused", () =>
             Effect.succeed(HttpClientResponse.fromWeb(request, new Response(null, { status: 401 }))),
           ),
