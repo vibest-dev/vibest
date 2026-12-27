@@ -1,0 +1,34 @@
+.github/workflows/walk-r26.yml
+  h_66d22fd53e2972 1-43
+walk/ax.py
+  h_66d22fd53e2972 1-43
+walk/model.mjs
+  h_66d22fd53e2972 1-185
+walk/pt.py
+  h_66d22fd53e2972 1-53
+walk/screen_timer.py
+  h_66d22fd53e2972 1-186
+walk/seed.py
+  h_66d22fd53e2972 1-68
+walk/ui.py
+  h_66d22fd53e2972 1-276
+walk/walk.sh
+  h_66d22fd53e2972 1-94
+walk/walk_desktop.py
+  h_66d22fd53e2972 1-515
+walk/walk_herdr.py
+  h_66d22fd53e2972 1-208
+walk/world.sh
+  h_66d22fd53e2972 1-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "02f9d4ce6aee419497e2910abe57294798e45ac1",
+  "prompts": {},
+  "humans": {
+    "h_66d22fd53e2972": {
+      "author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
