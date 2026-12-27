@@ -308,7 +308,7 @@ it("remembers what is shown in a project's space, and nothing of a plain space",
 describe("a restart that is over before the window draws again", () => {
   const plain = (active: boolean) => ({ id: "sp1", active, tabs: [{ id: "shell" }] })
   const shop = (active: boolean) => ({ id: SPACE, active, tabs: [{ id: "mine" }, { id: "other" }] })
-  const groups = (address: string) => [{ ...base, tops: [conversation("mine", address), other] }]
+  const groups = (address: string | null) => [{ ...base, tops: [conversation("mine", address), other] }]
 
   const follow = (page: ProjectPage, now: Partial<Parameters<ProjectPage["follow"]>[0]>) =>
     page.follow({ tab: "shell", spaces: [], page: null, homeKey: null, covered: false, groups: [], note: "", ...now })
@@ -351,6 +351,12 @@ describe("a restart that is over before the window draws again", () => {
       child: "terminals",
     })
     expect(follow(opened(), { groups: groups("t1"), tab: "other", spaces: [shop(true)] })).toEqual({
+      child: "terminals",
+    })
+  })
+
+  it("does not take a conversation without a terminal for a restart", () => {
+    expect(follow(opened(), { groups: groups(null), tab: "other", spaces: [shop(true)] })).toEqual({
       child: "terminals",
     })
   })
