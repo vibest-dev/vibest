@@ -18,7 +18,7 @@ pnpm exec expo prebuild --platform ios --no-install
 (cd ios && pod install)
 workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
 xcodebuild -quiet -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" -configuration Release \
-  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS="$(uname -m)" \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS="${ARCHS:-$(uname -m)}" \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
 cp -R "$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app')" "$root/app/vibest.app"
 du -sk "$root/app/vibest.app"
