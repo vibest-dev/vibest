@@ -1,0 +1,43 @@
+packages/desktop/features/files/scripts/search-long-lines.json
+  s_fb409922849ace::t_981a2052e84b85 55-59
+packages/desktop/crates/ui/src/style.rs
+  s_fb409922849ace::t_cf5daefe04b94d 20-24
+packages/desktop/features/files/src/contents.rs
+  s_fb409922849ace::t_1c9b67cab632c8 12
+  s_fb409922849ace::t_e0911d6f891a5f 95-96
+  s_fb409922849ace::t_7d6edc554051c5 109-115
+packages/desktop/crates/state/src/content_search.rs
+  s_fb409922849ace::t_24ff94405d0954 57
+  s_fb409922849ace::t_ca904213f96232 49-52
+  s_fb409922849ace::t_f7f9dc8193339b 12
+  s_fb409922849ace::t_1c8c61935451c2 106-115
+  s_fb409922849ace::t_fc1f465091afdd 118-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "bcd0d0303e616c3c59d6d9a25206c5f08eee3809",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1c8c61935451c2": 71,
+    "t_1c9b67cab632c8": 71,
+    "t_24ff94405d0954": 71,
+    "t_7d6edc554051c5": 71,
+    "t_981a2052e84b85": 71,
+    "t_ca904213f96232": 71,
+    "t_cf5daefe04b94d": 71,
+    "t_d115ec2c921acf": 69,
+    "t_e0911d6f891a5f": 71,
+    "t_f7f9dc8193339b": 71
+  }
+}
