@@ -37,6 +37,17 @@ describe("the popup of the first start", () => {
     popup.follow(ready(false))
     expect(calls).toEqual(["open", "ask", "close o1"])
     expect(popup.over).toBe(true)
+    expect(popup.covers).toBe(false)
+  })
+
+  it("covers the project that opens behind it, once Vibest has answered", () => {
+    const { calls, popup } = setup(false)
+
+    expect(popup.answered).toBe(false)
+    popup.follow({ ...ready(false), page: "last-project" })
+    expect(calls).toEqual(["ask"])
+    expect(popup.answered).toBe(true)
+    expect(popup.covers).toBe(true)
   })
 
   it("stays for a Vibest without a conversation", () => {

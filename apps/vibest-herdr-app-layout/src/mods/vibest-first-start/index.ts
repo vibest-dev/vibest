@@ -118,7 +118,7 @@ export default class FirstStartView extends View {
           addProject,
           listed: (projectId) => this.awaited.wait(() => this.localProject(projectId)),
           open: async (group, id) => {
-            newTop(group, true)
+            newTop(group, true, undefined, undefined, true)
 
             await startTop(startRequest()!, { harness: id }, "")
           },

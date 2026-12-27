@@ -384,7 +384,7 @@ export default class Start extends View {
       this.cx.spawn(async () => {
         if (this.input.value() !== draft) this.input.set_value(draft)
 
-        this.input.focus()
+        if (request.opened !== undefined) this.input.focus()
       })
     }
 
