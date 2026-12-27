@@ -156,9 +156,9 @@ mod tests {
     fn words_that_find_reads_as_its_own_are_found_without_git_and_in_the_library() {
         let folder = std::env::temp_dir().join(format!("vibest-search-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("notes.md"), "a; {} b\n").unwrap();
+        std::fs::write(folder.join("notes.md"), "one\na; b\ntwo\n{} c\nthree\n").unwrap();
         for local in [true, false] {
-            for query in [";", "{}"] {
+            for (query, line) in [(";", 2), ("{}", 4)] {
                 for root in [".", "notes.md"] {
                     let output = std::process::Command::new("sh")
                         .args(["-c", &script(local), "search", query, root])
@@ -166,7 +166,8 @@ mod tests {
                         .output()
                         .unwrap();
                     let found = Matches::read(&String::from_utf8_lossy(&output.stdout), query, false);
-                    assert_eq!(found.hits.len(), 1, "{query} in {root}, local: {local}");
+                    let lines: Vec<_> = found.hits.iter().map(|hit| hit.line).collect();
+                    assert_eq!(lines, [line], "{query} in {root}, local: {local}");
                 }
             }
         }
