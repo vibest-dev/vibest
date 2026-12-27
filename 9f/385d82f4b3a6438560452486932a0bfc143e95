@@ -1,0 +1,31 @@
+walk/walk_herdr_a.py
+  s_496e594eadb9dd::t_04348b027d1aa0 302
+  s_496e594eadb9dd::t_579b0d9ed982da 299-301,303-313
+walk/walk_desktop_a.py
+  s_496e594eadb9dd::t_4eee83a7d161e5 275-288
+.github/workflows/walk-pull-page.yml
+  s_496e594eadb9dd::t_f349953f629d5c 35-78,141-204
+  s_496e594eadb9dd::t_5b659eae0d389d 205-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9f385d82f4b3a6438560452486932a0bfc143e95",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_04348b027d1aa0": 33,
+    "t_4eee83a7d161e5": 33,
+    "t_579b0d9ed982da": 33,
+    "t_f349953f629d5c": 33
+  }
+}
