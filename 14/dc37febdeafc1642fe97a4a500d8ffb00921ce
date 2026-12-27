@@ -1,0 +1,32 @@
+packages/mcp/src/client.ts
+  s_9828eb3d269b60::t_e9d53ea15702f7 122,316,608
+packages/mcp/src/errors.ts
+  s_9828eb3d269b60::t_7e50f91bd008be 3-20
+packages/mcp/src/entry.ts
+  s_9828eb3d269b60::t_e8a8fcf00a1790 294
+packages/mcp/src/connection.ts
+  s_9828eb3d269b60::t_2d6b844d365e72 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "14dc37febdeafc1642fe97a4a500d8ffb00921ce",
+  "prompts": {},
+  "sessions": {
+    "s_9828eb3d269b60": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f537dc04-a553-4523-8afa-fd3701489af9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2d6b844d365e72": 1,
+    "t_7e50f91bd008be": 1,
+    "t_883dd698d40a0c": 1,
+    "t_e8a8fcf00a1790": 1,
+    "t_e9d53ea15702f7": 1
+  }
+}
