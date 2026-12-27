@@ -1,0 +1,28 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-sidebar/spaces.js
+  s_9f4a655912c16d::t_c71f9082d8cc06 817
+  s_9f4a655912c16d::t_650a37b507fb36 7
+  s_9f4a655912c16d::t_9bfefd0b035578 77
+  s_9f4a655912c16d::t_a6bfbe66b24a65 818-819
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "5bd285fcb897d37f89132a826645d0a45001880a",
+  "prompts": {},
+  "sessions": {
+    "s_9f4a655912c16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ce8dfdfa-f6ed-40a1-a3fb-37bbe97e77f4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_650a37b507fb36": 8,
+    "t_76c9febf387327": 8,
+    "t_9bfefd0b035578": 8,
+    "t_c71f9082d8cc06": 8
+  }
+}
