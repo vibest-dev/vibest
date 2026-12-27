@@ -50,7 +50,7 @@ export const plugin = Effect.gen(function* () {
               Effect.map((hello) => ({ core: hello.core.id, session })),
               Effect.orElseSucceed(() => undefined),
             ),
-          locate: (remote, sessions) => Machines.locate(home, remote, sessions, startFix),
+          ...(yield* Machines.locator(home, startFix)),
         }).pipe(
           Effect.provideService(HcConnector, { connect }),
           Effect.provideService(FileSystem.FileSystem, fs),

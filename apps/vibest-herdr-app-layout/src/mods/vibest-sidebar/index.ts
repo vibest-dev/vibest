@@ -5,7 +5,8 @@ import { checking, nextCommand } from "herdr"
 import { processContextAction } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
-import { followPendingLaunch, followProjects, followSpace, hubPage } from "../../shared/session-ui.ts"
+import { ProjectPage } from "../../shared/project-page.ts"
+import { followNavigation, followPendingLaunch, followProjects, followSpace, hubPage } from "../../shared/session-ui.ts"
 import { switcherClosed } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { viewState } from "../../shared/view-state.ts"
@@ -32,6 +33,7 @@ export default class Sidebar extends View {
   listHeight: number
   cx: AsyncContext
   moving = new Set<string>()
+  page = new ProjectPage()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.projects = new Projects()
@@ -69,6 +71,7 @@ export default class Sidebar extends View {
       followSwitch(groups, this.cx)
       processContextAction(groups, state.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
+      followNavigation(groups, state, this.page)
       followProjects(groups, this.moving, this.cx)
       followSpace()
 
