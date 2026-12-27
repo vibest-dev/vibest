@@ -425,7 +425,12 @@ fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key != Key::Enter || event.mods != rune::Mods::NONE || !is_on_card {
         return false;
     }
-    let mut offers = app[&CARDS].open.get(pane).into_iter().flat_map(|card| &card.offers);
+    let card = app[&CARDS].open.get(pane);
+    // On the page Attention a plan is answered by a press of one of its buttons only.
+    if asking::pane_at(pane).is_some() && card.is_some_and(|card| card.ask.plan().is_some()) {
+        return false;
+    }
+    let mut offers = card.into_iter().flat_map(|card| &card.offers);
     match offers.find(|offer| offer.is_narrowest).cloned() {
         Some(yes) => give(app, pane, &yes),
         None => go_on(app, pane, tx),
