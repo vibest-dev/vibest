@@ -273,7 +273,7 @@ class Window:
         x, y, w, h = self.rect("sidebar-lists")
         self.sidebar(2000)
         for _ in range(60):
-            found = [one["rect"] for one in self.tree()["elements"] if one.get("key") == key]
+            found = [one["rect"] for one in self.tree()["elements"] if is_meant(one.get("key") or "", key)]
             if found and found[0][1] + found[0][3] <= y + h:
                 return
             self.sidebar(-120)

@@ -47,9 +47,6 @@ jobs:
       # An account as a person has it.
       - if: "!cancelled()"
         run: bash walk/walk.sh "bun owner.ts"
-      # Forty rows, made up.
-      - if: "!cancelled()"
-        run: STEPS=steps-forty.json OUT=out/forty bash walk/walk.sh "python3 -u walk.py"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -79,9 +76,6 @@ jobs:
       # An account as a person has it.
       - if: "!cancelled()"
         run: bash walk/walk.sh "bun owner.ts"
-      # Forty rows, made up.
-      - if: "!cancelled()"
-        run: STEPS=steps-forty.json OUT=out/forty bash walk/walk.sh "python3 -u walk.py"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

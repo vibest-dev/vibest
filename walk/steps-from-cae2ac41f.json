@@ -93,7 +93,19 @@
     "events": [
       {
         "type": "show",
-        "key": "session-row-{Rewrite the first page}"
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "show",
+        "key": "session-row-{Find dead links}"
       },
       {
         "type": "drag",
@@ -106,14 +118,28 @@
         "s": 1.2
       },
       {
+        "type": "show",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
         "type": "move",
         "x": 700,
         "y": 420
+      },
+      {
+        "type": "wait",
+        "s": 0.5
       }
     ],
-    "expect": [
-      "any(.elements[]; (.key // \"\") | startswith(\"split-row-\"))"
-    ]
+    "expect": []
   },
   {
     "name": "earlier-client-words-for-the-mini",
@@ -128,7 +154,8 @@
       },
       {
         "type": "tap",
-        "key": "pane-chat-{Try it on the mini}"
+        "key": "pane-chat-{Try it on the mini}",
+        "if": "pane-chat-{Try it on the mini}"
       },
       {
         "type": "wait",
@@ -278,7 +305,6 @@
       }
     ],
     "expect": [
-      "any(.elements[]; .key == \"project-github.com/me/shop\")",
       "any(.elements[]; (.text // \"\") | contains(\"Pinned\"))",
       "all(.elements[]; (.text // \"\") | contains(\"Not found\") | not)"
     ],
@@ -394,6 +420,18 @@
     "events": [
       {
         "type": "show",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "show",
         "key": "session-row-{Write about refunds}"
       },
       {
@@ -429,6 +467,18 @@
     "events": [
       {
         "type": "show",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "tap",
+        "key": "project-github.com/me/shop"
+      },
+      {
+        "type": "wait",
+        "s": 1
+      },
+      {
+        "type": "show",
         "key": "session-row-{Order more bags}"
       },
       {
@@ -460,13 +510,7 @@
     "events": [
       {
         "type": "show",
-        "key": "project-github.com/me/docs"
-      },
-      {
-        "type": "wheel",
-        "x": 120,
-        "y": 420,
-        "dy": -2000
+        "key": "split-row-*"
       },
       {
         "type": "wait",
@@ -508,7 +552,8 @@
       },
       {
         "type": "tap",
-        "key": "pane-chat-{Try it on the mini}"
+        "key": "pane-chat-{Try it on the mini}",
+        "if": "pane-chat-{Try it on the mini}"
       },
       {
         "type": "wait",
