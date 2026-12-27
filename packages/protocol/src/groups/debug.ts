@@ -1,11 +1,12 @@
 import { Debug } from "@vibest/schema/debug"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { HeapSnapshotExists, HeapSnapshotUnwritable } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
-const endpoints = HttpApiGroup.make("server.debug").add(
+export const DebugGroup = callerGroup(
+  "debug",
+  "Diagnostics of vibestd itself, such as a heap snapshot",
   HttpApiEndpoint.post("debug.heapDump", "/api/debug/heap-dump", {
     payload: Debug.HeapDumpInput,
     success: Debug.HeapDump,
@@ -18,12 +19,3 @@ const endpoints = HttpApiGroup.make("server.debug").add(
     }),
   ),
 )
-
-export type DebugEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const DebugGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({ title: "debug", description: "Diagnostics of vibestd itself, such as a heap snapshot" }),
-  )

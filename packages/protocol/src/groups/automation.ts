@@ -3,11 +3,10 @@ import { CodeMode } from "@vibest/schema/codemode"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { Session } from "@vibest/schema/session"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
@@ -15,7 +14,9 @@ const idParam = { automationId: Schema.String.annotate({ description: "Automatio
 
 const AUTOMATION_ID = "Automation id (aut_...)"
 
-const endpoints = HttpApiGroup.make("server.automation").add(
+export const AutomationGroup = callerGroup(
+  "automation",
+  "Scheduled or MCP event automations that run code or send a prompt",
   HttpApiEndpoint.post("automation.create", "/api/automation", {
     headers: ProjectHeaders,
     payload: Automation.CreateInput,
@@ -139,15 +140,3 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     }),
   ),
 )
-
-export type AutomationEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const AutomationGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "automation",
-      description: "Scheduled or MCP event automations that run code or send a prompt",
-    }),
-  )

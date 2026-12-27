@@ -4,11 +4,11 @@ import { CloneFailed, CloneStep, ProjectArchiveRefused, ProjectCreateFailed, Pro
 import { ProjectFolderRefused, ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PageQuery } from "../page.ts"
 import { ProjectHeaders } from "../protocol.ts"
 import { BooleanFromQuery } from "../schemas.ts"
@@ -17,7 +17,9 @@ const ProjectPage = Page("ProjectPage", Project.Info)
 
 export { ProjectPage }
 
-const endpoints = HttpApiGroup.make("server.project").add(
+export const ProjectGroup = callerGroup(
+  "project",
+  "Projects: open, locate, create, clone, move, archive, list, its folder and search",
   HttpApiEndpoint.post("project.add", "/api/project/location", {
     payload: Project.AddInput,
     success: Project.Info,
@@ -81,15 +83,3 @@ const endpoints = HttpApiGroup.make("server.project").add(
     .middleware(AdmissionMiddleware)
     .pipe(described("Clone project", "agent")),
 )
-
-export type ProjectEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const ProjectGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "project",
-      description: "Projects: open, locate, create, clone, move, archive, list, its folder and search",
-    }),
-  )

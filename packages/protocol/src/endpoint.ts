@@ -1,7 +1,9 @@
-import { Context } from "effect"
-import { OpenApi } from "effect/http-api"
+import { Context, Predicate } from "effect"
+import type { NonEmptyReadonlyArray } from "effect/Array"
+import { HttpApi, type HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import type { Cli } from "./cli.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "./middleware.ts"
 
 export type Access = "open" | "session" | "agent" | "owner" | "user" | "cli" | "self" | "remote"
 
@@ -65,4 +67,62 @@ export function described(summary: string, access: AccessLevel, details: Details
         ),
       ),
     )
+}
+
+type GroupEndpoints = NonEmptyReadonlyArray<HttpApiEndpoint.Constraint>
+
+type GroupSpec = string | { readonly description: string; readonly strictPayload?: boolean }
+
+export interface Defined<E> {
+  readonly "~defined": E
+}
+
+export type DefinedEndpoints<G> = G extends Defined<infer E> ? E : never
+
+const baseGroup = (name: string, spec: GroupSpec, endpoints: GroupEndpoints) => {
+  const description = Predicate.isString(spec) ? spec : spec.description
+  const made = HttpApiGroup.make(`server.${name}`).add(...endpoints)
+
+  return (
+    !Predicate.isString(spec) && spec.strictPayload
+      ? made.annotate(HttpApi.PayloadParseOptions, { onExcessProperty: "error" })
+      : made
+  ).annotateMerge(OpenApi.annotations({ title: name, description }))
+}
+
+export function group<const Name extends string, const A extends GroupEndpoints>(
+  name: Name,
+  description: string,
+  ...endpoints: A
+): HttpApiGroup.HttpApiGroup<`server.${Name}`, A[number], false> & Defined<A[number]>
+export function group(name: string, description: string, ...endpoints: GroupEndpoints): HttpApiGroup.Constraint {
+  return baseGroup(name, description, endpoints)
+}
+
+export function protocolGroup<const Name extends string, const A extends GroupEndpoints>(
+  name: Name,
+  description: string,
+  ...endpoints: A
+): HttpApiGroup.HttpApiGroup<`server.${Name}`, HttpApiEndpoint.AddMiddleware<A[number], ProtocolMiddleware>, false> &
+  Defined<A[number]>
+export function protocolGroup(
+  name: string,
+  description: string,
+  ...endpoints: GroupEndpoints
+): HttpApiGroup.Constraint {
+  return baseGroup(name, description, endpoints).middleware(ProtocolMiddleware)
+}
+
+export function callerGroup<const Name extends string, const A extends GroupEndpoints>(
+  name: Name,
+  spec: GroupSpec,
+  ...endpoints: A
+): HttpApiGroup.HttpApiGroup<
+  `server.${Name}`,
+  HttpApiEndpoint.AddMiddleware<HttpApiEndpoint.AddMiddleware<A[number], CallerMiddleware>, ProtocolMiddleware>,
+  false
+> &
+  Defined<A[number]>
+export function callerGroup(name: string, spec: GroupSpec, ...endpoints: GroupEndpoints): HttpApiGroup.Constraint {
+  return baseGroup(name, spec, endpoints).middleware(CallerMiddleware).middleware(ProtocolMiddleware)
 }

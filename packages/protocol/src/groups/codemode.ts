@@ -1,14 +1,15 @@
 import { CodeMode } from "@vibest/schema/codemode"
 import { ProjectNotFound } from "@vibest/schema/project"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { ProjectHeaders } from "../protocol.ts"
 
-const endpoints = HttpApiGroup.make("server.codemode").add(
+export const CodeModeGroup = callerGroup(
+  "codemode",
+  "Run JavaScript over MCP tools in the CodeMode sandbox, and its tool declarations",
   HttpApiEndpoint.post("experimental.codemode.execute", "/api/experimental/codemode/execute", {
     payload: CodeMode.ExecuteBody,
     headers: ProjectHeaders,
@@ -27,15 +28,3 @@ const endpoints = HttpApiGroup.make("server.codemode").add(
     described("Render TypeScript declarations for MCP tools available in CodeMode", "agent", { codemode: "offered" }),
   ),
 )
-
-export type CodeModeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const CodeModeGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "codemode",
-      description: "Run JavaScript over MCP tools in the CodeMode sandbox, and its tool declarations",
-    }),
-  )

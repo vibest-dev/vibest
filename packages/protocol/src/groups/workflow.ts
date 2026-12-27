@@ -2,11 +2,11 @@ import { CodeMode } from "@vibest/schema/codemode"
 import { AmbiguousSession, NoCallingSession, Session, SessionNotFound } from "@vibest/schema/session"
 import { Workflow } from "@vibest/schema/workflow"
 import { Schema } from "effect"
-import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api"
 
-import { described } from "../endpoint.ts"
+import { callerGroup, described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware, AgentMiddleware } from "../middleware.ts"
 import { InvalidCursor, Page, PAGE_FIELDS, PageQuery } from "../page.ts"
 
 const idParam = { workflowRunId: Schema.String.annotate({ description: "Workflow run id (wfr_…)" }) }
@@ -49,7 +49,9 @@ The option worktree, of agent() too, names an agent that has had a task: the new
 
 At most 8 agents work at once, the others wait; a run has at most 50. Date.now(), new Date() without a value and Math.random() are not available, because the script runs again after a restart of vibestd.`
 
-const endpoints = HttpApiGroup.make("server.workflow").add(
+export const WorkflowGroup = callerGroup(
+  "workflow",
+  "Experimental: run a script that gives tasks to agents, list, read and stop runs, and submit the output of a step",
   HttpApiEndpoint.post("experimental.workflow.run", "/api/experimental/workflow", {
     payload: Workflow.RunInput,
     success: Workflow.Run,
@@ -151,16 +153,3 @@ const endpoints = HttpApiGroup.make("server.workflow").add(
       }),
     ),
 )
-
-export type WorkflowEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
-
-export const WorkflowGroup = endpoints
-  .middleware(CallerMiddleware)
-  .middleware(ProtocolMiddleware)
-  .annotateMerge(
-    OpenApi.annotations({
-      title: "workflow",
-      description:
-        "Experimental: run a script that gives tasks to agents, list, read and stop runs, and submit the output of a step",
-    }),
-  )
