@@ -6,6 +6,7 @@ import { hasRepositories, type ProjectMember } from "@vibest/state/project-group
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
 import { checking, nextCommand, panes, terminals } from "herdr"
 
+import { readWorkContext } from "../../shared/git-read.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -53,7 +54,7 @@ export default class Agents extends View {
     this.handle = cx.focus_handle()
     this.tab = "overview"
     this.library = new Library(cx.focus_handle())
-    this.work = new WorkContextState()
+    this.work = new WorkContextState(readWorkContext)
     this.issues = new IssueState(cx)
     this.reads = new ProjectReads({
       snapshot: projectSnapshot,
