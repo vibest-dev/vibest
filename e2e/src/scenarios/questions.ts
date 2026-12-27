@@ -243,11 +243,16 @@ const checks: ReadonlyArray<Check> = [
         } finally {
           await asked.note(`the end: ${JSON.stringify({ told: model.told, offered: model.offered })}`)
           await asked.write(evidence, "S96-grok")
+          const listed = await w.ok(["api", "experimental.session.message.list", "--session-id", id], at)
+          await w.writeEvidence(path.join(evidence, "S96-grok-messages.json"), listed)
         }
       } finally {
         await w.stopServer()
         await core.stop()
         model.stop()
+        await fs.cp(path.join(home, "agent-host", "sessions"), path.join(evidence, "S96-grok-sessions"), {
+          recursive: true,
+        })
       }
     },
   },

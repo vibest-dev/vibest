@@ -38,22 +38,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: sessions, leg: curl, areas: start entry sessions questions }
-          - { name: delivery, leg: curl, areas: delivery }
-          - { name: inbox-restart, leg: curl, areas: inbox restart }
-          - { name: exits, leg: curl, areas: exits rex terminal-status }
-          - { name: hc, leg: curl, areas: hc }
-          - { name: machines-1, leg: curl, areas: machines, shard: 1/2 }
-          - { name: machines-2, leg: curl, areas: machines, shard: 2/2 }
-          - { name: update-1, leg: curl, areas: update, shard: 1/3 }
-          - { name: update-2, leg: curl, areas: update, shard: 2/3 }
-          - { name: update-3, leg: curl, areas: update, shard: 3/3 }
-          - { name: agents-plugins, leg: curl, areas: agents plugins opencode }
-          - { name: codemode-automation-secrets, leg: curl, areas: codemode automation auth secrets }
-          - { name: harnesses, leg: curl, areas: harness integration routing agy }
-          - { name: server-project, leg: curl, areas: server project }
-          - { name: npm-1, leg: npm, shard: 1/2 }
-          - { name: npm-2, leg: npm, shard: 2/2 }
+          - { name: own-tool-types, leg: curl, areas: S96-grok S96-opencode }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

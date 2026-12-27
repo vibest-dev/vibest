@@ -721,9 +721,17 @@ const questions: Check = {
       } finally {
         await asked.note("the end")
         await asked.write(evidence, "S96-opencode")
+        const listed = await w.ok(["api", "experimental.session.message.list", "--session-id", id], at)
+        await w.writeEvidence(path.join(evidence, "S96-opencode-messages.json"), listed)
       }
     } finally {
       await o.close(ids)
+      const data = path.join(w.root, "opencode-ocask", "data", "opencode")
+      const kept = path.join(evidence, "S96-opencode-data")
+      await fs.mkdir(kept, { recursive: true })
+
+      for (const name of (await fs.readdir(data)).filter((each) => each.startsWith("opencode.db")))
+        await fs.copyFile(path.join(data, name), path.join(kept, name))
     }
   },
 }
