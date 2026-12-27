@@ -1,42 +1,12 @@
 //! panel-data.ts: what the side panel reads of a project, and what it says while it cannot.
 
-use serde::Deserialize;
 use serde_json::json;
-use vibest_api::types::{EnvironmentInfo, EnvironmentInfoStatus, IssueInfo, ProjectFolder};
+use vibest_api::types::{EnvironmentInfo, IssueInfo, ProjectFolder};
 
-use crate::focus::{AgentCard, AgentCards, FocusItem, FocusKind, agent_cards, merge_issues};
-use crate::groups::{ProjectGroup, ProjectMember};
-use crate::model::{
-    EnvironmentPlace, IssueUpdate, Session, Watched, environment_down, is_connected, locale_compare, millis,
-};
+use crate::focus::{AgentCard, AgentCards, FocusItem, FocusKind, agent_cards};
+use crate::groups::ProjectGroup;
+use crate::model::{EnvironmentPlace, Session, Watched, environment_down, is_connected, locale_compare, millis};
 use crate::panel_tabs::{FileProject, PanelFile};
-use crate::watch::{List, pending_environments};
-
-/// What was read of one project on one machine.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProjectBundle {
-    pub environment_id: String,
-    pub loading: bool,
-    pub load_failed: bool,
-    /// 0 until it was read once.
-    pub loaded_at: i64,
-    pub issues: Vec<IssueInfo>,
-    pub info: Option<ProjectFolder>,
-    pub notes: Option<String>,
-}
-
-/// Takes the issues of the project that changed after they were read.
-pub fn with_feed_issues(bundle: &mut ProjectBundle, project_id: &str, updates: &[IssueUpdate]) {
-    let own: Vec<IssueInfo> = updates
-        .iter()
-        .filter(|update| {
-            update.issue.project_id.as_str() == project_id && update.environment_id == bundle.environment_id
-        })
-        .map(|update| update.issue.clone())
-        .collect();
-    bundle.issues = merge_issues(&bundle.issues, &own);
-}
 
 /// The agents, the newest first whatever they are doing, so a row stays in its place.
 pub fn steady_agents(sessions: &[Session], issues: &[IssueInfo]) -> Vec<AgentCard> {
@@ -64,25 +34,6 @@ pub fn artifact_file(folder: &ProjectFolder, path: &str, machine: Option<&str>, 
     }
 }
 
-/// Whether the project can be read: its machine answered or is known to be away, and the project is still there.
-pub fn may_read(state: &Watched, member: &ProjectMember) -> bool {
-    let environment_id = &member.place.environment_id;
-    if pending_environments(state).is_none() {
-        return false;
-    }
-    let read = state.lists.get(&(environment_id.clone(), List::Projects));
-    let away = state.environments.iter().any(|environment| {
-        environment.environment_id.as_str() == environment_id
-            && !is_connected(environment)
-            && environment.status != EnvironmentInfoStatus::Connecting
-    });
-    (away || matches!(read, Some(Ok(()))))
-        && state
-            .projects
-            .iter()
-            .any(|project| project.id() == member.project.id() && project.environment_id == *environment_id)
-}
-
 pub const NO_PROJECT: &str = "No vibest project selected.";
 pub const LOADING: &str = "Loading…";
 pub const ISSUES_NOT_LOADED: &str = "Couldn't load issues";
@@ -96,15 +47,6 @@ pub fn folder_unavailable(state: &Watched, place: &EnvironmentPlace) -> String {
         Some(machine) => format!("Files are read over SSH; {} has none", machine.name.as_str()),
         None => "Folder unavailable".into(),
     })
-}
-
-/// What the overview says instead of the project; None once there is something to show.
-pub fn overview_unknown(member: Option<&ProjectMember>, bundle: Option<&ProjectBundle>) -> Option<&'static str> {
-    if member.is_none() {
-        return Some(NO_PROJECT);
-    }
-    let shown = bundle.is_some_and(|bundle| bundle.loaded_at != 0 || bundle.load_failed);
-    (!shown).then_some(LOADING)
 }
 
 /// The path of an artifact below the folder of artifacts; None for a link or another file.

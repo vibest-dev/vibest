@@ -54,8 +54,7 @@ impl TabEntry {
 }
 
 /// A session as the tabs follow it.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LiveSession {
     pub environment_id: String,
     pub session_id: String,
@@ -65,25 +64,21 @@ pub struct LiveSession {
     pub running: bool,
     pub parent_id: Option<String>,
     /// The machine of the parent, when it is another one.
-    #[serde(default)]
     pub parent_environment_id: Option<String>,
 }
 
 /// A terminal of a project, as its core lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LiveTerminal {
     pub environment_id: String,
     pub project_key: ProjectKey,
     pub terminal_id: String,
     pub title: String,
     /// The session that was started in it.
-    #[serde(default)]
     pub session_id: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LiveSessions {
     pub sessions: Vec<LiveSession>,
     /// None until they were read.
@@ -356,15 +351,6 @@ impl Inventory {
         list.selected().filter(|_| selected).cloned()
     }
 
-    pub fn previous(&self, project: &ProjectKey) -> Option<&TabEntry> {
-        let list = self.by_project.get(project)?;
-        let active = &list.selected()?.row;
-        list.recent
-            .iter()
-            .find(|id| *id != active)
-            .and_then(|id| list.entry(id))
-            .or_else(|| list.entries().find(|tab| &tab.row != active))
-    }
     pub fn last_active(&self, project: &ProjectKey) -> Option<&TabEntry> {
         self.by_project.get(project)?.selected()
     }

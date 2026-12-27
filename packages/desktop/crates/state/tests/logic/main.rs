@@ -21,12 +21,10 @@ mod panel_state;
 mod panel_tabs;
 mod project_card;
 mod project_page;
-mod project_tabs;
 mod pulls;
 mod start;
 mod status;
 mod worktrees;
-mod zoom;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -55,22 +53,29 @@ fn normal(value: Value) -> Value {
 }
 
 /// What only the layout does: Kit's menus move their own selection, the store decides when a start page closes, a
-/// machine that is away says so without the words of ssh, no key selects a tab by its number, the client's tabs are as
-/// wide as their words, each start page has a field of its own, and only the layout reads string-keyed tab files.
-const ONLY_LAYOUT: [&str; 12] = [
+/// machine that is away says so without the words of ssh, the client's tabs are as wide as their words, each start page
+/// has a field of its own, and what a page shows of what was read is up to the page.
+const ONLY_LAYOUT: [&str; 16] = [
     "agentRows",
     "nextMenuHover",
     "closeStartPage",
     "switchDraft",
     "projectAfterLastTab",
     "environmentNote",
-    "parseProjectTabs",
-    "projectTabAtIndex",
+    "groupByProject",
+    "chosenAttention",
+    "withFeedIssues",
+    "mayRead",
+    "overviewUnknown",
+    "activePanelTab",
     "panelTabSize",
     "panelTabControls",
     "panelTabStrip",
     "firstPrompt",
 ];
+
+/// Modules that only the layout has. The client keeps the rows of a project by rules of its own (tests/inventory.rs).
+const LAYOUT_MODULES: [&str; 2] = ["project_tabs", "zoom"];
 
 /// What the client says in other words than the layout.
 fn own_words(answer: Value) -> Value {
@@ -108,12 +113,7 @@ fn check(module: &str, answer: fn(&str, &Value) -> Value) {
         {
             continue;
         }
-        let expected = if module == "project_tabs" {
-            project_tabs::expected(case.answer, &case.input, &case.call)
-        } else {
-            case.answer
-        };
-        let (expected, got) = (normal(own_words(expected)), normal(answer(&case.call, &case.input)));
+        let (expected, got) = (normal(own_words(case.answer)), normal(answer(&case.call, &case.input)));
         if got != expected {
             wrong.push(format!(
                 "{}: {}\n  expected {expected}\n  got      {got}",
@@ -138,7 +138,7 @@ macro_rules! modules {
 
 modules! {
     attention automations branch changes confirm_text file_meta git_refs library machine_links panel_data panel_state
-    panel_tabs project_card project_page project_tabs pulls start status worktrees zoom
+    panel_tabs project_card project_page pulls start status worktrees
 }
 
 #[test]
@@ -155,6 +155,7 @@ fn every_fixture_has_a_module() {
                 .unwrap()
                 .replace('-', "_")
         })
+        .filter(|module: &String| !LAYOUT_MODULES.contains(&module.as_str()))
         .collect();
     files.sort();
     assert_eq!(files, MODULES);
