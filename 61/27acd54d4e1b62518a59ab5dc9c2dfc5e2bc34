@@ -1,0 +1,82 @@
+packages/state/src/vibest-model.ts
+  s_496e594eadb9dd::t_7a91ca0b73b267 118-120
+  s_496e594eadb9dd::t_c3ce1fbd65c4ec 171
+packages/state/src/watch-state.ts
+  s_496e594eadb9dd::t_8bc9a4bb70be05 208-216
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/index.ts
+  s_496e594eadb9dd::t_59e86fe3e13c8e 185-187,190
+  s_496e594eadb9dd::t_3066dc419123eb 85
+  s_496e594eadb9dd::t_54a39579acf045 120
+  s_496e594eadb9dd::t_7fec232bd773de 68
+apps/vibest-herdr-app-layout/src/mods/vibest-agents/overview-panel.ts
+  s_496e594eadb9dd::t_9e41b55b440977 228
+  s_496e594eadb9dd::t_a0659faac6a777 161-164
+  s_496e594eadb9dd::t_ec9773bc6b3d4d 157
+  s_496e594eadb9dd::t_7f2ac59862e027 15
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.test.ts
+  s_496e594eadb9dd::t_c7fb44204ed908 494,500
+  s_496e594eadb9dd::t_705e10b945becd 495-497,499,501
+  s_496e594eadb9dd::t_b75a0b91854bc5 533-534
+  s_496e594eadb9dd::t_b25fb6ae1c464b 510-513,515
+  s_496e594eadb9dd::t_cb84038c44b3ab 529-530
+  s_496e594eadb9dd::t_d64c12b382db76 5
+  s_496e594eadb9dd::t_f26c6d194479fe 490-493,502-509,516-528,531-532,535-537
+  s_496e594eadb9dd::t_5e9a9f33cb0589 498
+  s_496e594eadb9dd::t_167f1b50271f2e 514
+apps/vibest-herdr-app-layout/src/mods/vibest-topbar/index.ts
+  s_496e594eadb9dd::t_cd947814f02373 8
+  s_496e594eadb9dd::t_583c15f7b1e9b4 165
+apps/vibest-herdr-app-layout/src/shared/vibest-feed.ts
+  s_496e594eadb9dd::t_81b868eafd57b2 87-88
+  s_496e594eadb9dd::t_3581d6f63a0381 182,184
+  s_496e594eadb9dd::t_1de4420827a802 20
+  s_496e594eadb9dd::t_8a259498562ee6 158-171
+  s_496e594eadb9dd::t_dff0f768ed49b2 246,252-253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "6127acd54d4e1b62518a59ab5dc9c2dfc5e2bc34",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1d9e357191626e": 27,
+    "t_1de4420827a802": 27,
+    "t_3066dc419123eb": 27,
+    "t_3581d6f63a0381": 27,
+    "t_54a39579acf045": 27,
+    "t_583c15f7b1e9b4": 27,
+    "t_59e86fe3e13c8e": 27,
+    "t_705e10b945becd": 27,
+    "t_79ecef017ebfee": 27,
+    "t_7a91ca0b73b267": 27,
+    "t_7f2ac59862e027": 27,
+    "t_7fec232bd773de": 27,
+    "t_81b868eafd57b2": 27,
+    "t_8a259498562ee6": 27,
+    "t_8bc9a4bb70be05": 27,
+    "t_9e41b55b440977": 27,
+    "t_9f8bc93c7fb4ab": 27,
+    "t_a0659faac6a777": 27,
+    "t_b25fb6ae1c464b": 27,
+    "t_b75a0b91854bc5": 27,
+    "t_c3ce1fbd65c4ec": 27,
+    "t_c7fb44204ed908": 27,
+    "t_cb84038c44b3ab": 27,
+    "t_cd947814f02373": 27,
+    "t_d256d53a18065d": 27,
+    "t_d64c12b382db76": 27,
+    "t_dff0f768ed49b2": 27,
+    "t_ec9773bc6b3d4d": 27,
+    "t_f26c6d194479fe": 27
+  }
+}
