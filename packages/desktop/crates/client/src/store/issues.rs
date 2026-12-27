@@ -8,19 +8,33 @@ use vibest_api::{Error, Target};
 use vibest_state::model::out_of_core;
 use vibest_state::panel_data::artifact_file;
 use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::IssueRef;
 
-use super::{ProjectData, Store};
+use super::Store;
+use super::project::issues_problem;
+use crate::model::issue_in;
 
-pub(super) fn target(data: &ProjectData) -> Target {
-    Target::project(&data.member.place.environment_id, data.member.project.id())
+fn target(at: &IssueRef) -> Target {
+    Target::project(&at.environment_id, &at.project_id)
 }
 
 impl Store {
-    /// Makes an issue in the project on screen, and leads to it.
+    pub fn issue(&self, at: &IssueRef) -> Option<&IssueInfo> {
+        issue_in(self.snapshot(), &at.environment_id, &at.project_id, &at.issue_id)
+    }
+
+    /// Why an issue cannot be read now.
+    pub fn issue_problem(&self, at: &IssueRef) -> Option<String> {
+        issues_problem(self.snapshot(), &at.environment_id, &at.project_id)
+    }
+
+    /// Makes an issue in the project on screen, and opens its page.
     pub fn create_issue(&self, title: String) {
-        let Some(target) = self.project().map(target) else {
+        let Some(member) = self.project().map(|data| &data.member) else {
             return;
         };
+        let environment_id = member.place.environment_id.clone();
+        let target = Target::project(&environment_id, member.project.id());
         let client = self.client().clone();
         let input = IssueCreateInput {
             title,
@@ -29,49 +43,43 @@ impl Store {
             artifacts: vec![],
         };
         let answer = async move { client.issue_create(&target, &input).await };
-        let show = |store: &mut Self, answer: Result<IssueInfo, Error>| match answer {
-            Ok(issue) => store.show_issue(&issue.issue_id),
+        let show = move |store: &mut Self, answer: Result<IssueInfo, Error>| match answer {
+            Ok(issue) => store.show_issue(&IssueRef::of(&environment_id, &issue)),
             Err(error) => store.fail("Couldn't create the issue", error.message()),
         };
         self.after(answer, show).detach();
     }
 
-    pub fn set_issue_status(&self, issue: &IssueInfo, status: IssueStatus) {
+    pub fn set_issue_status(&self, at: IssueRef, status: IssueStatus) {
         let change = IssueUpdateInput {
             status: Some(status),
             ..IssueUpdateInput::default()
         };
-        self.change_shown_issue(issue, change);
+        self.change_issue(at, change);
     }
 
-    pub fn set_issue_title(&self, issue: &IssueInfo, title: String) {
+    pub fn set_issue_title(&self, at: IssueRef, title: String) {
         let change = IssueUpdateInput {
             title: Some(title),
             ..IssueUpdateInput::default()
         };
-        self.change_shown_issue(issue, change);
+        self.change_issue(at, change);
     }
 
     /// Links a session to an issue, whose project may not be on screen any more.
-    pub(super) fn link_issue(&self, target: Target, issue: &IssueInfo, environment_id: &str, session_id: &str) {
+    pub(super) fn link_issue(&self, at: IssueRef, environment_id: &str, session_id: &str) {
         let session = json!({ "environmentId": environment_id, "sessionId": session_id });
         let change = IssueUpdateInput {
             add_sessions: serde_json::from_value(session).into_iter().collect(),
             ..IssueUpdateInput::default()
         };
-        self.change_issue(target, issue, change);
+        self.change_issue(at, change);
     }
 
-    fn change_shown_issue(&self, issue: &IssueInfo, change: IssueUpdateInput) {
-        if let Some(target) = self.project().map(target) {
-            self.change_issue(target, issue, change);
-        }
-    }
-
-    fn change_issue(&self, target: Target, issue: &IssueInfo, change: IssueUpdateInput) {
+    fn change_issue(&self, at: IssueRef, change: IssueUpdateInput) {
         let client = self.client().clone();
-        let (issue_id, number) = (issue.issue_id.to_string(), issue.number);
-        let answer = async move { client.issue_update(&target, &issue_id, &change).await };
+        let number = at.number;
+        let answer = async move { client.issue_update(&target(&at), &at.issue_id, &change).await };
         let tell = move |store: &mut Self, answer: Result<IssueInfo, Error>| {
             if let Err(error) = answer {
                 store.fail(format!("Couldn't update I-{number}"), error.message());
@@ -80,19 +88,20 @@ impl Store {
         self.after(answer, tell).detach();
     }
 
-    /// Shows an artifact in the panel, as a file of the project's folder. The path is the one below the folder of
-    /// artifacts.
-    pub fn open_artifact(&mut self, path: &str) {
-        let Some((group, data)) = self.group().zip(self.project()) else {
+    /// Shows an artifact of an issue in the panel, as a file of its project's folder. The path is the one below the folder
+    /// of artifacts.
+    pub fn open_artifact(&mut self, at: &IssueRef, path: &str) {
+        let member = self.member_at(&at.environment_id, &at.project_id);
+        let Some((group, member)) = self.group().zip(member) else {
             return;
         };
-        let (path, place) = (path.to_string(), &data.member.place);
+        let (path, place) = (path.to_string(), &member.place);
         let failed = format!("Couldn't open {path}");
         if let Some(why) = out_of_core(&self.snapshot().state, place) {
             return self.fail(failed, why);
         }
         let (label, machine) = (group.label.clone(), place.machine.clone());
-        let (client, target) = (self.client().clone(), target(data));
+        let (client, target) = (self.client().clone(), target(at));
         let folder = async move { client.project_current(&target).await };
         let open = move |store: &mut Self, folder: Result<ProjectFolder, Error>| match folder {
             Ok(folder) => {

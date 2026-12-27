@@ -22,11 +22,6 @@
   },
   "events": [
     {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-github.com/acme/vibest"
-    },
-    {
       "t": 0.6,
       "menu": "panel.toggle"
     },
@@ -37,7 +32,7 @@
     {
       "t": 1.6,
       "type": "tap",
-      "key": "new-session"
+      "key": "new-session-github.com/acme/vibest"
     },
     {
       "t": 2.1,
@@ -57,7 +52,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-terminal:00000000-0000-4000-8000-000000000001/t9\" and .itemSelected)",
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t9\" and .itemSelected)",
     "any(.elements[]; .key == \"terminal-t9\" and .focused)",
     "all(.elements[]; (.text // \"\") | contains(\"make test\") | not)"
   ]

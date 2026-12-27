@@ -3,6 +3,7 @@
   "events": [{ "t": 0.1, "menu": "panel.toggle" }],
   "expect": [
     "any(.elements[]; .key == \"panel\" and .rect[2] == 0)",
-    "any(.elements[]; .key == \"main\" and (.rect[2] - 926 | fabs) < 1)"
+    "any(.elements[]; .key == \"main\" and .rect[1] == 8 and (.rect[2] - 920 | fabs) < 1)",
+    "any(.elements[]; .key == \"sidebar-edge\" and .rect[2] == 8)"
   ]
 }

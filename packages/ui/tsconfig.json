@@ -10,5 +10,5 @@
     "exactOptionalPropertyTypes": false
   },
   "include": ["src", "test", "gallery", "*.ts"],
-  "exclude": ["test/tokens.test.ts"]
+  "exclude": ["test/tokens.test.ts", "test/design.test.ts", "test/coss.test.ts"]
 }

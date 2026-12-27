@@ -4,13 +4,21 @@
     {
       "t": 0.1,
       "type": "move",
-      "key": "project-h/cards"
+      "key": "project-h/focus"
     },
     {
-      "t": 0.4,
+      "t": 0.9,
       "type": "tap",
-      "key": "project-new"
+      "key": "new-session-h/focus"
+    },
+    {
+      "t": 1.4,
+      "type": "tap",
+      "key": "start-with-task"
     }
   ],
-  "expect": ["any(.elements[]; .key == \"tab-start\" and .itemSelected)"]
+  "expect": [
+    "any(.elements[]; .key == \"start-page-h/focus\")",
+    "any(.elements[]; .key == \"project-h/focus\" and .itemSelected)"
+  ]
 }

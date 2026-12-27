@@ -35,15 +35,9 @@
       "key": "project-github.com/acme/vibest"
     },
     {
-      "t": 0.6,
-      "type": "tap",
-      "key": "panel-add-button",
-      "wait_s": 2
-    },
-    {
       "t": 1.1,
       "type": "tap",
-      "key": "panel-add-item4",
+      "key": "tab-prs",
       "wait_s": 2
     },
     { "t": 1.6, "type": "tap", "key": "prs-group-Open", "wait_s": 2 }

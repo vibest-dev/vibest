@@ -33,7 +33,7 @@ const event = (type: string, data: string, environmentId = LOCAL): Item =>
 const PROJECT = (id = "p1", directory = "/r") =>
   JSON.parse(`{"projectId":"${id}","directory":"${directory}","archivedAt":null,"repositories":[]}`)
 
-const SESSION = (title = "entry", environmentId = LOCAL) =>
+const SESSION = (title = "Plan the release", environmentId = LOCAL) =>
   sessionOf({
     sessionId: "s1",
     title,
@@ -146,7 +146,7 @@ describe("the lists read after server.connected", () => {
 
     client.answer(fresh!, LISTS)
 
-    expect(client.state.sessions[0]).toMatchObject({ session: { title: "entry" }, status: "working" })
+    expect(client.state.sessions[0]).toMatchObject({ session: { title: "Plan the release" }, status: "working" })
   })
 
   it("reads and replays only the connecting peer’s rows when session ids overlap", () => {
@@ -168,7 +168,7 @@ describe("the lists read after server.connected", () => {
     })
 
     expect(client.state.sessions.map((s) => [s.session.sessionId, s.session.environmentId, s.session.title])).toEqual([
-      ["s1", LOCAL, "entry"],
+      ["s1", LOCAL, "Plan the release"],
       ["s1", MINI, "late"],
     ])
     expect(client.state.sessions.map((s) => s.status)).toEqual(["idle", "blocked"])
@@ -245,7 +245,9 @@ describe("events after the lists", () => {
     for (const state of ["stopped", "archived"] as const) {
       const client = ready()
 
-      client.deliver(event("session.updated", `{"session":${JSON.stringify({ ...SESSION("entry"), state })}}`))
+      client.deliver(
+        event("session.updated", `{"session":${JSON.stringify({ ...SESSION("Plan the release"), state })}}`),
+      )
       expect(client.state.sessions).toEqual([])
     }
   })

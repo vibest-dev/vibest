@@ -48,6 +48,8 @@ pub struct LibraryPage {
     /// The title or the first words of the newest documents, by path.
     previews: Previews,
     message: String,
+    /// The message is why the folder could not be read.
+    has_failed: bool,
     reading: Option<Job<Result<Found, Error>>>,
     previewing: Option<Job<Previews>>,
 }
@@ -93,6 +95,7 @@ impl LibraryPage {
         }
         match self.reading.as_mut().and_then(Job::take) {
             Some(Ok(found)) => {
+                self.has_failed = false;
                 self.message = if found.entries.is_empty() {
                     "No project files yet."
                 } else {
@@ -107,6 +110,7 @@ impl LibraryPage {
             }
             Some(Err(error)) => {
                 self.message = format!("Couldn't read the project folder. {}", error.message());
+                self.has_failed = true;
             }
             None => {}
         }
@@ -121,6 +125,7 @@ impl LibraryPage {
             self.message = no_folder(store).unwrap_or_else(|| "Project folder unavailable".into());
         } else if self.found.entries.is_empty() {
             self.message = "Loading…".into();
+            self.has_failed = false;
         }
     }
 
@@ -136,6 +141,15 @@ impl LibraryPage {
     /// Why there are no files, or not the newest ones; empty when there is nothing to say.
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// The hc machine whose folder it is; None for this computer.
+    pub fn on(&self) -> Option<&str> {
+        self.project.as_ref()?.on.as_deref()
+    }
+
+    pub fn has_failed(&self) -> bool {
+        self.has_failed
     }
 
     /// The file or folder as the panel opens it.

@@ -14,6 +14,7 @@ use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Page, Store};
 use vibest_state::composer::{Attached, Letter};
+use vibest_state::panel_tabs::IssueRef;
 use vibest_state::project_tabs::TabEntry;
 
 use playing::{store_running, until};
@@ -57,11 +58,12 @@ async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_o
         .data()
         .answers
         .insert("POST /api/session/launch".into(), launched);
-    store.open_start_with("I-1 Cut the film".into(), "Work on I-1".into(), Some(&issue));
+    let at = IssueRef::of(&store.project().unwrap().member.place.environment_id, &issue);
+    store.open_start_with("I-1 Cut the film".into(), "Work on I-1".into(), Some(at));
     let on = store.start().unwrap().environment_id.clone();
     until(&woken, || {
         store.poll();
-        store.start_harness().is_some()
+        store.start_harness("h/cards").is_some()
     })
     .await;
     let words = store.take_task("Hurry.").unwrap();
@@ -93,7 +95,7 @@ async fn open_start(store: &mut Store, woken: &Notify) -> String {
         if store.lacks_choices() {
             store.read_choices();
         }
-        !store.roles().is_empty() && store.runs(&key).is_some_and(|runs| runs.can_change)
+        !store.roles("h/cards").is_empty() && store.runs(&key).is_some_and(|runs| runs.can_change)
     })
     .await;
     key
@@ -122,7 +124,7 @@ async fn an_agent_starts_in_its_role_with_its_model_the_words_and_the_files() {
     let (mut before, woken) = store_running(&played(), Exec::played(&json!([]))).await;
     let key = open_start(&mut before, &woken).await;
     assert_eq!(before.runs(&key).unwrap().model.as_deref(), Some("glm"));
-    before.choose_role(Some("reviewer"));
+    before.choose_role("h/cards", Some("reviewer"));
     let grok = before.run_offers(&key).unwrap().models.remove(1);
     before.switch_model(&key, grok.to);
 
@@ -146,7 +148,7 @@ async fn an_agent_starts_in_its_role_with_its_model_the_words_and_the_files() {
         store.has_returned()
     })
     .await;
-    assert_eq!(store.start_refusal(), Some(("pi", "pi is not on PATH")));
+    assert_eq!(store.start_refusal("h/cards"), Some(("pi", "pi is not on PATH")));
     assert_eq!(store.take_returned(), [(key.clone(), letter.clone())]);
 
     let launched = json!({

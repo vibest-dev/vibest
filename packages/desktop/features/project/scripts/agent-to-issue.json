@@ -116,31 +116,16 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-issues"
-    },
-    {
-      "t": 1.1,
-      "type": "tap",
-      "key": "issues-search"
-    },
-    {
-      "t": 1.6,
-      "type": "type",
-      "text": "no such issue"
-    },
-    {
-      "t": 2.1,
-      "type": "tap",
       "key": "tab-agents"
     },
     {
-      "t": 2.6,
+      "t": 1.1,
       "type": "tap",
       "key": "agent-issue-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture-iss_000000000002FixtureFixture"
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-issues\" and .itemSelected)",
-    "any(.elements[]; .key == \"issue-iss_000000000002FixtureFixture\")"
+    "any(.elements[]; .key == \"tab-file-:iss_000000000002FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"page-iss_000000000002FixtureFixture\")"
   ]
 }

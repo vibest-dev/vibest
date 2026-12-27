@@ -1,12 +1,12 @@
-//! What a window looks for among the issues: the words, the statuses, the match it stands at, and the issue something
-//! led to. Each project keeps its own words and statuses.
+//! What a window looks for among the issues, and how it shows them: the words, the statuses, the match it stands at, the
+//! view and the columns in sight. Each project keeps its own words and statuses.
 
 use std::collections::{HashMap, HashSet};
 
-use vibest_api::types::{IssueInfo, IssueStatus};
+use vibest_api::types::IssueStatus;
 
 use crate::issues::IssueFilter;
-use crate::panel_state::PanelState;
+use crate::panel_state::{IssuesView, PanelState};
 
 #[derive(Debug, Default)]
 pub struct IssueSearch {
@@ -15,10 +15,16 @@ pub struct IssueSearch {
     pub query: String,
     /// Empty shows every status.
     pub statuses: HashSet<IssueStatus>,
-    /// Which match is the current one.
+    /// Which issue of those that were found is the current one.
     pub hit: usize,
-    /// The issue that something led to, until the person looks for others.
-    pub marked: Option<String>,
+    /// How many whole columns there is room for; 0 before the page was drawn.
+    pub columns: usize,
+    /// The first of the open columns in sight.
+    pub first: usize,
+    /// What was chosen where two columns fit. The window forgets it.
+    here: Option<IssuesView>,
+    /// How many times more of a group was asked for.
+    more: HashMap<IssueStatus, usize>,
     /// The groups a click opened or folded during this search; those without one are the project's.
     flipped: HashSet<String>,
     /// The words and the statuses the other projects were left with.
@@ -39,13 +45,37 @@ impl IssueSearch {
             project,
             query,
             statuses,
+            columns: before.columns,
+            here: before.here,
             left,
             ..IssueSearch::default()
         };
         true
     }
 
-    pub fn filter(&self, panel: &PanelState) -> IssueFilter {
+    /// One column alone is a list. Two are one until the person chooses the board, and from three on it is what the project
+    /// was left with.
+    pub fn view(&self, columns: usize, panel: &PanelState) -> IssuesView {
+        match columns {
+            0 | 1 => IssuesView::List,
+            2 => self.here.unwrap_or(IssuesView::List),
+            _ => panel.issues_view,
+        }
+    }
+
+    /// Turns from the list to the board or back.
+    pub fn turn(&mut self, panel: &mut PanelState) {
+        let other = match self.view(self.columns, panel) {
+            IssuesView::Board => IssuesView::List,
+            IssuesView::List => IssuesView::Board,
+        };
+        match self.columns {
+            0..3 => self.here = Some(other),
+            _ => panel.issues_view = other,
+        }
+    }
+
+    pub fn filter(&self, columns: usize, panel: &PanelState) -> IssueFilter {
         let query = self.query.trim().to_string();
         IssueFilter {
             flipped: match query.is_empty() {
@@ -54,7 +84,8 @@ impl IssueSearch {
             },
             query,
             statuses: self.statuses.clone(),
-            view: panel.issues_view,
+            view: self.view(columns, panel),
+            more: self.more.clone(),
         }
     }
 
@@ -62,7 +93,7 @@ impl IssueSearch {
         self.query = query.into();
         self.flipped.clear();
         self.hit = 0;
-        self.marked = None;
+        self.first = 0;
     }
 
     pub fn toggle_status(&mut self, status: IssueStatus) {
@@ -70,37 +101,36 @@ impl IssueSearch {
             self.statuses.insert(status);
         }
         self.hit = 0;
-        self.marked = None;
+        self.first = 0;
     }
 
-    /// Goes to the next or the previous match, and round at the end.
-    pub fn step(&mut self, back: bool, hits: usize) {
-        if hits > 0 {
-            self.hit = (self.hit + if back { hits - 1 } else { 1 }) % hits;
-        }
+    /// The next or the previous of so many issues that were found, and round at the end.
+    pub fn beside(&self, back: bool, hits: usize) -> usize {
+        (self.hit + if back { hits.saturating_sub(1) } else { 1 }) % hits.max(1)
+    }
+
+    /// Shows twenty more of a group.
+    pub fn show_more(&mut self, status: IssueStatus) {
+        *self.more.entry(status).or_default() += 1;
+    }
+
+    /// Moves the board just far enough to have the open column at this place in sight.
+    pub fn bring(&mut self, at: usize) {
+        let earliest = (at + 1).saturating_sub(self.columns.max(1));
+        self.first = self.first.clamp(earliest, at);
     }
 
     /// Folds or opens a group: during a search for as long as that lasts, else for the project.
-    pub fn toggle(&mut self, key: &str, panel: &mut PanelState) {
+    pub fn toggle(&mut self, status: IssueStatus, panel: &mut PanelState) {
+        let key = self.filter(self.columns, panel).key(status);
         if !self.query.trim().is_empty() {
-            if !self.flipped.remove(key) {
-                self.flipped.insert(key.into());
+            if !self.flipped.remove(&key) {
+                self.flipped.insert(key);
             }
-        } else if let Some(at) = panel.flipped.iter().position(|each| each == key) {
+        } else if let Some(at) = panel.flipped.iter().position(|each| *each == key) {
             panel.flipped.remove(at);
         } else {
-            panel.flipped.push(key.into());
+            panel.flipped.push(key);
         }
-    }
-
-    /// Shows an issue, also one that the words, the statuses or a fold leave out.
-    pub fn lead_to(&mut self, issue: &IssueInfo, panel: &mut PanelState) {
-        self.search("");
-        self.statuses.clear();
-        let (key, folded) = self.filter(panel).fold(issue.status, false);
-        if folded {
-            self.toggle(&key, panel);
-        }
-        self.marked = Some(issue.issue_id.to_string());
     }
 }

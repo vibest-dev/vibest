@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use rune::{Color, El, Tx, col, row, spacer, text};
+use rune::{El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
 use vibest_api::types::{AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTrigger};
 use vibest_api::{Error, Target};
@@ -21,8 +21,11 @@ use vibest_state::automations::{
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
-use vibest_ui::parts::{icon_button, pill, raised};
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS, SECTION};
+use vibest_ui::parts::{icon_button, pill};
+use vibest_ui::style::{
+    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SPACING_0_5, SPACING_2, SPACING_3, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
 
@@ -30,8 +33,8 @@ use crate::{empty, heading, line, list_and_detail, note, page, part, prose, scro
 
 /// Code and output scroll past this height (herdr-app vibest-hub CODE_MAX).
 const CODE_MAX: f32 = 420.0;
-const ROW_GAP: f32 = 2.0;
-const ROW_PAD: f32 = 8.0;
+const ROW_GAP: f32 = SPACING_0_5;
+const ROW_PAD: f32 = SPACING_2;
 
 const TITLE: &str = "Automation";
 const ABOUT: &str = "Scheduled and event-driven runs your agents set up, in every project.";
@@ -131,7 +134,7 @@ pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
         true => empty(
             app,
             &List::Automations,
-            "No automations yet. Agents create them with vibest automation.",
+            ("No automations yet.", "Agents create them with vibest automation."),
             &k.ext::<Palette>(),
         ),
         false => {
@@ -156,11 +159,11 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
         let words = if is_open { "Show less" } else { "Show all" };
         row()
             .key(format!("automation-fold-{}", title.to_lowercase()))
-            .px(CARD_INSET_X)
+            .px(SPACING_3)
             .py(ROW_PAD)
-            .radius(RADIUS)
-            .hover_fill(p.hover)
-            .child(text(words).font(META).color(p.muted))
+            .radius(RADIUS_MD)
+            .hover_fill(p.accent)
+            .child(text(words).font(TEXT_XS).color(p.muted_foreground))
             .focusable(true)
             .on_press(move |app: &mut App| {
                 let unfolded = &mut app[&AUTOMATION].unfolded;
@@ -173,9 +176,9 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
     let head = row()
         .gap(INLINE_GAP)
         .center_y()
-        .px(CARD_INSET_X)
-        .pb(INLINE_GAP_TIGHT)
-        .child(text(title).font(SECTION).color(p.foreground))
+        .h(LIST_ROW_HEIGHT)
+        .px(SPACING_3)
+        .child(text(title).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(note(count.to_string(), &p));
     let items = items.into_iter().take(rows);
     col()
@@ -203,13 +206,15 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
     ];
     let facts: Vec<String> = facts.into_iter().flatten().collect();
     let (words, tone) = match is_away {
-        true => ("Disconnected".into(), p.dim),
-        false if has_failed(info, now) => (automation_now(info, now), p.blocked),
-        false => (automation_now(info, now), p.dim),
+        true => ("Disconnected".into(), p.muted_foreground),
+        false if has_failed(info, now) => (automation_now(info, now), p.destructive_foreground),
+        false => (automation_now(info, now), p.muted_foreground),
     };
-    let how = text(words).font(META).color(tone);
-    let name = text(info.name.to_string()).font(BODY);
-    let name = name.color(if is_away { p.dim } else { p.foreground }).truncate();
+    let how = text(words).font(TEXT_XS).color(tone);
+    let name = text(info.name.to_string()).font(TEXT_SM);
+    let name = name
+        .color(if is_away { p.muted_foreground } else { p.foreground })
+        .truncate();
     let names = col()
         .grow(1.0)
         .shrink()
@@ -221,15 +226,16 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         .key(format!("automation-{}", key.1))
         .w_full()
         .center_y()
-        .gap(CARD_INSET_X)
-        .px(CARD_INSET_X)
+        .gap(SPACING_3)
+        .px(SPACING_3)
         .py(ROW_PAD)
+        .radius(RADIUS_MD)
         .children(group.map(|group| tile(app, group)))
         .child(names)
         .child(row().shrink_by(0.0).child(how));
     let row = match is_on {
-        true => raised(row, &p),
-        false => row.radius(RADIUS).border(1.0, Color::TRANSPARENT).hover_fill(p.hover),
+        true => row.fill(p.selected),
+        false => row.hover_fill(p.accent),
     };
     row.focusable(true)
         .on_press(move |app: &mut App| app[&AUTOMATION].selected = (!is_on).then(|| key.clone()))
@@ -310,7 +316,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         .on_press(|app: &mut App| app[&AUTOMATION].selected = None)
         .build(k)
         .key("automation-close");
-    let name = text(info.name.to_string()).font(SECTION);
+    let name = text(info.name.to_string()).font(TEXT_SM_MEDIUM);
     let name = name.color(if is_away { p.dim } else { p.foreground }).wrap().w_full();
     let head = heading(app, group, &format!("{machine} · {status}"), &p);
     let head = col()

@@ -35,15 +35,9 @@
       "key": "project-github.com/acme/vibest"
     },
     {
-      "t": 0.6,
-      "type": "tap",
-      "key": "panel-add-button",
-      "wait_s": 2
-    },
-    {
       "t": 1.1,
       "type": "tap",
-      "key": "panel-add-item4",
+      "key": "tab-prs",
       "wait_s": 2
     },
     {
@@ -51,9 +45,12 @@
       "type": "tap",
       "key": "pull-https://github.com/acme/vibest/pull/31",
       "wait_s": 2
-    }
+    },
+    { "t": 2.6, "type": "secondary-click", "key": "tab-file-:https://github.com/acme/vibest/pull/31" },
+    { "t": 3.1, "type": "tap", "key": "panel-split-down" }
   ],
   "expect": [
+    "any(.elements[]; .key == \"prs-list\")",
     "any(.elements[]; .key == \"pull-section-Description\")",
     "any(.elements[]; (.text // \"\") | contains(\"it counts them now\"))",
     "any(.elements[]; .key == \"tab-file-:https://github.com/acme/vibest/pull/31\")",

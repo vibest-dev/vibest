@@ -36,12 +36,12 @@
     {
       "t": 1.1,
       "type": "tap",
-      "key": "tab-terminal:00000000-0000-4000-8000-000000000001/t90"
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
     },
     {
       "t": 1.6,
       "type": "double-click",
-      "key": "tab-terminal:00000000-0000-4000-8000-000000000001/t90"
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
     },
     {
       "t": 2.1,
@@ -55,7 +55,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-terminal:00000000-0000-4000-8000-000000000001/t90\" and .label == \"Shop\")",
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t90\" and .label == \"Shop\")",
     "all(.elements[]; .key != \"question-name\")"
   ]
 }

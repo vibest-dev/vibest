@@ -24,6 +24,8 @@ const READ_START: &str = r#"[ -e "$1" ] || exit 3; head -c 1600004 "$1""#;
 pub enum Content {
     /// What is said instead of it.
     Message(String),
+    /// Why it could not be read.
+    Unread(String),
     Text {
         text: String,
         /// The document without its properties, for a Markdown file.
@@ -114,7 +116,7 @@ pub(crate) fn read_file(exec: &Exec, file: &PanelFile) -> impl Future<Output = C
     async move {
         match read.await {
             Ok(output) => content(&path, as_text, output),
-            Err(why) => Content::Message(why),
+            Err(why) => Content::Unread(why),
         }
     }
 }
@@ -131,23 +133,22 @@ pub fn is_image(path: &str) -> bool {
 }
 
 fn content(path: &str, as_text: bool, output: Output) -> Content {
-    let why = match (output.code, !as_text && is_image(path)) {
-        (Some(0), true) if !output.truncated => return Content::Image(output.stdout.into()),
-        (Some(0), true) => "This image is too large to preview (8 MB or more)",
-        (Some(0), false) if output.stdout.contains(&0) => "Binary file · no text preview",
+    match (output.code, !as_text && is_image(path)) {
+        (Some(0), true) if !output.truncated => Content::Image(output.stdout.into()),
+        (Some(0), true) => Content::Message("This image is too large to preview (8 MB or more)".into()),
+        (Some(0), false) if output.stdout.contains(&0) => Content::Message("Binary file · no text preview".into()),
         (Some(0), false) => {
             let text = output.text();
             let document = is_markdown(path).then(|| markdown_document(&text).body.to_string());
-            return Content::Text {
+            Content::Text {
                 text: cut(text),
                 document,
-            };
+            }
         }
-        (Some(MISSING), _) => "This file is no longer available",
-        (_, true) => "Unable to load image preview",
-        (_, false) => "Cannot preview this file (it cannot be read)",
-    };
-    Content::Message(why.into())
+        (Some(MISSING), _) => Content::Unread("This file is no longer available".into()),
+        (_, true) => Content::Unread("Unable to load image preview".into()),
+        (_, false) => Content::Unread("Cannot preview this file (it cannot be read)".into()),
+    }
 }
 
 fn cut(mut text: String) -> String {
@@ -188,7 +189,7 @@ mod tests {
         assert_eq!(content("/a/logo.svg", true, read(0, b"<svg/>")), text("<svg/>", None));
         let binary = Content::Message("Binary file · no text preview".into());
         assert_eq!(content("/a/vibest", false, read(0, b"a\0b")), binary);
-        let gone = Content::Message("This file is no longer available".into());
+        let gone = Content::Unread("This file is no longer available".into());
         assert_eq!(content("/a/gone.md", false, read(MISSING, b"")), gone);
     }
 }

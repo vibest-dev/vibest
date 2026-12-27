@@ -178,7 +178,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         let answer = said.reduce(|(_, said), (id, more)| (id, format!("{said}\n\n{more}")));
         let took = went.filter(|_| steps == 0 && (word.is_some() || answer.is_some()));
         let result = turn.result;
-        let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.commands == 0;
+        let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.failed == 0;
         let line = Line::Ended { took, result, answer };
         (!is_empty).then(|| row(format!("{}/end", turn.id), line))
     }));
@@ -421,6 +421,23 @@ mod tests {
     }
 
     #[test]
+    fn a_message_on_its_way_does_not_fold_the_turn_that_goes_on_above_it() {
+        let metadata = json!({ "harness": "agy", "time": 5, "executionId": 1 });
+        let step = tool("s1", "command", "node wait.mjs", "input-available");
+        let works = json!({ "id": "a", "role": "assistant", "metadata": metadata, "parts": [step] });
+        let sent = json!({ "id": "sent:1", "role": "user", "metadata": { "harness": "", "time": 9 },
+            "parts": [{ "type": "text", "text": "Go on" }] });
+        let shown = |messages: &[Value]| -> Vec<Row> {
+            let turns = of(messages, true);
+            turns.iter().flat_map(|turn| turn_rows(turn, |_| false)).collect()
+        };
+        assert_eq!(keys(&shown(&[works.clone(), sent.clone()])), ["s1", "sent:1"]);
+        let over = shown(&[works, end(20_000, "interrupted"), sent]);
+        assert_eq!(keys(&over), ["turn-1/worked", "sent:1"]);
+        assert_eq!(over[0].line, Line::Worked("Stopped after 20s · 1 step".into()));
+    }
+
+    #[test]
     fn steps_that_only_look_are_one_line_and_a_failed_one_is_not_among_them() {
         let done = "output-available";
         let parts = [
@@ -577,7 +594,7 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_without_closing_words_says_what_its_commands_came_to() {
+    fn a_turn_without_closing_words_says_that_a_command_failed() {
         let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
         let message = json!({ "id": "a", "role": "assistant", "metadata": metadata,
             "parts": [tool("s1", "command", "pnpm test", "output-error")] });
@@ -588,7 +605,7 @@ mod tests {
         let Line::Ended { result, answer, .. } = &rows[1].line else {
             panic!("{:?}", rows[1])
         };
-        assert_eq!((result.commands, result.failed, answer), (1, 1, &None));
+        assert_eq!((result.failed, answer), (1, &None));
     }
 
     #[test]

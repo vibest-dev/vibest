@@ -1,17 +1,5 @@
 {
   "fixture": "../state/fixtures/machines.json",
-  "answers": {
-    "POST /api/session/launch": {
-      "sessionId": "ses_000000000002FixtureFixture",
-      "projectId": "prj_000000000001FixtureFixture",
-      "runtime": "hc",
-      "terminal": {
-        "address": "t2"
-      },
-      "location": "t2",
-      "attach": null
-    }
-  },
   "events": [
     {
       "t": 0.1,
@@ -24,18 +12,17 @@
     },
     {
       "t": 1.1,
-      "type": "secondary-click",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+      "menu": "go-to.open"
     },
     {
       "t": 1.6,
-      "type": "tap",
-      "key": "tab-menu-split-right"
+      "type": "type",
+      "text": "slow session list"
     },
     {
-      "t": 2.1,
-      "type": "tap",
-      "key": "harness-pi"
+      "t": 2.7,
+      "type": "key",
+      "name": "Enter"
     }
   ],
   "expect": [

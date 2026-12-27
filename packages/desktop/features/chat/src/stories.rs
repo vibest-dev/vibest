@@ -18,7 +18,7 @@ use vibest_state::model::AgentStatus;
 use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{CARD_INSET_X, EDGE, INLINE_GAP, META};
+use vibest_ui::style::{EDGE, INLINE_GAP, SPACING_3, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Page, view};
@@ -430,12 +430,12 @@ fn waits(app: &mut App) {
                     "sender": sender, "time": { "created": ago(60) } })
             });
             let waiting: Vec<SessionInboxItem> = sent(waiting.collect());
-            let head = text(format!("{many} waiting")).font(META).color(p.dim);
+            let head = text(format!("{many} waiting")).font(TEXT_XS).color(p.muted_foreground);
             let drawn = waiting::list(&at.to_string(), &waiting, is_open, &k, &p);
             col().w(640.0).gap(INLINE_GAP).child(head).children(drawn)
         });
-        let all = col().gap(CARD_INSET_X).children(each);
-        el().size(size.0, size.1).child(all.padding(CARD_INSET_X))
+        let all = col().gap(SPACING_3).children(each);
+        el().size(size.0, size.1).child(all.padding(SPACING_3))
     });
 }
 

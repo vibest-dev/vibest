@@ -1,0 +1,30 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "type": "drag",
+      "key": "sidebar-edge",
+      "dx": 74
+    },
+    {
+      "t": 0.95,
+      "type": "move",
+      "key": "project-github.com/acme/website"
+    },
+    {
+      "t": 1.65,
+      "type": "move",
+      "key": "project-github.com/acme/website"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"project-preview\")",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture\")",
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000007FixtureFixture\")",
+    "any(.elements[]; .text == \"Needs you\")"
+  ]
+}

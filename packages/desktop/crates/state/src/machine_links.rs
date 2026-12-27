@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoStatus};
 
-use crate::model::{HERE_WITHIN, hc_machine, login_command};
+use crate::model::{HERE_WITHIN, hc_machine, is_connected, login_command};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Upgrade {
@@ -181,6 +181,12 @@ pub fn away(environments: &[EnvironmentInfo], environment: &EnvironmentInfo) -> 
     })
 }
 
+/// Nothing on this hc machine can be read now, as none of its environments is connected. None is this computer.
+pub fn is_away(environments: &[EnvironmentInfo], on: Option<&str>) -> bool {
+    let mut connected = environments.iter().filter(|each| is_connected(each));
+    on.is_some() && !connected.any(|each| hc_machine(each).as_deref() == on)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -208,6 +214,23 @@ mod tests {
         let core = core_of(&environment, &known, None).unwrap();
         assert_eq!(core.linger(), Some("sudo loginctl enable-linger -- me".into()));
         assert_eq!(core_of(&environment, &[], None), None);
+    }
+
+    #[test]
+    fn only_the_machine_that_is_asked_for_is_away() {
+        let machine = |id: &str, name: &str, status: &str| -> EnvironmentInfo {
+            let environment = json!({
+                "name": name, "environmentId": id, "status": status, "target": { "type": "ssh", "destination": name },
+                "here": [{ "runtime": "hc", "visible": true, "as": name }],
+            });
+            serde_json::from_value(environment).unwrap()
+        };
+        let machines = [
+            machine("00000000-0000-4000-8000-000000000002", "studio", "connected"),
+            machine("00000000-0000-4000-8000-000000000003", "devbox", "unreachable"),
+        ];
+        let away = [None, Some("studio"), Some("devbox")].map(|on| is_away(&machines, on));
+        assert_eq!(away, [false, false, true]);
     }
 
     #[test]

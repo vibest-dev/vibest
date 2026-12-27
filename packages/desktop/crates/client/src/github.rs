@@ -112,10 +112,14 @@ impl GitHub {
         self.run(exec, &["graphql", "-f", &query], gh_refused).await.map(drop)
     }
 
-    /// The diff of all files. GitHub refuses one that is too large.
-    pub async fn diff(&self, exec: &Exec, repository: &str, number: u64) -> Result<String, String> {
+    /// The diff of all files. None without any text, and for one that is too large for GitHub.
+    pub async fn diff(&self, exec: &Exec, repository: &str, number: u64) -> Result<Option<String>, String> {
         let path = format!("repos/{repository}/pulls/{number}");
         let accept = "Accept: application/vnd.github.v3.diff";
-        Ok(self.gh(exec, &["-H", accept, &path]).await?.text())
+        match self.run(exec, &["-H", accept, &path], gh_refused).await {
+            Ok(diff) => Ok(Some(diff.text()).filter(|diff| diff.contains("diff --git "))),
+            Err(why) if why.ends_with("(HTTP 406)") => Ok(None),
+            Err(why) => Err(why),
+        }
     }
 }

@@ -13,7 +13,7 @@ use vibest_kernel::{App, Builder, Command, Slot};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::parts::pill;
-use vibest_ui::style::{CODE, INLINE_GAP};
+use vibest_ui::style::{INLINE_GAP, TEXT_SM_MONO};
 use vibest_ui::theme::Palette;
 
 /// The keys of what is said while it is done, and of what was refused for want of a core.
@@ -71,7 +71,7 @@ pub(crate) fn help(app: &App, fix: Fix, k: &Kit) -> El {
     let runs = app[&STORE].cores().can_fix();
     let button = pill(fix.label(), true).on_press(move |app: &mut App, tx: &mut Tx| apply(app, fix, tx));
     let line = text(fix.line())
-        .font(CODE)
+        .font(TEXT_SM_MONO)
         .color(p.foreground)
         .wrap_anywhere()
         .shrink()

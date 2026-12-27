@@ -7,6 +7,8 @@
     reason = "a test reads its fixture, and ends where something is not as it should be"
 )]
 
+#[path = "chat/commands.rs"]
+mod commands;
 #[path = "chat/old.rs"]
 mod old;
 mod playing;
@@ -538,37 +540,6 @@ async fn a_message_whose_answer_got_lost_waits_once_vibestd_says_that_it_has_it(
 }
 
 #[tokio::test]
-async fn a_message_that_begins_with_a_command_gives_it() {
-    let mut knows = fixture();
-    let command = |name: &str, terminal| json!({ "name": name, "description": "", "terminal": terminal });
-    let commands = json!({ "data": [command("login", true), command("compact", false)], "cursor": {} });
-    knows["answers"]["GET /api/experimental/command"] = commands;
-    let give = format!("POST {CHAT}/command");
-    knows["answers"][&give] = json!("");
-    let (vibestd, mut store, woken, pane) = store_over(&knows).await;
-    shows(&mut store, &woken, |store| store.commands(&pane, "/").len() == 2).await;
-    store.send_chat(&pane, letter("/compact keep the plan")).unwrap();
-    assert_eq!(
-        waiting(&store, &pane),
-        ["Then open a pull request."],
-        "its row comes from vibestd"
-    );
-    shows(&mut store, &woken, |_| !vibestd.asked(&give).is_empty()).await;
-    let given = json!({ "name": "compact", "text": "keep the plan" });
-    assert_eq!(vibestd.asked(&give)[0].body, Some(given));
-
-    let refusal = json!({ "_tag": "SessionNotFound", "message": "The session has ended" });
-    vibestd.data().answers.insert(give, refusal);
-    store.send_chat(&pane, letter("/compact")).unwrap();
-    shows(&mut store, &woken, |store| store.has_returned()).await;
-    assert_eq!(
-        store.take_returned(),
-        [(pane, letter("/compact"))],
-        "it goes back into the field"
-    );
-}
-
-#[tokio::test]
 async fn stopping_first_takes_what_waits_back_into_the_field() {
     let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
     let (take_back, stop) = (format!("DELETE {CHAT}/inbox/9"), format!("POST {SESSION}/interrupt"));
@@ -764,8 +735,11 @@ async fn a_file_of_the_conversation_opens_in_the_panel() {
     store.show_chat(&pane);
     shows(&mut store, &woken, |store| store.chat(&pane).is_some()).await;
     store.open_chat_file(&pane, "c41:7", "delivery.md");
-    shows(&mut store, &woken, |store| store.panel().visible_file().is_some()).await;
-    let path = &store.panel().visible_file().unwrap().path;
+    shows(&mut store, &woken, |store| {
+        store.panel().focused().active().file().is_some()
+    })
+    .await;
+    let path = &store.panel().focused().active().file().unwrap().path;
     assert!(path.ends_with("/delivery.md"));
     assert_eq!(std::fs::read(path).unwrap(), [1, 2, 3]);
 }

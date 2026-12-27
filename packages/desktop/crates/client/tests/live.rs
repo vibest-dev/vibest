@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use vibest_api::{Client, Request, Sending, Target, Transport};
 use vibest_client::fake::{FakeVibestd, Stream, page};
 use vibest_client::live::{Live, Problem, Snapshot};
@@ -336,6 +336,65 @@ async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() 
     wake.notify_one();
     let again = until(&mut snapshots, |s| s.state.projects.len() == 2).await;
     assert_eq!(again.state.local_environment_id.as_deref(), Some(LOCAL));
+}
+
+/// The loop on one machine with one project, whose lists are read: what it is asked through, and its snapshots.
+async fn with_one_project(vibestd: &FakeVibestd) -> (mpsc::Sender<String>, watch::Receiver<Arc<Snapshot>>) {
+    let (live, mut snapshots) = Live::new(vibestd.client(), SOON, Arc::default());
+    let asks = live.asks();
+    tokio::spawn(live.run());
+    until(&mut snapshots, |s| s.issues.len() == 1).await;
+    (asks, snapshots)
+}
+
+#[tokio::test]
+async fn reads_the_projects_of_a_machine_once_more_when_asked() {
+    let projects = format!("GET /api/project {LOCAL}");
+    let vibestd = one_machine(
+        json!({ projects.clone(): page(&json!([project(1)])) }),
+        Stream::Events {
+            events: vec![connected("s1")],
+            open: true,
+        },
+    );
+    let (asks, mut snapshots) = with_one_project(&vibestd).await;
+    let mut known = project(1);
+    known["repositories"][0]["identity"] = "github.com/acme/p1".into();
+    let both = page(&json!([known, project(2)]));
+    vibestd.data().answers.insert(projects, both);
+    asks.send(LOCAL.into()).await.unwrap();
+    let snapshot = until(&mut snapshots, |s| s.issues.len() == 2).await;
+    let first = &snapshot.state.projects[0].project;
+    assert!(first.repositories[0].identity.is_some());
+    assert_eq!(vibestd.asked("GET /api/project").len(), 2);
+    // Of the project that is new, and not once more of the other one.
+    assert_eq!(vibestd.asked("GET /api/issue").len(), 2);
+}
+
+#[tokio::test]
+async fn a_question_for_the_projects_that_is_refused_is_not_asked_again() {
+    let projects = format!("GET /api/project {LOCAL}");
+    let vibestd = one_machine(
+        json!({ projects.clone(): page(&json!([project(1)])) }),
+        Stream::Events {
+            events: vec![connected("s1")],
+            open: true,
+        },
+    );
+    let (asks, mut snapshots) = with_one_project(&vibestd).await;
+    let refusal = json!({ "_tag": "EnvironmentUnavailable", "message": "it does not answer" });
+    let added = event("project.updated", LOCAL, json!({ "project": project(2) }));
+    vibestd.data().answers.insert(projects.clone(), refusal);
+    vibestd.data().after.insert(projects, vec![added]);
+    asks.send(LOCAL.into()).await.unwrap();
+    // The events go on beside it.
+    until(&mut snapshots, |s| s.issues.len() == 2).await;
+    tokio::time::sleep(SOON * 10).await;
+    assert_eq!(vibestd.asked("GET /api/project").len(), 2);
+    assert_eq!(vibestd.asked("GET /api/issue").len(), 2);
+    let snapshot = snapshots.borrow().clone();
+    assert_eq!(snapshot.state.projects.len(), 2);
+    assert_eq!(why_unread(&snapshot.state, LOCAL, List::Projects), None);
 }
 
 #[tokio::test]

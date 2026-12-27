@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use crate::groups::{ProjectGroup, group_agents};
 use crate::model::{AgentStatus, Session, Watched, environment_down, live_status, shown_status};
 use crate::project_tabs::{ProjectTabs, TabEntry, session_tab_key};
-use crate::split_layout::{Splits, environment_of, terminal_of};
+use crate::split_layout::{environment_of, terminal_of};
 use crate::terminal_tabs::CoreTerminals;
 use crate::watch::pending_environments;
 
@@ -23,14 +23,12 @@ pub fn session_in<'a>(sessions: impl IntoIterator<Item = &'a Session>, pane: &st
 pub fn agent_order<'a>(
     groups: &'a [ProjectGroup],
     tabs: &ProjectTabs,
-    splits: &Splits,
     pinned: impl Fn(&str) -> bool,
 ) -> Vec<&'a Session> {
     let is_away = |group: &ProjectGroup, session: &Session| {
         let pane = pane_of(session);
-        let tab = splits.tab_of(&pane).unwrap_or(&pane);
         let list = tabs.by_project.get(&group.key);
-        list.is_some_and(|list| list.away.iter().any(|away| away.key() == tab))
+        list.is_some_and(|list| list.away.iter().any(|away| away.key() == pane))
     };
     let is_pinned = |session: &Session| pinned(&pane_of(session));
     let mut agents: Vec<&Session> = groups
@@ -93,13 +91,7 @@ pub struct Statuses(HashMap<String, AgentStatus>);
 impl Statuses {
     /// Puts the tabs back that were put away and in which something calls for the person since the last time. What was
     /// so before the first time is no news, and a helper calls for the session that started it.
-    pub fn follow(
-        &mut self,
-        tabs: &mut ProjectTabs,
-        splits: &Splits,
-        groups: &[ProjectGroup],
-        terminals: Option<&CoreTerminals>,
-    ) {
+    pub fn follow(&mut self, tabs: &mut ProjectTabs, groups: &[ProjectGroup], terminals: Option<&CoreTerminals>) {
         let status = |pane: &str| match terminal_of(pane) {
             Some(address) => terminals?.status(address),
             // Until vibest has read what a session is doing, it is as before.
@@ -109,15 +101,13 @@ impl Statuses {
         };
         let (mut seen, mut back) = (HashMap::new(), vec![]);
         for (project, list) in &tabs.by_project {
-            for tab in list.entries.iter().chain(&list.away).map(TabEntry::key) {
-                for pane in splits.of(&tab).recent() {
-                    let before = self.0.get(pane).copied();
-                    let Some(now) = status(pane).or(before) else { continue };
-                    if before.is_some_and(|before| calls(before, now)) {
-                        back.push((project.clone(), tab.clone()));
-                    }
-                    seen.insert(pane.to_string(), now);
+            for tab in list.entries().chain(&list.away).map(TabEntry::key) {
+                let before = self.0.get(&tab).copied();
+                let Some(now) = status(&tab).or(before) else { continue };
+                if before.is_some_and(|before| calls(before, now)) {
+                    back.push((project.clone(), tab.clone()));
                 }
+                seen.insert(tab, now);
             }
         }
         for (project, tab) in back {
