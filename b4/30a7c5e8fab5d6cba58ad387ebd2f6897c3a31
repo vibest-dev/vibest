@@ -1,0 +1,27 @@
+walk/common.py
+  s_fb409922849ace::t_2c4c3571db711e 315,320
+  s_fb409922849ace::t_4b2f4bc5def060 307
+walk/walk_head.py
+  s_fb409922849ace::t_90d7547e586b46 19,27-39,41-44,97,101-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b430a7c5e8fab5d6cba58ad387ebd2f6897c3a31",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2c4c3571db711e": 51,
+    "t_4b2f4bc5def060": 51,
+    "t_90d7547e586b46": 51
+  }
+}
