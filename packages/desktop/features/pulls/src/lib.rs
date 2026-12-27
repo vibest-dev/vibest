@@ -11,7 +11,7 @@ mod list;
 mod next;
 mod page;
 
-use rune::{Color, Cx, El, TextEdit, Transition, Tx, col, text};
+use rune::{Color, Cx, El, TextEdit, Tx, col, text};
 use rune_kit::diff::{DiffState, parse};
 use rune_kit::{KitCx as _, MenuState};
 use vibest_client::files_page::no_folder;
@@ -121,17 +121,17 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         (Some(_), Some(pull)) => page::view(app, cx, id, pull, &k, &p),
         (Some((_, github)), None) => list::view(app, id, github.repositories.len() > 1, &k, &p),
     };
-    col()
-        .key("prs")
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .padding(EDGE)
-        .child(at_once(shown))
-        // Another page of the panel is there at once.
-        .mount_whole()
-        .transition(Transition::none())
+    // Another page of the panel is there at once.
+    at_once(
+        col()
+            .key("prs")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .padding(EDGE)
+            .child(at_once(shown)),
+    )
 }
 
 /// The colour of why GitHub gave no answer.

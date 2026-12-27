@@ -48,7 +48,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"pull-section-Description\")",
+    "any(.elements[]; (.text // \"\") | contains(\"it counts them now\"))",
     "all(.elements[]; .text != \"Keep the open folders of a tree\")"
   ],
   "at": 3.2
