@@ -1,15 +1,24 @@
 import { assert, describe, it } from "@effect/vitest"
-import { type api, HcError, type HcClient, HcTransportError } from "@vibest/herdr-core-sdk"
+import { type api, HcError, type HcClient, HcTransportError, type Notice } from "@vibest/herdr-core-sdk"
 import { type EnvironmentNote, Plugin } from "@vibest/plugin/builtin"
 import { environmentHooks } from "@vibest/plugin/testing"
 import { Environment } from "@vibest/schema/environment"
-import { Deferred, Effect, Fiber, Stream } from "effect"
+import { Data, Deferred, Effect, Fiber, FileSystem, Layer, Path, Queue, Stream } from "effect"
+import { TestClock } from "effect/testing"
 
-import { locate, mirror } from "../src/machines.ts"
+import { locator, mirror } from "../src/machines.ts"
+import { HcConnector, make } from "../src/terminal-runtime.ts"
 
 type Row = api.MachineView
 
+const Notices = Data.taggedEnum<Notice>()
+
 const START = Effect.succeed("hc server start")
+
+const locate = (
+  hc: Parameters<typeof locator>[0],
+  ...[remote, sessions, startFix]: [...Parameters<Effect.Success<ReturnType<typeof locator>>["locate"]>, typeof START]
+) => Effect.flatMap(locator(hc, startFix), (found) => found.locate(remote, sessions))
 
 const row = (name: string, id: string, extra: Partial<Row> = {}): Row => ({
   host: "b-host",
@@ -24,9 +33,22 @@ const row = (name: string, id: string, extra: Partial<Row> = {}): Row => ({
 
 const fake = (
   rows: Array<Row>,
-  options: { offline?: boolean; addFails?: string; rmFails?: string; beforeList?: Effect.Effect<void> } = {},
+  options: {
+    offline?: boolean
+    addFails?: string
+    rmFails?: string
+    beforeList?: Effect.Effect<void>
+    afterList?: Effect.Effect<void>
+  } = {},
 ) => {
   const calls: Array<[string, unknown]> = []
+
+  const terminals = [
+    { address: "mb/t7", labels: { "vibest.session": "s1" } },
+    { address: "mb/t8", labels: { "vibest.session": "s2" } },
+    { address: "other/t1", labels: { "vibest.session": "s1" } },
+    { address: "t3", labels: { "vibest.session": "s1" } },
+  ]
 
   const hc: Pick<HcClient, "call"> = {
     call: ((method: string, params: { readonly name?: string; readonly session?: string; readonly machine?: string }) =>
@@ -61,16 +83,13 @@ const fake = (
             return Effect.succeed({ removed: [params.machine] })
           }
 
+          case "terminal.get":
+            return Effect.never
           case "terminal.list":
-            return Effect.succeed({
-              machines: [],
+            return Effect.as(options.afterList ?? Effect.void, {
+              machines: [...rows],
               hidden_finished: 0,
-              terminals: [
-                { address: "mb/t7", labels: { "vibest.session": "s1" } },
-                { address: "mb/t8", labels: { "vibest.session": "s2" } },
-                { address: "other/t1", labels: { "vibest.session": "s1" } },
-                { address: "t3", labels: { "vibest.session": "s1" } },
-              ],
+              terminals: [...terminals],
             })
         }
 
@@ -78,7 +97,7 @@ const fake = (
       })) as HcClient["call"],
   }
 
-  return { hc, calls, rows, added: () => calls.filter(([m]) => m === "machine.add").length }
+  return { hc, calls, rows, terminals, added: () => calls.filter(([m]) => m === "machine.add").length }
 }
 
 type Noted = Environment.Info & { readonly noted: Array<EnvironmentNote> }
@@ -537,4 +556,165 @@ describe("hc mirrors vibest's environments", () => {
       }),
     )
   }
+
+  const followed = (f: ReturnType<typeof fake>) =>
+    Effect.gen(function* () {
+      const notices = yield* Queue.unbounded<Notice>()
+
+      const client: HcClient = {
+        ...f.hc,
+        socketPath: "/run/hc.sock",
+        hello: Effect.fail(new HcTransportError({ method: "hello", message: "unused" })),
+        subscribe: () => Stream.fromQueue(notices),
+      }
+
+      const runtime = yield* make({ socket: client.socketPath, ...(yield* locator(client, START)) }).pipe(
+        Effect.provideService(HcConnector, { connect: () => Effect.succeed(client) }),
+        Effect.provide(Layer.mergeAll(FileSystem.layerNoop({}), Path.layer)),
+      )
+
+      const tell = (
+        type: string,
+        terminal: string,
+        data: Partial<api.Foreground> | { readonly status: api.Status } = {},
+      ) =>
+        Queue.offer(notices, Notices.Event({ event: { type, terminal, seq: 1, data } })).pipe(
+          Effect.andThen(Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow)),
+        )
+
+      yield* Queue.offer(notices, Notices.Subscribed({ result: { seq: 0, terminals: [] } }))
+      yield* Effect.forEach(Array.from({ length: 20 }), () => Effect.yieldNow)
+
+      return { runtime, tell }
+    })
+
+  it.effect(
+    "events of other computers ask hc once for all clients, and again only after a terminal there changed",
+    () =>
+      Effect.gen(function* () {
+        const f = fake([row("mb", "core-new")])
+        const { runtime, tell } = yield* followed(f)
+        const peer = { environmentName: "mb", target: "b-host", link: linked }
+
+        const project = Effect.forEach(
+          Array.from({ length: 5 }),
+          () =>
+            Effect.forEach(Array.from({ length: 20 }), () =>
+              Effect.map(runtime.locate!(peer, asked(["s1"])), (found) => found.terminals.get("s1")),
+            ),
+          { concurrency: "unbounded" },
+        )
+
+        const questions = () => f.calls.splice(0).map(([method]) => method)
+
+        questions()
+        const shown = yield* project
+        assert.lengthOf(shown.flat(), 100)
+        assert.isTrue(shown.flat().every((terminal) => terminal?.["address"] === "mb/t7"))
+        assert.deepStrictEqual(questions(), ["terminal.list"])
+
+        yield* tell("status", "mb/t7")
+        yield* tell("labels", "t3")
+        yield* tell("foreground", "t3", { argv: ["zsh"], cwd: "/tmp", name: "zsh", pid: 100 })
+        assert.deepStrictEqual(questions(), ["terminal.get"])
+        yield* project
+        assert.deepStrictEqual(questions(), [])
+
+        for (const [type, address] of [
+          ["finished", undefined],
+          ["created", "mb/t9"],
+          ["labels", "mb/t12"],
+        ] as const) {
+          f.terminals.splice(
+            0,
+            f.terminals.length,
+            ...(address === undefined ? [] : [{ address, labels: { "vibest.session": "s1" } }]),
+          )
+          yield* tell(type, address ?? "mb/t7")
+          questions()
+          const now = yield* project
+          assert.isTrue(now.flat().every((terminal) => terminal?.["address"] === address))
+          assert.deepStrictEqual(questions(), ["terminal.list"])
+        }
+      }).pipe(Effect.scoped),
+  )
+
+  it.effect("an answer is kept for one second, and not at all while hc is not followed", () =>
+    Effect.gen(function* () {
+      const f = fake([row("mb", "core-new", { state: "connecting" })])
+      const peer = { environmentName: "mb", target: "b-host", link: linked }
+      const { locate: find, mirrorsChanged } = yield* locator(f.hc, START)
+      yield* mirrorsChanged(true)
+      yield* find(peer, asked(["s1"]))
+      f.rows.splice(0, 1, row("mb", "core-new"))
+      yield* TestClock.adjust("999 millis")
+      assert.include((yield* find(peer, asked(["s1"]))).note, "connecting")
+      assert.lengthOf(f.calls.splice(0), 1)
+      yield* TestClock.adjust("1 millis")
+      assert.deepStrictEqual((yield* find(peer, asked(["s1"]))).terminals.get("s1"), { address: "mb/t7" })
+      assert.lengthOf(f.calls.splice(0), 1)
+      yield* mirrorsChanged(false)
+      yield* find(peer, asked(["s1"]))
+      yield* find(peer, asked(["s1"]))
+      assert.lengthOf(f.calls, 2)
+    }),
+  )
+
+  it.effect("a terminal that moves or closes while hc answers is shown as it is afterwards", () =>
+    Effect.gen(function* () {
+      const peer = { environmentName: "mb", target: "b-host", link: linked }
+
+      for (const address of ["mb/t9", undefined]) {
+        const answer = yield* Deferred.make<void>()
+        const f = fake([row("mb", "core-new")], { afterList: Deferred.await(answer) })
+        const { locate: find, mirrorsChanged } = yield* locator(f.hc, START)
+        yield* mirrorsChanged(true)
+
+        const waiting = yield* Effect.forkChild(
+          Effect.forEach([1, 2, 3], () => find(peer, asked(["s1"])), { concurrency: "unbounded" }),
+          { startImmediately: true },
+        )
+
+        assert.lengthOf(f.calls, 1)
+        f.terminals.splice(
+          0,
+          f.terminals.length,
+          ...(address === undefined ? [] : [{ address, labels: { "vibest.session": "s1" } }]),
+        )
+        yield* mirrorsChanged(true)
+        yield* Deferred.succeed(answer, undefined)
+
+        for (const found of yield* Fiber.join(waiting))
+          assert.strictEqual(found.terminals.get("s1")?.["address"], address)
+        assert.lengthOf(f.calls, 2)
+      }
+    }),
+  )
+
+  it.effect("an event about a terminal of another machine only drops the kept answer", () =>
+    Effect.gen(function* () {
+      const f = fake([row("mb", "core-new")])
+      const { runtime, tell } = yield* followed(f)
+      const seen: Array<unknown> = []
+      yield* runtime.events.pipe(
+        Stream.filter((e) => e.type !== "runtime"),
+        Stream.runForEach((e) => Effect.sync(() => seen.push(e))),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+      const find = runtime.locate!({ environmentName: "mb", target: "b-host", link: linked }, asked(["s1"]))
+      yield* find
+      f.calls.length = 0
+      yield* tell("foreground", "mb/t7", { argv: ["sleep", "5"], cwd: "/tmp", name: "sleep", pid: 101 })
+      yield* tell("foreground", "mb/t7", { argv: ["zsh"], cwd: "/tmp", name: "zsh", pid: 100 })
+      yield* tell("status", "mb/t7", { status: { state: "working" } })
+      yield* find
+      assert.isEmpty(f.calls)
+      yield* tell("finished", "mb/t7")
+      assert.isEmpty(f.calls)
+      yield* find
+      assert.lengthOf(f.calls, 1)
+      yield* tell("status", "t3", { status: { state: "working" } })
+      assert.deepStrictEqual(seen, [{ type: "status", terminal: { address: "t3" }, status: "working" }])
+    }).pipe(Effect.scoped),
+  )
 })
