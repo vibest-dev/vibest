@@ -271,9 +271,9 @@ func TestRestartQuestionSaysWhatHappens(t *testing.T) {
 		working, idle int
 		question      string
 	}{
-		{2, 1, "Restart 3 agents? 2 working are interrupted and continue; 1 idle resumes on its next message."},
+		{2, 1, "Restart 3 agents? 2 working are interrupted and continue; 1 idle reopens."},
 		{1, 0, "Restart 1 agent? 1 working is interrupted and continues."},
-		{0, 2, "Restart 2 agents? 2 idle resume on their next message."},
+		{0, 2, "Restart 2 agents? 2 idle reopen."},
 	} {
 		if question := restartQuestion(c.working, c.idle); question != c.question {
 			t.Fatalf("got %q, want %q", question, c.question)

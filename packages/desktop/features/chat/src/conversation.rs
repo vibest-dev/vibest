@@ -125,7 +125,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         app[&CHATS].seen = Some(version);
         let shown: Vec<String> = app[&STORE].shown_chats().map(String::from).collect();
         for pane in &shown {
-            is_new |= follow(app, pane) | show_opened(app, pane, tx) | request::follow(app, pane, tx);
+            is_new |= follow(app, pane) | show_opened(app, pane, tx) | request::follow(app, pane, tx).0;
         }
         let_go(app, &shown);
     }
@@ -486,7 +486,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
             .w_full()
             .align(Align::Center);
         let page = col().size(width, height).center().gap(INLINE_GAP).px(SIDE);
-        return page.child(needs).child(to_terminal(pane, &k));
+        return page
+            .child(vibest_ui::prose::selectable(needs))
+            .child(to_terminal(pane, &k));
     }
     let column = SIZE_READ.min(width - 2.0 * SIDE);
     let dock_key = dock_key(pane);

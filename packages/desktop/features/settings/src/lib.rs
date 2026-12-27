@@ -14,11 +14,12 @@ mod rows;
 
 use std::collections::BTreeMap;
 
-use rune::{Cx, El, ScrollSpec, Transition, col, row, text};
+use rune::{Cx, El, ScrollSpec, col, row, text};
 use rune_kit::{Callout, Kit, KitCx as _, NumberFieldState};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
+use vibest_ui::motion::at_once;
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
     EDGE, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_3, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM,
@@ -128,11 +129,14 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .pb(PAGE_X)
         .pr(PAGE_X)
         .child(col().w_full().max_w(PAGE_MAX).gap(GROUP_GAP).children(groups))
-        .scroll(ScrollSpec::default())
-        .mount_whole()
-        .transition(Transition::none());
+        .scroll(ScrollSpec::default());
     let is_narrow = cx.layout_size(ROOM).is_some_and(|[room, _]| room < NARROW);
-    let page = col().grow(1.0).shrink().min_w(0.0).min_h(0.0).child(k.scroll_bar(page));
+    let page = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .min_h(0.0)
+        .child(k.scroll_bar(at_once(page)));
     let (body, page) = match is_narrow {
         true => (col().gap(EDGE), page.w_full()),
         false => (row().gap(GROUP_GAP), page.h_full()),

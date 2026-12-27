@@ -15,6 +15,7 @@ use vibest_state::project_tabs::session_tab_key;
 use vibest_state::split_layout::Side;
 use vibest_ui::apps::{self, Badge, Row, row_of};
 use vibest_ui::parts::{icon_button, pill, status_word, tone};
+use vibest_ui::prose::copy_selected;
 use vibest_ui::style::{
     BAR_PAD, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_XL, SIZE_BAR, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM,
 };
@@ -127,6 +128,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .child(bar)
         .children(question)
         .child(col().padding(EDGE).child(page))
+        .on_key_preview(copy_selected)
         .on_any_press(|app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
             let is_inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
             if !is_inside {

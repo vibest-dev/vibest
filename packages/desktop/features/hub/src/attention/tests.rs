@@ -94,7 +94,7 @@ fn ask(id: &str) -> Value {
 /// The field of the form of this request, once it was read.
 async fn written(shown: &mut Attention, store: &Store, woken: &Notify, key: &AskKey) -> String {
     until(woken, || {
-        shown.follow(store, false);
+        shown.follow(store);
         matches!(shown.forms.get(key), Some(Form::Filled(_)))
     })
     .await;
@@ -116,6 +116,10 @@ fn reply(shown: &Attention, key: &AskKey) -> String {
     let (_, dock) = split(drawn(shown, key));
     let dock = dock.expect("the form ends with its button");
     dock.buttons[0].reply.clone().unwrap()
+}
+
+fn is_closed(page: &Attention) -> bool {
+    page.shown.as_ref().is_some_and(|shown| shown.is_closed)
 }
 
 #[tokio::test]
@@ -148,12 +152,9 @@ async fn a_newer_request_leaves_the_form_that_is_being_filled_in() {
 
     let vibestd = focus();
     let (store, _woken) = asking(&vibestd, &json!([ask(newer), ask(first)])).await;
-    shown.follow(&store, false);
+    shown.follow(&store);
     let open = store.waiting();
-    assert_eq!(
-        chosen(&open, shown.selected.as_ref()).map(waiting_key),
-        Some(key.clone())
-    );
+    assert_eq!(chosen(&open, shown.key()).map(waiting_key), Some(key.clone()));
     assert_eq!(reply(&shown, &key), "Use main.");
 }
 
@@ -168,18 +169,18 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
     let mut shown = Attention::default();
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
-    assert!(shown.kept(&open).is_none());
-    shown.follow(&closed, false);
-    assert_eq!(shown.kept(&closed).as_ref().map(key_of), Some(key.clone()));
+    assert!(!is_closed(&shown));
+    shown.follow(&closed);
+    assert!(is_closed(&shown) && shown.key() == Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
     shown.select(other.clone());
-    shown.follow(&closed, false);
-    assert!(shown.kept(&closed).is_none() && !shown.forms.contains_key(&key));
+    shown.follow(&closed);
+    assert!(!is_closed(&shown) && !shown.forms.contains_key(&key));
 
     let mut shown = Attention::default();
     written(&mut shown, &open, &woken, &key).await;
-    shown.follow(&closed, false);
-    assert_eq!(shown.selected, Some(other));
+    shown.follow(&closed);
+    assert_eq!(shown.key(), Some(&other));
 }
 
 #[tokio::test]
@@ -196,9 +197,9 @@ async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
     // It is closed while the person is on another page, so they are told once they are back.
     for selected in [key, other] {
         closed.open(Page::Home);
-        shown.follow(&closed, false);
+        shown.follow(&closed);
         closed.open(Page::Attention);
-        shown.follow(&closed, false);
-        assert_eq!(shown.selected, Some(selected));
+        shown.follow(&closed);
+        assert_eq!(shown.key(), Some(&selected));
     }
 }

@@ -164,6 +164,7 @@ fn section(one: &str, more: Option<&str>, rows: Vec<El>, p: &Palette) -> Option<
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
+        .selection_enabled(false)
         .child(text(name).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .children(count.map(|count| text(count).font(TEXT_XS).color(p.muted_foreground)));
     Some(col().w_full().child(heading).children(rows))

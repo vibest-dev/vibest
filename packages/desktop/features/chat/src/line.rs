@@ -14,8 +14,9 @@ use vibest_state::chat::Doing;
 use vibest_state::model::relative_time;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
-use vibest_ui::feedback::{copies, copy_button, last_copied};
+use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{chevron, pill, raised, working_mark};
+use vibest_ui::prose::{self, readable, selectable};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT,
     LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_TILE_SM, SPACING_2, SPACING_3, TEXT_SM,
@@ -94,15 +95,14 @@ impl Drawing<'_> {
                 let why = text(why.as_str())
                     .font(TEXT_SM)
                     .color(p.muted_foreground)
-                    .wrap_anywhere()
-                    .selectable(true);
+                    .wrap_anywhere();
                 let failed = framed(col(), p).w_full().border(BORDER_LINE, p.destructive_foreground);
                 let failed = failed.child(text("The turn failed").font(TEXT_SM_MEDIUM).color(p.foreground));
                 col()
                     .w_full()
                     .px(CONTROL_INSET_X)
                     .py(INLINE_GAP_TIGHT)
-                    .child(failed.child(why).children(recovery))
+                    .child(readable(failed.child(why).children(recovery)))
             }
             Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_ref()),
             Line::Now(now) => self.now(*now),
@@ -134,7 +134,7 @@ impl Drawing<'_> {
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
                 let rule = || el().grow(1.0).h(BORDER_LINE).fill(p.border);
-                let note = text(note.as_str()).font(TEXT_XS).color(p.muted_foreground);
+                let note = selectable(text(note.as_str()).font(TEXT_XS).color(p.muted_foreground));
                 let note = row().w_full().gap(SPACING_3).center_y().child(rule()).child(note);
                 note.px(CONTROL_INSET_X).py(SPACING_3).child(rule())
             }
@@ -144,7 +144,7 @@ impl Drawing<'_> {
     /// The agent's words with this id, which it may be writing just now.
     fn words(&self, key: &str, id: &str, words: &str, is_live: bool) -> El {
         let drawn = markdown(self.app, self.pane, key, words, self.p.foreground, is_live, self.k);
-        let drawn = self.with_named(drawn, id, words).build(self.k);
+        let drawn = selectable(self.with_named(drawn, id, words).build(self.k));
         col().w_full().px(CONTROL_INSET_X).py(EDGE).child(drawn)
     }
 
@@ -449,44 +449,29 @@ pub fn to_terminal(pane: &str, k: &Kit) -> El {
     button.build(k).key(format!("chat-to-terminal-{pane}"))
 }
 
-/// The agent's words. A link leads to its page or its file, and code has a button that copies it. Words that are being
+/// The agent's words. A link leads to its page or its file. Words that are being
 /// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
 /// what it becomes.
 pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
     // A card of the page Attention stands for its pane.
     let of = asking::pane_at(pane).unwrap_or(pane);
-    let (kit, pane, name) = (k.clone(), of.to_owned(), format!("chat-code-{key}"));
-    let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
+    let pane = of.to_owned();
     // Always there under code that is wider than the page: nothing else says that its lines go on.
     let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
     let style = markdown_look(k).text(tone).code_scroll_bar(bar);
-    Markdown::new(words)
-        .key(format!("chat-text-{key}"))
+    prose::markdown(app, &format!("chat-text-{key}"), words, k)
         .style(style)
-        .selectable(true)
         .streaming(is_live)
         .reveal(if is_live { REVEAL } else { 0.0 })
         .stable_block_paths(true)
         .scroll_wide(true)
         .wrap_anywhere(true)
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
-        .code_frame_key((copied.clone(), k.dark))
-        .code_frame(move |code, frame| {
-            let name = format!("{name}-{}", frame.index);
-            let copy = copies(copied.as_deref(), &name, "Copy code", frame.source.to_owned(), &kit);
-            let corner = row().pin(None, Some(INLINE_GAP_TIGHT), Some(INLINE_GAP_TIGHT), None);
-            col()
-                .key(format!("{name}-frame"))
-                .w_full()
-                .hover_group()
-                .child(code)
-                .child(corner.group_opacity(0.0, 1.0).child(copy))
-        })
 }
 
 /// A text as it was written. A path that is longer than a line breaks.
 pub fn words(message: &str) -> El {
-    text(message).font(TEXT_SM_PROSE).wrap_anywhere().selectable(true)
+    selectable(text(message).font(TEXT_SM_PROSE).wrap_anywhere())
 }
 
 /// Whether a text takes more lines than these in a message.
