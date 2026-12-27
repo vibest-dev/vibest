@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { type QuickReply, quickReplies } from "@vibest/app-api/attention"
 import { useApp } from "@vibest/app-api/context"
 import { type OpenAsk, useDisconnected, useOpenAttention, useResolve } from "@vibest/app-api/project-data"
+import { fullName } from "@vibest/state/project-groups"
 import { useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
@@ -73,7 +74,7 @@ function AskCard({ item }: { item: OpenAsk }) {
             ? "Press and hold a choice to send it."
             : undefined
       }
-      title={asker === null ? item.group.label : `${item.group.label} · ${asker}`}
+      title={asker === null ? fullName(item.group) : `${fullName(item.group)} · ${asker}`}
     >
       <View style={styles.block}>
         <Body tone={disconnected ? "idle" : undefined}>{item.ask.summary}</Body>

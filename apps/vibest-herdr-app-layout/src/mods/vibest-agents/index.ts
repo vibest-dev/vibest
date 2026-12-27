@@ -2,7 +2,7 @@ import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "
 import { isInspectorTab } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import { openIssueCount, projectRows } from "@vibest/state/project-focus"
-import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
+import { fullName, hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
 import { checking, nextCommand, panes, terminals } from "herdr"
 
@@ -231,7 +231,10 @@ export default class Agents extends View {
         const folder = bundle?.info
 
         if (folder && chosen && member && member.machine !== undefined)
-          showPanelFile({ ...artifactFile(folder, rel, member.machine, chosen.group.label), shownAt: Date.now() }, true)
+          showPanelFile(
+            { ...artifactFile(folder, rel, member.machine, fullName(chosen.group)), shownAt: Date.now() },
+            true,
+          )
       },
     }
 

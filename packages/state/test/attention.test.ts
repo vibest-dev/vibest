@@ -22,6 +22,8 @@ const ask = (attentionId: string, projectId: string, environmentId = "env_local"
 const group = (key: string, label: string, environmentId: string, projectId: string): ProjectGroup => ({
   key,
   label,
+  name: label,
+  machine: null,
   members: [
     {
       environmentId,

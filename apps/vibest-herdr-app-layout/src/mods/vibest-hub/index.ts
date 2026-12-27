@@ -14,7 +14,7 @@ import {
   triggerWithZone,
 } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
-import type { ProjectGroup } from "@vibest/state/project-groups"
+import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import {
   environmentPlace,
@@ -377,7 +377,7 @@ export default class Hub extends View {
                     .text_size(SECTION)
                     .font_semibold()
                     .text_color(t.muted)
-                    .child(section.group?.label ?? "Unknown project"),
+                    .child(section.group ? fullName(section.group) : "Unknown project"),
                 )
                 .child(div().text_size(META).text_color(t.dim).child(String(section.items.length))),
             )

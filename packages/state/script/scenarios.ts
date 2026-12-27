@@ -102,7 +102,7 @@ export const projections = (fixture: Fixture, state: WatchedState) => {
     sidebar: groups.map((group) => ({
       key: group.key,
       label: group.label,
-      mark: { text: projectMark(group.label).text, color: projectMark(group.label).color },
+      mark: { text: projectMark(group.name).text, color: projectMark(group.name).color },
       members: group.members.map((member) => {
         const status = projectStatus(
           group.sessions.filter((s) => s.session.environmentId === member.environmentId),

@@ -1,5 +1,5 @@
 import type { ProjectBundle } from "@vibest/state/panel-data"
-import type { ProjectMember } from "@vibest/state/project-groups"
+import { fullName, type ProjectMember } from "@vibest/state/project-groups"
 import type { VibestState } from "@vibest/state/vibest-model"
 import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
@@ -31,7 +31,7 @@ const inspectorBody = (
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
     case "library":
-      return ui.library.body(t, shown?.group.label, member, bundle, ui.flipped, ui.toggleGroup)
+      return ui.library.body(t, shown ? fullName(shown.group) : undefined, member, bundle, ui.flipped, ui.toggleGroup)
     case "notes":
       return notesBody(t, member, bundle)
   }

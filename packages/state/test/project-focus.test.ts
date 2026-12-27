@@ -106,7 +106,10 @@ describe("focusOf", () => {
 
     const overview = (sessions: VibestSession[], attention: VibestAttention[]) =>
       focusOf(
-        agentCards(projectRows({ key: "k", label: "vibest", members: [], tops: [], sessions }), []),
+        agentCards(
+          projectRows({ key: "k", label: "vibest", name: "vibest", machine: null, members: [], tops: [], sessions }),
+          [],
+        ),
         [],
         attention,
       )
