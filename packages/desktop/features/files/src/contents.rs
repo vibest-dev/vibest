@@ -9,7 +9,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::{Hit, Matches};
 use vibest_ui::parts::{file_glyph, list_line, list_row};
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{BORDER_FOCUS, EDGE, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{BORDER_FOCUS, EDGE, TEXT_SM, TEXT_XS, TEXT_XS_SEMIBOLD};
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, PageId, note, tree, unread};
@@ -92,7 +92,8 @@ fn list(
                 ),
             );
         }
-        let (found, rest) = hit.snippet.split_at(hit.end);
+        let (before, rest) = hit.snippet.split_at(hit.start);
+        let (matched, after) = rest.split_at(hit.end - hit.start);
         let words = |words: &str| text(words).color(p.foreground).font(TEXT_XS);
         let item = list_row(false, p)
             .key(key(at))
@@ -105,8 +106,13 @@ fn list(
                 row()
                     .grow(1.0)
                     .min_w(0.0)
-                    .child(words(found).truncate_head())
-                    .children((!rest.is_empty()).then(|| words(rest).truncate().grow(1.0))),
+                    .child(words(before).truncate_head())
+                    .child(
+                        row()
+                            .fill(p.terminal_selection)
+                            .child(words(matched).font(TEXT_XS_SEMIBOLD).key(format!("{}-match", key(at)))),
+                    )
+                    .children((!after.is_empty()).then(|| words(after).truncate().grow(1.0))),
             )
             .help(hit.snippet.as_str())
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, at, tx));
