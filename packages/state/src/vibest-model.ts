@@ -18,7 +18,7 @@ export const sameSession = (a: SessionRef, b: SessionRef): boolean =>
 
 export const NOT_CONNECTED = "Not connected to vibest"
 
-export const MODS_OUTDATED = "The vibest layout needs updating to match vibest"
+export const MODS_OUTDATED = "This layout doesn't match your Vibest"
 
 export const REFUSED = "vibest refused the connection"
 
