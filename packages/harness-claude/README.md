@@ -23,8 +23,8 @@ the clients for the person's answer, and the module runs the same command for a 
 - **Requests to the person.** `PermissionRequest` in `hooks/hooks.json` runs beside Claude's open dialog, for a permission,
   a question (`AskUserQuestion`) and a plan (`ExitPlanMode`). It posts the request to `/api/hook/claude/request` and waits;
   vibestd answers with the hook output for the person's choice, and Claude closes the dialog. It is a command hook because
-  Claude takes no answer to a question or a plan from a module's own `classic.PermissionRequest`, and it waits up to three weeks,
-  since a timer in Claude cannot run longer than 24.8 days; while vibestd restarts it asks again every second. When the person answers in the terminal instead, the module tells vibestd: `tool.check` keeps each
+  Claude takes no answer to a question or a plan from a module's own `classic.PermissionRequest`, and it waits up to three weeks;
+  while vibestd restarts it asks again every second. When the person answers in the terminal instead, the module tells vibestd: `tool.check` keeps each
   call that Claude asks about, and `tool.run` or the end of `tool.call` posts it as `{ type: "settled" }` with the agent that made it. The waiting hook
   then ends without output. No matcher names `ExitPlanMode`, since that changes how Claude shows a plan.
 - **Requests of Claude's own subagents.** For a subagent in the background Claude shows its dialog only once every
