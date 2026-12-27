@@ -39,6 +39,7 @@ export interface ProjectsUi {
   readonly tiles: ProjectTiles
   readonly hints: boolean
   hover(id: string): (on: boolean, cx: Context) => void
+  closeCard(cx: Context): void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
   fold(projectKey: string, folded: boolean): void
@@ -165,6 +166,7 @@ export class ProjectsView {
     return el
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
+        this.ui.closeCard(cx)
 
         if (row.kind === "terminal") openTerminalRowMenu(row)
         else openTopbarTabContextMenu(row, row.controlName)
@@ -176,6 +178,13 @@ export class ProjectsView {
       )
       .when(label !== null, (line) => line.child(label!))
       .when(row.down !== null, (line) => line.opacity(0.6))
+  }
+
+  newMenu(g: ProjectGroup) {
+    return (cx: Context): void => {
+      this.ui.closeCard(cx)
+      openProjectNewMenu(g)
+    }
   }
 
   foldedList(g: ProjectGroup, rows: readonly MemberRow[]): Element {
@@ -199,9 +208,7 @@ export class ProjectsView {
         ),
       )
       .child(
-        this.button(`folded-new-${g.key}`, controlName("New session for", projectName(g)), false, () =>
-          openProjectNewMenu(g),
-        )
+        this.button(`folded-new-${g.key}`, controlName("New session for", projectName(g)), false, this.newMenu(g))
           .child(svg(icon("plus")).size(HARNESS_TILE).flex_none().text_color(t.muted))
           .child(div().flex_1().min_w(0).truncate().text_size(BODY).text_color(t.muted).child("New session")),
       )
@@ -305,6 +312,7 @@ export class ProjectsView {
       .when(framed, (el) => el.mx(-FRAME_BORDER).mt(-FRAME_BORDER))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
+        ui.closeCard(cx)
         openProjectContextMenu(g, line.loneAgent)
       })
       .child(this.mark(g, null, on ? t.selected : t.chrome))
@@ -345,9 +353,7 @@ export class ProjectsView {
       row
         .when(hovered || empty, (el) =>
           el.child(
-            iconButton(t, `new-${g.key}`, "plus", controlName("New session in", projectName(g)), () =>
-              openProjectNewMenu(g),
-            ),
+            iconButton(t, `new-${g.key}`, "plus", controlName("New session in", projectName(g)), this.newMenu(g)),
           ),
         )
         .when(label !== null, (el) => el.child(label!)),
