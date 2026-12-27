@@ -1,5 +1,5 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { projectAfterLastTab, type ShownConversation } from "@vibest/state/project-page"
+import type { ShownConversation } from "@vibest/state/project-page"
 import { isProjectSpace } from "@vibest/state/project-space"
 import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
 import { downEnvironments, sessionKey } from "@vibest/state/vibest-model"
@@ -12,7 +12,7 @@ import { isKeyCopy } from "../../shared/key-copy.ts"
 import { findNode, PROJECT_HOME } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { togglePanel } from "../../shared/panel-tabs.ts"
-import { ProjectPage } from "../../shared/project-page.ts"
+import { leftProject, ProjectPage } from "../../shared/project-page.ts"
 import { tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
 import {
   activeFocus,
@@ -173,8 +173,8 @@ export default class Topbar extends View {
     const live = this.feed.state
     const groups = projectGroups(live)
 
-    if (!checking() && page === null && live.note === "") {
-      const left = projectAfterLastTab(this.shown, groups, allSpaces)
+    if (!checking() && page === null) {
+      const left = leftProject(this.shown, groups, allSpaces, live.note)
 
       if (left && this.shown) {
         if (this.shown.session !== null) holdConversation(left, this.shown.session)
@@ -229,7 +229,7 @@ export default class Topbar extends View {
       projectTabs: synced.tabs,
       activeProjectKey,
       focused: synced.focused?.session ?? null,
-      terminal: terminal?.title ?? null,
+      terminal: terminal ?? null,
     })
 
     return topbarView(

@@ -15,6 +15,7 @@ import { Mcp } from "@vibest/core/mcp"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session as CoreSession } from "@vibest/core/session"
+import { Reconcile } from "@vibest/core/session/reconcile"
 import { Git } from "@vibest/core/worktree/git"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import type { Actor } from "@vibest/schema/event"
@@ -173,6 +174,14 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         Git.node.replace(FakeGit.layers.pipe(Layer.provide(bunServices))),
         CodeMode.node.replace(Layer.succeed(CodeMode.Service, fakeCodeMode)),
         CoreSession.node.replace(Layer.succeed(CoreSession.Service, fakeSession)),
+        Reconcile.node.replace(
+          Layer.succeed(Reconcile.Service, {
+            check: () => Effect.void,
+            compaction: () => Effect.void,
+            firstDone: Effect.void,
+            reconciles: Effect.succeed(1),
+          }),
+        ),
         PlatformNode.path.replace(bunServices),
         PlatformNode.fileSystem.replace(bunServices),
         PlatformNode.digest.replace(bunServices),

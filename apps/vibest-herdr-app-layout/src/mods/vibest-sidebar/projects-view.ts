@@ -10,7 +10,14 @@ import { home } from "herdr"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { openProjectContextMenu, openTerminalRowMenu, openTopbarTabContextMenu } from "../../shared/context-menu.ts"
-import { controlName, environmentName, projectName, sessionName, withControlNames } from "../../shared/control-name.ts"
+import {
+  controlName,
+  environmentName,
+  otherComputer,
+  projectName,
+  sessionName,
+  withControlNames,
+} from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
@@ -193,7 +200,6 @@ export class ProjectsView {
 
   foldedList(g: ProjectGroup, rows: readonly MemberRow[]): Element {
     const t = this.t
-    const several = new Set(rows.map((row) => row.environmentId)).size > 1
 
     return this.surface(CARD_WIDTH)
       .rounded(SIDEBAR_RADIUS)
@@ -211,7 +217,7 @@ export class ProjectsView {
               this.filled(
                 this.button(`folded-${row.key}`, row.controlName, row.active, (cx) => this.ui.openRow(row, cx)),
                 row,
-                several ? environmentName(row) : null,
+                otherComputer(row),
               ),
             ),
           ),

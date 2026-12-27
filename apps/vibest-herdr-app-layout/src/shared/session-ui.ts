@@ -9,6 +9,7 @@ import {
   type StartIssue,
   type StartPlace,
   type StartRequest,
+  startAmong,
   type StartTask,
 } from "@vibest/state/project-page"
 import { isProjectSpace, local, newWorkMember, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
@@ -833,10 +834,23 @@ const followHeld = (groups: readonly ProjectGroup[], cx: Context): void => {
   else if (next?.address) showMain(next.address, group, next, cx)
 }
 
+const followStart = (groups: readonly ProjectGroup[]): StartRequest | null => {
+  const start = startRequest()
+  const group = groups.find((g) => g.key === start?.key)
+
+  if (!start || !group) return start
+
+  const next = startAmong(start, startPlaces(group))
+
+  if (JSON.stringify(next) !== JSON.stringify(start)) setStart(next)
+
+  return next
+}
+
 export const followProjects = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
   keepSpaces(groups, moving, cx)
 
-  const start = startRequest()
+  const start = followStart(groups)
 
   for (const group of groups) {
     const wanted = followedTop(group, start)

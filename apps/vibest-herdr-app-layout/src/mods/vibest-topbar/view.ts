@@ -51,6 +51,7 @@ const titleElement = (t: Theme, title: TopbarTitle, onClose: (cx: Context) => vo
         .font_medium()
         .text_color(t.foreground),
     )
+    .when(title.machine !== null, (el) => el.child(div().flex_none().text_color(t.muted).child(title.machine!)))
     .when(title.closable, (el) =>
       el.child(iconButton(t, "project-title-close", "x", `Close ${title.controlName}`, onClose)),
     )
