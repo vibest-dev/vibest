@@ -60,9 +60,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"pull-https://github.com/acme/vibest/pull/31\")",
+    "any(.elements[]; .key == \"pull-https://github.com/acme/vibest/pull/31\" and .rect[3] == 52)",
     "any(.elements[]; .key == \"pull-https://github.com/acme/vibest/pull/26\")",
-    "any(.elements[]; .key == \"prs-group-Merged\" and .expanded)",
+    "any(.elements[]; .key == \"prs-group-Merged\" and .expanded and .rect[3] == 28)",
     "any(.elements[]; (.text // \"\") | contains(\"Failing checks\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Merge conflicts\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Changes requested\"))",
@@ -70,7 +70,7 @@
     "any(.elements[]; (.text // \"\") | contains(\"Approved\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Checks running\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Not reviewed\"))",
-    "any(.elements[]; (.text // \"\") | contains(\"#31 · \"))",
+    "any(.elements[]; .text == \"#31\" and .rect[2] > 15)",
     "any(.elements[]; (.text // \"\") | contains(\"2 of 640\"))"
   ]
 }

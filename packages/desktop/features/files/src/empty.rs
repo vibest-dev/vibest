@@ -4,7 +4,7 @@
 //! The Files page without an open file: what is changed in the folder.
 
 use rune::{El, ScrollSpec, col, icon, row, text};
-use rune_kit::Kit;
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::model::locale_compare;
@@ -12,15 +12,16 @@ use vibest_state::panel_tabs::file_name;
 use vibest_ui::changed::status_letter;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{empty_state, file_glyph};
-use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, RADIUS_MD, SIZE_ICON, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
+use vibest_ui::parts::{empty_state, faded, file_glyph, ringed};
+use vibest_ui::style::{
+    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIZE_ICON, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::{Files, open_file};
 
 /// How many changed files are listed.
 const CHANGED: usize = 60;
-const ROW: f32 = 29.0;
 
 pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
     let Some(folder) = files.page.folder() else {
@@ -43,16 +44,16 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
     let rows = changed.iter().take(CHANGED).map(|(path, status)| {
         let (parent, _) = path.rsplit_once('/').unwrap_or_default();
         let file = root.file(path);
-        draggable(row(), file.clone())
+        draggable(ringed(row(), p), file.clone())
             .key(format!("changed-{path}"))
             .label(*path)
             .focusable(true)
             .w_full()
-            .h(ROW)
-            .px(CONTROL_INSET_X)
+            .h(LIST_ROW_HEIGHT)
+            .px(LIST_ROW_PADDING)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS_MD)
+            .radius(LIST_ROW_ROUNDED)
             .hover_fill(p.accent)
             .child(file_glyph(path, p))
             .child(
@@ -66,7 +67,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
             .child(
                 text(parent)
                     .font(TEXT_XS)
-                    .color(p.dim)
+                    .color(p.muted_foreground)
                     .truncate()
                     .grow(1.0)
                     .shrink()
@@ -88,32 +89,35 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
                 .wrap()
                 .shrink(),
         );
-    let link = row()
-        .key("files-empty-open-changes")
-        .label("Open diff")
-        .focusable(true)
-        .child(text("Open diff →").font(TEXT_XS).color(p.link))
-        .on_press(|app: &mut App| app[&STORE].show_changes());
+    let diff = Button::new("Open diff")
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Small)
+        .skin_with(faded)
+        .on_press(|app: &mut App| app[&STORE].show_changes())
+        .build(k)
+        .key("files-empty-open-changes");
     let shown = changed.len().min(CHANGED);
     let more = (shown < changed.len() || marks.more > 0).then(|| {
         let words = format!("Showing {shown} of {total}; Open diff shows them all");
-        text(words).font(TEXT_XS).color(p.dim)
+        let words = text(words).font(TEXT_XS).color(p.muted_foreground);
+        row().px(LIST_ROW_PADDING).child(words.wrap().shrink())
     });
     let page = col()
         .key("files-empty-changed")
         .w_full()
         .h_full()
-        .padding(20.0)
-        .gap(10.0)
+        .padding(EDGE)
+        .gap(INLINE_GAP)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(
             row()
                 .w_full()
+                .pl(LIST_ROW_PADDING)
                 .justify_between()
                 .flex_wrap()
                 .gap(INLINE_GAP)
                 .child(title)
-                .child(link),
+                .child(diff),
         )
         .child(
             col()
@@ -121,7 +125,6 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
                 .role("list")
                 .focus_group()
                 .w_full()
-                .gap(2.0)
                 .children(rows),
         )
         .children(more);

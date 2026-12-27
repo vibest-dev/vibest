@@ -3,15 +3,13 @@
 //!
 //! What the list of pull requests is filtered by.
 
-use rune::{Cx, El, icon};
-use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, Menu, MenuEntry, MenuItem, MenuState};
+use rune::{Cx, El};
+use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuItem, MenuState};
 use vibest_client::pulls_page::toggle;
 use vibest_kernel::App;
 use vibest_state::pulls::{BLOCKERS, PULL_STATES, PullFilter, pull_agents};
 use vibest_ui::icons;
-use vibest_ui::parts::menu_note;
-use vibest_ui::style::SIZE_ICON;
-use vibest_ui::theme::Palette;
+use vibest_ui::parts::{icon_button, menu_note};
 
 use crate::{PULLS, PageId};
 use vibest_state::panel_state::PanelItem;
@@ -20,12 +18,9 @@ use vibest_state::panel_tabs::PanelTab;
 const MENU: &str = "prs-filter";
 const WIDTH: f32 = 208.0;
 
-pub fn button(id: PageId, menu: &MenuState, filter: &PullFilter, k: &Kit, p: &Palette) -> El {
+pub fn button(id: PageId, menu: &MenuState, filter: &PullFilter, k: &Kit) -> El {
     let is_on = !(filter.states.is_empty() && filter.blockers.is_empty() && filter.agents.is_empty());
-    let glyph = icon(&icons::FILTER, SIZE_ICON).color(if is_on { p.link } else { p.muted_foreground });
-    let button = IconButton::from_el(glyph)
-        .variant(IconButtonVariant::GhostMuted)
-        .help("Filter");
+    let button = icon_button(&icons::FILTER, "Filter", is_on);
     Menu::new(MENU)
         .trigger(button.build(k).key("prs-filter-button"))
         .open(menu.is_open())

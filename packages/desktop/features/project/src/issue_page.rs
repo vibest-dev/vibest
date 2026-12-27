@@ -287,7 +287,7 @@ fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
     let name = format!("page-file-{path}");
     line(
         name,
-        file_badge(file.path, true, p),
+        file_badge(file.path, k),
         file.title,
         Some(&below),
         p.foreground,

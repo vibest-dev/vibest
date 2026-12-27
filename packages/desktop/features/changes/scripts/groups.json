@@ -108,7 +108,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"changes-Staged\" and .expanded)",
-    "any(.elements[]; .key == \"change-Staged-src/film.rs\" and .itemSelected)",
+    "any(.elements[]; .key == \"change-Staged-src/film.rs\" and .itemSelected and .rect[3] == 28)",
     "any(.elements[]; .key == \"changes-Unstaged\" and .expanded == false)",
     "all(.elements[]; .key != \"change-Unstaged-README.md\")",
     "any(.elements[]; .key == \"change-Commits-README.md\")",
