@@ -166,6 +166,7 @@ impl Attention {
                     key: key.clone(),
                     group: group.key.clone(),
                     pane: pane_of(session),
+                    line: agent::asked_by_agent_in(store, session).line,
                 });
                 self.selected = Some(key);
                 return;

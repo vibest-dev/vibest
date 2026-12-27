@@ -40,7 +40,7 @@
     "any(.elements[]; .key == \"chat-option-reject-attention:session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\")",
     "any(.elements[]; .key == \"chat-field-attention:session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\")",
     "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")",
-    "any(.elements[]; .text == \"What should it do instead?\")"
+    "any(.elements[]; .label == \"What should it do instead?\")"
   ],
   "settings": {
     "colorMode": "dark"

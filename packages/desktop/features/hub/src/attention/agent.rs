@@ -3,7 +3,7 @@
 
 use rune::{Cx, El, Tx, col, row, text};
 use rune_kit::{ControlSize, Kit};
-use vibest_client::store::{AskKey, Page, STORE};
+use vibest_client::store::{AskKey, Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::agents::pane_of;
 use vibest_state::asked::{Asked, asked};
@@ -23,6 +23,8 @@ pub(super) struct Shown {
     pub key: AskKey,
     pub group: String,
     pub pane: String,
+    /// What it asked, in one line: the headline once it waits no more.
+    pub line: String,
 }
 
 impl Attention {
@@ -59,7 +61,11 @@ pub(super) fn follow_card(app: &mut App, tx: &mut Tx) {
 
 /// What an agent asks in its terminal.
 pub(super) fn asked_by_agent(app: &App, session: &Session) -> Asked {
-    asked(session, app[&STORE].asked(&pane_of(session)))
+    asked_by_agent_in(&app[&STORE], session)
+}
+
+pub(super) fn asked_by_agent_in(store: &Store, session: &Session) -> Asked {
+    asked(session, store.asked(&pane_of(session)))
 }
 
 /// The chosen agent: what it asks, the card to answer it with, and the way to it.
@@ -74,7 +80,13 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
     let is_question = app[&STORE]
         .asked(&pane)
         .is_some_and(|ask| !ask.questions().is_empty() && ask.plan().is_none());
+    let is_gone = !app[&STORE]
+        .waiting()
+        .iter()
+        .any(|each| matches!(each, Waiting::Agent { session: other, .. } if pane_of(other) == pane));
+    let shown = app[&ATTENTION].agent.as_ref().filter(|_| is_gone);
     let (line, names_agent) = match asked.head {
+        _ if shown.is_some() => (shown.map(|shown| shown.line.clone()).unwrap_or_default(), false),
         _ if card.is_some() && is_question => (format!("{} asks", session.session.title), true),
         Some(head) => (head.into(), asked.names_agent),
         None => (asked.line, asked.names_agent),
@@ -116,10 +128,6 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
             .child(told.color(p.foreground).wrap().w_full())
             .child(lost)
     });
-    let is_gone = !app[&STORE]
-        .waiting()
-        .iter()
-        .any(|each| matches!(each, Waiting::Agent { session: other, .. } if pane_of(other) == pane));
     let open = open_button(session).control_size(ControlSize::Regular).build(k);
     let open = open.key(format!("attention-answer-open-{id}"));
     let answer = match card {
