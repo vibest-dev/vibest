@@ -22,6 +22,7 @@ use vibest_state::workflow::StepState;
 use crate::icons;
 use crate::look::tint;
 use crate::motion;
+use crate::prose::selectable;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, CARD_PADDING,
     CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
@@ -247,7 +248,7 @@ pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
         .px(SPACING_4)
         .children([
             words(title).font(TEXT_BASE_SEMIBOLD).color(p.foreground),
-            words(description).font(TEXT_SM).color(p.muted_foreground),
+            selectable(words(description).font(TEXT_SM).color(p.muted_foreground)),
         ])
 }
 
@@ -257,6 +258,7 @@ pub fn section_label(label: &str, tone: Color) -> El {
         .h(LIST_ROW_HEIGHT)
         .px(LIST_ROW_PADDING)
         .center_y()
+        .selection_enabled(false)
         .child(text(label).font(TEXT_XS_MEDIUM).color(tone).truncate())
 }
 
@@ -423,5 +425,5 @@ pub fn unread_tone(is_away: bool, p: &Palette) -> Color {
 pub fn pane_text(words: &str, tone: Color) -> El {
     col()
         .padding(EDGE)
-        .child(text(words).font(TEXT_SM).color(tone).wrap().w_full())
+        .child(selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()))
 }

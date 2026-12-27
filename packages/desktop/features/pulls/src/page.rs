@@ -5,7 +5,7 @@
 
 use rune::text::advance;
 use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, icon, row, text};
-use rune_kit::{Kit, Markdown};
+use rune_kit::Kit;
 use vibest_client::live::now;
 use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Section};
 use vibest_client::settings::files::FILES;
@@ -19,9 +19,10 @@ use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{badge, icon_button, list_line, pill};
+use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::style::{
     CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT,
-    TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, markdown_look,
+    TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
@@ -76,7 +77,12 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .child(text("→").font(TEXT_SM).color(p.muted_foreground))
         .child(copied("base branch", &detail.base, p.muted_foreground, p));
     shell
-        .child(col().w_full().px(CONTROL_INSET_X).child(title.wrap().w_full()))
+        .child(
+            col()
+                .w_full()
+                .px(CONTROL_INSET_X)
+                .child(selectable(title.wrap().w_full())),
+        )
         .child(branches)
         .children((!notice.is_empty()).then(|| cut(notice, notice_tone(app, notice, p)).key("pull-notice")))
         .children(next::line(app, id, page, k, p))
@@ -242,12 +248,7 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
     };
     let missing = missing.map(|line| line.key("pull-missing"));
     let empty = |words: &str| (vec![line(words, p.muted_foreground)], None);
-    let markdown = |name: String, words: &str| {
-        Markdown::new(words)
-            .key(name)
-            .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-            .render(&markdown_look(k))
-    };
+    let markdown = |name: String, words: &str| markdown(app, &name, words, k).build(k);
     let (rows, more): (Vec<El>, Option<String>) = match page.section {
         Section::Description if detail.body.trim().is_empty() => empty("No description provided."),
         Section::Description => {
@@ -300,18 +301,19 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
         .children(more.map(|more| cut(&more, p.muted_foreground)));
+    let part = readable(part);
     let key = id.key(&format!("pull-{number}-{:?}", page.section));
     k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
 }
 
 fn line(words: &str, tone: Color) -> El {
-    let words = text(words).font(TEXT_SM).color(tone).wrap().w_full();
+    let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
     col().w_full().px(CONTROL_INSET_X).child(words)
 }
 
 /// A small line, such as how much of a list is shown.
 pub fn cut(words: &str, tone: Color) -> El {
-    let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
+    let words = selectable(text(words).font(TEXT_XS).color(tone).wrap().w_full());
     col().w_full().px(CONTROL_INSET_X).child(words)
 }
 

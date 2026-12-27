@@ -19,6 +19,7 @@ use vibest_ui::changed::{code_font, diff_view, status_color};
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::icon_button;
+use vibest_ui::prose::selectable;
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_XS, TEXT_XS_MEDIUM,
 };
@@ -110,7 +111,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         .center_y()
         .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(text(state).font(TEXT_XS).color(status_color(file.status, p)))
-        .child(path.truncate_head().grow(1.0).shrink().min_w(0.0))
+        .child(selectable(path).truncate_head().grow(1.0).shrink().min_w(0.0))
         .child(seen.build(k).key("changes-seen"));
     let settings = app[&FILES].settings();
     let lines = match picture {
@@ -156,5 +157,5 @@ fn note(words: El) -> El {
         .w_full()
         .px(EDGE + CONTROL_INSET_X)
         .py(INLINE_GAP_TIGHT)
-        .child(words)
+        .child(selectable(words))
 }

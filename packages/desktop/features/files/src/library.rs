@@ -93,12 +93,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         false => p.muted_foreground,
     };
     let message = (!message.is_empty()).then(|| {
-        text(message)
-            .font(TEXT_SM)
-            .color(tone)
-            .wrap()
-            .w_full()
-            .key("library-message")
+        let words = text(message).font(TEXT_SM).color(tone).wrap().w_full();
+        vibest_ui::prose::selectable(words).key("library-message")
     });
     let cards: Vec<El> = recent_files(entries)
         .into_iter()

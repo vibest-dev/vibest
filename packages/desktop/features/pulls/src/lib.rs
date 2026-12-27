@@ -25,6 +25,7 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{PullRow, is_no_failure};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::unread_tone;
+use vibest_ui::prose::selectable;
 use vibest_ui::style::{CONTROL_INSET_X, EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
@@ -144,5 +145,5 @@ fn notice_tone(app: &App, notice: &str, p: &Palette) -> Color {
 /// Says what there is instead of pull requests.
 fn note(words: &str, tone: Color) -> El {
     let words = text(words).font(TEXT_SM).color(tone).wrap().w_full().key("prs-note");
-    col().w_full().padding(CONTROL_INSET_X).child(words)
+    col().w_full().padding(CONTROL_INSET_X).child(selectable(words))
 }

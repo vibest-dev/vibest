@@ -21,6 +21,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind_of};
 use vibest_ui::parts::{icon_button, pill};
+use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
     BUTTON_XS_PADDING, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2,
     SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
@@ -470,11 +471,13 @@ pub fn card(app: &App, cx: &Cx<App>, pane: &str, field: Option<El>) -> Option<El
         Ask::Form(form) if card.ask.plan().is_some() => drawn.plan(form),
         Ask::Form(_) => drawn.questions(),
     };
-    // The buttons come last.
-    if let Some(field) = field {
-        body.insert(body.len().saturating_sub(1), field);
-    }
-    let [pressed, left, held] = std::array::from_fn(|_| pane.to_owned());
+    let buttons = body.pop();
+    let [pressed, left, held, clicked] = std::array::from_fn(|_| pane.to_owned());
+    // Its text can be selected, and a click on that gives the card the keyboard all the same.
+    let body = readable(col().w_full().gap(INLINE_GAP).children(top).children(body))
+        .key(format!("chat-asked-{pane}"))
+        .label("The agent asks")
+        .on_background_press(move |_: &mut App, tx: &mut Tx| tx.focus(key(&clicked), tx.by_keys()));
     // The conversation goes on under it.
     let card = popover::raised(k, col(), CARD_ROUNDED)
         .key(key(pane))
@@ -502,8 +505,9 @@ pub fn card(app: &App, cx: &Cx<App>, pane: &str, field: Option<El>) -> Option<El
         .px(SPACING_3)
         .py(SPACING_2)
         .gap(INLINE_GAP)
-        .children(top)
-        .children(body)
+        .child(body)
+        .children(field)
+        .children(buttons)
         .transition(motion::fade());
     Some(card)
 }
@@ -734,7 +738,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .build(&k)
                 .key("chat-plan-close"),
         );
-    let words = markdown(app, pane, "plan", plan, p.foreground, false, &k).build(&k);
+    let words = selectable(markdown(app, pane, "plan", plan, p.foreground, false, &k).build(&k));
     let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")
