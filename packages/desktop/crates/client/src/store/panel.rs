@@ -143,12 +143,7 @@ impl Store {
         let Some(split) = self.active_split() else {
             return (self.main_share, 0.);
         };
-        let least = if split.makes_room {
-            406. * self.columns(split) as f32
-        } else {
-            0.
-        };
-        (split.share, least)
+        (split.share, self.least(split))
     }
 
     pub fn sidebar_open(&self) -> bool {

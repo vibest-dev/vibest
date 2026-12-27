@@ -14,6 +14,7 @@ pub struct TabEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub top_level: bool,
+    pub away: bool,
     #[serde(skip)]
     pub running: bool,
 }
@@ -33,6 +34,10 @@ impl TabEntry {
 
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
+    }
+
+    pub fn in_sidebar(&self) -> bool {
+        !self.away && (self.top_level || self.row.address().is_some())
     }
 
     pub fn closable(&self) -> bool {
@@ -95,6 +100,7 @@ impl LiveSession {
 
     pub fn entry(&self) -> TabEntry {
         TabEntry {
+            away: false,
             row: self.key(),
             title: self.title.clone(),
             name: None,
@@ -111,6 +117,7 @@ impl LiveTerminal {
 
     pub fn entry(&self) -> TabEntry {
         TabEntry {
+            away: false,
             row: self.key(),
             top_level: false,
             running: true,
@@ -140,23 +147,22 @@ pub struct Inventory {
 pub struct Entries {
     pub rows: Vec<TabEntry>,
     pub recent: Vec<RowId>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub away: Vec<TabEntry>,
 }
 
 impl Entries {
     pub fn entries(&self) -> impl Iterator<Item = &TabEntry> {
-        self.rows.iter()
+        self.rows.iter().filter(|tab| !tab.away)
     }
     pub fn entry(&self, key: &RowId) -> Option<&TabEntry> {
-        self.entries().chain(&self.away).find(|entry| &entry.row == key)
+        self.rows.iter().find(|entry| &entry.row == key)
     }
 
     fn selected(&self) -> Option<&TabEntry> {
         self.recent
             .first()
             .and_then(|key| self.entry(key))
-            .or_else(|| self.rows.first())
+            .filter(|tab| !tab.away)
+            .or_else(|| self.entries().next())
     }
 
     pub fn select(&mut self, key: RowId) {
@@ -166,10 +172,7 @@ impl Entries {
 
     fn add(&mut self, entry: TabEntry) {
         if entry.top_level
-            && let Some(at) = self
-                .rows
-                .iter()
-                .position(|tab| !tab.top_level && tab.row.session_ids().is_some())
+            && let Some(at) = self.rows.iter().position(|tab| !tab.top_level)
         {
             self.rows.insert(at, entry);
         } else {
@@ -177,30 +180,17 @@ impl Entries {
         }
     }
 
-    fn bring_back(&mut self, key: &RowId) {
-        if let Some(at) = self.away.iter().position(|entry| &entry.row == key) {
-            let entry = self.away.remove(at);
-            self.add(entry);
-        }
-    }
-
-    fn take(&mut self, key: &RowId) -> Option<TabEntry> {
+    fn take(&mut self, key: &RowId) {
         self.recent.retain(|used| used != key);
-        let at = self.rows.iter().position(|entry| &entry.row == key)?;
-        Some(self.rows.remove(at))
+        self.rows.retain(|entry| &entry.row != key);
     }
 
     fn hand_over(&mut self, from: &RowId, mut to: TabEntry) {
         let new = to.key();
         self.take(&new);
-        self.away.retain(|tab| tab.row != new);
-        if let Some(old) = self
-            .rows
-            .iter_mut()
-            .chain(&mut self.away)
-            .find(|entry| &entry.row == from)
-        {
+        if let Some(old) = self.rows.iter_mut().find(|entry| &entry.row == from) {
             to.name = old.name.take();
+            to.away = old.away;
             *old = to;
         }
         for used in &mut self.recent {
@@ -233,10 +223,12 @@ impl Entries {
                     if &now.project_key != project {
                         return false;
                     }
-                    // A remote starter may arrive later. Its helper keeps the same pane.
-                    if tab.top_level && !now.is_top && active.as_ref() == Some(&tab.row) {
-                        let machine = now.parent_environment_id.as_deref().unwrap_or(on);
-                        parent = now.parent_id.as_ref().map(|id| RowId::session(machine, id));
+                    if tab.top_level && !now.is_top {
+                        if active.as_ref() == Some(&tab.row) {
+                            let machine = now.parent_environment_id.as_deref().unwrap_or(on);
+                            parent = now.parent_id.as_ref().map(|id| RowId::session(machine, id));
+                        }
+                        return false;
                     }
                     if !now.title.is_empty() {
                         tab.title.clone_from(&now.title);
@@ -261,7 +253,7 @@ impl Entries {
             }
             true
         };
-        let mut keep = |tab: &mut TabEntry| {
+        let keep = |tab: &mut TabEntry| {
             if stays(tab) {
                 return true;
             }
@@ -269,8 +261,7 @@ impl Entries {
             changes.push(Change::Gone(project.clone(), tab.key()));
             false
         };
-        self.rows.retain_mut(&mut keep);
-        self.away.retain_mut(keep);
+        self.rows.retain_mut(keep);
         for top in live
             .sessions
             .iter()
@@ -298,7 +289,7 @@ impl Entries {
             }
         }
         if let Some(parent) = parent
-            && self.rows.iter().any(|entry| entry.row == parent)
+            && self.entries().any(|entry| entry.row == parent)
         {
             self.select(parent);
         }
@@ -312,10 +303,10 @@ pub enum Change {
 }
 
 impl Inventory {
-    pub fn activate(&mut self, project: &ProjectKey, entry: TabEntry) {
+    pub fn activate(&mut self, project: &ProjectKey, mut entry: TabEntry) {
         let list = self.by_project.entry(project.clone()).or_default();
         let key = entry.key();
-        list.bring_back(&key);
+        entry.away = false;
         if let Some(old) = list.rows.iter_mut().find(|tab| tab.row == key) {
             old.update(entry);
         } else {
@@ -334,39 +325,48 @@ impl Inventory {
 
     pub fn put_away(&mut self, project: &ProjectKey, key: &RowId) {
         if let Some(list) = self.by_project.get_mut(project)
-            && let Some(entry) = list.take(key)
+            && let Some(entry) = list.rows.iter_mut().find(|entry| &entry.row == key)
         {
-            list.away.push(entry);
+            entry.away = true;
+            list.recent.retain(|row| row != key);
         }
     }
+
     pub fn bring_back(&mut self, project: &ProjectKey, key: &RowId) {
-        if let Some(list) = self.by_project.get_mut(project) {
-            list.bring_back(key);
-        }
-    }
-
-    pub fn close(&mut self, project: &ProjectKey, key: &RowId) {
-        if self
-            .by_project
-            .get(project)
-            .and_then(|list| list.entry(key))
-            .is_some_and(TabEntry::closable)
+        if let Some(list) = self.by_project.get_mut(project)
+            && let Some(entry) = list.rows.iter_mut().find(|entry| &entry.row == key)
         {
-            self.remove(project, key);
+            entry.away = false;
         }
     }
 
-    pub fn remove(&mut self, project: &ProjectKey, key: &RowId) {
-        let Some(list) = self.by_project.get_mut(project) else {
-            return;
-        };
-        list.away.retain(|entry| &entry.row != key);
+    pub fn close(&mut self, project: &ProjectKey, key: &RowId) -> Option<TabEntry> {
+        if !self.by_project.get(project)?.entry(key)?.closable() {
+            return None;
+        }
+        self.remove(project, key)
+    }
+
+    pub fn remove(&mut self, project: &ProjectKey, key: &RowId) -> Option<TabEntry> {
+        let list = self.by_project.get_mut(project)?;
+        let selected = list.selected().is_some_and(|entry| &entry.row == key);
         list.take(key);
-        if list.rows.is_empty() && list.away.is_empty() {
+        if list.rows.is_empty() {
             self.by_project.remove(project);
+            return None;
         }
+        list.selected().filter(|_| selected).cloned()
     }
 
+    pub fn previous(&self, project: &ProjectKey) -> Option<&TabEntry> {
+        let list = self.by_project.get(project)?;
+        let active = &list.selected()?.row;
+        list.recent
+            .iter()
+            .find(|id| *id != active)
+            .and_then(|id| list.entry(id))
+            .or_else(|| list.entries().find(|tab| &tab.row != active))
+    }
     pub fn last_active(&self, project: &ProjectKey) -> Option<&TabEntry> {
         self.by_project.get(project)?.selected()
     }
@@ -391,7 +391,7 @@ impl Inventory {
         let mut changes = vec![];
         self.by_project.retain(|project, list| {
             list.follow(project, live, &mut changes);
-            !list.rows.is_empty() || !list.away.is_empty()
+            !list.rows.is_empty()
         });
         changes
     }

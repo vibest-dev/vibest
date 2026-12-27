@@ -5,6 +5,7 @@ use rune::{Cx, El, Tx, col, text};
 use rune_kit::{ControlSize, Kit};
 use vibest_client::store::{AskKey, Page, STORE, Store};
 use vibest_kernel::App;
+use vibest_state::agents::pane_of;
 use vibest_state::asked::{Asked, asked};
 use vibest_state::focus::{self, Waiting};
 use vibest_state::identity::{ProjectKey, RowId};
@@ -62,14 +63,14 @@ pub(super) fn asked_by_agent(app: &App, session: &Session) -> Asked {
 }
 
 pub(super) fn asked_by_agent_in(store: &Store, session: &Session) -> Asked {
-    asked(session, store.asked(&session.key()))
+    asked(session, store.asked(&pane_of(session)))
 }
 
 /// The chosen agent: what it asks, the card to answer it with, and the way to it.
 pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let id = session.id();
-    let pane = session.key();
+    let pane = pane_of(session);
     let asked = asked_by_agent(app, session);
     // The card says what would run or what is asked, and what a yes allows: each stands once.
     let asking = app[&ATTENTION].asking;
@@ -80,7 +81,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
     let is_gone = !app[&STORE]
         .waiting()
         .iter()
-        .any(|each| matches!(each, Waiting::Agent { session: other, .. } if other.key() == pane));
+        .any(|each| matches!(each, Waiting::Agent { session: other, .. } if pane_of(other) == pane));
     let shown = app[&ATTENTION].agent.as_ref().filter(|_| is_gone);
     let (line, names_agent) = match asked.head {
         _ if shown.is_some() => (shown.map(|shown| shown.line.clone()).unwrap_or_default(), false),

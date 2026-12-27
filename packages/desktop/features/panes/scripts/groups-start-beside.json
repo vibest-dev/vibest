@@ -43,6 +43,6 @@
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")",
     "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
     "first(.elements[] | select(.key == \"start-heading-github.com/acme/vibest\") | .rect[0]) < first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\") | .rect[0])",
-    "any(.elements[]; .key == \"split-row-1\" and .itemSelected)"
+    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\" and .itemSelected)"
   ]
 }

@@ -76,25 +76,21 @@ pub fn register(app: &mut Builder) {
 
 /// The commands of the panes of the tab on screen.
 fn panes(app: &mut Builder) {
-    let right = |app: &App| !is_awaited(app) && app[&STORE].can_split(Side::Right, app[&crate::PANES].room);
-    let down = |app: &App| !is_awaited(app) && app[&STORE].can_split(Side::Down, app[&crate::PANES].room);
+    let has_pane = |app: &App| !is_awaited(app) && app[&STORE].shown_layout().is_some();
     let commands = [
         Command::new("pane.split-right", "Split right", |app, _| {
             app[&STORE].split(Side::Right)
-        })
-        .when(right),
-        Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)).when(down),
+        }),
+        Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)),
         Command::new(new_menu::RIGHT_WITH, "Split right with…", |app, _| {
             new_menu::split_with(app, Side::Right);
-        })
-        .when(right),
+        }),
         Command::new(new_menu::DOWN_WITH, "Split down with…", |app, _| {
             new_menu::split_with(app, Side::Down);
-        })
-        .when(down),
+        }),
     ];
     for command in commands {
-        app.command(command);
+        app.command(command.when(has_pane));
     }
     let chat = Command::new("pane.toggle-chat", "Switch between terminal and chat", |app, _| {
         if let Some(pane) = session_pane(app) {

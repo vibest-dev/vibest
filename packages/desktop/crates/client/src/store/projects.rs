@@ -6,7 +6,12 @@ use vibest_state::project_tabs::Change;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_state::splits::{Item, Split};
 
-use super::{Page, PanelMode, Store};
+use super::{Event, Page, PanelMode, Store};
+
+pub(super) enum Leave {
+    Away,
+    Remove,
+}
 
 impl Store {
     pub(super) fn sort_groups(&mut self) {
@@ -41,16 +46,18 @@ impl Store {
     }
 
     pub(super) fn home_row(&self, project: &ProjectKey) -> Option<&RowId> {
+        self.preferred_row(project, |_| true)
+    }
+
+    fn preferred_row(&self, project: &ProjectKey, accept: impl Fn(&RowId) -> bool) -> Option<&RowId> {
         let list = self.inventory.by_project.get(project)?;
-        let visible = |row: &&RowId| {
-            list.rows
-                .iter()
-                .any(|entry| &entry.row == *row && (entry.top_level || row.address().is_some()))
-        };
+        let usable = |tab: &&vibest_state::project_tabs::TabEntry| tab.in_sidebar() && accept(&tab.row);
         list.recent
             .iter()
-            .find(visible)
-            .or_else(|| self.sidebar.home(project)?.rows.iter().find(visible))
+            .filter_map(|row| list.entry(row))
+            .find(usable)
+            .or_else(|| list.rows.iter().find(usable))
+            .map(|entry| &entry.row)
     }
 
     pub fn focused_row(&self) -> Option<&RowId> {
@@ -119,20 +126,8 @@ impl Store {
 
     /// A project header can offer a free row, not the other projects it may already stand beside.
     pub fn free_row(&self, project: &ProjectKey) -> Option<RowId> {
-        let list = self.inventory.by_project.get(project)?;
         let shown = self.focused_row();
-        let free = |row: &&RowId| {
-            Some(*row) != shown
-                && self.split_of(row).is_none()
-                && list
-                    .rows
-                    .iter()
-                    .any(|tab| &tab.row == *row && (tab.top_level || row.address().is_some()))
-        };
-        list.recent
-            .iter()
-            .find(free)
-            .or_else(|| self.sidebar.home(project)?.rows.iter().find(free))
+        self.preferred_row(project, |row| Some(row) != shown && self.split_of(row).is_none())
             .cloned()
     }
 
@@ -171,9 +166,6 @@ impl Store {
             && let Some((key, _)) = self.inventory.find(&row)
         {
             let project = key.clone();
-            if self.has_ended(&row) {
-                self.views.show(&row, true);
-            }
             if let Some(list) = self.inventory.by_project.get_mut(&project) {
                 list.select(row);
             }
@@ -181,7 +173,7 @@ impl Store {
     }
 
     /// Only distinct projects crossing the same horizontal line need additional room.
-    pub(super) fn columns(&self, split: &Split) -> usize {
+    fn columns(&self, split: &Split) -> usize {
         let panes = split.layout.panes();
         panes
             .iter()
@@ -197,23 +189,27 @@ impl Store {
             .unwrap_or(1)
     }
 
-    pub fn put(&mut self, source: Item, target: &RowId, side: Option<Side>) {
-        if self.inventory.find(target).is_none() {
-            return;
-        }
+    pub(super) fn proposed(&self, source: &Item, target: &RowId, side: Option<Side>) -> Option<Split> {
+        self.inventory.find(target)?;
+        let mut next = self.splits.propose(source, target, side, self.main_share)?;
         let before = self.split_of(target).map_or(1, |split| self.columns(split));
-        let Some(item) = self.splits.put(source, target, side, self.main_share) else {
-            return;
-        };
-        let Some(row) = self.splits.focused(&item).cloned() else {
-            return;
-        };
-        if let Some(split) = self.split_of(&row)
-            && self.columns(split) > before
-            && let Some(split) = self.splits.at(&row)
-        {
-            split.makes_room = true;
+        next.makes_room |= self.columns(&next) > before;
+        Some(next)
+    }
+
+    pub(super) fn least(&self, split: &Split) -> f32 {
+        if split.makes_room {
+            406. * self.columns(split) as f32
+        } else {
+            0.
         }
+    }
+
+    pub fn put(&mut self, source: Item, target: &RowId, side: Option<Side>) {
+        let Some(next) = self.proposed(&source, target, side) else {
+            return;
+        };
+        let item = self.splits.put(source, next);
         if self.panel_mode.is_full() {
             self.panel_mode = PanelMode::Split;
         }
@@ -239,17 +235,34 @@ impl Store {
         }
     }
 
-    /// Only a confirmed archive retires a project. A machine going away does not.
-    pub fn project_archived(&mut self, project: &ProjectKey) {
-        if let Some(list) = self.inventory.by_project.remove(project) {
-            self.track(
-                list.rows
-                    .into_iter()
-                    .chain(list.away)
-                    .map(|entry| Change::Gone(project.clone(), entry.row))
-                    .collect(),
-            );
+    /// Change membership before choosing a survivor, so a batch cannot select another departing row.
+    pub(super) fn leave(&mut self, rows: impl IntoIterator<Item = (ProjectKey, RowId)>, how: Leave) {
+        let mut changes = vec![];
+        for (project, row) in rows {
+            match how {
+                Leave::Away => self.inventory.put_away(&project, &row),
+                Leave::Remove => {
+                    self.inventory.remove(&project, &row);
+                }
+            }
+            changes.push(Change::Gone(project, row));
         }
+        self.track(changes);
+    }
+
+    pub fn put_away(&mut self, project: &ProjectKey, row: &RowId) {
+        self.leave([(project.clone(), row.clone())], Leave::Away);
+        self.refresh_project();
+    }
+
+    /// Only an acknowledged archive retires a project, never a missing machine.
+    pub fn project_archived(&mut self, project: &ProjectKey) {
+        let rows: Vec<_> = self
+            .entries(project)
+            .iter()
+            .map(|entry| (project.clone(), entry.key()))
+            .collect();
+        self.leave(rows, Leave::Remove);
         let retired = Page::Project(project.clone());
         if self.last_work.as_ref() == Some(&retired) {
             self.last_work = Some(Page::Home);
@@ -257,7 +270,7 @@ impl Store {
         if self.page == retired {
             self.open(Page::Home);
         } else {
-            self.derive_project();
+            self.refresh_project();
         }
     }
 
@@ -280,10 +293,12 @@ impl Store {
                 Change::HandOver(from, to) => {
                     let old = self.item_of(&from);
                     self.splits.hand_over(&from, &to);
-                    self.sidebar.hand_over(&from, &to);
                     (from, old, Page::Item(self.item_of(&to)))
                 }
                 Change::Gone(project, row) => {
+                    if self.focused_row() == Some(&row) {
+                        self.events.push(Event::TerminalChosen);
+                    }
                     let old = self.item_of(&row);
                     let next = self
                         .splits

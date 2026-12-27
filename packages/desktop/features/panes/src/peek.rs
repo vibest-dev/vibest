@@ -63,10 +63,14 @@ pub fn close(app: &mut App) {
     app[&PANES].typed_into = None;
 }
 
+pub fn pane_of(session: &Session) -> RowId {
+    session.key()
+}
+
 /// The pane that is looked into.
 pub fn pane(app: &App) -> Option<RowId> {
     app[&PANES].peek.as_ref().map(|looked| match looked {
-        Looked::Session(session) => session.key(),
+        Looked::Session(session) => pane_of(session),
         Looked::Terminal(pane) => pane.clone(),
     })
 }
@@ -96,7 +100,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             let mut sessions = store.snapshot().state.sessions.iter();
             let listed = sessions.find(|each| each.is(opened.environment_id(), opened.id()));
             let session = listed.unwrap_or(opened);
-            let bar = of_session(store, session, listed.map(shown_status), cx.window_size(), &k);
+            let bar = of_session(store, session, listed.map(shown_status), &k);
             (session.session.title.clone(), bar, question(app, session, &k))
         }
         Looked::Terminal(pane) => {
@@ -176,8 +180,8 @@ fn question(app: &App, session: &Session, k: &Kit) -> Option<El> {
 
 /// The bar over the terminal of a session. `status` is None once it is not listed any more: then only the way back is
 /// left.
-fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, window: (f32, f32), k: &Kit) -> El {
-    let pane = session.key();
+fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, k: &Kit) -> El {
+    let pane = pane_of(session);
     let runs = status.is_some();
     let back = store.snapshot().state.starter(session).map(|starter| {
         let is_shown = store.session().is_some_and(|shown| shown.key() == starter.key());
@@ -203,13 +207,12 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, win
         });
         button.build(k).key(name)
     };
-    let keeps = [
-        ("peek-keep-right", &icons::SPLIT_RIGHT, Side::Right),
-        ("peek-keep-down", &icons::SPLIT_DOWN, Side::Down),
-    ]
-    .into_iter()
-    .filter(|(_, _, side)| runs && store.can_keep(&pane, *side, window))
-    .map(|(name, glyph, side)| keep(name, glyph, side));
+    let keeps = (runs && store.can_keep(&pane)).then(|| {
+        [
+            keep("peek-keep-right", &icons::SPLIT_RIGHT, Side::Right),
+            keep("peek-keep-down", &icons::SPLIT_DOWN, Side::Down),
+        ]
+    });
     let changes = (runs && session.is_helper() && store.has_changes_of(session)).then(|| {
         let of = session.clone();
         let button = icon_button(&icons::GIT_COMPARE, "Changes", false).on_press(move |app: &mut App| {
@@ -233,6 +236,7 @@ fn of_session(store: &Store, session: &Session, status: Option<AgentStatus>, win
         });
         button.build(k).key("peek-open")
     });
+    let keeps = keeps.into_iter().flatten();
     let buttons = changes.into_iter().chain(keeps).chain(pin).chain(stop).chain(open);
     bar(
         row_of(&session.session.harness),

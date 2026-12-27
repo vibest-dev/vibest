@@ -3,14 +3,14 @@
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::Session;
-use vibest_state::project_tabs::{Change, TabEntry};
+use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, Event, PanelMode, Store, session_of};
+use super::{Beside, PanelMode, Store, pane_of, session_of};
 
 impl Store {
-    pub fn tabs(&self, project: &ProjectKey) -> &[TabEntry] {
+    pub(super) fn entries(&self, project: &ProjectKey) -> &[TabEntry] {
         self.inventory
             .by_project
             .get(project)
@@ -18,30 +18,29 @@ impl Store {
     }
 
     pub fn all_tabs(&self, project: &ProjectKey) -> impl Iterator<Item = &TabEntry> {
-        self.tabs(project).iter()
+        self.entries(project).iter().filter(|tab| !tab.away)
     }
 
     pub fn group_rows(&self, project: &ProjectKey) -> Vec<&TabEntry> {
-        let Some(home) = self.sidebar.home(project) else {
-            return vec![];
-        };
-        let tabs: std::collections::HashMap<_, _> = self.tabs(project).iter().map(|tab| (&tab.row, tab)).collect();
-        home.rows.iter().filter_map(|row| tabs.get(row).copied()).collect()
+        self.entries(project).iter().filter(|tab| tab.in_sidebar()).collect()
     }
 
     /// A helper is represented by the row of the conversation that started it.
     pub fn group_row_key(&self, pane: RowId) -> RowId {
         self.session_at(&pane)
             .and_then(|session| self.snapshot().state.root_of(session))
-            .map_or(pane, Session::key)
+            .map_or(pane, pane_of)
     }
 
     pub fn place_group_row(&mut self, project: &ProjectKey, key: &RowId, target: &RowId, after: bool) {
-        let order = &mut self.sidebar.ensure(project).rows;
-        let Some(from) = order.iter().position(|entry| entry == key) else {
+        let Some(list) = self.inventory.by_project.get_mut(project) else {
             return;
         };
-        let Some(at) = order.iter().position(|entry| entry == target) else {
+        let order = &mut list.rows;
+        let Some(from) = order.iter().position(|entry| &entry.row == key) else {
+            return;
+        };
+        let Some(at) = order.iter().position(|entry| &entry.row == target) else {
             return;
         };
         if from != at && key.address().is_some() == target.address().is_some() {
@@ -50,11 +49,8 @@ impl Store {
         }
     }
 
-    pub fn away(&self, project: &ProjectKey) -> &[TabEntry] {
-        self.inventory
-            .by_project
-            .get(project)
-            .map_or(&[], |list| list.away.as_slice())
+    pub fn away(&self, project: &ProjectKey) -> Vec<&TabEntry> {
+        self.entries(project).iter().filter(|entry| entry.away).collect()
     }
 
     pub fn displayed(&self, row: &RowId) -> Option<(&ProjectKey, &TabEntry)> {
@@ -83,10 +79,12 @@ impl Store {
         Some(self.displayed(self.focused_row()?)?.1)
     }
 
-    pub(super) fn row_in(&self, project: &ProjectKey) -> Option<&RowId> {
-        self.focused_row()
-            .filter(|row| self.inventory.find(row).is_some_and(|(owner, _)| owner == project))
-            .or_else(|| self.inventory.last_active(project).map(|entry| &entry.row))
+    pub fn tab_in(&self, project: &ProjectKey) -> Option<&TabEntry> {
+        let row = self.home_row(project)?;
+        if self.start_at(project, Some(row)).is_some() {
+            return None;
+        }
+        Some(self.displayed(row)?.1)
     }
 
     pub fn terminals(&self) -> Option<&CoreTerminals> {
@@ -135,6 +133,7 @@ impl Store {
             Some((group, session))
         })?;
         let entry = TabEntry {
+            away: false,
             row: session.key(),
             title: session.session.title.clone(),
             name: None,
@@ -188,9 +187,8 @@ impl Store {
         if root != key {
             self.presenting.push((root.clone(), key));
         }
+        self.close_page_in_use(&project, Some(&root));
         self.focus_row(&root);
-        self.close_page_in_use(&project);
-        self.derive_project();
     }
 
     /// Makes room for the conversation beside a panel in full screen.
@@ -204,6 +202,9 @@ impl Store {
     pub fn select_tab(&mut self, project: &ProjectKey, key: &RowId) {
         let list = self.inventory.by_project.get(project);
         if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
+            if key.session_ids().is_some() && self.has_ended(key) {
+                self.views.show(key, true);
+            }
             self.activate(project.clone(), entry);
         }
     }
@@ -227,31 +228,14 @@ impl Store {
         }
     }
 
-    /// Takes a tab out of the row until the person chooses it again, or something in it waits for them. What is in it
-    /// runs on.
-    pub fn put_away(&mut self, project: &ProjectKey, key: &RowId) {
-        let shown = self.focused_row() == Some(key);
-        self.inventory.put_away(project, key);
-        self.track(vec![Change::Gone(project.clone(), key.clone())]);
-        self.offer_start();
-        self.derive_project();
-        if shown {
-            self.events.push(Event::TerminalChosen);
-        }
-    }
-
     /// Cycle through the rows in sidebar order, including rows shown in other panels.
     pub fn step_group_row(&mut self, by: isize) {
         let Some(project) = self.group().map(|group| group.key.clone()) else {
             return;
         };
-        let keys: Vec<_> = self
-            .navigation_rows()
-            .into_iter()
-            .filter(|key| self.inventory.find(key).is_some_and(|(owner, _)| *owner == project))
-            .collect();
-        let shown = self.focused_row();
-        let next = match keys.iter().position(|key| Some(key) == shown) {
+        let keys: Vec<_> = self.group_rows(&project).into_iter().map(TabEntry::key).collect();
+        let shown = self.tab().map(|tab| self.group_row_key(tab.key()));
+        let next = match keys.iter().position(|key| Some(key) == shown.as_ref()) {
             Some(at) => (at as isize + by).rem_euclid(keys.len() as isize) as usize,
             None => 0,
         };

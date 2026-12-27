@@ -38,7 +38,7 @@ pub struct Renaming {
     pub title: &'static str,
     pub now: String,
     project: ProjectKey,
-    pub key: RowId,
+    key: RowId,
 }
 
 /// What herdr-core says about its terminals. The window takes a copy when it says something new.
@@ -258,7 +258,7 @@ impl Store {
         }
     }
 
-    /// Closing a session pane only detaches it. A session on its own stays in the sidebar.
+    /// An ended main session stays put away; closing a running session pane only detaches it.
     pub fn close_shown(&mut self) -> Option<Closing> {
         if self.start().is_some() {
             self.close_start();
@@ -266,7 +266,13 @@ impl Store {
         }
         let row = self.focused_row()?.clone();
         if row.address().is_none() {
-            self.detach(&row);
+            let (project, entry) = self.inventory.find(&row)?;
+            if entry.top_level && self.has_ended(&row) {
+                let project = project.clone();
+                self.put_away(&project, &row);
+            } else {
+                self.detach(&row);
+            }
             return None;
         }
         self.request_close(&row)

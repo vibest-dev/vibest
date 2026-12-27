@@ -9,7 +9,6 @@ use vibest_state::groups::ProjectMember;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::project_page::{StartPlace, StartRequest, followed_top};
-use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_state::watch::{List, reading};
 
@@ -111,10 +110,9 @@ impl Store {
     }
 
     /// The panel in use of a project shows its conversation again. A page in another panel stays.
-    pub(super) fn close_page_in_use(&mut self, project: &ProjectKey) {
-        let used = self.row_in(project).cloned();
+    pub(super) fn close_page_in_use(&mut self, project: &ProjectKey, used: Option<&RowId>) {
         self.starts
-            .retain(|start| &start.request.key != project || start.open && !start.covers(used.as_ref()));
+            .retain(|start| &start.request.key != project || start.open && !start.covers(used));
     }
 
     /// Closes the start pages of the projects that are no longer on screen.
@@ -130,7 +128,7 @@ impl Store {
 
     /// Where the start page in the panel in use of a project starts a session; None while that shows something else.
     pub fn start_in(&self, project: &ProjectKey) -> Option<&StartPlace> {
-        self.start_at(project, self.row_in(project))
+        self.start_at(project, self.home_row(project))
     }
 
     /// The same for any panel of a project.
@@ -167,8 +165,7 @@ impl Store {
         let is_awaited = |start: &Start| Some(&start.request.key) == project.as_ref() && start.starting.is_some();
         if self.starts.iter().any(is_awaited) {
             self.starts.retain(|start| !is_awaited(start));
-            self.offer_start();
-            self.derive_project();
+            self.refresh_project();
         }
         self.events.push(Event::TerminalChosen);
     }
@@ -180,7 +177,7 @@ impl Store {
             let mut members = group.members.iter();
             members.find(|member| Some(member.place.environment_id.as_str()) == id)
         };
-        let last = self.inventory.last_active(project).map(TabEntry::environment_id);
+        let last = self.home_row(project).map(RowId::environment_id);
         let member = on(environment_id).or_else(|| on(last)).or(group.members.first())?;
         Some(place_of(member))
     }
@@ -191,7 +188,7 @@ impl Store {
             return;
         };
         self.open(Page::Project(project.clone()));
-        self.set_start(Some(Start::new(project, place, self.row_in(project).cloned(), true)));
+        self.set_start(Some(Start::new(project, place, self.home_row(project).cloned(), true)));
         self.show_conversation();
         self.derive_project();
     }
@@ -216,9 +213,10 @@ impl Store {
         let Some(project) = self.start().and(self.group()).map(|group| group.key.clone()) else {
             return;
         };
+        let empty = self.home_row(&project).is_none();
         let start = self.starts.iter_mut().find(|start| start.request.key == project);
         match start {
-            Some(start) if self.inventory.last_active(&project).is_none() => {
+            Some(start) if empty => {
                 start.open = false;
                 self.derive_project();
                 self.show_tab(PanelTab::Overview);
@@ -231,9 +229,6 @@ impl Store {
     /// were put away, and stays closed once the person closed it. A page whose panel is closed goes with it.
     pub(super) fn offer_start(&mut self) {
         self.starts.retain(|start| {
-            if !start.request.fresh && self.inventory.last_active(&start.request.key).is_some() {
-                return false;
-            }
             start
                 .origin
                 .as_ref()
@@ -271,7 +266,7 @@ impl Store {
         self.set_start(Some(Start {
             open,
             starting: input.harness.clone(),
-            ..Start::new(project, place, self.row_in(project).cloned(), true)
+            ..Start::new(project, place, self.home_row(project).cloned(), true)
         }));
         self.derive_project();
         let answer = self.ask_to_launch(to.clone(), input);

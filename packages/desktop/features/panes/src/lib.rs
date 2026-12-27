@@ -31,8 +31,7 @@ use peek::Looked;
 pub use peek::{close as close_look, look_into};
 pub use projects::view;
 use tab_menu::Stopping;
-pub use tab_menu::entries as row_entries;
-pub use tabs::{add_session, app_of, edit_row, editor, open_row_menu};
+pub use tabs::group_items;
 
 /// The terminals of panes. Another part of the app has them, and the app hands them over with [`join`]. A pane is empty
 /// without them.
@@ -67,7 +66,7 @@ pub struct Chats {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum MenuOf {
     New(ProjectKey),
-    Tab(ProjectKey, vibest_state::splits::Item, f32, f32),
+    Tab(ProjectKey, RowId, f32, f32),
     StartTab(f32, f32),
     /// A right-click on the card of the agent with this pane.
     Agent(RowId, f32, f32),
@@ -93,7 +92,6 @@ pub(crate) struct Panes {
     /// The room of the projects, as it was last laid out.
     room: (f32, f32),
     peek: Option<Looked>,
-    editing: Option<tabs::Editing>,
     /// The pane that the keyboard was last meant for.
     typed_into: Option<RowId>,
 }
@@ -124,7 +122,7 @@ pub fn is_looking(app: &App) -> bool {
 
 /// Opens the menu of an agent's card, where the pointer is in the window.
 pub fn open_agent_menu(app: &mut App, agent: &Session, x: f32, y: f32) {
-    app[&PANES].open_menu(MenuOf::Agent(agent.key(), x, y));
+    app[&PANES].open_menu(MenuOf::Agent(peek::pane_of(agent), x, y));
 }
 
 fn without_project(store: &Store, k: &Kit) -> El {
@@ -157,9 +155,6 @@ fn without_project(store: &Store, k: &Kit) -> El {
 
 /// Gives the keyboard to the conversation on screen, which the person chose, or to what is looked into.
 pub fn focus(app: &mut App, tx: &mut Tx) {
-    if app[&PANES].editing.is_some() {
-        return;
-    }
     let terminals = app[&PANES].terminals;
     if let Some(terminals) = terminals.filter(|_| app[&STORE].is_opening()) {
         (terminals.wait)(app, tx);
@@ -290,18 +285,14 @@ fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         return;
     };
     let k = cx.kit();
-    let project = match of {
-        MenuOf::New(owner) | MenuOf::Tab(owner, ..) => owner,
-        _ => {
-            let Some(group) = app[&STORE].group() else { return };
-            &group.key
-        }
+    let Some(project) = app[&STORE].group().map(|group| &group.key) else {
+        return;
     };
     let entries = match of {
         MenuOf::New(owner) => tabs::new_entries(app, owner, &k),
         MenuOf::Tab(owner, tab, ..) => tab_menu::entries(app, owner, tab, cx.window_size()),
         MenuOf::StartTab(..) => vec![tab_menu::close_start()],
-        MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane, cx.window_size()),
+        MenuOf::Agent(pane, ..) => tab_menu::of_agent(app, project, pane),
         MenuOf::Harness => start::harnesses(app, project, &k),
         MenuOf::Role => start::roles(app, project),
         MenuOf::Machine => start::machines(app),

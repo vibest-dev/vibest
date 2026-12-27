@@ -63,7 +63,11 @@ pub(crate) fn take<T: DeserializeOwned>(saved: &mut Saved, name: &str) -> Option
 }
 
 pub(crate) fn records<T: Serialize>(map: &BTreeMap<ProjectKey, T>) -> Value {
-    by_project::serialize(map, serde_json::value::Serializer).unwrap_or_default()
+    Value::Array(
+        map.iter()
+            .map(|(project, value)| json!({ "project": project, "value": value }))
+            .collect(),
+    )
 }
 
 pub(crate) fn by_project<T: DeserializeOwned>(saved: &mut Saved, name: &str) -> BTreeMap<ProjectKey, T> {

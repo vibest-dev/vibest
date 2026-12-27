@@ -6,7 +6,7 @@ use vibest_kernel::App;
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::{Side, SplitLayout};
 use vibest_state::splits::Item;
-use vibest_ui::split::{Moved, Offer, takes};
+use vibest_ui::split::{Moved, takes};
 use vibest_ui::style::SPACING_1_5;
 use vibest_ui::theme::Palette;
 
@@ -67,7 +67,12 @@ pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> 
 
 fn source(app: &App, moved: &Moved) -> Option<Item> {
     Some(match moved {
-        Moved::Project(project) => Item::Row(app[&STORE].free_row(project)?),
+        Moved::Project(project) => {
+            if app[&STORE].group().is_some_and(|group| &group.key == project) {
+                return None;
+            }
+            Item::Row(app[&STORE].free_row(project)?)
+        }
         Moved::Pane(row) => Item::Row(row.clone()),
         Moved::Item(item) => item.clone(),
     })
@@ -85,17 +90,17 @@ pub fn target(app: &App, frame: El, name: &str, leaf: Option<&RowId>, window: (f
             let store = &app[&STORE];
             let incoming = source(app, moved)?;
             let Some(target) = over.as_ref() else {
-                return Some(Offer {
-                    side: None,
-                    words: "Open here".into(),
-                    landing: None,
-                });
+                return Some((None, "Open here"));
             };
             if incoming == store.item_of(target) || matches!(moved,Moved::Pane(row) if row==target) {
                 return None;
             }
             let side = Side::middle((at.x, at.y), (at.w, at.h), store.active_split().is_some());
-            let bounds = store.landing(&incoming, target, side, window, 100.)?;
+            if (side.is_some() || matches!(incoming, Item::Split { .. }))
+                && !store.fits(&incoming, target, side, window, 100.)
+            {
+                return None;
+            }
             let words = match (moved, side) {
                 (Moved::Pane(_), Some(_)) => "Move here",
                 (Moved::Pane(_), None) => "Change places",
@@ -104,15 +109,7 @@ pub fn target(app: &App, frame: El, name: &str, leaf: Option<&RowId>, window: (f
                 (Moved::Item(_), Some(_)) => "Open here",
                 (Moved::Item(_), None) => "Show here",
             };
-            let words = match (moved, &incoming) {
-                (Moved::Project(_), Item::Row(row)) => format!("{words}: {}", store.terminal_at(row)?.1),
-                _ => words.to_string(),
-            };
-            Some(Offer {
-                side,
-                words,
-                landing: Some(bounds),
-            })
+            Some((side, words))
         },
         move |app, moved, side, tx| {
             let Some(item) = source(app, moved) else { return };

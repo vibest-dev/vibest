@@ -71,7 +71,10 @@ async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_rest
             .map(|tab| tab.key())
             .collect::<Vec<_>>()
     };
+    let first = order(&before);
+    before.place_group_row(&cards, &first[5], &first[2], false);
     let home = order(&before);
+    assert_eq!(home[2], first[5]);
     assert_eq!(home.len(), 100);
     let last = RowId::session(on, "ses_000000000064FixtureFixture");
     before.select_tab(&cards, &last);
@@ -89,6 +92,21 @@ async fn stopped_sessions_keep_their_home_and_open_their_conversation_after_rest
     assert!(after.leave_page());
     assert_eq!(after.shown_key(), Some(last.clone()));
     assert_eq!(order(&after), home);
+    let row = &home[2];
+    after.put_away(&cards, row);
+    let saved = after.saved();
+    let rows = &saved["inventory"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["project"] == json!(cards))
+        .unwrap()["value"]["rows"];
+    assert_eq!(rows[2]["row"], json!(row));
+    assert_eq!(rows[2]["away"], true);
+    after.restore(saved);
+    after.select_tab(&cards, row);
+    assert_eq!(order(&after), home);
+    after.select_tab(&cards, &last);
     after.put_away(&cards, &last);
     assert_ne!(after.shown_key().as_ref(), Some(&last));
     assert_eq!(order(&after).len(), 99);

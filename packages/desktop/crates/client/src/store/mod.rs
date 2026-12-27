@@ -25,7 +25,7 @@ mod project;
 mod project_colors;
 mod projects;
 mod seen;
-pub mod sidebar;
+mod sidebar;
 mod start_page;
 mod tabs;
 mod terminals;
@@ -44,6 +44,7 @@ use vibest_api::Client;
 use vibest_api::types::{AgentPageDataItem, HarnessModel};
 use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
+pub use vibest_state::agents::pane_of;
 use vibest_state::chat::Views;
 use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
@@ -510,7 +511,6 @@ impl Store {
         self.drop_archived();
         let changes = self.inventory.prune(&live);
         self.track(changes);
-        self.sidebar.follow_rows(&self.inventory);
         self.last_agent
             .retain(|key, _| self.inventory.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();
@@ -519,8 +519,11 @@ impl Store {
             && let Some(row) = self.focused_row().cloned()
         {
             self.page = Page::Item(self.item_of(&row));
-            self.remember_focus();
         }
+        self.refresh_project();
+    }
+
+    fn refresh_project(&mut self) {
         self.offer_start();
         self.derive_project();
     }
@@ -556,7 +559,7 @@ impl Store {
 
     fn derive_project(&mut self) {
         if let Some((group, session)) = self.group().zip(self.session()) {
-            let (key, pane) = (group.key.clone(), session.key());
+            let (key, pane) = (group.key.clone(), pane_of(session));
             self.last_agent.insert(key, pane);
         }
         self.project = self.group().zip(self.member()).map(|(group, member)| {
@@ -721,8 +724,9 @@ impl Store {
     /// Shows a page. What a project shows then has the keyboard.
     pub fn open(&mut self, page: Page) {
         if let Page::Project(project) = &page {
-            self.close_page_in_use(project);
-            if let Some(row) = self.home_row(project).cloned() {
+            let row = self.home_row(project).cloned();
+            self.close_page_in_use(project, row.as_ref());
+            if let Some(row) = row {
                 self.focus_row(&row);
                 return;
             }
@@ -743,8 +747,7 @@ impl Store {
         self.leave_starts();
         self.opening = false;
         self.in_panel = false;
-        self.offer_start();
-        self.derive_project();
+        self.refresh_project();
         if self.group().is_some() {
             self.events.push(Event::TerminalChosen);
         }

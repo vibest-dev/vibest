@@ -13,10 +13,8 @@ use vibest_state::identity::ProjectKey;
 
 use serde_json::json;
 use tokio::sync::Notify;
-use vibest_client::cores::Cores;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
-use vibest_client::live::Snapshot;
 use vibest_client::store::{Page, Store};
 use vibest_state::model::Session;
 use vibest_state::project_tabs::TabEntry;
@@ -32,65 +30,6 @@ fn vibestd() -> FakeVibestd {
 
 async fn store(vibestd: &FakeVibestd) -> (Store, Arc<Notify>) {
     store_running(vibestd, Exec::played(&json!([]))).await
-}
-
-fn receiving(service: &FakeVibestd, first: Snapshot) -> (Store, tokio::sync::watch::Sender<Arc<Snapshot>>) {
-    let (tx, rx) = tokio::sync::watch::channel(Arc::new(first));
-    let (work, _) = playing::work();
-    let store = Store::new(
-        rx,
-        service.client(),
-        Cores::new(|_| None),
-        Exec::played(&json!([])),
-        work,
-    );
-    (store, tx)
-}
-
-#[tokio::test]
-async fn a_remote_starter_arriving_after_its_helper_does_not_take_the_helper_out_of_a_split() {
-    let service = vibestd();
-    let initial = store(&service).await.0;
-    let mut both = initial.snapshot().as_ref().clone();
-    let remote = "00000000-0000-4000-8000-000000000002";
-    let cards = ProjectKey::repository("h/cards");
-    let mut project = initial.group_of(&cards).unwrap().members[0].project.clone();
-    project.environment_id = remote.into();
-    both.state.projects.push(project);
-    let parent = both
-        .state
-        .sessions
-        .iter_mut()
-        .find(|s| s.session.title == "Helper B")
-        .unwrap();
-    parent.session.environment_id = serde_json::from_value(json!(remote)).unwrap();
-    let parent_id = parent.id().to_owned();
-    let helper = both
-        .state
-        .sessions
-        .iter_mut()
-        .find(|s| s.session.title == "Reviewer")
-        .unwrap();
-    helper.parent = None;
-    helper.session.parent_session_id = None;
-    helper.session.remote_parent =
-        serde_json::from_value(json!({"environmentId":remote, "sessionId":parent_id})).unwrap();
-    let row = helper.key();
-    let (mut before, _) = receiving(&service, both.clone());
-    before.open_session(remote, &parent_id);
-    before.keep_beside(&row, Side::Right);
-    before.arrange_panes(|layout| layout.place_divider(&[], 0, 480., 800.));
-    let pair = before.active_split().unwrap().clone();
-    let mut local = both.clone();
-    local.state.sessions.retain(|s| s.environment_id() != remote);
-    let (mut after, tx) = receiving(&service, local);
-    after.restore(before.saved());
-    assert!(after.group_rows(&cards).iter().any(|entry| entry.row == row));
-    tx.send(Arc::new(both)).unwrap();
-    after.poll();
-    assert_eq!(after.active_split(), Some(&pair));
-    assert_eq!(after.focused_row(), Some(&row));
-    assert!(!after.group_rows(&cards).iter().any(|entry| entry.row == row));
 }
 
 #[tokio::test]
@@ -125,8 +64,7 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
     let all = ["h/cards", "h/focus", "h/idle"];
     assert_eq!(shown(&store), of(&all, "h/idle"));
     // The panel follows the one in use, and its edge belongs to all of them.
-    let left = store.active_split().unwrap().layout.panes()[0].0.clone();
-    store.focus_row(&left);
+    store.focus_row(&store.tab_in(&ProjectKey::repository("h/cards")).unwrap().key());
     assert_eq!(shown(&store), of(&all, "h/cards"));
     assert_eq!(
         store.project().unwrap().member.project.id(),
@@ -144,51 +82,6 @@ async fn projects_beside_each_other_have_one_in_use_and_come_back_as_they_were()
     assert_eq!(after.main_share(), (0.7, 0.));
     after.detach(&after.focused_row().unwrap().clone());
     assert_eq!(shown(&after), of(&["h/cards", "h/idle"], "h/cards"));
-}
-
-#[tokio::test]
-async fn a_pair_stands_at_its_anchor_once_and_a_mixed_pair_leaves_no_empty_heading() {
-    let mut store = store(&vibestd()).await.0;
-    let cards = ProjectKey::repository("h/cards");
-    let idle = ProjectKey::repository("h/idle");
-    let section = |store: &Store, project: &ProjectKey| {
-        store
-            .sidebar_rows()
-            .into_iter()
-            .find(|s| &s.project == project)
-            .unwrap()
-    };
-    let home = section(&store, &cards);
-    let [a, b, c]: [Item; 3] = home.local.clone().try_into().unwrap();
-    let left = store.item_rows(&a)[0].clone();
-    let last = store.item_rows(&c)[0].clone();
-    store.put(b.clone(), &left, Some(Side::Left));
-    let local = store.item_of(&left);
-    assert_eq!(section(&store, &cards).local, [local.clone(), c.clone()]);
-    store.focus_row(&left);
-    store.set_expanded(&cards, false);
-    assert_eq!(section(&store, &cards).local[0], local);
-    let single = section(&store, &idle);
-    assert!(single.single);
-    store.put(single.local[0].clone(), &last, Some(Side::Down));
-    let mixed = store.item_of(&last);
-    assert_eq!(section(&store, &cards).mixed, std::slice::from_ref(&mixed));
-    assert_eq!(section(&store, &cards).local, std::slice::from_ref(&local));
-    assert!(!section(&store, &idle).visible);
-    let projects: Vec<_> = store
-        .item_projects(&mixed)
-        .into_iter()
-        .map(|group| &group.key)
-        .collect();
-    assert_eq!(projects, [&cards, &idle]);
-    store.show_item(local.clone());
-    assert_eq!(store.focused_row(), Some(&left));
-    store.step_group_row(1);
-    assert_eq!(store.focused_row(), Some(&last));
-    store.separate(store.item_split(&mixed).unwrap().id);
-    assert_eq!(section(&store, &idle), single);
-    store.separate(store.item_split(&local).unwrap().id);
-    assert_eq!(section(&store, &cards), home);
 }
 
 #[tokio::test]
@@ -249,6 +142,17 @@ async fn putting_away_a_starter_also_leaves_the_helper_it_was_showing() {
     assert_ne!(next, starter);
     assert_ne!(next, helper);
     assert!(store.group_rows(&cards).iter().any(|row| row.row == next));
+    for row in store
+        .group_rows(&cards)
+        .into_iter()
+        .map(TabEntry::key)
+        .collect::<Vec<_>>()
+    {
+        store.put_away(&cards, &row);
+    }
+    assert!(store.start().is_some());
+    store.close_start();
+    assert!(store.start().is_none(), "a helper has no row to return to");
 }
 
 #[tokio::test]
@@ -267,52 +171,16 @@ async fn putting_away_the_last_session_and_restoring_it_reveals_the_conversation
     let (mut store, woken) = store(&service).await;
     until(&woken, || {
         store.poll();
-        !store.tabs(&idle).is_empty()
+        store.all_tabs(&idle).next().is_some()
     })
     .await;
-    let mut early = store.snapshot().as_ref().clone();
-    early.state.earlier.clear();
-    let (mut writing, explicit) = receiving(&service, early.clone());
-    writing.open_start(&idle, None);
-    explicit.send(store.snapshot().clone()).unwrap();
-    writing.poll();
-    assert!(writing.start().is_some());
-    let (mut waiting, tx) = receiving(&service, early);
-    waiting.open(Page::Project(idle.clone()));
-    assert!(waiting.start().is_some());
-    tx.send(store.snapshot().clone()).unwrap();
-    waiting.poll();
     store.open(Page::Project(idle.clone()));
     let row = store.focused_row().unwrap().clone();
-    assert_eq!(waiting.shown_key().as_ref(), Some(&row));
-    assert!(waiting.is_chat(&row));
-    assert_eq!(store.shown_key().as_ref(), Some(&row));
-    assert!(store.is_chat(&row));
     store.put_away(&idle, &row);
     assert!(store.start().is_some());
     store.select_tab(&idle, &row);
     assert_eq!(store.shown_key(), Some(row.clone()));
     assert!(store.is_chat(&row));
-}
-
-#[tokio::test]
-async fn dragging_the_current_project_uses_a_free_row_and_a_move_previews_the_whole_new_area() {
-    let mut store = store(&vibestd()).await.0;
-    let project = ProjectKey::repository("h/cards");
-    store.set_panel_mode(vibest_client::store::PanelMode::Hidden);
-    let rows = store.group_rows(&project);
-    let (a, b, c) = (rows[0].key(), rows[1].key(), rows[2].key());
-    store.select_tab(&project, &a);
-    store.place_group_row(&project, &c, &b, false);
-    assert_eq!(store.free_row(&project), Some(c));
-    store.select_tab(&project, &b);
-    store.select_tab(&project, &a);
-    assert_eq!(store.free_row(&project), Some(b.clone()));
-    store.put_project(&project, &a, Some(Side::Right));
-    assert_eq!(
-        store.landing(&Item::Row(a), &b, Some(Side::Up), (1280., 800.), 100.),
-        Some([264., 4., 1012., 394.])
-    );
 }
 
 #[tokio::test]
@@ -323,43 +191,17 @@ async fn automatic_placement_needs_two_hundred_points_but_an_explicit_edge_accep
     store.set_panel_mode(vibest_client::store::PanelMode::Hidden);
     let rows = store.group_rows(&project);
     let (a, b, c) = (rows[0].key(), rows[1].key(), rows[2].key());
-    store.select_tab(&project, &a);
     let incoming = Item::Row(b.clone());
     let window = |width: f32| (width * 2. + 4. + 256. + 12., 800.);
     assert!(store.offers_side(&incoming, &a, Side::Right, window(200.)));
     assert!(!store.offers_side(&incoming, &a, Side::Right, window(199.)));
     assert!(store.offers_side(&incoming, &a, Side::Down, window(199.)));
-    assert!(
-        store
-            .landing(&incoming, &a, Some(Side::Right), window(199.), 100.)
-            .is_some()
-    );
-    let helper = vibest_state::identity::RowId::session(a.environment_id(), "ses_000000000017FixtureFixture");
-    assert!(!store.can_keep(&helper, Side::Right, window(199.)));
-    assert!(store.can_keep(&helper, Side::Down, window(199.)));
-    assert!(!store.can_split(Side::Right, (402., 800.)));
-    assert!(store.can_split(Side::Down, (402., 800.)));
-    store.open_start(&project, None);
-    assert!(!store.can_split(Side::Down, (402., 800.)));
-    assert!(!store.can_keep(&helper, Side::Down, window(199.)));
-    store.close_start();
+    assert!(store.fits(&incoming, &a, Some(Side::Right), window(199.), 100.));
     store.put(Item::Row(c), &b, Some(Side::Right));
     let pair = store.item_of(&b);
-    assert!(
-        store
-            .landing(&pair, &a, Some(Side::Right), window(204.), 100.)
-            .is_some()
-    );
-    assert!(
-        store
-            .landing(&pair, &a, Some(Side::Right), window(203.), 100.)
-            .is_none()
-    );
-    assert!(
-        store
-            .landing(&pair, &a, Some(Side::Down), (1200., 170.), 100.)
-            .is_none()
-    );
+    assert!(store.fits(&pair, &a, Some(Side::Right), window(204.), 100.));
+    assert!(!store.fits(&pair, &a, Some(Side::Right), window(203.), 100.));
+    assert!(!store.fits(&pair, &a, Some(Side::Down), (1200., 170.), 100.));
 }
 
 #[tokio::test]
@@ -438,7 +280,7 @@ async fn launching_from_another_project_does_not_replace_a_pane_or_take_the_keyb
         None,
         "Couldn't start Pi".into(),
     );
-    store.focus_row(&original.anchor);
+    store.focus_row(&store.tab_in(&ProjectKey::repository("h/focus")).unwrap().key());
     assert_eq!(store.starting_in(&ProjectKey::repository("h/cards")), Some("pi"));
     until(&woken, || {
         store.poll();
@@ -448,9 +290,8 @@ async fn launching_from_another_project_does_not_replace_a_pane_or_take_the_keyb
     assert_eq!(store.group().unwrap().key, ProjectKey::repository("h/focus"));
     assert_eq!(store.active_split().unwrap().layout.panes(), original.layout.panes());
     assert_eq!(store.active_split().unwrap().anchor, original.anchor);
-    let launched = vibest_state::identity::RowId::session(&on, &started);
-    assert!(store.has_place(&launched));
-    assert_eq!(store.focused_row(), Some(&original.anchor));
+    let launched = store.tab_in(&ProjectKey::repository("h/cards")).unwrap().key();
+    assert_eq!(launched.session_ids().unwrap().1, started);
     assert!(store.split_of(&launched).is_none());
     // Opened by its tab, a project shows that and not its start page.
     store.open_start(&ProjectKey::repository("h/focus"), None);

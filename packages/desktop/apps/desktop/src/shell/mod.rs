@@ -103,17 +103,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         leave: vibest_feature_chat::leave_asked,
     };
     vibest_feature_hub::join(&mut app, asking);
-    vibest_feature_sidebar::join(
-        &mut app,
-        vibest_feature_sidebar::Rows {
-            add: vibest_feature_panes::add_session,
-            program: vibest_feature_panes::app_of,
-            edit: vibest_feature_panes::edit_row,
-            field: vibest_feature_panes::editor,
-            open: vibest_feature_panes::open_row_menu,
-            menu: vibest_feature_panes::row_entries,
-        },
-    );
+    vibest_feature_sidebar::join(&mut app, vibest_feature_panes::group_items);
     panes::join(&mut app, vibest_feature_panes::look_into);
     vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
     window

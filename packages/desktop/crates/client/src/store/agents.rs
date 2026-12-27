@@ -10,7 +10,7 @@ use vibest_state::session_archive::is_archived;
 use vibest_state::split_layout::Side;
 use vibest_terminal::place::Place;
 
-use super::{Event, Store, session_of};
+use super::{Store, projects::Leave, session_of};
 
 impl Store {
     /// Where the terminal of a pane is; None when it is out of this window's reach.
@@ -76,7 +76,7 @@ impl Store {
     pub(super) fn drop_archived(&mut self) {
         let mut removed = vec![];
         for (project, list) in &self.inventory.by_project {
-            for entry in list.entries().chain(&list.away) {
+            for entry in &list.rows {
                 let key = entry.key();
                 if key
                     .session_ids()
@@ -86,14 +86,7 @@ impl Store {
                 }
             }
         }
-        let shown = self.focused_row().cloned();
-        for (project, key) in removed {
-            self.inventory.remove(&project, &key);
-            self.track(vec![vibest_state::project_tabs::Change::Gone(project, key.clone())]);
-            if shown.as_ref() == Some(&key) {
-                self.events.push(Event::TerminalChosen);
-            }
-        }
+        self.leave(removed, Leave::Remove);
     }
 
     /// The session of a pane, in whichever project it is.
@@ -108,28 +101,23 @@ impl Store {
     }
 
     fn agents(&self) -> Vec<&Session> {
-        agent_order(&self.groups, &self.navigation_rows())
+        let pinned = |pane: &RowId| self.pinned(pane) == Some(true);
+        agent_order(&self.groups, &self.inventory, pinned)
     }
 
     /// Shows the agent `by` places after the one on screen.
     pub fn step_agent(&mut self, by: isize) {
-        let agents = self.agents();
-        let next = agent_after(&agents, self.group().zip(self.session()), by);
-        let agent = agents.get(next).copied().cloned();
+        let next = agent_after(&self.agents(), self.group().zip(self.session()), by);
+        let agent = self.agents().get(next).copied().cloned();
         if let Some(agent) = agent {
             self.open_session(agent.environment_id(), agent.id());
         }
     }
 
     /// Whether a helper of the project on screen can be kept beside the pane with the keyboard: it has no place yet.
-    pub fn can_keep(&self, pane: &RowId, side: Side, window: (f32, f32)) -> bool {
+    pub fn can_keep(&self, pane: &RowId) -> bool {
         let listed = self.group().is_some_and(|group| session_of(group, pane).is_some());
-        listed
-            && self.split_of(pane).is_none()
-            && self.shown_key().as_ref() != Some(pane)
-            && self
-                .focused_row()
-                .is_some_and(|target| target != pane && self.offers_side(&self.item_of(pane), target, side, window))
+        listed && self.tab().is_some() && self.split_of(pane).is_none() && self.shown_key().as_ref() != Some(pane)
     }
 
     /// Shows a session that has no place yet beside the pane with the keyboard.
@@ -151,12 +139,9 @@ impl Store {
         let Some(parent) = self.parent_of(pane).cloned() else {
             return;
         };
-        self.detach(pane);
-        self.presenting.retain(|(_, helper)| helper != pane);
-        for group in &self.groups {
-            self.inventory.close(&group.key, pane);
+        if let Some((project, _)) = self.inventory.find(pane) {
+            self.leave([(project.clone(), pane.clone())], Leave::Remove);
         }
-        self.derive();
         self.open_session(parent.environment_id(), parent.id());
     }
 }

@@ -29,13 +29,12 @@ pub(crate) enum Over {
     Refused(f32, f32),
     TakeOut(f32, f32),
     Insert(String, bool),
-    Landing([f32; 4], String),
     Offered {
         /// The key of what takes it.
         on: String,
         side: Option<Side>,
         /// What the drop does.
-        words: String,
+        words: &'static str,
         size: (f32, f32),
     },
 }
@@ -58,13 +57,6 @@ pub fn movable<T: Any + Send + Sync>(source: El, moved: T, words: &str) -> El {
         .drag_payload(moved)
 }
 
-/// Right-side pages shade a local half. A centre move can reflow every pane in the window.
-pub struct Offer {
-    pub side: Option<Side>,
-    pub words: String,
-    pub landing: Option<[f32; 4]>,
-}
-
 /// Gives an element this key and lets `T` be dropped on a side of it, or with None in its middle. `offers` says in a word
 /// or two what the drop would do. Where it does nothing that is None, and then nothing is shaded and `drop` is not called.
 pub fn takes<T: Any + Send + Sync>(
@@ -72,7 +64,7 @@ pub fn takes<T: Any + Send + Sync>(
     target: El,
     key: &str,
     p: &Palette,
-    offers: impl Fn(&App, &T, PointerEvent) -> Option<Offer> + 'static,
+    offers: impl Fn(&App, &T, PointerEvent) -> Option<(Option<Side>, &'static str)> + 'static,
     drop: impl Fn(&mut App, &T, Option<Side>, &mut Tx) + 'static,
 ) -> El {
     let offers = Rc::new(offers);
@@ -86,10 +78,7 @@ pub fn takes<T: Any + Send + Sync>(
         .children(shade)
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
             let over = hover.point().zip(hover.downcast_ref::<T>()).and_then(|(at, moved)| {
-                let Offer { side, words, landing } = offered(app, moved, at)?;
-                if let Some(bounds) = landing {
-                    return Some(Over::Landing(bounds, words));
-                }
+                let (side, words) = offered(app, moved, at)?;
                 Some(Over::Offered {
                     on: on.clone(),
                     side,
@@ -100,7 +89,7 @@ pub fn takes<T: Any + Send + Sync>(
             feedback(app, hover, over, tx);
         })
         .on_payload_drop_as(move |app: &mut App, moved: &T, at: PointerEvent, tx: &mut Tx| {
-            if let Some(Offer { side, .. }) = offers(app, moved, at) {
+            if let Some((side, _)) = offers(app, moved, at) {
                 drop(app, moved, side, tx);
             }
         })
@@ -145,7 +134,6 @@ pub fn fallback(
     take_out: impl Fn(&mut App, &vibest_state::identity::RowId) + 'static,
 ) -> El {
     let hint = match &app[&OVER] {
-        Some(Over::Landing(bounds, words)) => Some(highlight(*bounds, words, p).inert()),
         Some(over @ (Over::Refused(x, y) | Over::TakeOut(x, y))) => {
             let left = (x - 56.).clamp(0., (width - 120.).max(0.));
             let top = if *y < 40. { y + 36. } else { y - 40. };
@@ -202,10 +190,6 @@ fn badge(words: &str, p: &Palette) -> El {
 pub(crate) fn shade(side: Option<Side>, words: &str, (width, height): (f32, f32), p: &Palette) -> El {
     let area = side.map_or(Area::TAB, |side| Area::TAB.half(side));
     let (x, y, wide, tall) = place(area, (width, height));
-    highlight([x, y, wide, tall], words, p)
-}
-
-fn highlight([x, y, wide, tall]: [f32; 4], words: &str, p: &Palette) -> El {
     let label = badge(words, p);
     col()
         .key("drop")

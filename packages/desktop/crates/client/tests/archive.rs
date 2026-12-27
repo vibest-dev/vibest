@@ -58,7 +58,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     store.open(Page::Project(ProjectKey::repository("h/cards")));
     until(&woken, || {
         store.poll();
-        store.tabs(&ProjectKey::repository("h/cards")).len() == 3
+        store.all_tabs(&ProjectKey::repository("h/cards")).count() == 3
     })
     .await;
 
@@ -139,8 +139,7 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     assert!(store.session_at(&helper_b_tab).is_none());
     assert!(
         store
-            .tabs(&ProjectKey::repository("h/cards"))
-            .iter()
+            .all_tabs(&ProjectKey::repository("h/cards"))
             .all(|tab| tab.key() != helper_b_tab)
     );
     assert!(
@@ -193,10 +192,30 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
     assert!(store.session_at(&helper_d_tab).is_some());
     assert!(
         store
-            .tabs(&ProjectKey::repository("h/cards"))
-            .iter()
+            .all_tabs(&ProjectKey::repository("h/cards"))
             .any(|tab| tab.key() == helper_d_tab)
     );
+
+    let cards = ProjectKey::repository("h/cards");
+    store.select_tab(&cards, &helper_d_tab);
+    assert!(store.close_shown().is_none());
+    stopped_d["title"] = json!("Review complete");
+    vibestd.say(&[json!({
+        "type": "session.updated",
+        "eventId": "evt_0000000000a4FixtureFixture",
+        "createdAt": 1800000004000i64,
+        "environmentId": LOCAL,
+        "data": { "session": stopped_d },
+    })]);
+    until(&woken, || {
+        store.poll();
+        store
+            .session_at(&helper_d_tab)
+            .is_some_and(|s| s.session.title == "Review complete")
+    })
+    .await;
+    assert!(store.group_rows(&cards).iter().all(|tab| tab.row != helper_d_tab));
+    assert_eq!(store.away(&cards)[0].row, helper_d_tab);
 }
 
 #[tokio::test]
@@ -261,8 +280,7 @@ async fn archiving_a_remote_session_targets_its_environment() {
     assert!(store.session_at(&pane).is_none());
     assert!(
         store
-            .tabs(&ProjectKey::repository("github.com/acme/vibest"))
-            .iter()
+            .all_tabs(&ProjectKey::repository("github.com/acme/vibest"))
             .all(|tab| tab.key() != pane)
     );
 }

@@ -17,6 +17,7 @@ use vibest_client::model::{AskSection, ask_sections, asker, issue_of};
 use vibest_client::store::{AskKey, Next, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
+use vibest_state::agents::pane_of;
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::{self, OpenAsk, Waiting};
@@ -165,7 +166,7 @@ impl Attention {
                 self.agent = Some(agent::Shown {
                     key: key.clone(),
                     group: group.key.clone(),
-                    pane: session.key(),
+                    pane: pane_of(session),
                     line: agent::asked_by_agent_in(store, session).line,
                 });
                 self.selected = Some(key);

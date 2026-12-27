@@ -10,7 +10,9 @@ fn row(id: &str) -> RowId {
 }
 
 fn join(splits: &mut Splits, new: &RowId, target: &RowId, side: Side) -> Item {
-    splits.put(Item::Row(new.clone()), target, Some(side), 0.55).unwrap()
+    let source = Item::Row(new.clone());
+    let next = splits.propose(&source, target, Some(side), 0.55).unwrap();
+    splits.put(source, next)
 }
 
 fn leaves(splits: &Splits, at: &RowId) -> Vec<RowId> {
@@ -70,10 +72,8 @@ fn a_whole_split_fits_beside_or_in_place_of_one_leaf() {
     incoming.place_divider(&[], 0, 0.3, 1000.);
     incoming.focus(&d);
     let mut beside = splits.clone();
-    assert_eq!(
-        beside.put(second.clone(), &c, Some(Side::Left), 0.5),
-        Some(first.clone())
-    );
+    let next = beside.propose(&second, &c, Some(Side::Left), 0.5).unwrap();
+    assert_eq!(beside.put(second.clone(), next), first);
     assert_eq!(
         leaves(&beside, &a),
         [a.clone(), b.clone(), d.clone(), e.clone(), c.clone()]
@@ -83,7 +83,8 @@ fn a_whole_split_fits_beside_or_in_place_of_one_leaf() {
     let tree = &beside.containing(&d).unwrap().layout;
     assert_eq!(tree.panes()[2].1.height, 0.15);
     assert_eq!(tree.panes()[4].1.width, 0.25);
-    assert_eq!(splits.put(second, &b, None, 0.5), Some(first.clone()));
+    let next = splits.propose(&second, &b, None, 0.5).unwrap();
+    assert_eq!(splits.put(second, next), first);
     assert!(splits.containing(&b).is_none());
     assert_eq!(leaves(&splits, &a), [a.clone(), d.clone(), e.clone(), c]);
     assert_eq!(splits.focused(&first), Some(&d));
@@ -100,8 +101,10 @@ fn moving_a_pane_then_removing_the_anchor_promotes_the_first_survivor() {
     join(&mut splits, &shell, &b, Side::Right);
     splits.hand_over(&shell, &c);
     assert_eq!(splits.focused(&item), Some(&c));
-    assert!(splits.put(item.clone(), &b, None, 0.5).is_none());
-    splits.put(Item::Row(c.clone()), &a, None, 0.5);
+    assert!(splits.propose(&item, &b, None, 0.5).is_none());
+    let source = Item::Row(c.clone());
+    let next = splits.propose(&source, &a, None, 0.5).unwrap();
+    splits.put(source, next);
     assert_eq!(leaves(&splits, &b), [c.clone(), b.clone(), a.clone()]);
     join(&mut splits, &b, &c, Side::Up);
     splits.detach(&a);
