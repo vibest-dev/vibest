@@ -1,6 +1,6 @@
 import type { MachineLinkRow } from "@vibest/state/machine-links"
 import { projectCard } from "@vibest/state/project-card"
-import { type ProjectGroup } from "@vibest/state/project-groups"
+import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectStatus } from "@vibest/state/project-status"
 import type { MemberRow, ProjectRow, SessionRow, SidebarRow, SidebarRows } from "@vibest/state/sidebar-rows"
 import { relativeTime, STATUS_TONE } from "@vibest/state/vibest-model"
@@ -245,7 +245,14 @@ export class ProjectsView {
           .items_center()
           .child(this.mark(g, null, t.popover))
           .child(
-            div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(g.label),
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_size(BODY)
+              .font_medium()
+              .text_color(t.foreground)
+              .child(fullName(g)),
           )
           .when(card.status !== null, (el) =>
             el.child(div().flex_none().text_size(META).text_color(tone).child(card.status!)),
@@ -312,7 +319,7 @@ export class ProjectsView {
     const id = `group-${g.key}`
     const hovered = ui.hovered === id
     const label = statusText(t, line.status)
-    const title = this.title(g.label, true)
+    const title = this.title(fullName(g), true)
     const empty = fold === null && line.loneAgent === null
     const down = line.loneAgent?.down ?? null
 

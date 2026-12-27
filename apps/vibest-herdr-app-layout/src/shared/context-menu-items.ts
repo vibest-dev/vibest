@@ -172,7 +172,11 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     ...[top, agentTop, bottom].flatMap((part): ContextMenuItem[] =>
       part.length > 0 ? [...part, { kind: "separator" }] : [],
     ),
-    ...agent.slice(agentEnd + 1),
+    ...agent
+      .slice(agentEnd + 1)
+      .map((item) =>
+        item.kind === "action" && item.id === "ses-archive" ? { ...item, label: "Archive session" } : item,
+      ),
     archiveItem,
   ]
 }

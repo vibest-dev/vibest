@@ -57,7 +57,6 @@ export interface Lists {
   readonly statuses: readonly WireStatus[]
   readonly harnesses: readonly HarnessInfo[]
   readonly localKind?: EnvironmentKind | null
-  readonly peer?: VibestEnvironment
 }
 
 export const RECONNECTING = "Reconnecting to vibest…"
@@ -206,11 +205,19 @@ export const withInventory = (
   }
 }
 
+export const withMachines = (state: WatchedState, listed: readonly VibestEnvironment[]): WatchedState => ({
+  ...state,
+  environments: state.environments.map((e) => {
+    const now = listed.find((each) => each.environmentId === e.environmentId)
+
+    return now === undefined ? e : { ...e, here: now.here }
+  }),
+})
+
 const gone = (s: WireSession): boolean => s.state === "stopped" || s.state === "archived"
 
 export const applyLists = (state: WatchedState, where: string, lists: Lists, now: number): WatchedState => {
   const kept = withoutEnvironment(state, where)
-  const peer = lists.peer
   const before = (s: WireSession) => state.sessions.find(matching(s))
 
   const sessions = lists.sessions
@@ -221,9 +228,6 @@ export const applyLists = (state: WatchedState, where: string, lists: Lists, now
     ...harnessesConnected(kept, where, lists.harnesses),
     projects: lists.projects.reduce((all, p) => upsertProject(all, project(p, where, now)), kept.projects),
     sessions: lists.statuses.reduce(withStatus, sessions),
-    ...(peer && {
-      environments: state.environments.map((e) => (e.environmentId === where ? { ...e, here: peer.here } : e)),
-    }),
     ...(where === state.localEnvironmentId && { localKind: lists.localKind ?? null, note: "" }),
   }
 }

@@ -96,6 +96,8 @@ describe("projectTerminals", () => {
   const group = (sessions: ProjectGroup["sessions"]): ProjectGroup => ({
     key: "shop",
     label: "shop",
+    name: "shop",
+    machine: null,
     members: [here, there],
     tops: [],
     sessions,

@@ -8,7 +8,7 @@ use serde_json::Value;
 use vibest_api::types::{AutomationInfo, AutomationStatus};
 
 use crate::pulls::{
-    CheckState, GitHubState, Nodes, OFFLINE, Progress, PullDetail, PullState, gh_failed, github_pull, pull_state,
+    CheckState, GitHubState, NO_ANSWER, Nodes, Progress, PullDetail, PullState, gh_failed, github_pull, pull_state,
     reply, repository_query,
 };
 use crate::start::pull_task;
@@ -249,10 +249,8 @@ pub fn pull_next(json: &str, pull: &PullDetail) -> Result<Option<PullNext>, Stri
     let mut data: BTreeMap<String, NextRepository> = reply(json)?;
     let repository = data.remove("r0").ok_or("Pull request not found")?;
     let now = &repository.pull_request;
-    match pull.state {
-        PullState::Merged | PullState::Closed => return Ok(None),
-        PullState::Draft => return Ok(Some(PullNext::Do(ready(&now.id)))),
-        PullState::Open => {}
+    if matches!(pull.state, PullState::Merged | PullState::Closed) {
+        return Ok(None);
     }
     let errand = |label, words| PullNext::Ask(errand(pull, now, label, words));
     let in_state = |state| pull.checks.iter().filter(move |check| check.state == state);
@@ -270,6 +268,8 @@ pub fn pull_next(json: &str, pull: &PullDetail) -> Result<Option<PullNext>, Stri
     } else if !failing.is_empty() {
         let words = format!("Fix the failing checks ({}) of {}", failing.join(", "), pull.url);
         errand("Fix the failing checks", words)
+    } else if pull.state == PullState::Draft {
+        PullNext::Do(ready(&now.id))
     } else if in_state(CheckState::Pending).next().is_some() {
         PullNext::Wait(Progress::ChecksRunning.label())
     } else {
@@ -364,7 +364,7 @@ fn merge(now: &NextPull, pull: &PullDetail, (way, commits): (&str, &str)) -> Act
 pub fn gh_refused(code: i32, stderr: &str, machine: Option<&str>) -> String {
     let what_to_do = gh_failed(code, stderr, machine);
     match stderr.trim().strip_prefix("gh: ") {
-        Some(why) if what_to_do == OFFLINE => why.into(),
+        Some(why) if what_to_do == NO_ANSWER => why.into(),
         _ => what_to_do,
     }
 }

@@ -261,13 +261,14 @@ it, or without a sign-in, the page says what to run. Open starts expanded. Each 
 expand while the window is open. A pull request opens in a tab of its own with its description, changes, commits, checks
 and reviews.
 
-Under its branches stands the one next step. "Ready for review" ends a draft. "Fix the failing checks" and "Resolve the
-conflicts" ask the agent that works on its branch, or a new one, with the names of the checks and the link. "Address the
-review" does so when a reviewer requested changes. "Follow until merged" beside it asks the same agent to watch the
-checks, conflicts and reviews with an automation until the pull request is merged or closed, to repair what it can and to
-tell you what it cannot; while that automation is active the page says "Followed until merged". "Merge" asks once, and
-merges as the repository allows: as one commit if it may, else with a merge commit, else by rebase. While it has to wait,
-for its checks or a review, the page says so. When GitHub refuses, the page says what GitHub said.
+Under its branches stands the one next step. "Ready for review" ends a draft that has no conflicts and no failing
+checks. "Fix the failing checks" and "Resolve the conflicts" ask the agent that works on its branch, or a new one, with
+the names of the checks and the link. "Address the review" does so when a reviewer requested changes. "Follow until
+merged" beside it asks the same agent to watch the checks, conflicts and reviews with an automation until the pull
+request is merged or closed, to repair what it can and to tell you what it cannot; while that automation is active the
+page says "Followed until merged". "Merge" asks once, and merges as the repository allows: as one commit if it may, else
+with a merge commit, else by rebase. While it has to wait, for its checks or a review, the page says so. When GitHub
+refuses, the page says what GitHub said.
 
 ## Attention and Automation
 

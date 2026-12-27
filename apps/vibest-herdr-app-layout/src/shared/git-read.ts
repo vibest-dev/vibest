@@ -1,7 +1,11 @@
+import { changeTotals, parseStatus, type WorkContext } from "@vibest/state/branch"
 import { type ChangedFile, changedFiles, lineCounts, type Untracked } from "@vibest/state/changed-files"
+import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { exec } from "herdr"
 
-export const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"]
+import { READ } from "./git-search.ts"
+
+export { READ }
 
 export const git = async (cwd: string, on: string | null, args: readonly string[]): Promise<string> => {
   const r = await exec("git", [...READ, ...args], { cwd, on })
@@ -42,4 +46,19 @@ export const readChanged = async (
   ])
 
   return changedFiles(names, stats, fresh)
+}
+
+export const readWorkContext = async (cwd: string, on: string | null): Promise<WorkContext> => {
+  const [status, changed, refs] = await Promise.all([
+    git(cwd, on, ["status", "--porcelain=v2", "--branch"]),
+    readChanged(cwd, on, ["HEAD"], true).catch((): ChangedFile[] => []),
+    git(cwd, on, ["for-each-ref", "--format=%(refname)%09%(symref)", ...BASE_REFS]),
+  ])
+
+  const base = compareBase(refs)
+
+  const commits =
+    base === null ? 0 : Number(await git(cwd, on, ["rev-list", "--count", `${base}..HEAD`, "--"]).catch(() => "0"))
+
+  return { ...parseStatus(status), ...changeTotals(changed), base, commits: commits || 0 }
 }

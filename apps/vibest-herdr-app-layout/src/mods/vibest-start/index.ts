@@ -1,4 +1,5 @@
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
+import { fullName } from "@vibest/state/project-groups"
 import type { StartTask } from "@vibest/state/project-page"
 import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable, withTask } from "@vibest/state/start"
 import { type EnvironmentPlace, isDisconnected, type VibestHarness } from "@vibest/state/vibest-model"
@@ -352,7 +353,7 @@ export default class Start extends View {
             .text_size(TITLE)
             .font_semibold()
             .text_color(t.foreground)
-            .child(group?.label ?? ""),
+            .child(group ? fullName(group) : ""),
         )
         .child(div().text_size(META).text_color(t.muted).child("No conversation is running."))
     }

@@ -35,6 +35,8 @@ const session = (overrides: SessionFields): VibestSession =>
 const group = (sessions: VibestSession[]): ProjectGroup => ({
   key: "k",
   label: "shop",
+  name: "shop",
+  machine: null,
   members: [
     { environmentId: LOCAL, machine: null, label: null, project: project(LOCAL, "/Users/me/code/shop") },
     { environmentId: MINI, machine: "hc-mini", label: "mac-mini", project: project(MINI, "/Volumes/SSD/shop") },

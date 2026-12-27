@@ -1,7 +1,7 @@
 import { archiveFailure, archiveOffer } from "@vibest/state/archive-failure"
 import { confirmTitle } from "@vibest/state/confirm-text"
 import { machineLinkRows, upgradeSpace } from "@vibest/state/machine-links"
-import type { ProjectGroup } from "@vibest/state/project-groups"
+import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { type MemberRow, sidebarRows } from "@vibest/state/sidebar-rows"
 import { downEnvironments, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
@@ -158,7 +158,7 @@ export class Projects implements ProjectsUi {
             width: 420,
             height: 185,
             props: {
-              title: confirmTitle("Archive", group.label),
+              title: confirmTitle("Archive", fullName(group)),
               detail: "It still has live sessions. Archive them too?",
               command: { name: "vibest-sidebar.confirm-archive" },
             },

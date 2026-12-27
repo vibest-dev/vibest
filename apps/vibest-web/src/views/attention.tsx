@@ -1,4 +1,5 @@
 import type { OpenAsk } from "@vibest/state/project-focus"
+import { fullName } from "@vibest/state/project-groups"
 import { Page, SectionLabel, Stack, Text } from "@vibest/ui"
 import { InboxIcon } from "lucide-react"
 
@@ -31,7 +32,7 @@ export function AttentionView() {
     <Page>
       {projects.map((group) => (
         <Stack gap="sm" key={group.key}>
-          <SectionLabel tone="warning">{group.label}</SectionLabel>
+          <SectionLabel tone="warning">{fullName(group)}</SectionLabel>
           {open
             .filter((item) => item.group.key === group.key)
             .map((item) => (

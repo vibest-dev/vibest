@@ -20,11 +20,13 @@ export interface ProjectCard {
 
 const FOLDER_MAX = 32
 
-export const tailFolder = (folder: string): string => {
+export const folderEnd = (folder: string): string => {
   const parts = folder.split("/").filter((part) => part !== "")
 
-  return folder.length <= FOLDER_MAX || parts.length <= 2 ? folder : `…/${parts.slice(-2).join("/")}`
+  return parts.length <= 2 ? folder : `…/${parts.slice(-2).join("/")}`
 }
+
+export const tailFolder = (folder: string): string => (folder.length <= FOLDER_MAX ? folder : folderEnd(folder))
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 

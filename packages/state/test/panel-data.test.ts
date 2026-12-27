@@ -52,6 +52,8 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
 const group: ProjectGroup = {
   key: "github.com/vibest-dev/vibest",
   label: "vibest",
+  name: "vibest",
+  machine: null,
   members: [
     {
       environmentId: LOCAL,

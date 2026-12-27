@@ -1,75 +1,45 @@
-import type { ProjectGroup } from "@vibest/state/project-groups"
-import type { ShownConversation } from "@vibest/state/project-page"
-import { isProjectSpace } from "@vibest/state/project-space"
-import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/project-tabs"
+import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import { downEnvironments, sessionKey } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { checking, nextCommand, panes, setBadge, spaces, window } from "herdr"
+import { checking, machines, nextCommand, panes, setBadge, shared, spaces, window } from "herdr"
 
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
-import { findNode, PROJECT_HOME } from "../../shared/layout-tree.ts"
+import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { togglePanel } from "../../shared/panel-tabs.ts"
-import { leftProject, ProjectPage } from "../../shared/project-page.ts"
-import { tabSessionRef, viewBelowHub } from "../../shared/project-space.ts"
+import { viewBelowHub } from "../../shared/project-space.ts"
 import {
   activeFocus,
+  heldConversation,
   readProjectTabs,
   sessionInFront,
-  type SyncedProjectTabs,
   syncProjectTabs,
 } from "../../shared/project-tabs-store.ts"
 import {
+  activeProjectKey,
   closeActiveTab,
   closeStartTab,
-  followMain,
-  followView,
-  holdConversation,
-  hubPage,
-  newTop,
   openProjectNewMenu,
   openTerminals,
   openSpaceNewMenu,
-  selected,
   selectTabIndex,
   switchRecentTab,
   projectPageKey,
   startRequest,
-  syncProjectPage,
   viewMode,
 } from "../../shared/session-ui.ts"
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import type { VibestFeed } from "../../shared/vibest-feed.ts"
 import { markSeen, SharedVibestState, startFeed } from "../../shared/vibest-source.ts"
+import { SIGNAL } from "../../shared/view-state-slots.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { topbarState } from "./topbar-state.ts"
 import { topbarView } from "./view.ts"
 
-interface ActiveProject {
-  readonly key: string | null
-  readonly group: ProjectGroup | null
-}
-
-const activeProject = (
-  pageKey: string | null,
-  synced: SyncedProjectTabs,
-  groups: readonly ProjectGroup[],
-): ActiveProject => {
-  const focusedTab = activeFocus()?.tab
-
-  const tabFallbackProject = findProjectForSession(synced.tabs, tabSessionRef(focusedTab ?? "", groups))
-
-  const key = pageKey ?? synced.focused?.group.key ?? tabFallbackProject ?? selected(groups)?.group.key ?? null
-
-  return { key, group: key ? (groups.find((g) => g.key === key) ?? null) : null }
-}
-
 export default class Topbar extends View {
-  shown: ShownConversation | null = null
-  page: ProjectPage
   feed: SharedVibestState
   owner: VibestFeed | null = null
   markedSeen: string | null = null
@@ -77,8 +47,6 @@ export default class Topbar extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.badge = null
-    this.shown = null
-    this.page = new ProjectPage()
     this.feed = new SharedVibestState()
 
     if (checking() || !isKeyCopy()) return
@@ -134,9 +102,10 @@ export default class Topbar extends View {
       pageActive: pageKey !== null,
     })
 
-    const activeGroup = activeProject(pageKey, synced, groups).group
+    const activeKey = activeProjectKey(groups, live.sessions, synced)
+    const activeGroup = groups.find((g) => g.key === activeKey)
 
-    if (activeGroup !== null) {
+    if (activeGroup) {
       const defaultEnvironmentId =
         startRequest()?.environmentId ?? lastActiveProjectTab(synced.tabs, activeGroup.key)?.environmentId
 
@@ -162,27 +131,17 @@ export default class Topbar extends View {
   render(): Element {
     if (isKeyCopy()) {
       this.showBadge()
+      this.owner?.machinesChanged(JSON.stringify(machines()))
 
       return div()
     }
 
     const tree = liveLayout()
-    const allSpaces = spaces()
-    let page = checking() ? null : syncProjectPage(this.page, allSpaces)
+    const pageKey = checking() ? null : projectPageKey()
+    const settled = pageKey === null && shared(SIGNAL.shownTab) === (activeFocus()?.tab ?? null)
     const allPanes = panes()
     const live = this.feed.state
     const groups = projectGroups(live)
-
-    if (!checking() && page === null) {
-      const left = leftProject(this.shown, groups, allSpaces, live.note)
-
-      if (left && this.shown) {
-        if (this.shown.session !== null) holdConversation(left, this.shown.session)
-        else if (hubPage() === null) newTop(left, false)
-
-        page = syncProjectPage(this.page, allSpaces)
-      }
-    }
 
     const synced = checking()
       ? { tabs: readProjectTabs(), focused: null }
@@ -192,28 +151,12 @@ export default class Topbar extends View {
           pendingEnvironments: pendingEnvironments(live, this.feed.harnesses),
           downEnvironments: downEnvironments(live),
           panes: allPanes,
-          pageActive: page !== null,
+          pageActive: !settled,
         })
 
-    if (!checking() && !followView()) followMain(page?.child ?? "terminals")
-
-    const { key: activeProjectKey } = activeProject(page?.key ?? null, synced, groups)
-
     const terminal = checking() ? undefined : openTerminals(groups).find((t) => t.active)
-    const space = allSpaces.find((s) => s.active)
-    const tabId = space?.tabs.find((tab) => tab.active)?.id
-
-    if (page || !space || !isProjectSpace(space.id)) this.shown = null
-    else if (terminal && tabId)
-      this.shown = { projectKey: terminal.projectKey, session: null, spaceId: space.id, tabId }
-    else if (synced.focused && tabId) {
-      const { group, session } = synced.focused
-
-      this.shown = { projectKey: group.key, session: session.session, spaceId: space.id, tabId }
-    } else if (this.shown?.spaceId !== space.id) this.shown = null
-
     const front = checking() ? null : (sessionInFront(groups, live.sessions, allPanes)?.session ?? null)
-    const lookedAt = page === null && window()?.active ? front?.session : undefined
+    const lookedAt = settled && window()?.active ? front?.session : undefined
     const unseen = lookedAt?.needs === "look" ? sessionKey(lookedAt) : null
 
     if (unseen !== this.markedSeen) {
@@ -224,10 +167,10 @@ export default class Topbar extends View {
 
     const state = topbarState({
       layout: tree,
-      page: page?.start ? "start" : page?.child === PROJECT_HOME ? "home" : "conversation",
+      page: startRequest() ? "start" : pageKey !== null && heldConversation() === null ? "home" : "conversation",
       state: live,
       projectTabs: synced.tabs,
-      activeProjectKey,
+      activeProjectKey: checking() ? null : activeProjectKey(groups, live.sessions, synced),
       focused: synced.focused?.session ?? null,
       terminal: terminal ?? null,
     })

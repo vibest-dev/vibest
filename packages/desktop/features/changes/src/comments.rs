@@ -385,6 +385,8 @@ fn agent_button(app: &App, k: &Kit) -> El {
             *agents = MenuState::with_open(!agents.is_open());
         })
         .build_trigger(k)
+        .shrink()
+        .min_w(0.0)
 }
 
 /// The sessions of the project.

@@ -14,7 +14,7 @@ import {
   triggerWithZone,
 } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
-import type { ProjectGroup } from "@vibest/state/project-groups"
+import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import {
   environmentPlace,
@@ -41,14 +41,7 @@ import { EDGE } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
-import {
-  followView,
-  hubPage,
-  openSessionOrStart,
-  openTop,
-  showProjectHome,
-  takeHubItem,
-} from "../../shared/session-ui.ts"
+import { hubPage, openSessionOrStart, openTop, showProjectHome, takeHubItem } from "../../shared/session-ui.ts"
 import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/sidebar-toggle.ts"
 import { BODY, META, SECTION, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -384,7 +377,7 @@ export default class Hub extends View {
                     .text_size(SECTION)
                     .font_semibold()
                     .text_color(t.muted)
-                    .child(section.group?.label ?? "Unknown project"),
+                    .child(section.group ? fullName(section.group) : "Unknown project"),
                 )
                 .child(div().text_size(META).text_color(t.dim).child(String(section.items.length))),
             )
@@ -941,8 +934,6 @@ export default class Hub extends View {
 
     const copy = PAGE_COPY.get(page ?? "attention")!
     const state = this.feed.state
-
-    if (!checking()) followView()
 
     const heading = div()
       .flex_1()

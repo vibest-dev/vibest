@@ -127,9 +127,9 @@ conversation or of the project's terminal, the start page and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They have the
 same cards, and share no top bar code. Which one shows follows
 the space herdr is in (`viewMode` in `src/shared/session-ui.ts`): the space that holds project conversations, or the
-start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. The top bar of
-the view that shows switches the stack (`followView`); a view that does not show does not render, so the sidebar's
-Projects list also takes the queued project actions.
+start page, shows `project-view`; any other space shows `space-view`, whatever runs in its terminals. A view that does
+not show does not render, so `sidebar-keys` alone decides where the window goes (`followNavigation`); the views only
+read.
 
 Stopping an agent does not delete its session. To reopen a stopped local root conversation, run
 `vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. With
@@ -236,7 +236,7 @@ that is not listed yet counts as one with a repository.
 Overview, Files, Changes and PRs read git, folders and GitHub only while their tab is on screen and the window is visible
 (`panelShows` in `panel-tabs.ts`); Spaces reads git and the machines only while the window is visible, and notes which
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
-read at once.
+read at once. Overview keeps the last branch and numbers of each folder and shows them until git has answered again.
 
 Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed helpers stay with their starters.
 
@@ -267,7 +267,9 @@ memory. It shows the five most recently modified files above a tree sortable by 
 A folder is read when it is first opened, and the shell on that machine picks the five.
 Markdown previews omit YAML front matter. Source shows the original text. Library excludes session storage and scratch files.
 Files browses the workspace instead. The same viewer opens files from either source, with sibling menus in the
-breadcrumb and a Preview/Source switch for Markdown. The first time this layout loads, each project starts with the
+breadcrumb and a Preview/Source switch for Markdown. Its search has a choice, Names or Contents: Contents lists the
+first 100 matching lines (`git grep`, or `grep` in a folder without Git; the words as typed, either case) and a press
+opens the file at that line. The first time this layout loads, each project starts with the
 default tabs: the former shared panel selection did not record which project owned its open files.
 
 Notes asks `project.current` for the project folder and
@@ -323,7 +325,8 @@ In the vibest layout, holding `ctrl` and pressing `tab` opens the project switch
 one per project, most recently opened first, with the previous project picked. `tab` and `shift-tab` move the pick
 while `ctrl` stays held; releasing `ctrl` (or `enter`, or a click) opens the picked project, and `escape` closes it
 with no change. A card shows the project's name, how many sessions need you, work or wait, the newest session, and the
-first lines of the newest reply. The switcher hands the pick to `vibest-sidebar` through the shared values
-`vibest.switcher-open`, `vibest.switcher-steps` and `vibest.project-switch` (`switcher-signal.ts`).
+first lines of the newest reply. The switcher hands the pick to `vibest-sidebar` as its command
+`switcher-closed:<project>` and reads `tab` presses that reached the main window from the shared value
+`vibest.switcher-steps` (`switcher-signal.ts`).
 
 To switch to the next layout on macOS, press `cmd-shift-l`. To remove the layout, delete the copied files.
