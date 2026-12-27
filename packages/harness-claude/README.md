@@ -34,6 +34,12 @@ the clients for the person's answer, and the module runs the same command for a 
   hook calls `next` again and `classic.PermissionRequest` answers that second try. Claude keeps the first dialog open until
   the call has ended, and `tool.run` refuses a late yes there. The person's own
   `PreToolUse` hooks run again for the second try. A subagent's plan is answered in the terminal alone.
+- **Auto mode.** `tool.judge` fires before Claude asks its classifier. What the classifier blocks becomes a question to the
+  person, and so does a call that Claude Code itself calls a possible dangerous removal, without asking the classifier: the
+  module knows it by Claude's words in the reason that `tool.check` heard, and keeps no list of commands. What another
+  mod blocks stays blocked. The launcher sets `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT`, without which Claude ignores a
+  hook's yes to such a removal in auto mode and refuses it after two minutes. Claude reads it
+  only when it starts, so where the module does not load it stays set, and the classifier decides such a removal.
 - The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
   taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
   or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
@@ -117,7 +123,7 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
 chunk on unchanged and reports the text the main loop writes, and of its thinking only that it thinks. It is added in
 `session.start`, not in `register`: a name Claude does not know in `register` refuses the whole module, and the guard with
-it. There it costs only the live text.
+it. There it costs only what `follow` adds. `tool.judge` stands there too: it is in Claude's type file, not in its manual.
 
 **Mods are not sandboxed.** Claude Code runs this module in its own process with your permissions. The module's
 `tool.call` listener can refuse calls but grants no approvals; the `PermissionRequest` hook passes on only what the person

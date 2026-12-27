@@ -538,7 +538,8 @@ its `attachment` reads a picture that the record keeps elsewhere, which only the
 ## S96. Answering what an agent asks
 
 What an agent asks the person in its terminal, a client of vibest can answer too, where the harness lets vibest see the
-question and answer it. The terminal and a client show the same request, and the first answer counts.
+question and answer it. The terminal and a client show the same request, and the first answer counts. In
+Claude's auto mode the terminal shows only that a hook runs while the session's own question waits.
 One exception: while an agent works on an execution that an automation started, nobody is there, so Vibest refuses the
 question at once, as a person's No with words (AUTO14).
 Only the user may read and answer it. The event stream says when a request opens and when it is over, with the answer when a
@@ -594,7 +595,9 @@ while a subagent goes on. After a client's yes to a subagent of Claude, the term
 ended, and an answer there changes nothing. An answer for a request that is closed, or `always` where it is not offered,
 answers `PermissionNotFound` or `FormNotFound`, and one that does not fit the form's fields `InvalidFormAnswer`. vibest stores no request and answers none itself, except as AUTO14 says: a request is open only while the harness
 waits. After a restart of vibestd a waiting integration asks again; the choice questions of Grok and agy stay in the
-terminal alone. What may run without asking stays the harness's own setting.
+terminal alone. What may run without asking stays the harness's own setting. In Claude's auto mode that is what its
+classifier allows; what the classifier blocks, and what Claude Code itself calls a possible dangerous removal, is asked
+instead of refused. Such a question waits without a time limit, in bypass mode too, and a yes holds for that call alone.
 
 agy ends its turn when it leaves a plan to review. The plan is then listed as a question without choices, and its answer is
 sent as the person's message ([H10](harnesses.md#h10-an-agy-session-runs-on-its-reports)). It leaves the list when the
