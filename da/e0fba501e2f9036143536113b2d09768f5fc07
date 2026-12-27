@@ -1,0 +1,26 @@
+packages/plugin-harnesses/test/harness-tools.test.ts
+  s_60f648a4173b05::t_2dffcca52b5732 81-96,123
+packages/plugin-harnesses/test/fixtures/harness-tools.json
+  s_60f648a4173b05::t_38e3109a987742 83,85-162,257-296,382-430,482-497,500,502
+  s_60f648a4173b05::t_05625e9a66877a 84,498-499,501
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "dae0fba501e2f9036143536113b2d09768f5fc07",
+  "prompts": {},
+  "sessions": {
+    "s_60f648a4173b05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e20ad3ba-323d-46ae-b89a-64a3e81aa0f9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_2dffcca52b5732": 2,
+    "t_38e3109a987742": 2
+  }
+}
