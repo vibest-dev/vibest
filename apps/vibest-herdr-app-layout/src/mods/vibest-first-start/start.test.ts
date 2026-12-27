@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { startPlace, startPlaces } from "../../shared/start-places.ts"
 import { INSTALL_LINE } from "./install-line.ts"
-import { Awaited, offeredHarnesses, projectFirst, startFirst, type StartHost } from "./start.ts"
+import { Awaited, nothingLeftToSay, offeredHarnesses, projectFirst, startFirst, type StartHost } from "./start.ts"
 
 const readme = import.meta.glob(["../../../../../README.md"], { query: "?raw", import: "default", eager: true })
 
@@ -120,6 +120,15 @@ describe("waiting for the added project", () => {
     late[0]!()
     await expect(project).rejects.toThrow()
   })
+})
+
+it("leaves the popup nothing to say once a project has a conversation, but not while Start is under way", () => {
+  const talking = projectGroups(mockState(1))
+  const quiet = projectGroups({ ...mockState(1), sessions: [] })
+
+  expect(nothingLeftToSay(talking, false)).toBe(true)
+  expect(nothingLeftToSay(talking, true)).toBe(false)
+  expect(nothingLeftToSay(quiet, false)).toBe(false)
 })
 
 describe("the coding agents on this computer", () => {

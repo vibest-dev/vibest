@@ -14,6 +14,9 @@ export const offeredHarnesses = (harnesses: readonly VibestHarness[]): Offered =
     : { noneInstalled: false, rows: found }
 }
 
+export const nothingLeftToSay = (groups: readonly ProjectGroup[], starting: boolean): boolean =>
+  !starting && groups.some((group) => group.tops.length > 0)
+
 export interface Folder {
   readonly projectId: string | null
   readonly directory: string
