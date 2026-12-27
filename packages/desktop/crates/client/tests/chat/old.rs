@@ -60,6 +60,9 @@ async fn the_computer_with_the_old_vibest_is_named() {
         let studio = json!({ "name": "studio", "environmentId": LOCAL, "status": "connected",
             "target": { "type": "ssh", "destination": "me@studio" } });
         old["steps"][0]["inventory"] = json!({ "environmentId": ELSEWHERE, "data": [studio] });
+        let mut here = event("server.connected", json!({ "stream": "s1" }));
+        here["environmentId"] = json!(ELSEWHERE);
+        old["steps"].as_array_mut().unwrap().push(json!({ "event": here }));
         old["answers"][format!("GET /api/event?sessionId={ID}")] = refusal(tag);
         let (_vibestd, store, _, pane) = store_over(&old).await;
         let needs = format!("Chat needs a newer Vibest on {machine}.");
