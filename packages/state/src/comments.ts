@@ -5,23 +5,19 @@ export interface Line {
   readonly number: number
 }
 
-export interface Lines {
-  readonly start: Line
-  readonly end: Line
-}
-
-export interface Comment extends Lines {
+export interface Comment {
   readonly file: Selection
-  readonly marked: readonly string[]
+  readonly line: Line
+  readonly marked: string
   readonly above: readonly string[]
   readonly below: readonly string[]
   readonly others: number
   readonly text: string
 }
 
-export interface CommentPlace extends Lines {
-  readonly group: GroupKind
-  readonly rows: readonly number[]
+export interface CommentPlace {
+  readonly line: Line
+  readonly row: number
 }
 
 export interface FileDiff {
@@ -36,29 +32,18 @@ export interface Review {
 
 export const NO_REVIEW: Review = { comments: [], writing: null }
 
-const CHANGED = "these lines have changed since"
-
-interface Numbered {
-  readonly index: number
-  readonly line: string
-  readonly row: DiffRow
-}
-
-const lineOn = ({ row }: Numbered, side: Line["side"]): Line | null => {
-  const number = side === "old" ? row.before : row.after
+const lineOn = (row: DiffRow | undefined, side: Line["side"]): Line | null => {
+  const number = side === "old" ? row?.before : row?.after
 
   return number === undefined ? null : { side, number }
 }
 
-const lineOf = (row: Numbered): Line | null => lineOn(row, "new") ?? lineOn(row, "old")
+const sideOf = (lines: readonly string[], side: Line["side"]) =>
+  diffRows(lines).flatMap((each, row) => {
+    const line = lineOn(each, side)
 
-const numbered = (lines: readonly string[], start: Line["side"], end: Line["side"]): Numbered[] => {
-  const rows = diffRows(lines).map((row, index): Numbered => ({ index, line: lines[index]!, row }))
-
-  return rows.filter((row) => (start === end ? lineOn(row, start) : lineOf(row)) !== null)
-}
-
-const textOf = (line: string): string => line.slice(1)
+    return line === null ? [] : [{ line, row, text: lines[row]!.slice(1) }]
+  })
 
 const shared = (now: readonly string[], then: readonly string[]): number => {
   const differs = then.findIndex((text, i) => text !== now[i])
@@ -66,90 +51,61 @@ const shared = (now: readonly string[], then: readonly string[]): number => {
   return differs < 0 ? then.length : differs
 }
 
-interface Found extends Lines {
-  readonly near: number
-  readonly rows: readonly number[]
+const reversed = (texts: readonly string[]): string[] => [...texts].reverse()
+
+const foundIn = ({ line, marked, above, below }: Comment, lines: readonly string[]) => {
+  const all = sideOf(lines, line.side)
+  const texts = all.map(({ text }) => text)
+
+  return all.flatMap(({ text, ...place }, at) =>
+    text === marked.slice(1)
+      ? [{ place, near: shared(reversed(texts.slice(0, at)), reversed(above)) + shared(texts.slice(at + 1), below) }]
+      : [],
+  )
 }
 
-const foundIn = (comment: Comment, lines: readonly string[]): Found[] => {
-  const { start, end, marked, above, below } = comment
-  const rows = numbered(lines, start.side, end.side)
-  const texts = rows.map(({ line }) => textOf(line))
+export const commentOn = (file: Selection, lines: readonly string[], index: number): Comment | null => {
+  const row = diffRows(lines)[index]
+  const line = lineOn(row, "new") ?? lineOn(row, "old")
 
-  return rows.flatMap((_row, at): Found[] => {
-    const part = rows.slice(at, at + marked.length)
+  if (line === null) return null
 
-    if (part.length < marked.length || marked.some((line, i) => textOf(line) !== texts[at + i])) return []
-
-    const from = lineOn(part[0]!, start.side)
-    const to = lineOn(part.at(-1)!, end.side)
-
-    if (from === null || to === null) return []
-
-    const near =
-      shared(texts.slice(0, at).toReversed(), above.toReversed()) + shared(texts.slice(at + marked.length), below)
-
-    return [{ start: from, end: to, near, rows: part.map(({ index }) => index) }]
-  })
-}
-
-export const commentOn = (file: Selection, lines: readonly string[], from: number, to: number): Comment | null => {
-  const [first, last] = [from, to].toSorted((a, b) => a - b)
-  const all = numbered(lines, "old", "new")
-  const start = all.find(({ index }) => index === first)
-  const end = all.find(({ index }) => index === last)
-
-  if (start === undefined || end === undefined) return null
-
-  const [startLine, endLine] = [lineOf(start)!, lineOf(end)!]
-  const rows = numbered(lines, startLine.side, endLine.side)
-  const at = rows.findIndex(({ index }) => index === first)
-  const after = rows.findIndex(({ index }) => index === last) + 1
-  const texts = rows.map(({ line }) => textOf(line))
+  const all = sideOf(lines, line.side)
 
   const comment: Comment = {
     file,
-    start: startLine,
-    end: endLine,
-    marked: rows.slice(at, after).map(({ line }) => line),
-    above: texts.slice(0, at),
-    below: texts.slice(after),
+    line,
+    marked: lines[index]!,
+    above: all.filter((each) => each.row < index).map(({ text }) => text),
+    below: all.filter((each) => each.row > index).map(({ text }) => text),
     others: 0,
     text: "",
   }
 
-  const others = foundIn(comment, lines).filter(({ rows: found }) => found[0] !== first)
+  const others = foundIn(comment, lines).filter(({ place }) => place.row !== index)
 
   return { ...comment, others: Math.max(0, ...others.map(({ near }) => near)) }
 }
 
 export const commentPlace = (comment: Comment, diffs: readonly FileDiff[]): CommentPlace | null => {
   const alone = comment.above.length + comment.below.length === 0
-  const home = diffs.filter(({ group }) => group === comment.file.group)
+  const isHome = ({ group }: FileDiff): boolean => group === comment.file.group
 
-  for (const { group, lines } of [...home, ...diffs.filter((diff) => !home.includes(diff))]) {
+  for (const { lines } of [...diffs.filter(isHome), ...diffs.filter((diff) => !isHome(diff))]) {
     const found = foundIn(comment, lines).filter(({ near }) => alone || near > comment.others)
     const most = Math.max(...found.map(({ near }) => near))
-    const [best, ...rest] = found.filter(({ near }) => near === most)
+    const best = found.filter(({ near }) => near === most)
 
-    if (best !== undefined) return rest.length > 0 ? null : { group, start: best.start, end: best.end, rows: best.rows }
+    if (best.length > 0) return best.length === 1 ? best[0]!.place : null
   }
 
   return null
 }
 
-const old = ({ side }: Line): string => (side === "old" ? "old " : "")
+export const lineLabel = (line: Line | null): string => {
+  if (line === null) return "these lines have changed since"
 
-export const linesLabel = (lines: Lines | null): string => {
-  if (lines === null) return CHANGED
-
-  const { start, end } = lines
-
-  if (start.side !== end.side) return `${old(start)}line ${start.number} to ${old(end)}line ${end.number}`
-
-  return start.number === end.number
-    ? `${old(start)}line ${start.number}`
-    : `${old(start)}lines ${start.number}-${end.number}`
+  return `${line.side === "old" ? "old " : ""}line ${line.number}`
 }
 
 export const commentCount = (count: number): string => `${count} comment${count === 1 ? "" : "s"}`
@@ -157,24 +113,23 @@ export const commentCount = (count: number): string => `${count} comment${count 
 export const commentsMessage = (
   branch: string,
   folder: string,
-  comments: readonly { readonly comment: Comment; readonly place: Lines | null }[],
+  comments: readonly { readonly comment: Comment; readonly line: Line | null }[],
 ): string =>
   [
     `Please go through these comments on the changes of ${branch} in ${folder}.\n`,
-    ...comments.map(({ comment, place }) => {
-      const marked = comment.marked.join("\n")
+    ...comments.map(({ comment: { file, marked, text }, line }) => {
       let fence = "```"
 
       while (marked.includes(fence)) fence += "`"
 
-      return `\n${comment.file.path}, ${linesLabel(place)}:\n${fence}diff\n${marked}\n${fence}\n${comment.text}\n`
+      return `\n${file.path}, ${lineLabel(line)}:\n${fence}diff\n${marked}\n${fence}\n${text}\n`
     }),
   ].join("")
 
 const inOrder = (a: Comment, b: Comment): number => {
   if (a.file.path !== b.file.path) return a.file.path < b.file.path ? -1 : 1
 
-  return a.start.number - b.start.number
+  return a.line.number - b.line.number
 }
 
 export const keepWriting = ({ comments, writing }: Review): Review => {
@@ -184,7 +139,7 @@ export const keepWriting = ({ comments, writing }: Review): Review => {
   const others = comments.filter((comment) => comment !== writing.before)
 
   return {
-    comments: text === "" ? others : [...others, { ...writing.comment, text }].toSorted(inOrder),
+    comments: text === "" ? others : [...others, { ...writing.comment, text }].sort(inOrder),
     writing: null,
   }
 }

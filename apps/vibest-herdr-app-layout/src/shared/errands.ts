@@ -1,5 +1,5 @@
 import { type Errand, isBusy, stillUnderWay, type UnderWay, workerOf } from "@vibest/state/finish"
-import { sameSession, type VibestState } from "@vibest/state/vibest-model"
+import { sameSession, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
 import type { AsyncContext } from "gpui-kit"
 import { notify } from "herdr"
 
@@ -31,17 +31,33 @@ export class Errands {
     return this.underWay.length < before
   }
 
-  ask(errand: Errand, state: VibestState, { place, worktrees, folder }: ErrandPlace, cx: AsyncContext): void {
+  worker(state: VibestState, { place, worktrees, folder }: ErrandPlace): VibestSession | null {
+    const sessions = panelProject(state).chosen?.group.sessions ?? []
+    const shown = sessions.filter((each) => place.session && sameSession(each.session, place.session))
+
+    return folder === null ? null : workerOf([...shown, ...sessions], place.environmentId, worktrees, folder)
+  }
+
+  ask(
+    errand: Errand,
+    state: VibestState,
+    where: ErrandPlace,
+    cx: AsyncContext,
+    done: (went: boolean) => void = () => {},
+  ): void {
     const { chosen } = panelProject(state)
 
-    if (chosen === null) return
+    if (chosen === null) {
+      done(false)
 
-    const sessions = chosen.group.sessions
-    const shown = sessions.filter((each) => place.session && sameSession(each.session, place.session))
-    const worker = folder === null ? null : workerOf([...shown, ...sessions], place.environmentId, worktrees, folder)
+      return
+    }
+
+    const worker = this.worker(state, where)
 
     if (worker === null) {
-      startWithTask(chosen.group, { name: errand.name, words: errand.task }, place.environmentId)
+      startWithTask(chosen.group, { name: errand.name, words: errand.task }, where.place.environmentId)
+      done(true)
 
       return
     }
@@ -56,11 +72,14 @@ export class Errands {
     cx.spawn(async (task) => {
       try {
         await sendMessage(session, errand.words)
+        done(true)
       } catch {
+        done(false)
         this.underWay = this.underWay.filter((each) => !sameSession(each.session, session))
         notify({ title: "Couldn't ask the agent", level: "error" })
-        task.notify()
       }
+
+      task.notify()
     })
   }
 }

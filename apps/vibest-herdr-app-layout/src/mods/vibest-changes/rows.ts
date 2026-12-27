@@ -18,7 +18,10 @@ export type ChangeRow = GroupRow | FileRow
 export const changeRowKey = (row: ChangeRow): string =>
   "group" in row ? row.group.kind : `${row.kind}:${row.file.path}`
 
-export const keptFile = (groups: readonly FileGroup[], open: FileRow | null): FileRow | null => {
+export const keptFile = (
+  groups: readonly FileGroup[],
+  open: { readonly kind: GroupKind; readonly file: Pick<ChangedFile, "path"> } | null,
+): FileRow | null => {
   const kept = keptSelection(groups, open && { group: open.kind, path: open.file.path })
   const file = groups.find((g) => g.kind === kept?.group)?.files.find((f) => f.path === kept?.path)
 
