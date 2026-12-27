@@ -1,0 +1,77 @@
+docs/features/project.md
+  s_15a93171e0ad52::t_aefa2e4b6fc5e9 34-35
+apps/vibest-herdr-app-layout/src/mods/vibest-panel-tabs/index.ts
+  s_15a93171e0ad52::t_4b03c6c9747610 152-154,158,164-165
+  s_15a93171e0ad52::t_850ee36c76f172 34
+  s_15a93171e0ad52::t_7e80bd29a28739 168,171
+  s_15a93171e0ad52::t_e7e3cd8beb3ee8 317-318
+  s_15a93171e0ad52::t_79bf4cb6bf390f 397
+  s_15a93171e0ad52::t_e14e5039dd88b0 100,103
+  s_15a93171e0ad52::t_b416ad826b81a1 383
+  s_15a93171e0ad52::t_b1034badcc78ce 406
+  s_15a93171e0ad52::t_c54a82cddde1db 255
+  s_15a93171e0ad52::t_0fc09fb0cab562 82,84-85,87,89
+  s_15a93171e0ad52::t_5f453449757343 369-370
+  s_15a93171e0ad52::t_ae91604c21cb49 240
+  s_15a93171e0ad52::t_399d4dfd2f92ca 391,393
+  s_15a93171e0ad52::t_9340ad382f49d2 206,208
+  s_15a93171e0ad52::t_b8d69c040f9ce6 279-283,286
+  s_15a93171e0ad52::t_31e58ecec225cb 469
+  s_15a93171e0ad52::t_e4d6caca195776 119
+  s_15a93171e0ad52::t_5988bf2c3b87d4 276
+  s_15a93171e0ad52::t_0e50ed42b868fe 203
+  s_15a93171e0ad52::t_d9148b574147f1 236
+  s_15a93171e0ad52::t_7e0f5d09f98359 188
+packages/desktop/crates/state/tests/logic/main.rs
+  s_15a93171e0ad52::t_08a7c0c330b892 60
+  s_15a93171e0ad52::t_661aa9f31bd196 58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ee33e64fd71fa5d04c460e7426b84cccdd85706b",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_08a7c0c330b892": 4,
+    "t_0e50ed42b868fe": 4,
+    "t_0fc09fb0cab562": 4,
+    "t_31e58ecec225cb": 4,
+    "t_399d4dfd2f92ca": 4,
+    "t_440a2c1a4a3710": 4,
+    "t_4b03c6c9747610": 4,
+    "t_596092c3652f54": 4,
+    "t_5988bf2c3b87d4": 4,
+    "t_5a65184fac337c": 4,
+    "t_5bdbe955a82f6a": 4,
+    "t_5f453449757343": 4,
+    "t_661aa9f31bd196": 4,
+    "t_79bf4cb6bf390f": 4,
+    "t_7e80bd29a28739": 4,
+    "t_850ee36c76f172": 4,
+    "t_9340ad382f49d2": 4,
+    "t_9d3e371f937e85": 4,
+    "t_ae91604c21cb49": 4,
+    "t_aefa2e4b6fc5e9": 4,
+    "t_b1034badcc78ce": 4,
+    "t_b416ad826b81a1": 4,
+    "t_b7aa07cb0e8c01": 4,
+    "t_b8d69c040f9ce6": 4,
+    "t_c54a82cddde1db": 4,
+    "t_d9148b574147f1": 4,
+    "t_e14e5039dd88b0": 4,
+    "t_e4d6caca195776": 4,
+    "t_e7e3cd8beb3ee8": 4,
+    "t_f4fcdf7fb5dea5": 4,
+    "t_fb754c50f85e75": 4
+  }
+}
