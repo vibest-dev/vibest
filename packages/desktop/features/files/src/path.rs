@@ -39,7 +39,7 @@ fn part(id: PageId, page: &FilesPage, at: usize, crumb: Breadcrumb, k: &Kit, p: 
         true => (p.foreground, TEXT_SM, 176.0),
         false => (p.muted_foreground, TEXT_XS, 106.0),
     };
-    let between = (at > 0).then(|| icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM).color(p.dim));
+    let between = (at > 0).then(|| icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM).color(p.muted_foreground));
     let button = row()
         .key(format!("file-path-part-{at}"))
         .label(crumb.label.as_str())

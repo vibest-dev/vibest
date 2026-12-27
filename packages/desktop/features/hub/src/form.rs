@@ -22,13 +22,11 @@ use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
 use vibest_ui::parts::{pill, segmented};
-use vibest_ui::style::{
-    BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS, reading_look,
-};
+use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, floating, resolve, sending};
-use crate::{PART_GAP, written};
+use crate::{PART_GAP, prose};
 
 /// The lines a long field shows, and how many it grows to before it scrolls.
 const LINES: usize = 5;
@@ -374,7 +372,7 @@ impl Ui<'_> {
                 text,
             } => match caption {
                 true => grown(small(text, k), *grow),
-                false => grown(written(self.name(id), text, &reading_look(k)), *grow),
+                false => grown(prose(self.name(id), text, k), *grow),
             },
             Drawn::Button(button) => row()
                 .gap(INLINE_GAP)

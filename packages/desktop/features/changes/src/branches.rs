@@ -47,7 +47,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
         .child(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground))
         .child(title_text.truncate().shrink().min_w(0.0))
         .children(name)
-        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.dim));
+        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
     Menu::new(MENU)
         .trigger(button)
         .open(changes.branches.is_open())

@@ -21,7 +21,7 @@ use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    CARD_INSET_X, EDGE, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM,
+    EDGE, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_3, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM,
 };
 use vibest_ui::theme::Palette;
 
@@ -168,7 +168,7 @@ fn names(shown: usize, is_narrow: bool, p: &Palette) -> El {
             .focusable(true)
             .focus_selected(is_on)
             .h(TAB_HEIGHT)
-            .px(CARD_INSET_X)
+            .px(SPACING_3)
             .center_y()
             .radius(RADIUS_MD)
             .child(text(*name).font(TEXT_SM).color(tone).truncate());

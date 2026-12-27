@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, icon, row, spacer, text};
+use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::diff;
 use rune_kit::headless::Dialog;
 use rune_kit::markdown::{Block, parse};
@@ -681,8 +681,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .scroll(ScrollSpec::default())
         .child(words);
     let sheet = col().size(width, height).child(head).child(k.scroll_bar(words));
-    let sheet =
-        popover::raised(&k, sheet, RADIUS_XL).transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+    let sheet = popover::raised(&k, sheet, RADIUS_XL).transition(motion::sheet());
     Dialog::new("chat-plan")
         .open(true)
         .modal(true)

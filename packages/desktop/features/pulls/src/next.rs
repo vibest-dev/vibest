@@ -6,7 +6,7 @@ use vibest_client::pulls_page::PullPage;
 use vibest_client::store::{STORE, pane_of};
 use vibest_kernel::App;
 use vibest_state::finish::{Errand, PullNext, is_followed};
-use vibest_ui::dialog::confirm;
+use vibest_ui::dialog::ask_first;
 use vibest_ui::parts::{ASKED, pill};
 use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
@@ -20,7 +20,7 @@ fn go_on(app: &mut App, id: PageId) {
     };
     match next {
         PullNext::Do(act) => match act.question.clone() {
-            Some((question, words)) => confirm(app, question, words, act.label, move |app: &mut App, _: &mut Tx| {
+            Some((question, words)) => ask_first(app, question, words, act.label, move |app: &mut App, _: &mut Tx| {
                 with_page(app, id, |page, store| page.act(store, act));
             }),
             None => with_page(app, id, |page, store| page.act(store, act)),

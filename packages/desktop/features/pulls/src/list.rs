@@ -20,8 +20,8 @@ use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, empty_state, ringed};
 use vibest_ui::style::{
-    CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST, SIZE_TOOLBAR, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST, SIZE_TOOLBAR, SPACING_1_5, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -268,7 +268,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         .w_full()
         .h(LIST_ROW_TWO_LINES)
         .px(LIST_ROW_PADDING)
-        .py(CARD_INSET_Y)
+        .py(SPACING_1_5)
         .gap(INLINE_GAP)
         .center_y()
         .radius(LIST_ROW_ROUNDED)

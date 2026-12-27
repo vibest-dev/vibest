@@ -19,8 +19,8 @@ use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::parts::{badge, icon_button, pill};
 use vibest_ui::style::{
-    CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_MD,
-    SIZE_ICON_SM, SIZE_TOOLBAR, TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_MD, SIZE_ICON_SM,
+    SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
     markdown_look,
 };
 use vibest_ui::tab_row::too_many;
@@ -379,6 +379,6 @@ fn review(review: &PullReview, p: &Palette) -> El {
         .w_full()
         .gap(INLINE_GAP_TIGHT)
         .px(CONTROL_INSET_X)
-        .py(CARD_INSET_Y)
+        .py(SPACING_1_5)
         .child(head)
 }

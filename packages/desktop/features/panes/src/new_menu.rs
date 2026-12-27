@@ -159,9 +159,11 @@ pub fn split_with(app: &mut App, side: Side) {
         let with_machine = |choice: Choice| {
             let name = machine.clone();
             match is_on_others {
-                true => choice
-                    .words(&machine)
-                    .end(move |_, k| text(name.as_str()).font(TEXT_XS).color(k.ext::<Palette>().dim)),
+                true => choice.words(&machine).end(move |_, k| {
+                    text(name.as_str())
+                        .font(TEXT_XS)
+                        .color(k.ext::<Palette>().muted_foreground)
+                }),
                 false => choice,
             }
         };

@@ -3,7 +3,7 @@
 //!
 //! Dialogs, and the questions the person answers in one before something is done.
 
-use rune::{Color, Cx, El, TextEdit, TextStyle, Transition, Tx, col, el, row, text};
+use rune::{Color, Cx, El, TextEdit, TextStyle, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, KitCx as _, TextInput, headless, popover};
 use vibest_kernel::{App, Slot};
 
@@ -71,8 +71,7 @@ impl Dialog<'_> {
             .gap(SPACING_4)
             .child(popover::fit_scroll(body))
             .child(buttons.key(format!("{key}-buttons")));
-        let sheet = popover::raised(k, sheet, DIALOG_POPUP_ROUNDED)
-            .transition(motion::fade().combined(Transition::offset(0.0, -8.0)));
+        let sheet = popover::raised(k, sheet, DIALOG_POPUP_ROUNDED).transition(motion::sheet());
         let dialog = match self.is_alert {
             true => headless::Dialog::alert(key),
             false => headless::Dialog::new(key),

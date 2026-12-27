@@ -10,7 +10,7 @@ mod automation;
 mod form;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Kit, KitCx as _, Markdown, MarkdownStyle};
+use rune_kit::{Kit, KitCx as _, Markdown};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
@@ -179,14 +179,10 @@ fn note(words: impl Into<String>, p: &Palette) -> El {
 }
 
 fn prose(name: String, words: &str, k: &Kit) -> El {
-    written(name, words, &markdown_look(k))
-}
-
-fn written(name: String, words: &str, look: &MarkdownStyle) -> El {
     Markdown::new(words)
         .key(name)
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .render(look)
+        .render(&markdown_look(k))
 }
 
 /// Markdown that scrolls past this height.

@@ -70,7 +70,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
                 .min_w(0.)
                 .max_w(BACK_WIDTH)
                 .child(label(&name, &p).color(p.muted_foreground))
-                .child(icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM).color(p.dim))
+                .child(icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM).color(p.muted_foreground))
                 .key("back-to-starter")
                 .label(name)
                 .focusable(true)
@@ -237,7 +237,7 @@ fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &K
     } else {
         p.muted_foreground
     };
-    let pin = (store.pinned(&key) == Some(true)).then(|| icon(&icons::PIN, SIZE_ICON_XS).color(quiet));
+    let pin = (store.pinned(&key) == Some(true)).then(|| icon(&icons::PIN, SIZE_ICON_XS).color(p.muted_foreground));
     let close = (tab.closable() && app[&PANES].hovered.as_ref() == Some(&key)).then(|| {
         let (project, key) = (group.key.clone(), key.clone());
         let press = move |app: &mut App| {

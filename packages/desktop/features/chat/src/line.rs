@@ -18,9 +18,9 @@ use vibest_ui::feedback::{copies, copy_button, last_copied};
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, pill, raised, working_mark};
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CARD_ROUNDED, CONTROL_INSET_X, EDGE, INLINE_GAP,
-    INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_TILE_SM, SPACING_2, SPACING_3,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XS, markdown_look,
+    BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT,
+    LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_TILE_SM, SPACING_2, SPACING_3, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS, markdown_look,
 };
 use vibest_ui::theme::Palette;
 
@@ -434,7 +434,7 @@ impl Drawing<'_> {
 
 /// A card of the conversation or its dock. What is read in it stands as far from its line in all of them.
 pub fn framed(el: El, p: &Palette) -> El {
-    raised(el, p).radius(CARD_ROUNDED).px(SPACING_3).py(SPACING_2)
+    raised(el, p).px(SPACING_3).py(SPACING_2)
 }
 
 /// Leads from the chat of an agent to its terminal.
@@ -452,11 +452,7 @@ pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_l
     let copied = last_copied(app).filter(|copied| copied.starts_with(&name));
     // Always there under code that is wider than the page: nothing else says that its lines go on.
     let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
-    let style = markdown_look(k)
-        .text(tone)
-        .body_font(TEXT_SM_PROSE)
-        .code_block_font(TEXT_SM_MONO);
-    let style = style.code_scroll_bar(bar);
+    let style = markdown_look(k).text(tone).code_scroll_bar(bar);
     Markdown::new(words)
         .key(format!("chat-text-{key}"))
         .style(style)

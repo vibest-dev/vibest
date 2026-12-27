@@ -27,16 +27,16 @@ use vibest_state::watch::{List, unread_lines};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{bar, icon_button, issue_badge, pill};
 use vibest_ui::style::{
-    BADGE_ROUNDED, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, CARD_INSET_X, COMPOSER_HEIGHT,
-    COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INPUT_PADDING, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ,
-    SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM,
-    TEXT_XL_SEMIBOLD, TEXT_XS, TEXT_XS_MEDIUM, reading_look,
+    BADGE_ROUNDED, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING,
+    COMPOSER_ROUNDED, INLINE_GAP, INPUT_PADDING, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ, SPACING_0_5,
+    SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD, TEXT_XS,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
 use crate::form::{self, Form};
-use crate::{LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, note, part, written};
+use crate::{LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, note, part, prose};
 
 #[cfg(test)]
 mod tests;
@@ -289,14 +289,14 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let shown = kept.as_ref();
     let shown = shown.or_else(|| chosen(&open, app[&ATTENTION].selected.as_ref()));
     let bar = match store.sidebar_open() {
-        true => bar.pl(LIST_X + CARD_INSET_X),
+        true => bar.pl(LIST_X + SPACING_3),
         false => bar,
     };
     let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
     let unread = unread_lines(&store.snapshot().state, &List::Attention);
     let unread = unread.into_iter().map(|line| note(line, &p).wrap().w_full());
     let list = match shown.filter(|_| !open.is_empty()) {
-        None => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(CARD_INSET_X),
+        None => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(SPACING_3),
         Some(shown) => {
             let sections = ask_sections(&open);
             let sections = sections.iter().map(|section| section_of(app, section, shown, &k));
@@ -319,7 +319,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .min_h(0.0)
         .px(LIST_X)
         .pb(PAGE_X)
-        .children(unread.map(|line| line.px(CARD_INSET_X)))
+        .children(unread.map(|line| line.px(SPACING_3)))
         .child(list)
         .scroll(ScrollSpec::default());
     let list = col()
@@ -358,14 +358,7 @@ fn section_of(app: &App, section: &AskSection, shown: &Waiting, k: &Kit) -> El {
         .key(format!("asks-{}", section.group.key))
         .w_full()
         .gap(ROW_GAP)
-        .child(
-            row()
-                .w_full()
-                .h(LIST_ROW_HEIGHT)
-                .px(CARD_INSET_X)
-                .center_y()
-                .child(head),
-        )
+        .child(row().w_full().h(LIST_ROW_HEIGHT).px(SPACING_3).center_y().child(head))
         .children(rows)
 }
 
@@ -430,7 +423,7 @@ fn list_row(app: &App, waiting: &Waiting, is_on: bool, k: &Kit) -> El {
         .w_full()
         .items_start()
         .gap(INLINE_GAP)
-        .px(CARD_INSET_X)
+        .px(SPACING_3)
         .py(ROW_PAD)
         .radius(RADIUS_MD)
         .hover_group()
@@ -476,7 +469,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     let task = asker.and_then(|session| session.session.task.as_deref());
     let task = task.filter(|task| !has_form && !task.trim().is_empty());
     let task = task.map(|task| {
-        let task = written(format!("attention-task-{id}"), task, &reading_look(k));
+        let task = prose(format!("attention-task-{id}"), task, k);
         part("Working on", task, &p)
     });
     let form = is_kept || (info.ui.is_some() && answering(store, ask).is_some());
@@ -514,7 +507,7 @@ fn agent_detail(app: &App, cx: &Cx<App>, session: &Session, k: &Kit) -> El {
             names_agent,
             k,
         ));
-    let more = more.map(|more| written(format!("attention-asked-{id}"), &more, &reading_look(k)));
+    let more = more.map(|more| prose(format!("attention-asked-{id}"), &more, k));
     let why = why.map(|why| text(why).font(TEXT_SM).color(p.muted_foreground).truncate().w_full());
     // What would run, and right under it why and what else a yes allows.
     let facts = facts.into_iter();
@@ -584,7 +577,7 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
         .label(name.as_str())
         .self_start()
         .max_w_full()
-        .pr(CARD_INSET_X)
+        .pr(SPACING_3)
         .gap(INLINE_GAP)
         .center_y()
         .radius(BADGE_ROUNDED)

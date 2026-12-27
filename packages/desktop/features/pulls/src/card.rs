@@ -9,7 +9,7 @@ use vibest_client::pulls_page::Section;
 use vibest_kernel::App;
 use vibest_state::pulls::shown_of;
 use vibest_ui::hover;
-use vibest_ui::style::{CARD_INSET_Y, CONTROL_INSET_X, SIZE_POPOVER, TEXT_XS_MEDIUM};
+use vibest_ui::style::{CONTROL_INSET_X, SIZE_POPOVER, SPACING_1_5, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
 
 use crate::PULLS;
@@ -44,7 +44,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let more = shown_of(detail.files.len(), detail.file_count, "files");
     let body = col()
         .w_full()
-        .child(col().px(CONTROL_INSET_X).py(CARD_INSET_Y).child(title))
+        .child(col().px(CONTROL_INSET_X).py(SPACING_1_5).child(title))
         .child(files)
         .children(more.map(|more| cut(&more, &p)));
     HoverCard::new("pull-changed-files")

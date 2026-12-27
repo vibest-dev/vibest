@@ -17,7 +17,7 @@ use vibest_terminal::pointer::Scroll;
 use vibest_terminal::session::{Command, Fit, Image, Screen, Scrolled, Status};
 use vibest_terminal::vt::{Cell, CursorShape, Frame, Placement};
 use vibest_ui::parts::pill;
-use vibest_ui::style::{RADIUS_MD, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, RADIUS_MD, SPACING_1, SPACING_2, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
@@ -26,6 +26,7 @@ use crate::rows::{grid_row, rgb};
 use crate::{Pane, Settings, send};
 
 const SCROLLBAR_W: f32 = 8.0;
+const THUMB: f32 = 4.0;
 
 /// A picture and where it is.
 type Picture = (Placement, Pixels);
@@ -347,7 +348,12 @@ pub(crate) fn scrollbar(pane: &Pane, id: &str, settings: &Settings, layout: &Lay
     bar.cursor(Cursor::Default)
         .instant_changes()
         .shape(Shape::new().rect([3.5, 0.0, 1.0, track], colors.muted.alpha(0.35)))
-        .child(el().absolute(2.0, top).size(4.0, long).radius(2.0).fill(colors.muted))
+        .child(
+            el().absolute(2.0, top)
+                .size(THUMB, long)
+                .radius(THUMB / 2.0)
+                .fill(colors.muted),
+        )
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             if drag.phase == Phase::Down {
                 let on_thumb = (top..top + long).contains(&drag.y);
@@ -399,10 +405,15 @@ pub(crate) fn preedit(
 /// What is said over the screen: that another window decides its size, that the core is gone.
 pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &Palette, k: &Kit) -> Vec<El> {
     let chip = || {
-        let chip = row().items_center().gap(6.0).px(8.0).py(4.0).radius(RADIUS_MD);
-        chip.fill(p.popover).border(1.0, p.border)
+        let chip = row()
+            .items_center()
+            .gap(INLINE_GAP)
+            .px(SPACING_2)
+            .py(SPACING_1)
+            .radius(RADIUS_MD);
+        chip.fill(p.popover).border(BORDER_LINE, p.border)
     };
-    let along = |key: &'static str, y: f32| row().key(key).absolute(0.0, y).w(size.0).px(8.0);
+    let along = |key: &'static str, y: f32| row().key(key).absolute(0.0, y).w(size.0).px(EDGE);
     let mut notes = vec![];
     if screen.other_size {
         let id = id.to_owned();
@@ -413,10 +424,7 @@ pub(crate) fn notes(id: &str, screen: &Screen, size: (f32, f32), top: f32, p: &P
         let words = text("Terminal size differs from this pane")
             .font(TEXT_XS)
             .color(p.foreground);
-        let chip = chip()
-            .child(el().size(6.0, 6.0).radius(3.0).fill(p.link))
-            .child(words)
-            .child(fit.build(k).key("fit"));
+        let chip = chip().child(words).child(fit.build(k).key("fit"));
         notes.push(along("size", top).justify_end().child(chip));
     }
     let said = |said: &str| chip().child(text(said.to_owned()).font(TEXT_XS).color(p.muted_foreground));

@@ -11,7 +11,7 @@ use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, Waker, el, r
 use vibest_kernel::{App, Slot};
 use vibest_state::mark::project_mark;
 
-use crate::style::TEXT_SM;
+use crate::style::{SPACING_3, TEXT_SM};
 use crate::theme::Palette;
 
 /// The corner of a card, and the size of its letters, in sizes of the card.
@@ -71,10 +71,14 @@ pub fn ready(app: &App) -> bool {
 
 /// A page with this picture in its middle, as large as it is unless there is less room.
 pub fn picture_page(image: Option<&Image>, p: &Palette) -> El {
-    let page = row().w_full().h_full().padding(12.0).center();
+    let page = row().w_full().h_full().padding(SPACING_3).center();
     let Some(image) = image else { return page };
     if image.error().is_some() {
-        return page.child(text("Unable to load image preview").font(TEXT_SM).color(p.dim));
+        return page.child(
+            text("Unable to load image preview")
+                .font(TEXT_SM)
+                .color(p.muted_foreground),
+        );
     }
     let [wide, high] = image.intrinsic_size().unwrap_or_default();
     page.child(
