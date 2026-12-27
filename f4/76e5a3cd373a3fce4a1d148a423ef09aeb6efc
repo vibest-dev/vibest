@@ -1,0 +1,115 @@
+packages/desktop/crates/client/src/store/projects.rs
+  s_5f1347ce57646a::t_f379c3145fafa0 299
+  s_5f1347ce57646a::t_5e33c56a6c4a58 318
+packages/desktop/crates/state/src/pins.rs
+  s_5f1347ce57646a::t_0f619bbc5863bd 1-49
+packages/desktop/crates/state/tests/pins.rs
+  s_5f1347ce57646a::t_4bcd8034f25b23 1-33
+packages/desktop/crates/client/src/store/mod.rs
+  s_5f1347ce57646a::t_64fef1ca3e1809 24
+packages/desktop/crates/client/tests/window/sidebar.rs
+  s_5f1347ce57646a::t_1c770301633fab 168
+packages/desktop/crates/client/src/store/tabs.rs
+  s_5f1347ce57646a::t_aabd680a7de812 220
+packages/desktop/crates/client/src/store/pins.rs
+  s_5f1347ce57646a::t_85f93bf7fc7101 1-53
+packages/desktop/crates/state/src/lib.rs
+  s_5f1347ce57646a::t_1732f47d053f09 47
+packages/desktop/crates/client/tests/pins.rs
+  s_5f1347ce57646a::t_3370c264d2d919 1-30,35-170
+  s_5f1347ce57646a::t_7a5606b168df5e 31-34
+packages/desktop/crates/client/src/store/sidebar.rs
+  s_5f1347ce57646a::t_61b57787eb1ce9 138
+  s_5f1347ce57646a::t_765eeface99337 144-148
+  s_5f1347ce57646a::t_d213a4ee3f8435 158-162
+  s_5f1347ce57646a::t_c810587f3766a0 163-167
+  s_5f1347ce57646a::t_e180f88644dc69 6
+  s_5f1347ce57646a::t_c93c5c1407b10f 26-27
+  s_5f1347ce57646a::t_b9ab1bce03f515 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "f476e5a3cd373a3fce4a1d148a423ef09aeb6efc",
+  "prompts": {},
+  "sessions": {
+    "s_5f1347ce57646a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a516dc76-b7e9-4820-9fc3-d7950cbfe0b1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_00c3076eb52ea7": 1,
+    "t_0140a10b892330": 1,
+    "t_0165f21f5ab9c1": 1,
+    "t_04f7d28814fba0": 1,
+    "t_081a35214dce25": 1,
+    "t_0b8315a384c8fb": 1,
+    "t_0b9492f928b956": 1,
+    "t_0f619bbc5863bd": 1,
+    "t_10f71bd182e2bf": 1,
+    "t_141fac5d8b94f7": 1,
+    "t_14ef7a8a61ae5a": 1,
+    "t_1732f47d053f09": 1,
+    "t_192287b0e75c3d": 1,
+    "t_1929f72a127b8e": 1,
+    "t_1c770301633fab": 1,
+    "t_1d3325591e4ff4": 1,
+    "t_1f428473878032": 1,
+    "t_20c22dcb30a911": 1,
+    "t_25b416ac2a086f": 1,
+    "t_27a7644c45c6c4": 1,
+    "t_2e7610e5eee4e6": 1,
+    "t_3370c264d2d919": 1,
+    "t_358f5996208949": 1,
+    "t_363751bd9a9b23": 1,
+    "t_456b82a1e097ee": 1,
+    "t_4a52bacd2823f7": 1,
+    "t_4bcd8034f25b23": 1,
+    "t_52eb12e1ca5fcf": 1,
+    "t_5e33c56a6c4a58": 1,
+    "t_61b57787eb1ce9": 1,
+    "t_64fef1ca3e1809": 1,
+    "t_66c1c5010c7dbf": 1,
+    "t_67648b6a88487b": 1,
+    "t_6c2be2b5d0a12c": 1,
+    "t_6e958818139264": 1,
+    "t_72cfeb9fdad940": 1,
+    "t_734575f44def33": 1,
+    "t_765eeface99337": 1,
+    "t_77aba8fca2a023": 1,
+    "t_78f5c0ff1894b5": 1,
+    "t_7a5606b168df5e": 1,
+    "t_820f9d0e40d683": 1,
+    "t_83ee9af7d69cff": 1,
+    "t_85f93bf7fc7101": 1,
+    "t_92f38aca3eb362": 1,
+    "t_96cc9f31367839": 1,
+    "t_a1bd20ac9c4ce2": 1,
+    "t_a6dec6a50111fb": 1,
+    "t_a8d50325424b04": 1,
+    "t_aabd680a7de812": 1,
+    "t_aba6f15f53c9c4": 1,
+    "t_b165b0c675c51a": 1,
+    "t_b9ab1bce03f515": 1,
+    "t_bc74d6d0a32461": 1,
+    "t_c19ff10dbf29b0": 1,
+    "t_c810587f3766a0": 1,
+    "t_c93c5c1407b10f": 1,
+    "t_cc1cf0abf88840": 1,
+    "t_cd5305a0f70966": 1,
+    "t_cdd7e02928933c": 1,
+    "t_d213a4ee3f8435": 1,
+    "t_d9b4b3f820f141": 1,
+    "t_e180f88644dc69": 1,
+    "t_e4dc7b7252fdc6": 1,
+    "t_eedfe4662f0b88": 1,
+    "t_f2b4168b5cbfc7": 1,
+    "t_f379c3145fafa0": 1,
+    "t_f4c028a6e16222": 1
+  }
+}
