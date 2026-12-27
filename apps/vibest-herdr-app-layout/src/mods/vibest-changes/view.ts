@@ -6,7 +6,6 @@ import {
   h_resizable,
   Popover,
   resizable_panel,
-  Scrollbar,
   Textarea,
   type TextareaState,
   v_flex,
@@ -14,10 +13,12 @@ import {
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill, chevron } from "../../shared/card.ts"
+import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
+import type { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
@@ -30,6 +31,7 @@ import {
   RADIUS,
 } from "../../shared/tokens.ts"
 import { LIST_MIN_W } from "./list-room.ts"
+import type { ChangeRow, FileRow, GroupRow } from "./rows.ts"
 
 const HEADER_H = 36
 const NO_BASE = "No main or origin/main to compare this branch's commits against"
@@ -43,6 +45,8 @@ export interface ChangesUi {
   readonly options: readonly BranchOption[]
   readonly shown: BranchOption | null
   readonly groups: readonly FileGroup[]
+  readonly rows: readonly ChangeRow[]
+  readonly rowList: RowList<ChangeRow>
   readonly folded: ReadonlySet<GroupKind>
   readonly noBase: boolean
   readonly open: Selection | null
@@ -177,35 +181,11 @@ const lineCounts = (t: Theme, el: Element, add: number, del: number): Element =>
     .when(add > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi2).child(`+${add}`)))
     .when(del > 0, (row) => row.child(div().flex_none().text_size(META).text_color(t.ansi1).child(`−${del}`)))
 
-const groupHeader = (t: Theme, ui: ChangesUi, group: FileGroup): Element =>
-  lineCounts(
-    t,
-    button(`changes-group-${group.kind}`, ui.folded.has(group.kind) ? "Expand" : "Collapse", group.title)
-      .h(FILE_ROW_H)
-      .flex_none()
-      .px(CONTROL_INSET_X)
-      .gap(INLINE_GAP)
-      .items_center()
-      .rounded(RADIUS)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
-      .tooltip(group.title)
-      .on_click((_e, cx) => ui.toggleGroup(group.kind, cx))
-      .text_size(META)
-      .child(chevron(!ui.folded.has(group.kind)).text_color(t.dim))
-      .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
-      .child(div().flex_none().text_color(t.dim).child(String(group.files.length)))
-      .child(div().flex_1()),
-    group.files.reduce((n, f) => n + f.add, 0),
-    group.files.reduce((n, f) => n + f.del, 0),
-  )
-
-const fileRow = (t: Theme, ui: ChangesUi, group: FileGroup, f: ChangedFile): Element => {
-  const parts = f.path.split("/")
-  const name = parts.pop() ?? f.path
-  const open = ui.open?.group === group.kind && ui.open.path === f.path
-
-  const row = button(`change-${group.kind}-${f.path}`, "Show diff for", f.path)
+const listRow = (t: Theme, id: string, name: string, selected: boolean, open = false): Element =>
+  h_flex()
+    .id(id)
+    .accessibility_label(name)
+    .w_full()
     .h(FILE_ROW_H)
     .flex_none()
     .px(CONTROL_INSET_X)
@@ -213,11 +193,34 @@ const fileRow = (t: Theme, ui: ChangesUi, group: FileGroup, f: ChangedFile): Ele
     .items_center()
     .rounded(RADIUS)
     .cursor_pointer()
-    .tooltip(f.path)
-    .selected(open)
     .when(open, (el) => el.bg(t.border))
-    .when(!open, (el) => el.hover((s) => s.bg(t.hover)))
-    .on_click((_e, cx) => ui.pickFile({ group: group.kind, path: f.path }, cx))
+    .when(selected, (el) => el.bg(t.selected))
+    .when(!open && !selected, (el) => el.hover((s) => s.bg(t.hover)))
+
+const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow, selected: boolean): Element => {
+  const folded = ui.folded.has(group.kind)
+
+  return lineCounts(
+    t,
+    listRow(t, `changes-group-${group.kind}`, controlName(folded ? "Expand" : "Collapse", group.title), selected)
+      .tooltip(group.title)
+      .text_size(META)
+      .child(chevron(!folded).text_color(t.dim))
+      .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
+      .child(div().flex_none().text_color(t.dim).child(String(group.files.length)))
+      .child(div().flex_1()),
+    add,
+    del,
+  )
+}
+
+const fileRow = (t: Theme, ui: ChangesUi, { kind, file: f }: FileRow, selected: boolean): Element => {
+  const parts = f.path.split("/")
+  const name = parts.pop() ?? f.path
+  const open = ui.open?.group === kind && ui.open.path === f.path
+
+  const row = listRow(t, `change-${kind}-${f.path}`, controlName("Show diff for", f.path), selected, open)
+    .tooltip(f.path)
     .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
     .child(
       h_flex()
@@ -253,29 +256,25 @@ const fileHeader = (t: Theme, file: ChangedFile): Element =>
     .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(file.path))
 
 const fileList = (t: Theme, ui: ChangesUi): Element =>
-  div()
+  v_flex()
     .size_full()
-    .relative()
+    .p(PANEL_INSET)
     .child(
-      v_flex()
-        .id("changes-list")
-        .absolute()
-        .inset_0()
-        .overflow_y_scroll()
-        .p(PANEL_INSET)
-        .children(
-          ui.groups.flatMap((group) => [
-            groupHeader(t, ui, group),
-            ...(ui.folded.has(group.kind) ? [] : group.files.map((f) => fileRow(t, ui, group, f))),
-          ]),
-        )
-        .when(ui.noBase, (el) =>
-          el.child(
-            readable("changes-no-base", NO_BASE).flex_none().p(CONTROL_INSET_X).text_size(META).text_color(t.dim),
-          ),
-        ),
+      ui.rowList.view({
+        id: "changes-list",
+        label: "Changed files",
+        rows: ui.rows,
+        height: FILE_ROW_H,
+        draw: (row, selected) => ("group" in row ? groupHeader(t, ui, row, selected) : fileRow(t, ui, row, selected)),
+        activate: (row, cx) =>
+          "group" in row
+            ? ui.toggleGroup(row.group.kind, cx)
+            : ui.pickFile({ group: row.kind, path: row.file.path }, cx),
+      }),
     )
-    .child(Scrollbar.vertical("changes-list").absolute().inset_0())
+    .when(ui.noBase, (el) =>
+      el.child(readable("changes-no-base", NO_BASE).flex_none().p(CONTROL_INSET_X).text_size(META).text_color(t.dim)),
+    )
 
 const openDiff = (t: Theme, ui: ChangesUi): Element => {
   const file = ui.groups.find((g) => g.kind === ui.open?.group)?.files.find((f) => f.path === ui.open?.path)
