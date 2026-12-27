@@ -1,0 +1,66 @@
+# The desktop client with the Rune of main and with a later one, for pictures of its text on a Mac. Only for this branch;
+# it is never merged.
+name: Trial text, build
+on:
+  push:
+    branches: [trial/text-on-a-mac]
+    paths: [.github/workflows/trial-text-build.yml]
+permissions:
+  contents: read
+env:
+  ZIG_VERSION: 0.16.0
+jobs:
+  display:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          clang -fobjc-arc -framework AppKit packages/desktop/trial/display.m -o display
+          for scale in 1 2; do
+            ./display $scale > log-$scale.txt 2>&1 & pid=$!
+            for _ in $(seq 20); do grep -q ready log-$scale.txt && break; sleep 1; done
+            cat log-$scale.txt
+            screencapture -x screen-$scale.png; sips -g pixelWidth -g pixelHeight screen-$scale.png
+            kill $pid; sleep 3
+          done
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: before, ref: 19507fed51e72ad7e1d705e185bd3388bfa62c35 }
+          - { name: after, ref: 7d9851bd52d236d4696f1c4fe6a84cb25bb3050b }
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+          submodules: true
+      - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      # The Rune of main is built with our patch, as it is there.
+      - run: test ! -e scripts/rune.sh || bash scripts/rune.sh
+      - run: cargo build --locked --profile release-quick -p vibest-desktop
+      - run: |
+          rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
+          cargo install --locked --git https://github.com/anomalyco/rune --rev "$rune" --target-dir target/rune-cli rune-cli --root out
+          mkdir -p out/bin
+          cp target/release-quick/vibest-desktop out/bin/
+          tar czf "$RUNNER_TEMP/client.tgz" -C out/bin .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: client-${{ matrix.name }}
+          path: ${{ runner.temp }}/client.tgz
+          retention-days: 7
