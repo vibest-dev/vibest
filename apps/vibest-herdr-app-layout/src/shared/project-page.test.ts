@@ -154,3 +154,29 @@ describe.each([
     expect(settle(others, tabs, null)).toBe(others.length === 0 ? "start form" : "other")
   })
 })
+
+it("stays on its project and conversation when agents of two projects restart before vibestd is listed again", () => {
+  const agent = (projectId: string, address: string | null) =>
+    sessionOf({ projectId, sessionId: projectId, title: projectId, address })
+
+  const groupsOf = (sessions: readonly VibestSession[]) =>
+    projectGroups({
+      ...mockState(1),
+      projects: ["bakery", "shop"].map((projectId) => projectOf({ projectId, directory: `/${projectId}` })),
+      sessions,
+    })
+
+  const before = groupsOf([agent("bakery", "b1"), agent("shop", "s1")])
+  const { session } = before[0]!.tops[0]!
+  const shown = { projectKey: before[0]!.key, spaceId: "bakery", tabId: "tab", session }
+  const shopOnly = [{ id: "shop", active: true, tabs: [{ id: "shop-tab" }] }]
+
+  expect(projectAfterLastTab(shown, before, shopOnly, false)).toBe(before[0])
+  expect(projectAfterLastTab({ ...shown, session: null }, before, shopOnly, false)).toBeNull()
+
+  const gone = groupsOf([agent("bakery", null), agent("shop", null)])
+  const back = groupsOf([agent("bakery", "b2"), agent("shop", "s2")])
+
+  expect(afterHold(gone[0]!, session, () => false)).toBeNull()
+  expect(afterHold(back[0]!, session, () => true)).toBe(back[0]!.tops[0])
+})

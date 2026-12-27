@@ -173,8 +173,8 @@ export default class Topbar extends View {
     const live = this.feed.state
     const groups = projectGroups(live)
 
-    if (!checking() && page === null && live.note === "") {
-      const left = projectAfterLastTab(this.shown, groups, allSpaces)
+    if (!checking() && page === null) {
+      const left = projectAfterLastTab(this.shown, groups, allSpaces, live.note === "")
 
       if (left && this.shown) {
         if (this.shown.session !== null) holdConversation(left, this.shown.session)

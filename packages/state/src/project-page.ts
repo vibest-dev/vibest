@@ -100,8 +100,9 @@ export const projectAfterLastTab = (
   shown: ShownConversation | null,
   groups: readonly ProjectGroup[],
   spaces: readonly OpenSpace[],
+  connected = true,
 ): ProjectGroup | null => {
-  if (shown === null) return null
+  if (shown === null || (!connected && shown.session === null)) return null
   const space = spaces.find((s) => s.id === shown.spaceId)
 
   if (space && !space.active) return null
