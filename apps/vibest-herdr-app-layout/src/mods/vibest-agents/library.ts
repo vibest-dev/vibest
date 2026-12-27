@@ -12,8 +12,8 @@ import { markdownDocument } from "@vibest/state/markdown"
 import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
 import { fileName } from "@vibest/state/panel-file"
 import type { ProjectMember } from "@vibest/state/project-groups"
-import { h_flex, Scrollbar, v_flex, v_virtual_list, VirtualListScrollHandle } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, type FocusHandle, type KeyEvent, svg } from "gpui-kit"
+import { h_flex, v_flex } from "gpui-base"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg } from "gpui-kit"
 import { exec, readTextFile } from "herdr"
 
 import { controlName } from "../../shared/control-name.ts"
@@ -22,6 +22,7 @@ import { fileBadge } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelFile } from "../../shared/panel-tabs.ts"
+import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, panelDivider, RADIUS } from "../../shared/tokens.ts"
@@ -61,13 +62,10 @@ export class Library {
   files?: LibraryFiles
   previews = new Map<string, string>()
   sort: LibrarySort = { column: "name", descending: false }
-  readonly scroll = VirtualListScrollHandle.new()
+  readonly list: RowList<LibraryEntry>
 
-  constructor(readonly handle: FocusHandle) {}
-
-  close(): void {
-    this.handle.release()
-    this.scroll.release()
+  constructor(handle: FocusHandle) {
+    this.list = new RowList(handle, (entry) => entry.path)
   }
 
   follow(
@@ -173,28 +171,12 @@ export class Library {
       )
   }
 
-  onKeyDown(e: KeyEvent, files: LibraryFiles, activate: (entry: LibraryEntry, cx: Context) => void, cx: Context): void {
-    const entry = files.rows[files.selected]
-
-    if (!entry || !["up", "down", "enter"].includes(e.keystroke)) return
-
-    cx.stop_propagation()
-
-    if (e.key === "enter") activate(entry, cx)
-    else files.select(files.selected + (e.key === "down" ? 1 : -1))
-
-    this.scroll.scroll_to_item(files.selected)
-    cx.notify()
-  }
-
   row(t: Theme, entry: LibraryEntry, expanded: boolean, selected: boolean): Element {
     const depth = entry.path.split("/").length - 1
 
     return h_flex()
       .id(folderKey(entry.path))
-      .role("list_box_option")
-      .aria_selected(selected)
-      .when(selected, (row) => row.aria_active_descendant().bg(t.selected))
+      .when(selected, (row) => row.bg(t.selected))
       .accessibility_label(controlName(entry.dir ? (expanded ? "Collapse" : "Expand") : "Open", entry.path))
       .w_full()
       .h(ROW_HEIGHT)
@@ -238,12 +220,6 @@ export class Library {
     const project = { directory: where.directory, label: label ?? "Project" }
     const open = (path: string) => showPanelFile({ path: where.directory + "/" + path, on: where.on, project })
     const { rows, recent, message } = files
-    const selected = this.handle.is_focused() ? rows[files.selected] : undefined
-
-    const activate = (entry: LibraryEntry, cx: Context) => {
-      if (entry.dir) toggle(folderKey(entry.path), cx)
-      else open(entry.path)
-    }
 
     return v_flex()
       .id("library")
@@ -259,7 +235,12 @@ export class Library {
           .flex_none()
           .items_center()
           .gap(8)
-          .child(div().flex_1().font_semibold().child("Recent files"))
+          .child(
+            div()
+              .flex_1()
+              .font_semibold()
+              .child(recent.length > 0 ? "Recent files" : ""),
+          )
           .child(
             iconButton(t, "library-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh library", (cx) => {
               this.files = undefined
@@ -298,40 +279,17 @@ export class Library {
                 .child(metadata(t, this.heading("size", "Size"), this.heading("modified", "Modified"))),
             )
             .child(
-              div()
-                .id("library-table")
-                .role("list_box")
-                .accessibility_label("Project files")
-                .track_focus(this.handle)
-                .tab_index(0)
-                .on_key_down((e, cx) => this.onKeyDown(e, files, activate, cx))
-                .relative()
-                .flex_1()
-                .min_h(0)
-                .child(
-                  v_virtual_list(
-                    "library-files",
-                    rows.length,
-                    ROW_HEIGHT,
-                    (index) => rows[index]!.path,
-                    ({ start, end }) =>
-                      rows
-                        .slice(start, end)
-                        .map((entry) => this.row(t, entry, flipped.has(folderKey(entry.path)), entry === selected)),
-                  )
-                    .size_full()
-                    .track_scroll(this.scroll)
-                    .on_item_click((path, cx) => {
-                      const index = rows.findIndex((entry) => entry.path === path)
-
-                      if (index < 0) return
-                      files.select(index)
-                      this.handle.focus()
-                      activate(rows[index]!, cx)
-                      cx.notify()
-                    }),
-                )
-                .child(Scrollbar.vertical("library-files").absolute().inset_0()),
+              this.list.view({
+                id: "library-files",
+                label: "Project files",
+                rows,
+                height: ROW_HEIGHT,
+                draw: (entry, selected) => this.row(t, entry, flipped.has(folderKey(entry.path)), selected),
+                activate: (entry, cx) => {
+                  if (entry.dir) toggle(folderKey(entry.path), cx)
+                  else open(entry.path)
+                },
+              }),
             ),
         ),
       )

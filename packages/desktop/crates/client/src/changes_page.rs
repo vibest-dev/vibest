@@ -528,6 +528,7 @@ impl ChangesPage {
             let owners = trees.flat_map(|tree| {
                 let directory = tree.path;
                 tree.sessions.into_iter().map(move |session| OwnerSession {
+                    session_id: session.session_id,
                     directory: directory.clone(),
                     title: session.title,
                 })

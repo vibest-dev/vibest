@@ -10,8 +10,15 @@ import { home } from "herdr"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { openProjectContextMenu, openTerminalRowMenu, openTopbarTabContextMenu } from "../../shared/context-menu.ts"
-import { controlName, environmentName, projectName, sessionName, withControlNames } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import {
+  controlName,
+  environmentName,
+  otherComputer,
+  projectName,
+  sessionName,
+  withControlNames,
+} from "../../shared/control-name.ts"
+import { button, readableLine, oneLine } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -42,6 +49,7 @@ export interface ProjectsUi {
   closeCard(cx: Context): void
   watchCtrl(held: boolean, cx: Context): void
   addProject(): void
+  showPage(): void
   fold(projectKey: string, folded: boolean): void
   openRow(row: MemberRow, cx: Context): void
   readonly copiedLogin: string | null
@@ -88,7 +96,10 @@ export class ProjectsView {
       .flex_none()
       .map((el) => sidebarRow(this.t, el, on, hover))
       .cursor_pointer()
-      .on_click((_, cx) => onClick(cx))
+      .on_click((_, cx) => {
+        this.ui.closeCard(cx)
+        onClick(cx)
+      })
   }
 
   row(id: string, name: string, on: boolean, onClick: (cx: Context) => void, hover?: Color): Element {
@@ -156,7 +167,7 @@ export class ProjectsView {
             .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.projectLabel)),
         ),
       )
-      .child(div().child([...this.program(row), environmentName(row, "This computer")].join(" · ")))
+      .child(div().child([...this.program(row), environmentName(row)].join(" · ")))
       .when(row.down !== null, (el) => el.child(div().child(row.down!)))
   }
 
@@ -189,7 +200,6 @@ export class ProjectsView {
 
   foldedList(g: ProjectGroup, rows: readonly MemberRow[]): Element {
     const t = this.t
-    const several = new Set(rows.map((row) => row.environmentId)).size > 1
 
     return this.surface(CARD_WIDTH)
       .rounded(SIDEBAR_RADIUS)
@@ -207,7 +217,7 @@ export class ProjectsView {
               this.filled(
                 this.button(`folded-${row.key}`, row.controlName, row.active, (cx) => this.ui.openRow(row, cx)),
                 row,
-                several ? environmentName(row, "This computer") : null,
+                otherComputer(row),
               ),
             ),
           ),
@@ -493,7 +503,31 @@ export class ProjectsView {
       .child(div().flex_none().text_size(SECTION).text_color(this.t.muted).child(text))
   }
 
-  list({ pinned, projects }: SidebarRows, links: readonly MachineLinkRow[], note: string) {
+  addRow(): Element {
+    return this.row("project-add", "Add project", false, () => this.ui.addProject())
+      .child(svg(icon("plus")).size(CHROME_ICON).flex_none().text_color(this.t.muted))
+      .child(div().text_size(BODY).text_color(this.t.muted).child("Add project"))
+  }
+
+  note(note: string, leadsToPage: boolean): Element {
+    const words = leadsToPage
+      ? button("project-note", note)
+          .cursor_pointer()
+          .hover((s) => s.text_color(this.t.foreground))
+          .on_click(() => this.ui.showPage())
+          .child(oneLine(note))
+      : readableLine("project-note", note)
+
+    return words.flex_1().min_w(0).text_right().justify_end()
+  }
+
+  list(
+    { pinned, projects }: SidebarRows,
+    links: readonly MachineLinkRow[],
+    note: string,
+    connected: boolean,
+    noteLeadsToPage: boolean,
+  ) {
     const named = withControlNames([...pinned, ...projects], rowName)
     const groups = new Map(projects.flatMap((row) => (row.kind === "project" ? [[row.group.key, row.group]] : [])))
 
@@ -506,22 +540,13 @@ export class ProjectsView {
       return this.member(row, (named[at + 1]?.kind ?? "project") === "project")
     })
 
-    const empty =
-      rows.length === 0 && note === ""
-        ? [
-            readable("projects-empty", "No vibest projects yet.")
-              .mx(SIDEBAR_INSET)
-              .p(SIDEBAR_PAD)
-              .text_size(BODY)
-              .text_color(this.t.muted),
-          ]
-        : []
+    const empty = rows.length === 0 && connected ? [this.addRow()] : []
 
     return {
       pinned: pinned.length === 0 ? [] : [this.heading("Pinned"), ...rows.slice(0, pinned.length)],
       projects: [
         this.heading("Projects")
-          .child(readable("project-note", note).flex_1().min_w(0).truncate().text_right().justify_end())
+          .child(this.note(note, noteLeadsToPage))
           .child(iconButton(this.t, "project-new", "plus", "Add project", () => this.ui.addProject())),
         ...empty,
         ...rows.slice(pinned.length),

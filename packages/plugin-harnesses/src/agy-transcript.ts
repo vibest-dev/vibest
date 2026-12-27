@@ -26,12 +26,43 @@ const decodeStep = Schema.decodeUnknownOption(Schema.fromJsonString(Step))
 
 const RESULTS = new Set(["GENERIC", "SYSTEM_MESSAGE"])
 
+const BLOCK = /^(?=[QA]\d+: )/m
+
+const ANSWER = /^A(\d+): ([\s\S]*)$/
+
+const UNANSWERED = "User Skipped"
+
+const answersIn = (text: string) =>
+  text.split(BLOCK).flatMap((block) => {
+    const [, number, answer = ""] = ANSWER.exec(block) ?? []
+
+    return number === undefined ? [] : [{ number: Number(number), answer: answer.trim() }]
+  })
+
+const decodeAsked = Schema.decodeUnknownOption(
+  Schema.Struct({ questions: Schema.Array(Schema.Struct({ question: Schema.String })) }),
+)
+
+const answersTo = (input: Schema.Json, found: ReturnType<typeof answersIn> = []) => {
+  const { questions } = Option.getOrElse(decodeAsked(input), () => ({ questions: [] }))
+
+  const isWhole =
+    questions.length > 0 &&
+    found.length === questions.length &&
+    found.every(
+      ({ number, answer }, n) => number === n + 1 && !questions.some((asked) => answer.includes(asked.question)),
+    )
+
+  return isWhole ? { answers: found.map(({ answer }) => (answer === UNANSWERED ? null : answer)) } : undefined
+}
+
 export const agyLine = ({ ref, text }: T.Line, isWhole: boolean) => {
   const step = Option.getOrUndefined(decodeStep(text))
 
-  if (isWhole || step === undefined || !RESULTS.has(step.type)) return { ref, step }
+  if (step === undefined || !RESULTS.has(step.type)) return { ref, step }
+  const { content = "" } = step
 
-  return { ref, step: { ...step, content: edgesOf(step.content ?? "") } }
+  return { ref, step: { ...step, content: isWhole ? content : edgesOf(content) }, recorded: answersIn(content) }
 }
 
 const KINDS = {
@@ -134,7 +165,7 @@ const endOfSecond = (at = "") => Date.parse(at) + 999
 
 export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, isFull = false) => {
   const transcript = transcriptBuilder({ harness: "agy", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: agyEdits })
-  const pending: Array<string> = []
+  const pending: Array<{ readonly toolCallId: string; readonly input: Schema.Json }> = []
   const background = new Map<number, string>()
   let latest: number | undefined
 
@@ -171,26 +202,25 @@ export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, 
         if (step.content) transcript.add(line.ref, at, { type: "text", text: step.content })
         ;(step.tool_calls ?? []).forEach((call, n) => {
           const toolCallId = `${line.ref}.${n}`
-          pending.push(toolCallId)
-          transcript.call(line.ref, at, {
-            ref: toolCallId,
-            toolCallId,
-            toolName: call.name,
-            input: inputOf(call.args ?? {}, isFull),
-          })
+          const input = inputOf(call.args ?? {}, isFull)
+          pending.push({ toolCallId, input })
+          transcript.call(line.ref, at, { ref: toolCallId, toolCallId, toolName: call.name, input })
         })
         break
       case "GENERIC": {
-        const toolCallId = pending.shift()
+        const called = pending.shift()
+        const text = (step.content ?? "").replace(HEADER, "")
 
-        if (toolCallId === undefined) break
+        if (called === undefined) break
+        const { toolCallId, input } = called
 
         if (step.status === "RUNNING") background.set(step.step_index ?? -1, toolCallId)
         else
           transcript.resolve(toolCallId, {
             at,
             failed: step.status === "ERROR" || step.status === "CANCELED",
-            output: () => (step.content ?? "").replace(HEADER, ""),
+            output: () => text,
+            detail: answersTo(input, line.recorded) ?? text,
             exitCode: step.exit_code,
             files: (step.media ?? []).map(({ mime_type, uri }) => ({ mediaType: mime_type, url: uri })),
           })

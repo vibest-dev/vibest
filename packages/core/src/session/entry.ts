@@ -1,4 +1,3 @@
-import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import type { Entry } from "@vibest/schema/entry"
 import { entryLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
@@ -481,11 +480,11 @@ const make = Effect.gen(function* () {
 
               const pane = yield* Launch.openInParentWorkspace(rt, runtimeTarget, {
                 projectId: id,
+                sessionId,
                 root,
                 cwd: openCwd,
                 label: title,
                 home: layout.home,
-                env: { [SESSION_ID_ENV]: sessionId, [SECRETS_KEY_ENV]: "" },
                 focus: input.focus,
                 near,
               }).pipe(

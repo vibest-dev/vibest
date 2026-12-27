@@ -510,6 +510,7 @@ export const settleExecution = (
   sessionId: string,
   execution: number,
   writing: boolean,
+  archiver?: Actor,
 ) =>
   Effect.gen(function* () {
     const [ended] = yield* sql<{ outcome: ExecutionOutcome | null; taken: number }>`SELECT outcome,
@@ -552,13 +553,14 @@ export const settleExecution = (
     )
     const [row] = yield* sql<{ id: string; title: string }>`SELECT id, title FROM session WHERE id = ${sessionId}`
     const label = row === undefined ? sessionId : sessionLabel(row)
+    const knows = sendingSession(archiver)
 
     yield* tellSenders(
       sql,
       bus.publish,
       random,
       sessionId,
-      taken,
+      taken.filter(({ sender }) => knows === undefined || sendingSession(sender) !== knows),
       `A message to ${label} was delivered, but the execution it went into ${EXECUTION_ENDED[ended.outcome]} before replying:`,
     )
   }).pipe(Effect.catchTag("SchemaError", Effect.die))

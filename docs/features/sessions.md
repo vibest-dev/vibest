@@ -4,13 +4,14 @@ A session keeps its identity across harness runs. By default a child starts in a
 
 vibest sets these variables in the agent's environment. A runtime may set its own caller variables beside them.
 
-| Variable             | Value                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------- |
-| `VIBEST_SESSION_ID`  | This session's id                                                                        |
-| `VIBEST_HOME`        | The vibest home                                                                          |
-| `VIBEST_PROCESS_ID`  | The process id vibestd recorded for this launch, once it has one                         |
-| `VIBEST_CLI_PATH`    | The vibest binary that started the session, so the harness and its hooks run that binary |
-| `VIBEST_SECRETS_KEY` | Set empty, so a secrets key in the parent environment is not inherited                   |
+| Variable              | Value                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VIBEST_SESSION_ID`   | This session's id                                                                                                                                |
+| `VIBEST_HOME`         | The vibest home                                                                                                                                  |
+| `VIBEST_PROCESS_ID`   | The process id vibestd recorded for this launch, once it has one                                                                                 |
+| `VIBEST_CLI_PATH`     | The vibest binary that started the session, so the harness and its hooks run that binary                                                         |
+| `VIBEST_SECRETS_KEY`  | Set empty, so a secrets key in the parent environment is not inherited                                                                           |
+| `DISABLE_AUTO_UPDATE` | `true`, so oh-my-zsh by default does not ask to update itself before the agent starts; `zstyle ':omz:update' mode prompt` in `.zshrc` still asks |
 
 ## S1. Running a session
 
@@ -44,8 +45,9 @@ a project of several repositories. A refused run leaves no worktree and no sessi
 
 Neither `--worktree` nor `--split`: the session gets its own worktree, and its pane opens the usual way (a new terminal on hc, a new window on Rex).
 When the worktree is made on this machine and the repository has no commit, the run is refused: `<repository> has no commit yet`, `Next: Make one, then run vibest again.`
-In the herdr-app Changes picker, a detached worktree is identified by its session title (including stopped and archived
-sessions) or, when it has no session, its folder. The short commit remains visible.
+In the Changes picker, a worktree carries a session's title only when exactly one session works in it. A detached worktree
+counts stopped and archived sessions too and, without that one title, is identified by its folder. The short commit
+remains visible.
 
 ## S77. `--split` alone
 
@@ -95,9 +97,10 @@ ended `session.status` says `idle`, until its next turn starts. After a failed t
 request or an attention item is open. The session's `needs` follows it: it is not `answer` then.
 On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
-then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
-It asks git again at each accepted hook report (a prompt, a tool call, a turn end), so a branch an agent makes in the middle of a turn
-arrives with its next tool call.
+then asks git, and sends `session.status` again only when the answer differs, so a slow repository does not hold back anything else
+of the session. It asks git when it has no answer yet, and again at each accepted hook report (a prompt, a tool call, a turn end), so the
+tool call after an agent made a branch asks for it. The git commands of these reads run two at a time over all sessions, so
+other git work does not wait for them; with many agents a new branch shows later.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 `session.list` with `stopped=true` includes archived sessions by default. With `archived=false` it lists stopped sessions without archived ones.
 
@@ -465,8 +468,14 @@ A message has these parts:
   `To-dos · <current to-do> · 2 of 5`: the first one at it, else the first to do, and its place in the list; else `To-dos`.
   A command the person ran themselves (`!git status`) is their message, with the command as a step; a background task that
   ended is a step of its own. A step carries no input, output or error text (`null`; a failed one says only `failed`),
-  except a to-do list, a plan and a question, whose content the message alone has (below): the list one line each (`✓`
-  done, `→` at it, `○` to do, `✕` cancelled), and what the person answered.
+  except a question, a plan and a to-do list. These have the harness's own data: its tool name, what the tool was given as
+  `input`, and as `output` what the harness recorded, not the sentence it wrote for the model. Each harness has its own
+  types, in [harness-tools.ts](../../packages/schema/src/harness-tools.ts) and as schemas of the contract
+  (`ClaudeAskUserQuestionOutput`); `metadata.harness` and `toolName` say which one it is. vibest does not make one form of
+  them, and a tool without a type is a step like any other. A field the type does not name is left out. vibest splits agy's answer, a text, into one for
+  each question. An answer of agy or Grok that it cannot read is `null` in a list and the recorded text in the message read
+  alone. `output` is also `null` where the harness recorded nothing, as for a plan of Grok or the list of agy,
+  which is in the `input`. A question the person declined is a failed step.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started. `added` and `removed` are absent when the record does not say what the file held before,
   as when Pi writes a whole file, or agy one that may have been there.
@@ -494,7 +503,8 @@ The line vibest gives first to an agent that was started without a task, when it
 first prompt, is left out; the answer to it stays.
 
 `experimental.session.message.get` answers one message of the list with what a list leaves out: the content of its
-pictures and documents, of the files the person sent with it, and of its to-do lists, plans and questions. With `part`,
+pictures and documents, of the files the person sent with it, and of its plans, and why a question or a plan failed.
+Questions and to-do lists are whole in the list already. With `part`,
 the `ref` that the list gives one of these, it reads and answers that one alone, as the only part of the message, without
 `delivered`. A `size` of 0 says that there is nothing to read. The end of a turn has nothing more than the list says and
 is not read alone.

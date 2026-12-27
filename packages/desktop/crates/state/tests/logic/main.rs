@@ -53,9 +53,9 @@ fn normal(value: Value) -> Value {
 }
 
 /// What only the layout does: Kit's menus move their own selection, the store decides when a start page closes, a
-/// machine that is away says so without the words of ssh, the client's tabs are as wide as their words, each start page
-/// has a field of its own, and what a page shows of what was read is up to the page.
-const ONLY_LAYOUT: [&str; 16] = [
+/// machine that is away says so without the words of ssh, each start page has a field of its own, and what a page shows of
+/// what was read is up to the page.
+const ONLY_LAYOUT: [&str; 14] = [
     "agentRows",
     "nextMenuHover",
     "closeStartPage",
@@ -68,9 +68,7 @@ const ONLY_LAYOUT: [&str; 16] = [
     "mayRead",
     "overviewUnknown",
     "activePanelTab",
-    "panelTabSize",
     "panelTabControls",
-    "panelTabStrip",
     "firstPrompt",
 ];
 
@@ -82,7 +80,6 @@ fn own_words(answer: Value) -> Value {
     let own = [
         ("This computer", HERE),
         ("this computer", HERE_WITHIN),
-        ("this machine", HERE_WITHIN),
         ("detached at ", "commit "),
         ("detached ", "commit "),
         ("no upstream", "not pushed yet"),

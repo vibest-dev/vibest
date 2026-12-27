@@ -327,7 +327,7 @@ export default class VibestNewMenu extends View {
           const hovered = !active && this.hovered === id
 
           return Checkbox.new(id)
-            .accessibility_label(environmentName(place, "Local"))
+            .accessibility_label(environmentName(place))
             .role("menu_item_radio")
             .checked(active)
             .h_flex()
@@ -353,13 +353,7 @@ export default class VibestNewMenu extends View {
                 .flex_none()
                 .text_color(active || hovered ? t.foreground : t.dim),
             )
-            .child(
-              div()
-                .min_w(0)
-                .truncate()
-                .text_size(META)
-                .child(place.label ?? "Local"),
-            )
+            .child(div().min_w(0).truncate().text_size(META).child(environmentName(place)))
         }),
       )
   }

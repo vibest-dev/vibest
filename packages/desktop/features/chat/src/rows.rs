@@ -6,6 +6,7 @@
 use vibest_api::types::SessionStepKind as Kind;
 use vibest_state::chat::{Doing, duration};
 
+use crate::cards::Card;
 use crate::turns::{File, Item, Outcome, Step, StepState, Turn, TurnResult};
 
 /// The key of the line that says what the agent does now.
@@ -83,7 +84,8 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         Item::Step(step) if !step.is_own => Some(step),
         _ => None,
     });
-    let answers: Vec<&str> = steps.clone().filter_map(|step| step.answer.as_deref()).collect();
+    let cards = steps.clone().filter_map(|step| step.card.as_ref());
+    let answers: Vec<String> = cards.filter_map(Card::answer).collect();
     let steps = steps.count();
     let folds = |at: usize| match &items[at] {
         Item::Step(step) => !step.is_own,
@@ -499,36 +501,25 @@ mod tests {
     }
 
     #[test]
-    fn only_a_question_a_plan_and_a_list_of_to_dos_open() {
-        let opens = |kind: &str, title: &str| {
-            let turn = turn(&[tool("s1", kind, title, "output-available")], None);
-            turn.items
-                .iter()
-                .any(|item| matches!(item, Item::Step(step) if step.opens()))
-        };
-        for title in ["Question", "Plan", "To-dos · Run the tests · 2 of 5"] {
-            assert!(opens("other", title), "{title}");
-        }
-        for (kind, title) in [("command", "Plan"), ("edit", "a.rs"), ("other", "github: create issue")] {
-            assert!(!opens(kind, title), "{title}");
-        }
-    }
-
-    #[test]
     fn a_turn_that_asked_something_folds_into_what_was_chosen() {
-        let parts = [
-            tool("s1", "command", "ls", "output-available"),
-            tool("s2", "other", "Question", "output-available"),
-        ];
-        let mut turn = turn(&parts, Some(20_000));
+        let asked = |output: Value| {
+            let mut asked = tool("s2", "other", "AskUserQuestion", "output-available");
+            asked["toolName"] = json!("AskUserQuestion");
+            asked["input"] =
+                json!({ "questions": [{ "question": "Where?", "options": [{ "label": "At the checkout" }] }] });
+            asked["output"] = output;
+            let parts = [tool("s1", "command", "ls", "output-available"), asked];
+            turn(&parts, Some(20_000))
+        };
         let folded = |turn: &Turn| turn_rows(turn, |_| false)[1].line.clone();
-        assert_eq!(folded(&turn), Line::Worked("20s · 2 steps".into()));
-        for item in &mut turn.items {
-            if let Item::Step(step) = item {
-                step.answer = step.has_asked().then(|| "At the checkout".into());
-            }
-        }
-        assert_eq!(folded(&turn), Line::Worked("20s · At the checkout".into()));
+        let skipped = asked(json!({ "questions": [], "answers": {} }));
+        assert_eq!(folded(&skipped), Line::Worked("20s · 2 steps".into()));
+        let answers = json!({ "questions": [], "answers": { "Where?": "At the checkout" } });
+        assert_eq!(folded(&asked(answers)), Line::Worked("20s · At the checkout".into()));
+        let Item::Step(step) = &skipped.items[2] else {
+            panic!("{:?}", skipped.items)
+        };
+        assert_eq!(step.title, "Question", "and not what vibestd calls it");
     }
 
     #[test]

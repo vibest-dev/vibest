@@ -1,5 +1,5 @@
 import type { AgentStatus } from "@vibest/schema/session"
-import { type PanelAgent, environmentNote, projectOfflineEnvironments } from "@vibest/state/panel-data"
+import { type PanelAgent, projectOfflineEnvironments } from "@vibest/state/panel-data"
 import { type VibestIssue, failureLine, firstBranch } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import {
@@ -14,10 +14,11 @@ import {
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
+import { offlineLine } from "../../shared/away-line.ts"
 import { card } from "../../shared/card.ts"
 import { openAgentRowMenu } from "../../shared/context-menu.ts"
 import { sessionName } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { button, readable, readableLine, oneLine } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
@@ -92,6 +93,7 @@ const agentCard = (
     })
     .ml(item.depth * 16)
     .text_color(t.muted)
+    .when(s.away === true, (el) => el.opacity(0.6))
     .gap(CARD_PART_GAP)
     .child(
       h_flex()
@@ -110,18 +112,17 @@ const agentCard = (
         )
         .child(agentIcon(s.session.harness))
         .child(
-          (s.address ? div().child(s.session.title) : readable("agent-title", s.session.title, name))
+          (s.address ? oneLine(s.session.title) : readableLine("agent-title", s.session.title, name))
             .flex_initial()
             .min_w(0)
-            .truncate()
             .text_size(BODY)
             .font_medium()
             .text_color(isBusy(shownStatus(s)) ? t.foreground : t.muted),
         )
-        .when(item.pinned, (el) => el.child(cardAttribute(t, "Pinned")))
-        .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "")))
+        .when(item.pinned, (el) => el.child(cardAttribute(t, "Pinned").flex_none()))
+        .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "").flex_none()))
         .child(div().flex_1())
-        .child(statusText(t, shownStatus(s)))
+        .when(!s.away, (el) => el.child(statusText(t, shownStatus(s))))
         .child(div().flex_none().text_size(META).text_color(t.dim).child(relativeTime(s.session.activeAt, now))),
     )
     .when(why !== null, (el) => el.child(cardAttribute(t, why!)))
@@ -179,7 +180,10 @@ export const agentsBody = (
     .overflow_y_scrollbar()
     .when(cards.length === 0, (el) =>
       el.child(
-        readable("agents-empty", group ? "No agents under this conversation." : "No vibest projects yet.")
+        readable(
+          "agents-empty",
+          group ? "Ask your agent to start others. They appear here." : "No vibest projects yet.",
+        )
           .text_size(BODY)
           .text_color(t.muted),
       ),
@@ -193,7 +197,7 @@ export const agentsBody = (
           .text_size(META)
           .text_color(t.dim)
           .truncate()
-          .child(environmentNote(state.environments, m)),
+          .child(offlineLine(state.environments, m)),
       ),
     )
 }

@@ -5,8 +5,6 @@ import {
   activePanelTab,
   closeTab,
   panelTabControls,
-  panelTabSize,
-  panelTabStrip,
   ALL_TABS,
   tabClosable,
   moveTab,
@@ -68,64 +66,6 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
   expect(activePanelTab(open, [], "issues", null)).toEqual({ index: -1, key: null })
   expect(activePanelTab(open, [], null, null)).toEqual({ index: -1, key: null })
   expect(activePanelTab(open, [existing], "agents", file)).toEqual({ index: -1, key: null })
-})
-
-test("overflow exposes partial tabs in the full strip and only scrolls to reveal the selection", () => {
-  const count = 9
-  const total = count * 140 + (count - 1) * 4
-
-  for (const [room, cut] of [
-    [302, 2],
-    [485, 3],
-    [742, 5],
-  ] as const) {
-    const first = panelTabStrip(room, count, 0, 0, room - 1)
-    expect(first).toEqual({ left: 0, fadeLeft: false, fadeRight: true, hovered: cut })
-
-    const last = panelTabStrip(room, count, 0, 8, 0)
-    expect(last).toEqual({ left: total - room, fadeLeft: true, fadeRight: false, hovered: 8 - cut })
-    expect(panelTabStrip(room, count, last.left, 7, 0)).toEqual(last)
-  }
-})
-
-test("scrolling under a stationary pointer moves the hover target, including across gaps", () => {
-  const hover = (offset: number) => panelTabStrip(302, 9, offset, null, 40).hovered
-
-  expect(hover(99)).toBe(0)
-  expect(hover(100)).toBe(-1)
-  expect(hover(103)).toBe(-1)
-  expect(hover(104)).toBe(1)
-  expect(hover(248)).toBe(2)
-  expect(hover(392)).toBe(3)
-  expect(panelTabStrip(302, 9, 175, 8, 40).hovered).toBe(7)
-  expect(panelTabStrip(302, 9, 175, null, null).hovered).toBe(-1)
-})
-
-test("a full-screen chat, built-in and file selection stays whole across resizes", () => {
-  for (const room of [64, 139, 140, 192, 268, 338, 485, 668, 932]) {
-    const width = Math.min(room, 140)
-
-    for (let selected = 0; selected < 7; selected++) {
-      const start = selected * (width + 4)
-      const { left } = panelTabStrip(room, 7, 0, selected, null)
-      expect(left).toBeLessThanOrEqual(start)
-      expect(left + room).toBeGreaterThanOrEqual(start + width)
-    }
-  }
-})
-
-test("a wheel step cannot show fades or hover a nonexistent tab when the tabs fit", () => {
-  for (const count of [3, 4]) {
-    expect(panelTabStrip(600, count, 20, null, 40)).toEqual({ left: 0, fadeLeft: false, fadeRight: false, hovered: 0 })
-    expect(panelTabStrip(600, count, 20, null, 599).hovered).toBe(-1)
-  }
-})
-
-test("all tabs keep one width until even a single tab cannot fit", () => {
-  expect(panelTabSize(932)).toEqual({ width: 140, compact: false })
-  expect(panelTabSize(140)).toEqual({ width: 140, compact: false })
-  expect(panelTabSize(139)).toEqual({ width: 139, compact: true })
-  expect(panelTabSize(64)).toEqual({ width: 64, compact: true })
 })
 
 test("Agents and Issues share one trailing slot for hover close or the count", () => {

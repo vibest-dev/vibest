@@ -10,6 +10,7 @@ import { identifierSequence } from "../identifier.ts"
 import { Mcp } from "../mcp.ts"
 import * as Reactor from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
+import { Reconcile } from "../session/reconcile.ts"
 import { SessionStore } from "../session/store.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
@@ -45,6 +46,7 @@ export type UpdateRequest = Omit<Automation.UpdateInput, "codeFile"> & {
 
 const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
+export const FIRST_CHECK_WAIT = Duration.seconds(30)
 
 const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
 
@@ -75,6 +77,7 @@ export const make = Effect.gen(function* () {
   const codemode = yield* CodeMode.Service
   const mcp = yield* Mcp.Service
   const sessionStore = yield* SessionStore.Service
+  const reconcile = yield* Reconcile.Service
   const nextId = yield* identifierSequence("ascending")
   const timers = yield* Reactor.makeTimers()
   const { arm, cancel } = timers
@@ -191,7 +194,11 @@ export const make = Effect.gen(function* () {
     .list({ status: "active" })
     .pipe(Effect.flatMap((saved) => Effect.forEach(saved, pauseMisfit, { discard: true })))
 
-  yield* Effect.forkScoped(pauseMisfits.pipe(Effect.andThen(Effect.all([armNext, syncWatches], { discard: true }))))
+  yield* Effect.forkScoped(
+    Effect.all([Effect.timeoutOption(reconcile.firstDone, FIRST_CHECK_WAIT), pauseMisfits, armNext, syncWatches], {
+      discard: true,
+    }),
+  )
 
   const create = Effect.fn("Automation.create")(function* (
     input: CreateRequest,
@@ -493,6 +500,7 @@ export const node = LayerNode.make({
     Mcp.node,
     SessionStore.node,
     Agents.node,
+    Reconcile.node,
     AutomationExecutor.node,
   ],
 })

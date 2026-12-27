@@ -190,6 +190,7 @@
       ],
       "owners": [
         {
+          "sessionId": "ses_cart",
           "directory": "/trees/42",
           "title": "Fix cart totals"
         }
@@ -1103,7 +1104,7 @@
       "error": "No such file or directory (os error 2)",
       "machine": null
     },
-    "answer": "Install the GitHub CLI on this machine"
+    "answer": "Install the GitHub CLI on this computer"
   },
   {
     "rule": "the machine does not answer",
@@ -1132,7 +1133,7 @@
       "stderr": "To get started, please run: gh auth login",
       "machine": null
     },
-    "answer": "Run gh auth login on this machine"
+    "answer": "Run gh auth login on this computer"
   },
   {
     "rule": "GitHub cannot be reached",

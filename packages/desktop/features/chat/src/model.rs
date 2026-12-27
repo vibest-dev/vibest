@@ -15,7 +15,10 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{choose, icons};
 
 use crate::field::{self, name};
+use crate::line::keeps_first;
 
+/// In a narrower field the button is its arrow alone: a letter or two of the model say nothing.
+const WORDS_FROM: f32 = 160.0;
 /// More models than these are chosen from a list that is searched by typing.
 const FEW: usize = 8;
 const WIDTH: f32 = 220.0;
@@ -32,7 +35,7 @@ fn key(pane: &Field) -> String {
 }
 
 /// Says the model and the effort, and opens the menu where they can be changed.
-pub fn button(app: &App, pane: &Field, k: &Kit, p: &Palette) -> Option<El> {
+pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Option<El> {
     let runs = app[&STORE].runs(pane)?;
     if runs.model.is_none() && !runs.can_change {
         return None;
@@ -48,17 +51,8 @@ pub fn button(app: &App, pane: &Field, k: &Kit, p: &Palette) -> Option<El> {
         .effort
         .as_deref()
         .map(|effort| text(effort).font(TEXT_SM).color(p.muted_foreground));
-    // Where both have no room, the effort goes out of sight before the model is cut. It stays beside the arrow.
-    let says = row()
-        .h(TEXT_SM.line_height)
-        .flex_wrap()
-        .justify_end()
-        .gap(INLINE_GAP_TIGHT)
-        .clip_y()
-        .shrink()
-        .min_w(0.0)
-        .child(model)
-        .children(effort);
+    // The effort stays beside the arrow.
+    let says = keeps_first(model, effort).justify_end().gap(INLINE_GAP_TIGHT);
     let words = row()
         .h(BUTTON_SM_HEIGHT)
         .shrink()
@@ -66,12 +60,13 @@ pub fn button(app: &App, pane: &Field, k: &Kit, p: &Palette) -> Option<El> {
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(RADIUS_MD)
-        .child(says);
+        .radius(RADIUS_MD);
     if !runs.can_change {
-        return Some(words);
+        return Some(words.child(says));
     }
+    let is_arrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < WORDS_FROM);
     let trigger = words
+        .children((is_arrow != Some(true)).then_some(says))
         .key(name("runs", pane))
         .label(format!("Model and effort: {}", said(&runs)))
         .focusable(true)

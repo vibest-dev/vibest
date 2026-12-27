@@ -176,6 +176,15 @@ const FOLLOW_BACKOFF = Host.reconnectSchedule({ first: Duration.millis(500), max
 
 const EXIT_EVENTS = new Set(["finished", "removed", "lost"])
 
+const PLACE_EVENTS = new Set(["created", "restarted", "labels", ...EXIT_EVENTS])
+
+const ofOtherMachine = (address: string) => address.includes("/")
+
+const changesMirrors = (notice: Notice) =>
+  Predicate.isTagged(notice, "Event")
+    ? PLACE_EVENTS.has(notice.event.type) && ofOtherMachine(notice.event.terminal)
+    : Predicate.isTagged(notice, "Subscribed") || notice.method === "missed"
+
 const decodeCreated = Schema.decodeUnknownSync(api.Terminal)
 const decodeLabelledIn = Schema.decodeUnknownSync(Schema.Struct({ record: Schema.optional(api.Terminal) }))
 const decodeStatus = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.optional(Schema.NullOr(api.Status)) }))
@@ -199,6 +208,7 @@ export const make = (options: {
   readonly caller?: VibestPlugin.Runtime.RuntimeCaller<HcTerminal>
   readonly link?: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["link"]
   readonly locate?: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["locate"]
+  readonly mirrorsChanged?: (following: boolean) => Effect.Effect<void>
 }): Effect.Effect<Runtime, never, HcConnector | Scope.Scope | FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const { connect } = yield* HcConnector
@@ -271,7 +281,7 @@ export const make = (options: {
               const session = t.labels[LABEL.session]
 
               return t.state === "live" &&
-                !t.address.includes("/") &&
+                !ofOtherMachine(t.address) &&
                 !live.has(t.parent ?? t.address) &&
                 t.labels[LABEL.runtime] === KIND &&
                 !t.labels[LABEL.space] &&
@@ -304,6 +314,8 @@ export const make = (options: {
           ? Effect.fail(new HcTransportError({ method: "events.subscribe", message: "missed events" }))
           : Effect.void
       const { type, terminal, data } = notice.event
+
+      if (ofOtherMachine(terminal)) return Effect.void
 
       if (type === "created") {
         track(core, decodeCreated(data))
@@ -359,6 +371,11 @@ export const make = (options: {
       return Effect.void
     }
 
+    const mirrorsChanged = (socket: string, following: boolean) =>
+      socket === options.socket && options.mirrorsChanged !== undefined
+        ? options.mirrorsChanged(following)
+        : Effect.void
+
     const follow = (socket: string, core: Core) =>
       Effect.gen(function* () {
         let failures = 0
@@ -367,6 +384,9 @@ export const make = (options: {
         while (socket === options.socket || failures < FOLLOW_ATTEMPTS) {
           let subscribed = false
           yield* core.hc.subscribe({ labels: { [LABEL.runtime]: KIND } }).pipe(
+            Stream.tap((notice) => (changesMirrors(notice) ? mirrorsChanged(socket, true) : Effect.void)),
+            Stream.ensuring(mirrorsChanged(socket, false)),
+            Stream.buffer({ capacity: "unbounded" }),
             Stream.runForEach((notice) =>
               onNotice(socket, core, notice).pipe(
                 Effect.tap(() =>

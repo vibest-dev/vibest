@@ -117,7 +117,30 @@ describe("vibest.idle-stop", () => {
     }),
   )
 
-  it.effect("does not archive without issues, with an open issue, or during a workflow step", () =>
+  it.effect("archives an agent without an issue once it has been idle for the hours", () =>
+    Effect.gen(function* () {
+      const session = { ...idle(PLAIN), state: "stopped", activeAt: -DAY + 300_000 } as const
+      const result = yield* observe([session], enabled)
+      assert.deepStrictEqual(result.archived, [])
+      yield* TestClock.adjust("5 minutes")
+      assert.deepStrictEqual(result, { stopped: [], archived: [[PLAIN, session.activeAt]], told: [] })
+    }),
+  )
+
+  it.effect("stops an agent started from another computer and never archives it", () =>
+    Effect.gen(function* () {
+      const remoteParent = {
+        environmentId: Environment.Id.make("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"),
+        sessionId: LEAD,
+      }
+
+      const session = { ...idle(PLAIN), parentSessionId: null, remoteParent }
+      const result = yield* observe([session], enabled)
+      assert.deepStrictEqual(result, { stopped: [PLAIN], archived: [], told: [] })
+    }),
+  )
+
+  it.effect("does not archive with an open issue or during a workflow step", () =>
     Effect.gen(function* () {
       const open = { status: "in_review", updatedAt: -2 * DAY } as const
 
@@ -125,6 +148,7 @@ describe("vibest.idle-stop", () => {
         [PLAIN, WORKING, DONE].map(idle),
         enabled,
         new Map([
+          [PLAIN, [open]],
           [WORKING, [closed]],
           [DONE, [closed, open]],
         ]),
@@ -134,17 +158,19 @@ describe("vibest.idle-stop", () => {
     }),
   )
 
-  it.effect("leaves a stopped agent with a question, a root, and busy or queued agents unarchived", () =>
-    Effect.gen(function* () {
-      const sessions: Array<Session.Info> = [
-        { ...idle(PLAIN), state: "stopped", needs: "answer" },
-        { ...idle(LEAD), parentSessionId: null },
-        { ...idle(DONE), state: "running" },
-        { ...idle(Session.Id.make("ses_333333333333SessionUnder04")), state: "queued" },
-      ]
+  it.effect(
+    "leaves a stopped agent with a question, a session a person opened, and busy or queued agents untouched",
+    () =>
+      Effect.gen(function* () {
+        const sessions: Array<Session.Info> = [
+          { ...idle(PLAIN), state: "stopped", needs: "answer" },
+          { ...idle(LEAD), parentSessionId: null },
+          { ...idle(DONE), state: "running" },
+          { ...idle(Session.Id.make("ses_333333333333SessionUnder04")), state: "queued" },
+        ]
 
-      const result = yield* observe(sessions, enabled, new Map(sessions.map((s) => [s.sessionId, [closed]])))
-      assert.deepStrictEqual(result, { stopped: [], archived: [], told: [] })
-    }),
+        const result = yield* observe(sessions, enabled, new Map(sessions.map((s) => [s.sessionId, [closed]])))
+        assert.deepStrictEqual(result, { stopped: [], archived: [], told: [] })
+      }),
   )
 })

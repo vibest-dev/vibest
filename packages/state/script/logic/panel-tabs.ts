@@ -6,8 +6,6 @@ import {
   openTabs,
   type PanelTab,
   panelTabControls,
-  panelTabSize,
-  panelTabStrip,
   tabClosable,
 } from "../../src/panel-tabs.ts"
 import { answers } from "./case.ts"
@@ -28,16 +26,8 @@ const active = answers(
     activePanelTab(i.open, i.files, i.shown, i.file),
 )
 
-const size = answers("panelTabSize", (i: { room: number }) => panelTabSize(i.room))
-
 const controls = answers("panelTabControls", (i: { badge: number; hovered: boolean }) =>
   panelTabControls(i.badge, i.hovered),
-)
-
-const strip = answers(
-  "panelTabStrip",
-  (i: { room: number; count: number; offset: number; reveal: number | null; pointer: number | null }) =>
-    panelTabStrip(i.room, i.count, i.offset, i.reveal, i.pointer),
 )
 
 const here: PanelFile = { path: "/repo/a.ts", on: null }
@@ -69,25 +59,6 @@ export const panelTabs = () => [
     file: there,
   }),
   active("a file that is not open selects nothing", { open: ["overview"], files: [here], shown: null, file: there }),
-  size("tabs have one width", { room: 932 }),
-  size("a panel narrower than one tab shows icons only", { room: 139 }),
   controls("a tab shows its number", { badge: 24, hovered: false }),
   controls("under the pointer the close button takes the place of the number", { badge: 24, hovered: true }),
-  strip("tabs that do not fit fade at the edge", { room: 302, count: 9, offset: 0, reveal: null, pointer: null }),
-  strip("the strip scrolls just far enough to show the selected tab", {
-    room: 302,
-    count: 9,
-    offset: 0,
-    reveal: 8,
-    pointer: null,
-  }),
-  strip("the pointer is over the tab that scrolled under it", {
-    room: 302,
-    count: 9,
-    offset: 248,
-    reveal: null,
-    pointer: 40,
-  }),
-  strip("between two tabs it is over none", { room: 302, count: 9, offset: 100, reveal: null, pointer: 40 }),
-  strip("tabs that fit do not scroll", { room: 600, count: 4, offset: 20, reveal: null, pointer: 40 }),
 ]

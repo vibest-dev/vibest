@@ -35,9 +35,11 @@ Or do it yourself:
 
    If the first run offers to install herdr-core, the program that runs the agents' terminals, press Enter. Vibest then asks which agent to start: press Enter for `coordinator`, the one that hands work to other agents. When you have several coding agents, the first run also asks which one to open. Then your coding agent opens in this terminal.
 
+In the Herdr app with Vibest's layout, you do not need step 2: the window **Welcome to Vibest** asks for a folder and a coding agent, and **Start** opens your first conversation.
+
 ## Try it
 
-If this is a Git repository, make sure it has at least one commit before you start helpers. In a plain folder you can start right away. Type this to the agent:
+If this is a Git repository, make sure it has at least one commit before your agent starts others. In a plain folder you can start right away. Type this to the agent:
 
 ```text
 Use Vibest to start two agents that only read this project: one finds out how it is organised, the other how to get started with it. When both have reported back, give me a short summary.
@@ -48,7 +50,7 @@ The two agents work in separate terminals. In a Git repository, each gets its ow
 ## Next
 
 - **See the agents:** in another terminal in the same project, `vibest ls` lists them and `vibest read <id>` prints what one agent's terminal shows.
-- **Get their changes:** in a Git repository, a helper that changes files commits them to its own branch and pushes it if there is an `origin`. Ask the first agent for the branch name and merge it. Outside Git the changes are already in your folder. Give each writer different files: Vibest cannot undo an overwrite.
+- **Get their changes:** in a Git repository, an agent that changes files commits them to its own branch and pushes it if there is an `origin`. Ask the first agent for the branch name and merge it. Outside Git the changes are already in your folder. Give each writer different files: Vibest cannot undo an overwrite.
 - **Come back later:** `vibest --continue` reopens your last session in this project. If it is still running, press Enter to move it to this terminal.
 - **Fix a problem:** `vibest doctor` names each problem and its fix. Ignore the lines about coding agents you do not use.
 - **Find a command:** `vibest --help` lists them all, and you can ask your agent to run them for you.

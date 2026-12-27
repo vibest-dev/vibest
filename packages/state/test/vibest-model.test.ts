@@ -11,11 +11,13 @@ import {
   REFUSED,
   refusalNote,
   runningAgents,
+  shownStatus,
+  withAway,
 } from "../src/vibest-model.ts"
 
 describe("watch notes", () => {
   it("tells the person to update the mods when vibest refuses their protocol", () => {
-    expect(refusalNote("ProtocolRejected")).toBe("The vibest layout needs updating to match vibest")
+    expect(refusalNote("ProtocolRejected")).toBe("This layout doesn't match your Vibest")
   })
 
   it("says vibest refused the connection for any other refusal, never the daemon's own words", () => {
@@ -43,6 +45,18 @@ describe("runningAgents", () => {
       "child",
     ])
     expect(runningAgents([root], root.session)).toEqual([])
+  })
+})
+
+describe("withAway", () => {
+  it("takes the live state from an agent of a machine that is away, and gives it back", () => {
+    const mini = environmentOf(MINI, "mini", "unreachable")
+    const state = { ...mockState(0), environments: [mini] }
+    const agent = sessionOf({ environmentId: MINI, status: "working" })
+    const away = withAway(state, agent)
+
+    expect(shownStatus(away)).toBe("unknown")
+    expect(shownStatus(withAway({ ...state, environments: [] }, away))).toBe("working")
   })
 })
 
@@ -79,5 +93,18 @@ describe("environmentDown", () => {
     expect(environmentDown(state, LOCAL)).toBeNull()
     expect(environmentDown(state, "gone")).toBeNull()
     expect([...downEnvironments(state)]).toEqual([MINI])
+  })
+
+  it("holds every computer out of reach while vibestd cannot be watched, not while it reconnects", () => {
+    const state = {
+      ...mockState(0),
+      localEnvironmentId: LOCAL,
+      environments: [environmentOf(MINI, "mini", "connected")],
+      note: NOT_CONNECTED,
+    }
+
+    expect(environmentDown(state, LOCAL)).toBe(NOT_CONNECTED)
+    expect([...downEnvironments(state)]).toEqual([LOCAL, MINI])
+    expect([...downEnvironments({ ...state, note: "Reconnecting to vibest…" })]).toEqual([])
   })
 })

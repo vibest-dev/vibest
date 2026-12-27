@@ -275,7 +275,7 @@ pub fn step_tone(state: StepState, p: &Palette) -> Color {
 
 /// A page with nothing to show: what it is, and what to do about it.
 pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
-    let words = |words: &str| text(words).wrap().w_full().align(Align::Center);
+    let words = |words: &str| text(words).wrap_anywhere().w_full().align(Align::Center);
     col()
         .key("empty-state")
         .w_full()

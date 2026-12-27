@@ -8,12 +8,16 @@ import { pendingEnvironments } from "@vibest/state/watch-state"
 import { type AsyncContext, type Context } from "gpui-kit"
 import { checking, focused, notify, openOverlay, pickFolder, run, spaces, terminals } from "herdr"
 
+import { awayLine } from "../../shared/away-line.ts"
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
+import { firstStartNow, inTheMiddle } from "../../shared/first-start-now.ts"
+import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { liveProjectTabs } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
+  askStartVibest,
   closeActiveTab,
   focusProjectTab,
   openProject,
@@ -30,12 +34,13 @@ import {
 import { addProject, archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import type { ProjectsUi } from "./projects-view.ts"
+import { cardClosed, NO_CARD, type RowCard, rowEntered, sidebarLeft } from "./row-card.ts"
 
 const HINT_MS = 2000
 
 export class Projects implements ProjectsUi {
   hovered: string | null
-  lastHovered: string | null
+  card: RowCard
   hints: boolean
   ctrlAt: number | null
   selected: Selected | null
@@ -48,7 +53,7 @@ export class Projects implements ProjectsUi {
 
   init(cx: AsyncContext): void {
     this.hovered = null
-    this.lastHovered = null
+    this.card = NO_CARD
     this.hints = false
     this.ctrlAt = null
     this.tiles = new ProjectTiles(cx)
@@ -76,6 +81,10 @@ export class Projects implements ProjectsUi {
       this.addedProjectId = projectId
       task.notify()
     })
+  }
+
+  showPage(): void {
+    askStartVibest()
   }
 
   copyLogin(command: string, cx: Context): void {
@@ -107,12 +116,16 @@ export class Projects implements ProjectsUi {
     if (focusProjectTab(row.projectKey, row.entry, projectGroups(state), state.sessions, cx)) return
 
     const live = state.sessions.find((s) => sameSession(s.session, row))
-    const note = row.down ?? (live ? hiddenTerminalNote(state, live.session) : null)
+
+    const note =
+      awayLine(state.environments, row.environmentId) ?? (live ? hiddenTerminalNote(state, live.session) : null)
 
     if (note) notify({ title: note, level: "warning" })
   }
 
-  startAdded(groups: readonly ProjectGroup[]): void {
+  followAdded(groups: readonly ProjectGroup[]): void {
+    if (this.addedProjectId === null) return
+
     const group = groups.find((g) =>
       g.members.some(
         (m) =>
@@ -187,6 +200,8 @@ export class Projects implements ProjectsUi {
       return
     }
 
+    if (name === "add-project") return this.addProject()
+
     if (name === "confirm-stop") return confirmStop(this.cx)
 
     if (name === "confirm-session-archive") return confirmSessionArchive(this.cx)
@@ -197,7 +212,7 @@ export class Projects implements ProjectsUi {
       return closeActiveTab(groups, state.sessions, cx)
 
     if (name === "close-pane") {
-      if (viewMode() === "hub") return
+      if (viewMode() === "hub" || viewMode() === "first") return
 
       const terminal = focused()?.terminal ?? null
 
@@ -225,16 +240,24 @@ export class Projects implements ProjectsUi {
     return (on: boolean, cx: Context): void => {
       if (on) {
         this.hovered = id
-        this.lastHovered = id
+        this.card = rowEntered(this.card, id)
       } else if (this.hovered === id) this.hovered = null
 
       cx.notify()
     }
   }
 
+  get lastHovered(): string | null {
+    return this.card.open
+  }
+
   closeCard(cx: Context): void {
-    this.lastHovered = null
+    this.card = cardClosed(this.card)
     cx.notify()
+  }
+
+  hoverSidebar(on: boolean): void {
+    if (!on) this.card = sidebarLeft(this.card)
   }
 
   watchCtrl(held: boolean, cx: Context): void {
@@ -272,7 +295,7 @@ export class Projects implements ProjectsUi {
     if (!checking()) {
       this.tiles.find(groups)
 
-      if (this.addedProjectId !== null) this.startAdded(groups)
+      this.followAdded(groups)
 
       const page = projectPageKey()
 
@@ -295,6 +318,15 @@ export class Projects implements ProjectsUi {
       selected: this.selected,
     })
 
-    return { rows, linkRows, note: state.note }
+    const connected = state.note === ""
+    const start = connected || checking() ? null : firstStartNow(state, inTheMiddle())
+
+    return {
+      rows,
+      linkRows,
+      note: start && pageSaysNote(start) ? "" : state.note,
+      connected,
+      noteLeadsToPage: start !== null && noteLeadsToPage(start),
+    }
   }
 }

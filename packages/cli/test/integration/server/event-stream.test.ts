@@ -16,6 +16,7 @@ import { Identity } from "@vibest/core/identity"
 import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
+import { Git } from "@vibest/core/worktree/git"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import type { EventStream } from "@vibest/schema/event-stream"
@@ -263,6 +264,7 @@ describe("the event stream", () => {
       const { repo, entryId } = yield* withEntry
       const other = yield* entryAt("w1:p9")
       const { next } = yield* watching(repo)
+      const raw = yield* client
       yield* next(isSnapshot)
 
       const statusOf = (id: string, matches: (status: Of<"session.status">["data"]["status"]) => boolean) =>
@@ -276,9 +278,16 @@ describe("the event stream", () => {
 
       const answered = yield* Deferred.make<void>()
       const read = git.state
+      const asked: boolean[] = []
 
       Object.assign(git, {
-        state: (dir: string) => (dir === repo ? Deferred.await(answered).pipe(Effect.andThen(read(dir))) : read(dir)),
+        state: (dir: string) =>
+          dir === repo
+            ? Effect.flatMap(Git.InBackground, (behind) => Effect.sync(() => asked.push(behind))).pipe(
+                Effect.andThen(Deferred.await(answered)),
+                Effect.andThen(read(dir)),
+              )
+            : read(dir),
       })
 
       yield* update(repo, { branch: "fix/next" })
@@ -289,10 +298,18 @@ describe("the event stream", () => {
       })
       yield* sessionStore.setStatus(other.entryId, "working")
       yield* statusOf(other.entryId, (status) => status.git?.type === "known")
+      assert.deepStrictEqual(asked, [])
+      yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), {
+        ...protocolHeaders(),
+        "vibest-session-id": entryId,
+      })
+      yield* sessionStore.setStatus(other.entryId, "blocked")
+      yield* statusOf(other.entryId, (status) => status.status === "blocked")
       yield* Deferred.succeed(answered, undefined)
       const changed = yield* statusOf(entryId, () => true)
       assert.strictEqual(changed.status, "blocked")
       assert.deepInclude(changed.git, { type: "known", branch: "fix/next" })
+      assert.deepStrictEqual(asked, [true])
     }),
   )
 

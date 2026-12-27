@@ -9,15 +9,16 @@ import {
   waitsForYou,
   openIssueCount,
   type VibestAttention,
+  workingAmong,
 } from "@vibest/state/project-focus"
-import { hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
+import { groupAgents, hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { type Color, div, type Element, svg } from "gpui-kit"
 
 import { card, sectionLabel } from "../../shared/card.ts"
 import { controlName, sessionName } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { button, readable, readableLine } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelIssue, showPanelTab } from "../../shared/panel-tabs.ts"
@@ -139,7 +140,7 @@ const detailRow = (
     .gap(INLINE_GAP)
     .items_center()
     .child(svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(t.dim))
-    .child(readable(`context-${id}-value`, value).flex_1().min_w(0).truncate().text_size(BODY).text_color(t.foreground))
+    .child(readableLine(`context-${id}-value`, value).flex_1().text_size(BODY).text_color(t.foreground))
     .child(detail)
 }
 
@@ -171,7 +172,7 @@ const contextSection = (t: Theme, member: ProjectMember, work: WorkContextState,
         t,
         "machine",
         member.machine === null ? "monitor" : "server",
-        member.label ?? "This machine",
+        member.label ?? "This computer",
         dimText(t, ""),
         null,
       ),
@@ -218,6 +219,7 @@ export const overviewBody = (
   const issues = bundle?.issues ?? []
   const cards = agentCards(projectRows(group), issues)
   const focus = focusOf(cards, issues, attention)
+  const working = group ? workingAmong(focus, groupAgents(group, shown!.top)) : 0
 
   return v_flex()
     .id("overview")
@@ -239,5 +241,5 @@ export const overviewBody = (
     .when(focus.toReview.length > 0, (el) =>
       el.child(focusSection(t, "Ready to review", t.done, focus.toReview, member!.environmentId, disconnected)),
     )
-    .child(elsewhere(t, focus.working.length, openIssueCount(issues)))
+    .child(elsewhere(t, working, openIssueCount(issues)))
 }

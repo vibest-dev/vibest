@@ -1,13 +1,14 @@
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
 import type { StartTask } from "@vibest/state/project-page"
 import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable, withTask } from "@vibest/state/start"
-import { type EnvironmentPlace, type VibestHarness } from "@vibest/state/vibest-model"
+import { type EnvironmentPlace, isDisconnected, type VibestHarness } from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
-import { checking, home, knownAgents, type Program, props, run } from "herdr"
+import { checking, home, knownAgents, type Program, props } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
-import { controlName, environmentName } from "../../shared/control-name.ts"
+import { controlName, environmentName, otherComputer } from "../../shared/control-name.ts"
+import { runFix } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { CHROME_ICON, harnessRowIcon, INLINE_ICON } from "../../shared/icon-button.ts"
@@ -48,8 +49,6 @@ const INPUT_MAX_ROWS = 12
 const SAY_STARTING_MS = 500
 
 type Menu = "harness" | "role" | "place" | null
-
-const placeName = (place: EnvironmentPlace): string => place.label ?? "This machine"
 
 export default class Start extends View {
   feed: SharedVibestState
@@ -147,7 +146,7 @@ export default class Start extends View {
 
   runFix(harness: VibestHarness, cx: Context): void {
     this.menu = null
-    run("tab.new", { name: harness.fix!.join(" "), argv: [...harness.fix!] })
+    runFix(harness)
     cx.notify()
   }
 
@@ -219,9 +218,11 @@ export default class Start extends View {
     const trigger = selectButton(
       t,
       "start-harness",
-      controlName("Choose harness", visual?.label),
+      controlName("Choose coding agent", visual?.label),
       this.menu === "harness",
-      visual === null ? [div().child("No harness")] : [toolTile(visual.icon, CHROME_ICON), div().child(visual.label)],
+      visual === null
+        ? [div().child("No coding agent")]
+        : [toolTile(visual.icon, CHROME_ICON), div().child(visual.label)],
     )
 
     const items = harnesses.map((harness) => {
@@ -273,31 +274,31 @@ export default class Start extends View {
     const trigger = selectButton(
       t,
       "start-place",
-      controlName("Choose environment", environmentName(place, "This machine")),
+      controlName("Choose environment", environmentName(place)),
       this.menu === "place",
-      [icon(place), div().child(placeName(place))],
+      [icon(place), div().child(environmentName(place))],
     )
 
     const items = places.map((each) =>
       menuRow(
         t,
         `start-place-${each.environmentId}`,
-        controlName("Use environment", environmentName(each, "This machine")),
+        controlName("Use environment", environmentName(each)),
         each.environmentId === place.environmentId,
         true,
       )
         .on_click((_e, cx) => this.pickPlace(each.environmentId, cx))
         .child(icon(each))
-        .child(menuLabel(placeName(each))),
+        .child(menuLabel(environmentName(each))),
     )
 
     return this.picker(t, "place", trigger, items)
   }
 
   status(loading: boolean, place: EnvironmentPlace | null): string {
-    if (this.starting !== null) return `Starting ${this.starting}…`
+    if (this.starting !== null) return `Starting ${harnessVisual(this.starting, this.known).label}…`
 
-    if (loading && place !== null) return `Loading harnesses on ${placeName(place).toLowerCase()}…`
+    if (loading && place !== null) return "Looking for coding agents…"
 
     return ""
   }
@@ -381,7 +382,7 @@ export default class Start extends View {
       this.cx.spawn(async () => {
         if (this.input.value() !== draft) this.input.set_value(draft)
 
-        this.input.focus()
+        if (request.opened !== undefined) this.input.focus()
       })
     }
 
@@ -401,10 +402,13 @@ export default class Start extends View {
 
     if (!checking() && group) this.tiles.find([group])
 
-    const note = this.note || (listed?.failed ? "Couldn't load harnesses" : "")
+    const away = place !== null && place.label !== null && isDisconnected(this.feed.state, place.environmentId)
+    const failed = away ? `${place!.label} is disconnected.` : "Couldn't load your coding agents"
+    const note = this.note || (listed?.failed ? failed : "")
 
     const status = this.status(listed?.loading === true, place)
-    const where = place === null ? "" : shortPath(place.directory, home())
+    const machine = place === null ? null : otherComputer(place)
+    const where = place === null ? "" : machine === null ? shortPath(place.directory, home()) : place.directory
 
     const toolbar = h_flex()
       .gap(INLINE_GAP_TIGHT)
@@ -441,6 +445,9 @@ export default class Start extends View {
                   .font_semibold()
                   .text_color(t.foreground)
                   .child(request?.label ?? ""),
+              )
+              .when(machine !== null, (el) =>
+                el.child(div().flex_none().text_size(META).text_color(t.muted).child(machine!)),
               )
               .when(where !== "", (el) =>
                 el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(where)),

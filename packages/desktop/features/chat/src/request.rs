@@ -24,8 +24,8 @@ use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
-    BUTTON_XS_PADDING, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2,
-    SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -615,12 +615,13 @@ impl Drawn<'_> {
             .control_size(ControlSize::Small)
             .on_press(move |app: &mut App| app[&CARDS].plan = Some(pane.clone()))
             .build(self.k)
-            .key(self.name("read-plan"));
+            .key(self.name("read-plan"))
+            .pl(0.0);
         [self.title(title), col().w_full().children(first)]
             .into_iter()
             .chain(self.facts(&form.facts))
-            // The words of the first button stand under the words above it.
-            .chain([self.offered(Some(read)).ml(-BUTTON_XS_PADDING)])
+            // The words of the first button, which has no frame, stand under the words above it.
+            .chain([self.offered(Some(read))])
             .collect()
     }
 

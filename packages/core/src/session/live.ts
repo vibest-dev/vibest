@@ -28,6 +28,7 @@ export interface Tracked {
   readonly blockedAt: Ref.Ref<number>
   readonly typing: Ref.Ref<string | undefined>
   readonly stopping: Ref.Ref<boolean>
+  readonly archiver: Ref.Ref<Actor | undefined>
   readonly launchRechecked: Ref.Ref<boolean>
   readonly forgetOnRelease: Ref.Ref<boolean>
   readonly interruptedBy: Ref.Ref<{ readonly execution: number; readonly actor: Actor } | undefined>
@@ -38,6 +39,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
   blockedAt: Ref.make(0),
   typing: Ref.make<string | undefined>(undefined),
   stopping: Ref.make(false),
+  archiver: Ref.make<Actor | undefined>(undefined),
   launchRechecked: Ref.make(false),
   forgetOnRelease: Ref.make(false),
   interruptedBy: Ref.make<{ readonly execution: number; readonly actor: Actor } | undefined>(undefined),
@@ -60,11 +62,13 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const stop = Effect.fn("SessionLive.stop")((id: string) =>
+  const stop = Effect.fn("SessionLive.stop")((id: string, actor?: Actor) =>
     SynchronizedRef.modifyEffect(tracked, (map) =>
       Effect.gen(function* () {
         const r = Option.getOrUndefined(HashMap.get(map, id)) ?? (yield* newTracked)
         const already = yield* Ref.getAndSet(r.stopping, true)
+
+        if (!already) yield* Ref.set(r.archiver, actor)
 
         return [{ r, already }, HashMap.set(map, id, r)] as const
       }),
@@ -96,6 +100,7 @@ export const make = Effect.gen(function* () {
 
         if (r === undefined) return map
         yield* Ref.set(r.stopping, false)
+        yield* Ref.set(r.archiver, undefined)
         const done = ended || (yield* Ref.get(r.forgetOnRelease))
 
         return done && (yield* Ref.get(r.typing)) === undefined ? HashMap.remove(map, id) : map
@@ -176,6 +181,16 @@ export const make = Effect.gen(function* () {
       ),
     )
 
+  const archiver = (id: string) =>
+    SynchronizedRef.get(tracked).pipe(
+      Effect.flatMap((map) =>
+        Option.match(HashMap.get(map, id), {
+          onNone: () => Effect.succeed(undefined),
+          onSome: (r) => Ref.get(r.archiver),
+        }),
+      ),
+    )
+
   const isTyping = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
       Effect.flatMap((map) =>
@@ -213,6 +228,7 @@ export const make = Effect.gen(function* () {
   return {
     track,
     interruption,
+    archiver,
     isTyping,
     stop,
     forget,

@@ -25,6 +25,9 @@ export const newFileStat = (numstat: string): LineStat => {
   return statOf(a, d)
 }
 
+export const lineCounts = (listing: string): ReadonlyMap<string, number> =>
+  new Map([...listing.matchAll(/(.+?):(\d+)\n/gs)].map(([, path = "", lines]) => [path, Number(lines)]))
+
 export interface Untracked {
   readonly path: string
   readonly stat: LineStat

@@ -204,6 +204,7 @@ const turnReports = Effect.fn("turnReports")(function* (
   const hooks = harnessHooks((yield* Layout).socket, "pi")
   const { bound, initialPending, launchOpen } = interrupts
   const ordered = yield* Ref.make<ReadonlyArray<number>>([])
+  const steered = yield* Ref.make<ReadonlyArray<number>>([])
 
   const headersOf = (ctx: ExtensionContext) =>
     Effect.flatMap(Ref.get(processId), (current) => piHeaders(sessionId, ctx, current))
@@ -225,7 +226,15 @@ const turnReports = Effect.fn("turnReports")(function* (
       yield* Ref.set(launchOpen, false)
       yield* Ref.set(initialPending, undefined)
       yield* Ref.set(bound, undefined)
+      yield* Ref.update(steered, (ids) => ids.filter((id) => !messageIds.includes(id)))
       yield* opens(yield* prompt(ctx, { type: "accepted", messageIds }), ctx)
+    })
+
+  const returnSteers = (ctx: ExtensionContext) =>
+    Effect.gen(function* () {
+      const messageIds = yield* Ref.getAndSet(steered, [])
+
+      if (messageIds.length > 0) yield* prompt(ctx, { type: "accepted", messageIds, refused: true, draft: true })
     })
 
   const end = (ctx: ExtensionContext, event: Schema.JsonObject) =>
@@ -236,7 +245,7 @@ const turnReports = Effect.fn("turnReports")(function* (
       yield* hooks.executionEnd(yield* headersOf(ctx), event, executionId)
     })
 
-  return { ordered, headersOf, prompt, opens, accept, end }
+  return { ordered, steered, headersOf, prompt, opens, accept, returnSteers, end }
 })
 
 type TurnReports = Effect.Success<ReturnType<typeof turnReports>>
@@ -412,6 +421,8 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
             reply: text,
             ...(e.aborted ? { interrupted: true } : error !== "" && { failure: error }),
           })
+
+          if (e.aborted) yield* turns.returnSteers(ctx)
         }),
       )
     }),
@@ -637,6 +648,7 @@ const inbox = (
   sessionId: string,
   processId: Ref.Ref<string | undefined>,
   interrupts: Interruption,
+  turns: TurnReports,
   chat: Chatting,
 ): Role =>
   Layer.effectDiscard(
@@ -664,6 +676,7 @@ const inbox = (
           if (taken.command !== undefined)
             return yield* chat.command(taken, taken.command, ctx).pipe(Effect.forkIn(scope))
 
+          if (turn) yield* Ref.update(turns.steered, (ids) => [...ids, ...taken.messageIds])
           yield* pi.sendMessage(vibestMessageOf(taken), turn ? { deliverAs: "steer" } : { triggerTurn: true })
         }).pipe(Effect.ignore)
 
@@ -758,7 +771,7 @@ export const extension = Layer.unwrap(
         Layer.mergeAll(
           writing(sessionId),
           session(interrupts, turns),
-          inbox(sessionId, processId, interrupts, chat),
+          inbox(sessionId, processId, interrupts, turns, chat),
           asking(sessionId, processId),
         ).pipe(Layer.provideMerge(guard)),
       ),

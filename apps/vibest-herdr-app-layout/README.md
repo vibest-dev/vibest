@@ -5,13 +5,17 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 
 ## What it shows
 
+- **The first start**: a popup asks for a folder and a coding agent, and Start opens the first conversation
+  ([S99](../../docs/features/entry.md#s99-the-first-start-in-the-herdr-app)). While nothing is open, the middle says
+  what to do next, or opens the project used last.
 - **Projects** on the left: vibest projects from every connected machine. The same repository on several machines
   shows as one project. A project with two or more running conversations holds them as rows: its program, its name and
   its status. Click the project's name to fold or unfold it, and a row to open that conversation. A folded project keeps
   the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
   none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
-  stays, dimmed, and says why it does not open. Hover a project for its **+**; a project without a conversation always shows it. Rest
+  stays, dimmed, and says why it does not open. It shows no status, in the sidebar or on the Agents page: nobody knows
+  what it does now. Hover a project for its **+**; a project without a conversation always shows it. Rest
   the pointer on a row for its whole name, its program and its machine, and on a folded project for the list of its
   conversations, where a click opens one.
   A project's plain terminals stand after its agents, those opened in the desktop client too. **Terminal** in the new
@@ -23,7 +27,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   only conversation is pinned moves there as a whole, and one whose conversations are all pinned stays as a plain line
   that opens the project. Pinned helpers stay in the Agents panel only.
 - **Spaces** under them: plain herdr spaces for quick terminals.
-- **The name** at the top: the program and the name of the conversation you see, also of a helper opened from Agents. The start page says "New session" there,
+- **The name** at the top: the program and the name of the conversation in the middle. A window Herdr opens over it to peek at another agent leaves the name as it is. After the name stands the computer it runs on, when it is not this one; the start page shows it beside the folder. The start page says "New session" there,
   with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation
   shows its start page. A conversation handed to another program stays selected, and the middle says "Starting…" until
   that program's terminal opens. A helper started from another computer counts under its starter.
@@ -32,8 +36,8 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   role with its description; a pick holds for that session only. "Start with a task…"
   in the new session menu opens that page.
 - **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
-  Tabs have the same width. Hover to close a tab or see its full name or file path. The strip scrolls to keep the selected tab in view.
-  Click a file to open an italic tab marked **Preview**. Double-click the tab to keep it when you preview another file. Each project
+  A tab is as wide as its name, up to a limit where the name is cut. Hover to close a tab or see its full name or file path.
+  The strip scrolls to keep the selected tab in view. Click a file to open a preview tab, named in italics. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
   Click an image to open it large (`vibest-image`): pinch, `cmd`-scroll, double-click or the buttons zoom, and scrolling
   or dragging moves it.
@@ -117,7 +121,8 @@ See the [layout tree](src/layouts/vibest.json). Zero-height copies of the sideba
 `topbar-keys`) keep their commands available even when the corresponding view is hidden.
 
 Projects and spaces are two views of the workspace, never mixed (the sidebar's Attention and Automation rows open a
-third, `hub-view`, over either): `project-view` has the name of the
+third, `hub-view`, over either; `first-view` takes their place while nothing is open or vibest cannot be reached, but
+never that of an open terminal): `project-view` has the name of the
 conversation or of the project's terminal, the start page and the right panel;
 `space-view` has the space's own tabs and its terminals, and nothing of a project. They have the
 same cards, and share no top bar code. Which one shows follows
@@ -139,6 +144,12 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
 `layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory. `vibest-context-menu`,
 `vibest-new-menu`, `vibest-panel-menu`, `vibest-new-issue` and `vibest-handoff` are overlays the other mods open.
 
+`firstStart` in `src/shared/first-start.ts` decides from plain facts whether the popup comes and which page the middle
+shows. `sidebar-keys` opens the popup, once per start of the app, and the last used project; `vibest-first-start` draws
+both the popup and the page. It asks vibestd once whether there was ever a session. While vibest is not installed, it
+looks for the program every 3 seconds. Herdr puts a window under a dialog, so the terminal of Update or Set up opens
+as a second dialog above the popup.
+
 ## Mods
 
 - `src/mods/<name>/index.ts` is the mod's entry and builds to `dist/mods/<name>/main.js`; nothing else is an entry.
@@ -147,7 +158,9 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
 - In a mod, `index.ts` reads herdr or vibest and keeps the view's state, the data modules turn what was read into
   plain values and import nothing from gpui (their tests sit beside them), and `view.ts` draws.
 - herdr-app stops a render that takes too long and shows an error in place of the view. Read, sort and group when data
-  arrives or a control changes, not in render, and draw a list without a bound with `v_virtual_list`.
+  arrives or a control changes, not in render, and draw a list without a bound with `RowList` (`src/shared/row-list.ts`).
+  It draws the rows on screen and is one Tab stop: up and down move the selection, enter does what a click does. Give it
+  the same array until the rows change. Library, Files and Changes use it.
 - `src/mods/vibest-sidebar/spaces.js` is a plain JavaScript fork of herdr-app 0.1.17's shipped `spaces` mod and is not
   linted; porting it to TypeScript is open work. In that mod, projects live in `projects.ts` and `projects-view.ts`,
   spaces in `spaces.js`, and `sidebar.ts` composes the two into the one scrolling list.
@@ -213,6 +226,8 @@ has checked out follow the worktrees and show only their commits. The list group
 Unstaged (new files included) and the branch's commits ahead of its base: `origin`'s default branch, else
 `origin/main`, else local `main`; without any of them the panel says the comparison is unavailable. In a narrow panel the file list gives way first, and folds away when the diff would be under 240; `Show files` opens it until the panel is wide again. While files change in a
 checkout on this machine, the panel reads it again every 2 to 3 seconds.
+One `grep -c` counts the lines of all new files. GNU grep prints 0 for a binary file where BSD grep leaves it out, so on
+Linux a new binary file is not marked `binary`; nothing drawn depends on it.
 
 A project without a repository (`hasRepositories` in `packages/state/src/project-groups.ts`) has no Changes tab, no branch
 row in Overview, no "Show changes" in Files and no worktree actions in the new menu of a space in its folder. A project
@@ -229,6 +244,13 @@ Attention keeps the final answer field and buttons in view, explains a blocked a
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
 see **Closed elsewhere** and leave or choose another item.
 
+The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
+Plain text goes through the Markdown view, the only one that can select, with its punctuation escaped. That view folds
+spaces, so a plain text with a tab, or one of several lines with an indented line or several spaces in a row, is drawn
+as a code block, which keeps them. In a single line, two spaces after a full stop become one.
+A body stays one view, so Select All takes all of it. Below it is one **Copy code** button for each top-level code
+block; a block in a list or a quote has none. The blocks of the shown item are kept until its text changes.
+
 Agents groups helpers under their starters, with waiting branches first, then pinned agents. Fold a branch to see
 how many helpers are under it and how many need you. Failed helpers show why they stopped. Right-click a row for its session menu.
 
@@ -237,13 +259,12 @@ shown project changes, one of the panel's own tabs is opened, the project itself
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
 the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
 open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues. Use
-**New issue** to create one from a title; right-click an issue to start an agent on it, and the branch menu in Changes starts one on the shown branch. Issue links in Attention, Overview and Agents reveal the card, and a pull
+**New issue** to create one from a title; right-click an issue to start an agent on it, or press an issue that has no agent yet, and the branch menu in Changes starts one on the shown branch. Issue links in Attention, Overview and Agents reveal the card, and a pull
 request on an issue opens in the panel for a GitHub project or in the browser otherwise.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and
 memory. It shows the five most recently modified files above a tree sortable by name, size or modification time.
 A folder is read when it is first opened, and the shell on that machine picks the five.
-The table is one Tab stop: up and down move the selection, enter opens the file or folds the folder.
 Markdown previews omit YAML front matter. Source shows the original text. Library excludes session storage and scratch files.
 Files browses the workspace instead. The same viewer opens files from either source, with sibling menus in the
 breadcrumb and a Preview/Source switch for Markdown. The first time this layout loads, each project starts with the

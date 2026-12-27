@@ -296,6 +296,36 @@
               "padding": [6, 0]
             },
             {
+              "id": "first-view",
+              "type": "column",
+              "resizable": false,
+              "background": "chrome",
+              "children": [
+                {
+                  "id": "first-card",
+                  "type": "column",
+                  "resizable": false,
+                  "background": "background",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "radius": 8,
+                  "children": [
+                    {
+                      "id": "first",
+                      "type": "block",
+                      "window_drag": true,
+                      "content": {
+                        "mod": "vibest-first-start"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "padding": [6, 0]
+            },
+            {
               "id": "hub-view",
               "type": "column",
               "resizable": false,

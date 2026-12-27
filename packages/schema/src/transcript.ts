@@ -2,6 +2,7 @@ import { Predicate, Schema, SchemaTransformation, Struct } from "effect"
 
 import { GuidedError } from "./error.ts"
 import { ExecutionOutcome } from "./event.ts"
+import { HarnessTools } from "./harness-tools.ts"
 import { isJsonObject } from "./json.ts"
 import { InboxActor } from "./session.ts"
 import { Text } from "./text.ts"
@@ -39,13 +40,23 @@ const tool = {
   type: Schema.Literal("dynamic-tool"),
   toolName: Schema.String,
   toolCallId: Schema.String,
-  input: Schema.Json,
+  input: Schema.Json.annotate({
+    description:
+      "What the harness's own tool was given, for a question, a plan and a to-do list; the schemas named after the harness and the tool say its form, by metadata.harness and toolName. Null for every other step, and for a plan in a list: experimental.session.message.get answers the message with it",
+  }),
   callProviderMetadata: Schema.Struct({ vibest: ToolFacts }),
 }
 
 export const ToolPart = Schema.Union([
   Schema.Struct({ ...tool, state: Schema.Literal("input-available") }),
-  Schema.Struct({ ...tool, state: Schema.Literal("output-available"), output: Schema.Json }),
+  Schema.Struct({
+    ...tool,
+    state: Schema.Literal("output-available"),
+    output: Schema.Json.annotate({
+      description:
+        "What the harness recorded as the answer, as its own data. Null where `input` is, and where it recorded none. A text is the harness's own words where vibest did not find the answers in them; a list has null there",
+    }),
+  }),
   Schema.Struct({ ...tool, state: Schema.Literal("output-error"), errorText: Schema.String }),
 ])
 
@@ -294,26 +305,30 @@ export const toolCall = (call: ToolCall): ToolPart => ({
 
 export interface ToolEnd {
   readonly failed: boolean
-  readonly output?: string | undefined
+  readonly output?: Schema.Json | undefined
+  readonly errorText?: string | undefined
   readonly endedAt?: number | undefined
   readonly exitCode?: number | undefined
   readonly title?: string | undefined
 }
 
-export const toolResult = (part: ToolPart, { failed, output, endedAt, exitCode, title }: ToolEnd): ToolPart => {
+export const toolResult = (
+  part: ToolPart,
+  { failed, output, errorText = "failed", endedAt, exitCode, title }: ToolEnd,
+): ToolPart => {
   const { type, toolName, toolCallId, input, callProviderMetadata } = part
   const base = { type, toolName, toolCallId, input }
 
   const vibest = {
     ...callProviderMetadata.vibest,
-    size: callProviderMetadata.vibest.size + (output?.length ?? 0),
+    size: callProviderMetadata.vibest.size + lengthOf(output),
     ...(endedAt !== undefined && { endedAt }),
     ...(exitCode !== undefined && { exitCode }),
     ...(title !== undefined && { title }),
   }
 
   return failed
-    ? { ...base, state: "output-error", errorText: output ?? "failed", callProviderMetadata: { vibest } }
+    ? { ...base, state: "output-error", errorText, callProviderMetadata: { vibest } }
     : { ...base, state: "output-available", output: output ?? null, callProviderMetadata: { vibest } }
 }
 
@@ -342,15 +357,18 @@ export const summary = (part: Part): Part => {
   switch (part.type) {
     case "file":
       return { ...part, url: "" }
-    case "dynamic-tool":
+    case "dynamic-tool": {
+      const input = HarnessTools.PLANS.has(part.toolName) ? null : part.input
+
       switch (part.state) {
         case "input-available":
-          return { ...part, input: null }
+          return { ...part, input }
         case "output-available":
-          return { ...part, input: null, output: null }
+          return { ...part, input, output: input === null || Predicate.isString(part.output) ? null : part.output }
         case "output-error":
-          return { ...part, input: null, errorText: "failed" }
+          return { ...part, input, errorText: "failed" }
       }
+    }
   }
 
   return part

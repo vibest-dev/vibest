@@ -1,6 +1,7 @@
 import type { Harness } from "@vibest/plugin/builtin"
+import { HarnessTools } from "@vibest/schema/harness-tools"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, Option, Result, Schema } from "effect"
+import { Effect, Option, Predicate, Result, Schema } from "effect"
 import { Base64, Hex } from "effect/encoding"
 import { SqlClient } from "effect/sql"
 
@@ -41,14 +42,41 @@ const Pending = Schema.Struct({
       toolCallId: Schema.optional(Schema.String),
       toolName: Schema.optional(Schema.String),
       args: Schema.optional(Schema.Json),
+      result: Schema.optional(Schema.Json),
     }),
   ),
   providerOptions: Schema.optional(
-    Schema.Struct({ cursor: Schema.optional(Schema.Struct({ pendingToolCallStartedAtMs: Schema.Number })) }),
+    Schema.Struct({
+      cursor: Schema.optional(
+        Schema.Struct({
+          pendingToolCallStartedAtMs: Schema.optional(Schema.Number),
+          requestId: Schema.optional(Schema.String),
+          highLevelToolCallResult: Schema.optional(
+            Schema.Struct({ isError: Schema.Boolean, outputDigest: Schema.optional(Schema.Json) }),
+          ),
+        }),
+      ),
+    }),
   ),
 })
 
 const decodePending = Schema.decodeUnknownOption(Schema.fromJsonString(Pending))
+
+const decodeQuestions = Schema.decodeUnknownOption(HarnessTools.TOOLS.grok.AskQuestion.input)
+
+const decodeAnswers = Schema.decodeUnknownOption(
+  Schema.Struct({
+    success: Schema.Struct({
+      answers: Schema.Array(
+        Schema.Struct({
+          questionId: Schema.String,
+          selectedOptionIds: Schema.Array(Schema.String),
+        }),
+      ),
+    }),
+  }),
+  { onExcessProperty: "error" },
+)
 
 const RECORDED_AS = new Map([
   ["StrReplace", "Edit"],
@@ -64,8 +92,9 @@ interface Turn {
 interface Tool {
   readonly name: string
   readonly input: Readonly<Record<string, number>>
-  readonly output?: (success: Fields, args: Fields) => string
-  readonly detail?: (success: Fields) => Schema.Json
+  readonly given?: (args: Fields) => Schema.JsonObject
+  readonly output?: (success: Fields) => string
+  readonly detail?: (success: Fields, args: Fields) => Schema.Json
   readonly files?: (success: Fields, pictures: Pictures) => ReadonlyArray<T.Attached>
 }
 
@@ -81,30 +110,39 @@ const deleted = (success: Fields) => ({ path: success.text(1), ...countsOf([repl
 
 const TODO_STATES = ["pending", "pending", "in_progress", "completed", "cancelled"]
 
+const statusOf = (todo: Fields) => TODO_STATES[todo.number(3) ?? 0] ?? "pending"
+
 const todoList = (success: Fields) => ({
-  todos: success
-    .inners(1)
-    .map((todo) => ({ content: todo.text(2), status: TODO_STATES[todo.number(3) ?? 0] ?? "pending" })),
+  todos: success.inners(1).map((todo) => ({ content: todo.text(2), status: statusOf(todo) })),
+})
+
+const todosGiven = (args: Fields) => ({
+  todos: args.inners(1).map((todo) => {
+    const content = todo.text(2)
+
+    return { id: todo.text(1), ...(content !== "" && { content }), status: statusOf(todo) }
+  }),
 })
 
 const questionsIn = (args: Fields) =>
   args.inners(2).map((asked) => ({
     id: asked.text(1),
-    question: asked.text(2),
+    prompt: asked.text(2),
     options: asked.inners(3).map((option) => ({ id: option.text(1), label: option.text(2) })),
   }))
 
-const answers = (success: Fields, args: Fields) =>
-  questionsIn(args)
-    .map(({ id, question, options }) => {
-      const answer = success.inners(1).find((each) => each.text(1) === id)
-      const ids = answer?.bytes(2).map((chosen) => decoder.decode(chosen)) ?? []
-      const labels = options.filter((option) => ids.includes(option.id)).map(({ label }) => label)
-      const own = answer?.text(3) ?? ""
+const questionsGiven = (args: Fields) => ({ questions: questionsIn(args) })
 
-      return `"${question}"="${[...labels, ...(own === "" ? [] : [own])].join(", ")}"`
-    })
-    .join("\n")
+const answers = (success: Fields, args: Fields) => ({
+  answers: questionsIn(args).map(({ id, prompt, options }) => {
+    const answer = success.inners(1).find((each) => each.text(1) === id)
+    const ids = answer?.bytes(2).map((chosen) => decoder.decode(chosen)) ?? []
+    const labels = options.filter((option) => ids.includes(option.id)).map(({ label }) => label)
+    const freeformText = answer?.text(3) ?? ""
+
+    return { question: prompt, chosen: labels, ...(freeformText !== "" && { freeformText }) }
+  }),
+})
 
 const printed = (success: Fields) => success.text(10) || success.text(5)
 
@@ -120,8 +158,6 @@ const READ = 8
 
 const MCP = 15
 
-const ASK = 23
-
 const NOTHING = fieldsOf(new Uint8Array())
 
 const TOOLS = new Map<number, Tool>([
@@ -130,7 +166,7 @@ const TOOLS = new Map<number, Tool>([
   [4, { name: "Glob", input: { pattern: 2, path: 1 } }],
   [5, { name: "Grep", input: { pattern: 1, path: 2 } }],
   [READ, { name: "Read", input: { path: 1 }, files: pictureRead }],
-  [9, { name: "UpdateTodos", input: {}, detail: todoList }],
+  [9, { name: "UpdateTodos", input: {}, given: todosGiven, detail: todoList }],
   [10, { name: "ReadTodos", input: {}, detail: todoList }],
   [12, { name: "Edit", input: { path: 1 }, detail: edited }],
   [13, { name: "Ls", input: { path: 1 } }],
@@ -139,7 +175,7 @@ const TOOLS = new Map<number, Tool>([
   [17, { name: "CreatePlan", input: { name: 4, plan: 1 } }],
   [18, { name: "WebSearch", input: { query: 1 } }],
   [19, { name: "Task", input: { description: 1, prompt: 2 } }],
-  [ASK, { name: "AskQuestion", input: { title: 1 }, output: answers }],
+  [23, { name: "AskQuestion", input: { title: 1 }, given: questionsGiven, detail: answers }],
   [24, { name: "Fetch", input: { url: 1 } }],
   [37, { name: "WebFetch", input: { url: 1 } }],
   [1000, { name: "Execute", input: {} }],
@@ -201,7 +237,47 @@ const sizesOf = Effect.fnUntraced(function* (keys: ReadonlyArray<string>) {
   return new Map(rows.map((row) => [row.key, row.size]))
 })
 
-const NO_TURNS = { count: 0, pending: [], turnsIn: () => Effect.succeed([]) }
+const questionsAtRoot = Effect.fnUntraced(function* (ids: ReadonlyArray<Uint8Array>) {
+  if (ids.length === 0) return []
+  const values = yield* valuesOf(ids.map(keyOf))
+  const messages = ids.flatMap((id) => Option.toArray(decodePending(decoder.decode(values.get(keyOf(id))))))
+  const asked = new Map<string, { readonly request: string; readonly input: Schema.Json }>()
+  let request: string | undefined
+
+  return messages.flatMap(({ content, providerOptions }) => {
+    request = providerOptions?.cursor?.requestId ?? request
+
+    return content.flatMap(({ type, toolCallId, toolName, args, result }) => {
+      if (toolName !== "AskQuestion" || toolCallId === undefined) return []
+
+      if (type === "tool-call" && request !== undefined) asked.set(toolCallId, { request, input: args ?? {} })
+      const call = asked.get(toolCallId)
+      const ended = providerOptions?.cursor?.highLevelToolCallResult
+
+      if (type !== "tool-result" || call === undefined) return []
+
+      return [{ ...call, toolCallId, result, failed: ended?.isError === true, digest: ended?.outputDigest }]
+    })
+  })
+})
+
+const answersAtRoot = (input: Schema.Json, digest: Schema.Json | undefined) => {
+  const given = Option.getOrUndefined(decodeQuestions(input))
+  const got = Option.getOrUndefined(decodeAnswers(digest))
+
+  if (given === undefined || got === undefined) return undefined
+
+  return {
+    answers: given.questions.map((asked) => {
+      const ids = got.success.answers.find((each) => each.questionId === asked.id)?.selectedOptionIds ?? []
+      const chosen = asked.options.filter((option) => ids.includes(option.id)).map(({ label }) => label)
+
+      return { question: asked.prompt, chosen }
+    }),
+  }
+}
+
+const NO_TURNS = { count: 0, pending: [], questions: [], turnsIn: () => Effect.succeed([]) }
 
 const version = Effect.fnUntraced(function* () {
   const sql = yield* SqlClient.SqlClient
@@ -236,6 +312,7 @@ const listed = Effect.gen(function* () {
     return {
       count: ids.length,
       pending: fieldsOf(root).bytes(4),
+      questions: fieldsOf(root).bytes(1),
       turnsIn: (first: number, end: number) =>
         Effect.succeed(ids.slice(first, end).map((id, n): Turn => ({ index: first + n, id }))),
     }
@@ -251,6 +328,7 @@ const listed = Effect.gen(function* () {
   return {
     count: last === undefined ? end : end + 1,
     pending: [],
+    questions: [],
     turnsIn: Effect.fnUntraced(function* (from: number, to: number) {
       const first = Math.max(start, from)
       const indexes = Array.from({ length: Math.max(0, Math.min(end, to) - first) }, (_, n) => first + n)
@@ -314,8 +392,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
 
     const at = call.number(60)
     const toolName = field === MCP ? `mcp__${input.server ?? ""}__${input.tool ?? ""}` : tool.name
-    const asked = field === ASK ? { ...input, questions: questionsIn(args) } : input
-    transcript.call(ref, call.number(59), { ref, toolCallId, toolName, input: asked })
+    transcript.call(ref, call.number(59), { ref, toolCallId, toolName, input: { ...input, ...tool.given?.(args) } })
 
     if (result !== undefined) {
       const success = result.inner(1)
@@ -323,8 +400,8 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
       transcript.resolve(toolCallId, {
         at,
         failed: success === undefined,
-        output: () => (success && tool.output?.(success, args)) ?? "",
-        detail: success && tool.detail?.(success),
+        output: () => (success && tool.output?.(success)) ?? "",
+        detail: success && tool.detail?.(success, args),
         files: (success && tool.files?.(success, pictures)) ?? [],
         exitCode: exitCodeOf(field, result),
       })
@@ -403,6 +480,9 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
     })
   }
 
+  const questions = yield* questionsAtRoot(recorded.questions)
+  let next = 0
+
   for (const { at, said, ran } of wanted) {
     const ref = T.refAt(conversation, at)
     const user = blob(said?.bytes(1)[0])
@@ -425,12 +505,16 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
 
     const compactions = new Set(said?.numbers(1001))
     const steps = [...(said?.bytes(2) ?? []), undefined]
+    const stepped = new Set<string>()
 
     steps.forEach((id, n) => {
       const stepAt = at + 1 + n
+      const step = blob(id)
+      const callId = step?.inner(2)?.text(57)
+
+      if (callId) stepped.add(callId)
 
       if (stepAt < from) return
-      const step = blob(id)
 
       if (compactions.has(n))
         transcript.add(
@@ -441,13 +525,29 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
 
       if (step !== undefined) show(T.refAt(conversation, stepAt), step, pictures)
     })
+
+    const request = said?.text(3)
+    const aside = questions.filter((asked) => asked.request === request && !stepped.has(asked.toolCallId))
+    next = at + steps.length + aside.length
+
+    aside.forEach(({ toolCallId, input, result, failed, digest }, n) => {
+      const stepAt = at + steps.length + n
+
+      if (stepAt < from) return
+      const ref = T.refAt(conversation, stepAt)
+      transcript.call(ref, undefined, { ref, toolCallId, toolName: "AskQuestion", input })
+      transcript.resolve(toolCallId, {
+        at: undefined,
+        failed,
+        output: () => (Predicate.isString(result) ? result : ""),
+        detail: answersAtRoot(input, digest) ?? result,
+      })
+    })
   }
 
-  const last = wanted.at(-1)
-
-  if (last !== undefined && to === SqliteFile.END)
+  if (next !== 0 && to === SqliteFile.END)
     for (const pending of recorded.pending.flatMap((json) => Option.toArray(decodePending(decoder.decode(json)))))
-      running(last.at + 1 + (last.said?.bytes(2).length ?? 0), pending)
+      running(next, pending)
 
   return transcript.messages
 })

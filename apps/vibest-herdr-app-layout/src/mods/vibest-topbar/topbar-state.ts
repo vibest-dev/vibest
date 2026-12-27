@@ -1,7 +1,13 @@
 import { entryTabKey, projectTabList, type ProjectTabsState } from "@vibest/state/project-tabs"
-import { environmentPlace, sameSession, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
+import {
+  type EnvironmentPlace,
+  environmentPlace,
+  sameSession,
+  type VibestSession,
+  type VibestState,
+} from "@vibest/state/vibest-model"
 
-import { sessionName } from "../../shared/control-name.ts"
+import { otherComputer, sessionName } from "../../shared/control-name.ts"
 import { type HarnessVisual, harnessVisual, harnessTitle } from "../../shared/harness-visual.ts"
 import { findNode, type LayoutNode, panelMode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 
@@ -10,6 +16,7 @@ export interface TopbarTitle {
   readonly controlName: string
   readonly harness: HarnessVisual | null
   readonly closable: boolean
+  readonly machine: string | null
 }
 
 export interface TopbarState {
@@ -24,7 +31,10 @@ export interface TopbarStateInput {
   readonly projectTabs: ProjectTabsState
   readonly activeProjectKey: string | null
   readonly focused: VibestSession | null
-  readonly terminal: string | null
+  readonly terminal: {
+    readonly title: string
+    readonly member: Pick<EnvironmentPlace, "environmentId" | "label">
+  } | null
   readonly state: VibestState
 }
 
@@ -34,10 +44,14 @@ const SHELL: HarnessVisual = { icon: "icons/shell.svg", tint: true, label: "Term
 const topbarTitle = (input: TopbarStateInput): TopbarTitle | null => {
   if (input.activeProjectKey === null || input.page === "home") return null
 
-  if (input.page === "start") return { text: NEW_SESSION, controlName: NEW_SESSION, harness: null, closable: true }
+  if (input.page === "start")
+    return { text: NEW_SESSION, controlName: NEW_SESSION, harness: null, closable: true, machine: null }
 
-  if (input.focused === null && input.terminal !== null)
-    return { text: input.terminal, controlName: input.terminal, harness: SHELL, closable: false }
+  if (input.focused === null && input.terminal !== null) {
+    const { title, member } = input.terminal
+
+    return { text: title, controlName: title, harness: SHELL, closable: false, machine: otherComputer(member) }
+  }
 
   const list = projectTabList(input.projectTabs, input.activeProjectKey)
   const entry = list.entries.find((item) => entryTabKey(item) === list.activeKey)
@@ -53,7 +67,9 @@ const topbarTitle = (input: TopbarStateInput): TopbarTitle | null => {
   const { environmentId, sessionId } = shown
   const name = sessionName({ environmentId, sessionId, title: text }, label)
 
-  return { text, controlName: harnessTitle(name, harness), harness, closable: false }
+  const machine = otherComputer({ environmentId, label })
+
+  return { text, controlName: harnessTitle(name, harness), harness, closable: false, machine }
 }
 
 export const topbarState = (input: TopbarStateInput): TopbarState => {

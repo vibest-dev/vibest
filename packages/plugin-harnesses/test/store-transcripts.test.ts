@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Transcript as T } from "@vibest/schema/transcript"
 import type { Schema } from "effect"
 import { Effect, Layer, Predicate } from "effect"
 import { Hex } from "effect/encoding"
@@ -188,6 +189,126 @@ describe("conversations read from a harness's database", () => {
         assert.deepStrictEqual(yield* readFrom(reader, "", "c1", 0), messages.slice(0, 1))
         assert.deepStrictEqual(yield* readFrom(reader, "", "c1", 3), [])
       }).pipe(Effect.provide(memorySqlOnly)),
+  )
+
+  it.effect("Grok: a question recorded beside its turn's steps is shown in that turn", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)`
+      yield* sql`CREATE TABLE cursorDiskKV (key TEXT UNIQUE, value BLOB)`
+
+      const options = [
+        { id: "red", label: "Red" },
+        { id: "blue", label: "Blue" },
+      ]
+
+      const args = { questions: [{ id: "color", prompt: "Which color?", options }] }
+      const ofTool = { toolName: "AskQuestion" }
+
+      const user = (requestId?: string) => ({
+        content: [{ type: "text", text: "Ask me" }],
+        providerOptions: { cursor: { ...(requestId !== undefined && { requestId }) } },
+      })
+
+      const asked = (toolCallId: string, result: string, outputDigest?: Schema.Json) => [
+        { content: [{ type: "tool-call", ...ofTool, toolCallId, args }] },
+        {
+          content: [{ type: "tool-result", ...ofTool, toolCallId, result }],
+          providerOptions: {
+            cursor: {
+              highLevelToolCallResult: {
+                isError: outputDigest === undefined,
+                ...(outputDigest !== undefined && { outputDigest }),
+              },
+            },
+          },
+        },
+      ]
+
+      const chose = (answer: Schema.JsonObject) => ({ success: { answers: [{ questionId: "color", ...answer }] } })
+
+      const records = [
+        user(),
+        ...asked("unlinked", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        user("r1"),
+        ...asked("stepped", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        ...asked("beside", "Selected red", chose({ selectedOptionIds: ["red"] })),
+        user("r2"),
+        ...asked("unseen", "Wrote green", chose({ selectedOptionIds: [], words: "green" })),
+        ...asked("cut", "Interrupted"),
+      ]
+
+      const option = (id: string, label: string): Fields => [
+        [1, id],
+        [2, label],
+      ]
+
+      const question: Fields = [
+        [1, "color"],
+        [2, "Which color?"],
+        [3, option("red", "Red")],
+        [3, option("blue", "Blue")],
+      ]
+
+      const answer: Fields = [
+        [1, "color"],
+        [2, "blue"],
+      ]
+
+      const call: Fields = [
+        [
+          23,
+          [
+            [1, [[2, question]]],
+            [2, [[1, [[1, answer]]]]],
+          ],
+        ],
+        [57, "stepped"],
+      ]
+
+      const first = records.length
+      const turn = (...fields: Fields): Fields => [[1, [[1, blobId(first)], ...fields]]]
+
+      const blobs: ReadonlyArray<Exclude<Value, number>> = [
+        ...records.map((record) => JSON.stringify(record)),
+        [[1, "Ask me"]],
+        [[1, [[1, "Looking."]]]],
+        [[2, call]],
+        [[2, [[1, blobId(first)]]]],
+        turn([2, blobId(first + 1)], [2, blobId(first + 2)], [3, "r1"]),
+        turn([3, "r2"]),
+        [
+          ...records.map((_, n): readonly [number, Value] => [1, blobId(n)]),
+          [8, blobId(first + 3)],
+          [8, blobId(first + 4)],
+          [8, blobId(first + 5)],
+        ],
+      ]
+
+      yield* Effect.forEach(
+        blobs,
+        (value, n) =>
+          sql`INSERT INTO cursorDiskKV VALUES (${`agentKv:blob:${Hex.encode(blobId(n))}`}, ${bytesOf(value)})`,
+      )
+      yield* sql`INSERT INTO ItemTable VALUES ('agentHost:sessionManifest', ${JSON.stringify({ manifestVersion: 1, latestRootBlobIdHex: Hex.encode(blobId(blobs.length - 1)) })})`
+
+      const shown = (chosen: string) =>
+        `tool:AskQuestion:output-available:${JSON.stringify({ answers: [{ question: "Which color?", chosen: [chosen] }] })}:Question`
+
+      assert.deepStrictEqual(conversation(yield* readFrom(grokReader(opened(sql)), "", "c1", 0)), [
+        ["user", ["text:!Ask me", "tool:Shell:input-available::Ask me"]],
+        ["user", ["text:Ask me"]],
+        ["assistant", ["text:Looking.", shown("Blue"), shown("Red")]],
+        ["user", ["text:Ask me"]],
+        [
+          "assistant",
+          [
+            `tool:AskQuestion:output-available:${JSON.stringify("Wrote green")}:Question`,
+            "tool:AskQuestion:output-error:Interrupted:Question",
+          ],
+        ],
+      ])
+    }).pipe(Effect.provide(memorySqlOnly)),
   )
 
   it.effect(
@@ -424,6 +545,20 @@ describe("conversations read from a harness's database", () => {
         const messages = yield* read(0)
         assert.strictEqual(yield* reader.version("", "c1"), Hex.encode(blobId(21)))
 
+        const todos = JSON.stringify({
+          todos: [
+            { content: "Fix the sum", status: "completed" },
+            { content: "Run the tests", status: "in_progress" },
+          ],
+        })
+
+        const answers = JSON.stringify({
+          answers: [
+            { question: "Which wait?", chosen: [], freeformText: "40 seconds" },
+            { question: "Whom do we tell?", chosen: ["The shop", "The warehouse"] },
+          ],
+        })
+
         assert.deepStrictEqual(conversation(messages), [
           ["user", ["text:Fix the failing test", "file:image/png:data:image/png;base64,aGk="]],
           [
@@ -435,7 +570,7 @@ describe("conversations read from a harness's database", () => {
               `tool:Edit:output-available::${path}`,
               `edit:${path}:+2-1`,
               "tool:Read:output-error:failed:/work/repo/missing.ts",
-              "tool:UpdateTodos:output-available:✓ Fix the sum\n→ Run the tests:To-dos · Run the tests · 2 of 2",
+              `tool:UpdateTodos:output-available:${todos}:To-dos · Run the tests · 2 of 2`,
               "notice:compacted:The conversation was compacted",
             ],
           ],
@@ -448,7 +583,7 @@ describe("conversations read from a harness's database", () => {
               "tool:Ls:output-available::/work/repo",
               "tool:Read:output-available::/work/repo/logo.png",
               `file:image/png:${picture}`,
-              'tool:AskQuestion:output-available:"Which wait?"="40 seconds"\n"Whom do we tell?"="The shop, The warehouse":Question',
+              `tool:AskQuestion:output-available:${answers}:Question`,
               "text:Done.",
             ],
           ],
@@ -463,7 +598,7 @@ describe("conversations read from a harness's database", () => {
             questions: [
               {
                 id: "wait",
-                question: "Which wait?",
+                prompt: "Which wait?",
                 options: [
                   { id: "w0", label: "10 seconds" },
                   { id: "w1", label: "25 seconds" },
@@ -471,7 +606,7 @@ describe("conversations read from a harness's database", () => {
               },
               {
                 id: "tell",
-                question: "Whom do we tell?",
+                prompt: "Whom do we tell?",
                 options: [
                   { id: "t0", label: "The shop" },
                   { id: "t1", label: "The warehouse" },
@@ -480,6 +615,8 @@ describe("conversations read from a harness's database", () => {
             ],
           },
         })
+        const question = messages.at(-1)!.parts.at(-2)!
+        assert.deepStrictEqual(T.summary(question), question)
         assert.deepStrictEqual(yield* read(2_000_001), messages.slice(-1))
 
         yield* manifest(1, 13)

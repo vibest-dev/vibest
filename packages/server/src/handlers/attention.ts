@@ -12,7 +12,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attention", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, readProject, actor } = yield* CallerChecks.Service
+    const { project: scope, projectOfItem, readProject, actor } = yield* CallerChecks.Service
     const attention = yield* AttentionStore.Service
     const ui = yield* AttentionUi.Service
     const sessions = yield* Session.Service
@@ -37,25 +37,28 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("experimental.attention.ui", ({ params }) =>
         Effect.gen(function* () {
-          const project = yield* scope("experimental.attention.ui")
+          const projectId = yield* projectOfItem("experimental.attention.ui", attention.anywhere(params.attentionId))
 
-          return yield* ui.read(project.id, params.attentionId)
+          return yield* ui.read(projectId, params.attentionId)
         }),
       )
       .handle("attention.resolve", ({ payload }) =>
         Effect.gen(function* () {
           const by = yield* actor
 
-          const project = yield* scope("attention.resolve")
+          const projectId =
+            payload.attentionId === undefined
+              ? (yield* scope("attention.resolve")).id
+              : yield* projectOfItem("attention.resolve", attention.anywhere(payload.attentionId))
 
           if (payload.message === undefined)
-            return pageReply({ data: yield* attention.resolve(project.id, payload, by) })
-          const item = yield* attention.answerable(project.id, payload)
+            return pageReply({ data: yield* attention.resolve(projectId, payload, by) })
+          const item = yield* attention.answerable(projectId, payload)
           yield* sessions
             .send(item.sessionId, payload.message, by, undefined, undefined, item)
             .pipe(Effect.catchTag("RequestConflict", Effect.die))
 
-          return pageReply({ data: [yield* attention.get(project.id, item.attentionId)] })
+          return pageReply({ data: [yield* attention.get(projectId, item.attentionId)] })
         }),
       )
       .handle("attention.list", ({ query }) =>

@@ -9,6 +9,7 @@ import {
   type StartIssue,
   type StartPlace,
   type StartRequest,
+  startAmong,
   type StartTask,
 } from "@vibest/state/project-page"
 import { isProjectSpace, local, newWorkMember, projectSpace, TAB_PREFIX } from "@vibest/state/project-space"
@@ -24,11 +25,24 @@ import {
 import { type ProjectTerminal, projectTerminals } from "@vibest/state/space-tabs"
 import { sameSession, type SessionRef, STATUS_TONE, STATUS_LABEL, type VibestSession } from "@vibest/state/vibest-model"
 import { type AsyncContext, type Context, type Element } from "gpui-kit"
-import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
+import {
+  checking,
+  hc,
+  notify,
+  openOverlay,
+  type PaneInfo,
+  panes,
+  run,
+  setShared,
+  shared,
+  type SpaceInfo,
+  spaces,
+} from "herdr"
 
 import { readable } from "./controls.ts"
+import { firstPageNow } from "./first-start-now.ts"
 import { type Selected, tabInFront } from "./focus-target.ts"
-import { HUB_PAGES, type HubPage } from "./hub-data.ts"
+import type { HubPage } from "./hub-data.ts"
 import { findNode, MAIN, PROJECT_HOME, RIGHT_PANEL, WORKSPACE, panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
@@ -36,15 +50,15 @@ import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPane
 import { closeActivePanelTab, setPanelMode, updatePanel } from "./panel-tabs.ts"
 import type { MainChild, ProjectPage } from "./project-page.ts"
 import {
+  feed,
+  hubPage,
   memberKeyOf,
   projectHomeKey,
   projectPageKey,
   selected,
-  startPlace,
-  startPlaces,
   startRequest,
 } from "./project-selection.ts"
-import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewBelowHub } from "./project-space.ts"
+import { moveCommand, nativeTabTitle, opensByPeek, spaceUpkeep, tabSessionRef, viewShown } from "./project-space.ts"
 import {
   activeFocus,
   focusedVibestSession,
@@ -55,6 +69,7 @@ import {
   removeProjectTab,
   sessionTabEntryFrom,
 } from "./project-tabs-store.ts"
+import { startPlace, startPlaces } from "./start-places.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { launch, linkIssue } from "./vibest-source.ts"
@@ -77,7 +92,7 @@ const PENDING_LAUNCH_MS = 30_000
 
 const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.session.sessionId}`
 
-export { projectHomeKey, projectPageKey, selected, type Selected, startPlace, type StartPlace, startRequest }
+export { hubPage, projectHomeKey, projectPageKey, selected, type Selected, startPlace, type StartPlace, startRequest }
 
 export interface ProjectRef {
   readonly key: string
@@ -146,23 +161,27 @@ export const syncProjectPage = (page: ProjectPage, allSpaces: readonly SpaceInfo
   return target
 }
 
-export type ViewMode = "project" | "space" | "hub"
+export type ViewMode = "project" | "space" | "hub" | "first"
 
 const VIEW_CHILD = new Map<ViewMode, string>([
   ["project", "project-view"],
   ["space", "space-view"],
   ["hub", "hub-view"],
+  ["first", "first-view"],
 ])
 
-export const hubPage = (): HubPage | null => HUB_PAGES.find((page) => page === shared(SIGNAL.hubPage)) ?? null
-
 const leaveHub = (): void => {
+  if (shared(SIGNAL.startAsked)) setShared(SIGNAL.startAsked, null)
+
   if (hubPage() !== null) setShared(SIGNAL.hubPage, null)
 }
 
-export const viewMode = (): ViewMode => (hubPage() === null ? viewBelowHub(projectPageKey(), spaces()) : "hub")
+export const viewMode = (): ViewMode =>
+  viewShown(hubPage() !== null, checking() ? null : firstPageNow(), projectPageKey(), spaces())
 
 export const followView = (): boolean => {
+  if (shared(SIGNAL.startAsked) && feed.listed.note === "") setShared(SIGNAL.startAsked, null)
+
   const child = VIEW_CHILD.get(viewMode())!
 
   if (findNode(liveLayout(), WORKSPACE)?.active === child) return false
@@ -195,11 +214,17 @@ const showStart = (request: StartRequest | null): void => {
 }
 
 export const showHub = (page: HubPage): void => {
+  setShared(SIGNAL.startAsked, null)
   setShared(SIGNAL.hubPage, page)
   followView()
 }
 
 export const showTabs = (): void => showStart(null)
+
+export const askStartVibest = (): void => {
+  setShared(SIGNAL.startAsked, "asked")
+  followView()
+}
 
 export interface HubItem {
   readonly environmentId: string
@@ -391,7 +416,12 @@ export const newTop = (
   fresh: boolean,
   environmentId: string = group.members[0]!.environmentId,
   task?: StartTask,
+  behindPopup = false,
 ): void => {
+  const panelKey = memberKeyOf(group.members[0]!)
+
+  if (group.sessions.length === 0 && !(panelKey in viewState.panels.get())) updatePanel({ active: "agents" }, panelKey)
+
   remember(group.key)
   showStart({
     key: group.key,
@@ -402,7 +432,7 @@ export const newTop = (
     launched: null,
     originTab: activeTab(spaces()),
     task,
-    opened: Math.random(),
+    opened: behindPopup ? undefined : Math.random(),
   })
 }
 
@@ -708,7 +738,7 @@ export const closeActiveTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
-  if (viewMode() === "hub") return
+  if (viewMode() === "hub" || viewMode() === "first") return
 
   if (viewMode() === "space") {
     run("tab.close")
@@ -814,10 +844,23 @@ const followHeld = (groups: readonly ProjectGroup[], cx: Context): void => {
   else if (next?.address) showMain(next.address, group, next, cx)
 }
 
+const followStart = (groups: readonly ProjectGroup[]): StartRequest | null => {
+  const start = startRequest()
+  const group = groups.find((g) => g.key === start?.key)
+
+  if (!start || !group) return start
+
+  const next = startAmong(start, startPlaces(group))
+
+  if (JSON.stringify(next) !== JSON.stringify(start)) setStart(next)
+
+  return next
+}
+
 export const followProjects = (groups: readonly ProjectGroup[], moving: Set<string>, cx: Context): void => {
   keepSpaces(groups, moving, cx)
 
-  const start = startRequest()
+  const start = followStart(groups)
 
   for (const group of groups) {
     const wanted = followedTop(group, start)

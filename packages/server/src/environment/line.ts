@@ -306,7 +306,10 @@ const make = Effect.gen(function* () {
             ),
           ),
         report: call(greet),
-        outbox: stream(Stream.unwrap(withHeaders(client["server.remote"]["remote.outbox"](), peer()))),
+        outbox: Stream.unwrap(withHeaders(client["server.remote"]["remote.outbox"](), peer())).pipe(
+          Stream.interruptWhen(gone),
+          Stream.catch(() => Stream.empty),
+        ),
         ack: (itemIds) => call(withHeaders(client["server.remote"]["remote.ack"]({ payload: { itemIds } }), peer())),
         events: (types) =>
           stream(

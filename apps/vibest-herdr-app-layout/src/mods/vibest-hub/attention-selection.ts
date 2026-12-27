@@ -71,5 +71,9 @@ export const answerFor = (group: ProjectGroup | null, item: VibestAttention, dis
 
   const target = group === null || item.sessionId === null ? null : attentionTarget(group, item)
 
-  return { context, canAnswer: !disconnected && item.sessionId !== null, target: target?.session ? target : null }
+  return {
+    context,
+    canAnswer: !disconnected && item.sessionId !== null,
+    target: !disconnected && target?.session ? target : null,
+  }
 }

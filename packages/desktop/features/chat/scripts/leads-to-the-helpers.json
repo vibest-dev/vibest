@@ -261,14 +261,50 @@
               "type": "dynamic-tool",
               "toolName": "TodoWrite",
               "toolCallId": "toolu_04",
-              "input": null,
+              "input": {
+                "todos": [
+                  {
+                    "content": "Find the wait",
+                    "status": "completed",
+                    "activeForm": "Finding the wait"
+                  },
+                  {
+                    "content": "Cover a wait of zero",
+                    "status": "in_progress",
+                    "activeForm": "Covering a wait of zero"
+                  },
+                  {
+                    "content": "Open a pull request",
+                    "status": "pending",
+                    "activeForm": "Opening a pull request"
+                  }
+                ]
+              },
               "state": "output-available",
-              "output": null,
+              "output": {
+                "newTodos": [
+                  {
+                    "content": "Find the wait",
+                    "status": "completed",
+                    "activeForm": "Finding the wait"
+                  },
+                  {
+                    "content": "Cover a wait of zero",
+                    "status": "in_progress",
+                    "activeForm": "Covering a wait of zero"
+                  },
+                  {
+                    "content": "Open a pull request",
+                    "status": "pending",
+                    "activeForm": "Opening a pull request"
+                  }
+                ]
+              },
               "callProviderMetadata": {
                 "vibest": {
                   "ref": "c41:3000",
                   "size": 210,
-                  "title": "To-dos · Cover a wait of zero · 2 of 3",
+                  "title": "TodoWrite",
                   "kind": "other",
                   "startedAt": 1799999885000,
                   "endedAt": 1799999885000

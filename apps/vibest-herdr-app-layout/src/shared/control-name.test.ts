@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { controlName, environmentName, sessionName, withControlNames } from "./control-name.ts"
+import { controlName, environmentName, otherComputer, sessionName, withControlNames } from "./control-name.ts"
 
 describe("accessible control names", () => {
   it("distinguishes repeated actions by target and environment", () => {
@@ -45,7 +45,9 @@ describe("accessible control names", () => {
   it("never speaks fallback session or environment IDs", () => {
     const entry = { title: "ses_1", sessionId: "ses_1", environmentId: "remote" }
 
-    expect(environmentName({ environmentId: "remote", label: "remote" }, "Local")).toBe("Remote environment")
+    expect(environmentName({ environmentId: "remote", label: "remote" })).toBe("Remote environment")
+    expect(otherComputer({ environmentId: "remote", label: "studio" })).toBe("studio")
+    expect(otherComputer({ environmentId: "local", label: null })).toBeNull()
     expect(sessionName(entry, entry.environmentId)).toBe("Untitled session")
     expect(sessionName(entry, "Studio (remote)")).toBe("Untitled session on Studio")
   })

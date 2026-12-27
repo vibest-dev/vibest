@@ -11,7 +11,7 @@ use vibest_client::checkout::Checkout;
 use vibest_client::store::{ProjectData, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
-use vibest_state::focus::{FocusItem, FocusKind};
+use vibest_state::focus::{FocusItem, FocusKind, working_among};
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::model::{HERE, failure, is_disconnected};
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
@@ -79,7 +79,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             p.done,
             cards(&focus.to_review),
         ))
-        .child(elsewhere(focus.working.len(), data.open_issues, &p));
+        .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p));
     scrolls(app, "overview", page, &k)
 }
 

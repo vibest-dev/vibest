@@ -30,8 +30,11 @@ export const withControlNames = <T>(
 const placeLabel = (environmentId: string, label?: string | null): string | undefined =>
   label === environmentId ? undefined : label?.replace(` (${environmentId})`, "")
 
-export const environmentName = (place: Pick<EnvironmentPlace, "environmentId" | "label">, local: string): string =>
-  place.label === null ? local : (placeLabel(place.environmentId, place.label) ?? "Remote environment")
+export const environmentName = (place: Pick<EnvironmentPlace, "environmentId" | "label">): string =>
+  place.label === null ? "This computer" : (placeLabel(place.environmentId, place.label) ?? "Remote environment")
+
+export const otherComputer = (place: Pick<EnvironmentPlace, "environmentId" | "label">): string | null =>
+  place.label === null ? null : environmentName(place)
 
 export const projectName = (group: ProjectGroup): string => {
   const member = group.members[0]

@@ -18,6 +18,7 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import {
   environmentPlace,
+  cannotWatch,
   isDisconnected,
   sessionKey,
   type VibestSession,
@@ -76,6 +77,7 @@ import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention
 import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
 import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
+import { markdown, plain, ShownBodies } from "./selectable-text.ts"
 
 const PAGE_TOP = 2
 const PAGE_X = 16
@@ -139,6 +141,7 @@ export default class Hub extends View {
   selection: AttentionSelection
   issue: AskedIssue | null
   asker: { key: string; session: AskContext | null } | null
+  bodies: ShownBodies
   selectedAutomation: string | null
   hovered: string | null
   opened: Set<string>
@@ -153,6 +156,7 @@ export default class Hub extends View {
     this.selection = new AttentionSelection()
     this.issue = null
     this.asker = null
+    this.bodies = new ShownBodies()
     this.selectedAutomation = null
     this.hovered = null
     this.opened = new Set()
@@ -456,7 +460,7 @@ export default class Hub extends View {
   }
 
   askDetail(t: Theme, state: VibestState, group: ProjectGroup | null, item: VibestAttention, kept: boolean): Element {
-    const machine = environmentName(environmentPlace(state, item.environmentId), "This machine")
+    const machine = environmentName(environmentPlace(state, item.environmentId))
     const disconnected = isDisconnected(state, item.environmentId)
     const issue = this.issueOfItem(item, disconnected)
 
@@ -476,7 +480,10 @@ export default class Hub extends View {
     const closed = kept && !sending
 
     const prose = (id: string, text: string): Element =>
-      div().text_size(BODY).text_color(t.foreground).child(TextView.markdown(id, text).raw_html(false).selectable(true))
+      div()
+        .text_size(BODY)
+        .text_color(t.foreground)
+        .child(markdown(t, this.bodies, item.attentionId, id, text))
 
     const open =
       group === null || target === null
@@ -495,7 +502,12 @@ export default class Hub extends View {
 
     const parts =
       shown?.state === "drawn" && tree
-        ? drawnUi(t, item, shown, tree, { sending, closed, answer: (message, cx) => this.send(item, message, cx) })
+        ? drawnUi(t, item, shown, tree, {
+            sending,
+            closed,
+            bodies: this.bodies,
+            answer: (message, cx) => this.send(item, message, cx),
+          })
         : null
 
     const answer = parts
@@ -507,9 +519,10 @@ export default class Hub extends View {
             .child(
               div()
                 .flex_1()
+                .min_w(0)
                 .text_size(META)
                 .text_color(t.muted)
-                .child("Couldn't load the form: " + shown.why),
+                .child(plain("attention-failed-" + key, "Couldn't load the form: " + shown.why)),
             )
             .child(
               actionPill(t, "attention-retry", "Try again", "Try again", false, false, (cx) => {
@@ -529,7 +542,7 @@ export default class Hub extends View {
                   .text_color(t.muted)
                   .child(
                     disconnected
-                      ? `${machine} is disconnected. Answer when it is back.`
+                      ? `${cannotWatch(state.note) ? state.note : `${machine} is disconnected`}. Answer when it is back.`
                       : item.sessionId === null
                         ? "No session asked this, so there is no one to answer. Resolve it when it is done."
                         : "No form for this one. Answer in the session, in your own words.",
@@ -556,7 +569,7 @@ export default class Hub extends View {
               .text_size(SECTION)
               .font_semibold()
               .text_color(disconnected ? t.dim : t.foreground)
-              .child(item.summary),
+              .child(plain("attention-summary-" + key, item.summary)),
           ),
       )
       .when(issueLine !== null, (el) =>
@@ -644,6 +657,7 @@ export default class Hub extends View {
                 this.selection.closed,
                 this.questions.status(state, chosen.agent.session),
                 this.cx,
+                this.bodies,
               )
             : this.askDetail(t, state, group, chosen, this.selection.closed),
         ),
@@ -708,7 +722,7 @@ export default class Hub extends View {
 
   autoDetail(t: Theme, state: VibestState, group: ProjectGroup | null, automation: HubAutomation): Element {
     const now = Date.now()
-    const machine = environmentName(environmentPlace(state, automation.environmentId), "This machine")
+    const machine = environmentName(environmentPlace(state, automation.environmentId))
     const disconnected = isDisconnected(state, automation.environmentId)
     const status = disconnected ? "disconnected" : (STATUS_TEXT.get(automation.status) ?? automation.status)
     const id = automation.automationId

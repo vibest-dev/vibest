@@ -76,6 +76,23 @@ fn step(id: &str, kind: &str, title: &str, (seconds, took): (i64, i64)) -> Value
         "input": null, "output": null, "callProviderMetadata": { "vibest": facts } })
 }
 
+/// The same step as one that Claude Code has for the person, with its own data.
+fn own(mut step: Value, tool: &str, input: Value, output: Value) -> Value {
+    (step["toolName"], step["input"], step["output"]) = (json!(tool), input, output);
+    step
+}
+
+/// A list of to-dos that Claude Code wrote.
+fn todos(id: &str, at: (i64, i64)) -> Value {
+    let todos = json!([
+        { "content": "Find the wait", "status": "completed", "activeForm": "Finding the wait" },
+        { "content": "Cover a wait of zero", "status": "in_progress", "activeForm": "Covering a wait of zero" },
+        { "content": "Open a pull request", "status": "pending", "activeForm": "Opening a pull request" },
+    ]);
+    let (input, output) = (json!({ "todos": todos }), json!({ "newTodos": todos }));
+    own(step(id, "other", "TodoWrite", at), "TodoWrite", input, output)
+}
+
 fn running(mut step: Value) -> Value {
     step["state"] = json!("input-available");
     let step_facts = step["callProviderMetadata"]["vibest"].as_object_mut();
@@ -173,7 +190,7 @@ fn works(app: &mut App) {
             70,
             json!([
                 says("I look at what the test does with a wait of zero."),
-                step("b0", "other", "To-dos · Cover a wait of zero · 2 of 3", (65, 0)),
+                todos("b0", (65, 0)),
                 step("b1", "read", "test/retry.test.ts", (60, 0)),
                 step("b2", "search", "setTimeout\\(", (55, 1)),
                 step("b3", "read", "src/retry.ts", (50, 0)),
@@ -239,9 +256,24 @@ fn answered(app: &mut App) {
 fn steps(app: &mut App) {
     let test = failed(step("a2", "command", "pnpm test retry", (390, 5)), 1, "");
     let edit = step("a5", "edit", "packages/core/src/retry.ts", (360, 0));
-    let question = step("a6", "other", "Question", (350, 4));
-    let plan = step("a8", "other", "Plan", (346, 1));
-    let todos = step("a7", "other", "To-dos · Cover a wait of zero · 2 of 3", (345, 0));
+    let asked = json!([
+        { "question": "How long should it wait?", "options": [{ "label": "One second" }, { "label": "Two seconds" }] },
+        { "question": "Should it say so?", "options": [{ "label": "Yes" }, { "label": "No" }] },
+    ]);
+    let question = own(
+        step("a6", "other", "AskUserQuestion", (350, 4)),
+        "AskUserQuestion",
+        json!({ "questions": asked }),
+        json!({ "questions": asked, "answers": { "How long should it wait?": "Two seconds" } }),
+    );
+    let plan = |input: Value, output: Value| {
+        own(
+            step("a8", "other", "ExitPlanMode", (346, 1)),
+            "ExitPlanMode",
+            input,
+            output,
+        )
+    };
     let messages = json!([
         given(1, 1, 400, "The retry test fails. Fix it.", person()),
         message(
@@ -258,28 +290,14 @@ fn steps(app: &mut App) {
                 edit,
                 { "type": "data-vibest-edit", "data": { "toolCallId": "a5", "path": "src/retry.ts", "added": 1, "removed": 1 } },
                 question,
-                plan,
-                todos,
+                plan(Value::Null, Value::Null),
+                todos("a7", (345, 0)),
                 says("Fixed."),
             ])
         ),
     ]);
-    let whole = |mut step: Value, input: Value, output: &str| {
-        (step["input"], step["output"]) = (input, json!(output));
-        step
-    };
-    let asked = [
-        json!({ "question": "How long should it wait?" }),
-        json!({ "question": "Should it say so?" }),
-    ];
-    let chosen = r#"User has answered your questions: "How long should it wait?"="Two seconds". You can now continue."#;
     let steps = "# Wait in milliseconds\n\n1. Change `wait()` in **retry.ts**\n2. Cover a wait of zero";
-    let list = "✓ Find the wait\n→ Cover a wait of zero\n○ Open a pull request";
-    let parts = json!({
-        "a6": whole(question.clone(), json!({ "questions": asked }), chosen),
-        "a8": whole(plan.clone(), json!({ "plan": steps }), "User has approved your plan."),
-        "a7": whole(todos.clone(), json!({}), list),
-    });
+    let parts = json!({ "a8": plan(json!({ "plan": steps }), json!({ "plan": steps })) });
     let ends = json!([end(1, 400, 340, "completed")]);
     let open = ["turn-1/worked", "a6", "a7", "a8"];
     play(app, &chat(messages, ends), AgentStatus::Idle, &open, parts);
