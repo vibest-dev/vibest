@@ -57,7 +57,11 @@ a person can ask for one in the [desktop client](desktop.md).
 
 An agent restarted after `vibest server restart` (U23) resumes the same conversation in a new pane, with a new
 harness process and the new integration version. If it was working, it gets the continuation message in U2. If it
-was idle, it resumes on its next message.
+was idle, it is opened again at once and stands idle: it gets no message, starts no execution and asks its model nothing.
+An agent started by another agent opens after the one that started it, in the same place as after a message. A limit on
+running harnesses ([S9](sessions.md#s9-a-limit-on-running-harnesses)) holds: interrupted work comes first,
+and an idle agent for which there is no room right then stays closed until its next message. An agent that was stopped
+before the restart stays stopped.
 
 ## U23. Restarting every agent
 

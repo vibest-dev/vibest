@@ -71,13 +71,24 @@ export const idle = (w: World, id: string) =>
     120_000,
   )
 
-export const idleStoppedThenWoken = async (
+export const idleReopenedThenAsked = async (
   w: World,
   id: string,
   oldPid: number,
   send: (args: ReadonlyArray<string>) => Promise<string>,
 ) => {
   await stoppedForRestart(w, id, oldPid)
+  await until(
+    `the idle session ${id} open again`,
+    () =>
+      rows(
+        w,
+        "SELECT id FROM process WHERE session_id = ? AND ended_at IS NULL AND ready_at IS NOT NULL AND pid != ?",
+        id,
+        oldPid,
+      ).length > 0,
+    120_000,
+  )
   expect(continueRows(w, id) === 0, `the idle session ${id} was sent the continue message`)
   await send(["send", id, "--", ask("woken")])
 }
@@ -203,7 +214,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest server restart --agents), and that command restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its idle Pi subagent gets no continue message and resumes in a new pane on its next message",
+      "vibest upgrade: vibestd is replaced; No keeps an old Pi root session mid-execution (its old protocol is told to run vibest server restart --agents), and that command restarts it in a new pane on the same session and conversation, its inbox continues the execution, and messages still arrive; its idle Pi subagent gets no continue message and is opened again in a new pane, where it takes its next message",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -328,7 +339,7 @@ const checks: ReadonlyArray<Check> = [
 
         const yes = await restart(repo, "--agents")
         expect(RESTARTING.test(yes), `the agents were not handed to vibestd for a restart: ${yes}`)
-        await idleStoppedThenWoken(w, zero, subBefore.pid!, (args) => w.ok(args, { cwd: repo, env }))
+        await idleReopenedThenAsked(w, zero, subBefore.pid!, (args) => w.ok(args, { cwd: repo, env }))
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -401,7 +412,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and stops an old idle Pi subagent without a continue message, and its next message resumes it on the same conversation, as a new process in a new pane; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and opens an old idle Pi subagent again without a continue message on the same conversation, as a new process in a new pane, where it takes its next message; a late execution end from the old process is dropped",
     run: async (w) => {
       needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
@@ -463,13 +474,12 @@ const checks: ReadonlyArray<Check> = [
         await point(binary)
         const out = await restart(repo)
         expect(
-          /Restart \d+ agents?\? .*\d+ idle resumes? on (its|their) next message\. \[(y\/N|Y\/n)\]/.test(out) &&
-            RESTARTING.test(out),
+          /Restart \d+ agents?\? .*\d+ idle reopens?\. \[(y\/N|Y\/n)\]/.test(out) && RESTARTING.test(out),
           `the subagent was not offered for a restart: ${out}`,
         )
         const serverAfter = await w.serverPid()
         expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
-        await idleStoppedThenWoken(w, id, before.pid!, (args) => w.ok(args, { cwd: repo, env }))
+        await idleReopenedThenAsked(w, id, before.pid!, (args) => w.ok(args, { cwd: repo, env }))
         await until(
           "the subagent restarted on this integration",
           () => {

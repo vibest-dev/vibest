@@ -3,9 +3,9 @@
 //! Going from agent to agent, and where a helper shows: in a tab, in a pane beside others, or only under the session
 //! that started it.
 
-use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
+use vibest_state::agents::{agent_after, agent_order, has_ended};
 use vibest_state::identity::RowId;
-use vibest_state::model::{AgentStatus, Session};
+use vibest_state::model::{AgentStatus, Session, environment_down};
 use vibest_state::session_archive::is_archived;
 use vibest_state::split_layout::Side;
 use vibest_terminal::place::Place;
@@ -59,7 +59,16 @@ impl Store {
 
     /// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
     pub fn status_of(&self, pane: &RowId) -> Option<AgentStatus> {
-        pane_status(&self.groups, self.terminals.as_ref(), pane)
+        match pane.address() {
+            Some(address) => self.terminals.as_ref()?.status(address),
+            None => self.doing.agent(pane),
+        }
+    }
+
+    /// Why what runs in a pane does not go on: its machine is away, or its session has ended.
+    pub fn why_still(&self, pane: &RowId) -> Option<String> {
+        environment_down(&self.snapshot.state, pane.environment_id())
+            .or_else(|| self.has_ended(pane).then(|| "ended".into()))
     }
 
     /// Whether the session in a pane has ended.

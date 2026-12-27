@@ -5,14 +5,14 @@ import type { Check } from "../check.ts"
 import { ask, delegatingModel } from "../fake-model.ts"
 import { binary, expect, EXECUTIONS, needs, rows, SESSIONS, until } from "../world.ts"
 import { claudeEntry } from "./inbox.ts"
-import { idle, idleStoppedThenWoken, oldInstall, RESTARTING, type Row } from "./restart.ts"
+import { idle, idleReopenedThenAsked, oldInstall, RESTARTING, type Row } from "./restart.ts"
 
 const checks: ReadonlyArray<Check> = [
   {
     id: "U6-claude-entry",
     covers: ["D7"],
     title:
-      "vibest server restart onto another vibest stops an old idle Claude root session with its subagent, and its next message resumes it in a new pane; afterwards the root session runs on this integration and messages reach it: a send from its subagent and a run through the root session",
+      "vibest server restart onto another vibest opens an old idle Claude root session and its subagent again in new panes; afterwards the root session runs on this integration and messages reach it: a send from its subagent and a run through the root session",
     run: async (w) => {
       needs("claude", "pi", "herdr", "python3")
       const model = delegatingModel("pi")
@@ -58,7 +58,7 @@ const checks: ReadonlyArray<Check> = [
 
         const out = await install.restart(c.repo)
         expect(RESTARTING.test(out), `the root session was not offered for a restart: ${out}`)
-        await idleStoppedThenWoken(w, before.id, before.pid!, (args) => w.ok(args, { cwd: c!.repo, env: install.env }))
+        await idleReopenedThenAsked(w, before.id, before.pid!, (args) => w.ok(args, { cwd: c!.repo, env: install.env }))
         await until(
           "the root session restarted on this integration",
           () => {

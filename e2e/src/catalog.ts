@@ -29,6 +29,7 @@ import project from "./scenarios/project.ts"
 import questions from "./scenarios/questions.ts"
 import restartEntry from "./scenarios/restart-entry.ts"
 import restartHc from "./scenarios/restart-hc.ts"
+import restartIdle from "./scenarios/restart-idle.ts"
 import restart from "./scenarios/restart.ts"
 import rex from "./scenarios/rex.ts"
 import routing from "./scenarios/routing.ts"
@@ -59,7 +60,7 @@ export const areas = {
   start: area(start),
   inbox: area(inbox),
   exits: area(exits),
-  restart: area(restart, restartEntry, restartHc),
+  restart: area(restart, restartEntry, restartHc, restartIdle),
   hc: area(hc, hcTerminals, hcPi),
   rex: area(rex),
   opencode: area(opencode),

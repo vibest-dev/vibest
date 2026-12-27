@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { App } from "@vibest/core/app"
+import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { databaseWithBusAndSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
@@ -15,7 +16,7 @@ import { Update } from "@vibest/core/session/update"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Effect, Layer } from "effect"
+import { Context, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 
 const ROOT = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -23,7 +24,22 @@ const CHILD = SessionId.make("ses_bbbbbbbbbbbb0000000000000B")
 const REMOTE_CHILD = SessionId.make("ses_cccccccccccc0000000000000C")
 const PEER = Environment.Id.make("11111111-1111-4111-8111-111111111111")
 
+class Reopened extends Context.Service<Reopened, Array<string>>()("@vibest/Reopened") {}
+
 const layer = Update.layer.pipe(
+  Layer.provideMerge(
+    Layer.effect(
+      Dispatch.Service,
+      Effect.map(Reopened, (reopened) =>
+        Dispatch.Service.of({
+          run: () => Effect.die("unused"),
+          handoff: () => Effect.die("unused"),
+          reopen: (id) => Effect.sync(() => void reopened.push(id)),
+        }),
+      ),
+    ),
+  ),
+  Layer.provideMerge(Layer.sync(Reopened, () => [])),
   Layer.provideMerge(SessionLocks.layer.pipe(Layer.provide(Drain.layer))),
   Layer.provideMerge(
     Layer.effect(
@@ -39,7 +55,7 @@ const layer = Update.layer.pipe(
 
 describe("Update.restart", () => {
   it.effect(
-    "tells only the sessions it interrupts to continue, a root session or a child of another environment; an idle one is only stopped",
+    "tells only the sessions it interrupts to continue, a root session or a child of another environment; an idle one is opened again without a message",
     () =>
       Effect.gen(function* () {
         const store = yield* SessionStore.Service
@@ -92,6 +108,7 @@ describe("Update.restart", () => {
             text: noticeEnvelope(Update.continueText("9.9.9")),
           })),
         )
+        assert.deepStrictEqual(yield* Reopened, [CHILD])
       }).pipe(Effect.provide(layer)),
   )
 })

@@ -7,11 +7,9 @@ use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
 use vibest_kernel::App;
 use vibest_state::content_search::{Hit, Matches};
-use vibest_ui::parts::file_glyph;
+use vibest_ui::parts::{file_glyph, list_line, list_row};
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{
-    BORDER_FOCUS, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, TEXT_SM, TEXT_XS,
-};
+use vibest_ui::style::{BORDER_FOCUS, EDGE, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, PageId, note, tree, unread};
@@ -83,44 +81,32 @@ fn list(
         if previous != Some(path) {
             previous = Some(path);
             list = list.child(
-                row()
-                    .w_full()
-                    .center_y()
-                    .gap(INLINE_GAP)
-                    .px(LIST_ROW_PADDING)
-                    .h(LIST_ROW_HEIGHT)
-                    .child(file_glyph(path, p))
-                    .child(
-                        text(path)
-                            .font(TEXT_SM)
-                            .color(p.foreground)
-                            .truncate()
-                            .shrink()
-                            .min_w(0.0)
-                            .help(path),
-                    ),
+                list_line().child(file_glyph(path, p)).child(
+                    text(path)
+                        .font(TEXT_SM)
+                        .color(p.foreground)
+                        .truncate()
+                        .shrink()
+                        .min_w(0.0)
+                        .help(path),
+                ),
             );
         }
-        let item = row()
+        let (found, rest) = hit.snippet.split_at(hit.end);
+        let words = |words: &str| text(words).color(p.foreground).font(TEXT_XS);
+        let item = list_row(false, p)
             .key(key(at))
             .role("option")
             .label(format!("{path}:{} {}", hit.line, hit.snippet))
-            .w_full()
-            .h(LIST_ROW_HEIGHT)
-            .gap(INLINE_GAP)
-            .px(LIST_ROW_PADDING)
-            .center_y()
-            .radius(LIST_ROW_ROUNDED)
-            .hover_fill(p.accent)
             .focus_selected(at == chosen)
             .child(text(hit.line.to_string()).color(p.muted_foreground).font(TEXT_XS))
+            // The words after the match take what is left, so the start is cut only when the match would be out of sight.
             .child(
-                text(hit.snippet.as_str())
-                    .color(p.foreground)
-                    .font(TEXT_XS)
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(words(found).truncate_head())
+                    .children((!rest.is_empty()).then(|| words(rest).truncate().grow(1.0))),
             )
             .help(hit.snippet.as_str())
             .on_press(move |app: &mut App, tx: &mut Tx| open(app, at, tx));

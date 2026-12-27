@@ -20,6 +20,7 @@ use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::code_font;
 use vibest_ui::icons;
 use vibest_ui::parts::{card, icon_button, pill};
+use vibest_ui::prose::readable;
 use vibest_ui::style::{
     BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM, TEXT_XS,
 };
@@ -270,7 +271,7 @@ fn drawn(app: &App, comment: &Comment, listed: bool, k: &Kit) -> El {
                 .w_full(),
         );
     if !listed {
-        return drawn;
+        return readable(drawn);
     }
     drawn
         .label(format!("{lines}: {}", comment.text))

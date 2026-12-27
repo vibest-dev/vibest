@@ -128,14 +128,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         });
         let contents = col().child(heading).child(body).children(veil);
         let frame = if is_full { contents } else { pane(&k, contents) };
+        let name = format!("terminal-panel-{}-{id}", group.key);
+        let hit = name.clone();
         let frame = frame.absolute(x, y).size(wide, tall).on_any_press(
-            move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
-                if (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y) && !is_looking(app) {
+            move |app: &mut App, _: PointerButton, _: PointerEvent, tx: &mut Tx| {
+                if tx.is_hovered(&hit) && !is_looking(app) {
                     use_panel(app, selected.as_ref());
                 }
             },
         );
-        let name = format!("terminal-panel-{}-{id}", group.key);
         let frame = frame.key(name);
         let frame = if !is_full && !zoomed {
             split::target(frame, leaf, cx.window_size())

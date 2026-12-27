@@ -47,7 +47,8 @@ for file; do
     terminals: ((.[0].terminals // {}) + (.[1].terminals // {}))
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
   scene=$(jq -r '.scene // empty' "$file")
-  drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} --script "$file" || { failed=1; continue; }
+  at=$(jq -r '.at // empty' "$file")
+  drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} ${at:+--at "$at"} --script "$file" || { failed=1; continue; }
   if jq -e .restart "$file" > /dev/null; then
     jq '{ events: .restart }' "$file" > "$out.restart.json"
     drawn --fixture "$out.fixture.json" --script "$out.restart.json" || { failed=1; continue; }
