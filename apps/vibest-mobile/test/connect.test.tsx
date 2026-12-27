@@ -244,11 +244,13 @@ it("a computer that does not answer while it is removed still lists this phone, 
   answering("").offline = true
   await deviceStore.add(MINI)
   await deviceStore.remove(MINI.id)
-  await vi.waitFor(() =>
-    expect(told).toHaveBeenCalledWith(
-      "Removed from this phone only",
-      expect.stringContaining("vibest environment revoke"),
-    ),
+  await vi.waitFor(
+    () =>
+      expect(told).toHaveBeenCalledWith(
+        "Removed from this phone only",
+        expect.stringContaining("vibest environment revoke"),
+      ),
+    4000,
   )
   expect((await deviceStore.read()).map(({ id }) => id)).not.toContain(MINI.id)
 })

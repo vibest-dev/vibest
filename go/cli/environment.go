@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
@@ -259,27 +260,27 @@ func environmentInvite(m *Matches) int {
 	})
 }
 
-const qrMargin = 2
+const (
+	qrMargin = 2
+	qrBlack  = 16
+	qrWhite  = 231
+)
 
 func qrText(text string) (string, error) {
 	code, err := qr.Encode(text, qr.L)
 	if err != nil {
 		return "", err
 	}
+	color := func(x, y int) int {
+		if code.Black(x, y) {
+			return qrBlack
+		}
+		return qrWhite
+	}
 	var out strings.Builder
 	for y := -qrMargin; y < code.Size+qrMargin; y += 2 {
-		out.WriteString("\x1b[38;5;16;48;5;231m")
 		for x := -qrMargin; x < code.Size+qrMargin; x++ {
-			switch top, bottom := code.Black(x, y), code.Black(x, y+1); {
-			case top && bottom:
-				out.WriteString("█")
-			case top:
-				out.WriteString("▀")
-			case bottom:
-				out.WriteString("▄")
-			default:
-				out.WriteString(" ")
-			}
+			fmt.Fprintf(&out, "\x1b[38;5;%d;48;5;%dm▀", color(x, y), color(x, y+1))
 		}
 		out.WriteString("\x1b[0m\n")
 	}
