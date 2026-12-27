@@ -78,25 +78,22 @@ const piRecords = ({ toolName: name, input, output }: Example) =>
     },
   ])
 
-const agyRecords =
-  (content: string) =>
-  ({ toolName: name, input }: Example) => {
-    const args = Object.fromEntries(
-      Object.entries(input as Schema.JsonObject).map(([key, value]) => [key, JSON.stringify(value)]),
-    )
+const Answers = Schema.Struct({ answers: Schema.Array(Schema.NullOr(Schema.String)) })
 
-    return linesOf([
-      { type: "PLANNER_RESPONSE", tool_calls: [{ name, args }] },
-      { type: "GENERIC", status: "DONE", content: `Created At: 2026-12-25T17:02:59Z\n${content}` },
-    ])
-  }
+const agyRecords = ({ toolName: name, input, output }: Example) => {
+  const args = Object.fromEntries(
+    Object.entries(input as Schema.JsonObject).map(([key, value]) => [key, JSON.stringify(value)]),
+  )
 
-const AGY_ANSWERS = [
-  "Q1: Where should the delivery day show?",
-  "A1: At the checkout",
-  "Q2: Whom do we tell?",
-  "A2: The shop, The warehouse",
-].join("\n")
+  const content = Schema.is(Answers)(output)
+    ? output.answers.map((answer, n) => `Q${n + 1}: Which?\nA${n + 1}: ${answer ?? "User Skipped"}`).join("\n")
+    : "OK"
+
+  return linesOf([
+    { type: "PLANNER_RESPONSE", tool_calls: [{ name, args }] },
+    { type: "GENERIC", status: "DONE", content: `Created At: 2026-12-25T17:02:59Z\n${content}` },
+  ])
+}
 
 const opened = (sql: SqlClient.SqlClient) => () => Layer.succeed(SqlClient.SqlClient, sql)
 
@@ -120,13 +117,10 @@ describe("the questions, plans and to-dos of each program", () => {
   })
 
   it("Claude, Pi and agy: a message and a list have the program's own data, a list no plan", () => {
-    const [question, steps] = examplesOf("agy")
-
     const recorded = [
       ...examplesOf("claude").map((example) => [claudeMessages, claudeRecords(example), example] as const),
       ...examplesOf("pi").map((example) => [piMessages, piRecords(example), example] as const),
-      [agyMessages, agyRecords(AGY_ANSWERS)(question!), question!] as const,
-      [agyMessages, agyRecords("OK")(steps!), steps!] as const,
+      ...examplesOf("agy").map((example) => [agyMessages, agyRecords(example), example] as const),
     ]
 
     for (const [messagesIn, lines, example] of recorded)
