@@ -2,8 +2,11 @@ package cli
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"rsc.io/qr"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/internal/testkit"
@@ -279,19 +282,32 @@ func TestEnvironmentAddOffersHCOnlyWhenNoRuntimeIsOnline(t *testing.T) {
 	}
 }
 
-func TestQRTextDrawsSquareRowsOfOneWidth(t *testing.T) {
-	drawn, err := qrText("vibest://connect?link=0123456789abcdef0123456789abcdef")
+func TestQRTextColorsBothHalvesOfEveryCellSoThatFontsLeaveNoGaps(t *testing.T) {
+	const link = "vibest://connect?link=0123456789abcdef0123456789abcdef"
+	drawn, err := qrText(link)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := strings.Split(strings.TrimSuffix(drawn, "\n"), "\n")
-	for _, row := range rows {
-		cells := strings.TrimSuffix(strings.TrimPrefix(row, "\x1b[38;5;16;48;5;231m"), "\x1b[0m")
-		if width := len([]rune(cells)); width < len(rows)*2-1 || width > len(rows)*2 {
-			t.Fatalf("a row is %d wide for %d rows", width, len(rows))
-		}
+	code, err := qr.Encode(link, qr.L)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(rows[1], "█▀▀▀▀▀█") {
-		t.Errorf("no finder pattern in %q", rows[1])
+	cell := regexp.MustCompile("\x1b\\[38;5;(16|231);48;5;(16|231)m▀")
+	width := code.Size + 2*qrMargin
+	rows := strings.Split(strings.TrimSuffix(drawn, "\n"), "\n")
+	if len(rows) != (width+1)/2 {
+		t.Fatalf("%d rows for a code %d wide", len(rows), width)
+	}
+	for row, line := range rows {
+		cells := cell.FindAllStringSubmatch(line, -1)
+		if len(cells) != width || cell.ReplaceAllString(line, "") != "\x1b[0m" {
+			t.Fatalf("row %d has %d cells of %d: %q", row, len(cells), width, line)
+		}
+		for column, colors := range cells {
+			x, y := column-qrMargin, row*2-qrMargin
+			if (colors[1] == "16") != code.Black(x, y) || (colors[2] == "16") != code.Black(x, y+1) {
+				t.Fatalf("the cell at %d, %d is not the one of the code", x, y)
+			}
+		}
 	}
 }
