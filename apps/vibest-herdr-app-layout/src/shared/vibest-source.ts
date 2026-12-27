@@ -204,7 +204,7 @@ export const attentionUi = async (
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly info: Project.Folder | null
-  readonly notes: string | null
+  readonly notes: string | null | undefined
 }
 
 interface Page<T> {
@@ -258,10 +258,12 @@ export const projectSnapshot = async (
     call("project.current", { projectId, environmentId }),
   ])
 
+  const directory = info?.directory
+
   const notes =
-    info === null || machine === undefined
-      ? null
-      : await readTextFile(projectNotesPath(info.directory), { on: machine })
+    machine === undefined || directory === undefined
+      ? undefined
+      : await readTextFile(projectNotesPath(directory), { on: machine })
 
   return { issues, info, notes }
 }

@@ -2,7 +2,7 @@ import type { Socket } from "net"
 
 import type { Attention } from "@vibest/schema/attention"
 import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import { MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
+import { environmentPlace, MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
 import { type Item, type Lists, RECONNECTING, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
@@ -485,5 +485,53 @@ it("brings no page over a restart, only once vibestd stays away past a retry", a
   retries.shift()!(cx)
   await expect.poll(() => feed.state.note).toBe(NOT_CONNECTED)
   expect(page("page")).toBe("stopped")
+  feed.stop()
+})
+
+it("asks how another computer is reached again when the window's machines change", async () => {
+  const frames = [stream(connected(LOCAL), connected(MINI))]
+  const mini = environmentOf(MINI, "mini", "connected")
+
+  const answers = {
+    missing: { visible: false },
+    ready: { visible: true, as: "mini-hc" },
+    cut: { visible: false, as: "mini-hc" },
+  }
+
+  let now: keyof typeof answers = "missing"
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? new Promise(() => undefined),
+      close: () => undefined,
+    }),
+    inventory: async () => ({
+      environmentId: LOCAL,
+      data: [{ ...mini, here: [{ runtime: "hc", ...answers[now] }] }],
+      guests: [],
+      cursor: {},
+    }),
+    read: () => "",
+    write: () => undefined,
+    lists: async () => NO_LISTS,
+  }
+
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
+  const machine = () => environmentPlace(feed.state, MINI).machine
+
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.note).toBe("")
+  expect(machine()).toBeUndefined()
+
+  now = "ready"
+  feed.machinesChanged(now)
+  await expect.poll(machine).toBe("mini-hc")
+
+  now = "cut"
+  feed.machinesChanged(now)
+  await expect.poll(machine).toBeUndefined()
   feed.stop()
 })

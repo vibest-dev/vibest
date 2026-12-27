@@ -3,7 +3,7 @@ import { findProjectForSession, lastActiveProjectTab } from "@vibest/state/proje
 import { downEnvironments, sessionKey } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { checking, nextCommand, panes, setBadge, shared, spaces, window } from "herdr"
+import { checking, machines, nextCommand, panes, setBadge, shared, spaces, window } from "herdr"
 
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
@@ -151,6 +151,7 @@ export default class Topbar extends View {
   render(): Element {
     if (isKeyCopy()) {
       this.showBadge()
+      this.owner?.machinesChanged(JSON.stringify(machines()))
 
       return div()
     }

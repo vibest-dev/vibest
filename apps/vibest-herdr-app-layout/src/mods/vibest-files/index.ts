@@ -954,7 +954,8 @@ export default class Files extends View {
 
       const action = consumeFilesAction()
 
-      if (action === "files-toggle-md" && file !== null) this.toggleMarkdownMode(file, cx)
+      if (action === "files-toggle-md" && file !== null)
+        cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdownMode(file, spawned)))
       else if (action === "files-toggle-wrap") this.toggleSoftWrap(cx)
     }
 

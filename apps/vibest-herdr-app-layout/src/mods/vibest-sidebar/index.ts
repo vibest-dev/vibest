@@ -7,21 +7,13 @@ import { projectGroups } from "../../shared/hc-tabs.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
 import { ProjectPage } from "../../shared/project-page.ts"
 import { followNavigation, followPendingLaunch, followProjects, followSpace, hubPage } from "../../shared/session-ui.ts"
-import { switcherClosed } from "../../shared/switcher-signal.ts"
+import { openSwitcher, stepSwitcher, SWITCHER_CLOSED } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { FirstStartFollower } from "./first-start.ts"
 import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
-import {
-  followSwitch,
-  listReveal,
-  type Reveal,
-  revealed,
-  type SidebarScroll,
-  SidebarView,
-  sidebarCommand,
-} from "./sidebar.ts"
+import { listReveal, openPlace, type Reveal, revealed, type SidebarScroll, SidebarView } from "./sidebar.ts"
 import Spaces from "./spaces.js"
 
 export default class Sidebar extends View {
@@ -34,6 +26,7 @@ export default class Sidebar extends View {
   cx: AsyncContext
   moving = new Set<string>()
   page = new ProjectPage()
+  switcherOpen = false
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.projects = new Projects()
@@ -51,14 +44,29 @@ export default class Sidebar extends View {
       return
     }
 
-    switcherClosed(null)
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
     })
   }
 
   command(name: string, cx: Context): void {
-    if (sidebarCommand(name)) return
+    if (name === "switch" || name === "switch-back") {
+      const by = name === "switch" ? 1 : -1
+
+      if (this.switcherOpen) stepSwitcher(by)
+      else openSwitcher(by)
+
+      this.switcherOpen = true
+
+      return
+    }
+
+    if (name.startsWith(SWITCHER_CLOSED)) {
+      this.switcherOpen = false
+      openPlace(name.slice(SWITCHER_CLOSED.length), projectGroups(this.projects.feed.state), cx)
+
+      return
+    }
 
     this.projects.command(name, cx)
   }
@@ -68,7 +76,6 @@ export default class Sidebar extends View {
       const state = this.projects.feed.state
       const groups = projectGroups(state)
 
-      followSwitch(groups, this.cx)
       processContextAction(groups, state.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
       followNavigation(groups, state, this.page)

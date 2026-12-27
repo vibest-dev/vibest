@@ -32,7 +32,7 @@ export interface ProjectBundle {
   readonly issues: readonly VibestIssue[]
   readonly loadFailed: boolean
   readonly info: Project.Folder | null
-  readonly notes: string | null
+  readonly notes: string | null | undefined
   readonly loadedAt: number
 }
 
@@ -45,7 +45,7 @@ export const loadedBundle = (
   loading: false,
   issues: snap.issues,
   info: snap.info,
-  notes: snap.notes,
+  notes: snap.notes === undefined ? bundle.notes : snap.notes,
   loadFailed: false,
   loadedAt: now,
 })
