@@ -1,0 +1,45 @@
+walk/watch.py
+  s_15a93171e0ad52::t_a644f4f4723082 1-25
+walk/walk_ask_once.py
+  s_15a93171e0ad52::t_7e435fe456155d 7
+  s_15a93171e0ad52::t_93d1cac77b1d44 1-6,8-309
+walk/run_containers.sh
+  s_15a93171e0ad52::t_85cbd0c9973441 279-282
+  s_15a93171e0ad52::t_ef1d63023fd36d 80
+.github/workflows/walk-r20.yml
+  s_15a93171e0ad52::t_67ac61c198340e 4,14-18,20,22-23,31,33,35-37,40,59
+walk/model.mjs
+  s_15a93171e0ad52::t_6665ab57d8f3d5 253
+  s_15a93171e0ad52::t_758f65a47eefc5 252,254-256
+walk/hc_count.py
+  s_15a93171e0ad52::t_bada78066487ed 1-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "6865e95fabb63bda3d7f44ab28e7562b0a995e52",
+  "prompts": {},
+  "sessions": {
+    "s_15a93171e0ad52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e5dccd75-e777-4579-a8e7-6e7faab56c00",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_334eaca0a0d16a": 25,
+    "t_39de162d4e39bd": 25,
+    "t_6665ab57d8f3d5": 25,
+    "t_67ac61c198340e": 25,
+    "t_758f65a47eefc5": 25,
+    "t_7e435fe456155d": 25,
+    "t_85cbd0c9973441": 25,
+    "t_93d1cac77b1d44": 25,
+    "t_a644f4f4723082": 25,
+    "t_bada78066487ed": 25,
+    "t_ef1d63023fd36d": 25
+  }
+}
