@@ -93,6 +93,7 @@ export default class Files extends View {
   contents = false
   search: ContentSearch
   goTo: { path: string; line: number } | null = null
+  path = ""
   crumbs = new Breadcrumbs()
   mdSource = false
   softWrap = true
@@ -109,6 +110,7 @@ export default class Files extends View {
     this.contents = false
     this.search = new ContentSearch((cwd, on, words, roots) => searchContents(exec, cwd, on, words, roots))
     this.goTo = null
+    this.path = ""
     this.mdSource = false
     this.softWrap = true
     this.key = ""
@@ -244,6 +246,7 @@ export default class Files extends View {
     if (key === this.key || checking()) return
 
     this.key = key
+    this.path = file?.path ?? ""
     this.crumbs.menu = null
     this.editorFocused = false
     this.loaded.state?.release()
@@ -314,6 +317,8 @@ export default class Files extends View {
           loaded.message = ""
           loaded.state = this.attachEditor(editorState(file.path, text, { softWrap: this.softWrap }))
         }
+
+        this.showLine()
       } catch {
         if (this.loaded === loaded) loaded.message = "Cannot preview this file (binary, too large, or unreadable)"
       } finally {
@@ -329,14 +334,15 @@ export default class Files extends View {
 
     if (isMarkdown(file.path) && !this.mdSource) this.toggleMarkdownMode(file, cx)
 
+    this.showLine()
     showPanelFile(file, keep)
     cx.notify()
   }
 
-  showLine(file: PanelFile | null): void {
+  showLine(): void {
     const { state, rawText } = this.loaded
 
-    if (!this.goTo || file?.path !== this.goTo.path || state === null || rawText === null) return
+    if (!this.goTo || this.path !== this.goTo.path || state === null || rawText === null) return
 
     state.set_selected_range(lineRange(rawText, this.goTo.line))
     this.goTo = null
@@ -941,7 +947,6 @@ export default class Files extends View {
     this.mdSource = panel.mdSource
 
     this.follow(file, cx)
-    this.showLine(file)
 
     if (!checking()) {
       setPanelFocus("files", this.listFocused() || this.inputFocused || this.editorFocused)
