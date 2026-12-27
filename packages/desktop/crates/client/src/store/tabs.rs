@@ -204,7 +204,7 @@ impl Store {
         }
     }
 
-    /// Move within the sessions or within the terminals, just like dragging a sidebar row.
+    /// Move among the pinned rows, or within the sessions or the terminals, just like dragging a sidebar row.
     pub fn move_group_row(&mut self, by: isize) {
         let Some(row) = self.focused_row().filter(|_| self.tab().is_some()).cloned() else {
             return;
@@ -213,6 +213,13 @@ impl Store {
             Item::Row(row) => self.item_of(&self.group_row_key(row)),
             split => split,
         };
+        let goes = |at: usize, len: usize| (at as isize + by).rem_euclid(len as isize) as usize;
+        let pinned = self.sidebar_rows().pinned;
+        if let Some(at) = pinned.iter().position(|row| *row.item() == item) {
+            let to = goes(at, pinned.len());
+            self.place_pin(&item, pinned[to].item(), to > at);
+            return;
+        }
         let Some((project, entry)) = self.item_entry(&item) else {
             return;
         };
@@ -225,7 +232,7 @@ impl Store {
             .map(TabEntry::key)
             .collect();
         if let Some(at) = keys.iter().position(|k| k == &key) {
-            let to = (at as isize + by).rem_euclid(keys.len() as isize) as usize;
+            let to = goes(at, keys.len());
             self.place_group_row(&project, &key, &keys[to], to > at);
         }
     }

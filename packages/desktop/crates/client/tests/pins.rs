@@ -72,6 +72,7 @@ async fn a_pin_goes_last_comes_first_for_the_keyboard_and_leads_back_to_its_plac
         assert_eq!(store.sidebar_item().as_ref(), Some(next));
     }
     store.move_group_row(1);
+    assert_eq!(pinned(&store), [c.clone(), a.clone()]);
     store.pin_item(&a, false);
     store.pin_item(&c, false);
     assert!(pinned(&store).is_empty());
@@ -159,7 +160,7 @@ async fn a_joined_row_is_pinned_by_its_anchor_and_each_row_returns_to_its_own_pi
     assert_eq!(pinned(&store), std::slice::from_ref(&pair));
     assert_eq!(rows(&store, &cards), std::slice::from_ref(&c));
     store.separate(store.item_split(&pair).unwrap().id);
-    assert_eq!(pinned(&store), [b, a]);
+    assert_eq!(pinned(&store), [b.clone(), a.clone()]);
 
     let other = rows(&store, &idle).remove(0);
     store.pin_item(&c, true);
@@ -168,6 +169,11 @@ async fn a_joined_row_is_pinned_by_its_anchor_and_each_row_returns_to_its_own_pi
     assert_eq!(pinned(&store).last(), Some(&mixed));
     assert!(section(&store, &cards).mixed.is_empty());
     assert!(!section(&store, &idle).visible);
+    store.show_item(mixed.clone());
+    store.move_group_row(-1);
+    assert_eq!(pinned(&store), [b.clone(), mixed.clone(), a.clone()]);
+    store.move_group_row(1);
+    assert_eq!(pinned(&store), [b, a, mixed.clone()]);
     store.separate(store.item_split(&mixed).unwrap().id);
     assert_eq!(pinned(&store).last(), Some(&c));
     assert!(section(&store, &idle).visible);

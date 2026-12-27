@@ -51,7 +51,7 @@ made. Clicks and scrolling on it do not reach the terminal below. A row dragged 
 panels can be reached, and back at the edge it comes again. With “Reduce motion” it is simply there.
 
 Pin in the menu of a row takes it out of its project and puts it last under Pinned, above Projects; Unpin puts it back
-where it was. Pinned rows change places by a drag among themselves, and go onto a panel as any other row does. A row of
+where it was. Pinned rows change places by a drag among themselves or by Move row up and Move row down, and go onto a panel as any other row does. A row of
 several panels is pinned as a whole, by the row that the others were put beside: after Separate that one stays pinned,
 and each of the others is again where it was, pinned or not. A project with one session moves up whole, and one whose
 rows are all pinned stays as a line with a plus. The card of a pinned row names its project. Pinned takes at most 45 % of
