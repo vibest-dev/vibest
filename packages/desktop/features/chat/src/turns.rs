@@ -48,7 +48,7 @@ pub struct TurnResult {
     /// 0 where the lines of one of the files are not known: the sum would be wrong.
     pub added: u64,
     pub removed: u64,
-    pub commands: usize,
+    /// So many of its commands.
     pub failed: usize,
 }
 
@@ -283,7 +283,6 @@ fn of(id: i64, end: &SessionIdle) -> Turn {
             files: files.len(),
             added: files.iter().map(|file| file.added).sum::<Option<i64>>().unwrap_or(0) as u64,
             removed: files.iter().map(|file| file.removed).sum::<Option<i64>>().unwrap_or(0) as u64,
-            commands: end.commands.total as usize,
             failed: end.commands.failed as usize,
         },
         items: vec![],

@@ -1,21 +1,29 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/style.rs and glass.rs at 1761c6f50; changed: the look is
 //! a kit of Rune's in place of a theme of GPUI Kit, and it is put on around the page.
 //!
-//! How the interface looks: the person's colours, fonts and zoom on every control of Rune's kit, and glass under what
-//! floats. With "Reduce transparency" on in System Settings what floats is solid.
+//! How the interface looks: the person's colours, fonts and zoom on every control of Rune's kit.
 
-use rune::{Color, ColorScheme, Cx, El, Spring, Tx};
+use rune::{Color, ColorScheme, Cx, El, Shadow, Spring, Tx};
 use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, FieldMetrics, FocusRingMetrics, IconButtonLook,
     IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus, PaletteSeed,
-    PopupBackdrop, PopupRowMetrics, RadioLook, StateColors, SwitchLook, TooltipAppearance, TooltipStyle,
+    PopoverMetrics, PopupRowMetrics, RadioLook, SegmentedLook, SegmentedMetrics, StateColors, SwitchLook,
+    SwitchMetrics, TooltipAppearance, TooltipStyle,
 };
 use vibest_kernel::{App, Slot};
 
 use crate::motion;
 use crate::style::{
-    BODY, BODY_MEDIUM, CHROME_ICON, CODE, CONTROL_INSET_X, HIT_BOX, INLINE_ICON, MENU_ROW, META, META_MEDIUM, RADIUS,
-    RADIUS_SMALL,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
+    BUTTON_ICON_XS_ICON, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_SM_HEIGHT,
+    BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED,
+    CHECKBOX_ROUNDED, CHECKBOX_SIZE, CODE, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, KBD_HEIGHT, KBD_PADDING,
+    KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING, MENU_POPUP_ROUNDED,
+    OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS,
+    SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING, SEGMENTED_CONTROL_PADDING,
+    SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED,
+    TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED,
+    TOOLTIP_TYPOGRAPHY, shadow_control, shadow_float,
 };
 use crate::theme::{DARK, LIGHT, Palette};
 
@@ -23,12 +31,8 @@ use crate::theme::{DARK, LIGHT, Palette};
 pub const SANS: &str = "Geist";
 pub const MONO: &str = "Geist Mono";
 
-/// How far glass blurs what is behind it: the Gaussian's deviation, in points.
-const BLUR: f32 = 24.0;
-/// How much of the colour behind it glass covers with its own: over pure white and over pure black, text in the
-/// foreground colour keeps a contrast of 7:1 on it, and muted text 3:1.
-const COVER: f32 = 0.82;
-/// The same for the window's frame, which is large and always there: only a hint of what is behind the window shows.
+/// How much of what is behind the window its frame covers with its own colour. Only a hint shows: over pure white and over
+/// pure black, text in the foreground colour keeps a contrast of 7:1 on it, and muted text 3:1.
 pub const FRAME_COVER: f32 = 0.93;
 
 /// How the interface looks, as the person set it.
@@ -57,11 +61,10 @@ impl Default for Look {
 
 pub(crate) static LOOK: Slot<Worn> = Slot::new();
 
-/// The look, and the kits made from it.
+/// The look, and the kit made from it.
 pub(crate) struct Worn {
     look: Look,
-    glass: KitTheme,
-    solid: KitTheme,
+    theme: KitTheme,
 }
 
 impl Default for Worn {
@@ -72,23 +75,17 @@ impl Default for Worn {
 
 impl Worn {
     fn new(look: Look) -> Self {
-        let theme = |cover| {
-            let (mode, light, dark) = (look.mode, look.light.clone(), look.dark.clone());
-            // The mode of a window is for its frame alone: env.dark stays what the system has.
-            KitTheme::new(move |env| {
-                let is_dark = match mode {
-                    ColorScheme::System => env.dark,
-                    ColorScheme::Light => false,
-                    ColorScheme::Dark => true,
-                };
-                kit(if is_dark { &dark } else { &light }, cover)
-            })
-        };
-        Self {
-            glass: theme(COVER),
-            solid: theme(1.0),
-            look,
-        }
+        let (mode, light, dark) = (look.mode, look.light.clone(), look.dark.clone());
+        // The mode of a window is for its frame alone: env.dark stays what the system has.
+        let theme = KitTheme::new(move |env| {
+            let is_dark = match mode {
+                ColorScheme::System => env.dark,
+                ColorScheme::Light => false,
+                ColorScheme::Dark => true,
+            };
+            kit(if is_dark { &dark } else { &light })
+        });
+        Self { look, theme }
     }
 }
 
@@ -108,20 +105,16 @@ pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
 pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) -> El {
     let worn = &app[&LOOK];
     cx.zoom(worn.look.zoom);
-    let theme = match cx.system_reduced_transparency() {
-        true => &worn.solid,
-        false => &worn.glass,
-    };
-    cx.with_kit(theme, |cx| {
+    cx.with_kit(&worn.theme, |cx| {
         let k = cx.kit();
         let p = k.ext::<Palette>();
         let tip = TooltipStyle::from_kit(&k, TooltipAppearance::Compact)
             .fill(p.popover)
             .ink(p.foreground)
-            .border(1.0, p.border)
-            .radius(RADIUS)
-            .padding(CONTROL_INSET_X, 4.0)
-            .font(META);
+            .border(BORDER_LINE, p.border)
+            .radius(TOOLTIP_ROUNDED)
+            .padding(TOOLTIP_PADDING, SPACING_1)
+            .font(TOOLTIP_TYPOGRAPHY);
         cx.help_look(tip.help_look());
         page(cx)
     })
@@ -135,26 +128,43 @@ pub fn for_list(k: &Kit) -> Kit {
     if k.c.pressed != k.c.surface_float {
         k.c.hover = k.c.pressed;
     }
+    // The kit gives a menu a line, and the list of a select none.
+    k.ring = Some(|c| c.border_muted);
+    k.elevation.floating.push(line(k.c.border_muted));
     k
 }
 
-/// Rune's kit in the colours, sizes and times of the client. What floats covers this much of what is behind it.
-fn kit(p: &Palette, cover: f32) -> Kit {
+fn line(color: Color) -> Shadow {
+    Shadow {
+        spread: BORDER_LINE,
+        color,
+        inset: true,
+        ..Shadow::default()
+    }
+}
+
+/// Rune's kit in the colours, sizes and times of the client.
+fn kit(p: &Palette) -> Kit {
     let seed = PaletteSeed {
         bg: p.background,
         fg: p.foreground,
-        accent: p.accent,
+        accent: p.link,
     };
     let mut k = Kit::from_palette_focus(seed, PaletteFocus::Accent);
     colors(&mut k, p);
 
-    k.radius.xs = RADIUS_SMALL;
-    (k.radius.sm, k.radius.md, k.radius.lg, k.radius.xl) = (RADIUS, RADIUS, RADIUS, RADIUS);
-    (k.ty.ui, k.ty.ui_medium, k.ty.ui_compact) = (BODY, BODY_MEDIUM, BODY);
-    (k.ty.body, k.ty.body_medium) = (BODY, BODY_MEDIUM);
-    (k.ty.text_small, k.ty.text_small_medium) = (BODY, BODY_MEDIUM);
-    (k.ty.small, k.ty.small_medium) = (META, META_MEDIUM);
-    (k.ty.text_xsmall, k.ty.text_xsmall_medium) = (META, META_MEDIUM);
+    // The kit gives what floats the radius `md` or `lg`.
+    (k.radius.xs, k.radius.sm) = (RADIUS_XS, RADIUS_SM);
+    (k.radius.md, k.radius.lg, k.radius.xl) = (MENU_POPUP_ROUNDED, RADIUS_LG, RADIUS_XL);
+    let e = &mut k.elevation;
+    (e.floating, e.overlay, e.md) = (vec![shadow_float()], vec![shadow_float()], vec![shadow_float()]);
+    // An outlined button and a field: their line, and a small shadow.
+    e.button_neutral = vec![line(p.input), shadow_control()];
+    (k.ty.ui, k.ty.ui_medium, k.ty.ui_compact) = (TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM);
+    (k.ty.body, k.ty.body_medium) = (TEXT_SM, TEXT_SM_MEDIUM);
+    (k.ty.text_small, k.ty.text_small_medium) = (TEXT_SM, TEXT_SM_MEDIUM);
+    (k.ty.small, k.ty.small_medium) = (TEXT_XS, TEXT_XS_MEDIUM);
+    (k.ty.text_xsmall, k.ty.text_xsmall_medium) = (TEXT_XS, TEXT_XS_MEDIUM);
     k.ty.mono = CODE;
     let fade = motion::glide(motion::FAST);
     k.motion.hover = Some((fade, fade));
@@ -162,135 +172,181 @@ fn kit(p: &Palette, cover: f32) -> Kit {
     k.motion.overlay = Spring::new(motion::BASE, 0.0);
     k.motion.disclosure = Spring::new(motion::SLOW, 0.0);
 
-    let button = |height, padding_x, icon| ButtonMetrics {
+    let button = |height, padding_x, radius, icon| ButtonMetrics {
         height,
         padding_x,
-        radius: RADIUS,
+        radius,
         icon,
     };
-    let square = |size, icon| IconButtonMetrics {
-        size,
-        radius: RADIUS,
-        icon,
+    let square = |size, radius, icon| IconButtonMetrics { size, radius, icon };
+    let thumb = SwitchMetrics {
+        track_width: 2.0 * (SWITCH_THUMB - SWITCH_PADDING),
+        track_height: SWITCH_THUMB + 2.0 * SWITCH_PADDING,
+        knob_width: SWITCH_THUMB,
+        knob_height: SWITCH_THUMB,
+        inset: SWITCH_PADDING,
     };
+    // DESIGN.md has three sizes for a button and three for an icon alone; the kit's smallest and largest are the one next
+    // to them.
+    let small = button(BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_ICON);
+    let large = button(BUTTON_HEIGHT, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_ICON);
+    let small_icon = square(TAB_CLOSE_SIZE, TAB_CLOSE_ROUNDED, SIZE_ICON_SM);
+    let large_icon = square(BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, SIZE_ICON);
+    let focus = FocusRingMetrics::inset(BORDER_FOCUS);
     let m = &mut k.metrics;
     m.button = Some(BySize {
-        mini: button(20.0, 6.0, 12.0),
-        small: button(24.0, CONTROL_INSET_X, INLINE_ICON),
-        regular: button(28.0, 10.0, CHROME_ICON),
-        large: button(32.0, 12.0, CHROME_ICON),
-        extra_large: button(36.0, 16.0, CHROME_ICON),
+        mini: small,
+        small,
+        regular: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
+        large,
+        extra_large: large,
     });
     m.icon_button = Some(BySize {
-        mini: square(16.0, 12.0),
-        small: square(20.0, INLINE_ICON),
-        regular: square(HIT_BOX, CHROME_ICON),
-        large: square(28.0, CHROME_ICON),
-        extra_large: square(36.0, 20.0),
+        mini: small_icon,
+        small: small_icon,
+        regular: square(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_ICON),
+        large: large_icon,
+        extra_large: large_icon,
+    });
+    m.switch = Some(BySize {
+        mini: thumb,
+        small: thumb,
+        regular: thumb,
+        large: thumb,
+        extra_large: thumb,
     });
     m.icon_button_look = Some(IconButtonLook {
         active_fill: Some(p.selected),
-        active_hover: Some(p.hover),
+        active_hover: Some(p.accent),
         active_ink: Some(p.foreground),
     });
-    m.focus_ring = Some(FocusRingMetrics::inset(2.0));
+    m.focus_ring = Some(focus);
     m.field = Some(FieldMetrics {
-        height: 28.0,
-        large_height: 32.0,
-        padding_x: CONTROL_INSET_X,
-        radius: RADIUS,
-        focus_width: 1.0,
-        focus_offset: -1.0,
+        height: INPUT_HEIGHT,
+        large_height: INPUT_HEIGHT,
+        padding_x: INPUT_PADDING,
+        radius: INPUT_ROUNDED,
+        focus_width: focus.width,
+        focus_offset: focus.offset,
     });
     m.popup_row = Some(PopupRowMetrics {
-        height: MENU_ROW,
-        radius: RADIUS_SMALL,
+        height: MENU_ITEM_HEIGHT,
+        radius: MENU_ITEM_ROUNDED,
         selected_fill: None,
     });
-    m.popup_backdrop = Some(match cover < 1.0 {
-        true => PopupBackdrop::frosted(BLUR, cover),
-        false => PopupBackdrop::NONE,
+    m.segmented = Some(SegmentedMetrics {
+        height: SEGMENTED_CONTROL_ITEM_HEIGHT + 2.0 * SEGMENTED_CONTROL_PADDING,
+        padding_x: SEGMENTED_CONTROL_ITEM_PADDING,
+        radius: SEGMENTED_CONTROL_ROUNDED,
+        inset: SEGMENTED_CONTROL_PADDING,
+        gap: SEGMENTED_CONTROL_PADDING,
     });
-    let outline = if k.dark { p.border.mix(p.dim, 0.5) } else { p.border };
+    let (item, item_edge) = match k.dark {
+        true => (p.selected, 0.0),
+        false => (p.background, BORDER_LINE),
+    };
+    let segmented = SegmentedLook {
+        track_fill: p.accent,
+        track_border_width: 0.0,
+        indicator_fill: item,
+        indicator_border_width: item_edge,
+        indicator_border_color: shadow_control().color,
+        ..SegmentedLook::kit(&k)
+    };
     let checkbox = CheckboxColors {
-        fill: p.solid,
-        border: p.solid,
-        mark: p.solid_foreground,
+        fill: p.primary,
+        border: p.primary,
+        mark: p.primary_foreground,
         unchecked_fill: Some(p.background),
-        unchecked_border: Some(outline),
-        radius: RADIUS_SMALL,
-        ..CheckboxColors::kit(&k)
+        unchecked_border: Some(p.ring),
+        size: CHECKBOX_SIZE,
+        radius: CHECKBOX_ROUNDED,
+        border_width: BORDER_LINE,
+    };
+    let radio = RadioLook {
+        size: RADIO_SIZE,
+        unchecked_border: checkbox.unchecked_border,
+        border_width: checkbox.border_width,
+        ..RadioLook::flat(&k)
     };
     let menu = MenuMetrics {
-        padding: 5.0,
-        standard_padding: 5.0,
-        border_width: 1.0,
+        padding: MENU_POPUP_PADDING,
+        standard_padding: MENU_POPUP_PADDING,
+        separator_above: MENU_POPUP_PADDING,
+        separator_below: MENU_POPUP_PADDING,
+        border_width: BORDER_LINE,
         border_color: Some(p.border),
         ..MenuMetrics::kit(&k)
     };
+    let popover = PopoverMetrics {
+        border_width: BORDER_LINE,
+        border_color: Some(p.border),
+        ..PopoverMetrics::kit(&k)
+    };
     let keybind = KeybindMetrics {
-        height: 18.0,
-        padding_x: 4.0,
-        radius: RADIUS_SMALL,
-        border_width: 1.0,
+        height: KBD_HEIGHT,
+        padding_x: KBD_PADDING,
+        radius: KBD_ROUNDED,
+        border_width: 0.0,
         border_color: p.border,
-        label: META,
-        fill: Some(p.background),
-        text_color: Some(p.muted),
+        label: KBD_TYPOGRAPHY,
+        fill: Some(p.accent),
+        text_color: Some(p.muted_foreground),
     };
     let badge = BadgeMetrics {
-        height: 20.0,
-        padding_x: 6.0,
-        radius: RADIUS_SMALL,
+        height: BADGE_HEIGHT,
+        padding_x: BADGE_PADDING,
+        radius: BADGE_ROUNDED,
         border_width: 0.0,
     };
     let switch = SwitchLook::flat(&k);
-    let mut radio = RadioLook::flat(&k);
-    if k.dark {
-        radio.unchecked_border = checkbox.unchecked_border;
-        radio.border_width = checkbox.border_width;
-    }
     let m = &mut k.metrics;
+    m.segmented_look = Some(segmented);
     (m.checkbox, m.switch_look, m.radio_look) = (Some(checkbox), Some(switch), Some(radio));
-    (m.menu, m.keybind, m.badge) = (Some(menu), Some(keybind), Some(badge));
+    (m.menu, m.popover, m.keybind, m.badge) = (Some(menu), Some(popover), Some(keybind), Some(badge));
     k.extensions.insert(p.clone());
     k
 }
 
 fn colors(k: &mut Kit, p: &Palette) {
-    let dark = k.dark;
+    let tint = tint(k.dark);
     let c = &mut k.c;
-    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.chrome, p.chrome, p.background, p.background);
-    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.border);
+    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, p.sidebar, p.background, p.card);
+    (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.ring);
     (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
-    (c.surface_hover, c.surface_raised_hover) = (p.hover, p.hover);
-    (c.bg_contrast, c.bg_accent, c.bg_inverse, c.bg_icon_button_contrast) = (p.solid, p.solid, p.solid, p.solid);
+    (c.surface_hover, c.surface_raised_hover) = (p.accent, p.accent);
+    (c.bg_contrast, c.bg_accent, c.bg_inverse, c.bg_icon_button_contrast) =
+        (p.primary, p.primary, p.primary, p.primary);
     (c.text_base, c.text_strong, c.std_text) = (p.foreground, p.foreground, p.foreground);
-    (c.text_muted, c.text_weak, c.text_faint) = (p.muted, p.muted, p.dim);
+    (c.text_muted, c.text_weak, c.text_faint) = (p.muted_foreground, p.muted_foreground, p.dim);
     (c.text_contrast, c.text_inverse, c.text_invert_strong) =
-        (p.solid_foreground, p.solid_foreground, p.solid_foreground);
-    (c.icon_base, c.std_icon_strong, c.icon_muted, c.std_icon) = (p.foreground, p.foreground, p.muted, p.muted);
+        (p.primary_foreground, p.primary_foreground, p.primary_foreground);
+    (c.icon_base, c.std_icon_strong, c.icon_muted, c.std_icon) =
+        (p.foreground, p.foreground, p.muted_foreground, p.muted_foreground);
     (c.icon_faint, c.icon_weaker) = (p.dim, p.dim);
-    (c.icon_contrast, c.icon_inverse, c.std_icon_invert) = (p.solid_foreground, p.solid_foreground, p.solid_foreground);
-    (c.submit_fg, c.submit_icon) = (p.solid_foreground, p.solid_foreground);
-    (c.text_accent, c.icon_accent, c.border_focus) = (p.accent, p.accent, p.accent);
-    (c.border_base, c.border_muted, c.border_strong, c.std_border) = (p.border, p.border, p.dim, p.border);
-    (c.hover, c.pressed) = (p.hover, p.selected);
-    (c.knob, c.knob_on) = (p.background, p.solid_foreground);
-    c.scrim = match dark {
-        true => Color::WHITE.alpha(0.03),
-        false => Color::BLACK.alpha(0.05),
-    };
+    (c.icon_contrast, c.icon_inverse, c.std_icon_invert) =
+        (p.primary_foreground, p.primary_foreground, p.primary_foreground);
+    (c.submit_fg, c.submit_icon) = (p.primary_foreground, p.primary_foreground);
+    (c.text_accent, c.icon_accent, c.border_focus) = (p.link, p.link, p.ring);
+    (c.border_base, c.border_muted, c.border_strong, c.std_border) = (p.input, p.border, p.dim, p.border);
+    (c.hover, c.pressed) = (p.accent, p.selected);
+    (c.knob, c.knob_on) = (p.background, p.primary_foreground);
+    c.scrim = Color::BLACK.alpha(OPACITY_SCRIM);
     let state = |tone: Color| StateColors {
-        bg: tone.alpha(0.12),
+        bg: tone.alpha(tint),
         fg: tone,
         border: tone.alpha(0.35),
         icon: tone,
     };
-    (c.danger, c.warning) = (state(p.blocked), state(p.blocked));
+    (c.danger, c.warning) = (state(p.destructive_foreground), state(p.blocked));
     (c.success, c.info) = (state(p.done), state(p.working));
     // As red as the counts of removed lines.
     k.roles.removed = Some(p.ansi[1]);
+}
+
+/// How much of a state's colour the ground of its words takes.
+pub(crate) fn tint(is_dark: bool) -> f32 {
+    if is_dark { OPACITY_TINT_DARK } else { OPACITY_TINT_LIGHT }
 }
 
 #[cfg(test)]
@@ -316,40 +372,39 @@ mod tests {
     fn secondary_text_and_unchecked_controls_stand_out() {
         for p in [&*LIGHT, &*DARK] {
             let modified = crate::changed::status_color(vibest_state::changes::FileStatus::Modified, p);
-            for text in [p.dim, p.muted, p.blocked, modified] {
-                for surface in [p.background, p.surface, p.selected, p.canvas] {
-                    assert!(
-                        contrast(text, surface, 1.0, surface) >= 4.5,
-                        "{} on {}",
-                        text.hex(),
-                        surface.hex()
-                    );
-                }
+            let grounds = [p.background, p.card, p.canvas].map(|ground| (ground, 1.0, ground));
+            let chosen = grounds.map(|(ground, ..)| (p.selected, p.selected.a, ground));
+            let faint = grounds.map(|on| (p.dim, on));
+            let words = [p.muted_foreground, p.blocked, modified]
+                .into_iter()
+                .flat_map(|text| grounds.into_iter().chain(chosen).map(move |on| (text, on)));
+            for (text, (surface, cover, behind)) in faint.into_iter().chain(words) {
+                assert!(
+                    contrast(text, surface, cover, behind) >= 4.5,
+                    "{} on {}",
+                    text.hex(),
+                    surface.hex()
+                );
             }
         }
-        let kit = kit(&DARK, 1.0);
-        let check = kit.metrics.checkbox.unwrap().unchecked_border.unwrap();
-        let radio = kit.metrics.radio_look.unwrap().unchecked_border.unwrap();
-        for stroke in [check, radio] {
-            assert!(contrast(stroke, DARK.selected, 1.0, DARK.selected) >= 3.0);
+        for (p, ground) in [(&*LIGHT, LIGHT.background), (&*DARK, DARK.selected)] {
+            let kit = kit(p);
+            let check = kit.metrics.checkbox.unwrap().unchecked_border.unwrap();
+            let radio = kit.metrics.radio_look.unwrap().unchecked_border.unwrap();
+            for stroke in [check, radio, kit.c.layer_04, kit.c.border_focus] {
+                assert!(contrast(stroke, ground, ground.a, p.background) >= 3.0);
+            }
         }
     }
 
     #[test]
-    fn text_on_glass_is_readable() {
+    fn text_on_the_frame_is_readable() {
         for p in [&*LIGHT, &*DARK] {
-            for (surface, cover) in [(p.popover, COVER), (p.chrome, FRAME_COVER)] {
-                for behind in [Color::WHITE, Color::BLACK] {
-                    let text = contrast(p.foreground, surface, cover, behind);
-                    let muted = contrast(p.muted, surface, cover, behind);
-                    assert!(text >= 7.0, "text on {} over {}: {text}", surface.hex(), behind.hex());
-                    assert!(
-                        muted >= 3.0,
-                        "muted text on {} over {}: {muted}",
-                        surface.hex(),
-                        behind.hex()
-                    );
-                }
+            for behind in [Color::WHITE, Color::BLACK] {
+                let text = contrast(p.foreground, p.sidebar, FRAME_COVER, behind);
+                let muted = contrast(p.muted_foreground, p.sidebar, FRAME_COVER, behind);
+                assert!(text >= 7.0, "text over {}: {text}", behind.hex());
+                assert!(muted >= 3.0, "muted text over {}: {muted}", behind.hex());
             }
         }
     }

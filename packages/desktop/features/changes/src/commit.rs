@@ -11,7 +11,7 @@ use vibest_kernel::App;
 use vibest_state::finish::ChangesNext;
 use vibest_state::model::ThemeColor;
 use vibest_ui::parts::{ASKED, pill, themed};
-use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS};
+use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::diff::LINES;
@@ -81,7 +81,7 @@ fn message(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
     };
     let problem = changes.page.refused().map(|why| {
         let words = format!("Commit failed: {}", why.trim());
-        let words = text(words).font(META).color(themed(ThemeColor::Ansi1, p));
+        let words = text(words).font(TEXT_XS).color(themed(ThemeColor::Ansi1, p));
         col()
             .w_full()
             .max_h(MAX_PROBLEM)
@@ -108,7 +108,7 @@ fn message(changes: &Changes, k: &Kit, p: &Palette) -> Option<El> {
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .border(1.0, p.border)
         .px(CONTROL_INSET_X)
         .py(INLINE_GAP_TIGHT)

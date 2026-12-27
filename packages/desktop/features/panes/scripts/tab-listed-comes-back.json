@@ -23,7 +23,7 @@
     {
       "t": 1.6,
       "type": "wheel",
-      "key": "session-tabs",
+      "key": "session-tabs-h/cards",
       "dx": 2000
     },
     {
@@ -38,6 +38,6 @@
     }
   ],
   "expect": [
-    "first(.elements[] | select(.key == \"session-tabs\") | .rect) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
+    "first(.elements[] | select(.key == \"session-tabs-h/cards\") | .rect) as $row | any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)"
   ]
 }

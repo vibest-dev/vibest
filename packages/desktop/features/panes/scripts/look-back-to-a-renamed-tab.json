@@ -28,8 +28,13 @@
     },
     {
       "t": 2.6,
-      "type": "tap",
+      "type": "secondary-click",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "tab-menu-look"
     }
   ],
   "expect": ["any(.elements[]; .key == \"peek-back\" and .label == \"Back to Cards\")"]

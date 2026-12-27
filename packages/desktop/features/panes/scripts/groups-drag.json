@@ -1,0 +1,42 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.95,
+      "type": "down",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 1.65,
+      "type": "move",
+      "x": 220,
+      "y": 245
+    },
+    {
+      "t": 2.35,
+      "type": "move",
+      "x": 810,
+      "y": 380
+    },
+    {
+      "t": 3.05,
+      "type": "move",
+      "x": 1100,
+      "y": 395
+    },
+    {
+      "t": 3.75,
+      "type": "move",
+      "x": 1102,
+      "y": 395
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"drop\")"]
+}

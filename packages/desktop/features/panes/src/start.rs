@@ -10,11 +10,11 @@ use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
 use vibest_state::project_page::StartPlace;
-use vibest_state::start::short_path;
+use vibest_state::start::{short_path, start_key};
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
-use vibest_ui::style::{CHROME_ICON, INLINE_GAP, INLINE_GAP_TIGHT, META, TITLE};
+use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, TEXT_LG_SEMIBOLD, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
@@ -26,7 +26,8 @@ const TILE: f32 = 24.0;
 const CARET: f32 = 12.0;
 const NO_ROLE: &str = "No role";
 
-/// Reads what there is to choose from, and gives the keyboard to a start page that comes on screen.
+/// Reads what there is to choose from, and gives the keyboard to the start page of the project in use as it comes on
+/// screen.
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let reads = app[&STORE].lacks_choices();
     if reads {
@@ -38,30 +39,26 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         return reads;
     }
     let is_shown = project.is_some();
-    let was_shown = std::mem::replace(&mut app[&PANES].start, project).is_some();
+    app[&PANES].start = project;
     // One that comes by itself leaves the keyboard to the field in use.
     let is_typing = tx.focused().is_some_and(|field| tx.input_caret(field).is_some());
-    if is_shown && !was_shown && !is_typing {
+    if is_shown && !is_typing {
         focus(app, tx);
     }
     true
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let page = col().px(INSET).center();
-    let store = &app[&STORE];
-    let Some(((group, at), key)) = store.group().zip(store.start()).zip(store.start_key()) else {
-        return page;
-    };
+pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) -> El {
+    let (store, key) = (&app[&STORE], start_key(&group.key));
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let view = harness_view(&store.snapshot().state, &at.environment_id);
-    let chosen = store.start_harness();
+    let chosen = store.start_harness(&group.key);
     let refused = store
-        .start_refusal()
+        .start_refusal(&group.key)
         .map(|(harness, why)| format!("Couldn't start {}: {why}", harness_label(harness)));
     let failed = view.failed.then(|| "Couldn't load harnesses".to_string());
-    let status = match store.starting() {
+    let status = match store.starting_in(&group.key) {
         Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
         None if view.loading => Some("Loading harnesses…".into()),
         None if chosen.is_none() && !view.harnesses.is_empty() => {
@@ -78,16 +75,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         None => (status, p.dim),
     };
     let says = says.map(|says| {
-        let says = text(says).font(META).color(tone).wrap().w_full();
+        let says = text(says).font(TEXT_XS).color(tone).wrap().w_full();
         says.key("start-says")
     });
     let choices = row()
         .gap(INLINE_GAP_TIGHT)
-        .children((!view.harnesses.is_empty()).then(|| harness_picker(app, chosen.as_deref(), &k)))
-        .children(role_picker(app, &k))
+        .children((!view.harnesses.is_empty()).then(|| harness_picker(app, group, chosen.as_deref(), &k)))
+        .children(role_picker(app, group, &k))
         .children(machine_picker(app, group, at, &k));
     let chats = app[&PANES].chats;
-    let page = page.child(
+    let page = col().px(INSET).center().child(
         col()
             .w_full()
             .max_w(WIDTH)
@@ -110,7 +107,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
     let here = members.find(|member| member.place.environment_id == at.environment_id);
     let home = store.cores().home().unwrap_or_default();
     let folder = here.map(|member| short_path(&member.project.project.directory, &home.to_string_lossy()));
-    let quiet = |words: &str| text(words).font(META).color(p.dim).truncate();
+    let quiet = |words: &str| text(words).font(TEXT_XS).color(p.dim).truncate();
     row()
         .w_full()
         .pb(INLINE_GAP_TIGHT)
@@ -123,63 +120,82 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
             store.favicon(group),
             TILE,
         ))
-        .child(text(group.label.as_str()).font(TITLE).color(p.foreground))
+        .child(text(group.label.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground))
         .children(group.machine.as_deref().map(quiet))
         .children(folder.map(|folder| quiet(&folder).grow(1.0).shrink().min_w(0.0)))
 }
 
 /// A button that says what is chosen and opens the menu to choose another.
-fn picker(app: &App, of: MenuOf, name: &str, label: &str, button: Button, k: &Kit) -> El {
+fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, button: Button, k: &Kit) -> El {
     let button = button
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, CARET).color(ink))
         .build(k);
-    opens(app, of, button.key(name).label(label), k)
+    opens(
+        app,
+        &group.key,
+        app[&STORE].focused_row(&group.key),
+        of,
+        button.key(name).label(label),
+        k,
+    )
 }
 
-fn harness_picker(app: &App, chosen: Option<&str>, k: &Kit) -> El {
+fn harness_picker(app: &App, group: &ProjectGroup, chosen: Option<&str>, k: &Kit) -> El {
     let name = chosen.map_or("Choose a program", harness_label);
     let button = Button::new(name);
     let button = match chosen {
-        Some(harness) => button.leading(apps::tile(row_of(harness), CHROME_ICON, None, k)),
+        Some(harness) => button.leading(apps::tile(row_of(harness), SIZE_ICON, None, k)),
         None => button,
     };
     let label = format!("Choose harness: {name}");
-    picker(app, MenuOf::Harness, "start-harness", &label, button, k)
+    picker(app, group, MenuOf::Harness, "start-harness", &label, button, k)
 }
 
-/// The harnesses of the page's machine, to pick one.
-pub fn harnesses(app: &App, k: &Kit) -> Vec<MenuEntry> {
-    let Some(at) = app[&STORE].start() else { return vec![] };
+/// The harnesses of the machine of a start page, to pick one.
+pub fn harnesses(app: &App, project: &str, k: &Kit) -> Vec<MenuEntry> {
+    let Some(at) = app[&STORE].start_in(project) else {
+        return vec![];
+    };
     let pick = |app: &mut App, harness: &str| app[&STORE].choose_harness(harness);
-    let chosen = app[&STORE].start_harness().unwrap_or_default();
+    let chosen = app[&STORE].start_harness(project).unwrap_or_default();
     new_menu::harnesses(app, &at.environment_id, Some(&chosen), pick, k)
 }
 
 /// Offers the roles of the page's machine when it has some.
-fn role_picker(app: &App, k: &Kit) -> Option<El> {
+fn role_picker(app: &App, group: &ProjectGroup, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
-    if store.roles().is_empty() {
+    if store.roles(&group.key).is_empty() {
         return None;
     }
-    let name = store.start_role().map_or(NO_ROLE, |role| role.agent_id.as_str());
+    let name = store
+        .start_role(&group.key)
+        .map_or(NO_ROLE, |role| role.agent_id.as_str());
     let label = format!("Choose role: {name}");
-    Some(picker(app, MenuOf::Role, "start-role", &label, Button::new(name), k))
+    Some(picker(
+        app,
+        group,
+        MenuOf::Role,
+        "start-role",
+        &label,
+        Button::new(name),
+        k,
+    ))
 }
 
 /// The roles an agent can start in, each with what it is for, and none.
-pub fn roles(app: &App) -> Vec<MenuEntry> {
+pub fn roles(app: &App, project: &str) -> Vec<MenuEntry> {
     let store = &app[&STORE];
-    let chosen = store.start_role().map(|role| role.agent_id.as_str());
+    let chosen = store.start_role(project).map(|role| role.agent_id.as_str());
     let item = |name: &str, role: Option<&str>| {
-        let picked = role.map(String::from);
+        let (project, picked) = (project.to_string(), role.map(String::from));
         MenuItem::new(name)
             .key(format!("role-{}", role.unwrap_or("none")))
             .radio(role == chosen)
-            .on_select(move |app: &mut App| app[&STORE].choose_role(picked.as_deref()))
+            .on_select(move |app: &mut App| app[&STORE].choose_role(&project, picked.as_deref()))
     };
-    let roles = store.roles().iter().map(|role| {
+    let roles = store.roles(project).iter().map(|role| {
         let row = item(&role.agent_id, Some(&role.agent_id));
         row.description(&role.description).help(&role.description)
     });
@@ -196,10 +212,10 @@ fn machine_picker(app: &App, group: &ProjectGroup, at: &StartPlace, k: &Kit) -> 
     let label = format!("Choose machine: {name}");
     let kind = app[&STORE].machine_kind(&here.environment_id);
     let button = Button::new(name).icon(machine_icon(kind));
-    Some(picker(app, MenuOf::Machine, "start-place", &label, button, k))
+    Some(picker(app, group, MenuOf::Machine, "start-place", &label, button, k))
 }
 
-/// The machines the project on screen is on.
+/// The machines the project in use is on.
 pub fn machines(app: &App) -> Vec<MenuEntry> {
     let store: &Store = &app[&STORE];
     let at = store.start().map(|at| at.environment_id.as_str());

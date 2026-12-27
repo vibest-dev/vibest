@@ -7,6 +7,9 @@
 //!   came; then `poll` takes it, and `take_events` gives what is told once: the terminal takes the keyboard, a form closes,
 //!   something failed.
 //!   - The page: `page`, `open`, `groups`, `group`, `project`, `favicon`, `snapshot`, `open_asks`.
+//!   - Projects beside each other: `group` is the one in use, which the panel, the commands and the menus are about.
+//!     `shown_projects` and `shown_layouts` are what is on screen; `use_project`, `put_project`, `take_out_project` and
+//!     `arrange_projects` change it. `tab_in` and `start_in` tell what each of them shows.
 //!   - Tabs and panes: `tabs`, `tab`, `select_tab`, `step_tab`, `move_tab`, `put_away`, `splits`, `shown_layout`,
 //!     `arrange_panes`, `change_splits`, `pane_title`, `session`, `session_at`, `status_of`, `tab_status`, `place_of`,
 //!     `step_agent`, `keep_beside`, `send_back`.
@@ -14,14 +17,16 @@
 //!     `close_tabs` and `close_pane` answer a [`store::Closing`] when there is something to ask first, for `close`.
 //!     `close_awaited` closes what was asked for and is not there yet.
 //!     `renaming_shown`, `renaming_tab` and `renaming_pane` answer a [`store::Renaming`] for `rename`.
-//!   - Sessions: `open_start`, `open_start_with` for an issue, a pull request or a branch, `start`, `launch` for the start page, `launch_from_menu`, `open_session`.
+//!   - Sessions: `open_start`, `open_start_with` for an issue, a pull request or a branch, `start`, `start_agent`
+//!     for the start page, `launch_from_menu`, `open_session`.
 //!   - Conversations: `show_chat` reads the one of a session, `shown_chats`, `chat` is what was read, `read_older_chat`,
 //!     `read_chat_part` for `chat_part` and `chat_file`, `drop_chat_files`, `open_chat_file`, `stop_turn`, and `reply` to
 //!     what the agent asks.
 //!     `runs`, `used` and `switch_model` are for the model, the effort and the context; `take_back` and `send_now` for a message that waits.
 //!   - The panel: `panel`, `update_panel`, `change_panel`, `open_item`, `open_file`, `open_link`, `show_tab`, `show_issue`,
 //!     `shows`, `work_place`, `changes_target`, `set_panel_mode`, `set_main_share`, `set_sidebar_width`.
-//!   - Issues: `set_issue_status`, `set_issue_title`, `open_artifact`.
+//!   - Issues, each on its own machine: `issue`, `issue_problem`, `create_issue`, `set_issue_status`, `set_issue_title`,
+//!     `open_artifact`.
 //!   - What needs the person: `waiting`, with `asked` for what `read_asked` read, and `go_to_next_needed`.
 //!   - What a view keeps over a restart: `keep` and `kept`, under a name of its own.
 //! - [`work::Work`], from `Store::work`, runs a call and gives a [`work::Job`]: keep it in the feature's state and `take`
@@ -60,6 +65,7 @@ pub mod library_page;
 pub mod live;
 pub mod model;
 pub mod notes;
+pub mod panel_pages;
 pub mod preview;
 pub mod pulls_page;
 pub mod saved;

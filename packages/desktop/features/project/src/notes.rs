@@ -10,7 +10,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_data::{LOADING, NO_PROJECT};
 use vibest_ui::parts::pane_text;
-use vibest_ui::style::{META, markdown_look};
+use vibest_ui::style::{TEXT_XS, markdown_look};
 use vibest_ui::theme::Palette;
 
 use crate::{PANEL_INSET, scrolls};
@@ -44,19 +44,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Some(_) => return pane_text("No notes yet.", &p),
     };
     let failed = has_failed.then(|| {
-        let failed = text(LOAD_FAILED).font(META).color(p.dim);
+        let failed = text(LOAD_FAILED).font(TEXT_XS).color(p.dim);
         col().px(PANEL_INSET).pt(PANEL_INSET).child(failed)
     });
     let words = Markdown::new(words)
         .key(format!("notes-{project_id}"))
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
         .render(&markdown_look(&k));
-    let page = col().key("notes").label("Notes").px(20.0).py(16.0).child(words);
+    let page = col().label("Notes").px(20.0).py(16.0).child(words);
     col()
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .children(failed)
-        .child(scrolls(page, &k))
+        .child(scrolls(app, "notes", page, &k))
 }

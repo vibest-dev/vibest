@@ -34,7 +34,7 @@ fn words(name: &str) -> &'static str {
     match name {
         "session.new" => "create start agent chat",
         "tab.new-terminal" => "create open shell",
-        "tab.close" | "pane.close" => "end remove",
+        "tab.close" => "end remove",
         "pane.split-right" => "vertical column",
         "pane.split-down" => "horizontal row",
         "pane.zoom" => "fullscreen maximize",

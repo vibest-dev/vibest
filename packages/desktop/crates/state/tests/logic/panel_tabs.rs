@@ -1,8 +1,5 @@
 use serde_json::{Value, json};
-use vibest_state::panel_tabs::{
-    PanelFile, PanelTab, active_panel_tab, close_tab, move_tab, open_tabs, panel_tab_controls, panel_tab_size,
-    panel_tab_strip, tab_closable,
-};
+use vibest_state::panel_tabs::{PanelFile, PanelTab, active_panel_tab, close_tab, move_tab, open_tabs, tab_closable};
 
 use crate::input::arg;
 
@@ -23,21 +20,6 @@ pub fn answer(call: &str, input: &Value) -> Value {
                 Some((index, key)) => json!({ "index": index, "key": key }),
                 None => json!({ "index": -1, "key": null }),
             }
-        }
-        "panelTabSize" => json!(panel_tab_size(arg(input, "room"))),
-        "panelTabControls" => json!(panel_tab_controls(arg(input, "badge"), arg(input, "hovered"))),
-        "panelTabStrip" => {
-            let mut strip = json!(panel_tab_strip(
-                arg(input, "room"),
-                arg(input, "count"),
-                arg(input, "offset"),
-                arg(input, "reveal"),
-                arg(input, "pointer")
-            ));
-            if strip["hovered"].is_null() {
-                strip["hovered"] = json!(-1);
-            }
-            strip
         }
         _ => panic!("unknown call {call}"),
     }

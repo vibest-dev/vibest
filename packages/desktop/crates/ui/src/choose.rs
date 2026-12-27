@@ -12,7 +12,7 @@ use vibest_state::find::fit;
 
 use crate::icons;
 use crate::look::for_list;
-use crate::style::{BODY, GAP, MENU_ROW, RADIUS};
+use crate::style::{GAP, MENU_ITEM_HEIGHT, RADIUS_MD, TEXT_SM};
 
 const WIDTH: f32 = 560.0;
 /// The same over a button.
@@ -187,7 +187,7 @@ impl Choosing {
             .label(asks)
             .placeholder(asks)
             .plain()
-            .text_style(BODY)
+            .text_style(TEXT_SM)
             .height(FIELD)
             .width(None)
             .leading_icon(&icons::SEARCH)
@@ -228,7 +228,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         }
     };
     // It is there at once and gone at once: whoever opens it types already.
-    let list = popover::raised(&k, open.view(app, &k, size), RADIUS).transition(Transition::none());
+    let list = popover::raised(&k, open.view(app, &k, size), RADIUS_MD).transition(Transition::none());
     Dialog::new(open.choices.own)
         .open(true)
         .label(open.choices.asks)
@@ -259,7 +259,7 @@ fn hear(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let rows = open.rows();
     let chosen = rows.get(open.at).map(|(_, row)| row.id.clone());
     let keys = NavPolicy::search_list(open.field.text.is_empty());
-    match keys.decode(event, page_size(HEIGHT, MENU_ROW)) {
+    match keys.decode(event, page_size(HEIGHT, MENU_ITEM_HEIGHT)) {
         Some(NavAction::Move { step, .. }) => {
             if let Some(at) = step.target(Some(open.at), rows.len(), true) {
                 mark(app, at);

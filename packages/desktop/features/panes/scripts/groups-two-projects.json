@@ -1,0 +1,33 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.95,
+      "type": "secondary-click",
+      "key": "project-github.com/acme/notebook"
+    },
+    {
+      "t": 1.65,
+      "type": "tap",
+      "key": "project-menu-right"
+    },
+    {
+      "t": 2.35,
+      "type": "move",
+      "x": 680,
+      "y": 670
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"project-pane-github.com/acme/vibest\")",
+    "any(.elements[]; .key == \"project-pane-github.com/acme/notebook\")",
+    "any(.elements[]; .key == \"pane-close-github.com/acme/notebook-0\")"
+  ]
+}

@@ -16,7 +16,7 @@ use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::pending_environments;
 use vibest_terminal::session::Status;
 use vibest_ui::icons;
-use vibest_ui::style::{BODY_MEDIUM, CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, META, RADIUS};
+use vibest_ui::style::{CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, RADIUS_MD, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::herdr_core::help;
@@ -148,7 +148,13 @@ pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refus
             .px(CARD_INSET_X)
             .py(CARD_INSET_Y)
             .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
-            .child(text(why.why.clone()).font(META).color(p.muted).wrap_anywhere().w_full())
+            .child(
+                text(why.why.clone())
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .wrap_anywhere()
+                    .w_full(),
+            )
             .children(Fix::of(why).map(|fix| help(app, fix, &k)))
     });
     over(size).fill(p.background).child(screen).children(why)
@@ -159,8 +165,8 @@ pub(crate) fn placeholder(app: &App, cx: &mut Cx<App>, why: &Refusal, size: (f32
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let words = text(why.why.clone())
-        .font(META)
-        .color(p.muted)
+        .font(TEXT_XS)
+        .color(p.muted_foreground)
         .wrap_anywhere()
         .align(rune::Align::Center)
         .max_w(WORDS);
@@ -170,11 +176,11 @@ pub(crate) fn placeholder(app: &App, cx: &mut Cx<App>, why: &Refusal, size: (f32
         .center()
         .gap(INLINE_GAP)
         .px(CARD_INSET_X)
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .border(1.0, p.border)
         .fill(p.canvas)
         .child(icon(&icons::TERMINAL, ICON).color(p.dim))
-        .child(text("Terminal").font(BODY_MEDIUM).color(p.foreground))
+        .child(text("Terminal").font(TEXT_SM_MEDIUM).color(p.foreground))
         .child(words)
         .children(Fix::of(why).map(|fix| help(app, fix, &k)));
     over(size).padding(CARD_INSET_X).fill(p.background).child(card)

@@ -180,7 +180,7 @@
     "any(.elements[]; .text == \"Write what to change first\")",
     "any(.elements[]; .role == \"textbox\" and .label == \"What to change\" and .focused)",
     "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
-    "(first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-yes\") | .rect[0]) > first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-change\") | .rect[0])) and (first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-yes\") | .rect[0]) > first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-later\") | .rect[0]))",
+    "[.elements[] | select(.key | IN(\"att-att_000000000002FixtureFixture-yes\", \"att-att_000000000002FixtureFixture-change\", \"att-att_000000000002FixtureFixture-later\"))] | sort_by(.rect[0]) | map(.key) == [\"att-att_000000000002FixtureFixture-yes\", \"att-att_000000000002FixtureFixture-change\", \"att-att_000000000002FixtureFixture-later\"]",
     "first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-note\") | .rect) as $field | (first(.elements[] | select(.text == \"It covers the beta too.\") | .rect)) as $end | $end[1] + $end[3] < $field[1]",
     "first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-note\") | .rect[3]) < 40",
     "any(.elements[]; .text == \"In progress\")",

@@ -9,7 +9,7 @@ use vibest_state::composer::mentioned;
 use vibest_state::file_meta::filter_repo_files;
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::look::for_list;
-use vibest_ui::style::{INLINE_GAP, MENU_ROW};
+use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT};
 
 use crate::field::{DRAFTS, Draft, choose, name};
 
@@ -115,7 +115,7 @@ pub fn hear(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     let is_open = !rows.is_empty();
     rows.retain(|row| !row.is_in_terminal);
     let draft = app[&DRAFTS].of(pane);
-    let action = NavPolicy::search_list(false).decode(event, page_size(HEIGHT, MENU_ROW));
+    let action = NavPolicy::search_list(false).decode(event, page_size(HEIGHT, MENU_ITEM_HEIGHT));
     if is_open && matches!(action, Some(NavAction::Escape)) {
         draft.is_shut = true;
         return true;

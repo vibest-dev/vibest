@@ -23,12 +23,13 @@ mod needs;
 mod panel;
 mod project;
 mod project_colors;
+mod projects;
 mod seen;
 mod start_page;
 mod tabs;
 mod terminals;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -41,6 +42,7 @@ use vibest_api::types::{AgentPageDataItem, HarnessModel};
 use vibest_kernel::Slot;
 use vibest_state::agents::Statuses;
 pub use vibest_state::agents::pane_of;
+use vibest_state::arrangements::Arrangements;
 use vibest_state::chat::Views;
 use vibest_state::composer::Letter;
 use vibest_state::focus::OpenAsk;
@@ -52,7 +54,6 @@ use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{LiveSession, LiveSessions, ProjectTabs};
-use vibest_state::split_layout::Splits;
 use vibest_state::start::Chosen;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
 use vibest_state::watch::{News, pending_environments};
@@ -144,6 +145,8 @@ pub struct Store {
     groups: Vec<ProjectGroup>,
     /// The project that was opened last.
     last_project: Option<String>,
+    /// The projects that show beside each other.
+    arrangements: Arrangements,
     /// What the panel of the shown project says.
     project: Option<ProjectData>,
     /// The last conversation shown in each project, for Agents beside a plain terminal.
@@ -155,28 +158,25 @@ pub struct Store {
     /// Looked up once for each project.
     favicons: HashMap<String, Option<PathBuf>>,
     tabs: ProjectTabs,
-    /// The tabs with more than one terminal.
-    splits: Splits,
     heard: Arc<terminals::Heard>,
     /// What herdr-core says about its terminals; None until it did.
     terminals: Option<CoreTerminals>,
     /// The colours and sizes a new terminal's program is told as it starts, as its view last gave them.
     display: Value,
-    /// What the sessions, also those that ended, and the programs of the terminals are called, by the key of a pane.
-    titles: HashMap<String, String>,
     /// What tells terminals apart whose program has no name.
     numbers: Numbers,
     /// What brings a tab back that was put away.
     statuses: Statuses,
-    start: Option<launch::Start>,
+    /// The start pages of the projects on screen.
+    starts: Vec<launch::Start>,
     /// What the agents that the person starts run with, as they chose it last.
     chosen: Chosen,
     /// The issue, the pull request or the branch that the field of a start page was begun for, by project.
     begun: HashMap<String, Task>,
     /// The roles that agents can have, by machine.
     roles: HashMap<String, Vec<AgentPageDataItem>>,
-    /// The machine and the harness whose choices the start page on screen has asked for.
-    choices_read: Option<(String, Option<String>)>,
+    /// The machines and the harnesses whose choices the start pages on screen have asked for.
+    choices_read: BTreeSet<(String, Option<String>)>,
     /// The files beside the agent of a pane, by its key: of the one where a message named a file last.
     files_beside: (String, Vec<String>),
     /// A terminal or an agent that the person asked for is still to come.
@@ -186,6 +186,8 @@ pub struct Store {
     /// The sessions that were started for a place beside a pane, until vibestd lists them, by the key of a pane.
     seats: Vec<(String, Beside)>,
     panels: Panels,
+    /// The machine and the folder that the person worked in last, by project.
+    worked_in: HashMap<String, (Option<String>, Option<String>)>,
     /// The lines to show of a file that was just opened.
     lines: Option<(PanelFile, FileMark)>,
     /// The branch picked on the Changes page of each project, by `Place.project`.
@@ -211,8 +213,6 @@ pub struct Store {
     covers: Vec<PaneId>,
     /// What the views keep in state.json, by name.
     kept: Saved,
-    /// The issue that Issues shows next, when something led to it.
-    issue: Option<String>,
     /// The conversations that were shown, the last one at the end.
     chats: Vec<chat::Reading>,
     /// The models that the harness of a conversation or of a start page has.
@@ -223,6 +223,8 @@ pub struct Store {
     asked: HashMap<String, asked::Asked>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,
+    /// Takes the machines whose projects are to be read once more.
+    pub(crate) asks: mpsc::Sender<String>,
     /// The sessions that show their conversation in place of their terminal.
     views: Views,
     /// What agents were asked for on a page of the panel, and how much of that is over.
@@ -256,6 +258,7 @@ impl Store {
             page: Page::Home,
             groups: vec![],
             last_project: None,
+            arrangements: Arrangements::default(),
             project: None,
             last_agent: BTreeMap::new(),
             attention: 0,
@@ -263,23 +266,22 @@ impl Store {
             answered: HashSet::new(),
             favicons: HashMap::new(),
             tabs: ProjectTabs::default(),
-            splits: Splits::default(),
             heard: Arc::default(),
             terminals: None,
             display: Value::Null,
-            titles: HashMap::new(),
             numbers: Numbers::default(),
             statuses: Statuses::default(),
-            start: None,
+            starts: vec![],
             chosen: Chosen::default(),
             begun: HashMap::new(),
             roles: HashMap::new(),
-            choices_read: None,
+            choices_read: BTreeSet::new(),
             files_beside: (String::new(), vec![]),
             opening: false,
             given_up: false,
             seats: vec![],
             panels: Panels::new(),
+            worked_in: HashMap::new(),
             lines: None,
             picks: HashMap::new(),
             changes_of: HashMap::new(),
@@ -294,12 +296,12 @@ impl Store {
             pictures: HashMap::new(),
             covers: vec![],
             kept: Saved::new(),
-            issue: None,
             chats: vec![],
             models: HashMap::new(),
             returned: vec![],
             asked: HashMap::new(),
             news: broadcast::Sender::new(1),
+            asks: mpsc::channel(1).0,
             views: Views::default(),
             errands: vec![],
             errands_over: 0,
@@ -390,6 +392,7 @@ impl Store {
         if let Page::Project(key) = &self.page {
             self.last_project = Some(key.clone());
         }
+        read(&mut saved, "arrangements", &mut self.arrangements);
         read(&mut saved, "panels", &mut self.panels);
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);
@@ -399,15 +402,17 @@ impl Store {
         }
         read(&mut saved, "sidebarOpen", &mut self.sidebar_open);
         read(&mut saved, "sidebarWidth", &mut self.sidebar_width);
-        read(&mut saved, "splits", &mut self.splits);
+        let mut splits = Default::default();
+        read(&mut saved, "splits", &mut splits);
         read(&mut saved, "terminalNumbers", &mut self.numbers);
         read(&mut saved, "chats", &mut self.views);
         read(&mut saved, "start", &mut self.chosen);
         if let Some(tabs) = saved.remove("tabs") {
             self.tabs = ProjectTabs::parse(&tabs.to_string());
+            self.tabs.restore_splits(splits);
         }
         self.kept = saved;
-        self.start = None;
+        self.starts.clear();
         self.derive();
     }
 
@@ -416,8 +421,8 @@ impl Store {
         let mut saved = self.kept.clone();
         let own = json!({
             "page": self.page,
+            "arrangements": self.arrangements,
             "tabs": self.tabs,
-            "splits": self.splits,
             "terminalNumbers": self.numbers,
             "chats": self.views,
             "start": self.chosen,
@@ -459,6 +464,7 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
+        self.sort_groups();
         self.follow_remotes();
         for group in &self.groups {
             if !self.favicons.contains_key(&group.key) {
@@ -478,22 +484,13 @@ impl Store {
             .count();
         let mut numbers = std::mem::take(&mut self.numbers);
         numbers.retain(|pane| self.has_place(pane));
-        let mut live = self.live_sessions(&mut numbers);
+        let live = self.live_sessions(&mut numbers);
         self.numbers = numbers;
-        let terminals = live.terminals.iter().flatten();
-        self.titles
-            .extend(terminals.map(|terminal| (terminal.key(), terminal.title.clone())));
-        // A pane has the name of its session also after that ended.
-        let sessions = live.sessions.iter();
-        self.titles
-            .extend(sessions.map(|session| (session.key(), session.title.clone())));
-        self.drop_archived(&live);
-        self.splits.settle(&mut self.tabs, &mut live);
+        self.drop_archived();
         self.tabs.prune(&live);
         self.last_agent.retain(|key, _| self.tabs.by_project.contains_key(key));
         let terminals = self.terminals.as_ref();
-        self.statuses
-            .follow(&mut self.tabs, &self.splits, &self.groups, terminals);
+        self.statuses.follow(&mut self.tabs, &self.groups, terminals);
         self.offer_start();
         self.derive_project();
     }
@@ -514,6 +511,7 @@ impl Store {
                 carry(&mut self.tabs.by_project, &from, to);
                 carry(&mut self.numbers.0, &from, to);
                 carry(&mut self.panels, &from, to);
+                self.arrangements.rename(&from, to);
                 carry(&mut self.last_agent, &from, to);
                 if self.last_project.as_ref() == Some(&from) {
                     self.last_project = Some(to.clone());
@@ -534,6 +532,7 @@ impl Store {
             let last = self.tab().and_then(|_| self.last_agent.get(&group.key));
             project::project_data(&self.snapshot, group, member, self.session(), last.map(String::as_str))
         });
+        self.follow_work_place();
     }
 
     /// The session the panel follows: the conversation on screen, else the main one. None on the start page, which
@@ -680,10 +679,19 @@ impl Store {
     /// Shows a page. What a project shows then has the keyboard.
     pub fn open(&mut self, page: Page) {
         if let Page::Project(key) = &page {
+            self.close_page_in_use(key);
+        }
+        self.show(page);
+    }
+
+    /// The same, but a project keeps its start page.
+    fn show(&mut self, page: Page) {
+        if let Page::Project(key) = &page {
             self.last_project = Some(key.clone());
+            self.arrangements.reveal(key);
         }
         self.page = page;
-        self.start = None;
+        self.leave_starts();
         self.opening = false;
         self.in_panel = false;
         self.offer_start();

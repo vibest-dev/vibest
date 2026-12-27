@@ -42,6 +42,9 @@
     "any(.elements[]; .text == \"↑2 · 1 ahead of main\")",
     "any(.elements[]; .text == \"1 file changed\")",
     "any(.elements[]; .text == \"+3\")",
-    "any(.elements[]; .text == \"−1\")"
+    "any(.elements[]; .text == \"−1\")",
+    "any(.elements[]; .text == \"cards\" and (.path | contains(\"/overview-context/context-project/\")))",
+    "any(.elements[]; .text == \"worktree\" and (.path | contains(\"/context-folder/\")))",
+    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 8 | fabs) < 0.1)"
   ]
 }

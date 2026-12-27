@@ -18,8 +18,13 @@
     },
     {
       "t": 1.6,
-      "type": "tap",
+      "type": "secondary-click",
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "tab-menu-look"
     }
   ],
   "expect": [

@@ -14,11 +14,14 @@ use rune_kit::{Kit, KitCx as _, MenuItem, context_menu};
 use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::groups::ProjectGroup;
 use vibest_state::machine_links::machine_link_rows;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button};
-use vibest_ui::style::{BODY, CHROME_ICON, EDGE, HIT_BOX, INLINE_GAP, META, RADIUS, SECTION_MEDIUM, SIDEBAR_FOOTER};
+use vibest_ui::style::{
+    BUTTON_ICON_XS_SIZE, EDGE, INLINE_GAP, RADIUS_MD, SECTION_MEDIUM, SIDEBAR_FOOTER, SIZE_ICON, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 const ROW: f32 = 32.0;
@@ -28,8 +31,11 @@ const SIDE: f32 = 4.0;
 const PAD: f32 = 8.0;
 const BOTTOM: f32 = 16.0;
 
+type GroupItems = fn(&App, &ProjectGroup, &Kit, bool) -> Vec<El>;
+
 #[derive(Default)]
 struct Sidebar {
+    items: Option<GroupItems>,
     /// The project whose menu is open.
     menu: Option<projects::Open>,
     /// Where the menu of the list itself is open.
@@ -51,6 +57,10 @@ pub fn register(app: &mut Builder) {
         .layer(Layer::Menu, draw_list_menu)
         .on_poll(projects::tick);
     projects::register(app);
+}
+
+pub fn join(app: &mut App, items: GroupItems) {
+    app[&SIDEBAR].items = Some(items);
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -75,8 +85,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         && !is_reading(state, &List::Projects);
     let empty = none.then(|| {
         text("No vibest projects yet.")
-            .font(BODY)
-            .color(p.muted)
+            .font(TEXT_SM)
+            .color(p.muted_foreground)
             .mx(SIDE)
             .px(PAD)
             .pt(PAD)
@@ -124,17 +134,17 @@ fn line(on: bool, p: &Palette) -> El {
         .px(PAD)
         .gap(INLINE_GAP)
         .center_y()
-        .radius(RADIUS)
+        .radius(RADIUS_MD)
         .cursor(Cursor::Pointer);
     match on {
         true => line.fill(p.selected).border(1.0, p.border),
-        false => line.hover_fill(p.hover),
+        false => line.hover_fill(p.accent),
     }
 }
 
 fn name(words: &str, p: &Palette) -> El {
     text(words)
-        .font(BODY)
+        .font(TEXT_SM)
         .color(p.foreground)
         .truncate()
         .shrink()
@@ -151,18 +161,18 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, p: &Palette) ->
     // What waits in Attention waits for the person.
     let tone = match page {
         Page::Attention => p.foreground,
-        _ => p.dim,
+        _ => p.muted_foreground,
     };
     let count = (count > 0).then(|| {
         text(count.to_string())
             .key(format!("{key}-count"))
-            .font(META)
+            .font(TEXT_XS)
             .color(tone)
     });
     line(on, p)
         .key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
-        .child(icon(glyph, CHROME_ICON).color(if on { p.foreground } else { p.muted }))
+        .child(icon(glyph, SIZE_ICON).color(if on { p.foreground } else { p.muted_foreground }))
         .child(name(label, p).grow(1.0))
         .children(count)
 }
@@ -178,14 +188,14 @@ fn heading(note: &str, k: &Kit) -> El {
         .pr(PAD)
         .gap(INLINE_GAP)
         .center_y()
-        .child(text("Projects").font(SECTION_MEDIUM).color(p.muted))
+        .child(text("Projects").font(SECTION_MEDIUM).color(p.muted_foreground))
         .child(
             row()
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
                 .justify_end()
-                .child(text(note).font(META).color(p.dim).truncate().shrink().min_w(0.0)),
+                .child(text(note).font(TEXT_XS).color(p.dim).truncate().shrink().min_w(0.0)),
         )
         .child(add.build(k).key("add-project"))
 }
@@ -197,7 +207,7 @@ fn footer(k: &Kit) -> El {
         .w_full()
         .h(SIDEBAR_FOOTER)
         // The glyph stands under those of the rows.
-        .px(SIDE + PAD - (HIT_BOX - CHROME_ICON) / 2.0)
+        .px(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.0)
         .center_y()
         .child(settings.build(k).key("settings"))
 }

@@ -19,7 +19,7 @@ use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
 use vibest_ui::parts::pill;
-use vibest_ui::style::{CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, META, RADIUS, reading_look};
+use vibest_ui::style::{CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS_MD, TEXT_XS, reading_look};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, floating, resolve, sending};
@@ -134,7 +134,7 @@ impl Filled {
 pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, is_kept: bool, k: &Kit) -> Option<(El, Option<El>)> {
     let p = k.ext::<Palette>();
     match app[&ATTENTION].forms.get(ask) {
-        None | Some(Form::Reading(_)) => Some((text("Loading the form…").font(META).color(p.dim), None)),
+        None | Some(Form::Reading(_)) => Some((text("Loading the form…").font(TEXT_XS).color(p.dim), None)),
         Some(Form::Summary) => None,
         Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
         Some(Form::Filled(filled)) => {
@@ -172,7 +172,10 @@ fn failure(ask: &AskKey, why: &str, k: &Kit) -> El {
 }
 
 fn small(words: &str, k: &Kit) -> El {
-    text(words).font(META).color(k.ext::<Palette>().muted).wrap()
+    text(words)
+        .font(TEXT_XS)
+        .color(k.ext::<Palette>().muted_foreground)
+        .wrap()
 }
 
 /// Sets a value of the form's data.
@@ -280,7 +283,7 @@ impl Ui<'_> {
     }
 
     fn reason(&self, why: &str) -> El {
-        text(why).font(META).color(self.k.ext::<Palette>().blocked).wrap()
+        text(why).font(TEXT_XS).color(self.k.ext::<Palette>().blocked).wrap()
     }
 
     /// A field with several lines.
@@ -328,7 +331,7 @@ impl Ui<'_> {
             }
             Drawn::Card { grow, child } => grown(col(), *grow)
                 .padding(CARD_INSET_X)
-                .radius(RADIUS)
+                .radius(RADIUS_MD)
                 .border(1.0, p.border)
                 .fill(p.background)
                 .child(self.node(child)),

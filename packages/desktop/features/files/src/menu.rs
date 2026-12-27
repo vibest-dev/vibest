@@ -14,7 +14,7 @@ use vibest_state::file_meta::relative_file_path;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::icons;
 
-use crate::{Files, PAGE, open_file};
+use crate::{Files, PAGE, PageId, open_file};
 
 pub const ACTIONS: &str = "files-actions";
 
@@ -42,13 +42,15 @@ pub fn toggle_actions(files: &mut Files) {
 }
 
 pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let files = &app[&PAGE];
+    let Some(id) = crate::focused(app) else { return };
+    let files = &app[&PAGE][id];
     let of = files.menu_of.as_ref().filter(|_| files.menu.is_open());
     let menu = match (of, files.page.file(), files.page.folder()) {
         (Some(MenuOf::Actions), Some(file), folder) => {
             let cwd = folder.and_then(|folder| folder.root().cwd.as_deref());
-            let menu = file_actions(app, Menu::new(ACTIONS));
-            path_actions(app, cx, menu, file, false, relative_file_path(file, cwd), "Copy path")
+            let menu = file_actions(app, id, Menu::new(id.key(ACTIONS)));
+            let menu = copy_paths(menu, file, relative_file_path(file, cwd), "Copy path");
+            path_actions(app, cx, id, menu, file, false)
         }
         (Some(MenuOf::Row(path, x, y)), _, Some(folder)) => {
             let (file, is_folder) = (folder.root().file(path), files.tree.is_folder(path));
@@ -62,17 +64,18 @@ pub(crate) fn menus(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                         .separator()
                 }
             };
-            path_actions(app, cx, menu, &file, is_folder, Some(path.as_str()), "Copy full path")
+            let menu = copy_paths(menu, &file, Some(path.as_str()), "Copy full path");
+            path_actions(app, cx, id, menu, &file, is_folder)
         }
         _ => return,
     };
-    menu.open_state(&files.menu, |app: &mut App| &mut app[&PAGE].menu)
+    menu.open_state(&files.menu, move |app: &mut App| &mut app[&PAGE][id].menu)
         .build_overlay(&cx.kit(), over);
 }
 
-fn file_actions(app: &App, mut menu: Menu) -> Menu {
-    let files = &app[&PAGE];
-    let is_source = app[&STORE].panel().md_source;
+fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
+    let files = &app[&PAGE][id];
+    let is_source = app[&STORE].panel().focused().options.md_source;
     let (is_document, is_text) = match files.page.preview().content() {
         Content::Text { document, .. } => (document.is_some(), true),
         _ => (false, false),
@@ -80,21 +83,22 @@ fn file_actions(app: &App, mut menu: Menu) -> Menu {
     if is_document {
         let label = if is_source { "Preview Markdown" } else { "View source" };
         let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
-        menu = menu
-            .item(item.on_select(move |app: &mut App| app[&STORE].change_panel(|panel| panel.md_source = !is_source)));
+        menu = menu.item(item.on_select(move |app: &mut App| {
+            app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = !is_source)
+        }));
     }
     if is_text && (is_source || !is_document) {
         let label = match files.preview.wraps() {
             true => "Disable soft wrap",
             false => "Enable soft wrap",
         };
-        let item = MenuItem::new(label).icon(&icons::LAYERS);
-        menu = menu.item(item.on_select(|app: &mut App| app[&PAGE].preview.toggle_wrap()));
+        let item = MenuItem::new(label).key("files-wrap").icon(&icons::LAYERS);
+        menu = menu.item(item.on_select(move |app: &mut App| app[&PAGE][id].preview.toggle_wrap()));
     }
     let has_repositories = app[&STORE].has_repositories();
     if has_repositories {
         let changes = MenuItem::new("Show changes").icon(&icons::GIT_COMPARE);
-        menu = menu.item(changes.on_select(|app: &mut App| app[&STORE].show_changes()));
+        menu = menu.item(changes.on_select(move |app: &mut App| app[&STORE].show_changes()));
     }
     // A text has an item above.
     match has_repositories || is_text {
@@ -103,15 +107,7 @@ fn file_actions(app: &App, mut menu: Menu) -> Menu {
     }
 }
 
-fn path_actions(
-    app: &App,
-    cx: &Cx<App>,
-    menu: Menu,
-    file: &PanelFile,
-    is_folder: bool,
-    relative: Option<&str>,
-    label: &str,
-) -> Menu {
+fn copy_paths(menu: Menu, file: &PanelFile, relative: Option<&str>, label: &str) -> Menu {
     let copy = |label: &str, text: &str| {
         let text = text.to_string();
         MenuItem::new(label).on_select_tx(move |_: &mut App, tx| tx.copy(text.as_str()))
@@ -120,7 +116,10 @@ fn path_actions(
         Some(relative) if !relative.is_empty() => menu.item(copy("Copy relative path", relative).icon(&icons::FILES)),
         _ => menu,
     };
-    let menu = menu.item(copy(label, &file.path).icon(&icons::FILE_TEXT));
+    menu.item(copy(label, &file.path).icon(&icons::FILE_TEXT))
+}
+
+fn path_actions(app: &App, cx: &Cx<App>, id: PageId, menu: Menu, file: &PanelFile, is_folder: bool) -> Menu {
     if file.on.is_some() || !cfg!(target_os = "macos") {
         return menu;
     }
@@ -133,17 +132,17 @@ fn path_actions(
                 .on_select(move |app: &mut App| open_in_program(&app[&STORE], &opened)),
         ),
     };
-    let page = &app[&PAGE].page;
+    let page = &app[&PAGE][id].page;
     let menu = if !is_folder && !page.editors.installed.is_empty() {
         let line = page
             .file()
             .filter(|open| open.same(file))
-            .and_then(|_| crate::preview::editor_line(app, cx));
+            .and_then(|_| crate::preview::editor_line(app, cx, id));
         let choices = page.editors.installed.iter().cloned().map(|editor| {
             let path = file.path.clone();
             let item = MenuItem::new(editor.name).key(format!("files-editor-{}", editor.name));
             MenuEntry::item(item.on_select(move |app: &mut App| {
-                app[&PAGE].page.editors.choose(editor.name);
+                app[&PAGE][id].page.editors.choose(editor.name);
                 editors::open(&app[&STORE], &editor, &path, line);
             }))
         });

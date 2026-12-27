@@ -9,7 +9,9 @@ use vibest_state::agents::session_in;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::icons;
 use vibest_ui::motion::fade;
-use vibest_ui::style::{CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META, ROW_HEIGHT};
+use vibest_ui::style::{
+    CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, ROW_HEIGHT, SIZE_ICON_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, show_step};
@@ -68,9 +70,14 @@ pub fn view(app: &App, pane: &str, k: &Kit) -> Option<El> {
     if store.chat(pane).is_some_and(|chat| !chat.asks.is_empty()) {
         return None;
     }
-    let say = |words: String| text(words).font(META).color(p.muted).group_color(p.foreground);
+    let say = |words: String| {
+        text(words)
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .group_color(p.foreground)
+    };
     let helpers = helpers_at_work(group, main).map(|(words, need)| {
-        let need = need.map(|need| text(format!("· {need}")).font(META).color(p.blocked));
+        let need = need.map(|need| text(format!("· {need}")).font(TEXT_XS).color(p.blocked));
         part(format!("chat-helpers-{pane}"), &icons::LAYERS, p)
             .child(row().gap(INLINE_GAP_TIGHT).child(say(words)).children(need))
             .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Agents))
@@ -112,7 +119,7 @@ pub fn part(key: String, glyph: &'static Icon, p: &Palette) -> El {
         .focusable(true)
         .preserve_focus_on_press(true)
         .hover_group()
-        .child(icon(glyph, INLINE_ICON).color(p.muted))
+        .child(icon(glyph, SIZE_ICON_SM).color(p.muted_foreground))
 }
 
 #[cfg(test)]

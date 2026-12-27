@@ -19,17 +19,19 @@ use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
 use vibest_ui::parts::{status_word, themed, tone};
-use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS};
+use vibest_ui::style::{
+    BORDER_LINE, CARD_INSET_X, CARD_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TILE, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::head_key;
-use crate::line::{self, Drawing, SOURCE, Strip, markdown};
+use crate::line::{self, Drawing, Strip, markdown};
 use crate::turns::{PLAN, Step, StepState};
 
 /// The most room a text and a diff take before they scroll.
 const OUTPUT_MAX: f32 = 320.0;
 pub const DIFF_MAX: f32 = 360.0;
-const AGENT_TILE: f32 = 22.0;
 /// A step that took less does not say so.
 const WORTH_SAYING: i64 = 1000;
 
@@ -192,10 +194,10 @@ impl Drawing<'_> {
         }
         let p = self.p;
         let words = words(step);
-        let part = |words: &str, tone| text(words).font(BODY).color(tone).truncate();
-        let object = part(words.object, p.foreground).font(if words.is_code { SOURCE } else { BODY });
+        let part = |words: &str, tone| text(words).font(TEXT_SM).color(tone).truncate();
+        let object = part(words.object, p.foreground).font(if words.is_code { TEXT_SM_MONO } else { TEXT_SM });
         // Where there is no room for all of it, the folder goes before the name is cut.
-        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted).shrink_by(0.0));
+        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted_foreground).shrink_by(0.0));
         let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.dim).shrink_by(1000.0));
         let strip = Strip {
             key,
@@ -219,11 +221,11 @@ impl Drawing<'_> {
     /// What came of a step and how long it took, at the right end of its line.
     fn end(&self, step: &Step) -> Option<El> {
         let p = self.p;
-        let say = |words: String, tone| text(words).font(META).color(tone);
+        let say = |words: String, tone| text(words).font(TEXT_XS).color(tone);
         let came = match (step.state, step.exit_code) {
             (StepState::Failed, Some(code)) => Some(say(format!("exit {code}"), themed(ThemeColor::Ansi1, p))),
             (StepState::Failed, None) => Some(say("failed".into(), themed(ThemeColor::Ansi1, p))),
-            (StepState::Stopped, _) => Some(say("stopped".into(), p.muted)),
+            (StepState::Stopped, _) => Some(say("stopped".into(), p.muted_foreground)),
             _ => None,
         };
         let came: Vec<El> = came
@@ -237,7 +239,7 @@ impl Drawing<'_> {
         let took = step.started_at.zip(ended_at).map(|(from, to)| to - from);
         let took = took.filter(|took| *took >= WORTH_SAYING).map(|took| {
             let dot = if came.is_empty() { "" } else { "· " };
-            say(format!("{dot}{}", duration(took)), p.muted)
+            say(format!("{dot}{}", duration(took)), p.muted_foreground)
         });
         let has_words = !came.is_empty() || took.is_some();
         has_words.then(|| row().gap(INLINE_GAP_TIGHT).center_y().children(came).children(took))
@@ -251,7 +253,7 @@ impl Drawing<'_> {
             Said::Asked(questions) => {
                 let questions = questions.iter().map(|(question, below)| {
                     let below = (!below.is_empty()).then(|| line::words(below).color(p.foreground));
-                    let question = line::words(question).color(p.muted);
+                    let question = line::words(question).color(p.muted_foreground);
                     col().w_full().child(question).children(below)
                 });
                 col().w_full().gap(INLINE_GAP).children(questions)
@@ -260,7 +262,7 @@ impl Drawing<'_> {
                 let key = format!("opened-{part}");
                 markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k).build(self.k)
             }
-            Said::Words(words) if words.is_empty() => text("No output").font(META).color(p.muted),
+            Said::Words(words) if words.is_empty() => text("No output").font(TEXT_XS).color(p.muted_foreground),
             Said::Words(words) => line::words(words).color(p.foreground),
         })
     }
@@ -278,7 +280,7 @@ impl Drawing<'_> {
             ring: p.background,
             waits: false,
         });
-        let title = text(title).font(BODY_MEDIUM).color(p.foreground).truncate();
+        let title = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
         let card = row()
             .key(head_key(key))
             .w_full()
@@ -286,9 +288,9 @@ impl Drawing<'_> {
             .py(INLINE_GAP)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS)
-            .border(1.0, p.border)
-            .child(tile(row_of(harness), AGENT_TILE, badge, self.k))
+            .radius(CARD_ROUNDED)
+            .border(BORDER_LINE, p.border)
+            .child(tile(row_of(harness), SIZE_TILE, badge, self.k))
             .child(title.grow(1.0).shrink().min_w(0.0))
             .children(status.and_then(|status| status_word(status, p)));
         let card = match session {
@@ -296,12 +298,12 @@ impl Drawing<'_> {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
                 card.label(format!("Open {}", session.session.title))
                     .focusable(true)
-                    .hover_fill(p.hover)
+                    .hover_fill(p.accent)
                     .on_press(move |app: &mut App| app[&STORE].open_session(&machine, &id))
             }
             None => card,
         };
-        col().w_full().py(INLINE_GAP_TIGHT).child(card)
+        col().w_full().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).child(card)
     }
 }
 
@@ -309,7 +311,7 @@ impl Drawing<'_> {
 pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let said = AnsiLogView::new(said)
-        .style(SOURCE)
+        .style(TEXT_SM_MONO)
         .wrap_anywhere(true)
         .plain()
         .pad_x(0.0)
@@ -322,10 +324,10 @@ pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
         .w_full()
         .px(CARD_INSET_X)
         .py(INLINE_GAP)
-        .radius(RADIUS)
-        .border(1.0, p.border)
+        .radius(CARD_ROUNDED)
+        .border(BORDER_LINE, p.border)
         .fill(p.canvas)
-        .clip_rounded(RADIUS)
+        .clip_rounded(CARD_ROUNDED)
         .child(said.build(k).key(format!("chat-output-{name}")));
     col().w_full().pt(INLINE_GAP_TIGHT).pb(INLINE_GAP).child(frame)
 }

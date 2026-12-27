@@ -18,7 +18,7 @@
   ],
   "expect": [
     "all(.elements[]; .key != \"tab-issues\")",
-    "any(.elements[]; .key == \"tab-agents\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-prs\" and .itemSelected)",
     "any(.elements[]; .key == \"tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)"
   ]
 }

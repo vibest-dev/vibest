@@ -1,0 +1,49 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "type": "drag",
+      "key": "project-h/focus",
+      "dx": 960,
+      "dur": 0.3
+    },
+    {
+      "t": 1.9,
+      "type": "down",
+      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+    },
+    {
+      "t": 2,
+      "type": "move",
+      "x": 640,
+      "y": 140
+    },
+    {
+      "t": 2.1,
+      "type": "move",
+      "x": 1040,
+      "y": 270
+    },
+    {
+      "t": 2.2,
+      "type": "move",
+      "x": 1041,
+      "y": 270
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"cannot-drop\")",
+    "any(.elements[]; .text == \"Can't drop here\")",
+    "all(.elements[]; .key != \"drop\" and .key != \"drop-line\")"
+  ]
+}

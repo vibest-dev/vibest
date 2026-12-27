@@ -1,0 +1,180 @@
+{
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": []
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_000000000001FixtureFixture",
+            "directory": "/Users/me/code/vibest",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/Users/me/code/vibest",
+                "identity": "github.com/acme/vibest"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "entry",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t1"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999940000,
+            "activeAt": 1799999940000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": "ses_000000000001FixtureFixture",
+            "title": "Fix slow session list",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t2"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999820000,
+            "activeAt": 1799999820000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000004FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "Second conversation",
+            "agent": "coordinator",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t4"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999700000,
+            "activeAt": 1799999700000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "feat/fix-slow-session-list",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000004FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "main",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        ],
+        "harnesses": [
+          {
+            "harnessId": "pi",
+            "binary": "pi",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            }
+          }
+        ],
+        "localKind": "laptop"
+      }
+    }
+  ],
+  "answers": {
+    "POST /api/session/launch": {
+      "sessionId": "ses_000000000002FixtureFixture",
+      "projectId": "prj_000000000001FixtureFixture",
+      "runtime": "hc",
+      "terminal": {
+        "address": "t2"
+      },
+      "location": "t2",
+      "attach": null
+    }
+  }
+}

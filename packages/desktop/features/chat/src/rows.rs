@@ -178,7 +178,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         let answer = said.reduce(|(_, said), (id, more)| (id, format!("{said}\n\n{more}")));
         let took = went.filter(|_| steps == 0 && (word.is_some() || answer.is_some()));
         let result = turn.result;
-        let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.commands == 0;
+        let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.failed == 0;
         let line = Line::Ended { took, result, answer };
         (!is_empty).then(|| row(format!("{}/end", turn.id), line))
     }));
@@ -577,7 +577,7 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_without_closing_words_says_what_its_commands_came_to() {
+    fn a_turn_without_closing_words_says_that_a_command_failed() {
         let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
         let message = json!({ "id": "a", "role": "assistant", "metadata": metadata,
             "parts": [tool("s1", "command", "pnpm test", "output-error")] });
@@ -588,7 +588,7 @@ mod tests {
         let Line::Ended { result, answer, .. } = &rows[1].line else {
             panic!("{:?}", rows[1])
         };
-        assert_eq!((result.commands, result.failed, answer), (1, 1, &None));
+        assert_eq!((result.failed, answer), (1, &None));
     }
 
     #[test]

@@ -20,7 +20,7 @@ use vibest_kernel::{App, Slot};
 
 use crate::feedback::{shaken, tick};
 use crate::icons;
-use crate::style::{BODY, BODY_MEDIUM, INLINE_GAP, RADIUS};
+use crate::style::{INLINE_GAP, RADIUS_MD, TEXT_SM, TEXT_SM_MEDIUM};
 use crate::theme::Palette;
 
 /// How long a message stays, in seconds.
@@ -270,20 +270,23 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
     let (id, message) = (entry.id, &entry.options);
     let p = k.ext::<Palette>();
     let mark = match message.kind {
-        Kind::Info => tick(&glyphs::INFO).color(p.muted),
+        Kind::Info => tick(&glyphs::INFO).color(p.muted_foreground),
         Kind::Done => tick(&icons::CIRCLE_CHECK).color(p.done),
         Kind::Warning => tick(&glyphs::WARNING).color(p.blocked),
         Kind::Failed => tick(&glyphs::CIRCLE_X).color(p.blocked),
     };
     let title = match message.text {
-        Some(_) => BODY_MEDIUM,
-        None => BODY,
+        Some(_) => TEXT_SM_MEDIUM,
+        None => TEXT_SM,
     };
     let more = message.more.as_ref().map(|more| more(app, cx).mt(INLINE_GAP));
-    let words = message
-        .text
-        .as_ref()
-        .map(|words| text(words.as_str()).font(BODY).color(p.muted).wrap_anywhere().w_full());
+    let words = message.text.as_ref().map(|words| {
+        text(words.as_str())
+            .font(TEXT_SM)
+            .color(p.muted_foreground)
+            .wrap_anywhere()
+            .w_full()
+    });
     let words = col()
         .grow(1.0)
         .shrink()
@@ -310,14 +313,14 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
         .gap(PADDING)
         .opacity(if shows { 1.0 } else { 0.0 })
         .opacity_motion(CONTENT_FADE)
-        .child(row().h(BODY.line_height).center_y().child(mark))
+        .child(row().h(TEXT_SM.line_height).center_y().child(mark))
         .child(words)
         .child(close);
     let said = match message.kind {
         Kind::Failed => shaken(col().key("refusal").w_full().child(said)),
         _ => said,
     };
-    let card = popover::raised(k, col().role("group").label(message.title.as_str()), RADIUS)
+    let card = popover::raised(k, col().role("group").label(message.title.as_str()), RADIUS_MD)
         .padding(PADDING)
         .child(said);
     match message.press.clone() {

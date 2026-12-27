@@ -75,9 +75,12 @@
       "type": "tap",
       "key": "src/main.rs",
       "wait_s": 2
-    }
+    },
+    { "t": 2.6, "type": "secondary-click", "key": "tab-file-:/work/src/main.rs" },
+    { "t": 3.1, "type": "tap", "key": "panel-split-down" }
   ],
   "expect": [
+    "any(.elements[]; .key == \"tab-files\" and .itemSelected)",
     "any(.elements[]; .key == \"file-code\")",
     "any(.elements[]; .key == \"src\" and .expanded)",
     "any(.elements[]; .key == \"src/main.rs\" and .itemSelected)",

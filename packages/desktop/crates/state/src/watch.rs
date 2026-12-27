@@ -714,10 +714,11 @@ mod tests {
         assert_eq!(shop.earlier[1].session.title, "Agent 1");
         let mut list = crate::agent_tree::Earlier::default();
         list.toggle(shop.key.clone());
-        let (rows, more) = list.rows(shop, "agent 1");
+        let (rows, more) = list.rows(shop);
         assert!(!more);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].card.session.session.title, "Agent 1");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].card.session.session.title, "Agent 3");
+        assert_eq!(rows[1].card.session.session.title, "Agent 1");
         for changed in [info(3, 1, "running", 6), info(2, 2, "archived", 7)] {
             apply_event(&mut state, &event("session.updated", json!({ "session": changed })), 0);
         }

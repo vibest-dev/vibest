@@ -13,7 +13,7 @@ use vibest_ui::changed::status_letter;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{empty_state, file_glyph};
-use vibest_ui::style::{BODY, BODY_MEDIUM, CHROME_ICON, CONTROL_INSET_X, INLINE_GAP, META, RADIUS};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, RADIUS_MD, SIZE_ICON, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::{Files, open_file};
@@ -52,12 +52,12 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
             .px(CONTROL_INSET_X)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS)
-            .hover_fill(p.hover)
+            .radius(RADIUS_MD)
+            .hover_fill(p.accent)
             .child(file_glyph(path, p))
             .child(
                 text(file_name(path))
-                    .font(BODY)
+                    .font(TEXT_SM)
                     .color(p.foreground)
                     .truncate()
                     .shrink()
@@ -65,7 +65,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
             )
             .child(
                 text(parent)
-                    .font(META)
+                    .font(TEXT_XS)
                     .color(p.dim)
                     .truncate()
                     .grow(1.0)
@@ -76,24 +76,28 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
             .on_press(move |app: &mut App| open_file(app, file.clone()))
     });
     let title = row()
+        .shrink()
+        .min_w(0.)
         .gap(INLINE_GAP)
         .center_y()
-        .child(icon(&icons::GIT_COMPARE, CHROME_ICON).color(p.muted))
+        .child(icon(&icons::GIT_COMPARE, SIZE_ICON).color(p.muted_foreground))
         .child(
             text(format!("Uncommitted changes ({total})"))
-                .font(BODY_MEDIUM)
-                .color(p.foreground),
+                .font(TEXT_SM_MEDIUM)
+                .color(p.foreground)
+                .wrap()
+                .shrink(),
         );
     let link = row()
         .key("files-empty-open-changes")
         .label("Open diff")
         .focusable(true)
-        .child(text("Open diff →").font(META).color(p.accent))
+        .child(text("Open diff →").font(TEXT_XS).color(p.link))
         .on_press(|app: &mut App| app[&STORE].show_changes());
     let shown = changed.len().min(CHANGED);
     let more = (shown < changed.len() || marks.more > 0).then(|| {
         let words = format!("Showing {shown} of {total}; Open diff shows them all");
-        text(words).font(META).color(p.dim)
+        text(words).font(TEXT_XS).color(p.dim)
     });
     let page = col()
         .key("files-empty-changed")
@@ -106,6 +110,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> El {
             row()
                 .w_full()
                 .justify_between()
+                .flex_wrap()
                 .gap(INLINE_GAP)
                 .child(title)
                 .child(link),

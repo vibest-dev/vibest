@@ -22,5 +22,5 @@
       "name": "Escape"
     }
   ],
-  "expect": ["all(.elements[]; .key != \"settings-page-look\")", "any(.elements[]; .key == \"session-tabs\")"]
+  "expect": ["all(.elements[]; .key != \"settings-page-look\")", "any(.elements[]; .key == \"session-tabs-h/focus\")"]
 }

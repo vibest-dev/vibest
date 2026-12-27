@@ -98,8 +98,8 @@ impl Settings {
             theme: Theme {
                 fg: rgb(palette.terminal_foreground),
                 bg: rgb(palette.background),
-                cursor: rgb(palette.cursor),
-                selection_bg: rgb(palette.selection),
+                cursor: rgb(palette.terminal_cursor),
+                selection_bg: rgb(palette.terminal_selection),
                 palette16: palette.ansi.map(rgb),
                 minimum_contrast: self.minimum_contrast,
             },

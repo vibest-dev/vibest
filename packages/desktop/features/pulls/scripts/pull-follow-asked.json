@@ -115,13 +115,7 @@
     {
       "t": 1.6,
       "type": "tap",
-      "key": "panel-add-button",
-      "wait_s": 2
-    },
-    {
-      "t": 2.1,
-      "type": "tap",
-      "key": "panel-add-item4",
+      "key": "tab-prs",
       "wait_s": 2
     },
     {

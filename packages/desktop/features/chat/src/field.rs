@@ -12,21 +12,18 @@ use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter, mention};
-use vibest_state::start::is_start;
+use vibest_state::start::start_project;
 use vibest_ui::icons;
-use vibest_ui::parts::working_mark;
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT};
+use vibest_ui::parts::{faded, working_mark};
+use vibest_ui::style::{
+    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
+    RADIUS_MD, SPACING_1,
+};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::list_key;
 use crate::{attach, commands, model, request, waiting};
 
-/// The field with one line. More lines keep its corners.
-const HEIGHT: f32 = 44.0;
-pub const BUTTON: f32 = 28.0;
-const BUTTON_INSET: f32 = (HEIGHT - BUTTON) / 2.0;
-/// The kit's inset of a text and one line of it leave this above and below.
-const TEXT_INSET: f32 = 4.0;
 const MAX_ROWS: usize = 12;
 /// The lines of the field on the start page, which is about a task.
 const TASK_ROWS: usize = 2;
@@ -34,8 +31,6 @@ const TASK_ROWS: usize = 2;
 const WORDS_MIN: f32 = 1.0 / 3.0;
 /// In a narrower field the words stand over the buttons, as on the start page.
 const NARROW: f32 = 380.0;
-/// The files stand clear of the round corners.
-const FILES_INSET: f32 = 6.0;
 
 /// What was written for a conversation and not sent.
 #[derive(Default)]
@@ -186,12 +181,11 @@ fn take_task(app: &mut App, tx: &mut Tx) -> bool {
     true
 }
 
-/// The key of a part of a field. The start pages have the same ones, so that the keyboard stays in the field from one
-/// project to the next.
+/// The key of a part of a field: of a conversation, or of the start page of a project.
 pub fn name(part: &str, pane: &str) -> String {
-    match is_start(pane) {
-        true => format!("start-{part}"),
-        false => format!("chat-{part}-{pane}"),
+    match start_project(pane) {
+        Some(project) => format!("start-{part}-{project}"),
+        None => format!("chat-{part}-{pane}"),
     }
 }
 
@@ -205,9 +199,9 @@ fn can_go(app: &App, pane: &str) -> bool {
     let (store, draft) = (&app[&STORE], app[&DRAFTS].by_pane.get(pane));
     let is_read = draft.is_none_or(|draft| draft.reading.is_empty());
     is_read
-        && match is_start(pane) {
-            true => store.starting().is_none() && store.start_harness().is_some(),
-            false => draft.is_some_and(|draft| !draft.is_empty()),
+        && match start_project(pane) {
+            Some(project) => store.starting_in(project).is_none() && store.start_harness(project).is_some(),
+            None => draft.is_some_and(|draft| !draft.is_empty()),
         }
 }
 
@@ -225,7 +219,11 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
     let is_narrow = is_narrow.unwrap_or_default();
     // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
-    let buttons = if is_narrow { 2.0 * HEIGHT } else { HEIGHT };
+    let buttons = if is_narrow {
+        2.0 * COMPOSER_HEIGHT
+    } else {
+        COMPOSER_HEIGHT
+    };
     let files = cx.layout_size(&name("files", pane)).map_or(0.0, |size| size[1]);
     let words = (high / 2.0 - buttons - files).max(1.0);
     col()
@@ -254,7 +252,7 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
     let (label, asks, rows) = match request::takes_words(app, pane) {
         Some(asks) => (asks, asks, 1),
-        None if is_start(pane) => ("Task", "What should the agent do?", TASK_ROWS),
+        None if start_project(pane).is_some() => ("Task", "What should the agent do?", TASK_ROWS),
         None if is_new => ("Message", "Ask, or describe a task", 1),
         None => ("Message", "Send a follow-up", 1),
     };
@@ -301,9 +299,10 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
         })
         .build(k)
         .key(name("field", pane));
-    let go = match is_start(pane) && store.starting().is_some() {
-        true => IconButton::from_el(working_mark(p)),
-        false => IconButton::new(&icons::ARROW_UP),
+    let starting = start_project(pane).and_then(|project| store.starting_in(project));
+    let go = match starting {
+        Some(_) => IconButton::from_el(working_mark(p)),
+        None => IconButton::new(&icons::ARROW_UP),
     };
     let button = match draft.is_empty() && store.is_busy(pane) {
         true => IconButton::new(&icons::SQUARE)
@@ -320,19 +319,24 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
                 choose(&pressed, tx);
             }),
     };
-    let button = button.variant(IconButtonVariant::Contrast).side(BUTTON).build(k);
-    let button = button.radius(BUTTON / 2.0).key(name("button", pane));
-    let words = el().key("words").py(TEXT_INSET).child(area);
+    let button = button
+        .variant(IconButtonVariant::Contrast)
+        .skin_with(faded)
+        .side(BUTTON_SM_HEIGHT)
+        .build(k);
+    let button = button.radius(RADIUS_MD).key(name("button", pane));
+    // With the kit's inset of a text, one line of it is as high as the field.
+    let words = el().key("words").py(SPACING_1).child(area);
     let runs = model::button(app, pane, k, p);
     let line = |beside: El| {
         row()
             .w_full()
             .items_end()
             .gap(INLINE_GAP_TIGHT)
-            .child(el().key("add").py(BUTTON_INSET).child(attach::button(pane, k)))
+            .child(el().key("add").py(COMPOSER_PADDING).child(attach::button(pane, k)))
             .child(beside)
-            .children(runs.map(|runs| row().key("runs").py(BUTTON_INSET).shrink().min_w(0.0).child(runs)))
-            .child(el().key("go").py(BUTTON_INSET).child(button))
+            .children(runs.map(|runs| row().key("runs").py(COMPOSER_PADDING).shrink().min_w(0.0).child(runs)))
+            .child(el().key("go").py(COMPOSER_PADDING).child(button))
     };
     // The words are below the same keys in both, so that they keep the keyboard when the pane gets narrow.
     let body = match is_stacked {
@@ -346,11 +350,11 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
     let field = col()
         .key(name("frame", pane))
         .w_full()
-        .px(BUTTON_INSET)
-        .radius(HEIGHT / 2.0)
-        .border(1.0, if draft.is_over { p.accent } else { p.border })
+        .px(COMPOSER_PADDING)
+        .radius(COMPOSER_ROUNDED)
+        .border(BORDER_LINE, if draft.is_over { p.link } else { p.border })
         .fill(p.raised)
-        .children(files.map(|files| files.pt(FILES_INSET).px(FILES_INSET)))
+        .children(files.map(|files| files.pt(COMPOSER_PADDING)))
         .child(body.key("body"));
     k.elevate(field, &k.elevation.raised)
 }

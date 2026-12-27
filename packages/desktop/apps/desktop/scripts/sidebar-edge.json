@@ -1,5 +1,5 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "events": [{ "t": 0.1, "type": "drag", "key": "sidebar-edge", "dx": 44 }],
-  "expect": ["any(.elements[]; .key == \"sidebar\" and (.rect[2] - 306 | fabs) < 1)"]
+  "expect": ["any(.elements[]; .key == \"sidebar\" and (.rect[2] - 308 | fabs) < 1)"]
 }

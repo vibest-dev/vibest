@@ -42,7 +42,7 @@ pub struct ProjectData {
     pub problem: Option<String>,
     pub issues: Vec<IssueInfo>,
     pub open_issues: usize,
-    /// The helpers of the last conversation shown in this project, the newest first.
+    /// The helpers of the last root conversation shown in this project, the newest first.
     pub agents: Vec<AgentCard>,
     pub focus: Focus,
 }
@@ -59,6 +59,20 @@ fn attention_of<'s>(snapshot: &'s Snapshot, member: &ProjectMember) -> Vec<Atten
         .flat_map(|(environment_id, list)| list.iter().map(move |info| Attention { info, environment_id }))
         .filter(|ask| ask.info.project_id.as_str() == member.project.id())
         .collect()
+}
+
+/// Why the issues of a project cannot be read now.
+pub(super) fn issues_problem(snapshot: &Snapshot, environment_id: &str, project_id: &str) -> Option<String> {
+    let away = snapshot.state.environments.iter().any(|e| {
+        e.environment_id.as_str() == environment_id
+            && !matches!(
+                e.status,
+                EnvironmentInfoStatus::Connected | EnvironmentInfoStatus::Connecting
+            )
+    });
+    let why = why_unread(&snapshot.state, environment_id, List::Issues(project_id.into()));
+    let why = why.map(|why| format!("{ISSUES_NOT_LOADED}: {why}"));
+    why.or(away.then(|| ISSUES_NOT_LOADED.into()))
 }
 
 pub fn project_data(
@@ -78,19 +92,12 @@ pub fn project_data(
         .map(|u| u.issue.clone())
         .collect();
     let issues = merge_issues(listed.map_or(&[][..], Vec::as_slice), &updates);
-    let away = snapshot.state.environments.iter().any(|e| {
-        e.environment_id.as_str() == at.0
-            && !matches!(
-                e.status,
-                EnvironmentInfoStatus::Connected | EnvironmentInfoStatus::Connecting
-            )
-    });
-    let why = why_unread(&snapshot.state, &at.0, List::Issues(at.1.clone()));
-    let why = why.map(|why| format!("{ISSUES_NOT_LOADED}: {why}"));
-    let problem = why.or(away.then(|| ISSUES_NOT_LOADED.into()));
+    let problem = issues_problem(snapshot, &at.0, &at.1);
     let cards = agent_cards(&group.sessions, &issues);
     let parent = session.or_else(|| session_of(group, last_agent?));
-    let under = parent.map(|s| group_agents(group, s)).unwrap_or_default();
+    let under = parent
+        .map(|s| group_agents(group, snapshot.state.root_of(s).unwrap_or(s)))
+        .unwrap_or_default();
     let here = session.filter(|s| s.environment_id() == at.0);
     ProjectData {
         directory: here
