@@ -151,7 +151,16 @@ describe("the questions, plans and to-dos of each program", () => {
       const content = [{ type: "text", text: FOR_THE_MODEL }]
 
       yield* Effect.forEach(examplesOf("opencode"), ({ toolName: name, input, output }, n) => {
-        const data = { id: `t${n}`, name, state: { status: "completed", input, content, metadata: output } }
+        const data = {
+          id: `t${n}`,
+          name,
+          state: {
+            status: "completed",
+            input,
+            content,
+            metadata: { ...(output as Schema.JsonObject), truncated: false },
+          },
+        }
 
         return sql`INSERT INTO session_part VALUES ('m', 'ses_c1', ${n}, 'tool', ${JSON.stringify(data)})`
       })
@@ -160,19 +169,25 @@ describe("the questions, plans and to-dos of each program", () => {
     }).pipe(Effect.provide(memorySqlOnly)),
   )
 
-  it.effect("Grok: the to-dos of a recorded conversation, in a message and in a list", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
-      const recorded = fixture("grok-session.json")
-      yield* sql`CREATE TABLE ItemTable AS
-        SELECT value ->> 'key' AS key, value ->> 'value' AS value FROM json_each(${recorded}, '$.ItemTable')`
-      yield* sql`CREATE TABLE cursorDiskKV AS
-        SELECT value ->> 'key' AS key, unhex(value ->> 'value') AS value FROM json_each(${recorded}, '$.cursorDiskKV')`
+  for (const [what, name, toolName] of [
+    ["to-dos", "grok-session.json", "UpdateTodos"],
+    ["question", "grok-question.json", "AskQuestion"],
+  ] as const)
+    it.effect(`Grok: the ${what} of a recorded conversation, in a message and in a list`, () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const recorded = fixture(name)
+        const { session } = JSON.parse(recorded) as { readonly session: string }
+        yield* sql`CREATE TABLE ItemTable AS
+          SELECT value ->> 'key' AS key, value ->> 'value' AS value FROM json_each(${recorded}, '$.ItemTable')`
+        yield* sql`CREATE TABLE cursorDiskKV AS
+          SELECT value ->> 'key' AS key, unhex(value ->> 'value') AS value FROM json_each(${recorded}, '$.cursorDiskKV')`
 
-      const messages = yield* readFrom(grokReader(opened(sql)), "", "a7f5d2e9-5871-4c7d-8daf-8cc70452495b", 0)
-      const todos = ({ toolName }: Example) => toolName === "UpdateTodos"
-      assert.deepStrictEqual(toolsIn(messages).filter(todos), examplesOf("grok").filter(todos))
-      assert.deepStrictEqual(toolsIn(listed(messages)).filter(todos), examplesOf("grok").filter(todos))
-    }).pipe(Effect.provide(memorySqlOnly)),
-  )
+        const messages = yield* readFrom(grokReader(opened(sql)), "", session, 0)
+        const ofTool = (example: Example) => example.toolName === toolName
+        const [expected] = examplesOf("grok").filter(ofTool)
+        assert.deepStrictEqual(toolsIn(messages).filter(ofTool), [expected])
+        assert.deepStrictEqual(toolsIn(listed(messages)).filter(ofTool), [expected])
+      }).pipe(Effect.provide(memorySqlOnly)),
+    )
 })
