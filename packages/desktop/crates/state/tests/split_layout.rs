@@ -246,9 +246,9 @@ fn showing_another_row_does_not_take_its_place_from_a_joined_pair() {
     let project = ProjectKey::repository("shop");
     let mut splits = Splits::default();
     let [main, left, right]: [RowId; 3] = follow(&mut tabs, live(&["t1", "t2"])).try_into().unwrap();
-    let item = splits
-        .put(Item::Row(right.clone()), &main, Some(Side::Right), 0.5)
-        .unwrap();
+    let source = Item::Row(right.clone());
+    let next = splits.propose(&source, &main, Some(Side::Right), 0.5).unwrap();
+    let item = splits.put(source, next);
     tabs.rename(&project, &left, Some("server".into()));
     let hidden = tabs.find(&left).unwrap().1.clone();
     tabs.activate(&project, hidden);
@@ -257,7 +257,9 @@ fn showing_another_row_does_not_take_its_place_from_a_joined_pair() {
     assert_eq!(splits.focused(&item), Some(&right));
     assert_eq!(splits.item(&main), item);
     // Dropping it in place of the left one preserves the right one; nothing closes.
-    splits.put(Item::Row(left.clone()), &main, None, 0.5);
+    let source = Item::Row(left.clone());
+    let next = splits.propose(&source, &main, None, 0.5).unwrap();
+    splits.put(source, next);
     assert!(splits.containing(&main).is_none());
     assert_eq!(splits.focused(&item), Some(&left));
     assert_eq!(splits.item(&right), item);
@@ -311,9 +313,9 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
     follow(&mut tabs, live(&all));
     tabs.rename(&ProjectKey::repository("shop"), &t2, Some("review".into()));
     let mut splits = Splits::default();
-    let item = splits
-        .put(Item::Row(t2.clone()), &session(), Some(Side::Right), 0.5)
-        .unwrap();
+    let source = Item::Row(t2.clone());
+    let next = splits.propose(&source, &session(), Some(Side::Right), 0.5).unwrap();
+    let item = splits.put(source, next);
     follow(&mut tabs, listed(&all));
     for _ in 0..2 {
         for change in tabs.prune(&named(listed(&all))) {
@@ -333,7 +335,9 @@ fn a_session_that_ended_keeps_its_panel_until_closed() {
     follow(&mut tabs, live(&["t1"]));
     let mut splits = Splits::default();
     let shell = RowId::terminal("e1", "t1");
-    splits.put(Item::Row(session()), &shell, Some(Side::Up), 0.5);
+    let source = Item::Row(session());
+    let next = splits.propose(&source, &shell, Some(Side::Up), 0.5).unwrap();
+    splits.put(source, next);
     let mut ended = live(&["t1"]);
     ended.sessions.clear();
     assert!(tabs.prune(&ended).is_empty());

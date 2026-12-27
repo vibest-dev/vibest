@@ -81,17 +81,10 @@ impl Store {
 
     /// The proposed tree can change the room shared with the right panel. Measure it, not the old tree.
     pub fn fits(&self, source: &Item, target: &RowId, side: Option<Side>, window: (f32, f32), least: f32) -> bool {
-        let Some(next) = self.splits.propose(source, target, side, self.main_share) else {
+        let Some(next) = self.proposed(source, target, side) else {
             return false;
         };
-        let before = self.split_of(target).map_or(1, |split| self.columns(split));
-        let columns = self.columns(&next);
-        let wanted = if next.makes_room || columns > before {
-            406. * columns as f32
-        } else {
-            0.
-        };
-        let panel = (self.panel_mode != PanelMode::Hidden).then_some((next.share, wanted));
+        let panel = (self.panel_mode != PanelMode::Hidden).then(|| (next.share, self.least(&next)));
         let room = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel);
         let incoming = match source {
             Item::Split { split_id } => self.splits.get(*split_id),

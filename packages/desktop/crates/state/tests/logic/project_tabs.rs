@@ -253,7 +253,9 @@ fn archiving_the_only_tab_of_a_panel_returns_focus_to_the_surviving_row() {
     let mut splits = Splits::default();
     let b = RowId::session("mac", "b");
     let h = RowId::session("mac", "h");
-    splits.put(Item::Row(b.clone()), &h, Some(Side::Down), 0.5);
+    let source = Item::Row(b.clone());
+    let next = splits.propose(&source, &h, Some(Side::Down), 0.5).unwrap();
+    splits.put(source, next);
     assert_eq!(tabs.remove(&shop(), &b).unwrap().label(), "h");
     assert_eq!(splits.detach(&b), Some(h));
     assert_eq!(splits.iter().count(), 0);

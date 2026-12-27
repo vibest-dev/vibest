@@ -173,7 +173,7 @@ impl Store {
     }
 
     /// Only distinct projects crossing the same horizontal line need additional room.
-    pub(super) fn columns(&self, split: &Split) -> usize {
+    fn columns(&self, split: &Split) -> usize {
         let panes = split.layout.panes();
         panes
             .iter()
@@ -189,23 +189,27 @@ impl Store {
             .unwrap_or(1)
     }
 
-    pub fn put(&mut self, source: Item, target: &RowId, side: Option<Side>) {
-        if self.inventory.find(target).is_none() {
-            return;
-        }
+    pub(super) fn proposed(&self, source: &Item, target: &RowId, side: Option<Side>) -> Option<Split> {
+        self.inventory.find(target)?;
+        let mut next = self.splits.propose(source, target, side, self.main_share)?;
         let before = self.split_of(target).map_or(1, |split| self.columns(split));
-        let Some(item) = self.splits.put(source, target, side, self.main_share) else {
-            return;
-        };
-        let Some(row) = self.splits.focused(&item).cloned() else {
-            return;
-        };
-        if let Some(split) = self.split_of(&row)
-            && self.columns(split) > before
-            && let Some(split) = self.splits.at(&row)
-        {
-            split.makes_room = true;
+        next.makes_room |= self.columns(&next) > before;
+        Some(next)
+    }
+
+    pub(super) fn least(&self, split: &Split) -> f32 {
+        if split.makes_room {
+            406. * self.columns(split) as f32
+        } else {
+            0.
         }
+    }
+
+    pub fn put(&mut self, source: Item, target: &RowId, side: Option<Side>) {
+        let Some(next) = self.proposed(&source, target, side) else {
+            return;
+        };
+        let item = self.splits.put(source, next);
         if self.panel_mode.is_full() {
             self.panel_mode = PanelMode::Split;
         }

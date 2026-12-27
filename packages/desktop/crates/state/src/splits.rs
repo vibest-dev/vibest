@@ -147,8 +147,7 @@ impl Splits {
         Some(next)
     }
 
-    pub fn put(&mut self, source: Item, target: &RowId, side: Option<Side>, share: f32) -> Option<Item> {
-        let next = self.propose(&source, target, side, share)?;
+    pub fn put(&mut self, source: Item, next: Split) -> Item {
         match source {
             Item::Split { split_id } => {
                 self.take(split_id);
@@ -159,10 +158,10 @@ impl Splits {
             _ => {}
         }
         let item = next.item();
-        match self.at(target) {
+        match self.0.iter_mut().find(|old| old.id == next.id) {
             Some(previous) => *previous = next,
             None => self.0.push(next),
         }
-        Some(item)
+        item
     }
 }
