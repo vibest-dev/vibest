@@ -1,0 +1,28 @@
+walk/walk_herdr_app.py
+  s_34fd1977dd7dc3::t_35415eb59a6aa7 50-51,54,58,64
+.github/workflows/walk-r20.yml
+  s_34fd1977dd7dc3::t_8d68a9baf2c615 17
+walk/gui_driver.py
+  s_34fd1977dd7dc3::t_8508e84ac32736 42-43,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8f41bdd3128cc9e7040b8a11c5b8f8432a8d503b",
+  "prompts": {},
+  "sessions": {
+    "s_34fd1977dd7dc3": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2c1c4915-35de-43dd-968e-8b01a1172ad3",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_35415eb59a6aa7": 1,
+    "t_8508e84ac32736": 1,
+    "t_8d68a9baf2c615": 1
+  }
+}
