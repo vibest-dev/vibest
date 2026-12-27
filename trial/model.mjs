@@ -1,7 +1,3 @@
-// A model without an account, for walking through Vibest with the real programs: it does what the last message of the
-// person says, in the words of ASKS. It speaks the protocol of Claude Code, the one of Pi, OpenCode and Grok Build, and
-// the one of Antigravity. GET /link answers the link to sign a phone in with; GET /do does what the same person does at
-// the computer while the phone only looks on.
 import childProcess from "node:child_process"
 import fs from "node:fs"
 import http from "node:http"
@@ -70,7 +66,6 @@ const PLAN = `# Faster checkout
 
 const quote = (s) => "'" + s.replaceAll("'", "'\\''") + "'"
 
-// Each has the words of the person, then what the model does after 0, 1, 2 … finished steps.
 const ASKS = [
   [
     /read the project/i,
@@ -109,7 +104,6 @@ const ASKS = [
       },
     ],
   ],
-  // Every kind of step, a command that takes a while and fails among them.
   [
     /do the work/i,
     [
@@ -121,7 +115,6 @@ const ASKS = [
       { say: "The work is done, one test failed." },
     ],
   ],
-  // Nobody may see the words of a thought: they are about a greenhouse, and the answer is not.
   [
     /think it over/i,
     [
@@ -130,7 +123,6 @@ const ASKS = [
     ],
   ],
   [/take one step/i, [{ shell: "ls src test", words: "List the files" }, { say: "One step is done." }]],
-  // After the answer nothing new stands in the conversation for a while.
   [/ask me and wait/i, [{ question: QUESTION }, { say: "Thank you, I go on with that.", pause: 12000 }]],
   [
     /plan the change/i,
@@ -172,7 +164,6 @@ const ASKS = [
     ],
   ],
   [/wait a while/i, [{ shell: "node wait.mjs", words: "Ask the warehouse" }, { say: "The warehouse answered." }]],
-  // A main agent with a list and a helper, which works for 40 seconds and then asks.
   [
     /do it with a helper/i,
     [
@@ -199,14 +190,13 @@ const ASKS = [
 
 const TODOS = ["Ask the warehouse", "Write the notes", "Run the tests"]
 
-const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m.content }] : (m?.content ?? []))
+const blocks = (m) => (Array.isArray(m?.content) ? m.content : m?.content ? [{ type: "text", text: m.content }] : [])
 
 const text = (m) =>
   blocks(m)
     .map((b) => b.text ?? "")
     .join("\n")
 
-// What the person wrote, without what a program puts around it. vibest hands its messages to Claude Code through a plugin.
 const own = (m) => {
   const plain = text(m).replace(
     /<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g,
@@ -222,19 +212,16 @@ const isResult = (b) => b.type === "tool_result"
 const pictures = (m) => blocks(m).filter((b) => b.type === "image" || b.type === "image_url")
 
 const next = (all) => {
-  // Claude Code hands on a message that was sent while it worked with the next result, not as a message of its own.
   const midway = /Steer: arrived while you worked\.\s+([\s\S]+)$/.exec(text(all.at(-1)))
 
   if (midway) return { say: `Understood: "${midway[1].trim().slice(0, 80)}"` }
 
-  // Antigravity lets a command go on in the background after a while, and says with a message of its own how it ended.
   if (/<SYSTEM_MESSAGE>[\s\S]*finished with result/.test(text(all.at(-1)))) return { say: "The warehouse answered." }
   let at = all.length - 1
 
   while (at >= 0 && !(all[at].role === "user" && ASKS.some(([words]) => words.test(text(all[at]))))) at--
   const later = all.slice(at + 1)
 
-  // Something else was said since: the older words are done with.
   const newer = later.filter(
     (m) => m.role === "user" && !blocks(m).some(isResult) && pictures(m).length === 0 && own(m) !== "",
   )
@@ -250,7 +237,6 @@ const next = (all) => {
   const [words, steps] = ASKS.findLast(([w]) => w.test(text(all[at])))
 
   if (words.test("what is in the picture")) {
-    // vibest gives the file of a message as a path, the program opens it with its own tool.
     const file = /<attachment>(.+?)<\/attachment>/.exec(text(all[at]))?.[1]
 
     if (file && done === 0) return { read: file, words: "Look at the picture" }
@@ -275,7 +261,6 @@ const known = (tools) =>
       return { name: f.name, fields: schema.properties ?? {}, required: schema.required ?? [] }
     })
 
-// `words` say what a step is for, in the field a program has for that, as real models fill it.
 const filled = (tool, given, words = "Run a command") =>
   Object.fromEntries(
     [
@@ -306,7 +291,6 @@ const filled = (tool, given, words = "Run a command") =>
 const field = (tool, pattern) => Object.keys(tool.fields).find((name) => pattern.test(name))
 const command = (tool) => field(tool, /^command(_?line)?$/i)
 
-// The question in the words of the program's own tool.
 const asked = (tool) => {
   const wanted = tool.fields.questions?.items?.properties ?? {}
 
@@ -331,14 +315,12 @@ const asked = (tool) => {
   }
 }
 
-// The call of the program's own tool for a step, whatever the program calls it.
 const callOf = (step, tools, all = "") => {
   const able = known(tools)
 
   if (step.shell !== undefined) {
     const tool = able.find((t) => command(t) && /^(bash|shell|run_)/i.test(t.name)) ?? able.find(command)
 
-    // A command that takes longer than this goes to the background, in Grok Build, or is ended.
     const patience = Object.fromEntries(
       Object.keys(tool?.fields ?? {})
         .filter((name) => /^(block_until_ms|timeout|WaitMsBeforeAsync)$/.test(name))
@@ -351,7 +333,6 @@ const callOf = (step, tools, all = "") => {
   if (step.todo !== undefined) {
     const tool = able.find((t) => /^(todo_?write|update_steps)$/i.test(t.name))
 
-    // The others keep no list: they do nothing here.
     if (tool === undefined) return callOf({ shell: "ls", words: step.words }, tools)
     const at = (n) => (n < step.todo ? "completed" : n === step.todo ? "in_progress" : "pending")
     const todos = TODOS.map((content, n) => ({ id: String(n + 1), content, status: at(n), priority: "medium" }))
@@ -393,7 +374,6 @@ const callOf = (step, tools, all = "") => {
     return { name: tool.name, input: { pattern: step.search } }
   }
 
-  // The tool for a plan: Claude Code gives it after a search, Grok Build in a mode of its own.
   if (step.find !== undefined) {
     const has = (name) => able.some((t) => t.name === name)
 
@@ -406,7 +386,6 @@ const callOf = (step, tools, all = "") => {
   }
 
   if (step.planFile !== undefined) {
-    // Claude Code says where its plan goes.
     const file = /\/[^\s"'\\]+\/\.claude\/plans\/[^\s"'\\]+?\.md/.exec(all)?.[0]
     const tool = able.find((t) => t.name === "Write")
 
@@ -624,20 +603,24 @@ const atComputer = async ({ act, session, text }) => {
       case "say":
         return cli("send", session, "--", text)
       case "pair": {
-        // The second comes while the agent is busy with the first, and waits.
         const [first, second] = text.split("|")
+
         const until = async (runs) => {
           for (let n = 0; n < 300; n++) {
             const { data } = JSON.parse(await cli("ls"))
+
             if ((data.find((each) => each.sessionId === session)?.state === "running") === runs) return
             await sleep(100)
           }
         }
+
         await until(false)
         await cli("send", session, "--", first)
         await until(true)
+
         return cli("send", session, "--", second)
       }
+
       case "stop":
         return cli("interrupt", session)
       case "wait":
@@ -664,7 +647,6 @@ const atComputer = async ({ act, session, text }) => {
       }
 
       case "planMode": {
-        // As in its terminal: from asking for each edit over taking them all to planning.
         const { data } = JSON.parse(await cli("ls"))
         const { address } = data.find((each) => each.sessionId === session).terminal.target
 
@@ -715,7 +697,6 @@ http
     if (url.pathname === "/do") return json(await atComputer(Object.fromEntries(url.searchParams)))
 
     if (url.pathname === "/link") {
-      // The app signs in on this computer with the bearer that vibestd wrote down for it.
       const { http } = JSON.parse(fs.readFileSync(`${process.env.HOME}/.vibest/vibestd.json`, "utf8"))
       const { data } = JSON.parse(childProcess.execFileSync("vibest", ["ls"], { encoding: "utf8" }))
 
@@ -733,7 +714,6 @@ http
     const { tools = [] } = body
     const messages = body.messages ?? (body.contents ?? []).map(ofGemini)
     noteTools(tools)
-    // A request without a shell tool is a side question, such as a title for the conversation.
     const side = !known(tools).some(command)
     const step = side ? { say: "Work on the shop" } : next(messages)
     const call = side ? undefined : callOf(step, tools, raw)

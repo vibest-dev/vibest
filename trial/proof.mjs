@@ -1,10 +1,7 @@
-// proof.mjs android|iphone direct|relay: lets the phone app in with vibest environment invite and does with it what the
-// pull request promises. The app is the one of the commit, without marks: what it did is read from its pages (Maestro) and
-// from vibest environment ls. Rows go to $OUT/proof.jsonl, pictures to $OUT/pictures. Only for the throw-away machine that
-// world.sh made.
 import childProcess from "node:child_process"
 import fs from "node:fs"
 import timers from "node:timers/promises"
+import util from "node:util"
 
 const [system, way] = process.argv.slice(2)
 const OUT = process.env.OUT
@@ -16,7 +13,10 @@ const sleep = timers.setTimeout
 const secrets = new Set()
 
 const hidden = (text) =>
-  [...secrets].reduce((said, secret) => said.replaceAll(secret, "…"), String(text)).replace(/(link|token|code)=[^\s"']+/g, "$1=…")
+  [...secrets]
+    .reduce((said, secret) => said.replaceAll(secret, "…"), String(text))
+    .replace(/(link|token|code)=[^\s"']+/g, "$1=…")
+
 const say = (...words) => console.log(new Date().toISOString().slice(11, 19), hidden(words.join(" ")))
 
 const sh = (command, args, options = {}) =>
@@ -29,10 +29,10 @@ const sh = (command, args, options = {}) =>
     )
   })
 
-let failed = 0
+const kept = { failed: 0, shown: false, scanned: false }
 
 const note = (what, ok, row = {}) => {
-  if (!ok) failed += 1
+  if (!ok) kept.failed += 1
   fs.appendFileSync(`${OUT}/proof.jsonl`, `${hidden(JSON.stringify({ system, way, what, ok, ...row }))}\n`)
   say(ok ? "ok  " : "FAIL", what, JSON.stringify(row))
 }
@@ -63,12 +63,17 @@ const maestro = async (flow, env = {}) => {
   const done = await sh(
     "maestro",
     [
-      ...["--device", device.id, "test", "--test-output-dir", `${OUT}/maestro`],
+      "--device",
+      device.id,
+      "test",
+      "--test-output-dir",
+      `${OUT}/maestro`,
       ...Object.entries(env).flatMap(([name, value]) => ["-e", `${name}=${value}`]),
       `${HERE}/walk/${flow}.yaml`,
     ],
     { timeout: 900_000, env: { ...process.env, MAESTRO_DRIVER_STARTUP_TIMEOUT: "600000" } },
   )
+
   if (!done.ok) say(`${flow} failed\n${done.out.slice(-1500)}`)
 
   return done.ok
@@ -92,7 +97,6 @@ const until = async (test, ms) => {
 
 const isConnected = async () => (await phones().catch(() => []))[0]?.connected === true
 
-// What a person sees: the command in a terminal.
 const inTerminal = async (...command) => {
   const { stdout } = await (process.platform === "darwin"
     ? sh("script", ["-q", "/dev/null", ...command])
@@ -101,7 +105,7 @@ const inTerminal = async (...command) => {
   return stdout.replaceAll("\r", "")
 }
 
-const plain = (text) => text.replace(/\x1b\[[0-9;]*m/g, "")
+const plain = (text) => util.stripVTControlCharacters(text)
 
 const invite = async () => {
   const text = plain(await inTerminal("vibest", "environment", "invite"))
@@ -109,19 +113,20 @@ const invite = async () => {
   const qr = lines.filter((line) => /^[ █▀▄]+$/.test(line))
   const link = lines.find((line) => line.startsWith("vibest://connect?link="))?.trim()
   const code = /--invite (\S+)/.exec(text)?.[1]
+
   for (const secret of [link, link?.split("link=")[1], decodeURIComponent(link ?? "").split(".")[1], code])
     if (secret) secrets.add(secret)
 
   return { link, code, qr, words: lines.filter((line) => !qr.includes(line)) }
 }
 
-// The QR code as the terminal drew it, held before the camera: gray frames that camera.mjs feeds.
 const showCode = (qr) => {
   const rows = qr.flatMap((line) => {
     const cells = [...line]
 
     return [cells.map((cell) => cell === "█" || cell === "▀"), cells.map((cell) => cell === "█" || cell === "▄")]
   })
+
   const [width, height] = [640, 480]
   const size = Math.floor(440 / rows.length)
   const [left, top] = [(width - size * rows[0].length) >> 1, (height - size * rows.length) >> 1]
@@ -130,8 +135,10 @@ const showCode = (qr) => {
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
       const cell = rows[Math.floor((y - top) / size)]?.[Math.floor((x - left) / size)]
+
       if (cell !== undefined) frame[y * width + x] = cell ? 16 : 235
     }
+
   fs.writeFileSync(`${VIDEO}.new`, frame)
   fs.renameSync(`${VIDEO}.new`, VIDEO)
 }
@@ -146,10 +153,27 @@ const withoutUdp = async () => {
 
     return sh("sudo", ["pfctl", "-E", "-f", "/tmp/trial.pf"])
   }
+
   const owner = await uid()
 
   for (const table of ["iptables", "ip6tables"]) {
-    const done = await adb(table, "-A", "OUTPUT", "-m", "owner", "--uid-owner", owner, "-p", "udp", "!", "--dport", "53", "-j", "REJECT")
+    const done = await adb(
+      table,
+      "-A",
+      "OUTPUT",
+      "-m",
+      "owner",
+      "--uid-owner",
+      owner,
+      "-p",
+      "udp",
+      "!",
+      "--dport",
+      "53",
+      "-j",
+      "REJECT",
+    )
+
     if (!done.ok) note(`${table} takes UDP away`, false, { says: done.out })
   }
 }
@@ -180,42 +204,55 @@ if (android) {
 
 if (way === "relay") await withoutUdp()
 
-let shown = false
-for (let time = 1; time <= 3 && !shown; time++) shown = await maestro("connect")
-note("the first page opens", shown)
+for (let time = 1; time <= 3 && !kept.shown; time++) kept.shown = await maestro("connect")
 
-if (!shown && android) {
+note("the first page opens", kept.shown)
+
+if (!kept.shown && android) {
   const { out } = await sh("adb", ["logcat", "-d", "-b", "crash,main", "-s", "AndroidRuntime", "DEBUG", "libc"])
   fs.writeFileSync(`${OUT}/crash.txt`, hidden(out))
   process.exit(1)
 }
 
 const forScript = (await sh("vibest", ["environment", "invite"])).stdout.trim().split("\n")
+
 secrets.add(forScript[0].split("--invite ")[1])
-note("a script reads one line", forScript.length === 1 && /^vibest environment add \S+ --invite vbi1_\S+$/.test(forScript[0]))
+
+note(
+  "a script reads one line",
+  forScript.length === 1 && /^vibest environment add \S+ --invite vbi1_\S+$/.test(forScript[0]),
+)
 
 const first = await invite()
-fs.writeFileSync(`${OUT}/invite.txt`, `[QR code, ${first.qr.length} lines]\n${hidden(first.words.join("\n"))}\n`)
-note("a terminal shows the QR code, its link and the command", first.qr.length > 10 && first.link !== undefined && first.code !== undefined, {
-  words: first.words.map(hidden),
-})
 
-let scanned = false
+fs.writeFileSync(`${OUT}/invite.txt`, `[QR code, ${first.qr.length} lines]\n${hidden(first.words.join("\n"))}\n`)
+
+note(
+  "a terminal shows the QR code, its link and the command",
+  first.qr.length > 10 && first.link !== undefined && first.code !== undefined,
+  {
+    words: first.words.map(hidden),
+  },
+)
 
 if (android && way === "direct" && VIDEO !== undefined) {
   showCode(first.qr)
-  scanned = await maestro("scan")
+  kept.scanned = await maestro("scan")
   hideCode()
-  note("the camera reads the code from the terminal", scanned)
+  note("the camera reads the code from the terminal", kept.scanned)
 }
 
-if (!scanned) {
+if (!kept.scanned) {
   await device.open(first.link)
   note("the link opens the app, which asks first", await maestro("connected"))
 }
+
 note("the agents appear", await maestro("home"))
+
 await until(isConnected, 20_000)
+
 const [phone] = await phones()
+
 note("vibest environment ls lists the phone", phone?.connected === true, {
   name: phone?.name,
   fields: Object.keys(phone ?? {}),
@@ -252,20 +289,34 @@ await step("network", async () => {
   for (const seconds of [20, 150]) {
     await network(false)
     const begun = Date.now()
+
     if (seconds > 60) {
       await sleep(60_000)
       note("without a network the app says so", await sees(".*no internet connection.*"))
       await picture("no-network")
     }
+
     await sleep(Math.max(0, seconds * 1000 - (Date.now() - begun)))
     const left = await isConnected()
     const from = Date.now()
     await network(true)
-    const up = await until(async () => !/Active default network: none/.test((await adb("dumpsys", "connectivity")).out), 60_000)
+
+    const up = await until(
+      async () => !/Active default network: none/.test((await adb("dumpsys", "connectivity")).out),
+      60_000,
+    )
+
     const had = Date.now() - from
     const ms = await until(isConnected, 90_000)
-    note(`back after ${seconds} s without a network`, ms !== null, { networkUpMs: up === null ? null : had, afterItMs: ms, stillListed: left })
-    note("the app is connected again", await maestro("unseen", { SEEN: ".*no internet connection.*|.*does not answer.*" }))
+    note(`back after ${seconds} s without a network`, ms !== null, {
+      networkUpMs: up === null ? null : had,
+      afterItMs: ms,
+      stillListed: left,
+    })
+    note(
+      "the app is connected again",
+      await maestro("unseen", { SEEN: ".*no internet connection.*|.*does not answer.*" }),
+    )
   }
 })
 
@@ -276,6 +327,7 @@ await step("restart", async () => {
     note("vibestd restarted, the phone is back by itself", done.ok && ms !== null, { ms })
     await sleep(5000)
   }
+
   const at = `After the restart ${Date.now() % 1000}`
   await sh("vibest", ["send", sessionId, "--", at])
   await device.open(CHAT)
@@ -299,15 +351,24 @@ await step("revoke", async () => {
 await step("again", async () => {
   const { link } = await invite()
   await device.open(link)
-  note("a new code lets the same phone in again", (await maestro("connected")) && (await until(isConnected, 30_000)) !== null, {
-    phones: (await phones()).length,
-  })
+  note(
+    "a new code lets the same phone in again",
+    (await maestro("connected")) && (await until(isConnected, 30_000)) !== null,
+    {
+      phones: (await phones()).length,
+    },
+  )
   await device.open(`vibest://computer/${environmentId}`)
   note("the person removes the environment on the phone", await maestro("remove"))
   note("the phone took itself off the list", (await until(async () => (await phones()).length === 0, 20_000)) !== null)
 })
 
 const log = fs.readFileSync(`${process.env.HOME}/.vibest/vibestd.log`, "utf8")
-note("no code stands in the log of vibestd", ![...secrets].some((secret) => log.includes(secret)), { lines: log.split("\n").length })
-say(failed === 0 ? "everything held" : `${failed} did not hold`)
-process.exit(failed === 0 ? 0 : 1)
+
+note("no code stands in the log of vibestd", ![...secrets].some((secret) => log.includes(secret)), {
+  lines: log.split("\n").length,
+})
+
+say(kept.failed === 0 ? "everything held" : `${kept.failed} did not hold`)
+
+process.exit(kept.failed === 0 ? 0 : 1)
