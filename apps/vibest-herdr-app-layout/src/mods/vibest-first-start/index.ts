@@ -160,7 +160,7 @@ export default class FirstStartView extends View {
       if (overlay) this.awaited.follow(state.note === "")
       else followView()
 
-      if (overlay && nothingLeftToSay(projectGroups(state), this.starting)) this.dismiss()
+      if (overlay && nothingLeftToSay(state, this.starting)) this.dismiss()
     }
 
     const { vibest, page } = firstStartNow(state, inTheMiddle(), { installed: vibestProgram.installed })

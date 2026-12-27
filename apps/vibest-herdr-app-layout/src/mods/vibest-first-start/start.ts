@@ -1,5 +1,5 @@
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import type { VibestHarness } from "@vibest/state/vibest-model"
+import type { VibestHarness, VibestState } from "@vibest/state/vibest-model"
 
 export interface Offered {
   readonly noneInstalled: boolean
@@ -14,8 +14,8 @@ export const offeredHarnesses = (harnesses: readonly VibestHarness[]): Offered =
     : { noneInstalled: false, rows: found }
 }
 
-export const nothingLeftToSay = (groups: readonly ProjectGroup[], starting: boolean): boolean =>
-  !starting && groups.some((group) => group.tops.length > 0)
+export const nothingLeftToSay = ({ sessions }: VibestState, starting: boolean): boolean =>
+  !starting && sessions.length > 0
 
 export interface Folder {
   readonly projectId: string | null

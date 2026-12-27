@@ -1,6 +1,6 @@
-import { LOCAL, mockState, projectOf } from "@vibest/state/fakes/vibest-mock"
+import { LOCAL, mockState, projectOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
 import { projectGroups } from "@vibest/state/project-groups"
-import type { VibestHarness } from "@vibest/state/vibest-model"
+import type { VibestHarness, VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
 import { startPlace, startPlaces } from "../../shared/start-places.ts"
@@ -122,13 +122,15 @@ describe("waiting for the added project", () => {
   })
 })
 
-it("leaves the popup nothing to say once a project has a conversation, but not while Start is under way", () => {
-  const talking = projectGroups(mockState(1))
-  const quiet = projectGroups({ ...mockState(1), sessions: [] })
+it("leaves the popup nothing to say once a conversation runs, in any program, but not while Start is under way", () => {
+  const running = (session: VibestSession) => ({ ...mockState(1), sessions: [session] })
+  const inHc = running(sessionOf({ sessionId: "ses_hc", address: "t1" }))
+  const elsewhere = running(sessionOf({ sessionId: "ses_other" }))
 
-  expect(nothingLeftToSay(talking, false)).toBe(true)
-  expect(nothingLeftToSay(talking, true)).toBe(false)
-  expect(nothingLeftToSay(quiet, false)).toBe(false)
+  expect(nothingLeftToSay(inHc, false)).toBe(true)
+  expect(nothingLeftToSay(elsewhere, false)).toBe(true)
+  expect(nothingLeftToSay(elsewhere, true)).toBe(false)
+  expect(nothingLeftToSay({ ...mockState(1), sessions: [] }, false)).toBe(false)
 })
 
 describe("the coding agents on this computer", () => {
