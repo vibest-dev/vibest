@@ -18,6 +18,11 @@ interface Shown extends ShownConversation {
   readonly terminal: string | null
 }
 
+const terminalNow = (shown: Shown | null, groups: readonly ProjectGroup[]) =>
+  groups
+    .find((g) => g.key === shown?.projectKey)
+    ?.tops.find((s) => shown?.session && sameSession(s.session, shown.session))?.address
+
 export const leftProject = (
   shown: Shown | null,
   groups: readonly ProjectGroup[],
@@ -27,11 +32,12 @@ export const leftProject = (
 ): ProjectGroup | null => {
   if (shown?.session === null && note !== "") return null
 
-  const restarted = groups.find((g) =>
-    g.tops.some((s) => shown?.session && sameSession(s.session, shown.session) && s.address !== shown.terminal),
-  )
+  const terminal = terminalNow(shown, groups)
 
-  return restarted && tab !== shown?.tabId ? restarted : projectAfterLastTab(shown, groups, spaces)
+  if (shown && tab !== shown.tabId && terminal && terminal !== shown.terminal)
+    return groups.find((g) => g.key === shown.projectKey) ?? null
+
+  return projectAfterLastTab(shown, groups, spaces)
 }
 
 export const pageOverTab = (page: StartRequest, tab: string | null, spaces: readonly OpenSpace[]): StartRequest =>
@@ -92,8 +98,11 @@ export class ProjectPage {
   private originTab: string | null | undefined
 
   follow({ tab, spaces, page, homeKey, covered, groups, note }: WindowNow): Destination {
-    const { shown } = this
+    const terminal = terminalNow(this.shown, groups)
 
+    if (this.shown?.tabId === tab && terminal) this.shown = { ...this.shown, terminal }
+
+    const { shown } = this
     const start = page && !("session" in page) ? page : null
 
     if (page && (covered || !start)) {

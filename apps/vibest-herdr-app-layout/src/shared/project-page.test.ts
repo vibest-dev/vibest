@@ -355,6 +355,14 @@ describe("a restart that is over before the window draws again", () => {
     })
   })
 
+  it("lets the person choose another conversation from Attention after a new terminal came into the open tab", () => {
+    const page = opened()
+    const now = { groups: groups("t3"), spaces: [shop(true)] }
+
+    expect(follow(page, { ...now, tab: "mine", covered: true })).toEqual({ child: "terminals" })
+    expect(follow(page, { ...now, tab: "other" })).toEqual({ child: "terminals" })
+  })
+
   it("lets the person choose another space from Attention after it", () => {
     const page = opened()
     const spaces = [plain(true), shop(false)]
