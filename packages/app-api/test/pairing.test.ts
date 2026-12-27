@@ -108,29 +108,43 @@ describe("pairing", () => {
     expect(await signOut({ ...COMPUTER, signedOut: true }, offline)).toBe(true)
   })
 
-  it("is signed out also when the computer closes the line before it answers", async () => {
+  it("asks a second time when the line is lost before the answer, and a refusal means signed out", async () => {
     const removed = Promise.withResolvers<void>()
-    let reads = 0
+    let dials = 0
+
+    const lost = async (): Promise<never> => {
+      await removed.promise
+      throw new Error("connection lost")
+    }
 
     const phone: Phone = {
       dial: () =>
-        dialed(async () => ({
-          read: async () => {
-            reads += 1
+        dialed(async (): Promise<Line> => {
+          dials += 1
+          const first = dials === 1
+          let reads = 0
 
-            if (reads === 1) return PIPE_MAGIC
-            await removed.promise
-            throw new Error("connection lost")
-          },
-          write: async (bytes) => {
-            if (new TextDecoder().decode(bytes).includes(COMPUTER.phoneId)) removed.resolve()
-          },
-          closed: () => removed.promise.then(() => "closed by peer: revoked (code 403)"),
-          close: () => undefined,
-        })),
+          return {
+            read: async () => {
+              reads += 1
+
+              return first && reads === 1 ? PIPE_MAGIC : lost()
+            },
+            write: async (bytes) => {
+              if (new TextDecoder().decode(bytes).includes(COMPUTER.phoneId)) removed.resolve()
+            },
+            closed: async () => {
+              await removed.promise
+
+              return first ? "connection lost" : "closed by peer: not a guest (code 403)"
+            },
+            close: () => undefined,
+          }
+        }),
     }
 
     expect(await signOut(COMPUTER, phone)).toBe(true)
+    expect(dials).toBe(2)
   })
 
   it("says what is wrong", async () => {
