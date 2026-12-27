@@ -1,0 +1,29 @@
+packages/mcp/src/oauth.ts
+  s_9828eb3d269b60::t_a36b4dbb467eba 109-117,120-122,124,126-127,129-153,156-159,163-164,170,185-186,225,231-232,238,240,243-246,249,258,425,504-506,511,513,541,582-583,587-588,681
+packages/mcp/test/oauth-callback.test.ts
+  s_9828eb3d269b60::t_58fa3dacaa3445 4-6,12-13,168
+  s_9828eb3d269b60::t_a36b4dbb467eba 9,150-167,169-208
+packages/mcp/test/secrets-oauth.test.ts
+  s_9828eb3d269b60::t_a36b4dbb467eba 4-5,10,310-440
+  s_9828eb3d269b60::t_2ae560c988af2d 441-443
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a62d1db4f9832650c165bd9fc2fcc0819380a05b",
+  "prompts": {},
+  "sessions": {
+    "s_9828eb3d269b60": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "f537dc04-a553-4523-8afa-fd3701489af9",
+        "model": "gemini-4-neon-xhigh"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_58fa3dacaa3445": 2,
+    "t_a36b4dbb467eba": 2
+  }
+}
