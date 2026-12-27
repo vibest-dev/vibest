@@ -7,7 +7,7 @@ import { type AsyncContext, type Context, div, type Element, svg, View } from "g
 import { checking, home, knownAgents, type Program, props } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
-import { controlName, environmentName } from "../../shared/control-name.ts"
+import { controlName, environmentName, otherComputer } from "../../shared/control-name.ts"
 import { runFix } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -407,7 +407,8 @@ export default class Start extends View {
     const note = this.note || (listed?.failed ? failed : "")
 
     const status = this.status(listed?.loading === true, place)
-    const where = place === null ? "" : shortPath(place.directory, home())
+    const machine = place === null ? null : otherComputer(place)
+    const where = place === null ? "" : machine === null ? shortPath(place.directory, home()) : place.directory
 
     const toolbar = h_flex()
       .gap(INLINE_GAP_TIGHT)
@@ -444,6 +445,9 @@ export default class Start extends View {
                   .font_semibold()
                   .text_color(t.foreground)
                   .child(request?.label ?? ""),
+              )
+              .when(machine !== null, (el) =>
+                el.child(div().flex_none().text_size(META).text_color(t.muted).child(machine!)),
               )
               .when(where !== "", (el) =>
                 el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(where)),

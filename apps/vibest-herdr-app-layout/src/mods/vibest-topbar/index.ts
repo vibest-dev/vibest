@@ -229,7 +229,7 @@ export default class Topbar extends View {
       projectTabs: synced.tabs,
       activeProjectKey,
       focused: synced.focused?.session ?? null,
-      terminal: terminal?.title ?? null,
+      terminal: terminal ?? null,
     })
 
     return topbarView(
