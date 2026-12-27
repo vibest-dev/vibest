@@ -2,7 +2,7 @@ import type { Socket } from "net"
 
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
-import { NOT_CONNECTED, refusalNote, sessionKey, type WatchedState } from "@vibest/state/vibest-model"
+import { NOT_CONNECTED, refusalNote, sessionKey, type WatchedState, withAway } from "@vibest/state/vibest-model"
 import {
   applyEvent,
   harnessListsOf,
@@ -114,9 +114,12 @@ export class VibestFeed {
     const asking = new Set(hub.requests.map(sessionKey))
 
     const sessions = state.sessions.map((agent) =>
-      asking.has(sessionKey(agent.session))
-        ? { ...agent, session: { ...agent.session, needs: "answer" as const } }
-        : agent,
+      withAway(
+        state,
+        asking.has(sessionKey(agent.session))
+          ? { ...agent, session: { ...agent.session, needs: "answer" as const } }
+          : agent,
+      ),
     )
 
     const next = { ...published({ ...state, sessions }), hub, counts: JSON.stringify(hubCounts(hub, state)) }
