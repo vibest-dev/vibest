@@ -188,10 +188,7 @@ const make = Effect.gen(function* () {
       page?: { readonly limit?: number | undefined; readonly cursor?: string | undefined },
       members?: ReadonlyArray<Session.Ref>,
     ) {
-      if (Predicate.isTagged(scope, "Remote"))
-        return scope.project === "" && scope.session === undefined
-          ? { sessions: [], environments: yield* environments.states, ends: [] }
-          : { sessions: [], environments: [], ends: [] }
+      if (Predicate.isTagged(scope, "Remote")) return { sessions: [], environments: [], ends: [] }
 
       const caller = Predicate.isTagged(scope, "Project")
         ? { projectId: scope.id, ...(scope.session !== undefined && { sessionId: scope.session }) }
