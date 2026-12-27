@@ -5,7 +5,7 @@ use rune::{El, Tx, WakeKey, el};
 use rune_kit::headless::{TooltipEffect, TooltipEvent, TooltipState};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
-use vibest_ui::parts::DRAWER;
+use vibest_ui::parts::is_on_sidebar;
 use vibest_ui::style::PANE_FRAME;
 
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_7369_6465);
@@ -14,13 +14,13 @@ const REST: f64 = 0.15;
 /// How long the sidebar stays after the pointer has left it.
 const GRACE: f64 = 0.3;
 const EDGE: &str = "sidebar-reveal";
-/// What the pointer can be on without having left the sidebar: a project's card hangs on it, and the button stands over it.
-const PARTS: [&str; 3] = [DRAWER, "toggle-sidebar", "project-card-card"];
 
 pub struct Reveal {
     timer: TooltipState,
     /// The width that a drag gave the sidebar over the page. The page has none of it until the sidebar is shown beside it.
     width: Option<f32>,
+    /// Its divider is held, which the pointer can be far from past the widest it gets.
+    is_resized: bool,
 }
 
 impl Default for Reveal {
@@ -28,6 +28,7 @@ impl Default for Reveal {
         Self {
             timer: TooltipState::new(REST, GRACE),
             width: None,
+            is_resized: false,
         }
     }
 }
@@ -47,6 +48,10 @@ pub fn resize(app: &mut App, width: f32) {
         true => app[&STORE].set_sidebar_width(width),
         false => app[&REVEAL].width = Some(width),
     }
+}
+
+pub fn hold(app: &mut App, is_resized: bool) {
+    app[&REVEAL].is_resized = is_resized;
 }
 
 /// Shows the sidebar beside the page, as wide as it was over it, or hides it.
@@ -105,9 +110,10 @@ fn is_wanted(app: &App, tx: &Tx) -> bool {
         return drag.pointer().is_some_and(|[x, _]| x < reach);
     }
     let is_held = || {
-        PARTS.iter().any(|key| tx.is_hovered(key))
+        is_on_sidebar(tx)
+            || app[&REVEAL].is_resized
             || vibest_feature_sidebar::is_held(app)
-            || vibest_feature_panes::has_menu(app)
+            || vibest_feature_panes::has_row_menu(app)
     };
     tx.is_hovered(EDGE) || (is_out && is_held())
 }
