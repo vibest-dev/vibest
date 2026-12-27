@@ -5,6 +5,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 
 import { AttentionStore } from "../attention/store.ts"
+import { archived } from "../database/rows.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
 import { Session } from "../session.ts"
@@ -55,7 +56,13 @@ export const pausedText = (info: Automation.Info, reason: string, cause: Cause =
 }
 
 export interface Interface {
-  readonly paused: (info: Automation.Info, reason: string, at: number, cause?: Cause) => Effect.Effect<void>
+  readonly paused: (
+    info: Automation.Info,
+    reason: string,
+    at: number,
+    cause?: Cause,
+    refused?: Automation.Target,
+  ) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/AutomationNotice") {}
@@ -86,7 +93,20 @@ export const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => undefined),
     )
 
-  const paused = (info: Automation.Info, reason: string, at: number, cause: Cause = "run"): Effect.Effect<void> => {
+  const isArchived = (sessionId: string) =>
+    sessionStore.resolveSession(sessionId).pipe(
+      Effect.flatMap(sessionStore.getSession),
+      Effect.map((session) => session !== undefined && archived(session)),
+      Effect.orElseSucceed(() => false),
+    )
+
+  const paused = (
+    info: Automation.Info,
+    reason: string,
+    at: number,
+    cause: Cause = "run",
+    refused = info.target,
+  ): Effect.Effect<void> => {
     const text = pausedText(info, reason, cause)
 
     const askUser = projectOf(info).pipe(
@@ -115,6 +135,13 @@ export const make = Effect.gen(function* () {
     const target = info.target
     const creator = Automation.actorSessionId(info.actor)
 
+    const nobodyLeft =
+      cause === "target" && creator !== undefined && refused?.type !== "run"
+        ? Effect.forEach(new Set([creator, refused?.sessionId ?? creator]), isArchived).pipe(
+            Effect.flatMap((gone) => (gone.every(Boolean) ? Effect.void : askUser)),
+          )
+        : askUser
+
     const acceptedCreator =
       creator === undefined ? undefined : Option.getOrUndefined(Schema.decodeUnknownOption(DomainSession.Id)(creator))
 
@@ -123,11 +150,11 @@ export const make = Effect.gen(function* () {
         ? projectOfSession(target.sessionId).pipe(
             Effect.flatMap((found) =>
               found !== undefined && found.projectId === info.projectId
-                ? tellSession(found.sessionId, forTarget, askUser)
+                ? tellSession(found.sessionId, forTarget, nobodyLeft)
                 : askUser,
             ),
           )
-        : askUser
+        : nobodyLeft
 
     const tell = acceptedCreator === undefined ? activateTarget : tellSession(acceptedCreator, text, activateTarget)
 
