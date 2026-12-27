@@ -463,7 +463,7 @@ fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: 
     let mut parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
     parts.extend((label.count > 0).then(|| small(&label.count.to_string())));
     let hint = match &item {
-        PanelItem::File(file) if file.issue.is_none() => "Close file",
+        PanelItem::File(file) if file.is_on_disk() => "Close file",
         _ => "Close tab",
     };
     let closed = item.clone();
