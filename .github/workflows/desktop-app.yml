@@ -45,8 +45,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             packages/desktop/target
-            packages/desktop/vendor/rune
-          key: rune-bundle-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/rune.patch') }}
+          key: rune-bundle-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml') }}
           restore-keys: rune-bundle-${{ runner.os }}-
       - run: bash scripts/bundle.sh aarch64-apple-darwin
       - run: |

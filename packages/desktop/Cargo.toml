@@ -12,9 +12,8 @@ publish = false
 rust-version = "1.100.1"
 
 [workspace.dependencies]
-# Every line has the same revision: the one OpenCode's desktop app uses. embedded-fonts is left out, since
-# apps/desktop registers the app's own fonts.
-rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = [
+# Every line has the same revision. embedded-fonts is left out, since apps/desktop registers the app's own fonts.
+rune = { git = "https://github.com/anomalyco/rune", rev = "874e3464422252bb200251b0a4440a5df1efaf08", default-features = false, features = [
   "animated",
   "cpu-boot",
   "desktop-shell",
@@ -29,8 +28,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c1
   "uber-shaders",
   "virtual-list",
 ] }
-rune-core = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false }
-rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec" }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "874e3464422252bb200251b0a4440a5df1efaf08", default-features = false }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "874e3464422252bb200251b0a4440a5df1efaf08" }
 anyhow = "1"
 base64 = "0.22"
 bytes = "1"
@@ -63,11 +62,6 @@ vibest-feature-pulls = { path = "features/pulls" }
 vibest-feature-settings = { path = "features/settings" }
 vibest-feature-sidebar = { path = "features/sidebar" }
 vibest-feature-terminal = { path = "features/terminal" }
-
-# scripts/rune.sh makes this folder: one crate of the revision above with vendor/rune.patch, which draws the Mac's Chinese
-# font as heavy as macOS does. It goes when Rune does so itself.
-[patch."https://github.com/anomalyco/rune"]
-rune-text-raster = { path = "vendor/rune/crates/rune-text-raster" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"
