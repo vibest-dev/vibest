@@ -179,7 +179,7 @@ touches the herdr-app home. The archive's mods carry that release's version; mod
 The sidebar shows an Update layout button in its footer, next to Settings, when the running vibestd is newer than the
 installed layout or refuses its protocol. The first is the ordinary case after `vibest upgrade`: the button appears once
 the new vibestd answers, without a restart of herdr-app, and its tooltip names both versions ("Layout 0.0.5, vibest
-0.0.6"). For a refusal the sidebar also notes "The vibest layout needs updating to match vibest". An accepted layout as
+0.0.6"). For a refusal the sidebar also notes "This layout doesn't match your Vibest". An accepted layout as
 new as vibestd or newer, or one without a version, shows no button. vibestd's version is the one it says itself, in
 `server.ping` or in its refusal; no `vibest` has to be on `PATH`.
 

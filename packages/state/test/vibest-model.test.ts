@@ -15,7 +15,7 @@ import {
 
 describe("watch notes", () => {
   it("tells the person to update the mods when vibest refuses their protocol", () => {
-    expect(refusalNote("ProtocolRejected")).toBe("The vibest layout needs updating to match vibest")
+    expect(refusalNote("ProtocolRejected")).toBe("This layout doesn't match your Vibest")
   })
 
   it("says vibest refused the connection for any other refusal, never the daemon's own words", () => {
