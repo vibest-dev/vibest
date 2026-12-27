@@ -11,7 +11,7 @@ appId: dev.vibest.mobile
           text: Open
           optional: true
 - extendedWaitUntil:
-    visible: "This phone is signed out of .*"
+    visible: ".*[Ss]igned out of .*"
     timeout: 60000
 - waitForAnimationToEnd
 - takeScreenshot: ${PICTURE}

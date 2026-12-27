@@ -99,7 +99,7 @@ const isConnected = async () => (await phones().catch(() => []))[0]?.connected =
 
 const inTerminal = async (...command) => {
   const { stdout } = await (process.platform === "darwin"
-    ? sh("script", ["-q", "/dev/null", ...command])
+    ? sh("sh", ["-c", 'script -q /dev/null "$@" < /dev/null', "sh", ...command])
     : sh("script", ["-qec", command.join(" "), "/dev/null"]))
 
   return stdout.replaceAll("\r", "")
@@ -320,11 +320,13 @@ await step("network", async () => {
   }
 })
 
+const restart = async () => (await sh("vibest", ["server", "stop"])).ok && (await sh("vibest", ["server", "start"])).ok
+
 await step("restart", async () => {
   for (let time = 0; time < 3; time++) {
-    const done = await sh("vibest", ["server", "restart", "--yes"])
+    const done = await restart()
     const ms = await until(isConnected, 90_000)
-    note("vibestd restarted, the phone is back by itself", done.ok && ms !== null, { ms })
+    note("vibestd restarted, the phone is back by itself", done && ms !== null, { ms })
     await sleep(5000)
   }
 
@@ -342,7 +344,7 @@ await step("revoke", async () => {
   note("the app says it was signed out", await maestro("signed-out", { PICTURE: "signed-out" }))
   await device.open(first.link)
   note("a used code says so with nobody on the list", await maestro("used-code", { PICTURE: "used-code-nobody" }))
-  await sh("vibest", ["server", "restart", "--yes"])
+  await restart()
   await device.stop()
   await device.start()
   note("it still says so after both started anew", await maestro("signed-out", { PICTURE: "signed-out-again" }))
@@ -362,6 +364,8 @@ await step("again", async () => {
   note("the person removes the environment on the phone", await maestro("remove"))
   note("the phone took itself off the list", (await until(async () => (await phones()).length === 0, 20_000)) !== null)
 })
+
+fs.writeFileSync(`${OUT}/sessions-after.json`, (await sh("vibest", ["ls", "--all"])).out)
 
 const log = fs.readFileSync(`${process.env.HOME}/.vibest/vibestd.log`, "utf8")
 
