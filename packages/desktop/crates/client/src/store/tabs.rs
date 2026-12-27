@@ -202,9 +202,6 @@ impl Store {
     pub fn select_tab(&mut self, project: &ProjectKey, key: &RowId) {
         let list = self.inventory.by_project.get(project);
         if let Some(entry) = list.and_then(|list| list.entry(key)).cloned() {
-            if key.session_ids().is_some() && self.has_ended(key) {
-                self.views.show(key, true);
-            }
             self.activate(project.clone(), entry);
         }
     }
@@ -233,9 +230,13 @@ impl Store {
         let Some(project) = self.group().map(|group| group.key.clone()) else {
             return;
         };
-        let keys: Vec<_> = self.group_rows(&project).into_iter().map(TabEntry::key).collect();
-        let shown = self.tab().map(|tab| self.group_row_key(tab.key()));
-        let next = match keys.iter().position(|key| Some(key) == shown.as_ref()) {
+        let keys: Vec<_> = self
+            .navigation_rows()
+            .into_iter()
+            .filter(|key| self.inventory.find(key).is_some_and(|(owner, _)| *owner == project))
+            .collect();
+        let shown = self.focused_row();
+        let next = match keys.iter().position(|key| Some(key) == shown) {
             Some(at) => (at as isize + by).rem_euclid(keys.len() as isize) as usize,
             None => 0,
         };

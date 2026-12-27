@@ -34,9 +34,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let window = cx.window_size().0;
     let is_open = store.sidebar_open();
     let Widths { sidebar: wide, .. } = share_out(window, (store.sidebar_width(), is_open), share(store));
-    let sidebar = row()
-        .pin(None, Some(0.0), Some(0.0), Some(0.0))
-        .child(col().w(wide).h_full().child(vibest_feature_sidebar::view(app, cx)));
+    let sidebar = row().pin(None, Some(0.0), Some(0.0), Some(0.0)).child(
+        col()
+            .w(wide)
+            .h_full()
+            .children(is_open.then(|| vibest_feature_sidebar::view(app, cx))),
+    );
     let edge = is_open.then(|| {
         divider("sidebar-edge")
             .w(PANE_HANDLE)

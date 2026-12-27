@@ -166,6 +166,9 @@ impl Store {
             && let Some((key, _)) = self.inventory.find(&row)
         {
             let project = key.clone();
+            if self.has_ended(&row) {
+                self.views.show(&row, true);
+            }
             if let Some(list) = self.inventory.by_project.get_mut(&project) {
                 list.select(row);
             }

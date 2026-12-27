@@ -40,7 +40,7 @@ jobs:
       - run: |
           cargo test --locked --no-fail-fast --message-format short --quiet || failed=1
           cargo clippy --locked --all-targets --keep-going --message-format short -- -D warnings || failed=1
-          bash scripts/play.sh apps/desktop/scripts/{sidebar,panel}.json features/panes/scripts/{groups-*,terminal-tab-asks,terminal-tabs-ask,pane-closed-by-command,new-terminal-closed-at-once,new-terminal-typed-at-once,tab-opened-below,project-*,projects-*,chat-in-a-split,focus-by-*,split,split-down,split-pale,pane-closed,pane-zoomed,pane-unzoomed,panes-resized,return-after-closing-a-shell,archive,last-tab-leaves,start-of-an-empty-project,terminal-in-an-empty-project,pane-dropped-in-the-middle,tab-dropped-in-the-middle,pane-held-over-the-next,agent-menu-keeps-below,agent-menu-opens,pane-sent-back,pane-moved,panes-swapped,tab-dropped-below}.json features/chat/scripts/{switched-back,works-while-a-helper-asks}.json features/hub/scripts/{attention,attention-agent-stopped,attention-away-and-back,attention-away-filled,automations-finished}.json features/project/scripts/{overview,overview-goes-on-taken-back,agent-failed,agent-goes-on-at-the-reset}.json features/pulls/scripts/not-on-github.json features/sidebar/scripts/project-tabs-closed.json || failed=1
+          bash scripts/play.sh || failed=1
           exit ${failed:-0}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

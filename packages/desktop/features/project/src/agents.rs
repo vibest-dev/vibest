@@ -9,7 +9,7 @@ use vibest_client::live::now;
 use vibest_client::model::label_of;
 use vibest_client::settings::Helpers;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{STORE, Store, pane_of};
+use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::agent_tree::{AgentFolds, AgentRow, Earlier, agent_tree, need_you};
 use vibest_state::focus::first_branch;
@@ -220,7 +220,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
 
 /// Whether a click has a conversation to show: one that is starting has no terminal yet.
 pub(crate) fn can_open(store: &Store, s: &Session) -> bool {
-    !s.is_live() || s.address.is_some() || store.has_place(&pane_of(s))
+    !s.is_live() || s.address.is_some() || store.has_place(&s.key())
 }
 
 fn attribute(words: &str, p: &Palette) -> El {

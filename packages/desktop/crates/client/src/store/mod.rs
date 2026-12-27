@@ -25,7 +25,7 @@ mod project;
 mod project_colors;
 mod projects;
 mod seen;
-mod sidebar;
+pub mod sidebar;
 mod start_page;
 mod tabs;
 mod terminals;
@@ -519,6 +519,7 @@ impl Store {
             && let Some(row) = self.focused_row().cloned()
         {
             self.page = Page::Item(self.item_of(&row));
+            self.remember_focus();
         }
         self.refresh_project();
     }

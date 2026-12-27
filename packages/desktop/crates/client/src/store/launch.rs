@@ -229,6 +229,15 @@ impl Store {
     /// were put away, and stays closed once the person closed it. A page whose panel is closed goes with it.
     pub(super) fn offer_start(&mut self) {
         self.starts.retain(|start| {
+            if !start.request.fresh
+                && self
+                    .inventory
+                    .by_project
+                    .get(&start.request.key)
+                    .is_some_and(|list| list.rows.iter().any(|tab| tab.in_sidebar()))
+            {
+                return false;
+            }
             start
                 .origin
                 .as_ref()
