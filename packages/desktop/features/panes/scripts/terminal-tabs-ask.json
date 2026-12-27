@@ -68,16 +68,23 @@
     {
       "t": 0.6,
       "type": "secondary-click",
-      "key": "project-h/quiet"
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "project-menu-close-extra"
+      "key": "tab-menu-close"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "question-no"
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Close 3 tabs?\")",
-    "any(.elements[]; .text == \"This ends what runs there: node ×2, vim.\")"
+    "all(.elements[]; .key != \"question-yes\")",
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t90\")",
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t91\")",
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t92\")"
   ]
 }

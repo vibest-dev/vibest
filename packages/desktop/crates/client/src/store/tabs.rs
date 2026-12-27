@@ -270,25 +270,6 @@ impl Store {
         }
     }
 
-    /// Closes the tab of a session, which runs on. The tab of a running main session stays.
-    pub fn close_tab(&mut self, project: &ProjectKey, key: &RowId) {
-        if !self
-            .tabs(project)
-            .iter()
-            .any(|entry| &entry.row == key && entry.closable())
-        {
-            return;
-        }
-        let shown = self.focused_row() == Some(key);
-        self.inventory.remove(project, key);
-        self.track(vec![Change::Gone(project.clone(), key.clone())]);
-        if shown {
-            self.events.push(Event::TerminalChosen);
-        }
-        self.offer_start();
-        self.derive_project();
-    }
-
     /// Gives a tab the person's name for it; None takes it back.
     pub fn rename_tab(&mut self, project: &ProjectKey, key: &RowId, name: Option<String>) {
         self.inventory.rename(project, key, name);

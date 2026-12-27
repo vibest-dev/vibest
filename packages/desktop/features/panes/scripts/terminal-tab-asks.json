@@ -40,8 +40,13 @@
     },
     {
       "t": 1.6,
+      "type": "secondary-click",
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
+    },
+    {
+      "t": 2.1,
       "type": "tap",
-      "key": "close-session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
+      "key": "tab-menu-close"
     }
   ],
   "expect": [

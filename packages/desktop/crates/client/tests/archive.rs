@@ -197,6 +197,27 @@ async fn archiving_removes_the_session_from_lists_tabs_and_put_away_while_stoppi
             .iter()
             .any(|tab| tab.key() == helper_d_tab)
     );
+
+    let cards = ProjectKey::repository("h/cards");
+    store.select_tab(&cards, &helper_d_tab);
+    assert!(store.close_shown().is_none());
+    stopped_d["title"] = json!("Review complete");
+    vibestd.say(&[json!({
+        "type": "session.updated",
+        "eventId": "evt_0000000000a4FixtureFixture",
+        "createdAt": 1800000004000i64,
+        "environmentId": LOCAL,
+        "data": { "session": stopped_d },
+    })]);
+    until(&woken, || {
+        store.poll();
+        store
+            .session_at(&helper_d_tab)
+            .is_some_and(|s| s.session.title == "Review complete")
+    })
+    .await;
+    assert!(store.group_rows(&cards).iter().all(|tab| tab.row != helper_d_tab));
+    assert_eq!(store.away(&cards)[0].row, helper_d_tab);
 }
 
 #[tokio::test]

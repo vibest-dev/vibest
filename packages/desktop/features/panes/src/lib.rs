@@ -80,7 +80,6 @@ pub(crate) enum MenuOf {
 pub(crate) struct Panes {
     menu: MenuState,
     menu_of: Option<MenuOf>,
-    hovered: Option<RowId>,
     /// The project in use while its start page is on screen.
     start: Option<ProjectKey>,
     stopping: Vec<Stopping>,

@@ -9,10 +9,9 @@ use vibest_state::identity::{ProjectKey, RowId};
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
-use vibest_state::confirm_text::{confirm_title, name_list};
+use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::model::{HERE_WITHIN, out_of_core};
-use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_state::terminal_tabs::{self, CoreTerminals};
 use vibest_terminal::hc::{Core, Events, Stream};
@@ -24,16 +23,13 @@ use crate::work::{Wake, blocking};
 
 const NOT_OPENED: &str = "Couldn't open a terminal";
 
-/// Tabs or a pane that a program still runs in: what to ask the person before they close.
-#[must_use = "they close once `Store::close` has it back"]
+/// Confirmation for a single shell that is running a program.
+#[must_use = "ask before ending the program"]
 #[derive(Clone, Debug)]
 pub struct Closing {
     pub title: String,
     pub text: String,
-    addresses: Vec<String>,
-    project: ProjectKey,
-    /// The tabs of sessions that close with them.
-    sessions: Vec<RowId>,
+    address: String,
 }
 
 /// The name of a tab or a pane, for the person to change.
@@ -262,72 +258,43 @@ impl Store {
         }
     }
 
-    /// Closes what the row of tabs shows: the start page, or the tab on screen. The same answer as of `close_tabs`.
+    /// An ended main session stays put away; closing a running session pane only detaches it.
     pub fn close_shown(&mut self) -> Option<Closing> {
         if self.start().is_some() {
             self.close_start();
             return None;
         }
-        let (project, key) = self.shown()?;
-        self.close_tabs(&project, &[key])
-    }
-
-    /// Closes tabs. A session runs on, and a main one keeps its tab; the terminals end. None when that is done, else what
-    /// to ask first.
-    pub fn close_tabs(&mut self, project: &ProjectKey, keys: &[RowId]) -> Option<Closing> {
-        let tabs = self.all_tabs(project);
-        let tabs: Vec<&TabEntry> = tabs.filter(|tab| tab.closable() && keys.contains(&tab.key())).collect();
-        let title = match tabs.as_slice() {
-            [tab] => confirm_title("Close", tab.label()),
-            tabs => format!("Close {} tabs?", tabs.len()),
-        };
-        let sessions = tabs.iter().filter(|tab| tab.row.session_ids().is_some());
-        let sessions = sessions.map(|tab| tab.key()).collect();
-        let addresses = tabs
-            .iter()
-            .filter_map(|tab| tab.row.address().map(String::from))
-            .collect();
-        self.end(title, addresses, project, sessions)
-    }
-
-    /// Ends terminals at once when no program runs in one. Their tabs and panes go once the core says that they ended, as
-    /// after `exit`.
-    fn end(
-        &mut self,
-        title: String,
-        addresses: Vec<String>,
-        project: &ProjectKey,
-        sessions: Vec<RowId>,
-    ) -> Option<Closing> {
-        let core = self.terminals.as_ref();
-        let programs = addresses.iter().filter_map(|address| core?.program(address));
-        let programs: Vec<String> = programs.map(String::from).collect();
-        let closing = Closing {
-            title,
-            text: format!("This ends what runs there: {}.", name_list(&programs)),
-            addresses,
-            project: project.clone(),
-            sessions,
-        };
-        if !programs.is_empty() {
-            return Some(closing);
+        let row = self.focused_row()?.clone();
+        if row.address().is_none() {
+            let (project, entry) = self.inventory.find(&row)?;
+            if entry.top_level && self.has_ended(&row) {
+                let project = project.clone();
+                self.put_away(&project, &row);
+            } else {
+                self.detach(&row);
+            }
+            return None;
         }
-        self.end_all(closing, false);
+        self.request_close(&row)
+    }
+
+    /// The row and its pane go only when the core reports that this shell ended.
+    pub fn request_close(&self, row: &RowId) -> Option<Closing> {
+        let address = row.address()?;
+        let (_, tab) = self.inventory.find(row)?;
+        if let Some(program) = self.terminals.as_ref()?.program(address) {
+            return Some(Closing {
+                title: confirm_title("Close", tab.label()),
+                text: format!("This ends what runs there: {program}."),
+                address: address.to_owned(),
+            });
+        }
+        self.kill(address, false);
         None
     }
 
-    /// Closes what the person was asked about.
-    pub fn close(&mut self, closing: Closing) {
-        self.end_all(closing, true);
-    }
-
-    fn end_all(&mut self, closing: Closing, asked: bool) {
-        for session in &closing.sessions {
-            self.close_tab(&closing.project, session);
-        }
-        for address in &closing.addresses {
-            self.kill(address, asked);
-        }
+    pub fn close(&self, closing: Closing) {
+        self.kill(&closing.address, true);
     }
 
     fn kill(&self, address: &str, asked: bool) {
