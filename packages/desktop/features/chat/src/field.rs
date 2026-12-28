@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, TextStyle, Tx, col, el, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use serde_json::{Value, json};
 use vibest_client::attached::Adding;
@@ -30,6 +30,10 @@ const TASK_ROWS: usize = 2;
 const WORDS_MIN: f32 = 1.0 / 3.0;
 /// In a narrower field the words stand over the buttons, as on the start page.
 const NARROW: f32 = 380.0;
+/// The line of the words as they are measured, and the kit's inset of a text on both sides of them.
+const MEASURED_LINE: f32 = 20.0;
+const TEXT_INSET: f32 = 8.0;
+const WIDEST_LETTER: f32 = 20.0;
 
 /// What was written for a conversation and not sent.
 #[derive(Default)]
@@ -230,8 +234,9 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
     let p = k.ext::<Palette>();
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
     let is_narrow = is_narrow.unwrap_or_default();
+    let is_stacked = is_narrow || wraps(app, cx, pane);
     // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
-    let buttons = if is_narrow {
+    let buttons = if is_stacked {
         2.0 * COMPOSER_HEIGHT
     } else {
         COMPOSER_HEIGHT
@@ -249,9 +254,44 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
             col()
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
-                .child(field(app, cx, pane, is_narrow, words, &k, &p))
+                .child(field(app, cx, pane, is_stacked, words, &k, &p))
                 .child(model::context(app, row_id, &k, &p)),
         )
+}
+
+/// Whether the words need a second line between the buttons. What an input method is still composing counts.
+fn wraps(app: &App, cx: &Cx<App>, pane: &Field) -> bool {
+    let Some(draft) = app[&DRAFTS].by_pane.get(pane) else {
+        return false;
+    };
+    let measured = cx.layout_size_in(&name("frame", pane), "measure");
+    draft.edit.text_with_preedit().contains('\n') || measured.is_some_and(|[_, high]| high > 1.5 * MEASURED_LINE)
+}
+
+/// The words once more and not seen, as wide as they are between the buttons, whether they stand there or not. So the
+/// form does not change back where they would not fit.
+fn measure(cx: &Cx<App>, pane: &Field, edit: &TextEdit, k: &Kit) -> Option<El> {
+    let words = edit.text_with_preedit();
+    if pane.project().is_some() || words.is_empty() || words.contains('\n') {
+        return None;
+    }
+    let frame = name("frame", pane);
+    let [wide, _] = cx.layout_size(&frame)?;
+    let beside = |part: &str| cx.layout_size_in(&frame, part).map(|[wide, _]| wide + INLINE_GAP_TIGHT);
+    let inside = wide - 2.0 * (COMPOSER_PADDING + BORDER_LINE);
+    let between = inside - ["add", "runs", "go"].into_iter().filter_map(beside).sum::<f32>();
+    let between = between.max(inside * WORDS_MIN) - 2.0 * TEXT_INSET;
+    // Words this short fit however wide their letters are, and stand in the page once.
+    if words.chars().count() as f32 * WIDEST_LETTER <= between {
+        return None;
+    }
+    let style = TextStyle {
+        line_height: MEASURED_LINE,
+        ..k.ty.ui
+    };
+    let words = text(words.into_owned()).font(style).wrap_anywhere().w(between.max(1.0));
+    let words = words.key("measure").opacity(0.0).a11y_hidden();
+    Some(row().w_full().h(0.0).items_start().child(words))
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
@@ -357,7 +397,8 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
             .w_full()
             .child(words.w_full())
             .child(line(el().key("between").grow(1.0)).key("buttons")),
-        false => line(words.grow(1.0).shrink().min_w_frac(WORDS_MIN)),
+        // From no width of their own, so that what the agent runs with keeps its width however long they are.
+        false => line(words.w(0.0).grow(1.0).shrink().min_w_frac(WORDS_MIN)),
     };
     let files = attach::files(app, pane, &draft.files, k, p);
     let field = col()
@@ -368,7 +409,8 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .border(BORDER_LINE, if draft.is_over { p.ring } else { p.border })
         .fill(p.raised)
         .children(files.map(|files| files.pt(COMPOSER_PADDING)))
-        .child(body.key("body"));
+        .child(body.key("body"))
+        .children(measure(cx, pane, &draft.edit, k));
     k.elevate(field, &k.elevation.raised)
 }
 
