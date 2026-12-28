@@ -3,7 +3,7 @@
 //!
 //! The machines in the sidebar that need something before their projects are here.
 
-use rune::{El, Tx, col, icon, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::Kit;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -13,7 +13,7 @@ use vibest_ui::parts::{machine_icon, pill};
 use vibest_ui::style::{INLINE_GAP, LIST_ROW_TWO_LINES, SIZE_ICON_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use super::{PAD, SIDE};
+use super::{PAD, SIDE, placed};
 
 /// Which list a machine could not say, and why.
 pub fn unread_row(line: String, k: &Kit) -> El {
@@ -61,7 +61,7 @@ pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .help(about)
-        .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.muted_foreground))
+        .child(placed(machine_icon(kind), SIZE_ICON_SM, p.muted_foreground))
         .child(
             col()
                 .grow(1.0)

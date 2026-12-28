@@ -5,7 +5,7 @@ use vibest_client::store::sidebar::Row;
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_ui::parts::list_line;
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON_SM, TEXT_XS, TEXT_XS_MEDIUM};
+use vibest_ui::style::{INLINE_GAP, SIZE_TILE_SM, TEXT_XS, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
 
 use super::{PAD, ROW, ROW_GAP, SIDE, name, projects::tile, rows};
@@ -39,7 +39,7 @@ pub fn owner(app: &App, group: &ProjectGroup, p: &Palette) -> El {
     row()
         .w_full()
         .center_y()
-        .gap(INLINE_GAP_TIGHT)
-        .child(tile(app, group, SIZE_ICON_SM))
+        .gap(INLINE_GAP)
+        .child(tile(app, group, SIZE_TILE_SM))
         .child(name(&group.label, p).font(TEXT_XS).grow(1.))
 }
