@@ -3,6 +3,83 @@
 Every vibest API is experimental until it is declared stable (`.agents/rules/api-stability.md`): it may change in any
 release. Each release lists what broke, who is affected and how to migrate under "Breaking changes".
 
+## 0.0.11
+
+### Highlights
+
+- **Getting started says what is missing.** No coding agent yet, a Pi that is too old, or no curl: Vibest now tells you, with the command that helps.
+- **Vibest works in the worktree you are in.** Run `vibest` in a Git worktree you made yourself and the conversation opens there, not in the project's main folder. Agents it starts begin at that worktree's commit.
+- **Lighter with many agents.** While agents work, Vibest's background process uses 40 to 55 % less processor time and starts far fewer Git processes.
+- **Comment on changes in the Herdr app.** Mark changed lines, write what you want to say, and send it to the agent.
+- **Find things in the Herdr app.** Files searches the words inside files, the start page opens your earlier conversations again, and each project shows what needs you.
+
+### Changelog
+
+**New**
+
+- Select and copy more of an Attention item, with a Copy button for each block of code, in the Herdr layout (#1815)
+- With hundreds of agents, Vibest asks Git less often and answers faster (#1844)
+- The Herdr layout says when a conversation or folder is on another computer (#1846)
+- Agents that start together wait less for their worktrees (#1854)
+- Search the words inside files on the Files page of the Herdr layout (#1866)
+- Ctrl-Tab opens the project as soon as you let go of Ctrl in the Herdr layout (#1874)
+- The Overview shows a folder's Git numbers at once when you come back to it in the Herdr layout (#1876)
+- Write comments on changed lines and send them to the agent in the Herdr layout (#1887)
+- Copy the code of a changed line in the Herdr layout (#1892)
+- Open an earlier conversation again from the start page of a project in the Herdr layout (#1893)
+- `vibest doctor` no longer fails because of missing hooks in a Herdr you do not use (#1894)
+- When Claude Code stops on an API error, the agent that started it is told the reason (#1895)
+- Working agents start far fewer Git processes, and a new branch shows when the turn ends (#1904)
+- Open apps are told about an agent only when something about it changed (#1905)
+- The Herdr layout shows your sessions before Git has answered, and an agent that exited leaves the list (#1907)
+- The panel beside a project in the Herdr layout shows what needs you in that project (#1915)
+- Agents give each piece of work an issue of its own (#1916)
+- Overview and the bell show their names in the Herdr layout, and words you did not send stay as plain text in their field (#1918)
+
+**Fixed**
+
+- Changes and pull requests name a conversation only when it is alone in its worktree (#1833)
+- Tabs at the right of the Herdr layout are only as wide as their names, so more of them fit (#1834)
+- The card over the sidebar of the Herdr layout closes when you click a row (#1835)
+- The buttons of an Attention form stay in the order they were written, and your computer is called "This computer" everywhere (#1836)
+- The name above the terminal stays while you peek at another agent, and the cards of the project switcher show whole lines (#1837)
+- The Overview counts only the working agents that the Agents page lists (#1838)
+- Another computer shows its new version as soon as it was upgraded (#1839)
+- Answer or dismiss a question of an agent on another computer with `vibest attention resolve --environment` (#1842)
+- News of agents on other computers arrives sooner when many work at once (#1845)
+- The Herdr layout no longer shows a status for agents on a computer that is away (#1847)
+- Welcome to Vibest closes by itself once a conversation is running (#1849)
+- A question of Grok Build that you answered shows in its conversation (#1851)
+- Start Vibest from the Herdr window when it is not running, and see no old states until it is (#1852)
+- An automation that came due while Vibest was stopped wakes its session again (#1853)
+- The Herdr window stays on your project while its agents restart (#1855)
+- Archiving a session no longer asks you to repair its automation (#1857)
+- Long titles end in "…" in the Herdr layout, and the Agents tab says plainly that a computer is disconnected (#1858)
+- An agent starts without waiting for oh-my-zsh's question about an update (#1859)
+- An agent that archives another one no longer gets a notice about its own message (#1862)
+- The Herdr window stays on your project when its last conversation ends or restarts, also in full screen and behind Attention (#1863)
+- Pressing an issue that has no agent yet opens the start page in the Herdr layout (#1864)
+- Many messages that wait between two computers arrive together instead of one by one (#1865)
+- A long conversation name no longer pushes the buttons of the Changes page out of the window (#1868)
+- After you interrupt Pi, your next message no longer waits eight seconds (#1869)
+- The Overview reads a computer's folder and issues again once it is connected again (#1870)
+- The words you searched for are marked in the file that opens in the Herdr layout (#1873)
+- "View source" in the file menu of the Herdr layout shows the source, not an empty page (#1875)
+- A long pull request title wraps, and changed files show their whole name in the Herdr layout (#1879)
+- The pull request page of a large repository shows the open ones first and says when GitHub did not answer (#1880)
+- A draft pull request with failing checks or conflicts offers to have them repaired first (#1882)
+- The Herdr window stays on your project when its only conversation is stopped and goes on at once (#1883)
+- Two projects with the same folder name can be told apart in the sidebar of the Herdr layout (#1884)
+- The menu of a project in the Herdr layout says "Archive session" beside "Archive project" (#1885)
+- The pull request page says Offline only when a connection is lost (#1889)
+- The row where the keyboard stands can be seen in the light theme of the Herdr layout (#1891)
+- On a Mac, agents no longer look signed out because a linked computer started Vibest during an upgrade or restart (#1896)
+- Small grey labels can be read in both themes of the Herdr layout (#1899)
+- Move through the results of a Files search with the keyboard in the Herdr layout (#1900)
+- The help of the `vibest` commands says what they print (#1902)
+
+Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.10...v0.0.11
+
 ## 0.0.10
 
 ### Highlights
