@@ -168,6 +168,19 @@ describe("Vcs", () => {
       }),
   )
 
+  it("a line of the file that begins with ++ or -- is counted, the names above it are not", () => {
+    const names = "diff --git a/a.md b/a.md\n--- a/a.md\n+++ b/a.md\n"
+
+    assert.deepStrictEqual(Vcs.countPatch(`${names}@@ -1,2 +1,3 @@\n--- old\n-old\n+++ new\n+-- new\n+new\n`), {
+      additions: 3,
+      deletions: 2,
+    })
+    assert.deepStrictEqual(Vcs.countPatch("diff --git a/a.bin b/a.bin\nBinary files differ\n"), {
+      additions: 0,
+      deletions: 0,
+    })
+  })
+
   it.effect("many new files are read in two processes, and one that they do not name on its own", () =>
     Effect.gen(function* () {
       const files = ["a.md", "b.md", "c d.md", "nested/", 'say "hi".md']
@@ -202,6 +215,8 @@ describe("Vcs", () => {
         calls.flatMap((call) => (/ add | diff /.test(call.line) ? [call.args.at(-1)] : [])),
         ["--pathspec-file-nul", "-z", 'say "hi".md'],
       )
+
+      assert.isTrue(calls.some((call) => call.line.includes("core.hooksPath=/dev/null") && call.line.includes(" add ")))
 
       const changed = yield* vcs.diff(REPO, "working", {})
       assert.deepStrictEqual(

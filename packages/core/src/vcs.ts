@@ -35,6 +35,8 @@ const DIFFERS = [0, 1]
 const INTENT_TO_ADD = [
   "--literal-pathspecs",
   "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
   "core.splitIndex=false",
   "add",
   "--intent-to-add",
@@ -76,11 +78,12 @@ export const numstat = (text: string): ReadonlyMap<string, Counts> =>
   )
 
 export const countPatch = (patch: string): Counts => {
-  const lines = patch.split("\n")
+  const hunks = patch.indexOf("\n@@")
+  const lines = hunks === -1 ? [] : patch.slice(hunks).split("\n")
 
   return {
-    additions: lines.filter((line) => line.startsWith("+") && !line.startsWith("+++")).length,
-    deletions: lines.filter((line) => line.startsWith("-") && !line.startsWith("---")).length,
+    additions: lines.filter((line) => line.startsWith("+")).length,
+    deletions: lines.filter((line) => line.startsWith("-")).length,
   }
 }
 
