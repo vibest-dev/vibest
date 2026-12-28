@@ -1,0 +1,22 @@
+.github/workflows/proof.yml
+  s_a287289ca89f90::t_b3c67fc705e310 18-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "1ca48c1e6fc5951979d2b7dcd1ce83d973d146d7",
+  "prompts": {},
+  "sessions": {
+    "s_a287289ca89f90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5428909-3cf1-400f-88de-e7dc4f536059",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_b3c67fc705e310": 2
+  }
+}
