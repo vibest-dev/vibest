@@ -261,6 +261,8 @@ form load. An answer resumes a stopped session. If someone else closes the item,
 see **Closed elsewhere** and leave or choose another item.
 
 The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
+A press anywhere on the card gives it the keyboard, so a drag that begins beside the text can be copied too.
+On the two pages the head and the space around the list move the window; the card does not.
 Plain text goes through the Markdown view, the only one that can select, with its punctuation escaped. That view
 keeps spaces and tabs within a line; those at the start or end of a line, which Markdown drops, are written as character
 references. So a plain text with indented lines looks as it was written and is not drawn as a code block.

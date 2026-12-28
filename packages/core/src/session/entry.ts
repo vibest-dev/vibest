@@ -118,10 +118,13 @@ const make = Effect.gen(function* () {
   const launcher = yield* Launcher.Service
   const attachments = yield* Attachments.Service
 
-  const sessionCwd = (existing: SessionRow | undefined, fallback: string) =>
+  const sessionCwd = (
+    existing: SessionRow | undefined,
+    { root, newSessionDirectory = root }: { readonly root: string; readonly newSessionDirectory?: string | undefined },
+  ) =>
     existing === undefined
-      ? Effect.succeed(fallback)
-      : sessionStore.sessionDirectory(existing.id).pipe(Effect.map((dir) => (dir && dir !== "" ? dir : fallback)))
+      ? Effect.succeed(newSessionDirectory)
+      : sessionStore.sessionDirectory(existing.id).pipe(Effect.map((dir) => (dir && dir !== "" ? dir : root)))
 
   const withHarness = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
@@ -373,6 +376,7 @@ const make = Effect.gen(function* () {
   const launch = Effect.fn("SessionLaunch.launch")(function* (input: {
     readonly projectId: Project.Id
     readonly root: string
+    readonly newSessionDirectory?: string | undefined
     readonly runtimeTarget?: string | undefined
     readonly sessionId: string | undefined
     readonly harnessSession: Entry.HarnessSession
@@ -467,7 +471,7 @@ const make = Effect.gen(function* () {
 
               const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
-              const openCwd = yield* sessionCwd(existing, root)
+              const openCwd = yield* sessionCwd(existing, input)
               const title = titleOf(existing?.title || input.title, input.prompt, root)
               const said = withFiles(attachments, { projectId: id, id: sessionId }, files)
 
@@ -506,7 +510,7 @@ const make = Effect.gen(function* () {
                     provider: decision.provider,
                     model: decision.model,
                     routing: { decisions: decision.decisions, trace: decision.trace },
-                    projectDirectory: root,
+                    directory: openCwd,
                     agent,
                     title,
                     ...firstTexts(existing, said(decision.prompt), message, definition.systemPromptInPrompt),
@@ -560,7 +564,8 @@ const make = Effect.gen(function* () {
 
   const claim = Effect.fn("SessionLaunch.claim")(function* (input: {
     readonly projectId: Project.Id
-    readonly directory: string
+    readonly root: string
+    readonly newSessionDirectory?: string | undefined
     readonly sessionId: string | undefined
     readonly harness: string | undefined
     readonly harnessSession: Entry.HarnessSession
@@ -572,12 +577,12 @@ const make = Effect.gen(function* () {
     readonly agent: string | undefined
     readonly prompt?: string | undefined
   }) {
-    const { projectId, directory, terminal } = input
+    const { projectId, root, terminal } = input
     const initial = yield* targetSession(projectId, input.sessionId, input.harnessSession)
     const chosenAgent = yield* rootAgent(initial, input.agent)
 
     const decision = yield* decide({
-      root: directory,
+      root,
       agent: chosenAgent,
       current: initial,
       harness: input.harness,
@@ -612,10 +617,10 @@ const make = Effect.gen(function* () {
         const existing = initial === undefined ? undefined : yield* resumable(projectId, initial.id)
         yield* ensureNotRunning(existing, terminal, input.harnessSession === "move")
 
-        const cwd = yield* sessionCwd(existing, directory)
+        const cwd = yield* sessionCwd(existing, input)
         const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
         const handoff = yield* handoffTo(existing, definition, decision.provider)
-        const title = titleOf(existing?.title, input.prompt, directory)
+        const title = titleOf(existing?.title, input.prompt, root)
 
         let claimed:
           | (Effect.Success<ReturnType<typeof sessionStore.startRoot>> & { readonly runtime: string })
@@ -626,7 +631,7 @@ const make = Effect.gen(function* () {
             harness: chosenHarness,
             agent,
             projectId,
-            folder: yield* launcher.plainFolder(directory),
+            folder: yield* launcher.plainFolder(root),
             ...(existingPrompt !== undefined && { systemPrompt: existingPrompt }),
             provider: decision.provider ?? null,
             model: decision.model ?? null,
@@ -641,7 +646,7 @@ const make = Effect.gen(function* () {
                     model: decision.model,
                     routing: { decisions: decision.decisions, trace: decision.trace },
                     pid: input.pid,
-                    projectDirectory: directory,
+                    directory: cwd,
                     agent,
                     title,
                     ...firstTexts(existing, decision.prompt, input.prompt, definition.systemPromptInPrompt),

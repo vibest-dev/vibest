@@ -183,6 +183,9 @@ pub struct PanelFile {
     pub as_text: bool,
     /// The hc machine the file is on; None for this one.
     pub on: Option<String>,
+    /// A file of a message, which Vibest put in a folder of its own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_attachment: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<FileProject>,
     /// When the document was opened last, in milliseconds.

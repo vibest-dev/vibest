@@ -246,7 +246,7 @@ describe("vibestd /api/mcp endpoints", () => {
             projectId,
             "pi",
             { runtime: "herdr", target: { id: "test/mcp-dir" } },
-            { agent: "coordinator", projectDirectory: project },
+            { agent: "coordinator", directory: project },
           )
 
           const cwd = (client: Effect.Success<ReturnType<typeof asCli>>) =>
@@ -363,7 +363,7 @@ describe("vibestd /api/mcp endpoints", () => {
             projectId,
             "pi",
             { runtime: "herdr", target: { id: "test/mcp-stderr" } },
-            { agent: "only-visible", projectDirectory: project },
+            { agent: "only-visible", directory: project },
           )
 
           const agent = yield* asSession(raw, session.sessionId)
