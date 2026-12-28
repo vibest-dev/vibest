@@ -59,6 +59,7 @@ export type Handshake = Effect.Effect<Connection, IrohFailed, Scope.Scope>
 export interface Endpoint {
   readonly publicKey: string
   readonly relay: Effect.Effect<string, IrohFailed>
+  readonly tailscale: Effect.Effect<ReadonlyArray<string>>
   readonly connect: (peer: Peer, protocol: Protocol) => Handshake
   readonly incoming: Stream.Stream<Handshake>
 }

@@ -99,8 +99,7 @@ export const signIn = async (link: string, phoneName: string, phone: Phone): Pro
     throw refusal("other", "This is not a code of Vibest. Run `vibest environment invite` and scan what it shows.")
 
   if ("computer" in invite) return invite.computer
-  const { secret, publicKey, relays } = invite
-  const peer = { publicKey, relays }
+  const { secret, ...peer } = invite
 
   return bare.runPromise(
     redeemOver(phone.dial(peer, PhoneLink.ALPN.redeem), { secret, name: phoneName.slice(0, 80) }).pipe(

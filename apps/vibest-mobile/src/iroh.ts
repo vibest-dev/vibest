@@ -1,5 +1,6 @@
 import { dialed } from "@vibest/app-api/line"
 import type { Phone } from "@vibest/app-api/pairing"
+import type { PhoneLink } from "@vibest/schema/phone-link"
 import { Result } from "effect"
 import { Base64 } from "effect/encoding"
 import * as SecureStore from "expo-secure-store"
@@ -30,13 +31,21 @@ class Lines {
   shut: Promise<unknown> = Promise.resolve()
   leftAt: number | undefined
 
-  async dial(relays: readonly string[], publicKey: string, protocol: string) {
+  async dial({ publicKey, relays, addresses = [] }: PhoneLink.Peer, protocol: string) {
     const [home = "", ...own] = relays
     this.key ??= readKey()
     const key = await this.key
     await this.shut
     const near = await SecureStore.getItemAsync(`${NEAR}${publicKey}`)
-    const line = await VibestIroh.dial(key, own, publicKey, home, near === null ? [] : [near], protocol)
+
+    const line = await VibestIroh.dial(
+      key,
+      own,
+      publicKey,
+      home,
+      near === null ? addresses : [near, ...addresses],
+      protocol,
+    )
 
     setTimeout(() => {
       const direct = line.paths().find((path) => path.selected && !path.relay)
@@ -67,7 +76,7 @@ const lines = new Lines()
 AppState.addEventListener("change", (state) => lines.moved(state))
 
 export const phone: Phone = {
-  dial: ({ publicKey, relays }, protocol) => dialed(() => lines.dial(relays, publicKey, protocol)),
+  dial: (peer, protocol) => dialed(() => lines.dial(peer, protocol)),
   renewed: (renew) => {
     lines.renewals.add(renew)
 

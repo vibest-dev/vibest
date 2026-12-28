@@ -66,6 +66,12 @@ describe("pairing", () => {
     expect(inviteOf(`${PEER.publicKey}.${CODE}.${PEER.relays.join(",")}`)).toEqual({ ...PEER, secret: CODE })
   })
 
+  it("reads the address of a computer in the same Tailscale, and only behind the relays", () => {
+    const near = { ...PEER, addresses: ["100.64.0.7:20007"] }
+    expect(inviteOf(PhoneLink.encode({ ...near, secret: CODE }))).toEqual({ ...near, secret: CODE })
+    expect(inviteOf(`${PEER.publicKey}.${CODE}.100.64.0.7:20007`)).toBeNull()
+  })
+
   it("takes the bearer of a vibestd on 127.0.0.1 for a trial in a simulator, without asking it for a sign-in", async () => {
     expect(await signIn("http://127.0.0.1:4100/auth/enter?token=env.t0ken", "Phone", offline)).toEqual({
       id: "env",

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { type Line, LineFailed, lineLayer, redeemOver } from "@vibest/app-api/line"
-import { IrohNet, RELAY } from "@vibest/cli/fakes/iroh-fakes"
+import { IrohNet, RELAY, TAILSCALE } from "@vibest/cli/fakes/iroh-fakes"
 import { failureTag, repoStack } from "@vibest/cli/fakes/machines-fakes"
 import { asCli, asEntry, client } from "@vibest/cli/fakes/rpc-helpers"
 import { services } from "@vibest/cli/vibestd/platform.bun"
@@ -74,7 +74,7 @@ describe("a phone", () => {
 
         const { url } = yield* user["environment.invite"]()
         const link = PhoneLink.decode(url!)!
-        assert.deepStrictEqual(link.relays, [RELAY])
+        assert.deepStrictEqual([link.relays, link.addresses], [[RELAY], [TAILSCALE]])
         const phone = yield* phoneOn(net, 5)
         const other = yield* phoneOn(net, 6)
 

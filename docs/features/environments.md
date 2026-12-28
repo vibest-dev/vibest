@@ -57,12 +57,14 @@ relays and lookup service see both machines' public keys and network addresses, 
 
 The Vibest app scans the QR code or takes the pasted link; the phone's own camera opens the link in the app, which asks
 before it uses it. The app connects to B's public key and gives the code and the phone's name. B writes the phone's public
-key down, and from then on that key lets the phone in: there is no account, no token and no other program, and no port is
-open on either side. The phone makes its key pair once, for all its environments, and keeps the secret half in its key
+key down, and from then on that key lets the phone in: there is no account, no token and no other program, and no port has
+to be opened on either side. The phone makes its key pair once, for all its environments, and keeps the secret half in its key
 store. Letting the same phone in again changes its name and keeps its place in the list.
 
 - The phone is in when the app shows B's projects, and when the same link is refused the second time.
 - It stays in over restarts of vibestd and of the phone. 30 days without use end it, as a revoke does.
+- With Tailscale on both sides the phone goes straight to B's Tailscale address, which the link carries, and no relay is
+  needed, also after a restart of vibestd. Making a code still needs a relay.
 - It acts as the user on B, as the web UI does ([D18](server.md#d18-web-ui-sign-in)), and also reaches the environments
   that B reaches.
 - Removing the environment on the phone ends the phone's own place in B's list. When B does not answer then, the app says

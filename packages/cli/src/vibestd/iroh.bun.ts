@@ -8,6 +8,9 @@ import { Cause, Deferred, Effect, Stream } from "effect"
 const REFUSED = 403n
 const CHUNK = 64 * 1024
 const CLOSE_WAIT = "2 seconds"
+const FIRST_PORT = 20_000
+const PORTS = 10_000
+const TAILSCALE = /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 
@@ -93,11 +96,15 @@ const arrivals = (endpoint: Endpoint) => {
   return Stream.fromPull(Effect.succeed(pull)).pipe(Stream.catch(() => Stream.empty))
 }
 
+export const portOf = (publicKey: string) => FIRST_PORT + (Number.parseInt(publicKey.slice(0, 8), 16) % PORTS)
+
+export const isTailscale = (address: string) => TAILSCALE.test(address)
+
 export const bind: Iroh.Bind["Service"] = ({ secretKey, relays }) =>
   Effect.gen(function* () {
     const iroh = yield* attempt(() => import("@number0/iroh"))
 
-    const endpoint = yield* Effect.acquireRelease(
+    const listenOn = (port: number) =>
       attempt(async () => {
         const builder = iroh.Endpoint.builder()
 
@@ -109,14 +116,20 @@ export const bind: Iroh.Bind["Service"] = ({ secretKey, relays }) =>
 
         builder.secretKey(secretKey)
         builder.alpns(Object.values(PhoneLink.ALPN).map(bytes))
+        builder.bindAddr(`0.0.0.0:${port}`)
 
         return builder.bind()
-      }),
+      })
+
+    const publicKey = iroh.SecretKey.fromBytes(secretKey).public().toString()
+
+    const endpoint = yield* Effect.acquireRelease(
+      listenOn(portOf(publicKey)).pipe(Effect.catch(() => listenOn(0))),
       (endpoint) => attempt(() => endpoint.close()).pipe(Effect.timeout(CLOSE_WAIT), Effect.ignore),
     )
 
     return {
-      publicKey: endpoint.id().toString(),
+      publicKey,
       relay: attempt(() => endpoint.online()).pipe(
         Effect.flatMap(() => {
           const relay = endpoint.addr().relayUrl()
@@ -126,6 +139,7 @@ export const bind: Iroh.Bind["Service"] = ({ secretKey, relays }) =>
             : Effect.succeed(relay)
         }),
       ),
+      tailscale: Effect.sync(() => endpoint.addr().directAddresses().filter(isTailscale)),
       connect: ({ publicKey, relay }, protocol) =>
         handshake(
           () =>

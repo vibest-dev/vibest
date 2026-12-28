@@ -4,6 +4,7 @@ import { Deferred, Effect, Queue, Stream } from "effect"
 import { Hex } from "effect/encoding"
 
 export const RELAY = "https://relay.example/"
+export const TAILSCALE = "100.64.0.7:20007"
 const BUFFERED = 1024
 
 const announced = (relay: string) => {
@@ -49,6 +50,7 @@ export class IrohNet {
       return {
         publicKey,
         relay: Effect.succeed(announced(relays[0] ?? RELAY)),
+        tailscale: Effect.succeed([TAILSCALE]),
         incoming: Stream.fromQueue(arrivals),
         connect: (peer, protocol) =>
           Effect.gen({ self: this }, function* () {

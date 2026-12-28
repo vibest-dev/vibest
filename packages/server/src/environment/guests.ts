@@ -224,7 +224,7 @@ const make = Effect.gen(function* () {
 
       return yield* Effect.gen(function* () {
         yield* listen
-        const { publicKey, relay: home } = yield* iroh.endpoint
+        const { publicKey, relay: home, tailscale } = yield* iroh.endpoint
 
         const relay = yield* home.pipe(
           Effect.timeoutOrElse({
@@ -240,7 +240,12 @@ const make = Effect.gen(function* () {
           code: InviteCode.encode({ publicKey, environmentId: self.id, secret, relay }),
           name: commandName(self.name),
           expiresAt,
-          url: PhoneLink.encode({ publicKey, secret: phone, relays: [relay, ...(yield* iroh.relays)] }),
+          url: PhoneLink.encode({
+            publicKey,
+            secret: phone,
+            relays: [relay, ...(yield* iroh.relays)],
+            addresses: yield* tailscale,
+          }),
         }
       }).pipe(
         Effect.scoped,
