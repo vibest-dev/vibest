@@ -45,7 +45,7 @@ fn local_machine(extra_answers: Value, stream: Option<Stream>) -> FakeVibestd {
             "GET /api/environment".into(),
             json!({
                 "environmentId": LOCAL,
-                "data": [{ "environmentId": LOCAL, "status": "connected" }],
+                "data": [],
                 "cursor": {},
                 "guests": [],
             }),
