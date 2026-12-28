@@ -3,12 +3,18 @@
 //! state.json: the window as it was when the app was closed. It holds one value for each name, so that a value nobody can
 //! read any more takes nothing else with it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+
+use vibest_state::composer::Letter;
+use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::{Field, ProjectKey, by_project};
+use vibest_state::panel_state::{PanelState, Panels};
 
 use crate::store::Store;
 use crate::work::Job;
@@ -33,7 +39,15 @@ pub(crate) fn read(file: &Path) -> Saved {
     serde_json::from_slice(&text).unwrap_or_default()
 }
 
-fn write(file: &Path, saved: &Saved) -> std::io::Result<()> {
+fn write(file: &Path, saved: &Saved, back_up: bool) -> std::io::Result<()> {
+    if back_up {
+        // The save replaces the file by rename; the old contents stay under this name.
+        if let Err(error) = std::fs::hard_link(file, file.with_extension("before-sidebar.json"))
+            && error.kind() != std::io::ErrorKind::AlreadyExists
+        {
+            return Err(error);
+        }
+    }
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
     }
@@ -46,6 +60,91 @@ fn write(file: &Path, saved: &Saved) -> std::io::Result<()> {
 /// Takes the value of this name out; None when it is not there, or is not what the name stands for.
 pub(crate) fn take<T: DeserializeOwned>(saved: &mut Saved, name: &str) -> Option<T> {
     serde_json::from_value(saved.remove(name)?).ok()
+}
+
+pub(crate) fn records<T: Serialize>(map: &BTreeMap<ProjectKey, T>) -> Value {
+    Value::Array(
+        map.iter()
+            .map(|(project, value)| json!({ "project": project, "value": value }))
+            .collect(),
+    )
+}
+
+pub(crate) fn by_project<T: DeserializeOwned>(saved: &mut Saved, name: &str) -> BTreeMap<ProjectKey, T> {
+    saved
+        .remove(name)
+        .and_then(|value| by_project::deserialize(value).ok())
+        .unwrap_or_default()
+}
+
+/// Before the sidebar, project choices and unsent words were JSON object properties.
+/// Look them up as machines report in; never try to split an old property name.
+#[derive(Default)]
+pub(crate) struct Recovery {
+    panels: BTreeMap<String, PanelState>,
+    colors: BTreeMap<String, String>,
+    unsent: BTreeMap<String, String>,
+}
+
+impl Recovery {
+    pub fn take(saved: &mut Saved) -> Self {
+        if saved.contains_key("sidebar") {
+            return Self::default();
+        }
+        saved.remove("agentFolds");
+        Self {
+            panels: take(saved, "panels").unwrap_or_default(),
+            colors: take(saved, "projectColors").unwrap_or_default(),
+            unsent: take(saved, "unsent").unwrap_or_default(),
+        }
+    }
+
+    pub fn recover(
+        &mut self,
+        group: &ProjectGroup,
+        panels: &mut Panels,
+        colors: &mut BTreeMap<ProjectKey, String>,
+        returned: &mut Vec<(Field, Letter)>,
+    ) {
+        if self.panels.is_empty() && self.colors.is_empty() && self.unsent.is_empty() {
+            return;
+        }
+        let key = match &group.key {
+            ProjectKey::Repositories { repositories } => repositories.join("+"),
+            ProjectKey::Folder {
+                environment_id,
+                directory,
+            } => format!("environment:{environment_id}:{directory}"),
+        };
+        if let ProjectKey::Repositories { repositories } = &group.key
+            && repositories.len() == 1
+        {
+            if let Some(panel) = self.panels.remove(&key) {
+                panels.entry(group.key.clone()).or_insert(panel);
+            }
+            if let Some(color) = self.colors.remove(&key) {
+                colors.entry(group.key.clone()).or_insert(color);
+            }
+        }
+        if let Some(text) = self.unsent.remove(&format!("start:{key}")) {
+            returned.push((
+                Field::Start {
+                    project: group.key.clone(),
+                },
+                Letter { text, files: vec![] },
+            ));
+        }
+        if !self.unsent.is_empty() {
+            for session in group.listed() {
+                if let Some(text) =
+                    self.unsent
+                        .remove(&format!("session:{}:{}", session.environment_id(), session.id()))
+                {
+                    returned.push((Field::Message { row: session.key() }, Letter { text, files: vec![] }));
+                }
+            }
+        }
+    }
 }
 
 /// Where the window was. In full screen, where it goes when it leaves that.
@@ -69,13 +168,15 @@ pub(crate) fn take_place(saved: &mut Saved) -> Option<Place> {
 /// Writes the view and the window's place to the file, a moment after a change and when the app quits.
 pub struct Keeper {
     file: PathBuf,
+    back_up: bool,
     written: Saved,
     waiting: Option<Job<()>>,
 }
 
 impl Keeper {
-    pub(crate) fn new(file: PathBuf) -> Self {
+    pub(crate) fn new(file: PathBuf, back_up: bool) -> Self {
         Self {
+            back_up,
             file,
             written: Saved::new(),
             waiting: None,
@@ -98,8 +199,26 @@ impl Keeper {
         let mut saved = store.saved();
         saved.insert(WINDOW.into(), json!(place));
         // The next change tries again when it fails.
-        if saved != self.written && write(&self.file, &saved).is_ok() {
+        if saved != self.written && write(&self.file, &saved, self.back_up).is_ok() {
+            self.back_up = false;
             self.written = saved;
         }
     }
+}
+
+#[test]
+fn replacing_the_old_state_keeps_the_original_words_once() -> std::io::Result<()> {
+    let dir = std::env::temp_dir().join(format!("vibest-sidebar-{}", std::process::id()));
+    std::fs::create_dir(&dir)?;
+    let file = dir.join("state.json");
+    let old = br#"{"unsent":{"start:away":"Finish the review"}}"#;
+    std::fs::write(&file, old)?;
+    let mut saved = Saved::new();
+    saved.insert("sidebar".into(), json!({"open":true}));
+    write(&file, &saved, true)?;
+    saved.insert("page".into(), json!("home"));
+    write(&file, &saved, true)?;
+    assert_eq!(std::fs::read(dir.join("state.before-sidebar.json"))?, old);
+    assert_eq!(read(&file), saved);
+    std::fs::remove_dir_all(dir)
 }

@@ -99,6 +99,8 @@ pub enum StepState {
     Working,
     /// Its turn has come and its agent is not there yet.
     Waiting,
+    /// Its agent's computer is away, so nobody knows how it stands. It is not counted.
+    Away,
 }
 
 /// The order in which they are counted.
@@ -120,6 +122,7 @@ impl StepState {
             // An agent that is still queued has not begun.
             Status::Running => match agent.filter(|agent| agent.session.state != SessionState::Queued) {
                 None => Self::Waiting,
+                Some(agent) if agent.away => Self::Away,
                 Some(agent) if shown_status(agent) == AgentStatus::Blocked => Self::NeedsYou,
                 Some(_) => Self::Working,
             },
@@ -131,6 +134,7 @@ impl StepState {
             Some(status) => status_label(status),
             None if self == Self::Failed => "Failed",
             None if self == Self::Stopped => "Stopped",
+            None if self == Self::Away => "Disconnected",
             None => "Waiting",
         }
     }
@@ -141,7 +145,7 @@ impl StepState {
             Self::Done => Some(AgentStatus::Done),
             Self::NeedsYou => Some(AgentStatus::Blocked),
             Self::Working => Some(AgentStatus::Working),
-            Self::Failed | Self::Stopped | Self::Waiting => None,
+            Self::Failed | Self::Stopped | Self::Waiting | Self::Away => None,
         }
     }
 }

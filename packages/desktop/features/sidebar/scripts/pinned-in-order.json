@@ -1,0 +1,45 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.3,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 0.9,
+      "type": "tap",
+      "key": "tab-menu-pin"
+    },
+    {
+      "t": 1.5,
+      "type": "secondary-click",
+      "key": "project-github.com/acme/notebook"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "tab-menu-pin"
+    },
+    {
+      "t": 2.7,
+      "type": "secondary-click",
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
+    },
+    {
+      "t": 3.3,
+      "type": "tap",
+      "key": "tab-menu-pin"
+    },
+    {
+      "t": 3.9,
+      "type": "drag",
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90",
+      "dy": -90,
+      "dur": 0.3
+    }
+  ],
+  "expect": [
+    "[first(.elements[] | select(.text == \"Pinned\") | .rect[1]), first(.elements[] | select(.key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t90\") | .rect[1]), first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\") | .rect[1]), first(.elements[] | select(.key == \"project-github.com/acme/notebook\") | .rect[1]), first(.elements[] | select(.text == \"Projects\") | .rect[1]), first(.elements[] | select(.key == \"project-github.com/acme/vibest\") | .rect[1]), first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect[1])] | . == sort and length == 7"
+  ]
+}

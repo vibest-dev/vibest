@@ -1,4 +1,5 @@
 use serde_json::json;
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::{FIRST, Moved, PanelItem, PanelState, Panels, TabDrop, project_panel};
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab, WorkflowRef};
 use vibest_state::split_layout::Side;
@@ -16,15 +17,23 @@ fn file(name: &str) -> PanelItem {
 
 #[test]
 fn a_saved_row_opens_as_one_place_and_a_new_repository_also_has_prs() {
-    let panels: Panels = serde_json::from_value(json!({"a": {
+    let old: PanelState = serde_json::from_value(json!({
         "open":["overview","agents"], "active":"agents", "mdSource":true, "filesTreeOpen":false
-    }}))
+    }))
     .unwrap();
-    let old = project_panel(&panels, "a", true);
+    let key = ProjectKey::repository("a");
+    let panels = Panels::from([(key.clone(), old)]);
+    let old = project_panel(&panels, Some(&key), true);
     assert_eq!(old.focused().active(), &AGENTS);
     assert!(old.focused().options.md_source && !old.focused().options.files_tree_open);
     assert_eq!(old.focused().tabs.len(), 2);
-    assert_eq!(project_panel(&panels, "b", true).focused().tabs.len(), 4);
+    assert_eq!(
+        project_panel(&panels, Some(&ProjectKey::repository("b")), true)
+            .focused()
+            .tabs
+            .len(),
+        4
+    );
 }
 
 #[test]

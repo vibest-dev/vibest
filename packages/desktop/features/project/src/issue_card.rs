@@ -11,7 +11,7 @@ use vibest_kernel::App;
 use vibest_state::automations::ago;
 use vibest_state::focus::{is_closed_issue, issue_label, waits_for_you};
 use vibest_state::issues::{FoundIn, IssueFound, IssuePull, IssueRow, IssueText};
-use vibest_state::model::{Session, millis, relative_time, shown_status, status_label, status_label_of};
+use vibest_state::model::{Session, agent_label, millis, relative_time, shown_status, status_label_of};
 use vibest_state::panel_tabs::IssueRef;
 use vibest_ui::changed::pull_icon;
 use vibest_ui::parts::{pill, raised, status_icon, tone, working_mark};
@@ -189,7 +189,7 @@ impl Cards<'_> {
         let title = s.session.title.as_str();
         let name = text(title).font(TEXT_XS).color(ink).group_color(p.foreground);
         let line = row()
-            .key(format!("issue-agent-{issue_id}-{}", s.key()))
+            .key(format!("issue-agent-{issue_id}-{}", s.widget()))
             .h(TEXT_SM.line_height)
             .max_w_full()
             .min_w(0.0)
@@ -197,7 +197,7 @@ impl Cards<'_> {
             .center_y()
             .gap(INLINE_GAP_TIGHT)
             .label(title)
-            .help(format!("{title} · {}", status_label(status)))
+            .help(format!("{title} · {}", agent_label(s)))
             .child(mark)
             .child(name.truncate().shrink().min_w(0.0))
             .children(word);

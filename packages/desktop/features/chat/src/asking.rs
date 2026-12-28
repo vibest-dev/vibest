@@ -4,31 +4,25 @@
 use rune::{Cx, El, Tx, col};
 use rune_kit::{KitCx as _, TextArea};
 use vibest_kernel::App;
+use vibest_state::identity::{Field, RowId};
 use vibest_ui::style::{BORDER_LINE, COMPOSER_PADDING, COMPOSER_ROUNDED, SPACING_1};
 use vibest_ui::theme::Palette;
 
 use crate::field::{self, DRAFTS, MAX_ROWS};
 use crate::request;
 
-const PLACE: &str = "attention:";
-
-fn place(pane: &str) -> String {
-    format!("{PLACE}{pane}")
-}
-
-/// The pane of a place on the page Attention; None for a pane itself.
-pub fn pane_at(place: &str) -> Option<&str> {
-    place.strip_prefix(PLACE)
+fn place(pane: &RowId) -> Field {
+    Field::Answer { row: pane.clone() }
 }
 
 /// Keeps the card of what the agent in a pane asks, as the page Attention read it. The words that were not sent, once
 /// what they answer was answered elsewhere.
-pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> Option<String> {
+pub fn follow(app: &mut App, pane: &RowId, tx: &mut Tx) -> Option<String> {
     request::follow(app, &place(pane), tx).1
 }
 
 /// The card, with a field over its buttons where its answer takes words; None when nothing is read that the agent asks.
-pub fn view(app: &App, cx: &Cx<App>, pane: &str) -> Option<El> {
+pub fn view(app: &App, cx: &Cx<App>, pane: &RowId) -> Option<El> {
     let place = place(pane);
     let k = cx.kit();
     let p = k.ext::<Palette>();

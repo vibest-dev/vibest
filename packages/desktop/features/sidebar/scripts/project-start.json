@@ -3,7 +3,7 @@
   "events": [
     {
       "t": 0.1,
-      "type": "move",
+      "type": "tap",
       "key": "project-h/focus"
     },
     {

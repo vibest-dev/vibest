@@ -6,6 +6,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::agent_tree::helpers_at_work;
 use vibest_state::agents::session_in;
+use vibest_state::identity::RowId;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::icons;
 use vibest_ui::motion::fade;
@@ -70,7 +71,7 @@ pub fn todo(turns: &[Turn]) -> Option<Todo> {
 }
 
 /// None while there is nothing to say, while the agent asks something itself, and for a helper.
-pub fn view(app: &App, pane: &str, width: f32, k: &Kit) -> Option<El> {
+pub fn view(app: &App, pane: &RowId, width: f32, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let mut groups = store.groups().iter();
     let (group, main) = groups.find_map(|group| Some((group, session_in(&group.tops, pane)?)))?;
@@ -84,19 +85,27 @@ pub fn view(app: &App, pane: &str, width: f32, k: &Kit) -> Option<El> {
 /// The line, no wider than `width`. Where there is no room for all of it, what the agents do is cut first and the name of
 /// the to-do next. The icons and the place in the list stay.
 pub fn line(
-    pane: &str,
+    pane: &RowId,
     agents: Option<(String, Option<String>)>,
     todo: Option<&Todo>,
     width: f32,
     k: &Kit,
 ) -> Option<El> {
+    if agents.is_none() && todo.is_none() {
+        return None;
+    }
     let p = &k.ext::<Palette>();
     let quiet = |words: El| words.font(TEXT_XS).color(p.muted_foreground).group_color(p.foreground);
     let wide = |words: &str| text::measure(words, &[], TEXT_XS, None).0.ceil();
     let (mark, cut) = (SIZE_ICON_SM + INLINE_GAP, wide("…"));
     let place = todo.map(|todo| format!("· {}", todo.place)).unwrap_or_default();
-    let kept = mark + wide(&place);
-    let room = width - 2.0 * CONTROL_INSET_X - todo.map_or(0.0, |_| SPACING_3 + kept);
+    let kept = todo.map_or(0.0, |_| mark + wide(&place));
+    let gap = if agents.is_some() && todo.is_some() {
+        SPACING_3
+    } else {
+        0.0
+    };
+    let room = width - 2.0 * CONTROL_INSET_X - gap - kept;
     let least = agents.as_ref().map_or(0.0, |_| mark + cut);
     let agents = agents.map(|(words, need)| {
         let all = need.iter().fold(words.clone(), |all, need| format!("{all} · {need}"));
@@ -127,17 +136,14 @@ pub fn line(
             .child(words)
             .on_press(move |app: &mut App, tx: &mut Tx| show_step(app, &pane, &step.step, step.folded.as_deref(), tx))
     });
-    (agents.is_some() || todo.is_some()).then(|| {
-        row()
-            .key(format!("chat-progress-{pane}"))
-            .transition(fade())
-            .w_full()
-            .clip_x()
-            .px(CONTROL_INSET_X)
-            .gap(SPACING_3)
-            .children(agents)
-            .children(todo)
-    })
+    let line = row()
+        .key(format!("chat-progress-{pane}"))
+        .transition(fade())
+        .w_full()
+        .clip_x()
+        .px(CONTROL_INSET_X)
+        .gap(SPACING_3);
+    Some(line.children(agents).children(todo))
 }
 
 /// A quiet part of a line over the field, which keeps the keyboard when it is pressed.

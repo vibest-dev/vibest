@@ -1,35 +1,33 @@
 //! A terminal panel shows one conversation. The project in the sidebar owns the choices.
 
-use rune::{Cursor, Cx, El, PointerPress, Tx, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
-use vibest_client::store::{STORE, Store, session_of};
+use rune::{Cursor, Cx, El, Key, KeyEvent, PointerPress, TextEdit, Tx, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem, TextInput};
+use vibest_client::store::{Renaming, STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
-use vibest_state::model::{AgentStatus, Session, environment_down, environment_place};
-use vibest_state::places::Moved as Part;
+use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::model::{Session, environment_place};
 use vibest_state::project_tabs::TabEntry;
-use vibest_state::split_layout::terminal_of;
+use vibest_state::splits::Item;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{icon_button, status_word};
-use vibest_ui::split::{between, movable};
+use vibest_ui::parts::icon_button;
+use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_ROUNDED,
-    SIZE_ICON, SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
-use vibest_ui::tab_row::close_button;
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, icons};
 
-use crate::peek::pane_of;
-use crate::split::Moved;
-use crate::{MenuOf, PANES, close, new_menu, opens};
+use crate::{MenuOf, PANES, new_menu, opens};
+use vibest_ui::split::Moved;
 
 const BACK_WIDTH: f32 = 180.;
 /// A narrower header has room for its name and buttons only. The row in the sidebar leads back to the starter as well.
 const BACK_ROOM: f32 = 225.;
 
-fn root<'a>(store: &'a Store, pane: &str) -> Option<&'a Session> {
+fn root<'a>(store: &'a Store, pane: &RowId) -> Option<&'a Session> {
     store.snapshot().state.root_of(store.session_at(pane)?)
 }
 
@@ -48,25 +46,33 @@ fn machine(store: &Store, tab: &TabEntry, p: &Palette) -> Option<El> {
         .map(|name| label(&name, p).font(TEXT_XS).color(p.muted_foreground).max_w(88.))
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El, wide: f32, ends: Vec<El>) -> El {
+pub fn view(
+    app: &App,
+    cx: &mut Cx<App>,
+    group: &ProjectGroup,
+    leaf: Option<&RowId>,
+    bar: El,
+    wide: f32,
+    ends: Vec<El>,
+) -> El {
     let store = &app[&STORE];
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let project = &group.key;
-    let layout = store.terminal_layout(project);
-    let start = store.start_at(project, id).is_some();
-    let tab = layout.and_then(|layout| layout.places[id].current()).filter(|_| !start);
-    let is_split = layout.is_some_and(|layout| layout.tree.is_split() && layout.tree.zoomed().is_none());
-    let moves = |part: El| match is_split {
-        true => movable(
-            part,
-            Moved {
-                project: project.clone(),
-                part: Part::Place(id.into()),
-            },
-            "Move panel",
-        ),
-        false => part,
+    let start = store.start_at(project, leaf).is_some();
+    let tab = leaf
+        .and_then(|row| store.displayed(row))
+        .map(|(_, entry)| entry)
+        .filter(|_| !start);
+    let drag = leaf.filter(|_| {
+        store
+            .active_split()
+            .is_some_and(|split| split.layout.zoomed().is_none())
+            && !store.panel_mode().is_full()
+    });
+    let moves = |part: El| match drag {
+        Some(row) => movable(part, Moved::Pane(row.clone()), "Move panel"),
+        None => part,
     };
     let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP);
     let title = if let Some(tab) = tab {
@@ -75,7 +81,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
         let parent = root(store, &key).filter(|_| wide >= BACK_ROOM).map(|starter| {
             let (env, session) = (starter.environment_id().to_owned(), starter.id().to_owned());
             let name = store
-                .terminal_at(&pane_of(starter))
+                .terminal_at(&starter.key())
                 .map_or_else(|| starter.session.title.clone(), |(_, title)| title);
             row()
                 .center_y()
@@ -112,21 +118,20 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, id: &str, bar: El
                 app[&PANES].open_menu(MenuOf::StartTab(at.x, at.y))
             })
     };
-    bar.key(format!("panel-header-{project}-{id}"))
-        .gap(INLINE_GAP_TIGHT)
+    bar.gap(INLINE_GAP_TIGHT)
         .child(at_once(moves(title)))
         .children(tab.and_then(|tab| switch(app, &tab.key(), &k)).map(at_once))
         .children(ends.into_iter().map(at_once))
 }
 
-fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
+fn switch(app: &App, pane: &RowId, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let is_chat = store.is_chat(pane);
     let (glyph, label, name) = match is_chat {
         true => (&icons::TERMINAL, "Show terminal", "pane-terminal"),
         false => (&icons::MESSAGE_SQUARE, "Show chat", "pane-chat"),
     };
-    let shown = pane.to_string();
+    let shown = pane.clone();
     let button =
         icon_button(glyph, label, false).on_press(move |app: &mut App| app[&STORE].switch_chat(&shown, !is_chat));
     store
@@ -136,7 +141,7 @@ fn switch(app: &App, pane: &str, k: &Kit) -> Option<El> {
 
 /// The way from a helper back to the session that started it, which is called as its tab is.
 pub fn back_button(store: &Store, starter: &Session, k: &Kit, go: impl Fn(&mut App) + 'static) -> El {
-    let tab = store.terminal_at(&pane_of(starter));
+    let tab = store.terminal_at(&starter.key());
     let title = tab.map_or_else(|| starter.session.title.clone(), |(_, title)| title);
     let button = Button::new(format!("Back to {title}"))
         .variant(ButtonVariant::GhostMuted)
@@ -160,187 +165,148 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
         Some(label) => format!("{name} on {label}"),
         None => name,
     };
-    match environment_down(state, on) {
+    match store.why_still(&key) {
         Some(why) => format!("{name}: {why}"),
-        None if store.has_ended(&key) => format!("{name}: ended"),
         None => name,
     }
 }
 
-fn sidebar_line(p: &Palette) -> El {
-    row()
-        .center_y()
-        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
-        .px(INLINE_GAP)
-        .gap(INLINE_GAP)
-        .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
-        .cursor(Cursor::Pointer)
-        .hover_fill(p.accent)
-}
-
-/// Closed groups get a short strip of icons. The hover card and open group share the actual rows.
-pub fn group_items(app: &App, group: &ProjectGroup, k: &Kit, expanded: bool) -> Vec<El> {
-    let store = &app[&STORE];
-    let project = &group.key;
-    let tabs = store.group_rows(project);
-    if !expanded {
-        return tabs
-            .into_iter()
-            .take(3)
-            .map(|tab| apps::tile(app_of(store, group, &tab.key()), SIZE_ICON_SM, None, k))
-            .collect();
-    }
+pub fn add_session(app: &App, project: &ProjectKey, visible: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let marked = |key| store.group_row_key(key);
-    let selected = store.shown_key().map(marked);
-    let shown: Vec<_> = store.shown_terminals().into_iter().map(marked).collect();
-    let mut rows = vec![];
-    for tab in tabs {
-        let key = tab.key();
-        let active = selected.as_ref() == Some(&key);
-        let line = group_row(app, group, tab, active, k);
-        rows.push(if active {
-            line.fill(p.selected)
-        } else if shown.contains(&key) {
-            line.fill(p.accent)
-        } else {
-            line
-        });
-    }
-    let add = sidebar_line(&p)
+    let add = row()
+        .size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)
+        .center()
+        .radius(RADIUS_SM)
+        .hover_fill(p.accent)
+        .cursor(Cursor::Pointer)
         .key(format!("new-session-{project}"))
         .label("New session")
         .focusable(true)
-        .child(icon(&icons::PLUS, SIZE_TILE_SM).color(p.muted_foreground))
-        .child(label("New session", &p).color(p.muted_foreground));
-    rows.push(opens(
-        app,
-        project,
-        store.focused_row(project),
-        MenuOf::New(project.clone()),
-        add,
-        k,
-    ));
-    rows
+        .child(icon(&icons::PLUS, SIZE_TILE_SM).color(p.muted_foreground));
+    let of = MenuOf::New(project.to_owned());
+    let add = if visible || app[&PANES].is_open(&of) {
+        add
+    } else {
+        add.group_opacity(0., 1.)
+    };
+    opens(app, project, of, add, k)
 }
 
-fn group_row(app: &App, group: &ProjectGroup, tab: &TabEntry, is_on: bool, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
-    let store = &app[&STORE];
-    let state = &store.snapshot().state;
-    let (key, on) = (tab.key(), tab.environment_id());
-    let name_here = format!("session-row-{key}");
-    let quiet = if is_on { p.muted_foreground } else { p.dim };
-    let is_down = environment_down(state, on).is_some();
-    let status = store.status_of(&key).unwrap_or(AgentStatus::Idle);
-    let ink = if is_down || store.has_ended(&key) {
-        quiet
-    } else if is_on {
-        p.foreground
+pub fn open_row_menu(app: &mut App, project: &ProjectKey, item: &Item, at: PointerPress, tx: &mut Tx) {
+    if matches!(item, Item::Row(row) if app[&STORE].split_of(row).is_some()) {
+        hover::hold(app);
     } else {
-        p.muted_foreground
+        hover::press(app, tx);
+    }
+    app[&PANES].open_menu(MenuOf::Tab(project.clone(), item.clone(), at.x, at.y));
+}
+
+pub fn editor(app: &App, row: &RowId, k: &Kit) -> Option<El> {
+    app[&PANES]
+        .editing
+        .as_ref()
+        .filter(|edit| &edit.target.key == row)
+        .map(|edit| edit.field(k))
+}
+
+const EDIT: &str = "edit-sidebar-name";
+
+pub(crate) struct Editing {
+    target: Renaming,
+    name: TextEdit,
+}
+
+/// Pins a row of the sidebar or takes the pin away, and shows where it is then.
+pub(crate) fn pin(app: &mut App, item: &Item, pinned: bool, tx: &mut Tx) {
+    app[&STORE].pin_item(item, pinned);
+    reveal(&app[&STORE], item, tx);
+}
+
+fn reveal(store: &Store, item: &Item, tx: &mut Tx) {
+    if let Some(line) = store.sidebar_line(item) {
+        tx.scroll_into_view(format!("line-{line}"));
+    }
+}
+
+pub fn edit_row(app: &mut App, project: &ProjectKey, tab: &RowId, tx: &mut Tx) {
+    let Some(target) = app[&STORE].renaming_tab(project, tab) else {
+        return;
     };
-    let pin = (store.pinned(&key) == Some(true)).then(|| icon(&icons::PIN, SIZE_ICON_XS).color(p.muted_foreground));
-    let close = (tab.closable() && app[&PANES].hovered.as_ref() == Some(&key)).then(|| {
-        let (project, key) = (group.key.clone(), key.clone());
-        let press = move |app: &mut App| {
-            let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
-            close(app, closing);
-        };
-        close_button(format!("close-{name_here}"), "Close", press, k)
+    let store = &mut app[&STORE];
+    let item = store.item_of(tab);
+    if store.sidebar_item().as_ref() != Some(&item) && !store.is_pinned(&item) && !store.expanded(project) {
+        store.show_item(item.clone());
+    }
+    reveal(store, &item, tx);
+    app[&PANES].editing = Some(Editing {
+        name: TextEdit::new(target.now.clone()),
+        target,
     });
-    let chosen = (group.key.clone(), key.clone());
-    let renamed = chosen.clone();
-    let moved = Moved {
-        project: group.key.clone(),
-        part: Part::Tab(tab.clone()),
-    };
-    let about = about(store, group, tab);
-    let owner = group.key.clone();
-    let card = sidebar_line(&p)
-        .key(name_here)
-        .focusable(true)
-        .focus_selected(is_on)
-        .a11y_selected(is_on)
-        .label(about.as_str())
-        .help(about.as_str())
-        .opacity(if is_down { 0.6 } else { 1. })
-        .child(apps::tile(app_of(store, group, &key), SIZE_TILE_SM, None, k))
-        .child(label(tab.label(), &p).grow(1.).color(ink))
-        .children(pin)
-        .children(machine(store, tab, &p))
-        .children(status_word(status, &p))
-        .children(close)
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            hover::press(app, tx);
-            app[&STORE].select_tab(&chosen.0, &chosen.1);
-        })
-        .on_double_press(move |app: &mut App| rename(app, &renamed.0, &renamed.1))
-        .on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
-            hover::press(app, tx);
-            app[&PANES].open_menu(MenuOf::Tab(owner.clone(), key.clone(), at.x, at.y));
-        });
-    let card = if tab.closable() {
-        let id = tab.key();
-        card.on_hover_change(move |app: &mut App, inside, _: &mut Tx| {
-            if inside {
-                app[&PANES].hovered = Some(id.clone());
-            } else if app[&PANES].hovered.as_ref() == Some(&id) {
-                app[&PANES].hovered = None;
-            }
-        })
-    } else {
-        card
-    };
-    let (project, to) = (group.key.clone(), tab.key());
-    let (accepts, target) = (project.clone(), tab.clone());
-    between(
-        app,
-        movable(card, moved, tab.label()),
-        to.clone(),
-        &p,
-        move |moved: &Moved| {
-            moved.project == accepts
-                && matches!(&moved.part, Part::Tab(row)
-            if row != &target && std::mem::discriminant(row) == std::mem::discriminant(&target))
-        },
-        move |app, moved, after| {
-            if let Part::Tab(row) = &moved.part {
-                app[&STORE].place_group_row(&project, &row.key(), &to, after);
-            }
-        },
-    )
+    tx.focus_when_shown(EDIT, false);
+}
+
+impl Editing {
+    fn field(&self, k: &Kit) -> El {
+        TextInput::new(&self.name)
+            .label("Name")
+            .text_style(TEXT_SM)
+            .height(TAB_HEIGHT)
+            .width(None)
+            .on_edit_opt(|app: &mut App| app[&PANES].editing.as_mut().map(|edit| &mut edit.name))
+            .on_submit(|app: &mut App, tx: &mut Tx| {
+                if let Some(edit) = app[&PANES].editing.take() {
+                    app[&STORE].rename(edit.target, edit.name.text.trim().to_string());
+                    crate::focus(app, tx);
+                }
+            })
+            .on_blur(|app: &mut App, _: &mut Tx| app[&PANES].editing = None)
+            .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+                if event.key != Key::Escape {
+                    return false;
+                }
+                app[&PANES].editing = None;
+                crate::focus(app, tx);
+                true
+            })
+            .select_all_on_focus(true)
+            .build(k)
+            .key(EDIT)
+            .grow(1.)
+            .shrink()
+            .min_w(0.)
+    }
 }
 
 /// Asks for the name of a tab.
-pub fn rename(app: &mut App, project: &str, tab: &str) {
+pub fn rename(app: &mut App, project: &ProjectKey, tab: &RowId) {
     let renaming = app[&STORE].renaming_tab(project, tab);
     crate::rename(app, renaming);
 }
 
 /// What runs in a pane.
-pub fn app_of(store: &Store, group: &ProjectGroup, pane: &str) -> &'static Row {
-    if terminal_of(pane).is_some() {
+pub fn app_of(store: &Store, group: &ProjectGroup, pane: &RowId) -> &'static Row {
+    if pane.address().is_some() {
         return terminal_app(store, pane);
     }
     row_of(session_of(group, pane).map_or("", |session| session.session.harness.as_str()))
 }
 
 /// What runs in the pane of a terminal without a session.
-pub fn terminal_app(store: &Store, pane: &str) -> &'static Row {
-    let argv = store.terminals().zip(terminal_of(pane));
+pub fn terminal_app(store: &Store, pane: &RowId) -> &'static Row {
+    let argv = store.terminals().zip(pane.address());
     program(
         argv.and_then(|(terminals, address)| terminals.argv(address))
             .unwrap_or_default(),
     )
 }
 
-pub fn new_entries(app: &App, project: &str, k: &Kit) -> Vec<MenuEntry> {
+pub fn new_entries(app: &App, project: &ProjectKey, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let mut entries = new_menu::entries(app, project, None, k);
-    if let Some(group) = store.group_of(project).filter(|_| !store.away(project).is_empty()) {
+    let away: Vec<_> = store.away(project).collect();
+    if let Some(group) = store.group_of(project).filter(|_| !away.is_empty()) {
         entries.push(MenuEntry::Label("Put away".into()));
-        for tab in store.away(project) {
+        for tab in &away {
             let (project, key) = (project.to_owned(), tab.key());
             let row = MenuItem::new(about(store, group, tab))
                 .key(format!("listed-{key}"))

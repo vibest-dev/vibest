@@ -9,8 +9,10 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::harness::harness_view;
+use vibest_state::identity::{Field, ProjectKey};
+use vibest_state::model::{environment_place, is_disconnected};
 use vibest_state::project_page::StartPlace;
-use vibest_state::start::{short_path, start_key};
+use vibest_state::start::short_path;
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
@@ -45,7 +47,12 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) -> El {
-    let (store, key) = (&app[&STORE], start_key(&group.key));
+    let (store, key) = (
+        &app[&STORE],
+        Field::Start {
+            project: group.key.clone(),
+        },
+    );
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let view = harness_view(&store.snapshot().state, &at.environment_id);
@@ -53,7 +60,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     let refused = store
         .start_refusal(&group.key)
         .map(|(harness, why)| format!("Couldn't start {}: {why}", harness_label(harness)));
-    let failed = view.failed.then(|| "Couldn't load harnesses".to_string());
+    let failed = view.failed.then(|| {
+        let state = &store.snapshot().state;
+        let away = is_disconnected(state, &at.environment_id);
+        let machine = away.then(|| environment_place(state, &at.environment_id).label);
+        match machine.flatten() {
+            Some(machine) => format!("{machine} is disconnected."),
+            None => "Couldn't load harnesses".to_string(),
+        }
+    });
     let status = match store.starting_in(&group.key) {
         Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
         None if view.loading => Some("Loading harnesses…".into()),
@@ -128,14 +143,7 @@ fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, 
         .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
         .build(k);
-    opens(
-        app,
-        &group.key,
-        app[&STORE].focused_row(&group.key),
-        of,
-        button.key(name).label(label),
-        k,
-    )
+    opens(app, &group.key, of, button.key(name).label(label), k)
 }
 
 fn harness_picker(app: &App, group: &ProjectGroup, chosen: Option<&str>, k: &Kit) -> El {
@@ -150,7 +158,7 @@ fn harness_picker(app: &App, group: &ProjectGroup, chosen: Option<&str>, k: &Kit
 }
 
 /// The harnesses of the machine of a start page, to pick one.
-pub fn harnesses(app: &App, project: &str, k: &Kit) -> Vec<MenuEntry> {
+pub fn harnesses(app: &App, project: &ProjectKey, k: &Kit) -> Vec<MenuEntry> {
     let Some(at) = app[&STORE].start_in(project) else {
         return vec![];
     };
@@ -177,12 +185,12 @@ fn role_picker(app: &App, group: &ProjectGroup, k: &Kit) -> Option<El> {
 }
 
 /// The roles an agent can start in, each with what it is for. The first is the one it gets when the person picks none.
-pub fn roles(app: &App, project: &str) -> Vec<MenuEntry> {
+pub fn roles(app: &App, project: &ProjectKey) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let chosen = store.start_role(project).or_else(|| store.roles(project).first());
     let chosen = chosen.map(|role| role.agent_id.as_str());
     let rows = store.roles(project).iter().enumerate().map(|(index, role)| {
-        let (project, picked) = (project.to_string(), role.agent_id.clone());
+        let (project, picked) = (project.clone(), role.agent_id.clone());
         let row = MenuItem::new(role.agent_id.as_str())
             .key(format!("role-{picked}"))
             .radio(chosen == Some(picked.as_str()))

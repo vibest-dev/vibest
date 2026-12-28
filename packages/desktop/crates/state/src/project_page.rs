@@ -4,6 +4,7 @@ use serde::Deserialize;
 use vibest_api::types::SessionRef;
 
 use crate::groups::{ProjectGroup, main_session};
+use crate::identity::ProjectKey;
 use crate::model::Session;
 
 /// A machine a session can start on.
@@ -18,7 +19,7 @@ pub struct StartPlace {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct StartRequest {
     /// The project.
-    pub key: String,
+    pub key: ProjectKey,
     /// New session opened it, so it stays while other sessions exist.
     pub fresh: bool,
     /// The session it started.

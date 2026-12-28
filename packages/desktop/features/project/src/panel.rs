@@ -6,6 +6,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
 use std::collections::BTreeMap;
 use vibest_client::store::{PanelMode, STORE, Store};
 use vibest_kernel::{App, Slot};
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::Moved;
 use vibest_state::panel_state::{FIRST, PanelItem, PanelState, Place, TabDrop};
 use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
@@ -49,7 +50,7 @@ pub(crate) struct Tabs {
 }
 
 pub(crate) static TABS: Slot<Tabs> = Slot::new();
-pub(crate) static SHOWN: Slot<BTreeMap<String, String>> = Slot::new();
+pub(crate) static SHOWN: Slot<BTreeMap<String, (Option<ProjectKey>, String)>> = Slot::new();
 
 fn named(name: &str, id: &str) -> String {
     if id == FIRST {
@@ -61,11 +62,11 @@ fn named(name: &str, id: &str) -> String {
 
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
-    let project = store.group().map_or("", |group| group.key.as_str());
+    let project = store.group().map(|group| &group.key);
     let (mut shown, mut new) = (BTreeMap::new(), vec![]);
     for (id, place) in &store.panel().layout.places {
         let tab = chosen(store, place);
-        let selected = format!("{project}:{tab}");
+        let selected = (project.cloned(), tab.clone());
         if app[&SHOWN].get(id) != Some(&selected) {
             new.push((named(STRIP, id), tab));
         }

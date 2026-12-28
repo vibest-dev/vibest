@@ -1,25 +1,40 @@
 //! The agents under a conversation as a tree: each under the one that started it.
 
-use std::collections::HashMap;
-
 use serde::{Deserialize, Serialize};
 
 use crate::focus::{AgentCard, waits_for_you};
 use crate::groups::ProjectGroup;
+use crate::identity::{ProjectKey, RowId};
 use crate::model::{AgentStatus, Session, shown_status};
 
 /// The agents the person folded (true) or opened, by session key. The others are as the settings say.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct AgentFolds(HashMap<String, bool>);
+pub struct AgentFolds(Vec<Fold>);
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Fold {
+    row: RowId,
+    folded: bool,
+}
 
 impl AgentFolds {
     pub fn is_folded(&self, agent: &Session, start_folded: bool) -> bool {
-        self.0.get(&agent.key()).copied().unwrap_or(start_folded)
+        self.0
+            .iter()
+            .find(|f| f.row.session_ids() == Some((agent.environment_id(), agent.id())))
+            .map_or(start_folded, |f| f.folded)
     }
 
-    pub fn set(&mut self, key: &str, folded: bool) {
-        self.0.insert(key.into(), folded);
+    pub fn set(&mut self, key: &RowId, folded: bool) {
+        if let Some(old) = self.0.iter_mut().find(|f| &f.row == key) {
+            old.folded = folded;
+        } else {
+            self.0.push(Fold {
+                row: key.clone(),
+                folded,
+            });
+        }
     }
 }
 
@@ -39,20 +54,24 @@ pub struct AgentRow {
 
 #[derive(Default)]
 pub struct Earlier {
-    project: String,
+    project: Option<ProjectKey>,
     count: usize,
 }
 
 impl Earlier {
     const PAGE: usize = 20;
 
-    pub fn shown(&self, project: &str) -> usize {
-        if self.project == project { self.count } else { 0 }
+    pub fn shown(&self, project: &ProjectKey) -> usize {
+        if self.project.as_ref() == Some(project) {
+            self.count
+        } else {
+            0
+        }
     }
 
-    pub fn toggle(&mut self, project: String) {
+    pub fn toggle(&mut self, project: ProjectKey) {
         self.count = if self.shown(&project) == 0 { Self::PAGE } else { 0 };
-        self.project = project;
+        self.project = Some(project);
     }
 
     pub fn rows(&self, group: &ProjectGroup) -> (Vec<AgentRow>, bool) {

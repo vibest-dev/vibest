@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use vibest_api::types::{AttentionInfo, SessionNeeds};
 use vibest_state::focus::{is_asking, needs};
+use vibest_state::identity::RowId;
 use vibest_state::machine_links::machine_link_rows;
 use vibest_state::model::{Session, Watched};
-use vibest_state::project_tabs::session_tab_key;
 
 use crate::live::Snapshot;
 use crate::settings::Settings;
@@ -26,7 +26,7 @@ pub enum News {
 /// The news between two states. A session that was not there before is none, so the first listing is silent. A helper
 /// tells the person only what it asks them: that it finished or failed, it tells the session that started it. One the
 /// person has in front of them, by the key of its pane, is none either.
-pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&str]) -> Vec<(News, &'a Session)> {
+pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&RowId]) -> Vec<(News, &'a Session)> {
     let told = |session: &'a Session| {
         let mut known = before.state.sessions.iter();
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
@@ -34,10 +34,9 @@ pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&str]) -> Vec
         let news = news_of(was, session).filter(|news| !session.is_helper() || is_question(*news, session));
         Some((news.or_else(another)?, session))
     };
-    let pane = |session: &Session| session_tab_key(session.environment_id(), session.id());
     let sessions = after.state.sessions.iter();
     sessions
-        .filter(|session| !looking.contains(&pane(session).as_str()))
+        .filter(|session| !looking.contains(&&session.key()))
         .filter_map(told)
         .collect()
 }
@@ -109,7 +108,7 @@ impl Alerts {
         }
         let before = std::mem::replace(&mut self.before, store.snapshot().clone());
         let after = store.snapshot();
-        let looking: Vec<&str> = store.looked_at(has_focus).into_iter().map(|(_, pane)| pane).collect();
+        let looking: Vec<&RowId> = store.looked_at(has_focus).into_iter().map(|(_, pane)| pane).collect();
         let news = news(&before, after, &looking);
         let sounds: [(News, sound::Which); 2] = [
             (News::NeedsYou, |settings| &settings.sound_needs_you),

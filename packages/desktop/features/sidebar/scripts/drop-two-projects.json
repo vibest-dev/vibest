@@ -1,0 +1,29 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.6,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "tab-menu-put-away"
+    },
+    {
+      "t": 1.6,
+      "type": "drag",
+      "key": "project-h/idle",
+      "to": "project-h/quiet",
+      "dur": 0.3
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"split-row-1\")",
+    "any(.elements[]; .text == \"quiet + idle\")",
+    "all(.elements[]; .key != \"project-h/quiet\")",
+    "all(.elements[]; .key != \"project-h/idle\")",
+    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture\") | .rect[0]) < first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000033FixtureFixture\") | .rect[0])"
+  ]
+}

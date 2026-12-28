@@ -13,6 +13,7 @@ use vibest_api::types::{
 pub use vibest_api::types::SessionStatusStatus as AgentStatus;
 
 use crate::harness::HarnessList;
+use crate::identity::RowId;
 use crate::machine_links::away;
 use crate::watch::List;
 
@@ -40,10 +41,6 @@ pub(crate) fn local_time(at: Timestamp) -> String {
 
 pub fn cannot_watch(note: &str) -> bool {
     [NOT_CONNECTED, MODS_OUTDATED, REFUSED].contains(&note)
-}
-
-pub fn session_key(environment_id: &str, session_id: &str) -> String {
-    format!("{environment_id}:{session_id}")
 }
 
 /// A timestamp in milliseconds; Effect encodes a non-finite number as "Infinity", "-Infinity" or "NaN".
@@ -79,6 +76,7 @@ pub struct Session {
     pub address: Option<String>,
     pub status: AgentStatus,
     pub branch: String,
+    pub away: bool,
 }
 
 impl Session {
@@ -90,8 +88,12 @@ impl Session {
         &self.session.session_id
     }
 
-    pub fn key(&self) -> String {
-        session_key(self.environment_id(), self.id())
+    pub fn key(&self) -> RowId {
+        RowId::session(self.environment_id(), self.id())
+    }
+
+    pub fn widget(&self) -> String {
+        format!("{}:{}", self.environment_id(), self.id())
     }
 
     pub fn is(&self, environment_id: &str, session_id: &str) -> bool {
@@ -127,6 +129,11 @@ impl Session {
         self.started_by().is_some()
     }
 
+    /// Whether agents can stand under it. One that another session started has no row of its own once it has ended.
+    pub fn is_head(&self) -> bool {
+        self.is_live() || !self.is_helper()
+    }
+
     pub fn started(&self, other: &Session) -> bool {
         other.started_by() == Some((self.environment_id(), self.id()))
     }
@@ -144,6 +151,9 @@ pub fn live_status(s: &Session) -> AgentStatus {
 /// the person only in its terminal, an open attention item is counted at Attention alone. A vibestd that does not keep
 /// what a session needs leaves the terminal's status.
 pub fn shown_status(s: &Session) -> AgentStatus {
+    if s.away {
+        return AgentStatus::Unknown;
+    }
     let live = live_status(s);
     match s.session.needs {
         None => live,
@@ -197,7 +207,7 @@ pub struct IssueUpdate {
 pub struct Watched {
     pub projects: Vec<Project>,
     pub sessions: Vec<Session>,
-    pub earlier: HashMap<String, Arc<Session>>,
+    pub earlier: HashMap<RowId, Arc<Session>>,
     pub local_environment_id: Option<String>,
     pub environments: Vec<EnvironmentInfo>,
     pub local_kind: Option<EnvironmentInfoKind>,
@@ -216,18 +226,17 @@ impl Watched {
         self.earlier.retain(|_, s| keep(s));
     }
 
-    /// The session that started this one; None once it is archived.
+    /// The session that started this one, which may have ended; None once it is archived.
     pub fn starter(&self, session: &Session) -> Option<&Session> {
-        self.sessions.iter().find(|each| each.started(session))
+        let (environment_id, id) = session.started_by()?;
+        let live = self.sessions.iter().find(|each| each.is(environment_id, id));
+        live.or_else(|| Some(self.earlier.get(&RowId::session(environment_id, id))?.as_ref()))
     }
 
-    /// The conversation at the head of this helper's Agents list, if it has a starter.
+    /// The conversation at the head of this helper's Agents list, if one is still there.
     pub fn root_of(&self, session: &Session) -> Option<&Session> {
-        let mut root = self.starter(session)?;
-        while let Some(parent) = self.starter(root) {
-            root = parent;
-        }
-        Some(root)
+        let above = std::iter::successors(self.starter(session), |by| self.starter(by));
+        above.filter(|by| by.is_head()).last()
     }
 }
 
@@ -349,6 +358,15 @@ pub fn is_disconnected(state: &Watched, environment_id: &str) -> bool {
     environment_down(state, environment_id).is_some()
 }
 
+/// An agent of a machine that is away has no live state: nobody knows what it does now.
+pub fn mark_away(state: &mut Watched) {
+    let environments = &state.environments;
+    for session in &mut state.sessions {
+        let mut down = environments.iter().filter(|e| !is_connected(e));
+        session.away = down.any(|e| e.environment_id.as_str() == session.session.environment_id.as_str());
+    }
+}
+
 /// The agents a session started on its own machine that run in herdr-core, those further down first.
 pub fn running_agents<'a>(sessions: &'a [Session], parent: &Session) -> Vec<&'a Session> {
     let runs = |s: &Session| {
@@ -409,6 +427,14 @@ pub fn status_label_of(status: AgentStatus) -> Option<&'static str> {
 
 pub fn status_label(status: AgentStatus) -> &'static str {
     status_label_of(status).unwrap_or("Idle")
+}
+
+/// What a session is called to be doing, where it always says something.
+pub fn agent_label(s: &Session) -> &'static str {
+    match s.away {
+        true => "Disconnected",
+        false => status_label(shown_status(s)),
+    }
 }
 
 pub fn is_busy(status: AgentStatus) -> bool {

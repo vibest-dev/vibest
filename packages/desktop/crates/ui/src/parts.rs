@@ -6,7 +6,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::text::advance;
-use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
+use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
     Badge, Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem,
     SegmentedControl,
@@ -26,10 +26,36 @@ use crate::prose::selectable;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, CARD_PADDING,
     CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    OPACITY_DISABLED, RADIUS_LG, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR, SIZE_ICON_SM, SPACING_4,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_FRAME, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
+    SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON_SM,
+    SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_control, shadow_pane,
 };
 use crate::theme::Palette;
+
+/// Hubs, projects and the sessions within them share a row, but not the selection of other lists.
+pub fn sidebar_row(p: &Palette) -> El {
+    list_row(false, p)
+        .focusable(true)
+        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
+        .px(SIDEBAR_MENU_BUTTON_PADDING)
+        .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
+        .cursor(Cursor::Pointer)
+        .press_fill(p.selected)
+}
+
+/// It looks the same with the pointer on it.
+pub fn sidebar_selected(line: El, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    if k.dark {
+        let fill = p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK);
+        line.fill(fill).hover_fill(fill)
+    } else {
+        let s = shadow_control();
+        line.fill(p.background)
+            .hover_fill(p.background)
+            .shadow(s.y, s.blur, s.color)
+    }
+}
 
 /// Between the last traffic light and what stands beside it, as between two of them.
 pub const LIGHTS_GAP: f32 = Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT;
@@ -43,10 +69,10 @@ pub fn pane(k: &Kit, contents: El) -> El {
         .h_full()
         .min_w(0.0)
         .fill(p.background)
-        .radius(RADIUS_LG)
+        .radius(PANE_ROUNDED)
         .outline(BORDER_PANE, 0., p.pane_border)
         .shadow(shadow.y, shadow.blur, shadow.color)
-        .child(contents.w_full().h_full().min_w(0.).clip_rounded(RADIUS_LG))
+        .child(contents.w_full().h_full().min_w(0.).clip_rounded(PANE_ROUNDED))
 }
 
 /// The row at the top of a pane. It moves the window, and a double press on it zooms the window.
@@ -67,6 +93,17 @@ pub fn menu_note(words: &str) -> MenuItem {
     MenuItem::new(words).key("menu-note").wrap(true).aria_disabled(true)
 }
 
+/// The key of the sidebar, which can float over the page.
+pub const DRAWER: &str = "sidebar-drawer";
+
+/// Whether the pointer is on the sidebar, on the button that stands over it or on a project's card, which hangs on it. A
+/// press there is none on the page below.
+pub fn is_on_sidebar(tx: &Tx) -> bool {
+    [DRAWER, "toggle-sidebar", "project-card-card"]
+        .iter()
+        .any(|key| tx.is_hovered(key))
+}
+
 /// The room between two panes, which a drag moves. There is no line in it.
 pub fn divider(key: &'static str) -> El {
     el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
@@ -76,7 +113,7 @@ pub fn divider(key: &'static str) -> El {
 pub fn beside_lights(cx: &Cx<App>) -> f32 {
     // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
     // screen.
-    (cx.titlebar_inset() + LIGHTS_GAP - EDGE).max(EDGE)
+    (cx.titlebar_inset() + LIGHTS_GAP - PANE_FRAME).max(EDGE)
 }
 
 /// The skin of a button of Rune's kit, which fades each kind that is off in its own way, with the one that ours have. A
@@ -223,7 +260,7 @@ pub fn step_mark(state: StepState, p: &Palette) -> El {
         StepState::Failed => &icons::STATUS_CANCELED,
         StepState::NeedsYou => &icons::ATTENTION,
         StepState::Stopped => &icons::MINUS,
-        StepState::Waiting => &icons::STATUS_TODO,
+        StepState::Waiting | StepState::Away => &icons::STATUS_TODO,
     };
     place.child(icon(glyph, SIZE_ICON_SM).color(step_tone(state, p)))
 }

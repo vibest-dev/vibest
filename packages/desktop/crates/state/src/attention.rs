@@ -18,37 +18,6 @@ pub fn project_of<'g>(groups: &'g [ProjectGroup], environment_id: &str, project_
     })
 }
 
-/// The items of one project; without a group the project is not known here.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ProjectSection<'g, T> {
-    pub key: String,
-    pub group: Option<&'g ProjectGroup>,
-    pub items: Vec<T>,
-}
-
-/// The items under their projects, on whatever machine they are. `place` gives the environment and project id.
-pub fn group_by_project<'g, T>(
-    items: impl IntoIterator<Item = T>,
-    groups: &'g [ProjectGroup],
-    place: impl Fn(&T) -> (&str, &str),
-) -> Vec<ProjectSection<'g, T>> {
-    let mut sections: Vec<ProjectSection<'g, T>> = vec![];
-    for item in items {
-        let (environment_id, project_id) = place(&item);
-        let group = project_of(groups, environment_id, project_id);
-        let key = group.map_or_else(|| format!("{environment_id}:{project_id}"), |group| group.key.clone());
-        match sections.iter_mut().find(|section| section.key == key) {
-            Some(section) => section.items.push(item),
-            None => sections.push(ProjectSection {
-                key,
-                group,
-                items: vec![item],
-            }),
-        }
-    }
-    sections
-}
-
 /// What opening a question or an automation shows: its session, or without one the main session on its machine.
 pub fn attention_target<'a>(
     group: &'a ProjectGroup,
@@ -67,14 +36,6 @@ pub fn attention_target<'a>(
         environment_id,
         fresh: true,
     }
-}
-
-/// The selected question while it is there, else the first.
-pub fn chosen_attention<'a>(keys: &'a [String], selected: Option<&str>) -> Option<&'a str> {
-    keys.iter()
-        .find(|key| Some(key.as_str()) == selected)
-        .or(keys.first())
-        .map(String::as_str)
 }
 
 /// The newest known state of the question's issue.

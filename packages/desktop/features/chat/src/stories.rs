@@ -13,9 +13,9 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::asked::Ask;
 use vibest_state::chat::{Chat, Which};
+use vibest_state::identity::{Field, RowId};
 use vibest_state::live::Writing;
 use vibest_state::model::AgentStatus;
-use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
 use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SPACING_3, TEXT_XS};
@@ -124,8 +124,8 @@ fn end_with(mut end: Value, what: &str, value: Value) -> Value {
     end
 }
 
-fn pane() -> String {
-    session_tab_key(MACHINE, SHOWN)
+fn pane() -> RowId {
+    RowId::session(MACHINE, SHOWN)
 }
 
 fn drawn(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
@@ -450,7 +450,7 @@ fn waits(app: &mut App) {
             });
             let waiting: Vec<SessionInboxItem> = sent(waiting.collect());
             let head = text(format!("{many} waiting")).font(TEXT_XS).color(p.muted_foreground);
-            let drawn = waiting::list(&at.to_string(), &waiting, is_open, &k, &p);
+            let drawn = waiting::list(&RowId::session(MACHINE, &at.to_string()), &waiting, is_open, &k, &p);
             col().w(640.0).gap(INLINE_GAP).child(head).children(drawn)
         });
         let all = col().gap(SPACING_3).children(each);
@@ -458,20 +458,26 @@ fn waits(app: &mut App) {
     });
 }
 
-/// The line over the field, as wide as the field in two chats side by side and in one.
+/// The line over the field, as wide as the field in two chats side by side.
 fn progress_line(app: &mut App) {
     works(app);
     show(app, |app, cx, _| {
         let (k, size) = (cx.kit(), cx.window_size());
         let p = k.ext::<Palette>();
         let todo = app[&CHATS].pages.get(&pane()).and_then(|page| page.todo.as_ref());
-        let each = [126.0_f32, 210.0, 640.0].map(|width| {
+        let each = [126.0_f32, 210.0].map(|width| {
             let agents = ("3 agents · 2 working".to_string(), Some("1 needs you".to_string()));
             col()
                 .key(format!("frame-{width}"))
                 .w(width)
                 .border(BORDER_LINE, p.border)
-                .children(progress::line(&width.to_string(), Some(agents), todo, width, &k))
+                .children(progress::line(
+                    &RowId::session(MACHINE, &width.to_string()),
+                    Some(agents),
+                    todo,
+                    width,
+                    &k,
+                ))
         });
         let all = col().gap(SPACING_3).children(each);
         el().size(size.0, size.1).child(all.padding(SPACING_3))
@@ -627,7 +633,7 @@ fn asks(app: &mut App, ask: Ask, many: usize) {
     ]);
     let mut chat = chat(messages, json!([]));
     chat.take_asks(Some(vec![ask.clone()]));
-    put(app, &pane(), ask, many);
+    put(app, &Field::Message { row: pane() }, ask, many);
     play(app, &chat, AgentStatus::Blocked, &[], json!({}));
 }
 
@@ -664,7 +670,7 @@ const PLAN: &str = "# Wait in milliseconds\n\nThe wait is given in seconds in on
 
 /// The conversation of the fixture's session, as the store reads it.
 fn example(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
-    let pane = session_tab_key(MACHINE, EXAMPLE);
+    let pane = RowId::session(MACHINE, EXAMPLE);
     let (width, height) = cx.window_size();
     let page = view(app, cx, &pane, (width, height));
     let read = pill("Read", false).on_press(move |app: &mut App| app[&STORE].show_chat(&pane));

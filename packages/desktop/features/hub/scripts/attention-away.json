@@ -17,6 +17,52 @@
           "why": "mac-mini does not answer"
         }
       ]
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000002": {
+      "data": [
+        {
+          "attentionId": "att_000000000023FixtureFixture",
+          "projectId": "prj_000000000018FixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Which branch?",
+          "ui": null,
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/session 00000000-0000-4000-8000-000000000002": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "projectId": "prj_000000000018FixtureFixture",
+          "parentSessionId": null,
+          "title": "Asker",
+          "agent": "coordinator",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "",
+            "endedAt": 1799999950000
+          },
+          "state": "open",
+          "createdAt": 1799999940000,
+          "activeAt": 1799999940000
+        }
+      ],
+      "cursor": {}
     }
   },
   "events": [
@@ -34,6 +80,7 @@
   "expect": [
     "any(.elements[]; .text == \"mac-mini is disconnected. Answer when it is back.\")",
     "all(.elements[]; .key != \"resolve-att_000000000023FixtureFixture\")",
-    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\")"
+    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\")",
+    "all(.elements[]; .key != \"attention-answer-open-att_000000000023FixtureFixture\" and .key != \"attention-open-att_000000000023FixtureFixture\")"
   ]
 }

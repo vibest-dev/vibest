@@ -8,11 +8,10 @@ use vibest_api::types::{
 };
 
 use crate::harness::{harness_changed, without_harness_list};
+use crate::identity::RowId;
 use crate::model::{
     AgentStatus, HERE_WITHIN, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched, is_connected,
-    session_key,
 };
-use crate::project_tabs::session_tab_key;
 
 pub const RECONNECTING: &str = "Reconnecting to vibest…";
 pub const RECENT_ISSUES: usize = 100;
@@ -84,6 +83,7 @@ fn session(s: &SessionInfo, local_environment_id: Option<&str>, before: Option<&
         address: None,
         status: before.map_or(AgentStatus::Unknown, |b| b.status),
         branch: before.map_or_else(String::new, |b| b.branch.clone()),
+        away: false,
     }
 }
 
@@ -122,7 +122,7 @@ fn put_session(state: &mut Watched, s: &SessionInfo, before: Option<&[Session]>)
 
 fn remove_session(state: &mut Watched, at: &str, id: &str) {
     state.sessions.retain(|s| !s.is(at, id));
-    state.earlier.remove(&session_key(at, id));
+    state.earlier.remove(&RowId::session(at, id));
 }
 
 fn upsert_project(list: &mut Vec<Project>, project: &ProjectInfo, environment_id: &str, now: i64) {
@@ -488,17 +488,17 @@ pub fn environment_of(event: &Event) -> &str {
 #[derive(Clone, Debug, PartialEq)]
 pub enum News {
     /// What waits for the session with this pane.
-    Waits(String),
+    Waits(RowId),
     /// The same: a message waits that was sent with this request, and has this number.
-    Queued(String, String, i64),
+    Queued(RowId, String, i64),
     /// The same, if something waits: a message went to its agent, or a turn of it ended.
-    Taken(String),
+    Taken(RowId),
     /// What the agent in this pane asks.
-    Asked(String),
+    Asked(RowId),
     /// How full its context is, as the event has it.
-    Context(String, Option<SessionContextUsage>),
+    Context(RowId, Option<SessionContextUsage>),
     /// The commands of its program.
-    Commands(String),
+    Commands(RowId),
     /// All of this machine: it connected, and what happened before is not known.
     Connected(String),
     /// What can change the workflow runs a session started: an agent it started changed, or a message for it came.
@@ -529,8 +529,8 @@ pub fn runs_news_of(event: &Event) -> Option<News> {
 
 /// What an event says of the conversations. That one has more messages is told on the stream of its session only.
 pub fn news_of(event: &Event) -> Option<News> {
-    let pane = |session_id: &str| session_tab_key(environment_of(event), session_id);
-    let (news, session_id): (fn(String) -> News, &str) = match event {
+    let pane = |session_id: &str| RowId::session(environment_of(event), session_id);
+    let (news, session_id): (fn(RowId) -> News, &str) = match event {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
         Event::PermissionAsked(e) => (News::Asked, &e.data.session_id),
         Event::PermissionReplied(e) => (News::Asked, &e.data.session_id),
@@ -667,7 +667,7 @@ mod tests {
             "data": { "sessionId": "ses_1", "messageId": 10, "requestId": "desktop-9-1", "sender": { "type": "user" },
                 "text": "Go on", "delivery": "queue", "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001" },
         });
-        let pane = "session:00000000-0000-4000-8000-000000000001:ses_1".to_string();
+        let pane = RowId::session("00000000-0000-4000-8000-000000000001", "ses_1");
         let news = news_of(&serde_json::from_value(queued).unwrap());
         assert_eq!(news, Some(News::Queued(pane, "desktop-9-1".into(), 10)));
     }
@@ -749,7 +749,11 @@ mod tests {
         assert_eq!(state.sessions.len(), 1);
         assert_eq!(state.sessions[0].session.title, "Agent 3");
         assert_eq!(state.earlier.len(), 1);
-        assert!(state.earlier.contains_key(&session_key(here, &sessions[0].session_id)));
+        assert!(
+            state
+                .earlier
+                .contains_key(&RowId::session(here, &sessions[0].session_id))
+        );
     }
 
     #[test]
@@ -769,7 +773,7 @@ mod tests {
             });
             apply_event(&mut state, &event("session.updated", json!({ "session": session })), 0);
             assert_eq!(state.sessions.len() + state.earlier.len(), 1);
-            has_ended(&state, &session_tab_key(here, id))
+            has_ended(&state, &RowId::session(here, id))
         };
         let execution =
             |outcome: Value| json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": null });

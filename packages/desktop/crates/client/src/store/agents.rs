@@ -3,19 +3,19 @@
 //! Going from agent to agent, and where a helper shows: in a tab, in a pane beside others, or only under the session
 //! that started it.
 
-use vibest_state::agents::{agent_after, agent_order, has_ended, pane_status};
-use vibest_state::model::{AgentStatus, Session};
-use vibest_state::project_tabs::session_tab_key;
-use vibest_state::session_archive::{is_archived, session_of_pane};
-use vibest_state::split_layout::{Side, terminal_of};
+use vibest_state::agents::{agent_after, agent_order, has_ended};
+use vibest_state::identity::RowId;
+use vibest_state::model::{AgentStatus, Session, environment_down};
+use vibest_state::session_archive::is_archived;
+use vibest_state::split_layout::Side;
 use vibest_terminal::place::Place;
 
-use super::{Event, Store, session_of};
+use super::{Store, projects::Leave, session_of};
 
 impl Store {
     /// Where the terminal of a pane is; None when it is out of this window's reach.
-    pub fn place_of(&self, pane: &str) -> Option<Place> {
-        if let Some(address) = terminal_of(pane) {
+    pub fn place_of(&self, pane: &RowId) -> Option<Place> {
+        if let Some(address) = pane.address() {
             return Some(self.cores.at(address));
         }
         self.cores.place(&self.session_at(pane)?.session)?.ok()
@@ -29,18 +29,18 @@ impl Store {
     }
 
     /// The address of a pane's terminal in the herdr-core of this computer; None when it is in another one.
-    pub fn address_of(&self, pane: &str) -> Option<String> {
+    pub fn address_of(&self, pane: &RowId) -> Option<String> {
         let place = self.place_of(pane)?;
         (place == self.cores.at(&place.address)).then_some(place.address)
     }
 
     /// The terminals in the core of this one, of the sessions and of the projects, each with its address there and the
     /// key of its pane.
-    pub fn neighbours(&self, place: &Place) -> Vec<(String, String)> {
+    pub fn neighbours(&self, place: &Place) -> Vec<(String, RowId)> {
         let sessions = self.groups.iter().flat_map(|group| &group.sessions);
         let sessions = sessions.filter_map(|session| {
             let there = self.cores.place(&session.session)?.ok()?;
-            let pane = session_tab_key(session.environment_id(), session.id());
+            let pane = session.key();
             (there.socket == place.socket).then_some((there.address, pane))
         });
         let is_here = self.cores.at(&place.address) == *place;
@@ -53,17 +53,26 @@ impl Store {
     }
 
     /// Whether the person pinned what runs in a pane. None when that cannot be pinned here.
-    pub fn pinned(&self, pane: &str) -> Option<bool> {
+    pub fn pinned(&self, pane: &RowId) -> Option<bool> {
         self.terminals.as_ref()?.terminal_pinned(&self.address_of(pane)?)
     }
 
     /// What runs in a pane is doing: a session as vibest says, the program in another terminal as it says itself.
-    pub fn status_of(&self, pane: &str) -> Option<AgentStatus> {
-        pane_status(&self.groups, self.terminals.as_ref(), pane)
+    pub fn status_of(&self, pane: &RowId) -> Option<AgentStatus> {
+        match pane.address() {
+            Some(address) => self.terminals.as_ref()?.status(address),
+            None => self.doing.agent(pane),
+        }
+    }
+
+    /// Why what runs in a pane does not go on: its machine is away, or its session has ended.
+    pub fn why_still(&self, pane: &RowId) -> Option<String> {
+        environment_down(&self.snapshot.state, pane.environment_id())
+            .or_else(|| self.has_ended(pane).then(|| "ended".into()))
     }
 
     /// Whether the session in a pane has ended.
-    pub fn has_ended(&self, pane: &str) -> bool {
+    pub fn has_ended(&self, pane: &RowId) -> bool {
         has_ended(&self.snapshot.state, pane)
     }
 
@@ -75,56 +84,58 @@ impl Store {
     /// Each pane owns a row, so removing an archived tab leaves its neighbours in place.
     pub(super) fn drop_archived(&mut self) {
         let mut removed = vec![];
-        for (project, list) in &self.tabs.by_project {
-            for entry in list.entries().chain(&list.away) {
+        for (project, list) in &self.inventory.by_project {
+            for entry in &list.rows {
                 let key = entry.key();
-                if session_of_pane(&key).is_some_and(|(machine, id)| self.is_archived(machine, id)) {
+                if key
+                    .session_ids()
+                    .is_some_and(|(machine, id)| self.is_archived(machine, id))
+                {
                     removed.push((project.clone(), key));
                 }
             }
         }
-        let shown = self.shown_key();
-        for (project, key) in removed {
-            self.tabs.remove(&project, &key);
-            if shown.as_ref() == Some(&key) {
-                self.events.push(Event::TerminalChosen);
-            }
-        }
+        self.leave(removed, Leave::Remove);
     }
 
     /// The session of a pane, in whichever project it is.
-    pub fn session_at(&self, pane: &str) -> Option<&Session> {
+    pub fn session_at(&self, pane: &RowId) -> Option<&Session> {
         self.groups.iter().find_map(|group| session_of(group, pane))
     }
 
     /// Whether a session has a tab or a pane.
-    pub fn has_place(&self, pane: &str) -> bool {
-        let mut lists = self.tabs.by_project.values();
+    pub fn has_place(&self, pane: &RowId) -> bool {
+        let mut lists = self.inventory.by_project.values();
         lists.any(|list| list.entry(pane).is_some())
     }
 
     fn agents(&self) -> Vec<&Session> {
-        let pinned = |pane: &str| self.pinned(pane) == Some(true);
-        agent_order(&self.groups, &self.tabs, pinned)
+        agent_order(&self.groups, &self.navigation_rows())
     }
 
     /// Shows the agent `by` places after the one on screen.
     pub fn step_agent(&mut self, by: isize) {
-        let next = agent_after(&self.agents(), self.group().zip(self.session()), by);
-        let agent = self.agents().get(next).copied().cloned();
+        let agents = self.agents();
+        let next = agent_after(&agents, self.group().zip(self.session()), by);
+        let agent = agents.get(next).copied().cloned();
         if let Some(agent) = agent {
             self.open_session(agent.environment_id(), agent.id());
         }
     }
 
     /// Whether a helper of the project on screen can be kept beside the pane with the keyboard: it has no place yet.
-    pub fn can_keep(&self, pane: &str) -> bool {
+    pub fn can_keep(&self, pane: &RowId, side: Side, window: (f32, f32)) -> bool {
         let listed = self.group().is_some_and(|group| session_of(group, pane).is_some());
-        listed && self.tab().is_some() && !self.has_place(pane)
+        listed
+            && self.split_of(pane).is_none()
+            && self.shown_key().as_ref() != Some(pane)
+            && self
+                .focused_row()
+                .is_some_and(|target| target != pane && self.offers_side(&self.item_of(pane), target, side, window))
     }
 
     /// Shows a session that has no place yet beside the pane with the keyboard.
-    pub fn keep_beside(&mut self, pane: &str, side: Side) {
+    pub fn keep_beside(&mut self, pane: &RowId, side: Side) {
         if let Some(to) = self.beside(side) {
             self.show_conversation();
             self.seat(pane, &to);
@@ -132,20 +143,19 @@ impl Store {
     }
 
     /// The session that started the one in a pane.
-    pub fn parent_of(&self, pane: &str) -> Option<&Session> {
+    pub fn parent_of(&self, pane: &RowId) -> Option<&Session> {
         let helper = self.session_at(pane)?;
         self.snapshot().state.starter(helper)
     }
 
     /// Takes the tab or the pane of a helper away and shows the session that started it. The helper runs on.
-    pub fn send_back(&mut self, pane: &str) {
+    pub fn send_back(&mut self, pane: &RowId) {
         let Some(parent) = self.parent_of(pane).cloned() else {
             return;
         };
-        for group in &self.groups {
-            self.tabs.close(&group.key, pane);
+        if let Some((project, _)) = self.inventory.find(pane) {
+            self.leave([(project.clone(), pane.clone())], Leave::Remove);
         }
-        self.derive();
         self.open_session(parent.environment_id(), parent.id());
     }
 }
