@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { COMMIT, entryOn, REMOTE, REPOSITORY, twoMachines } from "@vibest/cli/fakes/machines-fakes"
 import { services } from "@vibest/cli/vibestd/platform.bun"
+import { withHeaders } from "@vibest/client/unix-http"
 import { Inbound } from "@vibest/core/environment/inbound"
 import { databaseWithBusAndSql, testIdentityLayer } from "@vibest/core/fakes/db"
 import { tempDirectory } from "@vibest/core/fakes/directory"
@@ -11,6 +12,7 @@ import { caseFoldedWorktrees } from "@vibest/core/paths"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { type RunInput, Session as CoreSession } from "@vibest/core/session"
+import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Session } from "@vibest/schema/session"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { Effect, FileSystem, Layer } from "effect"
@@ -313,5 +315,33 @@ describe("A sends the project's repositories", () => {
         assert.strictEqual(b.runs.at(-1)!.commit, COMMIT)
         assert.isUndefined(b.runs.at(-1)!.folders)
       }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("a run from a root session in a hand-made worktree starts elsewhere at that worktree's commit", () =>
+    Effect.gen(function* () {
+      const { a, b } = yield* twoMachines()
+      const next = "fedcba9876543210fedcba9876543210fedcba98"
+      const worktree = `${yield* tempDirectory("vibest-hand-made-")}/shop-checkout`
+      yield* (yield* a.run(FakeGit)).git.addWorktree(a.directory, worktree, next)
+      yield* (yield* b.run(FakeGit)).update(b.directory, { commits: [next] })
+
+      const { sessionId } = yield* a.db.session.startRoot(
+        a.project,
+        "pi",
+        { runtime: "fake", target: { id: "hand-made" } },
+        { agent: "coordinator", directory: worktree },
+      )
+
+      yield* withHeaders(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", environmentId: b.id, prompt: "x", callerEnv: {} },
+        }),
+        sessionHeaders({ sessionId, projectId: a.project }),
+      )
+      assert.deepStrictEqual(
+        b.runs.map((run) => run.commit),
+        [next],
+      )
+    }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

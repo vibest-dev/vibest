@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { sessionOf } from "../fakes/vibest-mock.ts"
-import { archiveNote, archivePrompt, hasOwnWorktree } from "../src/session-archive.ts"
+import { archiveNote, archivePrompt, hasOwnWorktree, worksInFolderOfPerson } from "../src/session-archive.ts"
 
 describe("archiving a session", () => {
   it("says what happens to its worktree and the agents it started", () => {
@@ -12,6 +12,18 @@ describe("archiving a session", () => {
     expect(prompt.detail).toContain("branch is kept")
     expect(prompt.detail).toContain("saves unsaved files")
     expect(prompt.detail).toContain("1 agent it started keeps running: Look.")
+  })
+
+  it("a folder the person opened a session in is theirs for every session there", () => {
+    const byPerson = sessionOf({ sessionId: "ses_0", directory: "/repo-checkout" })
+    const beside = sessionOf({ sessionId: "ses_1", directory: "/repo-checkout", parentSessionId: "ses_0" })
+    const own = sessionOf({ sessionId: "ses_2", directory: "/w/1", parentSessionId: "ses_0" })
+
+    expect([byPerson, beside, own].map((session) => worksInFolderOfPerson(session, [byPerson, beside, own]))).toEqual([
+      true,
+      true,
+      false,
+    ])
   })
 
   it("calls it an agent only while a terminal or an open turn is there", () => {

@@ -1,16 +1,29 @@
 import { assert, describe } from "@effect/vitest"
-import { test, client, asCli, asEntry } from "@vibest/cli/fakes/rpc-helpers"
-import { projectOf } from "@vibest/core/fakes/directory"
+import { authed } from "@vibest/cli/fakes/fakes"
+import { test, client, asCli, asEntry, asSession } from "@vibest/cli/fakes/rpc-helpers"
+import { cliHeaders } from "@vibest/client/client"
+import { projectOf, tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { projectRoot } from "@vibest/core/project/create"
+import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
+import { DIRECTORY_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { Effect, Fiber, FileSystem, Predicate, Ref } from "effect"
+import { Effect, Fiber, FileSystem, Path, Predicate, Ref } from "effect"
 import { SqlClient } from "effect/sql"
+
+const handMadeWorktree = (repo: string, commit: string) =>
+  Effect.gen(function* () {
+    const worktree = (yield* Path.Path).join(yield* tempDirectory("vibest-hand-made-"), "shop-checkout")
+    yield* (yield* FakeGit).git.addWorktree(repo, worktree, commit)
+
+    return worktree
+  })
 
 describe("vibest.sock", () => {
   const seenDirectory = { directory: "" }
@@ -256,7 +269,7 @@ describe("vibest.sock", () => {
           runtime: "herdr",
           target: { id: "test/main" },
         },
-        { agent: "coordinator", projectDirectory: repo },
+        { agent: "coordinator", directory: repo },
       )
 
       const outcome = yield* (yield* asCli(yield* client, repo))["server.session"]["session.archive"]({
@@ -268,6 +281,145 @@ describe("vibest.sock", () => {
       assert.strictEqual(outcome?.worktree, "kept")
       assert.isTrue(yield* fs.exists(repo))
       assert.isNotNull((yield* sessionStore.getSession(started.sessionId))?.endedAt)
+    }),
+  )
+
+  test(
+    "S14: a new root session works in the linked worktree it is opened in, a reopened one where it was",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const store = yield* SessionStore.Service
+      const launcher = yield* Launcher.Service
+      const herdr = yield* FakeRuntime
+      const raw = yield* client
+      const repo = yield* makeRepository
+      const worktree = yield* handMadeWorktree(repo, "bbbbbbb")
+      const inRepository = path.join(repo, "src")
+      const inWorktree = path.join(worktree, "src")
+      yield* fs.makeDirectory(inRepository)
+      yield* fs.makeDirectory(inWorktree)
+      const project = yield* projectOf(repo)
+      const standingIn = (directory: string) => authed(raw, { ...cliHeaders(project), [DIRECTORY_HEADER]: directory })
+
+      const claim = (directory: string, terminal: string, reopen?: SessionId) =>
+        standingIn(directory)["server.session"]["session.claim"]({
+          headers: {},
+          payload: {
+            harness: "pi",
+            terminal: { id: terminal },
+            ...(reopen !== undefined && { sessionId: reopen, harnessSession: "continue" as const }),
+          },
+        })
+
+      const opened = yield* claim(inWorktree, "test/worktree")
+      const beside = yield* claim(inRepository, "test/repository")
+      const reopened = yield* claim(inRepository, "test/worktree", opened.sessionId)
+
+      assert.deepInclude(opened, { projectId: project, directory: worktree })
+      assert.strictEqual(yield* store.sessionDirectory(opened.sessionId), worktree)
+      assert.deepInclude(beside, { projectId: project, directory: repo })
+      assert.deepInclude(reopened, { sessionId: opened.sessionId, directory: worktree })
+      assert.include(
+        yield* launcher.systemPromptOf((yield* store.getSession(opened.sessionId))!),
+        "Directory: the user's own checkout",
+      )
+
+      yield* standingIn(inWorktree)["server.session"]["session.launch"]({
+        headers: {},
+        payload: { harness: "pi", callerEnv: {}, focus: false, runtime: "herdr" },
+      })
+      const pane = (yield* herdr.callsTo("open")).at(-1)
+      assert.deepStrictEqual([pane?.directory, pane?.cwd], [repo, worktree])
+    }),
+  )
+
+  test(
+    "S14: a new root session opened in a worktree Vibest made works in the project's directory",
+    Effect.gen(function* () {
+      const path = yield* Path.Path
+      const repo = yield* makeRepository
+      const worktree = path.join((yield* Layout).worktrees, "shop", "fix-cart")
+      yield* (yield* FakeGit).git.addWorktree(repo, worktree, "bbbbbbb")
+
+      const opened = yield* authed(yield* client, {
+        ...cliHeaders(yield* projectOf(repo)),
+        [DIRECTORY_HEADER]: worktree,
+      })["server.session"]["session.claim"]({
+        headers: {},
+        payload: { harness: "pi", terminal: { id: "test/worktree" } },
+      })
+
+      assert.strictEqual(opened.directory, repo)
+    }),
+  )
+
+  test(
+    "S1: a run from a root session in a hand-made worktree starts at that worktree's commit, any other run at the checkout's",
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const git = yield* FakeGit
+      const raw = yield* client
+      const repo = yield* makeRepository
+      yield* git.update(repo, { head: "aaaaaaa", bases: { next: "ccccccc" } })
+      const worktree = yield* handMadeWorktree(repo, "bbbbbbb")
+
+      const { sessionId } = yield* store.startRoot(
+        yield* projectOf(repo),
+        "pi",
+        { runtime: "herdr", target: { id: "test/worktree" } },
+        { agent: "coordinator", directory: worktree },
+      )
+
+      const run = (
+        creator: string,
+        options: { readonly worktreeBase?: string; readonly worktreeSessionId?: string } = {},
+      ) =>
+        Effect.gen(function* () {
+          const ran = yield* (yield* asSession(raw, creator))["server.session"]["session.run"]({
+            payload: { harness: "pi", callerEnv: {}, prompt: "do it", ...options },
+          })
+
+          const directory = yield* store.sessionDirectory(ran.sessionId)
+
+          return { id: ran.sessionId, commit: yield* git.git.head(directory!) }
+        })
+
+      const started = yield* run(sessionId)
+      assert.strictEqual(started.commit, "bbbbbbb")
+      assert.strictEqual((yield* run(sessionId, { worktreeBase: "next" })).commit, "ccccccc")
+      assert.strictEqual((yield* run(started.id)).commit, "aaaaaaa")
+
+      const beside = yield* run(sessionId, { worktreeSessionId: sessionId })
+      assert.include(
+        yield* (yield* Launcher.Service).systemPromptOf((yield* store.getSession(beside.id))!),
+        "Directory: the user's own checkout; do not change its files or its branch.",
+      )
+      assert.strictEqual((yield* run(beside.id)).commit, "aaaaaaa")
+    }),
+  )
+
+  test(
+    "archiving a root session leaves the hand-made worktree it worked in",
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const repo = yield* makeRepository
+      const worktree = yield* handMadeWorktree(repo, "bbbbbbb")
+
+      const { sessionId } = yield* store.startRoot(
+        yield* projectOf(repo),
+        "pi",
+        { runtime: "herdr", target: { id: "test/worktree" } },
+        { agent: "coordinator", directory: worktree },
+      )
+
+      const outcome = yield* (yield* asCli(yield* client, repo))["server.session"]["session.archive"]({
+        params: { sessionId },
+        payload: {},
+      })
+
+      assert.strictEqual(outcome?.worktree, "kept")
+      assert.deepStrictEqual(yield* (yield* FakeGit).git.linkedWorktrees(repo), [worktree])
     }),
   )
 

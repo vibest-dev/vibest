@@ -18,8 +18,10 @@ import { ProjectStore } from "../project/store.ts"
 import type { RemoteScope } from "../remote/sql.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { defaultSessionName } from "../session.ts"
-import type { SessionSelection } from "../session/store.ts"
+import { worktreeItsAgentsStartFrom } from "../session/hand-made-worktree.ts"
+import { type SessionSelection, SessionStore } from "../session/store.ts"
 import { Git } from "../worktree/git.ts"
+import { WorktreeLocation } from "../worktree/location.ts"
 import { Environments } from "./environments.ts"
 
 export * as Remote from "./remote.ts"
@@ -59,6 +61,8 @@ type Away = {
 const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom
   const projectStore = yield* ProjectStore.Service
+  const sessionStore = yield* SessionStore.Service
+  const location = yield* WorktreeLocation.Service
   const environments = yield* Environments.Service
   const self = yield* Identity.Service
   const git = yield* Git.Service
@@ -75,9 +79,9 @@ const make = Effect.gen(function* () {
     )
 
   const pin = Effect.fn("Remote.pin")(
-    function* (projectId: string, base: string | undefined) {
-      const repositories = yield* projectStore.projectRemote(projectId)
-      const directory = yield* projectStore.projectDirectory(projectId)
+    function* (from: { readonly project: string; readonly session: string }, base: string | undefined) {
+      const repositories = yield* projectStore.projectRemote(from.project)
+      const directory = yield* projectStore.projectDirectory(from.project)
 
       const folders =
         directory !== undefined
@@ -87,7 +91,7 @@ const make = Effect.gen(function* () {
             )
           : undefined
 
-      const pinned = Effect.fn("Remote.pinned")(function* (path: string, remote: string | undefined) {
+      const pinned = Effect.fn("Remote.pinned")(function* (path: string, remote: string | undefined, startAt = path) {
         if (remote === undefined)
           return yield* new EnvironmentFailed({
             message: `${path} has no remote with a network URL; another environment finds its checkout by the remote URL`,
@@ -95,9 +99,11 @@ const make = Effect.gen(function* () {
 
         const commit = yield* base === undefined
           ? git
-              .head(path)
+              .head(startAt)
               .pipe(
-                Effect.mapError((e) => new EnvironmentFailed({ message: `cannot read HEAD of ${path}: ${e.message}` })),
+                Effect.mapError(
+                  (e) => new EnvironmentFailed({ message: `cannot read HEAD of ${startAt}: ${e.message}` }),
+                ),
               )
           : git
               .startCommit(path, base)
@@ -129,7 +135,11 @@ const make = Effect.gen(function* () {
           : child !== undefined
             ? yield* pinned(child.path, yield* git.remoteUrl(child.path))
             : folders === undefined && repositories.length === 1 && only !== undefined
-              ? yield* pinned(only.path, yield* git.remoteUrl(only.path))
+              ? yield* pinned(
+                  only.path,
+                  yield* git.remoteUrl(only.path),
+                  yield* provided(worktreeItsAgentsStartFrom(sessionStore, location)(from.session, only.path)),
+                )
               : yield* new EnvironmentFailed({
                   message:
                     "this project is not a git repository, so another environment has no copy of it; leave --environment out",
@@ -297,7 +307,7 @@ const make = Effect.gen(function* () {
       if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
 
       const start = {
-        ...(yield* pin(from.project, input.worktreeBase)),
+        ...(yield* pin(from, input.worktreeBase)),
         ...(input.projectId !== undefined && { projectId: input.projectId }),
       }
 
@@ -349,6 +359,8 @@ export const node = LayerNode.make({
   layer: layer,
   deps: [
     ProjectStore.node,
+    SessionStore.node,
+    WorktreeLocation.node,
     Git.node,
     Environments.node,
     Runtimes.node,

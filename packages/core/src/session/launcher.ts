@@ -40,6 +40,7 @@ import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
 import { Executions } from "./executions.ts"
+import { handMadeWorktree } from "./hand-made-worktree.ts"
 import { carrierLabel, handoffInput } from "./handoff-input.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError, noticeEnvelope } from "./replies.ts"
@@ -160,8 +161,9 @@ export const make = Effect.gen(function* () {
       directory !== undefined &&
       directory !== "" &&
       projectDirectory !== undefined &&
-      directory === projectDirectory &&
-      !(yield* location.managed(directory, projectDirectory))
+      (directory === projectDirectory
+        ? !(yield* location.managed(directory, projectDirectory))
+        : (yield* handMadeWorktree(sessionStore, location)(session.id, projectDirectory)) !== undefined)
 
     const folder = checkout && (yield* outsideGit(directory))
     const creatorLinked = creator !== undefined && (yield* inboxStore.maySend(session.id, creator.id, creator.remote))
