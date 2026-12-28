@@ -94,12 +94,13 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Kn
     });
     // The card stands where the form of an item does, with the way to the session at the top right, as there.
     let is_below = card.is_none() && before.is_none();
-    let open = open_button(session);
-    let open = match is_below {
-        true => open.control_size(ControlSize::Regular),
-        false => open,
-    };
-    let open = open.build(k).key(format!("attention-answer-open-{id}"));
+    let open = open_button(&app[&STORE], session).map(|open| {
+        let open = match is_below {
+            true => open.control_size(ControlSize::Regular),
+            false => open,
+        };
+        open.build(k).key(format!("attention-answer-open-{id}"))
+    });
     let (open, answer) = if is_below {
         let words = match focus::is_asking(session) {
             true => "Answer in the session.",
@@ -107,9 +108,12 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Kn
         };
         let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
         let words = words.px(INPUT_PADDING).py(INPUT_PADDING);
-        (None, Some(floating(Some(words), vec![open], false, None, k)))
+        (
+            None,
+            Some(floating(Some(words), open.into_iter().collect(), false, None, k)),
+        )
     } else {
-        (Some(open), None)
+        (open, None)
     };
     // Messages keep off it, as off the answer of an item.
     let card = card.map(|card| col().key(answer_key(id)).w_full().child(card));

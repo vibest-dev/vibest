@@ -89,6 +89,8 @@ pub(crate) struct Attention {
     pub forms: HashMap<AskKey, Form>,
     /// The version of the store that what is read was last chosen by.
     followed: Option<u64>,
+    /// Whether the person went back to the list in the place on screen, which a single one does not leave then.
+    went_back: bool,
 }
 
 /// An item that is being closed, and not answered by vibestd yet.
@@ -117,6 +119,7 @@ impl Attention {
             choice.is_open = false;
         }
         self.leave();
+        self.went_back = true;
         self.followed = None;
     }
 
@@ -180,6 +183,7 @@ impl Attention {
         if self.at != at {
             self.leave();
             self.at = at;
+            self.went_back = false;
         }
         if self.at != Some(Place::Page) {
             self.from = store.group().map(|group| group.key.clone());
@@ -217,6 +221,8 @@ impl Attention {
         // One that follows another that went was not opened.
         choice.is_open &= selected == Some(&key);
         choice.key = Some(key.clone());
+        // A list with one row would only have to be opened again.
+        choice.is_open |= listed.len() == 1 && !self.went_back;
         if let Waiting::Item(ask) = next
             && asks_form(ask.ask.info)
             && !is_away(store, ask)
@@ -631,13 +637,17 @@ fn to_session(store: &Store, ask: &OpenAsk) -> Option<Button> {
         Some(_) => asker(ask.group, info, on),
         None => attention_target(ask.group, on, info.project_id.as_str(), None).session,
     };
-    target.map(open_button)
+    target.and_then(|session| open_button(store, session))
 }
 
-fn open_button(session: &Session) -> Button {
+/// None where the conversation of the session already stands beside what is shown, in the tab of its project.
+fn open_button(store: &Store, session: &Session) -> Option<Button> {
+    if *store.page() != Page::Attention && store.shown_key() == Some(session.key()) {
+        return None;
+    }
     let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());
     let open = move |app: &mut App| app[&STORE].open_session(&on, &session);
-    pill("Open session", false).on_press(open)
+    Some(pill("Open session", false).on_press(open))
 }
 
 /// What to do with an item that has no form to answer.

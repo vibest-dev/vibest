@@ -233,10 +233,11 @@ item in Attention.
 
 Attention lists what waits for you in this project, on all its machines: its icon and its number stand beside Overview.
 It is the page [Attention](#attention-and-automation) for one project, with the same items, agents and answers. In a
-narrow panel a click shows the item in place of the list, with a button that leads back; from 720 points on both stand
-side by side. After an answer the list is there again. What you wrote and did not send is there in both places. The same
-goes for an agent whose conversation stands beside it: answer it there, and what you wrote here is not lost. A project
-whose panel was arranged before there was this tab gets it once.
+narrow panel a click shows the item in place of the list, with a button that leads back, and a single item is shown at
+once; from 720 points on both stand side by side. After an answer the list is there again, unless only one is left. What
+you wrote and did not send is there in both places. The same goes for an agent whose conversation stands beside it:
+answer it there, and what you wrote here is not lost. A project whose panel was arranged before there was this tab gets
+it once.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
