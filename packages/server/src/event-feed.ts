@@ -66,6 +66,7 @@ interface Subscriber {
   readonly types: ReadonlySet<string> | undefined
   readonly project: string | undefined
   readonly sessionId: string | undefined
+  readonly relayed: boolean
   readonly lastRows: Map<string, string>
   queued: number
 }
@@ -99,6 +100,7 @@ export interface SubscribeInput {
   readonly types?: ReadonlyArray<string> | undefined
   readonly project?: string | undefined
   readonly sessionId?: Session.Id | undefined
+  readonly relayed?: boolean
 }
 
 export interface Interface {
@@ -207,7 +209,9 @@ export const layer = Layer.effect(
         const uninformed = receivers.filter(
           (subscriber) =>
             (subscriber.project === undefined || owner === null || owner === subscriber.project) &&
-            (current === undefined || subscriber.lastRows.get(current.key) !== current.content),
+            (current === undefined ||
+              (subscriber.relayed && row.type === "session.updated") ||
+              subscriber.lastRows.get(current.key) !== current.content),
         )
 
         if (uninformed.length === 0) return
@@ -283,6 +287,7 @@ export const layer = Layer.effect(
             types: input.types === undefined || input.types.length === 0 ? undefined : new Set(input.types),
             project: input.project,
             sessionId: input.sessionId,
+            relayed: input.relayed ?? false,
             lastRows: new Map(),
             queued: 0,
           })),
