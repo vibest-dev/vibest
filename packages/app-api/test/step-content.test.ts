@@ -81,7 +81,7 @@ const CASES: ReadonlyArray<readonly [harness: string, toolName: string, input: J
     },
     {
       answers: [
-        { question: WHERE, chosen: ['In the cart, as "about Friday"'] },
+        { question: WHERE, chosen: ["In the cart"], freeformText: 'as "about Friday"' },
         { question: WHOM, chosen: ["The shop", "The warehouse"] },
         { question: WHEN, chosen: [] },
       ],

@@ -134,7 +134,7 @@ const READERS: Readers = {
       questions.map(({ prompt, options }, n) => ({
         question: prompt,
         choices: labelsOf(options),
-        answer: output?.answers[n]?.chosen.join(", ") ?? "",
+        answer: [...(output?.answers[n]?.chosen ?? []), output?.answers[n]?.freeformText].filter(Boolean).join(", "),
       })),
     ),
     CreatePlan: plans((part) => grokPlan(part)?.plan),
