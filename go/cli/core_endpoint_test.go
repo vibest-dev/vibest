@@ -289,7 +289,7 @@ func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	data := `[{"harnessId":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]`
 	afterLogin := strings.Replace(data, `{"type":"missing","message":"pi is not on PATH"}`, `{"type":"available"}`, 1)
 	page := func(rows string) *mockStep { return ok200(`{"data":` + rows + `,"cursor":{}}`) }
-	out, reqs := h.mockScript(t, []string{"harness", "ls", "--environment", peerEnvironmentID}, page(data), ok200("{}"), page(afterLogin))
+	out, reqs := h.mockScript(t, []string{"harness", "ls", "--environment", peerEnvironmentID}, page(data), ok200(harnessRow("pi", available)), page(afterLogin))
 	if out.Code != 0 || len(reqs) != 3 || reqs[1].Route != "/api/harness/pi" || reqs[2].Route != "/api/harness" || out.Stdout != `{"data":`+afterLogin+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}
