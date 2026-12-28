@@ -117,7 +117,8 @@ For a permission, **Yes** allows this call. **No** tells the agent what to do in
 An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
 if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
 is the only action when the program or server cannot show the request. An item in Overview opens that exact item in the project's own Attention tab.
-An Agents card shows only its agent's own status.
+An Agents card shows only its agent's own status. It names as many of the agent's issues as fit, the open ones first and the
+newest first, with a "+3" for the rest, and always its computer when that is another.
 
 In herdr-app, a bell beside Overview shows how much waits in the open project, on all its machines. Its tab lists only those items
 and requests, with the same forms and answers. An unsent draft is there in both places. When its item closes elsewhere, the
