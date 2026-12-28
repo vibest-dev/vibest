@@ -82,7 +82,7 @@ export const make = Effect.gen(function* () {
         })
       }
 
-      const rt = yield* runtimes.route(decision.runtime)
+      const rt = yield* runtimes.choose(decision.runtime)
       yield* runtimes.online(rt)
 
       return rt

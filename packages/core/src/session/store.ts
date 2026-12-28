@@ -15,6 +15,7 @@ import { SecureRandom } from "effect/crypto"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import {
+  BOT_RUNTIME,
   failureOf,
   pinnedOwner,
   limitFailure,
@@ -80,6 +81,7 @@ type FirstSent = Pick<Parameters<typeof queueInbox>[2], "sender" | "request">
 export type SessionSelection = {
   readonly stopped?: boolean | undefined
   readonly archived?: boolean | undefined
+  readonly main?: boolean | undefined
 }
 
 export type SessionFilter = SessionSelection & {
@@ -348,6 +350,9 @@ export const make = Effect.gen(function* () {
         [
           ...(filter.projectId === undefined ? [] : [sql`s.project_id = ${filter.projectId}`]),
           ...(filter.archived === false ? [sql`s.ended_at IS NULL`] : []),
+          ...(filter.main === true
+            ? [sql`s.parent_session_id IS NULL AND s.origin_environment_id IS NULL AND s.runtime <> ${BOT_RUNTIME}`]
+            : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
           ...(filter.page?.after === undefined

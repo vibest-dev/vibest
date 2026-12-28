@@ -4,6 +4,7 @@ import { App } from "@vibest/core/app"
 import { AttentionStore } from "@vibest/core/attention/store"
 import { AttentionUi } from "@vibest/core/attention/ui"
 import { AutomationService } from "@vibest/core/automation/service"
+import { BotRuntime } from "@vibest/core/bot/runtime"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
@@ -478,6 +479,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly upgrade?: Upgrade.Interface
   readonly version?: string
   readonly kind?: EnvironmentKind
+  readonly spawner?: ChildProcessSpawner.ChildProcessSpawner["Service"]
 }
 
 export const callerPlugin = (id: string, caller: VibestPlugin.Runtime.RuntimeCaller) =>
@@ -525,6 +527,13 @@ export const sessionFrom = (options: TestOptions = {}) =>
       ...(options.kind === undefined
         ? []
         : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.kind }))]),
+      ...(options.spawner === undefined
+        ? []
+        : [
+            PlatformNode.childProcessSpawner.replace(
+              Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, options.spawner),
+            ),
+          ]),
     ],
     pluginsHost(options.plugins ?? [], {
       ...(options.pluginTimeout !== undefined && { timeout: options.pluginTimeout }),
@@ -661,7 +670,11 @@ export const restartWithRuntimePlugin = (activates: Effect.Effect<void>) =>
     ]
 
     const fresh = yield* Layer.build(
-      Layer.fresh(LayerNode.compile(LayerNode.group([Session.node, PluginContexts.node]), { replacements: held })),
+      Layer.fresh(
+        LayerNode.compile(LayerNode.group([Session.node, PluginContexts.node, BotRuntime.node]), {
+          replacements: held,
+        }),
+      ),
     )
 
     return Context.get(fresh, Session.Service)

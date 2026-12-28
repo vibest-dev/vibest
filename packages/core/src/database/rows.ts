@@ -117,6 +117,10 @@ export const terminalOf = (row: Pick<SessionRow, "process">): Terminal | null =>
     : { runtime: process.runtime, target: process.terminal }
 }
 
+export const BOT_RUNTIME = "none"
+
+export const isBot = (row: Pick<SessionRow, "choice">) => row.choice.runtime === BOT_RUNTIME
+
 export const runtimeOf = (row: Pick<SessionRow, "process">) => row.process?.runtime ?? ""
 
 export const harnessIdOf = (row: Pick<SessionRow, "process">) => row.process?.harness ?? ""

@@ -1,5 +1,6 @@
 import { Layout } from "@vibest/schema/layout"
 import type { InboxRow } from "@vibest/schema/session"
+import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError } from "effect"
 
@@ -9,6 +10,8 @@ import { splitAttachments, unwrapped, withAttachments } from "./replies.ts"
 import { handoffOf } from "./system-prompt.ts"
 
 export * as Attachments from "./attachments.ts"
+
+export const FILES = "files"
 
 export interface Attachment {
   readonly name: string
@@ -53,6 +56,14 @@ export const withFiles =
             Effect.orDie,
           )
 
+export const sentFile = (messageId: number, name: string, size: number): typeof T.FilePart.Type => ({
+  type: "file",
+  mediaType: T.mediaTypeOf(name),
+  filename: name,
+  url: "",
+  providerMetadata: { vibest: { ref: `file:${messageId}/${name}`, size } },
+})
+
 export const saidIn = (
   { shown }: Pick<Interface, "shown">,
   session: Owner,
@@ -90,7 +101,7 @@ export const layer = Layer.effect(
     const layout = yield* Layout
 
     const folderOf = ({ projectId, id }: Owner, messageId?: number) =>
-      path.join(layout.sessionFolder(projectId, id), "files", ...(messageId === undefined ? [] : [String(messageId)]))
+      path.join(layout.sessionFolder(projectId, id), FILES, ...(messageId === undefined ? [] : [String(messageId)]))
 
     return Service.of({
       add: Effect.fn("Attachments.add")(function* (session, given, messageId) {

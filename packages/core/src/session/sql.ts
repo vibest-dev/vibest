@@ -21,6 +21,7 @@ import { BoundProcessSchema, type Bus, SessionChanged } from "../bus.ts"
 import { pageLimit } from "../database/page.ts"
 import {
   archived,
+  BOT_RUNTIME,
   decodeRoutingJson,
   SessionRow,
   type ExecutionEnd,
@@ -841,7 +842,8 @@ export const sessionSql = (
           AND p.harness_session_id = ${harnessSessionId}
       )
       OR (
-        EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_environment_id IS NULL)
+        EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_environment_id IS NULL
+          AND runtime <> ${BOT_RUNTIME})
         AND EXISTS (SELECT 1 FROM process WHERE session_id = ${sessionId} AND harness_session_id = ${harnessSessionId})
       )
     ) AS ok`.pipe(

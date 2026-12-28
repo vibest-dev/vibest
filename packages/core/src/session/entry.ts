@@ -430,7 +430,7 @@ const make = Effect.gen(function* () {
         message: `unknown harness ${decision.harness}; loaded: ${harnessIds().join(", ")}; ${addPluginHint}`,
       })
     const chosen = definition.id
-    const rt = yield* runtimes.route(decision.runtime)
+    const rt = yield* runtimes.choose(decision.runtime)
     yield* runtimes.online(rt)
     const run = rt.run
 
@@ -607,7 +607,7 @@ const make = Effect.gen(function* () {
     const kind = decision.runtime ?? input.runtime ?? (yield* onlyRuntime)
 
     if (kind === undefined) return yield* new NoRuntime({ message: "the session's runtime is not named" })
-    const rt = yield* runtimes.route(kind)
+    const rt = yield* runtimes.choose(kind)
     yield* runtimes.online(rt)
     const chosenHarness = definition.id
     const { agent } = decision

@@ -9,12 +9,14 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, FiberHandle, FileSystem, Layer, Path, Queue, Schedule, Stream } from "effect"
 import { Base64 } from "effect/encoding"
 
+import { BotMessages } from "../bot/messages.ts"
 import { Bus } from "../bus.ts"
+import { BOT_RUNTIME } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
-import { Attachments, saidIn } from "./attachments.ts"
+import { Attachments, saidIn, sentFile } from "./attachments.ts"
 import { SessionStore } from "./store.ts"
 import { deliveredIn, inTurns, isRootFirstInput, ROUNDED_UP, withIdles } from "./transcript-turns.ts"
 import { EXECUTION_ENDED } from "./transition.ts"
@@ -36,6 +38,8 @@ export interface Interface {
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Transcript") {}
+
+type Identified = Effect.Success<ReturnType<SessionStore.Interface["sessionIdentity"]>>
 
 const REF = /^(.+):(\d+)(?:\.[^:]*)?$/
 
@@ -69,14 +73,6 @@ const relativeTo = (directory: string) => {
     return { ...part, callProviderMetadata: { vibest: { ...vibest, title } } }
   }
 }
-
-const sentFile = (messageId: number, name: string, size: number): typeof T.FilePart.Type => ({
-  type: "file",
-  mediaType: T.mediaTypeOf(name),
-  filename: name,
-  url: "",
-  providerMetadata: { vibest: { ref: `file:${messageId}/${name}`, size } },
-})
 
 const dataUrl = (mediaType: string, bytes: Uint8Array) => `data:${mediaType};base64,${Base64.encode(bytes)}`
 
@@ -136,10 +132,13 @@ export const layer = Layer.effect(
     const harnesses = yield* Harnesses.Service
     const harnessHost = yield* Harness.Service
     const attachments = yield* Attachments.Service
+    const botMessages = yield* BotMessages.Service
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
-    const source = Effect.fn("Transcript.source")(function* (sessionId: string) {
-      const row = yield* sessionStore.sessionIdentity(sessionId)
+    const botOf = (row: Identified) =>
+      row?.runtime === BOT_RUNTIME ? sessionStore.getSession(row.id) : Effect.undefined
+
+    const source = Effect.fn("Transcript.source")(function* (row: Identified) {
       const harness = row?.harness ?? ""
       const reader = harnesses.find(harness)?.transcript
 
@@ -162,9 +161,9 @@ export const layer = Layer.effect(
       const path = configured ?? (yield* written(at))
 
       if (path !== undefined) return { harness, session: row, reader, file: { key, path, directory: row.directory } }
-      const processes = yield* bus.storedOf(sessionId, [ProcessEvent.Started, ProcessEvent.Updated])
+      const processes = yield* bus.storedOf(row.id, [ProcessEvent.Started, ProcessEvent.Updated])
       const since = processes.find(({ data }) => data.harnessSessionId === key)?.created ?? 0
-      const turns = yield* sessionStore.executionsSince(sessionId, since)
+      const turns = yield* sessionStore.executionsSince(row.id, since)
 
       const missing = turns.some(({ endedAt }) => endedAt !== null)
 
@@ -312,6 +311,28 @@ export const layer = Layer.effect(
         Effect.orElseSucceed(() => part),
       )
 
+    const withSentFiles = Effect.fnUntraced(function* (session: Owner, message: T.Message, ref: string | undefined) {
+      const { delivered: sent = [], ...metadata } = message.metadata
+
+      if (ref !== undefined) {
+        const isAsked = (part: T.Part) => refOf(part) === ref
+        const holder = sent.find(({ files = [] }) => files.some(isAsked))
+        const part = holder?.files?.find(isAsked)
+
+        if (holder === undefined || part === undefined) return undefined
+
+        return { ...message, metadata, parts: [yield* contentSent(session, holder.messageId)(part)] }
+      }
+
+      const delivered = yield* Effect.forEach(sent, (each) =>
+        Effect.map(Effect.forEach(each.files ?? [], contentSent(session, each.messageId)), (files) =>
+          files.length === 0 ? each : { ...each, files },
+        ),
+      )
+
+      return sent.length === 0 ? message : { ...message, metadata: { ...metadata, delivered } }
+    })
+
     const marksOf = Effect.fnUntraced(function* (sessionId: string, { reader, file }: Pick<Source, "reader" | "file">) {
       const own = yield* bus.sequenceOf(sessionId, CHANGES_MESSAGES)
 
@@ -319,7 +340,7 @@ export const layer = Layer.effect(
     })
 
     const lookAt = Effect.fnUntraced(function* (sessionId: string) {
-      const found = yield* source(sessionId)
+      const found = yield* source(yield* sessionStore.sessionIdentity(sessionId))
       const { own, version } = yield* marksOf(sessionId, found)
 
       return { file: found.file?.path, mark: [found.file?.key, own, version].join() }
@@ -333,9 +354,13 @@ export const layer = Layer.effect(
 
     return Service.of({
       list: Effect.fn("Transcript.list")(function* (sessionId, { limit, cursor }) {
+        const row = yield* sessionStore.sessionIdentity(sessionId)
+        const bot = yield* botOf(row)
+
+        if (bot !== undefined) return yield* botMessages.list(bot, { limit, cursor })
         const given = cursor === undefined ? undefined : parseCursor(cursor)
         const invalid = new InvalidCursor({ cursor: cursor ?? "" })
-        const { harness, session, reader, file, missing } = yield* source(sessionId)
+        const { harness, session, reader, file, missing } = yield* source(row)
 
         if (cursor !== undefined && (given === undefined || given.key !== file?.key)) return yield* invalid
 
@@ -379,8 +404,17 @@ export const layer = Layer.effect(
       }),
       get: Effect.fn("Transcript.get")(function* (sessionId, messageId, ref) {
         const notFound = new T.MessageNotFound({ sessionId, messageId })
+        const row = yield* sessionStore.sessionIdentity(sessionId)
+        const bot = yield* botOf(row)
+
+        if (bot !== undefined) {
+          const said = yield* botMessages.find(bot, messageId)
+
+          return (said && (yield* withSentFiles(bot, said, ref))) ?? (yield* notFound)
+        }
+
         const at = parseRef(messageId)
-        const { session, reader, file } = yield* source(sessionId)
+        const { session, reader, file } = yield* source(row)
 
         if (at === undefined || session === undefined || reader === undefined || at.key !== file?.key)
           return yield* notFound
@@ -406,29 +440,12 @@ export const layer = Layer.effect(
         }
 
         const message = (yield* withDelivered(session, sessionId, placed.slice(0, 1)))[0]!
-        const sent = message.metadata.delivered ?? []
+        const whole = (yield* withSentFiles(session, message, ref)) ?? (yield* notFound)
 
-        if (ref !== undefined) {
-          const holder = sent.find(({ files = [] }) => files.some(isAsked))
-          const part = holder?.files?.find(isAsked)
-
-          if (holder === undefined || part === undefined) return yield* notFound
-
-          return { id, role, metadata, parts: [yield* contentSent(session, holder.messageId)(part)] }
-        }
-
-        const parts = yield* Effect.forEach(message.parts, content)
-
-        const delivered = yield* Effect.forEach(sent, (each) =>
-          Effect.map(Effect.forEach(each.files ?? [], contentSent(session, each.messageId)), (files) =>
-            files.length === 0 ? each : { ...each, files },
-          ),
-        )
-
-        return { ...message, metadata: sent.length === 0 ? metadata : { ...metadata, delivered }, parts }
+        return ref === undefined ? { ...whole, parts: yield* Effect.forEach(whole.parts, content) } : whole
       }),
       lacks: Effect.fn("Transcript.lacks")(function* (sessionId, delivered) {
-        const { session, reader, file, missing } = yield* source(sessionId)
+        const { session, reader, file, missing } = yield* source(yield* sessionStore.sessionIdentity(sessionId))
 
         if (reader === undefined || missing) return []
 
@@ -445,6 +462,10 @@ export const layer = Layer.effect(
       watch: (sessionId) =>
         Stream.unwrap(
           Effect.gen(function* () {
+            const bot = yield* Effect.flatMap(sessionStore.sessionIdentity(sessionId), botOf)
+
+            if (bot !== undefined)
+              return Stream.fromEffectSchedule(Effect.map(botMessages.mark(sessionId), String), LOOK)
             const written = yield* Queue.sliding<void>(1)
             const watching = yield* FiberHandle.make()
             let watched: string | undefined
@@ -490,6 +511,7 @@ export const node = LayerNode.make({
     Bus.node,
     SessionStore.node,
     InboxStore.node,
+    BotMessages.node,
     Harnesses.node,
     Harness.node,
     Attachments.node,

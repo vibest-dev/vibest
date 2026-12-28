@@ -170,7 +170,9 @@ export function register(on: On) {
     return first
   }
 
-  const identity = async (host: Host) => {
+  const identity = async (host: Host) => ((await host.env("VIBEST_BOT")) ? undefined : caller(host))
+
+  const caller = async (host: Host) => {
     const sessionId = await host.env("VIBEST_SESSION_ID")
 
     if (!sessionId) return undefined
@@ -180,7 +182,7 @@ export function register(on: On) {
   }
 
   const post = async <Body>(host: Host, path: string, body: Body, ms: number): Promise<Reply> => {
-    const who = await identity(host)
+    const who = await caller(host)
 
     if (!who) throw new Error("not an VIBEST session")
 
@@ -531,8 +533,7 @@ export function register(on: On) {
         if (event.agentId === undefined) effort = Predicate.isString(event.effort) ? event.effort : null
         const host = nativeHost($)
 
-        const written =
-          event.agentId === undefined && (await host.env("VIBEST_SESSION_ID")) ? (live ??= liveFrom(host)) : undefined
+        const written = event.agentId === undefined && (await identity(host)) ? (live ??= liveFrom(host)) : undefined
 
         written?.clear()
         const stream = next(event)
@@ -897,14 +898,14 @@ export function register(on: On) {
   on("tool.check", async ($, event, next) => {
     const verdict = await next(event)
 
-    if (verdict.decision === "ask" && event.tool_use_id !== undefined && (await nativeHost($).env("VIBEST_SESSION_ID")))
+    if (verdict.decision === "ask" && event.tool_use_id !== undefined && (await identity(nativeHost($))))
       asked.set(event.tool_use_id, { tool_name: event.tool, tool_input: event.input, reason: verdict.reason })
 
     return verdict
   })
 
   on("tool.judge", async ($, event, next) => {
-    if (!(await nativeHost($).env("VIBEST_SESSION_ID"))) return next(event)
+    if (!(await identity(nativeHost($)))) return next(event)
 
     if (subagentCalls.get(event.tool_use_id)?.decision !== undefined) return { decision: "ask", reason: ANSWERED }
 

@@ -140,6 +140,14 @@ describe("vibest.idle-stop", () => {
     }),
   )
 
+  it.effect("stops a bot at rest and never archives it", () =>
+    Effect.gen(function* () {
+      const bot = { ...idle(PLAIN), parentSessionId: null, runtime: "none" }
+      const result = yield* observe([bot, { ...bot, sessionId: DONE, state: "stopped" }], enabled)
+      assert.deepStrictEqual(result, { stopped: [PLAIN], archived: [], told: [] })
+    }),
+  )
+
   it.effect("does not archive with an open issue or during a workflow step", () =>
     Effect.gen(function* () {
       const open = { status: "in_review", updatedAt: -2 * DAY } as const

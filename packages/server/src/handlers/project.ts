@@ -31,6 +31,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       inNoProject,
       ownProject,
       inOwnProject,
+      isBotCalling,
     } = yield* CallerChecks.Service
 
     const projectStore = yield* ProjectStore.Service
@@ -130,7 +131,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       .handle("project.list", ({ query }) =>
         Effect.gen(function* () {
           const page = yield* pageRequest(query)
-          const own = yield* ownProject
+          const own = (yield* isBotCalling) ? undefined : yield* ownProject
 
           if (own !== undefined) {
             const row = own === null ? undefined : yield* projectStore.projectRow(own)

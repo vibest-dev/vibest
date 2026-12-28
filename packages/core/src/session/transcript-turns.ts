@@ -90,6 +90,22 @@ const factsOf = (messages: Messages, execution: Execution): Pick<T.Idle, "files"
   return { files: [...files.values()], commands }
 }
 
+export const endOfTurn = (
+  harness: string,
+  { executionId, outcome, failure, allocatedAt, endedAt }: Execution & { readonly outcome: ExecutionOutcome },
+  did: Pick<T.Idle, "files" | "commands">,
+): T.Message => ({
+  id: `idle:${executionId}`,
+  role: "system",
+  metadata: { harness, executionId, ...(endedAt !== null && { time: endedAt }) },
+  parts: [
+    {
+      type: "data-vibest-idle",
+      data: { outcome, ...(failure !== null && { error: { message: failure } }), allocatedAt, endedAt, ...did },
+    },
+  ],
+})
+
 export const withIdles = (
   shown: ReadonlyArray<T.Message>,
   messages: Messages,
@@ -98,36 +114,17 @@ export const withIdles = (
   const lastBy = (execution: Execution) =>
     messages.findLast(({ metadata: { executionId = Infinity } }) => executionId <= execution.executionId)?.id
 
-  const idles = executions.flatMap((execution) => {
-    const { executionId, outcome, failure, allocatedAt, endedAt } = execution
+  const ended = executions.flatMap((execution) => {
+    const { outcome } = execution
 
-    if (outcome === null) return []
-
-    const data: T.Idle = {
-      outcome,
-      ...(failure !== null && { error: { message: failure } }),
-      allocatedAt,
-      endedAt,
-      ...factsOf(messages, execution),
-    }
-
-    return [{ executionId, data, after: lastBy(execution) }]
-  })
-
-  const endOf = (message: T.Message, { executionId, data }: (typeof idles)[number]): T.Message => ({
-    id: `idle:${executionId}`,
-    role: "system",
-    metadata: {
-      harness: message.metadata.harness,
-      executionId,
-      ...(data.endedAt !== null && { time: data.endedAt }),
-    },
-    parts: [{ type: "data-vibest-idle", data }],
+    return outcome === null ? [] : [{ execution: { ...execution, outcome }, after: lastBy(execution) }]
   })
 
   return shown.flatMap((message) => [
     message,
-    ...idles.flatMap((idle) => (idle.after === message.id ? [endOf(message, idle)] : [])),
+    ...ended.flatMap(({ execution, after }) =>
+      after === message.id ? [endOfTurn(message.metadata.harness, execution, factsOf(messages, execution))] : [],
+    ),
   ])
 }
 
