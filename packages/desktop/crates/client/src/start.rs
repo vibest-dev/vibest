@@ -266,8 +266,9 @@ fn shell(line: &str) -> Result<String, String> {
     let said = std::env::temp_dir().join(format!("vibest-desktop-{}-{line_number}.log", std::process::id()));
     let log = File::create(&said).map_err(|error| error.to_string())?;
     // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
+    // Separate flags so fish (which rejects `-c` bundled after `-li`) accepts them along with zsh, bash and sh.
     let status = Command::new(shell.as_deref().unwrap_or("/bin/sh"))
-        .args(["-lic", line])
+        .args(["-l", "-i", "-c", line])
         // Where herdr-core installs itself, which a shell need not know.
         .env("PATH", format!("{}:{}/.local/bin", var("PATH"), var("HOME")))
         .stdin(Stdio::null())
