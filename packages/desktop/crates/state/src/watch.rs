@@ -27,8 +27,8 @@ pub enum List {
     Harnesses,
     Attention,
     Automations,
-    /// Of the project with this id.
-    Issues(String),
+    /// Of all its projects.
+    Issues,
 }
 
 impl List {
@@ -40,7 +40,7 @@ impl List {
             List::Harnesses => "harnesses",
             List::Attention => "attention",
             List::Automations => "automations",
-            List::Issues(_) => "issues",
+            List::Issues => "issues",
         }
     }
 }
@@ -580,7 +580,7 @@ fn changes(event: &Event, list: &List) -> bool {
         List::Attention => matches!(event, Event::AttentionUpdated(_)),
         List::Automations => matches!(event, Event::AutomationUpdated(_) | Event::AutomationRemoved(_)),
         // Its events are kept beside it, in `Watched::issues`.
-        List::Issues(_) => false,
+        List::Issues => false,
     }
 }
 
@@ -611,10 +611,6 @@ impl Reads {
         };
         if let Some(gone) = gone {
             self.under_way.retain(|(at, _), _| at != gone);
-        }
-        if let Event::ProjectRemoved(e) = event {
-            let issues = List::Issues(e.data.project_id.to_string());
-            self.under_way.remove(&(e.environment_id.to_string(), issues));
         }
         let environment_id = environment_of(event);
         for ((at, list), (_, events)) in &mut self.under_way {

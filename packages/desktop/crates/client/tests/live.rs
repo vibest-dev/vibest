@@ -108,7 +108,6 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
             .collect();
         assert_eq!(filters, [(false, false), (true, true)]);
     }
-    assert_eq!(vibestd.asked("GET /api/issue").len(), 4);
 }
 
 #[tokio::test]
@@ -343,7 +342,7 @@ async fn with_one_project(vibestd: &FakeVibestd) -> (mpsc::Sender<String>, watch
     let (live, mut snapshots) = Live::new(vibestd.client(), SOON, Arc::default());
     let asks = live.asks();
     tokio::spawn(live.run());
-    until(&mut snapshots, |s| s.issues.len() == 1).await;
+    until(&mut snapshots, |s| s.state.projects.len() == 1 && s.issues.len() == 1).await;
     (asks, snapshots)
 }
 
@@ -363,12 +362,10 @@ async fn reads_the_projects_of_a_machine_once_more_when_asked() {
     let both = page(&json!([known, project(2)]));
     vibestd.data().answers.insert(projects, both);
     asks.send(LOCAL.into()).await.unwrap();
-    let snapshot = until(&mut snapshots, |s| s.issues.len() == 2).await;
+    let snapshot = until(&mut snapshots, |s| s.state.projects.len() == 2).await;
     let first = &snapshot.state.projects[0].project;
     assert!(first.repositories[0].identity.is_some());
     assert_eq!(vibestd.asked("GET /api/project").len(), 2);
-    // Of the project that is new, and not once more of the other one.
-    assert_eq!(vibestd.asked("GET /api/issue").len(), 2);
 }
 
 #[tokio::test]
@@ -388,24 +385,22 @@ async fn a_question_for_the_projects_that_is_refused_is_not_asked_again() {
     vibestd.data().after.insert(projects, vec![added]);
     asks.send(LOCAL.into()).await.unwrap();
     // The events go on beside it.
-    until(&mut snapshots, |s| s.issues.len() == 2).await;
+    until(&mut snapshots, |s| s.state.projects.len() == 2).await;
     tokio::time::sleep(SOON * 10).await;
     assert_eq!(vibestd.asked("GET /api/project").len(), 2);
-    assert_eq!(vibestd.asked("GET /api/issue").len(), 2);
     let snapshot = snapshots.borrow().clone();
-    assert_eq!(snapshot.state.projects.len(), 2);
     assert_eq!(why_unread(&snapshot.state, LOCAL, List::Projects), None);
 }
 
 #[tokio::test]
-async fn reads_the_issues_of_a_project_added_after_the_lists() {
+async fn has_the_issues_of_a_project_added_after_the_lists() {
     let samples: Value = serde_json::from_str(include_str!("../../api/tests/samples.json")).unwrap();
     let added = project(7);
     let project_id = added["projectId"].as_str().unwrap().to_string();
     let mut issue = samples["answers"]["GET /api/issue"]["data"][0].clone();
     issue["projectId"] = project_id.clone().into();
     let vibestd = one_machine(
-        json!({ format!("GET /api/issue {LOCAL} {project_id}"): page(&json!([issue])) }),
+        json!({ format!("GET /api/issue {LOCAL}"): page(&json!([issue])) }),
         Stream::Events {
             events: vec![
                 connected("s1"),
@@ -415,13 +410,9 @@ async fn reads_the_issues_of_a_project_added_after_the_lists() {
         },
     );
     let (mut snapshots, _) = follow(&vibestd, NEVER);
-    let snapshot = until(&mut snapshots, |s| {
-        s.issues
-            .get(&(LOCAL.to_string(), project_id.clone()))
-            .is_some_and(|i| i.len() == 1)
-    })
-    .await;
-    assert_eq!(snapshot.state.projects.len(), 1);
+    let snapshot = until(&mut snapshots, |s| s.state.projects.len() == 1 && !s.issues.is_empty()).await;
+    assert_eq!(snapshot.issues[LOCAL][&project_id].len(), 1);
+    assert_eq!(vibestd.asked("GET /api/issue").len(), 1);
 }
 
 #[tokio::test]

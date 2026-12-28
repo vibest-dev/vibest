@@ -32,7 +32,7 @@ pub struct FakeData {
     /// One per subscription to all events; none left means vibest is not running.
     pub streams: VecDeque<Stream>,
     /// By method and path, then the call's environment and project where the answer depends on them: `GET
-    /// /api/server/ping`, `GET /api/session <environment>`, `GET /api/issue <environment> <project>`; or by method and
+    /// /api/server/ping`, `GET /api/session <environment>`, `POST /api/issue <environment> <project>`; or by method and
     /// path with its query: `GET /api/fs/read?location%5Bfolder%5D=prj_1&path=notes.md`. An answer with a `_tag`
     /// refuses the call, and a text is answered as it is, for a file. One that begins with `data: ` is a stream that stays
     /// open, for `stream` to go on with.
@@ -252,17 +252,10 @@ impl FakeVibestd {
                 }
             }
         }
-        for (environment_id, issues) in fixture["issues"].as_object().into_iter().flatten() {
-            for issue in issues.as_array().into_iter().flatten() {
-                let key = format!("GET /api/issue {environment_id} {}", text(&issue["projectId"]));
-                let listed = answers.entry(key).or_insert_with(|| none.clone());
-                if let Some(rows) = listed["data"].as_array_mut() {
-                    rows.push(issue.clone());
-                }
+        for (path, rows) in [("issue", "issues"), ("attention", "attention")] {
+            for (environment_id, rows) in fixture[rows].as_object().into_iter().flatten() {
+                answers.insert(format!("GET /api/{path} {environment_id}"), page(rows));
             }
-        }
-        for (environment_id, attention) in fixture["attention"].as_object().into_iter().flatten() {
-            answers.insert(format!("GET /api/attention {environment_id}"), page(attention));
         }
         for (key, value) in fixture["answers"].as_object().into_iter().flatten() {
             answers.insert(key.clone(), value.clone());
