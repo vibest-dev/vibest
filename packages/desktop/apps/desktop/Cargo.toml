@@ -41,7 +41,12 @@ vibest-kernel.workspace = true
 vibest-state.workspace = true
 vibest-ui.workspace = true
 
-# tooling and keys-overlay: --snap, --scene, --tree, --script and --video work in the released app too, as OpenCode has it.
+[features]
+default = ["tooling"]
+# Developer and test tools (--scene, --playground, --fixture, --script, --inspect-socket, --snap, --tree, --video,
+# --keys and stories). Left out of the published build (`scripts/bundle.sh --published`).
+tooling = ["rune/tooling", "rune/keys-overlay"]
+
 [dependencies.rune]
 workspace = true
 features = [
@@ -54,13 +59,11 @@ features = [
   "icc",
   "ico",
   "jpeg",
-  "keys-overlay",
   "native-file-dialog",
   "png",
   "svg",
   "svg-raster",
   "svg-text",
-  "tooling",
   "tt-hinting",
   "webp",
 ]

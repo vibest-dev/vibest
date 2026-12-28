@@ -22,6 +22,7 @@ use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Slot};
 use vibest_ui::look::{self, Look};
 
+#[cfg(feature = "tooling")]
 pub use banner::STORIES;
 pub use view::view;
 
