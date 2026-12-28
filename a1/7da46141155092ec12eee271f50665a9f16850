@@ -1,0 +1,29 @@
+go/cli/doctor.go
+  s_b5480e48a8d3bb::t_8ef4e63ef9f719 529-532,537,540,542-543,549-551,563,566
+go/cli/doctor_test.go
+  s_b5480e48a8d3bb::t_c4b638cc26503b 51,58-59
+  s_b5480e48a8d3bb::t_f4dbf4b1195617 60
+docs/features/harnesses.md
+  s_b5480e48a8d3bb::t_85d7631f9c3fe5 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a17da46141155092ec12eee271f50665a9f16850",
+  "prompts": {},
+  "sessions": {
+    "s_b5480e48a8d3bb": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "97d9058a-4706-4807-a780-e4a550d2cc9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_85d7631f9c3fe5": 2,
+    "t_8ef4e63ef9f719": 2,
+    "t_c4b638cc26503b": 2
+  }
+}
