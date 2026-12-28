@@ -65,13 +65,14 @@ message says that it comes from one:
 
 It starts with `--strict-mcp-config --setting-sources project,local`, so nothing of `~/.claude` counts for it: settings with
 the permission mode, deny rules and hooks, `CLAUDE.md`, skills, agents and plugins. Neither do MCP servers and the connectors
-of claude.ai. Vibest's plugin with its guard and skills stays, and `vibest mcp` works after a question.
+of claude.ai. Vibest's plugin with its guard and skills stays, and so does `vibest mcp`.
 
 Without asking, it searches the web, fetches pages, reads and changes files in its folder and its scratchpad, reads the files
 the person sent it, and runs these commands: `vibest ls`, `result`, `read`, `project ls`, `agent ls`, `skill`, `issue`,
-`attention`, `automation` and `vibest send` to its own session. It asks before every other `vibest` command, such as
-`vibest mcp`, `vibest api`, `vibest secret` and a message to a project's conversation, before any other command, also one that
-is joined to a free one, and before it touches any other file. In a turn of an automation it goes without (BOT4). Commands
+`attention`, `automation`, `mcp ls`, `mcp get`, `mcp search`, `mcp types`, `vibest --help` and `vibest send` to its own
+session. It asks before an automation with code (`--code-file`, `--code-args`), because the code may call every tool of an MCP
+server; before every other `vibest` command, such as `vibest mcp call`, `vibest api`, `vibest secret` and a message to a
+project's conversation; before any other command, also one that is joined to a free one; and before it touches any other file. In a turn of an automation it goes without (BOT4). Commands
 that Claude Code knows to only read, such as `cat`, `jq` and `date`, need no question inside these folders. What the person allows for good is kept in
 `.claude/settings.local.json` in its folder.
 
