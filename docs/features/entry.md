@@ -53,9 +53,9 @@ Refused, opening nothing, with a message that says what to type: `--continue` to
 without an id, an id that names no session of this project in this environment, an archived session, and `--continue` in a
 project with no root session. The start page of a project in the Herdr layout lists under "Earlier" the five root
 conversations of the project that were active most recently among those that have ended and are not archived, and
-pressing one reopens it in place, as `--resume` does. It counts as working when a root session whose pane closed is reopened by an id prefix
-with its earlier conversation, `--continue` opens it after a newer root session was woken by a message, and each
-refusal above opens nothing.
+pressing one reopens it in place, as `--resume` does. It counts as working when a root session whose pane closed is
+reopened by an id prefix with its earlier conversation, `--continue` opens it after a newer root session was woken by a
+message, and each refusal above opens nothing.
 
 ## S69. The first run asks only what it needs
 

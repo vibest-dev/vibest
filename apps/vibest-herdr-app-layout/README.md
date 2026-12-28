@@ -137,10 +137,11 @@ not show does not render, so `sidebar-keys` alone decides where the window goes 
 read.
 
 Stopping an agent does not delete its session. To reopen a stopped local root conversation, run
-`vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. The start page of the project also lists, under "Earlier", the last five root conversations
-that have ended and are not archived, and a press reopens one. With
+`vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. With
 `--harness <harness>` another harness goes on with its task, messages and replies so far. To read its latest
-reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.
+reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its
+start page, which also lists under "Earlier" the last five root conversations that have ended and are not archived; a
+press reopens one.
 
 The terminal area and right panel are separate rounded cards with a 4 px gap. The native layout follows
 `PANE_CARD` and `PANE_SPLIT` in `src/shared/tokens.ts`. The panel tab bar has no line below it. The selected tab has
