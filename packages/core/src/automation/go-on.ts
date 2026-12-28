@@ -1,4 +1,3 @@
-import type { SessionId } from "@vibest/schema/id"
 import { Session as SessionSchema } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -22,7 +21,7 @@ export const node = LayerNode.make({
       const automations = yield* AutomationService.Service
       const sessionStore = yield* SessionStore.Service
 
-      const planned = (id: SessionId) =>
+      const planned = (id: SessionSchema.Id) =>
         Effect.map(automations.list(), (all) =>
           all.filter(
             (each) =>
@@ -30,11 +29,11 @@ export const node = LayerNode.make({
               each.action.type === "prompt" &&
               each.action.prompt === PROMPT &&
               each.target?.type === "send" &&
-              each.target.sessionId === id,
+              each.target.sessionId === SessionSchema.Selector.make(id),
           ),
         )
 
-      const plan = Effect.fnUntraced(function* (id: SessionId, resetAt: number | undefined) {
+      const plan = Effect.fnUntraced(function* (id: SessionSchema.Id, resetAt: number | undefined) {
         const at = goesOnAt(resetAt, yield* Clock.currentTimeMillis)
         const session = yield* sessionStore.getSession(id)
 
@@ -50,7 +49,7 @@ export const node = LayerNode.make({
         })
       })
 
-      const drop = Effect.fnUntraced(function* (id: SessionId) {
+      const drop = Effect.fnUntraced(function* (id: SessionSchema.Id) {
         const now = yield* Clock.currentTimeMillis
 
         for (const { automationId, nextDueAt } of yield* planned(id))
@@ -61,12 +60,12 @@ export const node = LayerNode.make({
 
       yield* Stream.fromSubscription(events).pipe(
         Stream.runForEach((event) =>
-          (event.type === "session.execution.started"
-            ? drop(event.data.sessionId)
-            : event.data.failure.kind === "limit"
-              ? plan(event.data.sessionId, event.data.failure.resetAt)
-              : Effect.void
-          ).pipe(logFailure(`go on ${event.data.sessionId}`)),
+          Effect.gen(function* () {
+            const id = SessionSchema.Id.make(event.data.sessionId)
+
+            if (event.type === "session.execution.started") yield* drop(id)
+            else if (event.data.failure.kind === "limit") yield* plan(id, event.data.failure.resetAt)
+          }).pipe(logFailure(`go on ${event.data.sessionId}`)),
         ),
         Effect.forkScoped,
       )
