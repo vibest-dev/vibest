@@ -118,7 +118,9 @@ export default class Changes extends View {
     })
     this.message.on("focus", () => this.typing(true))
     this.message.on("blur", () => this.typing(false))
-    this.commenting = new Commenting((on) => this.typing(on))
+    this.commenting = new Commenting(TextareaState.new({ placeholder: "What is wrong here?", rows: 2 }), (on) =>
+      this.typing(on),
+    )
 
     if (checking()) return
 
@@ -544,6 +546,7 @@ export default class Changes extends View {
     return {
       comments: comments.map((comment) => ({ comment, label: label(comment) })),
       writing: writing && label(writing.comment),
+      copied: commenting.copied,
       words: commenting.words,
       unfolded: commenting.unfolded,
       agent: worker && (worker.session.title || worker.session.sessionId),
@@ -557,6 +560,13 @@ export default class Changes extends View {
 
         if (row?.file.path === comment.file.path) this.pickFile(row, cx)
         commenting.write(comment)
+        cx.notify()
+      },
+      copy: (cx) => {
+        if (writing === null) return
+
+        cx.write_to_clipboard(writing.comment.marked.slice(1))
+        commenting.copied = true
         cx.notify()
       },
       keep: (cx) => {

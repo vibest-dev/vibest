@@ -12,7 +12,7 @@ import {
   withoutSent,
   writeText,
 } from "@vibest/state/comments"
-import { TextareaState } from "gpui-base"
+import type { TextareaState } from "gpui-base"
 
 import type { LineMarks } from "../../shared/diff-view.ts"
 
@@ -31,14 +31,17 @@ interface Placed {
 }
 
 export class Commenting {
-  readonly words = TextareaState.new({ placeholder: "What is wrong here?", rows: 2 })
   unfolded = false
   sending = false
+  copied = false
   private key: string | null = null
   private shown: ShownFile | null = null
   private readonly places = new Map<Line, Placed>()
 
-  constructor(typing: (on: boolean) => void) {
+  constructor(
+    readonly words: TextareaState,
+    typing: (on: boolean) => void,
+  ) {
     this.words.set_auto_grow(2, WORDS_ROWS)
     this.words.on("change", () => {
       if (this.key !== null) reviews.set(this.key, writeText(this.review, this.words.value()))
@@ -57,6 +60,8 @@ export class Commenting {
   }
 
   private put(review: Review): void {
+    this.copied = false
+
     if (this.key === null) return
 
     reviews.set(this.key, review)

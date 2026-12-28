@@ -51,7 +51,8 @@ The button under it is the next step, up to the pull request: "Commit, push and 
 pull request that has it all. It asks the agent that works in that folder, or opens the start page of a new one with
 the task. A repository without a remote has no such button.
 Click a line of the diff to write a comment on it: the box is below the diff, and the comment then stands under its
-line, where a click opens it again. An empty comment goes away. "3 comments" lists them all, also those on other files,
+line, where a click opens it again. An empty comment goes away. **Copy** in the box puts the code of the line on the
+clipboard, without its + or - and its number. "3 comments" lists them all, also those on other files,
 and Send puts them into one message to the agent that works in that folder. While none does, Send is off and the bar
 says so. Until they are sent they stay with their branch while the app runs, wherever it is checked out; those on a
 worktree without a branch stay with its folder. A comment follows its line when the file changes.
