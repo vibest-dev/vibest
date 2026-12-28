@@ -19,8 +19,8 @@ The icons of the interface, each on a square of 24 with a line of 2.1, which is 
   `split-right` SquareSplitHorizontal, `square` Stop, `square-pen` PencilEdit02, `status-backlog` CircleDashed,
   `status-blocked` AlertCircle, `status-canceled` CancelCircle, `status-done` CheckmarkCircle02,
   `status-in_progress` Loading03, `status-in_review` CircleDot, `status-todo` Circle, `terminal` ComputerTerminal01,
-  `unzoom` ArrowShrink02, `view-board` Kanban, `view-list` LeftToRightListBullet, `warning` Alert02, `wrench` Wrench01,
-  `x` Cancel01, `zoom` ArrowExpand01.
+  `unfold` UnfoldMore, `unzoom` ArrowShrink02, `view-board` Kanban, `view-list` LeftToRightListBullet,
+  `warning` Alert02, `wrench` Wrench01, `x` Cancel01, `zoom` ArrowExpand01.
 
 - Drawn for Vibest in its manner, for what it has not: `machine-linux`, `machine-mac-mini`, `machine-mac-studio`; and
   `panel-left-shown` and `panel-right-shown`, which are its PanelLeft and PanelRight with a filled strip.

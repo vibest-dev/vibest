@@ -8,7 +8,7 @@ use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, CheckboxMetrics, FieldMetrics, FocusRingMetrics,
     IconButtonLook, IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus,
     PaletteSeed, PopoverMetrics, PopupRowMetrics, RadioLook, SegmentedLook, SegmentedMetrics, StateColors, SwitchLook,
-    SwitchMetrics, TooltipAppearance, TooltipStyle, glyphs,
+    SwitchMetrics, TooltipAppearance, TooltipStyle,
 };
 use vibest_kernel::{App, Slot};
 
@@ -146,14 +146,16 @@ fn line(color: Color) -> Shadow {
     }
 }
 
-/// Our icon for one that the kit does not let us choose: on a number field, and the plus under an enlarged picture.
+/// Our icon for one that the kit does not let us choose: on a number field, under an enlarged picture and in a diff. By
+/// name, since the kit keeps those of a diff to itself.
 pub(crate) fn instead_of(icon: &Icon) -> Option<&'static Icon> {
-    if std::ptr::eq(icon, &glyphs::MINUS) {
-        Some(&icons::MINUS)
-    } else if std::ptr::eq(icon, &glyphs::PLUS) {
-        Some(&icons::PLUS)
-    } else {
-        None
+    match icon.name {
+        "kit-minus" => Some(&icons::MINUS),
+        "kit-plus" | "kit-diff-plus" => Some(&icons::PLUS),
+        "kit-diff-expand-up" => Some(&icons::CHEVRON_UP),
+        "kit-diff-expand-down" => Some(&icons::CHEVRON_DOWN),
+        "kit-diff-expand-all" => Some(&icons::UNFOLD),
+        _ => None,
     }
 }
 
