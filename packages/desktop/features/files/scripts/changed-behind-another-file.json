@@ -20,7 +20,7 @@
     },
     {
       "words": ["files", "/work/src/main.rs"],
-      "stdout": "use cards::Deck;\n\n/// Deals to both players.\nfn main() {\n    let mut deck = Deck::sorted();\n    for player in [\"one\", \"two\"] {\n        println!(\"{player}: {:?}\", deck.deal(5));\n    }\n}\n",
+      "stdout": "use cards::Deck;\n\n/// Deals to both players.\nfn main() {\n    // In their order.\n    let mut deck = Deck::sorted();\n    for player in [\"one\", \"two\"] {\n        println!(\"{player}: {:?}\", deck.deal(5));\n    }\n}\n",
       "afterMs": 1000
     },
     {
@@ -96,7 +96,7 @@
     {
       "t": 5.4,
       "type": "move",
-      "key": "file-code",
+      "key": "fold-6",
       "wait_s": 5
     }
   ],
