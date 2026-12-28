@@ -1,18 +1,6 @@
 import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, issueUpdate, oneLine, projectFinder, type ProjectSection } from "@vibest/state/attention"
-import {
-  ago,
-  automationSections,
-  type Creator,
-  creatorOf,
-  fenced,
-  type HubAutomation,
-  nextRun,
-  runCounts,
-  STATUS_TEXT,
-  targetText,
-  triggerWithZone,
-} from "@vibest/state/automations"
+import { ago, automationSections, type HubAutomation } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { lastActiveProjectTab } from "@vibest/state/project-tabs"
@@ -24,7 +12,7 @@ import {
   type VibestSession,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import { h_flex, TextView, v_flex } from "gpui-base"
+import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
 import { checking, notify, run, window } from "herdr"
 
@@ -69,14 +57,15 @@ import { agentDetail, AgentQuestions, NOTIFICATION_SPACE, scrolledDetail } from 
 import { drawnUi, filledIn, mountUi, releaseUi, type ShownUi } from "./attention-card.ts"
 import { answerFor, askKey, AttentionSelection, showAttentionIssue } from "./attention-selection.ts"
 import { hasForm, layout, surfaceOf } from "./attention-ui.ts"
+import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
+import { part } from "./part.ts"
 import { markdown, plain, ShownBodies } from "./selectable-text.ts"
 
 const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
-const CODE_MAX = 420
 
 type AskContext = Pick<VibestSession["session"], "title" | "harness" | "task">
 
@@ -386,13 +375,6 @@ export default class Hub extends View {
       )
   }
 
-  part(t: Theme, label: string, body: Element): Element {
-    return v_flex()
-      .gap(INLINE_GAP)
-      .child(div().text_size(META).font_semibold().text_color(t.dim).child(label))
-      .child(body)
-  }
-
   linkedAsker({ environmentId, sessionId }: VibestAttention): AskContext | null {
     if (sessionId === null || checking()) return null
     const ref = { environmentId, sessionId }
@@ -426,7 +408,7 @@ export default class Hub extends View {
     const asked = v_flex()
       .gap(SECTION_GAP)
       .child(
-        this.part(
+        part(
           t,
           "Asked by",
           h_flex()
@@ -448,7 +430,7 @@ export default class Hub extends View {
     if (withForm) return asked
 
     return asked.when(!!context.task, (el) =>
-      el.child(this.part(t, "Working on", prose(`attention-task-${item.attentionId}`, context.task))),
+      el.child(part(t, "Working on", prose(`attention-task-${item.attentionId}`, context.task))),
     )
   }
 
@@ -567,7 +549,7 @@ export default class Hub extends View {
       )
       .when(issueLine !== null, (el) =>
         el.child(
-          this.part(
+          part(
             t,
             "Issue",
             group === null || disconnected
@@ -589,7 +571,7 @@ export default class Hub extends View {
         ),
       )
       .when(asker !== null, (el) => el.child(asker!))
-      .child(this.part(t, "Your answer", answer))
+      .child(part(t, "Your answer", answer))
 
     return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
       .p(CARD_INSET_X * 2)
@@ -657,186 +639,6 @@ export default class Hub extends View {
     ]
   }
 
-  autoActions(
-    t: Theme,
-    automation: HubAutomation,
-    group: ProjectGroup | null,
-    creator: Creator | null,
-    disconnected: boolean,
-  ): Element {
-    const blocked = disconnected || this.busy.has(autoKey(automation))
-    const paused = automation.status === "paused"
-    const opens = creator?.opens ?? null
-
-    const toggle: { label: string; step: AutomationStep } = paused
-      ? { label: "Resume", step: "resume" }
-      : { label: "Pause", step: "pause" }
-
-    return h_flex()
-      .gap(INLINE_GAP_TIGHT)
-      .when(automation.status !== "done", (el) =>
-        el.child(
-          actionPill(
-            t,
-            `automation-toggle-${automation.automationId}`,
-            controlName(toggle.label, automation.name),
-            toggle.label,
-            false,
-            blocked,
-            (cx) => this.step(toggle.step, automation, cx),
-          ),
-        ),
-      )
-      .child(
-        actionPill(
-          t,
-          `automation-run-${automation.automationId}`,
-          controlName("Run now", automation.name),
-          "Run now",
-          false,
-          blocked || automation.status === "done",
-          (cx) => this.step("run", automation, cx),
-        ),
-      )
-      .when(group !== null && opens !== null, (el) =>
-        el.child(
-          actionPill(
-            t,
-            `automation-open-${automation.automationId}`,
-            controlName("Open the session that created", automation.name),
-            "Open creator session",
-            false,
-            false,
-            (cx) => openSessionOrStart(group!, opens!, cx),
-          ),
-        ),
-      )
-  }
-
-  autoDetail(t: Theme, state: VibestState, group: ProjectGroup | null, automation: HubAutomation): Element {
-    const now = Date.now()
-    const machine = environmentName(environmentPlace(state, automation.environmentId))
-    const disconnected = isDisconnected(state, automation.environmentId)
-    const status = disconnected ? "disconnected" : (STATUS_TEXT.get(automation.status) ?? automation.status)
-    const id = automation.automationId
-    const action = automation.action
-    const creator = creatorOf(automation, group)
-    const target = targetText(automation, creator)
-
-    const prose = (key: string, text: string): Element =>
-      div()
-        .text_size(BODY)
-        .text_color(t.foreground)
-        .child(TextView.markdown(key, text).raw_html(false).selectable(true))
-
-    const block = (key: string, text: string, language = ""): Element =>
-      v_flex()
-        .id(`${key}-scroll`)
-        .max_h(CODE_MAX)
-        .overflow_y_scroll()
-        .child(prose(key, fenced(text, language)))
-
-    const line = (text: string): Element => div().text_size(BODY).text_color(t.foreground).child(text)
-    const note = (text: string): Element => div().text_size(META).text_color(t.dim).child(text)
-
-    const when = [
-      triggerWithZone(automation),
-      automation.trigger.type === "cron" ? `Cron ${automation.trigger.cron}` : null,
-      automation.status === "active" && !disconnected
-        ? `${automation.retryAt === undefined ? "Next run" : "Next retry"} ${nextRun(automation, now)}`
-        : null,
-      automation.expiresAt === undefined ? null : `Ends ${new Date(automation.expiresAt).toLocaleString()}`,
-    ].filter((part) => part !== null)
-
-    const lastRun =
-      automation.lastRunAt === undefined
-        ? "Hasn't run yet"
-        : `${ago(automation.lastRunAt, now)}${automation.lastOutcome ? ` · ${automation.lastOutcome}` : ""}`
-
-    const whatItDoes =
-      action.type === "prompt"
-        ? this.part(t, "Prompt", prose(`automation-prompt-${id}`, action.prompt))
-        : this.part(
-            t,
-            "Code",
-            v_flex()
-              .gap(INLINE_GAP)
-              .when(action.codeFile !== undefined, (el) => el.child(note(action.codeFile!)))
-              .child(block(`automation-code-${id}`, action.code, "js"))
-              .when(action.codeArgs !== undefined, (el) =>
-                el
-                  .child(note("Arguments"))
-                  .child(block(`automation-args-${id}`, JSON.stringify(action.codeArgs, null, 2), "json")),
-              ),
-          )
-
-    return raisedSurface(t, v_flex().flex_1().min_w(0))
-      .p(CARD_INSET_X * 2)
-      .gap(SECTION_GAP * 2)
-      .child(
-        v_flex()
-          .gap(INLINE_GAP)
-          .child(
-            h_flex()
-              .gap(INLINE_GAP)
-              .items_center()
-              .text_size(META)
-              .text_color(t.dim)
-              .when(group !== null, (el) => el.child(this.tiles.tile(group!, null, t.background)))
-              .child(
-                div()
-                  .flex_1()
-                  .min_w(0)
-                  .truncate()
-                  .child(`${group?.label ?? "Unknown project"} · ${machine} · ${status}`),
-              )
-              .child(
-                iconButton(t, "automation-close", "x", "Close details", (cx) => {
-                  this.selectedAutomation = null
-                  cx.notify()
-                }),
-              ),
-          )
-          .child(
-            div()
-              .text_size(SECTION)
-              .font_semibold()
-              .text_color(disconnected ? t.dim : t.foreground)
-              .child(automation.name),
-          )
-          .child(this.autoActions(t, automation, group, creator, disconnected)),
-      )
-      .child(this.part(t, "When", v_flex().gap(2).children(when.map(line))))
-      .when(target !== null, (el) => el.child(this.part(t, "Where", line(target!))))
-      .child(whatItDoes)
-      .child(
-        this.part(
-          t,
-          "Last run",
-          v_flex()
-            .gap(INLINE_GAP)
-            .child(line(lastRun))
-            .child(note(runCounts(automation)))
-            .when(automation.lastOutput !== undefined && automation.lastOutput !== "", (el) =>
-              el.child(block(`automation-output-${id}`, automation.lastOutput!)),
-            ),
-        ),
-      )
-      .when(automation.state !== undefined, (el) =>
-        el.child(
-          this.part(
-            t,
-            "Saved state",
-            block(`automation-state-${id}`, JSON.stringify(automation.state, null, 2), "json"),
-          ),
-        ),
-      )
-      .when(creator !== null && creator.opens === null, (el) =>
-        el.child(this.part(t, "Created by", line(`${creator!.name} · can't be opened`))),
-      )
-      .child(note(`Created ${ago(automation.createdAt, now)} · ${id}`))
-  }
-
   automation(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
     if (data.automations.length === 0)
       return [this.quiet(t, "No automations yet. Agents create them with vibest automation.")]
@@ -844,6 +646,7 @@ export default class Hub extends View {
     const now = Date.now()
     const projectOf = projectFinder(groups)
     const chosen = data.automations.find((item) => autoKey(item) === this.selectedAutomation) ?? null
+    const chosenGroup = chosen && projectOf(chosen)
 
     return [
       h_flex()
@@ -905,7 +708,19 @@ export default class Hub extends View {
               .h_full()
               .overflow_y_scroll()
               .pb(PAGE_X)
-              .child(this.autoDetail(t, state, projectOf(chosen!), chosen!)),
+              .child(
+                autoDetail(t, state, {
+                  automation: chosen!,
+                  group: chosenGroup,
+                  tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background),
+                  busy: this.busy.has(autoKey(chosen!)),
+                  step: (step, cx) => this.step(step, chosen!, cx),
+                  close: (cx) => {
+                    this.selectedAutomation = null
+                    cx.notify()
+                  },
+                }),
+              ),
           ),
         ),
     ]
