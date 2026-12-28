@@ -13,35 +13,40 @@
     {
       "t": 0.1,
       "type": "tap",
-      "key": "settings"
+      "key": "toggle-sidebar"
     },
     {
       "t": 0.6,
       "type": "tap",
-      "key": "settings-machines"
+      "key": "settings"
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "add-machine"
+      "key": "settings-machines"
     },
     {
       "t": 1.6,
+      "type": "tap",
+      "key": "add-machine"
+    },
+    {
+      "t": 2.1,
       "type": "type",
       "text": "box"
     },
     {
-      "t": 2.21,
+      "t": 2.71,
       "type": "key",
       "name": "Tab"
     },
     {
-      "t": 2.71,
+      "t": 3.21,
       "type": "type",
       "text": "me@box"
     },
     {
-      "t": 3.42,
+      "t": 3.92,
       "type": "key",
       "name": "Enter"
     }

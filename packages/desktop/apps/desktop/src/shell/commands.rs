@@ -3,17 +3,18 @@
 //!
 //! The commands of the window itself.
 
-use rune::Tx;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{PanelMode, STORE};
-use vibest_kernel::{App, Builder, Command};
+use vibest_client::store::STORE;
+use vibest_kernel::{Builder, Command};
 
 pub fn register(app: &mut Builder) {
     let commands = [
         Command::new("sidebar.toggle", "Show or hide the sidebar", super::reveal::toggle).keys(&["cmd+b"]),
-        Command::new("panel.toggle", "Show or hide the panel", toggle_panel)
-            .keys(&["cmd+shift+b"])
-            .when(|app| app[&STORE].group().is_some()),
+        Command::new("panel.toggle", "Show or hide the panel", |app, _| {
+            app[&STORE].toggle_side();
+        })
+        .keys(&["cmd+shift+b"])
+        .when(|app| app[&STORE].group().is_some() || app[&STORE].bot_pane().is_some()),
         Command::new("zoom.in", "Zoom in", |app, _| app[&FILES].zoom_by(1)),
         Command::new("zoom.out", "Zoom out", |app, _| app[&FILES].zoom_by(-1)),
         Command::new("zoom.reset", "Actual size", |app, _| app[&FILES].zoom_by(0)),
@@ -27,12 +28,4 @@ pub fn register(app: &mut Builder) {
     for command in commands {
         app.command(command);
     }
-}
-
-fn toggle_panel(app: &mut App, _: &mut Tx) {
-    let mode = match app[&STORE].panel_mode() {
-        PanelMode::Hidden => PanelMode::Split,
-        _ => PanelMode::Hidden,
-    };
-    app[&STORE].set_panel_mode(mode);
 }

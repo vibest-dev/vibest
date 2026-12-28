@@ -1,0 +1,119 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/send": {
+      "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=newer%3Ab1": {
+      "data": [],
+      "cursor": {
+        "previous": "newer:b1",
+        "next": null
+      }
+    }
+  },
+  "after": {
+    "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/send": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=newer%3Ab1": {
+            "data": [
+              {
+                "id": "inbox:93",
+                "role": "user",
+                "metadata": {
+                  "harness": "claude",
+                  "time": 1800000000000,
+                  "executionId": 44,
+                  "delivered": [
+                    {
+                      "messageId": 93,
+                      "text": "And the shop?"
+                    }
+                  ]
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "And the shop?"
+                  }
+                ]
+              }
+            ],
+            "cursor": {
+              "previous": "newer:b1",
+              "next": null
+            }
+          }
+        }
+      },
+      {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "parentSessionId": null,
+            "title": "Juno",
+            "agent": "juno",
+            "harness": "claude",
+            "provider": null,
+            "model": "opus",
+            "variant": null,
+            "runtime": "none",
+            "directory": "/home/me/.vibest/bots/juno",
+            "terminal": {
+              "runtime": "none",
+              "target": {
+                "pid": "4711"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": {
+              "executionId": 44,
+              "outcome": null,
+              "summary": "",
+              "endedAt": null
+            },
+            "state": "running",
+            "needs": null,
+            "createdAt": 1799784000000,
+            "activeAt": 1800000000000
+          }
+        },
+        "eventId": "evt_0000000000a1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 1.4,
+      "type": "type",
+      "text": "And the shop?"
+    },
+    {
+      "t": 1.9,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-writes\")",
+    "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\" and .label == \"Stop\")",
+    "[.elements[] | select(.text == \"And the shop?\")] | length == 1",
+    "all(.elements[]; (.text // \"\") | contains(\"Waiting for the next step\") | not)",
+    "any(.elements[]; .text == \"Juno is typing\")"
+  ],
+  "frames": {
+    "2.6": ["any(.elements[]; .key == \"chat-writes\")"]
+  }
+}

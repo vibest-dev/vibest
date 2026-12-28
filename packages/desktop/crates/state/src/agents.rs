@@ -84,8 +84,8 @@ impl Doing {
 
 /// What the agent in a pane does, for its conversation, where nothing depends on whether somebody has looked at it. None
 /// while its computer is away.
-pub fn agent_status(groups: &[ProjectGroup], pane: &RowId) -> Option<AgentStatus> {
-    let session = session_in(groups.iter().flat_map(|group| &group.sessions), pane);
+pub fn agent_status<'g>(groups: impl IntoIterator<Item = &'g ProjectGroup>, pane: &RowId) -> Option<AgentStatus> {
+    let session = session_in(groups.into_iter().flat_map(|group| &group.sessions), pane);
     session.filter(|session| !session.away).map(live_status)
 }
 

@@ -347,7 +347,7 @@ async fn a_state_file_of_the_present_client_is_read_and_written_as_it_is() {
     });
     store.restore(file.as_object().unwrap().clone());
     assert_eq!(store.group().unwrap().key, first);
-    assert!(!store.sidebar_open());
+    assert!(!store.sidebar_open(1200.));
     assert_eq!(Value::Object(store.saved()), file);
 }
 
@@ -379,7 +379,7 @@ async fn the_old_layout_goes_but_not_the_words_or_the_project_panel() {
         "untouched": {"name":"a"}
     });
     window.restore(old.as_object().unwrap().clone());
-    assert!(window.sidebar_open());
+    assert!(window.sidebar_open(1200.));
     assert_eq!(window.sidebar_width(), vibest_client::store::SIDEBAR_WIDTH);
     assert_eq!(
         window.project_color(window.group_of(&project).unwrap()),

@@ -181,6 +181,16 @@ impl Chat {
         }
     }
 
+    /// Whether a message of the person has no end yet: its turn goes on, or is still to begin.
+    pub fn is_owed(&self) -> bool {
+        let mut since = self
+            .messages
+            .iter()
+            .rev()
+            .take_while(|message| ended(message).is_none());
+        since.any(|message| message.role == Role::User)
+    }
+
     /// When the turn began that goes on: with its first message, or with the last one of the person where Vibest did not
     /// see it begin. None as long as no page has it: a message that was sent from here may still wait.
     fn began(&self) -> Option<i64> {
@@ -203,6 +213,13 @@ impl Chat {
     pub fn has_unsent(&self) -> bool {
         let is_unsent = |sent: &Sent| matches!(sent.way, Way::Sending | Way::Failed(_));
         self.sent.iter().any(is_unsent)
+    }
+
+    /// Whether the message with this id was sent from here and is still on its way to vibestd.
+    pub fn is_sending(&self, id: &str) -> bool {
+        let number = id.strip_prefix(SENT).and_then(|number| number.parse::<i64>().ok());
+        let is_it = |sent: &Sent| Some(-sent.id) == number && sent.way == Way::Sending;
+        self.sent.iter().any(is_it)
     }
 
     /// Shows a message that is sent now, and gives its number and its request: in the conversation when the agent rests,

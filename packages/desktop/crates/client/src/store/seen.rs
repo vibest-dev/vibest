@@ -8,6 +8,9 @@ use vibest_state::identity::RowId;
 /// A pane that shows a session, by a number that its feature gives it.
 pub type PaneId = u64;
 
+/// The page of a bot, which is one pane without a terminal.
+const BOT: PaneId = PaneId::MAX;
+
 impl Store {
     /// The pane shows its session as it is now, by the key a tab has for it, or does not.
     pub fn set_picture(&mut self, pane: PaneId, key: Option<RowId>) {
@@ -27,6 +30,8 @@ impl Store {
         if !self.visible || !has_focus {
             return vec![];
         }
-        self.pictures.iter().map(|(pane, key)| (*pane, key)).collect()
+        let bot = self.bot_pane().map(|bot| (BOT, bot));
+        let panes = self.pictures.iter().map(|(pane, key)| (*pane, key));
+        panes.chain(bot).collect()
     }
 }

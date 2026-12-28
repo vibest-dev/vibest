@@ -120,7 +120,10 @@ pub fn project_data(
 }
 
 /// Open attention across every project, in sidebar order.
-pub fn open_asks<'g, 's>(snapshot: &'s Snapshot, groups: &'g [ProjectGroup]) -> Vec<OpenAsk<'g, 's>> {
+pub fn open_asks<'g, 's>(
+    snapshot: &'s Snapshot,
+    groups: impl IntoIterator<Item = &'g ProjectGroup>,
+) -> Vec<OpenAsk<'g, 's>> {
     open_attention(groups, |member| attention_of(snapshot, member))
 }
 

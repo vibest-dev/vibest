@@ -21,6 +21,7 @@ icons! {
     CHEVRON_UP "chevron-up"
     CIRCLE_CHECK "circle-check"
     CIRCLE_X "circle-x"
+    CLOCK "clock"
     ELLIPSIS "ellipsis"
     EXTERNAL_LINK "external-link"
     EYE "eye"

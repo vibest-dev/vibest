@@ -15,6 +15,14 @@ pnpm --filter @vibest/website preview
 npx wrangler@4.177.0 dev                # in apps/website, after a build: the site as Cloudflare serves it
 ```
 
+## Landing page
+
+`src/landing`. The five scenes show the shop of the picture on the first screen: its agents, issues and branches. The
+model names in `Scenes.tsx` change with new models.
+
+The pictures are WebP files in `src/landing/media`. `public/card.jpg` is the exception: programs that show a link to the
+site ask for it by its address, and not all of them read WebP.
+
 ## Cloudflare
 
 `wrangler.jsonc` describes one Worker with static files only, at `vibest.dev` and `www.vibest.dev`. Cloudflare sends the

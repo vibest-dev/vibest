@@ -7,15 +7,20 @@
     {
       "t": 0.1,
       "type": "tap",
-      "key": "settings"
+      "key": "toggle-sidebar"
     },
     {
       "t": 0.6,
       "type": "tap",
-      "key": "settings-alerts"
+      "key": "settings"
     },
     {
       "t": 1.1,
+      "type": "tap",
+      "key": "settings-alerts"
+    },
+    {
+      "t": 1.6,
       "type": "tap",
       "key": "settings-look"
     }

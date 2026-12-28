@@ -256,7 +256,7 @@ pub struct OpenAsk<'g, 'a> {
 
 /// Open attention in sidebar order: group by group, member by member, each list in the order it was read.
 pub fn open_attention<'g, 'a>(
-    groups: &'g [ProjectGroup],
+    groups: impl IntoIterator<Item = &'g ProjectGroup>,
     list_of: impl Fn(&'g ProjectMember) -> Vec<Attention<'a>>,
 ) -> Vec<OpenAsk<'g, 'a>> {
     let mut open = vec![];
@@ -303,7 +303,11 @@ pub enum Needed<'a> {
 /// Everything that needs the person, over all projects: first what needs an answer, then what is done and not looked at,
 /// each with the longest waiting first. A session waits since its oldest open question, and without one since it was last
 /// active. What is on a machine that is away takes no answer, so it is left out.
-pub fn needed<'a>(state: &Watched, groups: &'a [ProjectGroup], asks: &[OpenAsk<'_, 'a>]) -> Vec<Needed<'a>> {
+pub fn needed<'a>(
+    state: &Watched,
+    groups: impl IntoIterator<Item = &'a ProjectGroup, IntoIter: Clone>,
+    asks: &[OpenAsk<'_, 'a>],
+) -> Vec<Needed<'a>> {
     let asks = asks.iter().map(|ask| ask.ask);
     let asks: Vec<Attention> = asks.filter(|ask| !is_disconnected(state, ask.environment_id)).collect();
     let since = |session: &Session| {
@@ -314,7 +318,7 @@ pub fn needed<'a>(state: &Watched, groups: &'a [ProjectGroup], asks: &[OpenAsk<'
         let asked = own.map(|ask| millis(&ask.info.created_at));
         asked.reduce(f64::min).unwrap_or(session.active_at())
     };
-    let sessions = groups.iter().flat_map(|group| &group.sessions);
+    let sessions = groups.into_iter().flat_map(|group| &group.sessions);
     let sessions = sessions.filter(|session| !is_disconnected(state, session.environment_id()));
     let sessions = sessions.filter_map(|session| Some((needs(session)?, session)));
     let waiting: Vec<&Session> = sessions
@@ -367,7 +371,7 @@ impl<'g> Waiting<'g, '_> {
 /// tells the one that started it. One on a machine that is away takes no answer, so it is left out.
 pub fn waiting<'g, 'a>(
     state: &Watched,
-    groups: &'g [ProjectGroup],
+    groups: impl IntoIterator<Item = &'g ProjectGroup>,
     asks: &[OpenAsk<'g, 'a>],
     has_question: impl Fn(&Session) -> bool,
 ) -> Vec<Waiting<'g, 'a>> {
@@ -378,7 +382,7 @@ pub fn waiting<'g, 'a>(
         })
     };
     let agents = groups
-        .iter()
+        .into_iter()
         .flat_map(|group| group.sessions.iter().map(move |session| (session, group)));
     let agents = agents
         .filter(|(session, _)| needs(session) == Some(SessionNeeds::Answer))

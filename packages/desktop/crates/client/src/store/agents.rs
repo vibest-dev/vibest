@@ -98,9 +98,9 @@ impl Store {
         self.leave(removed, Leave::Remove);
     }
 
-    /// The session of a pane, in whichever project it is.
+    /// The session of a pane, in whichever project it is, or the bot there.
     pub fn session_at(&self, pane: &RowId) -> Option<&Session> {
-        self.groups.iter().find_map(|group| session_of(group, pane))
+        self.everyone().find_map(|group| session_of(group, pane))
     }
 
     /// Whether a session has a tab or a pane.

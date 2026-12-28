@@ -348,6 +348,7 @@ pub fn takes_words(app: &App, pane: &Field) -> Option<&'static str> {
         return card.with_words().map(|_| match card.ask.plan() {
             Some(_) => "Or say what to change",
             None if matches!(pane, Field::Answer { .. }) => "What should it do instead?",
+            None if pane.row().is_some_and(|row| app[&STORE].bot(row).is_some()) => "Or say what to do instead",
             None => "Or tell the agent what to do instead",
         });
     };

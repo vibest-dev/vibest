@@ -9,8 +9,12 @@ pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-pub fn project_of<'g>(groups: &'g [ProjectGroup], environment_id: &str, project_id: &str) -> Option<&'g ProjectGroup> {
-    groups.iter().find(|group| {
+pub fn project_of<'g>(
+    groups: impl IntoIterator<Item = &'g ProjectGroup>,
+    environment_id: &str,
+    project_id: &str,
+) -> Option<&'g ProjectGroup> {
+    groups.into_iter().find(|group| {
         group
             .members
             .iter()

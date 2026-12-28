@@ -102,6 +102,17 @@ impl Session {
         self.environment_id() == environment_id && self.id() == session_id
     }
 
+    /// Whether it is a bot: vibestd runs it without a terminal, and it stands above all projects.
+    pub fn is_bot(&self) -> bool {
+        self.session.runtime.as_str() == "none"
+    }
+
+    /// Whether its last turn went well and it had nothing to tell. A vibestd that does not say so is never silent.
+    pub fn is_silent(&self) -> bool {
+        let last = self.session.execution.as_ref();
+        last.is_some_and(|last| last.outcome == Some(SessionExecutionOutcome::Completed) && last.summary.is_empty())
+    }
+
     pub fn is_live(&self) -> bool {
         let s = &self.session;
         // A session setting up its folder for a first task has no terminal yet.
@@ -235,6 +246,12 @@ impl Watched {
     pub(crate) fn keep_sessions(&mut self, keep: impl Fn(&Session) -> bool) {
         self.sessions.retain(&keep);
         self.earlier.retain(|_, s| keep(s));
+    }
+
+    /// The bots. One that rests is among the earlier ones: its program ends after a while and comes back with a message.
+    pub fn bots(&self) -> impl Iterator<Item = &Session> {
+        let earlier = self.earlier.values().map(AsRef::as_ref);
+        self.sessions.iter().chain(earlier).filter(|session| session.is_bot())
     }
 
     /// The session that started this one, which may have ended; None once it is archived.

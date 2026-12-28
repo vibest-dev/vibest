@@ -10,7 +10,7 @@ use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
 use vibest_state::terminal_tabs::CoreTerminals;
 
-use super::{Beside, PanelMode, Store, session_of};
+use super::{Beside, Page, PanelMode, Store, session_of};
 
 fn entry_of(group: &ProjectGroup, session: &Session) -> TabEntry {
     TabEntry {
@@ -145,9 +145,12 @@ impl Store {
         session_of(group, &tab.key())
     }
 
-    /// Shows a session and gives it the keyboard, in the panel that holds it or the last one used.
+    /// Shows a session and gives it the keyboard, in the panel that holds it or the last one used. A bot has a page.
     pub fn open_session(&mut self, environment_id: &str, session_id: &str) {
-        if let Some((project, entry)) = self.reveal_session(environment_id, session_id) {
+        let row = RowId::session(environment_id, session_id);
+        if self.bot(&row).is_some() {
+            self.show(Page::Bot { row });
+        } else if let Some((project, entry)) = self.reveal_session(environment_id, session_id) {
             self.activate(project, entry);
         }
     }

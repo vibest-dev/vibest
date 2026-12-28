@@ -1,0 +1,1154 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message": {
+      "data": [
+        {
+          "id": "idle:73",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 73,
+            "time": 1799963809000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799963800000,
+                "endedAt": 1799963809000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:247",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799963808000,
+            "executionId": 73
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "81 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:246",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799963800000,
+            "executionId": 73,
+            "delivered": [
+              {
+                "messageId": 246,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:245",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799963208000,
+            "executionId": 72
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "78 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:244",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799963200000,
+            "executionId": 72,
+            "delivered": [
+              {
+                "messageId": 244,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:243",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799962608000,
+            "executionId": 71
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "75 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:242",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799962600000,
+            "executionId": 71,
+            "delivered": [
+              {
+                "messageId": 242,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:241",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799962008000,
+            "executionId": 70
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "72 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:240",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799962000000,
+            "executionId": 70,
+            "delivered": [
+              {
+                "messageId": 240,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:239",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799961408000,
+            "executionId": 69
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "69 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:238",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799961400000,
+            "executionId": 69,
+            "delivered": [
+              {
+                "messageId": 238,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:237",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799960808000,
+            "executionId": 68
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "66 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:236",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799960800000,
+            "executionId": 68,
+            "delivered": [
+              {
+                "messageId": 236,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:235",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799960208000,
+            "executionId": 67
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "63 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:234",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799960200000,
+            "executionId": 67,
+            "delivered": [
+              {
+                "messageId": 234,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:233",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799959608000,
+            "executionId": 66
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "60 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:232",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799959600000,
+            "executionId": 66,
+            "delivered": [
+              {
+                "messageId": 232,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:231",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799959008000,
+            "executionId": 65
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "57 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:230",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799959000000,
+            "executionId": 65,
+            "delivered": [
+              {
+                "messageId": 230,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:229",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799958408000,
+            "executionId": 64
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "54 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:228",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799958400000,
+            "executionId": 64,
+            "delivered": [
+              {
+                "messageId": 228,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:227",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799957808000,
+            "executionId": 63
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "51 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:226",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799957800000,
+            "executionId": 63,
+            "delivered": [
+              {
+                "messageId": 226,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:225",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799957208000,
+            "executionId": 62
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "48 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:224",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799957200000,
+            "executionId": 62,
+            "delivered": [
+              {
+                "messageId": 224,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:223",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799956608000,
+            "executionId": 61
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "45 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:222",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799956600000,
+            "executionId": 61,
+            "delivered": [
+              {
+                "messageId": 222,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:221",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799956008000,
+            "executionId": 60
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "42 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:220",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799956000000,
+            "executionId": 60,
+            "delivered": [
+              {
+                "messageId": 220,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:219",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799955408000,
+            "executionId": 59
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "39 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:218",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799955400000,
+            "executionId": 59,
+            "delivered": [
+              {
+                "messageId": 218,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:217",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799954808000,
+            "executionId": 58
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "36 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:216",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799954800000,
+            "executionId": 58,
+            "delivered": [
+              {
+                "messageId": 216,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:215",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799954208000,
+            "executionId": 57
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "33 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:214",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799954200000,
+            "executionId": 57,
+            "delivered": [
+              {
+                "messageId": 214,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:213",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799953608000,
+            "executionId": 56
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "30 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:212",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799953600000,
+            "executionId": 56,
+            "delivered": [
+              {
+                "messageId": 212,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:211",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799953008000,
+            "executionId": 55
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "27 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:210",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799953000000,
+            "executionId": 55,
+            "delivered": [
+              {
+                "messageId": 210,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:209",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799952408000,
+            "executionId": 54
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "24 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:208",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799952400000,
+            "executionId": 54,
+            "delivered": [
+              {
+                "messageId": 208,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:207",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799951808000,
+            "executionId": 53
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "21 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:206",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799951800000,
+            "executionId": 53,
+            "delivered": [
+              {
+                "messageId": 206,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:205",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799951208000,
+            "executionId": 52
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "18 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:204",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799951200000,
+            "executionId": 52,
+            "delivered": [
+              {
+                "messageId": 204,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:203",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799950608000,
+            "executionId": 51
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "15 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:202",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799950600000,
+            "executionId": 51,
+            "delivered": [
+              {
+                "messageId": 202,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:201",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799950008000,
+            "executionId": 50
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "12 orders today, and none of them waits for you."
+            }
+          ]
+        },
+        {
+          "id": "inbox:200",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799950000000,
+            "executionId": 50,
+            "delivered": [
+              {
+                "messageId": 200,
+                "text": "How many orders so far?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "How many orders so far?"
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": "newer:b1",
+        "next": "older:s1"
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=older%3As1": {
+      "data": [
+        {
+          "id": "idle:40",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 40,
+            "time": 1799906409000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799906400000,
+                "endedAt": 1799906409000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:85",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799906408000,
+            "executionId": 40
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I will, from tomorrow on. When nothing happened, I stay quiet."
+            }
+          ]
+        },
+        {
+          "id": "inbox:84",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799906400000,
+            "executionId": 40,
+            "delivered": [
+              {
+                "messageId": 84,
+                "text": "Hi Juno. Tell me every weekday at nine what happened over night."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Hi Juno. Tell me every weekday at nine what happened over night."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "next": null
+      }
+    },
+    "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/mark-seen": {
+      "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+    }
+  },
+  "after": {
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=older%3As1": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=newer%3Ab1": {
+            "data": [
+              {
+                "id": "idle:90",
+                "role": "system",
+                "metadata": {
+                  "harness": "claude",
+                  "executionId": 90,
+                  "time": 1799999941000
+                },
+                "parts": [
+                  {
+                    "type": "data-vibest-idle",
+                    "data": {
+                      "outcome": "completed",
+                      "allocatedAt": 1799999932000,
+                      "endedAt": 1799999941000,
+                      "files": [],
+                      "commands": {
+                        "total": 0,
+                        "failed": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "inbox:300",
+                "role": "assistant",
+                "metadata": {
+                  "harness": "claude",
+                  "time": 1799999940000,
+                  "executionId": 90
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "The gift cards are sold out."
+                  }
+                ]
+              }
+            ],
+            "cursor": {
+              "previous": "newer:b1",
+              "next": null
+            }
+          }
+        }
+      },
+      {
+        "type": "session.message.updated",
+        "data": {
+          "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+        },
+        "eventId": "evt_0000000000b1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "parentSessionId": null,
+            "title": "Juno",
+            "agent": "juno",
+            "harness": "claude",
+            "provider": null,
+            "model": "opus",
+            "variant": null,
+            "runtime": "none",
+            "directory": "/home/me/.vibest/bots/juno",
+            "terminal": {
+              "runtime": "none",
+              "target": {
+                "pid": "4711"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": {
+              "executionId": 90,
+              "outcome": "completed",
+              "summary": "The gift cards are sold out.",
+              "endedAt": 1799999941000
+            },
+            "state": "open",
+            "needs": "look",
+            "createdAt": 1799784000000,
+            "activeAt": 1799998800000
+          }
+        },
+        "eventId": "evt_0000000000b2FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/mark-seen": [
+      {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "parentSessionId": null,
+            "title": "Juno",
+            "agent": "juno",
+            "harness": "claude",
+            "provider": null,
+            "model": "opus",
+            "variant": null,
+            "runtime": "none",
+            "directory": "/home/me/.vibest/bots/juno",
+            "terminal": {
+              "runtime": "none",
+              "target": {
+                "pid": "4711"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": {
+              "executionId": 90,
+              "outcome": "completed",
+              "summary": "The gift cards are sold out.",
+              "endedAt": 1799999941000
+            },
+            "state": "open",
+            "needs": null,
+            "createdAt": 1799784000000,
+            "activeAt": 1799998800000
+          }
+        },
+        "eventId": "evt_0000000000b3FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 1.6,
+      "type": "wheel",
+      "key": "chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu",
+      "dy": 9000
+    },
+    {
+      "t": 2.8,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 4.0,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\" and .label == \"Juno\")",
+    "any(.elements[]; .text == \"The gift cards are sold out.\")",
+    "all(.elements[]; .key != \"chat-to-end-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")"
+  ],
+  "frames": {
+    "2.6": [
+      "any(.elements[]; .text == \"1 new message\")",
+      "any(.elements[]; .key == \"bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\" and .label == \"Juno, new message\")"
+    ],
+    "3.8": [
+      "any(.elements[]; .key == \"bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\" and .label == \"Juno, new message\")"
+    ]
+  }
+}

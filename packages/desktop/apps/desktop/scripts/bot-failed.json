@@ -1,0 +1,428 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message": {
+      "data": [
+        {
+          "id": "idle:44",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 44,
+            "time": 1799999949000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "failed",
+                "allocatedAt": 1799999940000,
+                "endedAt": 1799999949000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                },
+                "error": {
+                  "message": "Claude's limit is used up until 14:00."
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:93",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999940000,
+            "executionId": 44,
+            "delivered": [
+              {
+                "messageId": 93,
+                "text": "And the shop?"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "And the shop?"
+            }
+          ]
+        },
+        {
+          "id": "idle:43",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 43,
+            "time": 1799998801000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799998793000,
+                "endedAt": 1799998801000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:91",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799998800000,
+            "executionId": 43
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Gift cards are ready to read: #218."
+            }
+          ]
+        },
+        {
+          "id": "idle:42",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 42,
+            "time": 1799992951000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799992920000,
+                "endedAt": 1799992951000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:89",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992950000,
+            "executionId": 42
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I asked [Fix the retry test](vibest:ses_2ab7c0315001Qm4RtY8uIoPaSd) in **shop**. I will write when there is something to see."
+            }
+          ]
+        },
+        {
+          "id": "inbox:88",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992924000,
+            "executionId": 42
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "One moment."
+            }
+          ]
+        },
+        {
+          "id": "inbox:87",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992920000,
+            "executionId": 42,
+            "delivered": [
+              {
+                "messageId": 87,
+                "text": "Nice. Please start with the gift cards."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Nice. Please start with the gift cards."
+            }
+          ]
+        },
+        {
+          "id": "idle:41",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 41,
+            "time": 1799992801000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799992791000,
+                "endedAt": 1799992801000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:86",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992800000,
+            "executionId": 41
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Good morning. [Fix the retry test](vibest:ses_2ab7c0315001Qm4RtY8uIoPaSd) is done, and the change is ready for you to read. Nothing else waits for you."
+            }
+          ]
+        },
+        {
+          "id": "idle:40",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 40,
+            "time": 1799906409000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799906400000,
+                "endedAt": 1799906409000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:85",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799906408000,
+            "executionId": 40
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I will, from tomorrow on. When nothing happened, I stay quiet."
+            }
+          ]
+        },
+        {
+          "id": "inbox:84",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799906400000,
+            "executionId": 40,
+            "delivered": [
+              {
+                "messageId": 84,
+                "text": "Hi Juno. Tell me every weekday at nine what happened over night."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Hi Juno. Tell me every weekday at nine what happened over night."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": "newer:b1",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=newer%3Ab1": {
+      "data": [],
+      "cursor": {
+        "previous": "newer:b1",
+        "next": null
+      }
+    },
+    "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/send": {
+      "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+    }
+  },
+  "after": {
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message": [
+      {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "parentSessionId": null,
+            "title": "Juno",
+            "agent": "juno",
+            "harness": "claude",
+            "provider": null,
+            "model": "opus",
+            "variant": null,
+            "runtime": "none",
+            "directory": "/home/me/.vibest/bots/juno",
+            "terminal": {
+              "runtime": "none",
+              "target": {
+                "pid": "4711"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": {
+              "executionId": 44,
+              "outcome": "failed",
+              "summary": "Claude's limit is used up until 14:00.",
+              "endedAt": 1799999949000
+            },
+            "state": "open",
+            "needs": "look",
+            "createdAt": 1799784000000,
+            "activeAt": 1799998800000
+          }
+        },
+        "eventId": "evt_0000000000a2FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/send": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=newer%3Ab1": {
+            "data": [
+              {
+                "id": "inbox:94",
+                "role": "user",
+                "metadata": {
+                  "harness": "claude",
+                  "time": 1800000000000,
+                  "executionId": 45,
+                  "delivered": [
+                    {
+                      "messageId": 94,
+                      "text": "And the shop?"
+                    }
+                  ]
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "And the shop?"
+                  }
+                ]
+              }
+            ],
+            "cursor": {
+              "previous": "newer:b1",
+              "next": null
+            }
+          }
+        }
+      },
+      {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "parentSessionId": null,
+            "title": "Juno",
+            "agent": "juno",
+            "harness": "claude",
+            "provider": null,
+            "model": "opus",
+            "variant": null,
+            "runtime": "none",
+            "directory": "/home/me/.vibest/bots/juno",
+            "terminal": {
+              "runtime": "none",
+              "target": {
+                "pid": "4711"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": {
+              "executionId": 44,
+              "outcome": null,
+              "summary": "",
+              "endedAt": null
+            },
+            "state": "running",
+            "needs": null,
+            "createdAt": 1799784000000,
+            "activeAt": 1800000000000
+          }
+        },
+        "eventId": "evt_0000000000a1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 2,
+      "type": "tap",
+      "key": "chat-try-again"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"Juno cannot answer: Claude's limit is used up until 14:00.\"))",
+    "all(.elements[]; .key != \"chat-try-again\")",
+    "any(.elements[]; .key == \"chat-writes\")",
+    "[.elements[] | select(.text == \"And the shop?\")] | length == 2"
+  ],
+  "frames": {
+    "1.6": [
+      "any(.elements[]; (.text // \"\") | contains(\"Juno cannot answer: Claude's limit is used up until 14:00.\"))",
+      "any(.elements[]; .key == \"chat-try-again\")",
+      "all(.elements[]; .key != \"chat-writes\")"
+    ]
+  }
+}

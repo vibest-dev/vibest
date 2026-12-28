@@ -1,0 +1,146 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/mark-seen": {
+      "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+    }
+  },
+  "after": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": [
+      {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "parentSessionId": null,
+            "title": "Juno",
+            "agent": "juno",
+            "harness": "claude",
+            "provider": null,
+            "model": "opus",
+            "variant": null,
+            "runtime": "none",
+            "directory": "/home/me/.vibest/bots/juno",
+            "terminal": {
+              "runtime": "none",
+              "target": {
+                "pid": "4711"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": {
+              "executionId": 43,
+              "outcome": "completed",
+              "summary": "Gift cards are ready to read: #218.",
+              "endedAt": 1799998800000
+            },
+            "state": "open",
+            "needs": "look",
+            "createdAt": 1799784000000,
+            "activeAt": 1799998800000
+          }
+        },
+        "eventId": "evt_0000000000a4FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ],
+    "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/mark-seen": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=newer%3Ab1": {
+            "data": [
+              {
+                "id": "idle:47",
+                "role": "system",
+                "metadata": {
+                  "harness": "claude",
+                  "executionId": 47,
+                  "time": 1799999942000
+                },
+                "parts": [
+                  {
+                    "type": "data-vibest-idle",
+                    "data": {
+                      "outcome": "completed",
+                      "allocatedAt": 1799999933000,
+                      "endedAt": 1799999942000,
+                      "files": [],
+                      "commands": {
+                        "total": 0,
+                        "failed": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "inbox:99",
+                "role": "assistant",
+                "metadata": {
+                  "harness": "claude",
+                  "time": 1799999941000,
+                  "executionId": 47
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Shall I write to Mara, or will you?"
+                  }
+                ]
+              },
+              {
+                "id": "inbox:98",
+                "role": "assistant",
+                "metadata": {
+                  "harness": "claude",
+                  "time": 1799999910000,
+                  "executionId": 47
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "The payments page works again: a certificate had run out."
+                  }
+                ]
+              }
+            ],
+            "cursor": {
+              "previous": "newer:b1",
+              "next": null
+            }
+          }
+        }
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-new\")",
+    "first(.elements[] | select(.text == \"New messages\") | .rect[1]) as $new | [.elements[] | select(.text == \"The payments page works again: a certificate had run out.\") | .rect[1] > $new] == [true]",
+    "any(.elements[]; .text == \"Shall I write to Mara, or will you?\")"
+  ],
+  "frames": {
+    "1.4": ["all(.elements[]; .key != \"chat-new\")"],
+    "3.5": ["any(.elements[]; .key == \"chat-new\")"]
+  }
+}

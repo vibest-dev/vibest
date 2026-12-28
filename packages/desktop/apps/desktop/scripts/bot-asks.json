@@ -1,0 +1,346 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": null,
+          "title": "Fix the retry test",
+          "agent": "general",
+          "harness": "claude",
+          "provider": null,
+          "model": "claude-opus-5-6",
+          "variant": "high",
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t1"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799996400000,
+          "activeAt": 1799996400000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "title": "Check the retry",
+          "agent": "reviewer",
+          "harness": "claude",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t2"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999400000,
+          "activeAt": 1799999400000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+          "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+          "parentSessionId": null,
+          "title": "Juno",
+          "agent": "juno",
+          "harness": "claude",
+          "provider": null,
+          "model": "opus",
+          "variant": null,
+          "runtime": "none",
+          "directory": "/home/me/.vibest/bots/juno",
+          "terminal": {
+            "runtime": "none",
+            "target": {
+              "pid": "4711"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 43,
+            "outcome": "completed",
+            "summary": "Gift cards are ready to read: #218.",
+            "endedAt": 1799998800000
+          },
+          "state": "open",
+          "needs": "answer",
+          "createdAt": 1799784000000,
+          "activeAt": 1799998800000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_2ab7c0900001JunoJunoJunoJu",
+          "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+          "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+          "issueId": null,
+          "summary": "The gift cards are ready. Shall I merge them?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999400000,
+          "updatedAt": 1799999400000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001 prj_2ab7c0000002JunoJunoJunoJu": {
+      "data": [
+        {
+          "attentionId": "att_2ab7c0900001JunoJunoJunoJu",
+          "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+          "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+          "issueId": null,
+          "summary": "The gift cards are ready. Shall I merge them?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999400000,
+          "updatedAt": 1799999400000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_2ab7c0900001JunoJunoJunoJu/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {},
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "One page and one button in **shop**. All checks pass."
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["yes", "later"]
+              },
+              {
+                "id": "yes-label",
+                "component": "Text",
+                "text": "Merge it"
+              },
+              {
+                "id": "yes",
+                "component": "Button",
+                "child": "yes-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Merge it."
+                  }
+                }
+              },
+              {
+                "id": "later-label",
+                "component": "Text",
+                "text": "Not yet"
+              },
+              {
+                "id": "later",
+                "component": "Button",
+                "child": "later-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not yet."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=newer%3Ab1": {
+      "data": [],
+      "cursor": {
+        "previous": "newer:b1",
+        "next": null
+      }
+    }
+  },
+  "after": {
+    "POST /api/attention/resolve": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=newer%3Ab1": {
+            "data": [
+              {
+                "id": "inbox:93",
+                "role": "user",
+                "metadata": {
+                  "harness": "claude",
+                  "time": 1800000000000,
+                  "executionId": 44,
+                  "delivered": [
+                    {
+                      "messageId": 93,
+                      "text": "Re: \"The gift cards are ready. Shall I merge them?\"\nMerge it."
+                    }
+                  ]
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Re: \"The gift cards are ready. Shall I merge them?\"\nMerge it."
+                  }
+                ]
+              }
+            ],
+            "cursor": {
+              "previous": "newer:b1",
+              "next": null
+            }
+          }
+        }
+      },
+      {
+        "type": "session.inbox.enqueued",
+        "durable": {
+          "aggregateId": "ses_2ab7c0b07001JunoJunoJunoJu",
+          "seq": 1,
+          "version": 4
+        },
+        "data": {
+          "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+          "messageId": 93,
+          "sender": {
+            "type": "user"
+          },
+          "text": "Re: \"The gift cards are ready. Shall I merge them?\"\nMerge it.",
+          "delivery": "steer",
+          "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001"
+        },
+        "eventId": "evt_0000000000b0FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      {
+        "type": "attention.updated",
+        "data": {
+          "attention": {
+            "attentionId": "att_2ab7c0900001JunoJunoJunoJu",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+            "issueId": null,
+            "summary": "The gift cards are ready. Shall I merge them?",
+            "ui": null,
+            "createdAt": 1799999400000,
+            "updatedAt": 1800000000000,
+            "resolvedAt": 1800000000000
+          }
+        },
+        "eventId": "evt_0000000000b1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      {
+        "type": "session.updated",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "parentSessionId": null,
+            "title": "Juno",
+            "agent": "juno",
+            "harness": "claude",
+            "provider": null,
+            "model": "opus",
+            "variant": null,
+            "runtime": "none",
+            "directory": "/home/me/.vibest/bots/juno",
+            "terminal": {
+              "runtime": "none",
+              "target": {
+                "pid": "4711"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": {
+              "executionId": 44,
+              "outcome": null,
+              "summary": "",
+              "endedAt": null
+            },
+            "state": "running",
+            "needs": null,
+            "createdAt": 1799784000000,
+            "activeAt": 1800000000000
+          }
+        },
+        "eventId": "evt_0000000000a1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 2,
+      "type": "tap",
+      "key": "att-att_2ab7c0900001JunoJunoJunoJu-yes"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"The gift cards are ready. Shall I merge them?\"))",
+    "all(.elements[]; (.text // \"\") | contains(\"One page and one button\") | not)",
+    "all(.elements[]; .key != \"att-att_2ab7c0900001JunoJunoJunoJu-yes\")",
+    "any(.elements[]; .text == \"Merge it.\")",
+    "all(.elements[]; (.text // \"\") | contains(\"Re: \") | not)",
+    "any(.elements[]; .key == \"chat-writes\")"
+  ],
+  "frames": {
+    "1.6": [
+      "any(.elements[]; (.text // \"\") | contains(\"The gift cards are ready. Shall I merge them?\"))",
+      "any(.elements[]; (.text // \"\") | contains(\"One page and one button in\"))",
+      "any(.elements[]; .key == \"att-att_2ab7c0900001JunoJunoJunoJu-yes\")",
+      "any(.elements[]; .key == \"att-att_2ab7c0900001JunoJunoJunoJu-later\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Needs you\"))"
+    ]
+  }
+}

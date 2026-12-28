@@ -220,7 +220,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 			return entryOutcome{}, err
 		}
 		if ui.IsInteractive() {
-			if err := refuseWithoutHarness(client, cmd.Harness, ctx.Env.Home); err != nil {
+			if err := refuseWithoutHarness(client, cmd, ctx.Env.Home); err != nil {
 				return entryOutcome{}, err
 			}
 		}
@@ -254,7 +254,7 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	}
 	_, hasDefaultAgent := setting(savedDefaults(ctx.Env.Home).DefaultVibestAgent)
 	if cmd.Agent == nil && !hasDefaultAgent && harnessSession == api.EntryHarnessSessionNew && ui.IsInteractive() {
-		if err := refuseWithoutHarness(client, cmd.Harness, ctx.Env.Home); err != nil {
+		if err := refuseWithoutHarness(client, cmd, ctx.Env.Home); err != nil {
 			return entryOutcome{}, err
 		}
 		picked, err := chooseAgent(client, ui, "Agent for this session:")
@@ -270,6 +270,9 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		return claimEntry(client, cmd, ui, ctx, placed, harness, harnessSession, sessionID)
 	}
 	outcome, err := start(cmd.Harness)
+	if harnessSession == api.EntryHarnessSessionNew {
+		err = withInstallCommand(client, err)
+	}
 	if !isNoHarnessChosen(err) || !ui.IsInteractive() {
 		return outcome, err
 	}

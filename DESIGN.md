@@ -168,6 +168,7 @@ opacity:
   scrim: 0.32 # follows dialog-backdrop.scrim
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
+  bubble: 0.12 # follows chat-bubble.outgoing
   sidebar_active_dark: 0.12 # ours
 components:
   pane:
@@ -250,6 +251,21 @@ components:
     height: 44px # ours
     rounded: "{rounded.xl}" # follows
     padding: "{spacing.2}" # follows
+  chat-bubble:
+    rounded: "{rounded.2xl}" # follows
+    corner: "{rounded.md}" # follows
+    paddingX: 14px # follows
+    paddingY: 10px # follows
+  chat-message:
+    avatar: 28px # follows
+    gap: 20px # follows
+  chat-date-pill:
+    height: 24px # follows
+    padding: "{spacing.2}" # follows
+    typography: "{typography.xs_medium}" # follows
+  chat-typing-indicator:
+    paddingX: "{spacing.3}" # follows
+    paddingY: 14px # follows
   checkbox:
     size: 16px # follows
     rounded: "{rounded.xs}" # follows
@@ -400,7 +416,7 @@ The steps of `spacing`, and nothing between them.
 
 Corners run parallel: what stands closer than `2` to the edge that holds it takes that radius less the distance, and at least
 `xs`. A menu `lg` with `1` around a row: `sm`. A track `lg` with `0.5` around an item: `md`. A tab `md` with `1` around the
-button: `xs`. Capsules are only the switch, and dots.
+button: `xs`. Capsules are only the switch, dots, and in the talk with a bot the day, the way to the end and the button that sends.
 
 ## Components
 
@@ -433,6 +449,10 @@ the 50 % that Rune's kit fixes.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
+- **Talk with a bot.** As the chat of coss ui: bubbles without a line, the bot's on `accent` at the left, the person's on
+  `foreground` at `opacity.bubble` at the right, `1` apart in a group and `gap` between groups. The first of a group has the
+  smaller corner, and at the bot's its face and name; the last has the time, in `xs` where coss ui has 10 points. The chat with
+  an agent has no bubbles.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
 - **Card.** `card` with a line, no shadow. The heading over it begins where its words do, not at its line. In a column
   it stands `1` from the edges. In the chat its words begin `3` from the line at the sides, as in a field.

@@ -25,9 +25,9 @@ impl Store {
     /// What stands on the page Attention, the newest first, without what was answered here.
     pub fn waiting(&self) -> Vec<Waiting<'_, '_>> {
         // An agent whose item was answered here waits no more, also before vibestd says so.
-        let asks = open_asks(&self.snapshot, &self.groups);
+        let asks = open_asks(&self.snapshot, self.everyone());
         let has_question = |session: &Session| !self.all_asked(&session.key()).is_empty();
-        let mut all = waiting(&self.snapshot.state, &self.groups, &asks, has_question);
+        let mut all = waiting(&self.snapshot.state, self.everyone(), &asks, has_question);
         all.retain(|each| match each {
             Waiting::Item(ask) => !self.answered.contains(&ask_key(ask.ask.environment_id, ask.ask.info)),
             Waiting::Agent { .. } => true,
@@ -61,8 +61,8 @@ impl Store {
     /// last one to the first. `selected` is what the page Attention has selected.
     pub fn go_to_next_needed(&mut self, selected: Option<&AskKey>) -> Next {
         let asks = self.open_asks();
-        let all = needed(&self.snapshot.state, &self.groups, &asks);
-        let pane = self.shown_key();
+        let all = needed(&self.snapshot.state, self.everyone(), &asks);
+        let pane = self.shown_key().or_else(|| self.bot_pane().cloned());
         let ask = selected.filter(|_| self.page == Page::Attention);
         let shown = all.iter().position(|each| match each {
             Needed::Session(each) => pane.as_ref() == Some(&each.key()),

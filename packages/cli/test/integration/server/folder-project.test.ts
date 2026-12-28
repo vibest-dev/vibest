@@ -184,6 +184,25 @@ describe("a project that is not a git repository", () => {
   )
 
   test(
+    "a repository directly in the home folder does not make the home folder a project",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const projectStore = yield* ProjectStore.Service
+      const { folder: home } = yield* folderWithNotes
+      const atHome = Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home })))
+      const shop = `${home}/shop`
+      yield* fs.makeDirectory(shop)
+      yield* (yield* FakeGit).repository(shop)
+      assert.strictEqual(
+        renderError(yield* Effect.flip(locateOrFolder(projectStore, home).pipe(atHome))),
+        `ProjectFolderRefused: ${home} cannot be a project: it holds all your other folders\nNext: Go to the folder you want to work in and open that one; nothing was recorded.`,
+      )
+      assert.isUndefined(yield* locateProject(projectStore, home).pipe(atHome))
+      assert.strictEqual((yield* locateOrFolder(projectStore, shop).pipe(atHome)).root, shop)
+    }),
+  )
+
+  test(
     "project move continues a renamed folder",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

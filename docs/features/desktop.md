@@ -8,9 +8,10 @@ works with vibest 0.0.6 or later; how it is built and tried is in its [README](.
 
 One window: the sidebar with the sessions of each project, the panels that show them, and the project's right side. The
 sidebar and the right side hide, the right side can fill the window, and a drag changes their widths. In a narrow window
-first the sidebar gives way, then the conversation and the right side, and every button stays inside. Closing the window
-hides it and quitting ends the app; both leave every terminal and agent running. The next start shows the same page,
-sessions, panels and widths.
+first the sidebar gets narrower, then it goes and comes back when the right side is hidden or the window is wider; to show
+it there hides the right side. After that the conversation and the right side give way, and every button stays inside.
+Closing the window hides it and quitting ends the app; both leave every terminal and agent running. The next start shows
+the same page, sessions, panels and widths.
 
 The app has two shortcuts of its own: Cmd+B shows or hides the sidebar, and Cmd+Shift+B shows or hides the panel.
 Both are in View and work while typing in a field or terminal. Shortcuts are fixed. The standard Mac keys work too:
@@ -72,6 +73,35 @@ The button beside the heading asks for a folder and makes it a project on this c
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
 colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
 
+## Bots
+
+A bot is one conversation above all projects. Bots stand above Pinned and Projects in the sidebar, each with its
+face and name, in at most a quarter of its height, and then scroll; without one there is no such heading. The row says
+"Needs you" while the bot waits for an answer, and has a dot while something it wrote was not read. A press opens the
+conversation. It has no terminal and no button for one. Going back to a project shows that one as it was left.
+
+Only messages show there, in bubbles: the bot's on the left and yours on the right. What one side says in one go stands
+together, the bot's face and name over the first and the time under the last, and each day has its name. A long message shows
+its beginning and "Show more". Under the pointer a message has a button that copies it as it was written. What came while you
+looked elsewhere stands under "New messages", and further up in the conversation a button leads back to the end and counts what
+is new there.
+
+What the bot does meanwhile is not told: "Juno is typing" stands there while it works on a message of yours, and nothing while
+an agent or an automation woke it. Enter sends, Shift+Enter begins a new line, and a message goes into the turn that runs. One
+that did not get there stays where it was said, with the reason, "Retry" and "Edit". When no answer comes, one line says why,
+"Juno cannot answer: Claude's limit is used up until 14:00.", with "Try again" under it until something else is said. While
+vibest does not answer, a line above the field says so. A permission is asked for above the field, as an agent asks, and in
+Attention. The name of a conversation in what it writes is a link to it.
+
+What a bot asks in Attention is a message too, with its buttons under it. A button answers it, and so do words written in
+the conversation while it is the only open question. It is the same item in both places: answered in one, it is answered
+in the other. Then it stays among the messages without its buttons.
+
+The right side of a bot has what the bot does by itself: when, what, and the next time, each with a switch that pauses it.
+To add or change one, tell the bot. It is hidden at first, and stays shown or hidden apart from the panel of the projects.
+
+A bot is no project: the pages that list projects, sessions and agents leave it out, and so does the Herdr layout.
+
 ## Sessions and panels
 
 The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
@@ -88,9 +118,9 @@ the archived session leaves the lists.
 
 The card of a project ends with three buttons. Agent lists the harnesses that are installed on the machine where the
 project starts them, and below them each other machine of the project, with a terminal and its own harnesses. Terminal
-opens a terminal at once, where Agent starts its harnesses. What is chosen shows alone. Task, and "New session" in the
-menu File, open the start page instead: it takes a task, with files and pictures as in a conversation, and starts a
-session with the harness, the role, the model, on the machine and in the project chosen there. A role that names a
+opens a terminal at once, where Agent starts its harnesses. What is chosen shows alone. Task, and "Start with a task…" in
+the menu File, open the start page instead: it takes a task, with files and pictures as in a conversation, and starts
+a session with the harness, the role, the model, on the machine and in the project chosen there. A role that names a
 harness and a model brings them along. The page stays in the panel it was opened in, also while another one is in use.
 Its session opens alone, and takes neither the window nor the keyboard when you are elsewhere by then. A draft stays
 with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the
@@ -307,9 +337,10 @@ Automation lists every automation with its next run, and one can be paused, resu
 the session that it sends to. Of those that finished it lists the last three, and the rest after a click.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
-a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a
-conversation, the buttons under the changes. An agent that another one started is announced only when it asks you
-something: that it finished or failed goes to the agent that started it.
+a click goes there. A turn that went well and ended without a word has no sound, and of a bot no message either. It never
+lies over what you answer or write with: the answer on Attention, the field of a conversation, the buttons under the
+changes. An agent that another one started is announced only when it asks you something: that it finished or failed goes
+to the agent that started it.
 
 ## Settings
 

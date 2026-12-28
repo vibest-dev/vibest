@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use vibest_api::types::SessionNeeds;
-use vibest_client::alerts::{News, news};
+use vibest_client::alerts::{News, news, sound_of};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::live::{Live, Snapshot};
 use vibest_state::identity::RowId;
@@ -82,6 +82,36 @@ async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
     let pane = agent.key();
     assert_eq!(told(&works, &asks, &[&pane]), []);
     assert_eq!(told(&works, &finished, &[&pane]), []);
+}
+
+#[tokio::test]
+async fn a_turn_that_says_nothing_ends_without_a_sound_and_of_a_bot_without_a_word() {
+    let listed = listed().await;
+    let with = |needs: Option<SessionNeeds>, runtime: &str, outcome: &str, summary: &str| {
+        let mut snapshot = listed.clone();
+        let mut sessions = snapshot.state.sessions.iter_mut();
+        let session = sessions.find(|session| is_main(session)).unwrap();
+        session.session.needs = Some(needs);
+        session.status = AgentStatus::Idle;
+        session.session.runtime = runtime.into();
+        let last = json!({ "executionId": 1, "outcome": outcome, "summary": summary, "endedAt": 1 });
+        session.session.execution = serde_json::from_value(last).unwrap();
+        snapshot
+    };
+    let ended = |runtime, outcome, summary| {
+        let (before, after) = (
+            with(None, runtime, outcome, summary),
+            with(Some(SessionNeeds::Look), runtime, outcome, summary),
+        );
+        let news = news(&before, &after, &[]);
+        (news.first().map(|(news, _)| *news), sound_of(&news))
+    };
+    let (finished, needs_you) = (Some(News::Finished), Some(News::NeedsYou));
+    assert_eq!(ended("hc", "completed", "Done."), (finished, finished));
+    assert_eq!(ended("hc", "completed", ""), (finished, None));
+    assert_eq!(ended("none", "completed", "Done."), (finished, finished));
+    assert_eq!(ended("none", "completed", ""), (None, None));
+    assert_eq!(ended("none", "failed", ""), (needs_you, needs_you));
 }
 
 #[tokio::test]

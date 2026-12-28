@@ -1,12 +1,14 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
 //! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
-//! itself. The tab Attention of a project's panel is that page for one project.
+//! itself. The tab Attention of a project's panel is that page for one project; beside a bot stands what that one does by
+//! itself, and a question of it is answered in its conversation.
 
 #![forbid(unsafe_code)]
 
 mod attention;
 mod automation;
+mod bot;
 mod form;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
@@ -15,9 +17,11 @@ use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::model::Session;
 use vibest_state::panel_data::LOADING;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::watch::{List, is_reading, unread_lines};
+use vibest_ui::apps::{self, row_of};
 use vibest_ui::messages;
 use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
@@ -27,9 +31,10 @@ use vibest_ui::style::{
     TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::tile::project_tile;
+use vibest_ui::tile::{bot_face, project_tile};
 
-pub use attention::{show_ask, tab};
+pub use attention::{question, show_ask, tab};
+pub use bot::beside;
 
 const PAGE_X: f32 = SPACING_4;
 const LIST_WIDTH: f32 = SIZE_LIST;
@@ -77,18 +82,19 @@ pub fn register(app: &mut Builder) {
 /// The page Attention or Automation under the window's first bar.
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     match app[&STORE].page() {
-        Page::Automation => automation::view(app, &cx.kit(), bar),
+        Page::Automation => automation::view(app, cx, bar),
         _ => attention::view(app, cx, bar),
     }
 }
 
 /// The page Automation: its title level with the traffic lights, its one-line description, which machines could not say
 /// their part of its list, then its body.
-fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, body: El, k: &Kit) -> El {
+fn page(app: &App, cx: &Cx<App>, bar: El, (title, description): (&str, &str), list: &List, body: El) -> El {
+    let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let title = text(title).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
-    let bar = match store.sidebar_open() {
+    let bar = match store.sidebar_open(cx.window_size().0) {
         true => bar.pl(PAGE_X),
         false => bar,
     };
@@ -177,8 +183,19 @@ fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) ->
 }
 
 fn tile(app: &App, group: &ProjectGroup) -> El {
+    if group.is_bot() {
+        return bot_face(&group.name, TILE);
+    }
     let store = &app[&STORE];
     project_tile(app, &group.name, store.project_color(group), store.favicon(group), TILE)
+}
+
+/// The mark of who asks: the program of an agent, or the face of a bot.
+fn mark_of(session: &Session, size: f32, k: &Kit) -> El {
+    match session.is_bot() {
+        true => bot_face(&session.session.title, size),
+        false => apps::tile(row_of(&session.session.harness), size, None, k),
+    }
 }
 
 fn part(label: &str, body: El, p: &Palette) -> El {

@@ -1,0 +1,31 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "resize",
+      "dw": -300,
+      "dh": 0,
+      "dur": 0.1
+    },
+    {
+      "t": 2.4,
+      "menu": "panel.toggle"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"panel\" and .rect[2] == 0)",
+    "any(.elements[]; .key == \"toggle-sidebar\" and .label == \"Hide sidebar\")"
+  ],
+  "frames": {
+    "2.0": [
+      "any(.elements[]; .key == \"panel\" and .rect[2] >= 364)",
+      "any(.elements[]; .key == \"toggle-sidebar\" and .label == \"Show sidebar\")"
+    ]
+  }
+}

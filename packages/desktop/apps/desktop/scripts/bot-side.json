@@ -1,0 +1,165 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "GET /api/automation 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "automationId": "aut_2ab7c0a00001JunoJunoJunoJu",
+          "name": "Say what happened over night",
+          "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+          },
+          "timeZone": "Europe/Berlin",
+          "failures": 0,
+          "createdAt": 1799856000000,
+          "updatedAt": 1799856000000,
+          "trigger": {
+            "type": "cron",
+            "cron": "0 9 * * 1-5"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "Say what happened over night"
+          },
+          "target": { "type": "send", "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu" },
+          "status": "active",
+          "nextDueAt": 1800061200000,
+          "runCount": 2,
+          "lastRunAt": 1799974800000,
+          "lastOutcome": "fired"
+        },
+        {
+          "automationId": "aut_2ab7c0a00002JunoJunoJunoJu",
+          "name": "Look for broken links in the shop",
+          "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+          },
+          "timeZone": "Europe/Berlin",
+          "failures": 0,
+          "createdAt": 1799856000000,
+          "updatedAt": 1799856000000,
+          "trigger": {
+            "type": "every",
+            "every": "12h"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "Look for broken links in the shop"
+          },
+          "target": { "type": "send", "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu" },
+          "status": "paused",
+          "runCount": 2,
+          "lastRunAt": 1799974800000,
+          "lastOutcome": "fired"
+        }
+      ],
+      "cursor": {}
+    },
+    "POST /api/automation/aut_2ab7c0a00001JunoJunoJunoJu/pause": {
+      "automationId": "aut_2ab7c0a00001JunoJunoJunoJu",
+      "name": "Say what happened over night",
+      "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+      "actor": {
+        "type": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+      },
+      "timeZone": "Europe/Berlin",
+      "failures": 0,
+      "createdAt": 1799856000000,
+      "updatedAt": 1799856000000,
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 * * 1-5"
+      },
+      "action": {
+        "type": "prompt",
+        "prompt": "Say what happened over night"
+      },
+      "target": { "type": "send", "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu" },
+      "status": "paused",
+      "nextDueAt": 1800061200000,
+      "runCount": 2,
+      "lastRunAt": 1799974800000,
+      "lastOutcome": "fired"
+    }
+  },
+  "after": {
+    "POST /api/automation/aut_2ab7c0a00001JunoJunoJunoJu/pause": [
+      {
+        "type": "automation.updated",
+        "data": {
+          "automation": {
+            "automationId": "aut_2ab7c0a00001JunoJunoJunoJu",
+            "name": "Say what happened over night",
+            "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+            "actor": {
+              "type": "session",
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+            },
+            "timeZone": "Europe/Berlin",
+            "failures": 0,
+            "createdAt": 1799856000000,
+            "updatedAt": 1799856000000,
+            "trigger": {
+              "type": "cron",
+              "cron": "0 9 * * 1-5"
+            },
+            "action": {
+              "type": "prompt",
+              "prompt": "Say what happened over night"
+            },
+            "target": { "type": "send", "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu" },
+            "status": "paused",
+            "nextDueAt": 1800061200000,
+            "runCount": 2,
+            "lastRunAt": 1799974800000,
+            "lastOutcome": "fired"
+          }
+        },
+        "eventId": "evt_0000000000c1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "toggle-panel"
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "automation-on-aut_2ab7c0a00001JunoJunoJunoJu"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"Say what happened over night\"))",
+    "all(.elements[]; (.text // \"\") | contains(\"Next run\") | not)",
+    "any(.elements[]; .key == \"automation-on-aut_2ab7c0a00001JunoJunoJunoJu\" and .label == \"At 09:00, Monday through Friday\")",
+    "any(.elements[]; (.text // \"\") | contains(\"Tell Juno to add or change one.\"))",
+    "any(.elements[]; .key == \"panel\" and .rect[2] >= 364)",
+    "any(.elements[]; .key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")"
+  ],
+  "frames": {
+    "2.0": [
+      "any(.elements[]; (.text // \"\") | contains(\"Next run in 1\"))",
+      "any(.elements[]; (.text // \"\") | contains(\"Every 12\"))",
+      "any(.elements[]; .key == \"toggle-panel\" and .label == \"Hide panel\")"
+    ]
+  }
+}

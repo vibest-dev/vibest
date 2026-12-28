@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+mod bots;
 mod commands;
 mod handoff;
 mod new_menu;
@@ -26,6 +27,7 @@ use vibest_ui::parts::{empty_state, pill};
 use vibest_ui::style::INLINE_GAP;
 use vibest_ui::theme::Palette;
 
+pub use bots::bot;
 pub use handoff::{STORIES, open as handoff};
 use peek::Looked;
 pub use peek::{close as close_look, look_into};
@@ -193,15 +195,17 @@ pub fn focus(app: &mut App, tx: &mut Tx) {
 
 /// The pane whose terminal or conversation takes the keyboard on this page.
 pub(crate) fn typed_into(app: &App) -> Option<RowId> {
-    let of_tab = || app[&STORE].shown_key();
-    peek::pane(app).or_else(of_tab)
+    let store = &app[&STORE];
+    let of_page = || store.shown_key().or_else(|| store.bot_pane().cloned());
+    peek::pane(app).or_else(of_page)
 }
 
 /// What a pane shows in a place of this size: its terminal, or the conversation of its session. The terminal stays
-/// attached behind that, in its size, so that it is there at once.
+/// attached behind that, in its size, so that it is there at once. A bot has none.
 fn contents(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> El {
     let Panes { terminals, chats, .. } = &app[&PANES];
     let chats = chats.filter(|_| app[&STORE].is_chat(pane));
+    let terminals = terminals.filter(|_| app[&STORE].bot(pane).is_none());
     let terminal = terminals.map(|terminals| (terminals.view)(app, cx, pane, size));
     let chat = chats.map(|chats| (chats.view)(app, cx, pane, size).absolute(0.0, 0.0));
     el().size(size.0, size.1).children(terminal).children(chat)
@@ -226,6 +230,7 @@ fn follow_chats(app: &mut App) -> bool {
     let panes = store.shown_terminals().into_iter();
     let mut shown: Vec<RowId> = panes
         .chain(peek::pane(app))
+        .chain(store.bot_pane().cloned())
         .filter(|pane| store.visible() && store.is_chat(pane))
         .collect();
     shown.sort();

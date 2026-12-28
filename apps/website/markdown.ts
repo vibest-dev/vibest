@@ -20,7 +20,7 @@ const slugify = (text: string) =>
     .replaceAll(" ", "-")
 
 export const docs = (root: string): Plugin => {
-  const highlighter = createHighlighter({ themes: ["github-dark"], langs: languages })
+  const highlighter = createHighlighter({ themes: ["github-light", "github-dark"], langs: languages })
   const pages = published.map((page) => ({ page, file: path.join(root, `${page}.md`) }))
 
   const href = (from: string, link: string) => {
@@ -43,7 +43,11 @@ export const docs = (root: string): Plugin => {
       html: false,
       linkify: true,
       highlight: (code, lang) =>
-        shiki.codeToHtml(code, { lang: languages.includes(lang) ? lang : "text", theme: "github-dark" }),
+        shiki.codeToHtml(code, {
+          lang: languages.includes(lang) ? lang : "text",
+          themes: { light: "github-light", dark: "github-dark" },
+          defaultColor: "light-dark()",
+        }),
     })
 
     const tokens = md.parse(source, {})

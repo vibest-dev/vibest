@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use serde_json::{Value, json};
 use vibest_client::attached::Adding;
@@ -12,16 +12,16 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter, mention};
 use vibest_state::identity::{Field, RowId};
-use vibest_ui::icons;
 use vibest_ui::parts::{faded, working_mark};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
-    RADIUS_MD, SPACING_1,
+    RADIUS_MD, SPACING_1, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::{icons, lines};
 
 use crate::conversation::list_key;
-use crate::{attach, commands, model, request, waiting};
+use crate::{attach, commands, empty, model, request, waiting};
 
 pub const MAX_ROWS: usize = 12;
 /// The lines of the field on the start page, which is about a task.
@@ -30,6 +30,8 @@ const TASK_ROWS: usize = 2;
 const WORDS_MIN: f32 = 1.0 / 3.0;
 /// In a narrower field the words stand over the buttons, as on the start page.
 const NARROW: f32 = 380.0;
+/// The kit's inset of a text, on both sides of it.
+const TEXT_INSET: f32 = 8.0;
 
 /// What was written for a conversation and not sent.
 #[derive(Default)]
@@ -230,8 +232,9 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
     let p = k.ext::<Palette>();
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
     let is_narrow = is_narrow.unwrap_or_default();
+    let is_stacked = is_narrow || wraps(app, cx, pane);
     // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
-    let buttons = if is_narrow {
+    let buttons = if is_stacked {
         2.0 * COMPOSER_HEIGHT
     } else {
         COMPOSER_HEIGHT
@@ -245,13 +248,39 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
         .gap(INLINE_GAP)
         .children(request::card(app, cx, pane, None))
         .children(waiting::view(app, row_id, &k, &p))
+        .children(empty::cut_off(app, row_id, &p))
         .child(
             col()
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
-                .child(field(app, cx, pane, is_narrow, words, &k, &p))
-                .child(model::context(app, row_id, &k, &p)),
+                .child(field(app, cx, pane, is_stacked, words, &k, &p))
+                .child(match app[&STORE].bot(row_id) {
+                    Some(_) => hint(&p),
+                    None => model::context(app, row_id, &k, &p),
+                }),
         )
+}
+
+/// How the field of a bot sends, under it.
+fn hint(p: &Palette) -> El {
+    let words = text("Enter to send, Shift + Enter for a new line").font(TEXT_XS);
+    let words = words.color(p.muted_foreground).truncate();
+    row().w_full().px(SPACING_1).child(words)
+}
+
+/// Whether the words need a second line between the buttons. What an input method is still composing counts.
+fn wraps(app: &App, cx: &Cx<App>, pane: &Field) -> bool {
+    let Some(draft) = app[&DRAFTS].by_pane.get(pane) else {
+        return false;
+    };
+    let frame = name("frame", pane);
+    let between = cx.layout_size(&frame).map(|[wide, _]| {
+        let beside = |part: &str| cx.layout_size_in(&frame, part).map(|[wide, _]| wide + INLINE_GAP_TIGHT);
+        let inside = wide - 2.0 * (COMPOSER_PADDING + BORDER_LINE);
+        let between = inside - ["add", "runs", "go"].into_iter().filter_map(beside).sum::<f32>();
+        between.max(inside * WORDS_MIN) - 2.0 * TEXT_INSET
+    });
+    lines::wraps(&draft.edit.text_with_preedit(), between, cx.kit().ty.ui)
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
@@ -263,8 +292,11 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .row()
         .and_then(|row| store.chat(row))
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
+    let to_bot = pane.row().and_then(|row| store.bot(row));
+    let to_bot = to_bot.map(|bot| format!("Message {}", bot.name)).unwrap_or_default();
     let (label, asks, rows) = match request::takes_words(app, pane) {
         Some(asks) => (asks, asks, 1),
+        None if !to_bot.is_empty() => ("Message", to_bot.as_str(), 1),
         None if pane.project().is_some() => ("Task", "What should the agent do?", TASK_ROWS),
         None if is_new => ("Message", "Ask, or describe a task", 1),
         None => ("Message", "Send a follow-up", 1),
@@ -337,7 +369,13 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .skin_with(faded)
         .side(BUTTON_SM_HEIGHT)
         .build(k);
-    let button = button.radius(RADIUS_MD).key(name("button", pane));
+    // As in the chat of coss ui, that of a talk is round.
+    let corner = if to_bot.is_empty() {
+        RADIUS_MD
+    } else {
+        BUTTON_SM_HEIGHT / 2.0
+    };
+    let button = button.radius(corner).key(name("button", pane));
     // With the kit's inset of a text, one line of it is as high as the field.
     let words = el().key("words").py(SPACING_1).child(area);
     let runs = model::button(app, cx, pane, k, p);
@@ -357,7 +395,8 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
             .w_full()
             .child(words.w_full())
             .child(line(el().key("between").grow(1.0)).key("buttons")),
-        false => line(words.grow(1.0).shrink().min_w_frac(WORDS_MIN)),
+        // From no width of their own, so that what the agent runs with keeps its width however long they are.
+        false => line(words.w(0.0).grow(1.0).shrink().min_w_frac(WORDS_MIN)),
     };
     let files = attach::files(app, pane, &draft.files, k, p);
     let field = col()

@@ -22,6 +22,7 @@ use vibest_feature_terminal::{herdr_core, panes};
 use vibest_kernel::{App, Builder, Slot};
 use vibest_ui::look::{self, Look};
 
+#[cfg(feature = "tooling")]
 pub use banner::STORIES;
 pub use view::view;
 
@@ -106,6 +107,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         follow: vibest_feature_chat::follow_asked,
     };
     vibest_feature_hub::join(&mut app, asking);
+    vibest_feature_chat::join(&mut app, vibest_feature_hub::question);
     vibest_feature_sidebar::join(
         &mut app,
         vibest_feature_sidebar::Rows {
@@ -143,9 +145,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
 pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
     vibest_feature_terminal::on_window_focus(app, on, tx);
     vibest_feature_alerts::on_window_focus(app, on);
-    if !on {
-        vibest_feature_chat::keep_unsent(app);
-    }
+    vibest_feature_chat::on_window_focus(app, on);
 }
 
 /// Escape that nothing on the page wants leads back to the project, also while the sidebar is hidden.

@@ -28,8 +28,8 @@ use crate::style::{
     BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
     LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_GAP, PANE_ROUNDED,
     SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
-    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
+    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -234,6 +234,24 @@ pub fn working_mark(p: &Palette) -> El {
             .a11y_hidden()
     };
     el().size(8.0, 8.0).children((0..9).map(|n| dot(n / 3, n % 3)))
+}
+
+/// Of what someone writes to the person: three dots that grow pale one after another.
+pub fn writing_mark(p: &Palette) -> El {
+    let dot = |at: u8| {
+        el().size(SIZE_DOT, SIZE_DOT)
+            .radius(SIZE_DOT / 2.0)
+            .fill(p.muted_foreground)
+            .cycle(Cycle {
+                period: TURN,
+                phase: f32::from(at) / 6.0,
+                stops: WAVE,
+                still: 0.6,
+                fps: STEPS_A_SECOND,
+            })
+            .a11y_hidden()
+    };
+    row().gap(INLINE_GAP_TIGHT).center_y().children((0..3).map(dot))
 }
 
 /// The colour a status is drawn in.

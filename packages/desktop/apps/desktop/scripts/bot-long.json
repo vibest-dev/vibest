@@ -1,0 +1,320 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message": {
+      "data": [
+        {
+          "id": "idle:46",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 46,
+            "time": 1799999761000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999752000,
+                "endedAt": 1799999761000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:97",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999760000,
+            "executionId": 46
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "It went well: **412 orders, 9 % more** than in the thirty days before.\n\n- The gift cards and the blue mugs sold better than usual, the mugs twice as often.\n- 61 people left on the page where they pay. Before, it was 38. Most of them had a card from outside the country.\n- Since the new shipping page, fewer people ask what shipping costs: 4 messages in place of 19.\n\nOne thing looks odd: on 11 January nobody could pay for about forty minutes. I do not know why yet. These are the orders I counted, without the 23 that went to the warehouse:\n\n```sql\nselect count(*) from orders\nwhere created_at > now() - interval '30 days'\n  and ship_to <> 'warehouse';\n```\n\nShall I have someone look at the forty minutes, or do you want to talk to Mara first?"
+            }
+          ]
+        },
+        {
+          "id": "inbox:95",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999400000,
+            "executionId": 46,
+            "delivered": [
+              {
+                "messageId": 95,
+                "text": "I would like to know how the shop did this month before I talk to Mara on Friday. Look at the orders of the last thirty days and compare them with the thirty days before. I care about three things: which products sold better than usual, where people left without paying, and whether the new shipping page made a difference. Leave out the orders we made ourselves for testing, they go to the address of the warehouse. Numbers are fine, but tell me first in one sentence whether it went well. If something looks odd, say so and do not guess the reason. Tomorrow morning is early enough."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I would like to know how the shop did this month before I talk to Mara on Friday. Look at the orders of the last thirty days and compare them with the thirty days before. I care about three things: which products sold better than usual, where people left without paying, and whether the new shipping page made a difference. Leave out the orders we made ourselves for testing, they go to the address of the warehouse. Numbers are fine, but tell me first in one sentence whether it went well. If something looks odd, say so and do not guess the reason. Tomorrow morning is early enough."
+            }
+          ]
+        },
+        {
+          "id": "idle:43",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 43,
+            "time": 1799998801000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799998793000,
+                "endedAt": 1799998801000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:91",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799998800000,
+            "executionId": 43
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Gift cards are ready to read: #218."
+            }
+          ]
+        },
+        {
+          "id": "idle:42",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 42,
+            "time": 1799992951000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799992920000,
+                "endedAt": 1799992951000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:89",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992950000,
+            "executionId": 42
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I asked [Fix the retry test](vibest:ses_2ab7c0315001Qm4RtY8uIoPaSd) in **shop**. I will write when there is something to see."
+            }
+          ]
+        },
+        {
+          "id": "inbox:88",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992924000,
+            "executionId": 42
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "One moment."
+            }
+          ]
+        },
+        {
+          "id": "inbox:87",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992920000,
+            "executionId": 42,
+            "delivered": [
+              {
+                "messageId": 87,
+                "text": "Nice. Please start with the gift cards."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Nice. Please start with the gift cards."
+            }
+          ]
+        },
+        {
+          "id": "idle:41",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 41,
+            "time": 1799992801000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799992791000,
+                "endedAt": 1799992801000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:86",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992800000,
+            "executionId": 41
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Good morning. [Fix the retry test](vibest:ses_2ab7c0315001Qm4RtY8uIoPaSd) is done, and the change is ready for you to read. Nothing else waits for you."
+            }
+          ]
+        },
+        {
+          "id": "idle:40",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 40,
+            "time": 1799906409000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799906400000,
+                "endedAt": 1799906409000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:85",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799906408000,
+            "executionId": 40
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I will, from tomorrow on. When nothing happened, I stay quiet."
+            }
+          ]
+        },
+        {
+          "id": "inbox:84",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799906400000,
+            "executionId": 40,
+            "delivered": [
+              {
+                "messageId": 84,
+                "text": "Hi Juno. Tell me every weekday at nine what happened over night."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Hi Juno. Tell me every weekday at nine what happened over night."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": "newer:b1",
+        "next": null
+      }
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "chat-inbox:97/0"
+    },
+    {
+      "t": 3.1,
+      "type": "wheel",
+      "key": "chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu",
+      "dy": 200
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-inbox:97/0\") and any(.elements[]; .text == \"Show less\" or .label == \"Show less\")",
+    "any(.elements[]; .key == \"chat-to-end-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")",
+    "any(.elements[]; (.text // \"\") | contains(\"Jump to latest\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"Shall I have someone look at the forty minutes\"))"
+  ],
+  "frames": {
+    "1.6": [
+      "any(.elements[]; .key == \"chat-inbox:97/0\") and any(.elements[]; .text == \"Show more\" or .label == \"Show more\")",
+      "any(.elements[]; .key == \"chat-message-95\") and any(.elements[]; .text == \"Show more\" or .label == \"Show more\")",
+      "all(.elements[]; (.text // \"\") | contains(\"Shall I have someone look at the forty minutes\") | not)"
+    ],
+    "4.0": [
+      "any(.elements[]; .key == \"chat-to-end-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")"
+    ]
+  }
+}

@@ -6,8 +6,8 @@
 
 use std::collections::BTreeSet;
 
-use rune::{El, Tx, col, row, spacer, text};
-use rune_kit::Kit;
+use rune::{Cx, El, Tx, col, row, spacer, text};
+use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::{AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTrigger};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
@@ -38,11 +38,11 @@ const FEW: usize = 3;
 const ROW_GAP: f32 = SPACING_0_5;
 const ROW_PAD: f32 = SPACING_2;
 
-const TITLE: &str = "Automation";
+pub(crate) const TITLE: &str = "Automation";
 const ABOUT: &str = "Scheduled and event-driven runs your agents set up, in every project.";
 
 /// (environment id, automation id)
-type Key = (String, String);
+pub(crate) type Key = (String, String);
 
 pub(crate) static AUTOMATION: Slot<Automation> = Slot::new();
 
@@ -56,7 +56,7 @@ pub(crate) struct Automation {
 
 /// What a person does with an automation.
 #[derive(Clone, Copy)]
-enum Step {
+pub(crate) enum Step {
     Pause,
     Resume,
     RunNow,
@@ -80,11 +80,11 @@ struct Sent {
     job: Job<Result<AutomationInfo, Error>>,
 }
 
-fn is_sent(app: &App, key: &Key) -> bool {
+pub(crate) fn is_sent(app: &App, key: &Key) -> bool {
     app[&AUTOMATION].sent.iter().any(|sent| sent.key == *key)
 }
 
-fn take(app: &mut App, step: Step, key: Key, project_id: &str, name: String) {
+pub(crate) fn take(app: &mut App, step: Step, key: Key, project_id: &str, name: String) {
     if is_sent(app, &key) {
         return;
     }
@@ -119,12 +119,16 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     has_changed
 }
 
-pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
-    let now = now();
+/// The automations of every machine.
+pub(crate) fn all(app: &App) -> impl Iterator<Item = PlacedAutomation<'_>> {
     let automations = app[&STORE].snapshot().automations.iter();
-    let all: Vec<PlacedAutomation> = automations
-        .flat_map(|(environment_id, list)| list.iter().map(move |info| (environment_id.as_str(), info)))
-        .collect();
+    automations.flat_map(|(environment_id, list)| list.iter().map(move |info| (environment_id.as_str(), info)))
+}
+
+pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
+    let k = &cx.kit();
+    let now = now();
+    let all: Vec<PlacedAutomation> = all(app).collect();
     let chosen = app[&AUTOMATION]
         .selected
         .as_ref()
@@ -146,7 +150,7 @@ pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
             list_and_detail("automation", list, detail, k)
         }
     };
-    page(app, bar, (TITLE, ABOUT), &List::Automations, body, k)
+    page(app, cx, bar, (TITLE, ABOUT), &List::Automations, body)
 }
 
 /// The automations of one kind under its name. A long one shows the rest after a click.
@@ -191,7 +195,7 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let state = &store.snapshot().state;
-    let group = project_of(store.groups(), environment_id, &info.project_id);
+    let group = project_of(store.everyone(), environment_id, &info.project_id);
     let is_away = is_disconnected(state, environment_id);
     let key: Key = (environment_id.into(), info.automation_id.to_string());
     let is_on = app[&AUTOMATION].selected.as_ref() == Some(&key);
@@ -241,7 +245,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let state = &store.snapshot().state;
-    let group = project_of(store.groups(), environment_id, &info.project_id);
+    let group = project_of(store.everyone(), environment_id, &info.project_id);
     let machine = environment_place(state, environment_id)
         .label
         .unwrap_or_else(|| HERE.into());
@@ -361,7 +365,7 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
         AutomationStatus::Done => None,
     };
     let is_done = info.status == AutomationStatus::Done;
-    let group = project_of(app[&STORE].groups(), environment_id, &info.project_id);
+    let group = project_of(app[&STORE].everyone(), environment_id, &info.project_id);
     let creator = group.and_then(|group| creator_of(info, environment_id, Some(group))?.opens);
     let open = creator.map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());

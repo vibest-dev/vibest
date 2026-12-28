@@ -296,6 +296,12 @@ fn of(id: i64, end: &SessionIdle) -> Turn {
     }
 }
 
+/// What a message has: the messages it brings, words, files and steps. The end of a turn has none.
+pub fn items_of(message: &VibestUiMessage) -> Vec<Item> {
+    let time = message.metadata.time.as_ref().map(|time| millis(time) as i64);
+    with(Turn::default(), message, time).items
+}
+
 /// The turn with one more message in it.
 fn with(mut turn: Turn, message: &VibestUiMessage, time: Option<i64>) -> Turn {
     let is_person = matches!(message.role, Role::User);

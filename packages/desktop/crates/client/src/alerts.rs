@@ -32,13 +32,29 @@ pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&RowId]) -> V
         let was = known.find(|old| old.is(session.environment_id(), session.id()))?;
         let another = || asks_another(before, after, session).then_some(News::NeedsYou);
         let news = news_of(was, session).filter(|news| !session.is_helper() || is_question(*news, session));
-        Some((news.or_else(another)?, session))
+        let news = news.or_else(another)?;
+        // What wakes a bot often comes to nothing. An old mark, which vibestd takes away while it works, then comes back.
+        (!session.is_bot() || is_heard(news, session)).then_some((news, session))
     };
     let sessions = after.state.sessions.iter();
     sessions
         .filter(|session| !looking.contains(&&session.key()))
         .filter_map(told)
         .collect()
+}
+
+/// Whether news has a sound: a turn that went well and says nothing has none.
+fn is_heard(news: News, session: &Session) -> bool {
+    news != News::Finished || !session.is_silent()
+}
+
+/// The news to play a sound for: that somebody waits for the person before that somebody finished.
+pub fn sound_of(news: &[(News, &Session)]) -> Option<News> {
+    let has = |kind: &News| {
+        news.iter()
+            .any(|(news, session)| news == kind && is_heard(*news, session))
+    };
+    [News::NeedsYou, News::Finished].into_iter().find(has)
 }
 
 /// A session that failed needs an answer too, but asks nothing.
@@ -114,14 +130,11 @@ impl Alerts {
         let after = store.snapshot();
         let looking: Vec<&RowId> = store.looked_at(has_focus).into_iter().map(|(_, pane)| pane).collect();
         let news = news(&before, after, &looking);
-        let sounds: [(News, sound::Which); 2] = [
-            (News::NeedsYou, |settings| &settings.sound_needs_you),
-            (News::Finished, |settings| &settings.sound_finished),
-        ];
-        let sound = sounds
-            .into_iter()
-            .find(|(kind, _)| news.iter().any(|(news, _)| news == kind));
-        if let Some((_, sound)) = sound.filter(|_| settings.sounds) {
+        if let Some(news) = sound_of(&news).filter(|_| settings.sounds) {
+            let sound: sound::Which = match news {
+                News::NeedsYou => |settings| &settings.sound_needs_you,
+                News::Finished => |settings| &settings.sound_finished,
+            };
             sound::play(sound, settings);
         }
         let sessions = news.into_iter().map(|(news, session)| message(news, session, store));
@@ -131,6 +144,7 @@ impl Alerts {
 
 fn message(news: News, session: &Session, store: &Store) -> Alert {
     let (environment_id, session_id) = (session.environment_id(), session.id());
+    // A bot stands in no project.
     let mut groups = store.groups().iter();
     let group = groups.find(|group| group.sessions.iter().any(|s| s.is(environment_id, session_id)));
     let name = &session.session.title;

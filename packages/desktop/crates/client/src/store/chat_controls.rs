@@ -57,7 +57,8 @@ impl Store {
             let (has, models) = self.start_runs(project)?;
             return Some((has, models, Some(HarnessSwitchModel::Session)));
         }
-        let pane = pane.row()?;
+        // What a bot runs with stands in its folder.
+        let pane = pane.row().filter(|pane| self.bot(pane).is_none())?;
         let session = self.session_at(pane)?;
         let now = in_use(&session.session);
         let chosen = self.reading(pane)?.running.chosen.as_ref();
@@ -127,7 +128,7 @@ impl Store {
     /// words it opens a menu in the terminal, which nobody sees and which takes the next message.
     pub fn only_in_terminal<'t>(&self, pane: &RowId, text: &'t str) -> Option<&'t str> {
         // Any other program has no commands either until it has said them, but its model can be changed from here.
-        let is_silent = self.harness_in(pane)?.switch_model.is_none();
+        let is_silent = self.bot(pane).is_none() && self.harness_in(pane)?.switch_model.is_none();
         let has_none = self.reading(pane)?.running.commands.is_empty();
         named(text).filter(|_| is_silent && has_none)
     }
@@ -152,6 +153,9 @@ impl Store {
     }
 
     pub(super) fn read_runs(&mut self, pane: &RowId) {
+        if self.bot(pane).is_some() {
+            return;
+        }
         if let Some(key) = self.models_key(pane) {
             self.read_models(key);
             if let Some(reading) = self.reading_mut(pane) {
@@ -223,13 +227,27 @@ impl Store {
 
     /// Takes a message that the agent has not taken yet back into the field: `take_returned` has it then.
     pub fn take_back(&mut self, pane: &RowId, message_id: i64) {
+        self.take_out(pane, message_id, Self::give_back);
+    }
+
+    /// Sends a message that did not get there once more.
+    pub fn send_again(&mut self, pane: &RowId, message_id: i64) {
+        self.take_out(pane, message_id, |store, pane, letter| {
+            if let Err(letter) = store.send_letter(pane, letter) {
+                store.give_back(pane, letter);
+            }
+        });
+    }
+
+    /// Takes a message that the agent has not taken yet out of the conversation, and `then` does something else with it.
+    fn take_out(&mut self, pane: &RowId, message_id: i64, then: fn(&mut Self, &RowId, Letter)) {
         let call = self.session_call(pane);
         let Some(chat) = self.reading_mut(pane).and_then(|reading| reading.chat.as_mut()) else {
             return;
         };
         // One that vibestd never had is only here.
         if let Some(letter) = chat.take_back(message_id) {
-            return self.give_back(pane, letter);
+            return then(self, pane, letter);
         }
         let Some((client, target, session_id)) = call else {
             return;
@@ -241,7 +259,7 @@ impl Store {
         };
         let pane = pane.clone();
         let take = move |store: &mut Self, answer: Result<Letter, Error>| match answer {
-            Ok(letter) => store.give_back(&pane, letter),
+            Ok(letter) => then(store, &pane, letter),
             Err(error) => {
                 if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
                     chat.hide(message_id, false);

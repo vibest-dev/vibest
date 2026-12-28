@@ -8,28 +8,21 @@ use std::ops::Range;
 use std::sync::Arc;
 use vibest_state::identity::{Field, RowId};
 
-use rune::{
-    Align, Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row,
-    text,
-};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
+use rune::{Align, Cx, El, GrowthSpec, Image, ScrollSpec, Spring, Tx, WakeKey, col, el, row, text};
+use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::SessionMessagePart;
+use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
 use vibest_state::live::Writing;
-use vibest_state::model::{HERE, environment_place};
-use vibest_ui::apps::{row_of, tile};
-use vibest_ui::motion::{SLOW, fade};
-use vibest_ui::parts::empty_state;
-use vibest_ui::style::{
-    BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_LG,
-    SPACING_6, TEXT_SM,
-};
+use vibest_ui::messages;
+use vibest_ui::motion::SLOW;
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, SIZE_READ, SPACING_6, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
-use vibest_ui::{icons, messages};
 
+use crate::empty::{empty, opening, unread};
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::named::{name_of, named, picture_in};
@@ -37,10 +30,10 @@ use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
-use crate::{field, request};
+use crate::{bot, field, request, to_end};
 
 /// Between the column and the pane's edges. On each side of a narrow pane it is at most this part of the width.
-const SIDE: f32 = SPACING_6;
+pub const SIDE: f32 = SPACING_6;
 const SIDE_MOST: f32 = 1.0 / 12.0;
 /// About the height of most lines.
 const LINE: f32 = 32.0;
@@ -65,6 +58,8 @@ pub struct Chats {
     seen: Option<u64>,
     /// When the seconds of what goes on are said again.
     tick: f64,
+    /// The window has the keyboard.
+    pub in_front: bool,
 }
 
 #[derive(Default)]
@@ -106,6 +101,8 @@ pub struct Page {
     is_away: bool,
     /// Something arrived there since.
     has_new: bool,
+    /// When the person last did not see it, for what a bot said meanwhile.
+    away: bot::Away,
 }
 
 pub fn register(app: &mut Builder) {
@@ -141,6 +138,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
         tx.wake_at_key(WAKE, app[&CHATS].tick);
     }
+    bot::mark_read(app);
     is_new
 }
 
@@ -152,6 +150,7 @@ fn let_go(app: &mut App, shown: &[RowId]) {
         .filter(|(pane, page)| page.is_read && !shown.contains(pane))
     {
         page.pictures.clear();
+        page.look(false);
     }
     let is_gone = |pane: &RowId, page: &Page| page.is_read && app[&STORE].chat(pane).is_none();
     let gone: Vec<_> = pages.extract_if(|pane, page| is_gone(pane, page)).collect();
@@ -171,7 +170,14 @@ fn follow(app: &mut App, pane: &RowId) -> bool {
     let Some(chat) = store.chat(pane) else { return false };
     page.is_read = true;
     page.is_cut_off = store.is_cut_off(pane);
-    let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane));
+    let is_new = match store.bot(pane) {
+        Some(bot) => {
+            page.look(store.visible());
+            let (questions, writes) = (store.questions(pane), store.writes_back(pane));
+            page.lay_bot(bot::rows(chat, &bot.name, &questions, writes, (page.away, now())))
+        }
+        None => page.lay(chat, store.chat_live(pane), store.doing(pane)),
+    };
     let wants_older = page.wants_older(chat);
     // What was read before is still there when a step is opened again; the store reads it again itself when it changes.
     let mut unread = page.unread_parts();
@@ -251,6 +257,26 @@ impl Page {
         is_new
     }
 
+    /// The same for a bot, whose lines have no turns.
+    pub fn lay_bot(&mut self, rows: Vec<Row>) -> bool {
+        let is_new = rows != self.rows;
+        if is_new {
+            let last = |rows: &[Row]| rows.last().map(|row| row.key.clone());
+            self.has_new |= self.is_away && last(&rows) != last(&self.rows);
+            (self.told, self.rows) = (rows.len(), rows);
+            self.version += 1;
+        }
+        is_new
+    }
+
+    /// Notes whether the person sees the end now. What was new when they came back stays marked while they read above it.
+    fn look(&mut self, is_shown: bool) {
+        let is_there = is_shown && !self.is_away;
+        if is_there || !is_shown || bot::new_ones(&self.rows) == 0 {
+            self.away.look(is_there, &self.rows, now());
+        }
+    }
+
     /// The line that was opened, once there is what it opened to. One that others fold into has nothing of its own.
     fn take_opened(&mut self) -> Option<String> {
         let opened = self.opened.as_ref()?;
@@ -319,10 +345,17 @@ impl Page {
         }
     }
 
-    /// Whether to ask for the messages before the first one, once for each first one.
+    /// Whether the person sees the last of what was said, as far as the page goes.
+    pub fn shows_the_end(&self) -> bool {
+        !self.rows.is_empty() && !self.is_away
+    }
+
+    /// Whether to ask for the messages before the first one, once for each first one: near the top, and as long as
+    /// nothing was read that has a line.
     fn wants_older(&mut self, chat: &Chat) -> bool {
         let first = chat.messages.first().map(|message| message.id.clone());
-        let wants = self.is_near_top && chat.has_older() && self.asked != first;
+        let is_near = self.is_near_top || self.rows.is_empty();
+        let wants = is_near && chat.has_older() && self.asked != first;
         if wants {
             self.asked = first;
         }
@@ -366,12 +399,17 @@ impl Page {
     fn pictures_of(&self, lines: Range<usize>, folder: Option<&str>) -> HashMap<String, Option<String>> {
         let mut pictures = HashMap::new();
         for row in self.rows.iter().skip(lines.start).take(lines.len()) {
-            let files = match &row.line {
-                Line::Item(Item::Message(message)) => message.files.as_slice(),
-                Line::Item(Item::Files { files, .. }) => files,
-                Line::Item(Item::Step(step)) => &step.files,
-                Line::Pictures { files, .. } => &files[..shown_in(self.column, files.len())],
-                Line::Item(Item::Text { id, text }) => {
+            let item = match &row.line {
+                Line::Item(item) => Some(item),
+                Line::Bot(bot::Line::Says(says)) => Some(&says.item),
+                _ => None,
+            };
+            let files = match (item, &row.line) {
+                (Some(Item::Message(message)), _) => message.files.as_slice(),
+                (Some(Item::Files { files, .. }), _) => files,
+                (Some(Item::Step(step)), _) => &step.files,
+                (_, Line::Pictures { files, .. }) => &files[..shown_in(self.column, files.len())],
+                (Some(Item::Text { id, text }), _) => {
                     let path = |address: String| Some((name_of(id, &address), Some(picture_in(folder, &address)?)));
                     pictures.extend(named(text).into_iter().filter_map(path));
                     continue;
@@ -474,7 +512,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
         let page = col().size(width, height).center().gap(INLINE_GAP).px(SIDE);
         return page
             .child(vibest_ui::prose::selectable(needs))
-            .child(to_terminal(pane, &k));
+            .children(app[&STORE].has_chat(pane).then(|| to_terminal(pane, &k)));
     }
     let column = SIZE_READ.min(width - 2.0 * SIDE.min(width * SIDE_MOST));
     let dock_key = dock_key(pane);
@@ -493,17 +531,21 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
         along.justify_center().child(part)
     };
     let page = app[&CHATS].pages.get(pane).filter(|page| !page.rows.is_empty());
+    let is_bot = app[&STORE].bot(pane).is_some();
     let body = match (app[&STORE].chat_unread(pane), page) {
-        (Some(why), _) => empty_state("This conversation cannot be shown", &why, &p).pb(room),
+        (Some(why), _) => unread(app, pane, &why, &k, &p).pb(room),
         (None, Some(page)) => {
-            let to_end = page
-                .is_away
-                .then(|| along_the_end(room, to_end(pane, page.has_new, &k)));
+            let to_end = page.is_away.then(|| match is_bot {
+                true if page.has_new => to_end::view_of_bot(pane, bot::new_ones(&page.rows), &k),
+                true => to_end::view_of_bot(pane, 0, &k),
+                false => to_end::view(pane, page.has_new, &k),
+            });
+            let to_end = to_end.map(|to_end| along_the_end(room, to_end));
             let above = (height - room + SIDE / 2.0).max(0.0);
             let lines = el().size(width, above).child(lines(pane, page, column, &k));
             el().size(width, height).child(lines).children(to_end)
         }
-        (None, None) if app[&STORE].chat(pane).is_none() => opening(column, &p),
+        (None, None) if app[&STORE].chat(pane).is_none_or(Chat::has_older) => opening(column, is_bot, &p),
         (None, None) => empty(app, pane, &k, &p).pb(room),
     };
     let page = el()
@@ -565,6 +607,11 @@ fn lines(pane: &RowId, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
             show_pictures(app, &sees)
         })
         .whole_rows();
+    // The first messages with a bot stand over the field, and not at the top of an empty page.
+    let lines = match page.rows.first() {
+        Some(Row { line: Line::Bot(_), .. }) => lines.grow(1.0).justify_end(),
+        _ => lines,
+    };
     let list = col()
         .key(list_key(pane))
         .w_full()
@@ -586,67 +633,11 @@ fn lines(pane: &RowId, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
             let page = page_of(app, &away);
             page.is_away = is_away;
             page.has_new &= is_away;
+            page.look(true);
             true
         })
         .child(lines);
     k.scroll_bar(list)
-}
-
-/// The way back to the end. It says when something arrived there.
-fn to_end(pane: &RowId, has_new: bool, k: &Kit) -> El {
-    let list = list_key(pane);
-    let press = move |_: &mut App, tx: &mut Tx| tx.scroll_to_bottom(list.as_str());
-    let down = |ink| icon(&icons::ARROW_DOWN, SIZE_ICON_SM).color(ink);
-    let button = match has_new {
-        true => Button::new("New")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
-            .leading_with(down)
-            .on_press(press)
-            .build(k)
-            .label("To the end, where something is new"),
-        false => IconButton::from_el_with(down)
-            .variant(IconButtonVariant::GhostMuted)
-            .help("To the end")
-            .on_press(press)
-            .build(k),
-    };
-    let button = button.h(BUTTON_SM_HEIGHT).min_w(BUTTON_SM_HEIGHT);
-    popover::raised(k, button.radius(BUTTON_SM_ROUNDED), BUTTON_SM_ROUNDED)
-        .key(format!("chat-to-end-{pane}"))
-        .transition(fade())
-}
-
-/// What a session without a message shows.
-fn empty(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
-    let page = col().w_full().h_full().center().gap(INLINE_GAP);
-    let Some(session) = app[&STORE].session_at(pane) else {
-        return page;
-    };
-    let place = environment_place(&app[&STORE].snapshot().state, session.environment_id());
-    let machine = place.label.unwrap_or_else(|| HERE.into());
-    let place = format!("{} · {machine}", session.session.directory.as_str());
-    page.child(tile(row_of(&session.session.harness), SIZE_TILE_LG, None, k))
-        .child(empty_state(&session.session.title, &place, p).h_fit())
-}
-
-/// What stands in place of a conversation that is read for longer than a moment.
-fn opening(column: f32, p: &Palette) -> El {
-    const COMES: &[Beat] = &[
-        Beat::new(0.0).opacity(0.0),
-        Beat::new(0.2).opacity(0.0),
-        Beat::new(0.32),
-    ];
-    let line = |share: f32| el().w(column * share).h(SIZE_ICON_SM).radius(RADIUS_XS).fill(p.accent);
-    let lines = col().w(column).gap(INLINE_GAP).children([0.9, 0.7, 0.8].map(line));
-    row()
-        .key("chat-opening")
-        .label("Opening the conversation")
-        .w_full()
-        .pt(SIDE)
-        .justify_center()
-        .looping(LoopSpec::sequence(Sequence::new(COMES)))
-        .child(lines)
 }
 
 #[cfg(test)]

@@ -1,0 +1,29 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"automation\") | .rect[1]) < first(.elements[] | select(.key == \"sidebar-bots\") | .rect[1]) and first(.elements[] | select(.key == \"sidebar-bots\") | .rect[1]) < first(.elements[] | select(.key == \"sidebar-lists\") | .rect[1])",
+    "any(.elements[]; .key == \"bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\" and .itemSelected)",
+    "[.elements[] | select((.key // \"\") | startswith(\"project-\")) | .key] | all(contains(\"juno\") | not)",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")))",
+    "any(.elements[]; (.text // \"\") | contains(\"Gift cards are ready to read: #218.\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"Nice. Please start with the gift cards.\"))",
+    "all(.elements[]; (.text // \"\") | contains(\"vibest:ses_\") | not)",
+    "all(.elements[]; .key != \"chat-try-again\")",
+    "any(.elements[]; .key == \"toggle-panel\" and .label == \"Show panel\")",
+    "all(.elements[]; .key != \"chat-writes\")",
+    "all(.elements[]; .key // \"\" | (startswith(\"pane-terminal-\") or startswith(\"chat-runs-\") or startswith(\"chat-context-\")) | not)",
+    "any(.elements[]; .key == \"chat-message-inbox:91/0\" and .label == \"Juno\")",
+    "any(.elements[]; .text == \"Enter to send, Shift + Enter for a new line\")",
+    "all(.elements[]; (.key // \"\") != \"chat-new\")"
+  ],
+  "frames": {
+    "1.6": ["any(.elements[]; (.text // \"\") | contains(\"Gift cards are ready to read: #218.\"))"]
+  }
+}

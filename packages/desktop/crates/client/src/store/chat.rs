@@ -9,8 +9,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use tokio::sync::broadcast::{self, error::RecvError};
 use vibest_api::types::{
-    SessionCommandInput, SessionCommandInputFilesItem, SessionInboxItem, SessionInboxItemSender, SessionMessagePage,
-    SessionMessagePart, SessionSendInput, SessionSendInputFilesItem,
+    AttentionInfo, AttentionResolveInput, SessionCommandInput, SessionCommandInputFilesItem, SessionInboxItem,
+    SessionInboxItemSender, SessionMessagePage, SessionMessagePart, SessionSendInput, SessionSendInputDelivery,
+    SessionSendInputFilesItem,
 };
 use vibest_api::{Client, Error, Older, Target};
 use vibest_state::agents::agent_status;
@@ -64,6 +65,8 @@ pub(super) struct Reading {
     wants_older: bool,
     /// What the person sends and stops, in their order.
     turns: Queue,
+    /// What a bot asked in Attention, also what was answered since.
+    pub(super) questions: Vec<AttentionInfo>,
     /// So many messages are under way to vibestd. No page is asked for until it has them.
     sending: usize,
     /// Hears what changes, while the conversation is on screen.
@@ -78,14 +81,15 @@ impl Store {
         self.hear_asked();
     }
 
-    /// Whether the session in a pane shows its conversation; it shows its terminal until the person switches.
+    /// Whether the session in a pane shows its conversation; it shows its terminal until the person switches. A bot has
+    /// nothing else.
     pub fn is_chat(&self, pane: &RowId) -> bool {
-        self.views.is_chat(pane)
+        self.views.is_chat(pane) || self.bot(pane).is_some()
     }
 
     /// Whether what runs in a pane has a conversation to switch to.
     pub fn has_chat(&self, pane: &RowId) -> bool {
-        pane.session_ids().is_some()
+        pane.session_ids().is_some() && self.bot(pane).is_none()
     }
 
     /// Shows the conversation of the session in a pane, or its terminal, and gives it the keyboard. It is shown again
@@ -151,17 +155,19 @@ impl Store {
         }
     }
 
-    /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.
+    /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop. A bot is only in
+    /// one that the person began.
     pub fn is_busy(&self, pane: &RowId) -> bool {
+        let is_own = || self.bot(pane).is_none() || self.chat(pane).is_some_and(Chat::is_owed);
         matches!(
-            agent_status(&self.groups, pane),
+            agent_status(self.everyone(), pane),
             Some(AgentStatus::Working | AgentStatus::Blocked)
-        )
+        ) && is_own()
     }
 
     /// What the agent in a pane does, for the line at the end of its conversation.
     pub fn doing(&self, pane: &RowId) -> Option<Doing> {
-        let status = agent_status(&self.groups, pane)?;
+        let status = agent_status(self.everyone(), pane)?;
         self.chat(pane)?.doing(status, self.known_asked(pane))
     }
 
@@ -177,6 +183,8 @@ impl Store {
         self.read_runs(pane);
         self.refresh_chat(pane);
         self.follow_live(pane);
+        self.keep_questions(pane);
+        self.read_questions(pane);
     }
 
     /// The panes on screen that show a conversation.
@@ -251,7 +259,10 @@ impl Store {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return Err(letter);
         };
-        let rests = !self.is_busy(pane);
+        // What the person writes to a bot goes into its turn: it never waits for the end of one.
+        let is_bot = self.bot(pane).is_some();
+        let rests = is_bot || !self.is_busy(pane);
+        let question = is_bot.then(|| self.only_question(pane)).flatten();
         let Some(reading) = self.reading_mut(pane) else {
             return Err(letter);
         };
@@ -259,13 +270,15 @@ impl Store {
         let command = command.map(|(name, text)| (name.to_string(), text.to_string()));
         // The row of a command comes from vibestd.
         let is_message = command.is_none();
+        let question = question.filter(|_| is_message && letter.files.is_empty());
+        let answered = question.as_ref().map(|(ask, _)| ask.clone());
         let sent = is_message.then(|| reading.chat.get_or_insert_default().send(letter.clone(), now(), rests));
         let (id, request) = sent.unzip();
         reading.sending += 1;
         let back = letter.clone();
         let answer = reading.turns.put(async move {
-            match command {
-                Some((name, text)) => {
+            match (command, question) {
+                (Some((name, text)), _) => {
                     let input = SessionCommandInput {
                         name,
                         text,
@@ -274,11 +287,20 @@ impl Store {
                     };
                     client.session_command(&target, &session_id, &input).await
                 }
-                None => {
+                (None, Some(((on, ask), project_id))) => {
+                    let input = AttentionResolveInput {
+                        attention_id: Some(ask),
+                        all: None,
+                        message: Some(letter.text),
+                    };
+                    let target = Target::project(&on, &project_id);
+                    client.attention_resolve(&target, &input).await.map(drop)
+                }
+                (None, None) => {
                     let input = SessionSendInput {
                         text: letter.text.clone(),
                         actor: None,
-                        delivery: None,
+                        delivery: is_bot.then_some(SessionSendInputDelivery::Steer),
                         files: files(letter, |name, content| SessionSendInputFilesItem { name, content }),
                         request_id: request.and_then(|request| request.parse().ok()),
                     };
@@ -288,8 +310,11 @@ impl Store {
         });
         let pane = pane.clone();
         let take = move |store: &mut Self, answer: Result<(), Error>| {
-            if answer.is_err() {
-                store.forget_errand(&pane);
+            let is_answer = answered.is_some();
+            match (&answer, answered) {
+                (Ok(()), Some(ask)) => store.answered(ask),
+                (Ok(()), None) => {}
+                (Err(_), _) => store.forget_errand(&pane),
             }
             let Some(reading) = store.reading_mut(&pane) else {
                 return;
@@ -297,8 +322,9 @@ impl Store {
             reading.sending = reading.sending.saturating_sub(1);
             if let Some(id) = id {
                 if let Some(chat) = &mut reading.chat {
-                    // What becomes of it, the events say, if there are any.
-                    reading.wants_inbox |= chat.sent(id, answer.map_err(|error| error.message()));
+                    // What becomes of it, the events say, if there are any. An answer in Attention goes under a request
+                    // of vibestd's own.
+                    reading.wants_inbox |= chat.sent(id, answer.map_err(|error| error.message())) || is_answer;
                 }
                 return store.read_chat(&pane);
             }
@@ -401,6 +427,7 @@ impl Store {
     pub(super) fn follow_chats(&mut self) {
         let shown: Vec<_> = self.shown_chats().cloned().collect();
         for pane in shown {
+            self.keep_questions(&pane);
             // Its session may be listed only now.
             self.know_runs(&pane);
             self.read_chat(&pane);
@@ -484,7 +511,7 @@ impl Store {
     }
 
     /// Reads what waits, and the messages that came or changed.
-    pub(super) fn refresh_chat(&mut self, pane: &RowId) {
+    pub fn refresh_chat(&mut self, pane: &RowId) {
         if let Some(reading) = self.reading_mut(pane) {
             reading.wants_inbox = true;
             self.read_chat(pane);
@@ -546,7 +573,7 @@ impl Store {
         if self.is_cut_off(pane) {
             return;
         }
-        let works = agent_status(&self.groups, pane) == Some(AgentStatus::Working);
+        let works = agent_status(self.everyone(), pane) == Some(AgentStatus::Working);
         let has_more = |reading: &mut Reading| {
             let was_working = std::mem::replace(&mut reading.was_working, works);
             was_working && !works && reading.live.end_all()
