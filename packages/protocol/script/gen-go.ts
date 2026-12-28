@@ -892,7 +892,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
   }
 
   const summary = text(member(operation, "summary")) ?? id
-  const stated = Output.stated(root, operation)
+  const stated = Output.stated(operation)
   const returned = SchemaType.declareAt(stated.schema, root, Output.COMPONENTS)
   const success = member(member(member(operation, "responses"), "200"), "content")
 

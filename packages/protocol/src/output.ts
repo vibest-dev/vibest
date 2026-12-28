@@ -39,7 +39,7 @@ const errorTags = (responses: Json | undefined): ReadonlyArray<string> =>
       })
     : []
 
-export const stated = (root: Json, operation: Json): Stated => {
+export const stated = (operation: Json): Stated => {
   const operationId = String(member(operation, "operationId"))
   const responses = member(operation, "responses")
   const content = member(member(responses, "200"), "content")
@@ -64,7 +64,7 @@ export const all = (root: Json): ReadonlyMap<string, Stated> => {
 
   for (const methods of isObject(paths) ? Object.values(paths) : [])
     for (const operation of isObject(methods) ? Object.values(methods) : []) {
-      const one = stated(root, operation)
+      const one = stated(operation)
       found.set(one.operationId, one)
     }
 
