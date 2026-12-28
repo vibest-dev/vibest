@@ -166,6 +166,19 @@ func (u harnessUpgrader) upgrade(id string, sessions int) (harnessUpgradeRow, er
 			row.Path = &path
 		}
 	}
+	if outdated := after.Status.Outdated; outdated != nil {
+		row.State, row.Fix = "failed", outdated.Message
+		u.say(id + ": failed: " + outdated.Message)
+		return row, nil
+	}
+	if after.MinVersion != nil && after.Version == nil {
+		row.State, row.Fix = "failed", "fix what "+plan.Argv[0]+" said above, then "+again
+		if tooOld := info.Status.Outdated; tooOld != nil {
+			row.Fix = tooOld.Message
+		}
+		u.say(id + ": failed: " + plan.Argv[0] + " left " + versionText(nil) + ". Fix: " + row.Fix)
+		return row, nil
+	}
 	if versionText(row.After) == versionText(row.Before) {
 		row.State = "current"
 		u.say(id + ": already " + versionText(row.After))

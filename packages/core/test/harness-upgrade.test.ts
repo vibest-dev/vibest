@@ -67,7 +67,15 @@ describe("upgradePlan", () => {
         yield* plan(brewNode, { selfUpdate: CLAUDE_SELF, files: ["/opt/homebrew/bin/npm"] }),
         run(
           "npm",
-          ["/opt/homebrew/bin/npm", "install", "-g", "--prefix", "/opt/homebrew", "@anthropic-ai/claude-code@latest"],
+          [
+            "/opt/homebrew/bin/npm",
+            "install",
+            "-g",
+            "--prefix",
+            "/opt/homebrew",
+            "--engine-strict",
+            "@anthropic-ai/claude-code@latest",
+          ],
           brewNode,
         ),
       )
@@ -77,7 +85,15 @@ describe("upgradePlan", () => {
         yield* plan(miseNode),
         run(
           "npm",
-          ["npm", "install", "-g", "--prefix", "/u/.local/share/mise/installs/node/22.1.0", "tool@latest"],
+          [
+            "npm",
+            "install",
+            "-g",
+            "--prefix",
+            "/u/.local/share/mise/installs/node/22.1.0",
+            "--engine-strict",
+            "tool@latest",
+          ],
           miseNode,
         ),
       )
@@ -90,6 +106,28 @@ describe("upgradePlan", () => {
 
       const cask = "/opt/homebrew/Caskroom/claude-code/2.1.360/claude"
       assert.deepStrictEqual(yield* plan(cask), run("brew", ["brew", "upgrade", "--cask", "claude-code"], cask))
+    }),
+  )
+
+  it.effect("replaces the deprecated package of Pi by the present one", () =>
+    Effect.gen(function* () {
+      const npm = "/usr/local/lib/node_modules/@mariozechner/pi-coding-agent/dist/cli.js"
+      assert.deepStrictEqual(
+        yield* plan(npm),
+        run(
+          "npm",
+          ["npm", "install", "-g", "--prefix", "/usr/local", "--force", "@earendil-works/pi-coding-agent@latest"],
+          npm,
+        ),
+      )
+
+      const bun = "/u/.bun/install/global/node_modules/@mariozechner/pi-coding-agent/dist/cli.js"
+      assert.deepStrictEqual(
+        yield* plan(bun),
+        run("bun", ["bun", "add", "-g", "@earendil-works/pi-coding-agent@latest"], bun, [
+          { name: "BUN_INSTALL", value: "/u/.bun" },
+        ]),
+      )
     }),
   )
 

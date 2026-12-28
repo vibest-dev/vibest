@@ -1,4 +1,5 @@
 import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
+import { Host } from "@vibest/plugin/host"
 import { InvalidRequest } from "@vibest/schema/error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
@@ -31,7 +32,7 @@ import {
   Result,
   Schema,
 } from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { ChildProcessSpawner } from "effect/process"
 
 import { Bus, HarnessChanged } from "./bus.ts"
 import { PlatformNode } from "./effect/platform.ts"
@@ -66,6 +67,9 @@ const decodeModelCacheKey = Schema.decodeSync(
 )
 
 const VERSION_TIMEOUT = Duration.seconds(3)
+
+const versionIn = ({ stdout, stderr, exitCode }: Host.Captured) =>
+  firstVersion(stdout) ?? (exitCode === 0 ? firstVersion(stderr) : undefined)
 
 const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
 
@@ -379,22 +383,19 @@ export const make = Effect.gen(function* () {
 
   const current = new Map<string, { readonly stamp: string; readonly version: string }>()
 
-  const versionOutput = yield* Cache.makeWith(
+  const versions = yield* Cache.makeWith(
     (binary: string) =>
-      spawner
-        .string(
-          ChildProcess.make(binary, ["--version"], {
-            stdin: "ignore",
-            cwd: userHome,
-            env: { HOME: userHome, PATH: runPath },
-            extendEnv: true,
-          }),
-        )
-        .pipe(
-          Effect.timeoutOption(VERSION_TIMEOUT),
-          Effect.map(Option.getOrUndefined),
-          Effect.orElseSucceed(() => undefined),
-        ),
+      Host.capture(binary, ["--version"], {
+        stdin: "ignore",
+        cwd: userHome,
+        env: { HOME: userHome, PATH: runPath },
+        extendEnv: true,
+        timeout: VERSION_TIMEOUT,
+      }).pipe(
+        Effect.provide(pinned),
+        Effect.map((ran) => ran && versionIn(ran)),
+        Effect.orElseSucceed(() => undefined),
+      ),
     { capacity: CACHE_CAPACITY, timeToLive: () => Duration.zero },
   )
 
@@ -410,8 +411,7 @@ export const make = Effect.gen(function* () {
 
     if (known?.stamp === stamp) return known.version
     current.delete(id)
-    const output = yield* Cache.get(versionOutput, binary)
-    const found = output === undefined ? undefined : firstVersion(output)
+    const found = yield* Cache.get(versions, binary)
 
     if (found !== undefined && !isOutdated(found, definition.version?.min)) current.set(id, { stamp, version: found })
 

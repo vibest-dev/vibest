@@ -32,11 +32,18 @@ func (w *upgradeWorld) info(id string) (string, string) {
 	case "nope":
 		return "404 Not Found", `{"_tag":"HarnessNotFound","message":"no harness nope","harness":"nope","known":[]}`
 	}
-	version := w.before[id]
+	version, status := w.before[id], harnessListing
 	if w.upgraded[id] {
 		version = w.after[id]
 	}
-	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `","version":"` + version + `",` + harnessListing + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"PNPM_HOME","value":"/h/pnpm"},{"name":"PATH","value":"/h/pnpm:/usr/bin"}],"directory":"/h/.vibest"}}`
+	if version == "0.73.1" {
+		status = `"minVersion":"0.84.3","status":{"type":"outdated","message":"pi 0.73.1 is too old","update":[]},"listing":{"type":"pending"}`
+	}
+	said := `"version":"` + version + `",`
+	if version == "" {
+		said = `"minVersion":"0.84.3",`
+	}
+	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `",` + said + status + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"PNPM_HOME","value":"/h/pnpm"},{"name":"PATH","value":"/h/pnpm:/usr/bin"}],"directory":"/h/.vibest"}}`
 }
 
 func (w *upgradeWorld) runner(step upgradeStep) (int, error) {
@@ -131,6 +138,24 @@ func TestHarnessUpgradeOfEveryHarnessGoesOnAfterAFailureAndRunsNothingItCannotPr
 	}
 	if got := report.verdict(); got != "1 upgraded, 1 already current, 2 not upgraded" {
 		t.Fatalf("verdict %q", got)
+	}
+}
+
+func TestHarnessUpgradeIsNotDoneWhileTheHarnessIsTooOldOrDoesNotStart(t *testing.T) {
+	for after, want := range map[string]string{
+		"0.73.1": "pi: failed: pi 0.73.1 is too old",
+		"":       "pi: failed: /h/bin/pi left an unreadable version. Fix: pi 0.73.1 is too old",
+	} {
+		w, client := newUpgradeWorld(t)
+		w.before["pi"], w.after["pi"] = "0.73.1", after
+		var said []string
+		report, err := upgradeHarnesses(client, new("pi"), harnessUpgrader{run: w.runner, say: func(line string) { said = append(said, line) }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.OK || report.Harnesses[0].State != "failed" || len(w.ran) != 1 || said[len(said)-1] != want {
+			t.Fatalf("after %q: %+v\n%s", after, report.Harnesses[0], strings.Join(said, "\n"))
+		}
 	}
 }
 
