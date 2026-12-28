@@ -202,12 +202,11 @@ const ensure = (machines: Inventory, startFix: Effect.Effect<string>, event: Eve
     })
   }).pipe(
     Effect.catch((e) =>
-      Effect.map(
-        Predicate.isTagged(e, "HcTransportError")
-          ? startFix
-          : Effect.succeed(addCommand(event, hcThere(event)?.link?.session ?? "")),
-        (fix) => notes.push({ message: failed(e), fix }),
-      ),
+      Predicate.isTagged(e, "HcTransportError")
+        ? Effect.map(startFix, (fix) => notes.push({ message: failed(e), fix, kept: false }))
+        : Effect.sync(() =>
+            notes.push({ message: failed(e), fix: addCommand(event, hcThere(event)?.link?.session ?? "") }),
+          ),
     ),
     Effect.as(notes),
   )

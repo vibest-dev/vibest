@@ -387,8 +387,9 @@ name. It uses `machine.list`, `machine.add` and `machine.rm`, and the hc session
 existing core under another name. An unknown socket session, conflicting name or ambiguous removal can produce
 a note instead of a write. It tracks registrations by environment ID, checks shared use before replacement or
 removal and reconciles held registrations each time the core comes online. `locate` matches `vibest.session` under the core's hc
-machine name. A native address like `build/t7` is not a session selector. A machine that is not connected (`needs_login`)
-is a note of `locate`, so it is gone once herdr-core has reached that machine again; the `mirrors` event tells of it.
+machine name. A native address like `build/t7` is not a session selector. A herdr-core here that does not answer and a
+machine that is not connected (`needs_login`) are notes of `locate`, so they are gone once herdr-core is back or has
+reached that machine again; the `mirrors` event tells of both.
 
 The herdr plugin (`runtime-herdr/src/machines.ts`) uses herdr's saved SSH machines, which live on the client side
 (`$XDG_STATE_HOME/herdr/client/endpoints.json`, read and written only through `herdr machine …`). B's `link` is

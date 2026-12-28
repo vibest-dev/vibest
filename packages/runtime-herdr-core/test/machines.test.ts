@@ -222,6 +222,25 @@ describe("hc mirrors vibest's environments", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.effect("hc here that is offline when vibest connects says so only until it is back", () =>
+    Effect.gen(function* () {
+      const peer = { environmentName: "mb", target: "b-host", link: linked }
+      const here = { offline: true }
+      const f = fake([row("mb", "core-new")], here)
+      const e = event(linked)
+      yield* connect(f.hc, e)
+      assert.lengthOf(e.noted, 1)
+      const note = e.noted[0]!
+      assert.isFalse(note.kept)
+
+      const before = yield* locate(f.hc, peer, new Map(), START)
+      assert.strictEqual(before.note, `${note.message}; fix: ${note.fix}`)
+
+      here.offline = false
+      assert.isUndefined((yield* locate(f.hc, peer, new Map(), START)).note)
+    }),
+  )
+
   it.effect("remove: by core id under another name; by target without a link; several targets left; gone is done", () =>
     Effect.gen(function* () {
       const byId = fake([row("vps", "core-new"), row("keep", "core-x")])
