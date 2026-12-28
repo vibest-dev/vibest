@@ -107,15 +107,20 @@ export const queueForRemote = (
     return true
   })
 
+type Named = { readonly agent: string; readonly title: string; readonly runtime: string }
+
+export const sessionNamed = (sql: SqlClient.SqlClient, id: string) =>
+  sql<Named>`SELECT agent, title, runtime FROM session WHERE id = ${id}`.pipe(Effect.map(([row]) => row))
+
+export const actorOf = (sessionId: string, environmentId: Environment.Id, row: Named | undefined): SessionActor => ({
+  type: "session",
+  sessionId: SessionId.make(sessionId),
+  environmentId,
+  ...(row !== undefined && { agent: row.agent, title: row.title }),
+})
+
 export const sessionActorOf = (sql: SqlClient.SqlClient, sessionId: string, environmentId: Environment.Id) =>
-  sql<{ agent: string; title: string }>`SELECT agent, title FROM session WHERE id = ${sessionId}`.pipe(
-    Effect.map(([row]): SessionActor => ({
-      type: "session",
-      sessionId: SessionId.make(sessionId),
-      environmentId,
-      ...(row !== undefined && { agent: row.agent, title: row.title }),
-    })),
-  )
+  Effect.map(sessionNamed(sql, sessionId), (row) => actorOf(sessionId, environmentId, row))
 
 export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
   sql<{ name: string }>`SELECT name FROM environment WHERE environment_id = ${id}

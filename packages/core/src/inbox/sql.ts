@@ -11,6 +11,7 @@ import type { SqlClient, Statement } from "effect/sql"
 import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
 import {
+  BOT_RUNTIME,
   type InboxSql as InboxColumns,
   localSessionOf,
   type NewInboxRow,
@@ -18,9 +19,9 @@ import {
   sendingSession,
   toInbox,
 } from "../database/rows.ts"
-import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
+import { actorOf, queueForRemote, sessionActorOf, sessionNamed } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
-import { botName, isLiveSession, markSeen, nearestAlive, nextExecutionId, openExecution } from "../session/sql.ts"
+import { isLiveSession, markSeen, nearestAlive, nextExecutionId, openExecution } from "../session/sql.ts"
 import { newestStep, taskMessages } from "../workflow/sql.ts"
 import { holds } from "./spill.ts"
 
@@ -352,12 +353,13 @@ export const queueSend = (
   Effect.gen(function* () {
     const local = yield* pinnedOwner(sql)
     const session = localSessionOf(sender, local)
-    const bot = session === undefined || session === recipient ? undefined : yield* botName(sql, session)
+    const named = session === undefined ? undefined : yield* sessionNamed(sql, session)
+    const bot = session !== recipient && named?.runtime === BOT_RUNTIME ? named.title : undefined
 
     const id = yield* queueInbox(sql, publish, {
       senderExecution: session === undefined ? undefined : yield* openExecution(sql, session),
       recipient,
-      sender: session === undefined ? sender : yield* sessionActorOf(sql, session, local),
+      sender: session === undefined ? sender : actorOf(session, local, named),
       text: envelopeOf(sender, answers === undefined ? text : answer(answers, text), local, bot),
       request,
       delivery,
@@ -366,7 +368,8 @@ export const queueSend = (
     if (answers !== undefined)
       yield* resolveOpenAttention(sql, publish, sql`id = ${answers.attentionId}`, "replied", sender)
 
-    const byItself = request?.startsWith(AUTOMATION_REQUEST) === true && (yield* botName(sql, recipient)) !== undefined
+    const byItself =
+      request?.startsWith(AUTOMATION_REQUEST) === true && (yield* sessionNamed(sql, recipient))?.runtime === BOT_RUNTIME
 
     if (sender.type === "user" && !byItself) yield* markSeen(sql, publish, recipient)
 

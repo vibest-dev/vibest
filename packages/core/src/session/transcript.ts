@@ -39,6 +39,8 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Transcript") {}
 
+type Identified = Effect.Success<ReturnType<SessionStore.Interface["sessionIdentity"]>>
+
 const REF = /^(.+):(\d+)(?:\.[^:]*)?$/
 
 const parseRef = (ref: string) => {
@@ -128,13 +130,10 @@ export const layer = Layer.effect(
     const botMessages = yield* BotMessages.Service
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
-    const botOf = (sessionId: string) =>
-      Effect.flatMap(sessionStore.sessionIdentity(sessionId), (row) =>
-        row?.runtime === BOT_RUNTIME ? sessionStore.getSession(row.id) : Effect.undefined,
-      )
+    const botOf = (row: Identified) =>
+      row?.runtime === BOT_RUNTIME ? sessionStore.getSession(row.id) : Effect.undefined
 
-    const source = Effect.fn("Transcript.source")(function* (sessionId: string) {
-      const row = yield* sessionStore.sessionIdentity(sessionId)
+    const source = Effect.fn("Transcript.source")(function* (row: Identified) {
       const harness = row?.harness ?? ""
       const reader = harnesses.find(harness)?.transcript
 
@@ -157,9 +156,9 @@ export const layer = Layer.effect(
       const path = configured ?? (yield* written(at))
 
       if (path !== undefined) return { harness, session: row, reader, file: { key, path, directory: row.directory } }
-      const processes = yield* bus.storedOf(sessionId, [ProcessEvent.Started, ProcessEvent.Updated])
+      const processes = yield* bus.storedOf(row.id, [ProcessEvent.Started, ProcessEvent.Updated])
       const since = processes.find(({ data }) => data.harnessSessionId === key)?.created ?? 0
-      const turns = yield* sessionStore.executionsSince(sessionId, since)
+      const turns = yield* sessionStore.executionsSince(row.id, since)
 
       const missing = turns.some(({ endedAt }) => endedAt !== null)
 
@@ -336,7 +335,7 @@ export const layer = Layer.effect(
     })
 
     const lookAt = Effect.fnUntraced(function* (sessionId: string) {
-      const found = yield* source(sessionId)
+      const found = yield* source(yield* sessionStore.sessionIdentity(sessionId))
       const { own, version } = yield* marksOf(sessionId, found)
 
       return [found.file?.key, own, version].join()
@@ -344,12 +343,13 @@ export const layer = Layer.effect(
 
     return Service.of({
       list: Effect.fn("Transcript.list")(function* (sessionId, { limit, cursor }) {
-        const bot = yield* botOf(sessionId)
+        const row = yield* sessionStore.sessionIdentity(sessionId)
+        const bot = yield* botOf(row)
 
         if (bot !== undefined) return yield* botMessages.list(bot, { limit, cursor })
         const given = cursor === undefined ? undefined : parseCursor(cursor)
         const invalid = new InvalidCursor({ cursor: cursor ?? "" })
-        const { harness, session, reader, file, missing } = yield* source(sessionId)
+        const { harness, session, reader, file, missing } = yield* source(row)
 
         if (cursor !== undefined && (given === undefined || given.key !== file?.key)) return yield* invalid
 
@@ -393,7 +393,8 @@ export const layer = Layer.effect(
       }),
       get: Effect.fn("Transcript.get")(function* (sessionId, messageId, ref) {
         const notFound = new T.MessageNotFound({ sessionId, messageId })
-        const bot = yield* botOf(sessionId)
+        const row = yield* sessionStore.sessionIdentity(sessionId)
+        const bot = yield* botOf(row)
 
         if (bot !== undefined) {
           const said = yield* botMessages.find(bot, messageId)
@@ -402,7 +403,7 @@ export const layer = Layer.effect(
         }
 
         const at = parseRef(messageId)
-        const { session, reader, file } = yield* source(sessionId)
+        const { session, reader, file } = yield* source(row)
 
         if (at === undefined || session === undefined || reader === undefined || at.key !== file?.key)
           return yield* notFound
@@ -433,7 +434,7 @@ export const layer = Layer.effect(
         return ref === undefined ? { ...whole, parts: yield* Effect.forEach(whole.parts, content) } : whole
       }),
       lacks: Effect.fn("Transcript.lacks")(function* (sessionId, delivered) {
-        const { session, reader, file, missing } = yield* source(sessionId)
+        const { session, reader, file, missing } = yield* source(yield* sessionStore.sessionIdentity(sessionId))
 
         if (reader === undefined || missing) return []
 
@@ -449,7 +450,7 @@ export const layer = Layer.effect(
       }),
       watch: (sessionId) =>
         Stream.unwrap(
-          Effect.map(botOf(sessionId), (bot) =>
+          Effect.map(Effect.flatMap(sessionStore.sessionIdentity(sessionId), botOf), (bot) =>
             Stream.fromEffectSchedule(
               bot === undefined ? lookAt(sessionId) : Effect.map(botMessages.mark(sessionId), String),
               LOOK,
