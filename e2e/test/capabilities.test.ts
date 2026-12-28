@@ -57,6 +57,10 @@ const skippedOnGate = new Set([
 const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["AUTO12", "packages/cli/test/integration/server/automation.test.ts"],
   ["AUTO14", "packages/core/test/unattended.test.ts and session-requests.test.ts"],
+  ...["BOT1", "BOT2", "BOT3", "BOT4", "BOT6", "BOT7"].map(
+    (id) => [id, "packages/cli/test/integration/sessions/bot.test.ts"] as const,
+  ),
+  ["BOT5", "packages/plugin-idle-stop/test/idle-stop.test.ts"],
   ["CFG1", "packages/schema/test/config.test.ts, packages/core/test/config.test.ts and the plugin reload tests"],
   [
     "CFG2",

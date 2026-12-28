@@ -29,8 +29,9 @@ to the program. A No without words reaches it as `The user refused it.` The guar
 
 ## BOT5. A bot rests and is never archived by itself
 
-[The idle stop](plugins.md#g20-stopping-idle-subagents), where it is on, ends the program of a bot at rest like that of an agent, and the next message goes on in the
-same conversation. The archiving after some hours leaves bots alone, and so does the restart of outdated agents.
+[The idle stop](plugins.md#g20-stopping-idle-subagents), where it is on, ends the program of a bot at rest like that of an
+agent, and the next message goes on in the same conversation. The archiving after some hours leaves bots alone, and so
+does the restart of outdated agents.
 
 ## BOT6. A turn goes on after a restart of vibestd
 

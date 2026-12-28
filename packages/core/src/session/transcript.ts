@@ -129,7 +129,9 @@ export const layer = Layer.effect(
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
     const botOf = (sessionId: string) =>
-      Effect.map(sessionStore.getSession(sessionId), (row) => (row !== undefined && isBot(row) ? row : undefined))
+      Effect.map(sessionStore.getSession(Session.Id.make(sessionId)), (row) =>
+        row !== undefined && isBot(row) ? row : undefined,
+      )
 
     const source = Effect.fn("Transcript.source")(function* (sessionId: string) {
       const row = yield* sessionStore.sessionIdentity(sessionId)

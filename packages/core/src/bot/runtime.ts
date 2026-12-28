@@ -156,7 +156,7 @@ const goOnAfterRestart = Effect.gen(function* () {
   yield* reactor.on([ProcessEvent.Ended], ({ data }) =>
     Effect.gen(function* () {
       if (data.reason !== "restart") return
-      const session = yield* sessionStore.getSession(data.sessionId)
+      const session = yield* sessionStore.getSession(Session.Id.make(data.sessionId))
 
       if (session !== undefined && isBot(session) && executionStateOf(session) === "open")
         yield* dispatch.reopen(session.id)
