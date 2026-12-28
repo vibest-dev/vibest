@@ -205,6 +205,7 @@ async fn a_list_is_folded_by_hand_and_a_second_row_stands_beside_the_first() {
     store.put_away(&cards, &c);
     store.select_tab(&cards, &c);
     let saved = store.saved();
+    store.set_expanded(&cards, true);
     store.restore(saved);
     assert!(!store.expanded(&cards));
     store.put_away(&cards, &c);
