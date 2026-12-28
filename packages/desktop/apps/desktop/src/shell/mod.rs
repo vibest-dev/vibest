@@ -89,6 +89,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     );
     let terminals = Terminals {
         view: panes::pane,
+        press_around: panes::press_around,
         choose: panes::choose,
         wait: panes::wait,
         is_waiting: panes::is_waiting,
