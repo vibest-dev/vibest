@@ -82,7 +82,7 @@ impl Store {
             put.map_err(|error| error.to_string())
         };
         let open = move |store: &mut Self, path: Result<String, String>| match path {
-            Ok(path) => store.open_link(None, None, path),
+            Ok(path) => store.open_found(None, None, path, true),
             Err(why) => store.fail(problem, why),
         };
         self.after(path, open).detach();
@@ -115,6 +115,10 @@ impl Store {
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its
     /// machine. What the page cannot show opens in its own program.
     pub fn open_link(&self, on: Option<String>, folder: Option<String>, link: String) {
+        self.open_found(on, folder, link, false);
+    }
+
+    fn open_found(&self, on: Option<String>, folder: Option<String>, link: String, is_attachment: bool) {
         let mut meanings = meanings(&link);
         let paths = meanings.iter().map(|meaning| meaning.path.as_str());
         let argv: Vec<&str> = ["sh", "-c", FIND, "files"].into_iter().chain(paths).collect();
@@ -141,6 +145,7 @@ impl Store {
             let file = PanelFile {
                 path: path.into(),
                 on,
+                is_attachment,
                 ..PanelFile::default()
             };
             store.open_file(file, lines.map(FileMark::Lines));

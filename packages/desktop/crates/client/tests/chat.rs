@@ -755,9 +755,9 @@ async fn a_file_of_the_conversation_opens_in_the_panel() {
         store.panel().focused().active().file().is_some()
     })
     .await;
-    let path = &store.panel().focused().active().file().unwrap().path;
-    assert!(path.ends_with("/delivery.md"));
-    assert_eq!(std::fs::read(path).unwrap(), [1, 2, 3]);
+    let file = store.panel().focused().active().file().unwrap();
+    assert!(file.is_attachment && file.path.ends_with("/delivery.md"));
+    assert_eq!(std::fs::read(&file.path).unwrap(), [1, 2, 3]);
 }
 
 #[tokio::test]
