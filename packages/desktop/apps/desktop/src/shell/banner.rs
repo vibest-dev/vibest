@@ -29,6 +29,7 @@ use super::FRAME;
 
 /// How the README installs vibest.
 const INSTALL: &str = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh";
+const UPGRADE: &str = "vibest upgrade";
 
 /// What became of starting vibest from here.
 #[derive(Clone, Copy, PartialEq)]
@@ -47,14 +48,16 @@ pub const STORIES: &[Story] = &[("banner", |app| {
     stories::show(app, |app, cx, _| {
         let k = cx.kit();
         let refused = |action: Option<&str>| Problem::Refused {
-            message: "This client is newer than the server.".into(),
+            message: "vibestd is stopping to be replaced.".into(),
             action: action.map(Into::into),
         };
         col().w_full().padding(SPACING_6).gap(SPACING_6).children([
             card(app, &Problem::NotRunning, Start::Offered, &k),
             card(app, &Problem::NotRunning, Start::Runs, &k),
             card(app, &Problem::NotRunning, Start::Missing, &k),
-            card(app, &refused(Some("vibest server restart")), Start::Offered, &k),
+            card(app, &Problem::AppTooOld, Start::Offered, &k),
+            card(app, &Problem::VibestTooOld, Start::Offered, &k),
+            card(app, &refused(Some("vibest server status")), Start::Offered, &k),
             card(app, &refused(None), Start::Offered, &k),
         ])
     });
@@ -84,29 +87,45 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let is_missing = *problem == Problem::NotRunning && start == Start::Missing;
     let missing = format!("Vibest is not installed on {HERE_WITHIN}");
-    let (title, words) = match problem {
+    let (title, words, command) = match problem {
         Problem::NotRunning if is_missing => (
             missing.as_str(),
             "Install it with this command in a terminal, then press Start vibest.".to_string(),
+            Some(("install-vibest", "copy-install", INSTALL)),
         ),
         Problem::NotRunning => (
             "vibest is not running",
             "Start it to see your projects and agents.".to_string(),
+            None,
+        ),
+        Problem::AppTooOld => (
+            "This app is too old",
+            "Vibest on this Mac is newer than the app. Update the app.".to_string(),
+            None,
+        ),
+        Problem::VibestTooOld => (
+            "Vibest on this Mac is too old",
+            "Update it, then the app connects by itself.".to_string(),
+            Some(("upgrade-vibest", "copy-upgrade", UPGRADE)),
         ),
         Problem::Refused {
             message,
             action: Some(action),
-        } => ("vibest refused the connection", format!("{message} Run: {action}")),
-        Problem::Refused { message, action: None } => ("vibest refused the connection", message.clone()),
+        } => (
+            "vibest refused the connection",
+            format!("{message} Run: {action}"),
+            None,
+        ),
+        Problem::Refused { message, action: None } => ("vibest refused the connection", message.clone(), None),
     };
-    let install = is_missing.then(|| {
-        let line = text(INSTALL).font(TEXT_SM_MONO).color(p.foreground);
+    let command = command.map(|(row_key, copy_key, line)| {
+        let words = text(line).font(TEXT_SM_MONO).color(p.foreground);
         row()
-            .key("install-vibest")
+            .key(row_key)
             .center_y()
             .gap(INLINE_GAP)
-            .child(line.wrap_anywhere().shrink().min_w(0.0))
-            .child(copy_button(app, "copy-install", "Copy command", INSTALL.into(), k))
+            .child(words.wrap_anywhere().shrink().min_w(0.0))
+            .child(copy_button(app, copy_key, "Copy command", line.into(), k))
     });
     let start = (*problem == Problem::NotRunning).then(|| {
         let is_starting = start == Start::Runs;
@@ -129,7 +148,7 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
                 .wrap_anywhere()
                 .w_full(),
         )
-        .children(install);
+        .children(command);
     row()
         .role("alert")
         .grow(1.0)
