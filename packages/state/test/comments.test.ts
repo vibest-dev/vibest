@@ -14,6 +14,7 @@ import {
   lineLabel,
   NO_REVIEW,
   reviewed,
+  reviewKey,
   startWriting,
   withoutSent,
   writeText,
@@ -172,9 +173,12 @@ it("knows a branch before and after an agent checks it out, and not by the folde
 
   const option = repositoryOptions(list("main", ["feature", "main"]), []).at(-1)!
 
-  expect(reviewed([list("main", [])], option.key).id).toBe(reviewed([list("feature", [])], "/wt").id)
-  expect(reviewed([list("main", [])], "/wt")).toEqual({ id: "/repo#main", name: "main" })
-  expect(reviewed([list(null, [])], "/wt")).toEqual({ id: "/wt", name: "commit abc1234" })
+  const keyOf = (branch: string | null, key: string): string => reviewKey("env", [list(branch, [])], key)
+
+  expect(keyOf("main", option.key)).toBe(keyOf("feature", "/wt"))
+  expect(keyOf("main", "/wt")).not.toBe(keyOf("feature", "/wt"))
+  expect(keyOf(null, "/wt")).not.toBe(keyOf("main", "/wt"))
+  expect(reviewed([list(null, [])], "/wt").name).toBe("commit abc1234")
 })
 
 it("counts the comments", () => {

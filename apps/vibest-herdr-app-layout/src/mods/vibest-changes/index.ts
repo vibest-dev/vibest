@@ -1,4 +1,3 @@
-import { Text } from "@vibest/schema/text"
 import {
   type Diff,
   diffOf,
@@ -7,7 +6,6 @@ import {
   fileGroups,
   filesToCommit,
   type GroupKind,
-  hunkLines,
   newFileLines,
   nextTarget,
   type RepositoryBranches,
@@ -16,7 +14,7 @@ import {
   shownLines,
   type Target,
 } from "@vibest/state/changes"
-import { type Comment, commentPlace, commentsMessage, type FileDiff, lineLabel, reviewed } from "@vibest/state/comments"
+import { type Comment, type FileDiff, lineLabel, reviewed, reviewKey } from "@vibest/state/comments"
 import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
@@ -42,7 +40,8 @@ import { Commenting } from "./commenting.ts"
 import type { CommentsUi } from "./comments-view.ts"
 import { commitRefusal } from "./commit.ts"
 import { ListFold, listRoom } from "./list-room.ts"
-import { type ChangeRow, changeRowKey, changeRows, type FileRow, keptFile } from "./rows.ts"
+import { type ChangeRow, changeRowKey, changeRows, type FileRow, keptFile, rowLines } from "./rows.ts"
+import { sendRefusal } from "./send-comments.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
@@ -277,23 +276,21 @@ export default class Changes extends View {
     return group === "commits" ? (this.shown?.commits ?? []) : []
   }
 
-  async readLines(shown: Shown, { kind, file }: FileRow): Promise<string[]> {
-    const lines = file.fresh
-      ? newFileLines(await readTextFile(`${shown.path}/${file.path}`, { on: shown.on }).catch((): null => null))
-      : hunkLines(
-          await git(shown.path, shown.on, [
-            "diff",
-            ...this.against(kind),
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-color",
-            "--",
-            file.path,
-          ]),
-          file.binary,
-        )
-
-    return shownLines(lines)
+  readLines({ path, on }: Shown, row: FileRow): Promise<string[]> {
+    return rowLines(
+      row,
+      () => readTextFile(`${path}/${row.file.path}`, { on }),
+      () =>
+        git(path, on, [
+          "diff",
+          ...this.against(row.kind),
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-color",
+          "--",
+          row.file.path,
+        ]),
+    )
   }
 
   fileDiffs(shown: Shown, path: string): Promise<FileDiff[]> {
@@ -307,7 +304,11 @@ export default class Changes extends View {
   async load(open: FileRow, target: Target): Promise<void> {
     if (this.shown === null) return
 
-    const lines = await this.readLines(this.shown, open)
+    const lines = await this.readLines(this.shown, open).catch((error) => {
+      if (open.file.fresh) return shownLines(newFileLines(null))
+
+      throw error
+    })
 
     if (this.target === target && this.open === open) this.setLines(lines)
   }
@@ -524,7 +525,7 @@ export default class Changes extends View {
   reviewKey(): string | null {
     const { target, shown } = this
 
-    return target && shown && JSON.stringify([target.place.environmentId, reviewed(this.lists, shown.key).id])
+    return target && shown && reviewKey(target.place.environmentId, this.lists, shown.key)
   }
 
   worker(): VibestSession | null {
@@ -583,33 +584,25 @@ export default class Changes extends View {
     if (comments.length === 0) return
 
     const { name } = reviewed(this.lists, shown.key)
-    const paths = [...new Set(comments.map(({ file }) => file.path))]
 
     commenting.sending = true
     this.cx.spawn(async (task) => {
-      try {
-        const diffs = new Map(
-          await Promise.all(paths.map(async (path) => [path, await this.fileDiffs(shown, path)] as const)),
-        )
+      const refused = await sendRefusal(
+        name,
+        shown.path,
+        comments,
+        (path) => this.fileDiffs(shown, path),
+        async (message) => {
+          await sendMessage(worker.session, message)
+          commenting.went(key, comments)
+          showSession(worker, chosen.group)
+        },
+      )
 
-        const placed = comments.map((comment) => ({
-          comment,
-          line: commentPlace(comment, diffs.get(comment.file.path)!)?.line ?? null,
-        }))
+      if (refused !== null) notify({ title: refused, level: "error" })
 
-        await sendMessage(worker.session, commentsMessage(name, shown.path, placed))
-        commenting.went(key, comments)
-        showSession(worker, chosen.group)
-      } catch (error) {
-        notify({
-          title: "Couldn't send the comments",
-          body: Text.firstLine(error instanceof Error ? error.message : String(error)),
-          level: "error",
-        })
-      } finally {
-        commenting.sending = false
-        task.notify()
-      }
+      commenting.sending = false
+      task.notify()
     })
     cx.notify()
   }

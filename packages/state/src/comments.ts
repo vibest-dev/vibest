@@ -50,13 +50,13 @@ const sideOf = (lines: readonly string[], side: Line["side"]) =>
     return line === null ? [] : [{ line, row, text: lines[row]!.slice(1) }]
   })
 
-const shared = (now: readonly string[], then: readonly string[]): number => {
-  const differs = then.findIndex((text, i) => text !== now[i])
+const shared = (now: readonly string[], at: number, then: readonly string[], from: number, step: 1 | -1): number => {
+  let count = 0
 
-  return differs < 0 ? then.length : differs
+  while (then[from + step * count] !== undefined && then[from + step * count] === now[at + step * count]) count++
+
+  return count
 }
-
-const reversed = (texts: readonly string[]): string[] => [...texts].reverse()
 
 const foundIn = ({ line, marked, above, below }: Comment, lines: readonly string[]) => {
   const all = sideOf(lines, line.side)
@@ -64,7 +64,7 @@ const foundIn = ({ line, marked, above, below }: Comment, lines: readonly string
 
   return all.flatMap(({ text, ...place }, at) =>
     text === marked.slice(1)
-      ? [{ place, near: shared(reversed(texts.slice(0, at)), reversed(above)) + shared(texts.slice(at + 1), below) }]
+      ? [{ place, near: shared(texts, at - 1, above, above.length - 1, -1) + shared(texts, at + 1, below, 0, 1) }]
       : [],
   )
 }
@@ -129,6 +129,9 @@ export const reviewed = (lists: readonly RepositoryBranches[], key: string): Rev
 
   return { id: key, name: key }
 }
+
+export const reviewKey = (environmentId: string, lists: readonly RepositoryBranches[], key: string): string =>
+  JSON.stringify([environmentId, reviewed(lists, key).id])
 
 export const commentCount = (count: number): string => `${count} comment${count === 1 ? "" : "s"}`
 
