@@ -1,0 +1,35 @@
+walk/marks.py
+  s_496e594eadb9dd::t_d4634112bc2aba 122-123
+  s_496e594eadb9dd::t_9f0eda1d76d4d4 81-88
+  s_496e594eadb9dd::t_e452f7ddddcb5d 128-129,132
+  s_496e594eadb9dd::t_120a2dfa2ae496 102
+  s_496e594eadb9dd::t_2a8796223cebda 136-138
+  s_496e594eadb9dd::t_2c688f14bd3f1d 115
+walk/setup_r31.sh
+  s_496e594eadb9dd::t_b3138b09e3c7a8 64-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7f25b9003c2648061f65de2a5f4bb4e8c91eb0b3",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_120a2dfa2ae496": 42,
+    "t_2a8796223cebda": 42,
+    "t_2c688f14bd3f1d": 42,
+    "t_9f0eda1d76d4d4": 42,
+    "t_b3138b09e3c7a8": 42,
+    "t_d4634112bc2aba": 42,
+    "t_e452f7ddddcb5d": 42
+  }
+}
