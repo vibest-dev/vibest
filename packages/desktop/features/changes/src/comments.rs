@@ -90,7 +90,14 @@ fn write_on(app: &mut App, range: LineRange, tx: &mut Tx) {
         end: line_of(range.end),
     };
     with_page(app, |page, _| page.write_on(lines));
-    tx.scroll_into_view(EDITOR);
+    let changes = &mut app[&CHANGES];
+    let writing = changes.page.writing();
+    let end = writing.and_then(|comment| position(&changes.page, &changes.diff, comment));
+    // The editor stands below the last line, and is drawn only while that is in sight.
+    match end.filter(|end| !changes.diff.is_in_sight(*end)) {
+        Some(end) => changes.diff.diff.scroll_to_line(0, end, tx),
+        None => tx.scroll_into_view(EDITOR),
+    }
     tx.focus_when_shown(WORDS, false);
 }
 

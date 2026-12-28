@@ -14,8 +14,8 @@ use vibest_ui::motion::at_once;
 use vibest_ui::parts::icon_button;
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_SM, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, icons};
@@ -171,25 +171,9 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
     }
 }
 
-pub fn add_session(app: &App, project: &ProjectKey, visible: bool, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
-    let add = row()
-        .size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)
-        .center()
-        .radius(RADIUS_SM)
-        .hover_fill(p.accent)
-        .cursor(Cursor::Pointer)
-        .key(format!("new-session-{project}"))
-        .label("New session")
-        .focusable(true)
-        .child(icon(&icons::PLUS, SIZE_TILE_SM).color(p.muted_foreground));
-    let of = MenuOf::New(project.to_owned());
-    let add = if visible || app[&PANES].is_open(&of) {
-        add
-    } else {
-        add.group_opacity(0., 1.)
-    };
-    opens(app, project, of, add, k)
+/// Makes a line in the card of a project offer what can start there.
+pub fn add_session(app: &App, project: &ProjectKey, line: El, k: &Kit) -> El {
+    opens(app, project, MenuOf::New(project.clone()), line, k)
 }
 
 pub fn open_row_menu(app: &mut App, project: &ProjectKey, item: &Item, at: PointerPress, tx: &mut Tx) {

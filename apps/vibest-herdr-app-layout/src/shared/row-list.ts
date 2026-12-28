@@ -13,6 +13,7 @@ interface Rows<Row> {
   readonly isOpen?: (row: Row) => boolean
   readonly activate: (row: Row, cx: Context, doubleClick: boolean) => void
   readonly menu?: (row: Row) => void
+  readonly marked?: boolean
 }
 
 export class RowList<Row> {
@@ -23,8 +24,17 @@ export class RowList<Row> {
   constructor(
     private readonly handle: FocusHandle,
     keyOf: (row: Row) => string,
+    takes?: (row: Row) => boolean,
   ) {
-    this.selection = new RowSelection(keyOf)
+    this.selection = new RowSelection(keyOf, takes)
+  }
+
+  get row(): Row | undefined {
+    return this.selection.row
+  }
+
+  restart(): void {
+    this.selection.restart()
   }
 
   get focused(): boolean {
@@ -36,7 +46,7 @@ export class RowList<Row> {
     this.scroll.release()
   }
 
-  private onKeyDown(e: KeyEvent, activate: Rows<Row>["activate"], cx: Context): void {
+  onKeyDown(e: KeyEvent, activate: Rows<Row>["activate"], cx: Context): void {
     const { selection } = this
     const { row } = selection
 
@@ -51,11 +61,15 @@ export class RowList<Row> {
     cx.notify()
   }
 
-  view(t: Theme, { id, label, rows, height, draw, isOpen, activate, menu }: Rows<Row>): Element {
+  view(t: Theme, { id, label, rows, height, draw, isOpen, activate, menu, marked }: Rows<Row>): Element {
     const { selection } = this
+    const fresh = selection.rows.length === 0 && rows.length > 0
 
     selection.follow(rows)
-    const selected = this.focused ? selection.row : undefined
+
+    if (fresh) this.scroll.scroll_to_item(0)
+
+    const selected = marked || this.focused ? selection.row : undefined
 
     return div()
       .id(`${id}-rows`)
@@ -80,9 +94,11 @@ export class RowList<Row> {
             rows.slice(start, end).map((row) =>
               draw(row)
                 .map((el) =>
-                  isOpen?.(row)
-                    ? el.bg(t.border)
-                    : el.when(row === selected, (on) => on.bg(t.hover)).hover((s) => s.bg(t.hover)),
+                  !selection.takes(row)
+                    ? el
+                    : isOpen?.(row)
+                      ? el.bg(t.border)
+                      : el.when(row === selected, (on) => on.bg(t.hover)).hover((s) => s.bg(t.hover)),
                 )
                 .role("list_box_option")
                 .aria_selected(row === selected)

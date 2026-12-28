@@ -22,7 +22,6 @@ export interface Stated {
   readonly operationId: string
   readonly schema: Json | undefined
   readonly stream: boolean
-  readonly paged: boolean
   readonly errors: ReadonlyArray<string>
 }
 
@@ -30,20 +29,6 @@ const isObject = (value: Json | undefined): value is Schema.JsonObject =>
   Predicate.isObject(value) && !Array.isArray(value)
 
 const member = (value: Json | undefined, key: string): Json | undefined => (isObject(value) ? value[key] : undefined)
-
-const resolved = (schema: Json | undefined, root: Schema.JsonObject): Json | undefined => {
-  const ref = member(schema, "$ref")
-
-  return Predicate.isString(ref) && ref.startsWith(COMPONENTS)
-    ? member(member(member(root, "components"), "schemas"), ref.slice(COMPONENTS.length))
-    : schema
-}
-
-const isPage = (schema: Json | undefined, root: Schema.JsonObject): boolean => {
-  const properties = member(resolved(schema, root), "properties")
-
-  return member(properties, "data") !== undefined && member(properties, "cursor") !== undefined
-}
 
 const errorTags = (responses: Json | undefined): ReadonlyArray<string> =>
   isObject(responses)
@@ -54,8 +39,7 @@ const errorTags = (responses: Json | undefined): ReadonlyArray<string> =>
       })
     : []
 
-export const stated = (root: Json, operation: Json): Stated => {
-  const components = isObject(root) ? root : {}
+export const stated = (operation: Json): Stated => {
   const operationId = String(member(operation, "operationId"))
   const responses = member(operation, "responses")
   const content = member(member(responses, "200"), "content")
@@ -68,7 +52,6 @@ export const stated = (root: Json, operation: Json): Stated => {
     operationId,
     schema: answer,
     stream,
-    paged: json !== undefined && isPage(json, components),
     errors: [...new Set(errorTags(responses))].filter((tag) => OWN_ERRORS.get(operationId)?.has(tag) ?? true),
   }
 }
@@ -81,7 +64,7 @@ export const all = (root: Json): ReadonlyMap<string, Stated> => {
 
   for (const methods of isObject(paths) ? Object.values(paths) : [])
     for (const operation of isObject(methods) ? Object.values(methods) : []) {
-      const one = stated(root, operation)
+      const one = stated(operation)
       found.set(one.operationId, one)
     }
 

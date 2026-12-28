@@ -32,7 +32,7 @@ func defaultCommand() *Command {
 			{ID: "prompt", Help: "The first prompt of the new session, which starts working on it right away; with --continue or --resume, a message to the reopened session. Literal text, or - for stdin", ValueName: "prompt", Last: true},
 		},
 		Run:    defaultEntry,
-		Prints: "nothing of its own: it opens or reopens a root session's harness in a terminal pane, or, with --help, this text",
+		Prints: "the session's id: it opens or reopens a root session's harness in a terminal pane, or, with --help, this text",
 	}
 }
 

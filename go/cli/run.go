@@ -15,8 +15,8 @@ import (
 func runCommand() *Command {
 	return &Command{
 		Name:      "run",
-		About:     "Start a session on a task and print its id",
-		LongAbout: "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave --harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is vibest result. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side; in a project that is not a git repository, no worktree: every session works in the project's directory. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest ls",
+		About:     "Start a session on a task, as JSON",
+		LongAbout: "Start a session on a task, as JSON. Only an agent in a session runs this; a person opens a session with bare vibest. Leave --harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is vibest result. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side; in a project that is not a git repository, no worktree: every session works in the project's directory. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest ls",
 		Args: []*Arg{
 			{ID: "prompt", Help: "The prompt: literal text, or - for stdin. Put -- before a prompt that starts with -", ValueName: "prompt", Required: true},
 			{ID: "harness", Long: "harness", Help: "The harness, as vibest harness ls names it. Leave it out to use your harness, provider and model; name one to switch, and leave --provider and --model out for its default", ValueName: "harness"},

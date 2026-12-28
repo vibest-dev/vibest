@@ -42,7 +42,7 @@ export const IssueGroup = callerGroup(
         about: "Create an issue in this project; its status is todo unless --status says otherwise",
         args: ["title"],
         fields: {
-          status: "backlog, todo, in_progress, in_review, blocked, done or canceled",
+          status: "Initial status",
           sessions: {
             name: "session",
             help: "A session working on it. " + SESSION_HELP,

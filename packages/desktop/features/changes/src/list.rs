@@ -15,6 +15,7 @@ use vibest_ui::changed::{line_counts, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::parts::{chevron, file_words, list_line, list_row, ringed};
+use vibest_ui::reading::remember;
 use vibest_ui::style::{
     EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, SIZE_ICON_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
@@ -67,7 +68,7 @@ pub fn rows(changes: &Changes) -> Vec<Row> {
     rows
 }
 
-pub fn view(rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
+pub fn view(changes: &Changes, rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
     let (count, k) = (rows.len(), k.clone());
     let rows = Rc::new(rows);
     let keys = rows.clone();
@@ -88,14 +89,14 @@ pub fn view(rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
         )
         .whole_rows();
     let list = col()
-        .key(LIST)
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    bars.scroll_bar(list)
+    let read = changes.page.read().map(|read| read.key()).unwrap_or_default();
+    bars.scroll_bar(remember(list, read.as_str(), LIST))
 }
 
 fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
