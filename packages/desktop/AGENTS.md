@@ -116,6 +116,8 @@ Most of this package is copied from OpenCode's desktop app, herdr-app and the pr
 - A growing list drawn in part (`.growth(..).virtual_rows(..)`) also has `.whole_rows()`.
 - A header that sticks (`.sticky_top(..)`) is filled with an opaque colour.
 - Switching a tab, page or project is at once: no fade and no delay.
+- Another file turns like a page: the one on screen stays until all of the next can be drawn, which then stands there in
+  one step (`client::preview`, `ui::motion::until_turned`). What is around it stays where it is (`client::panel_pages`).
 - What moves all the time, such as a working mark, draws at most 30 times a second. So no `.dot_cycle(..)` and no
   `Spinner` of the kit: macOS moves these with every picture of the display, whatever their `fps` says.
 
@@ -157,6 +159,8 @@ shortest.
 - `expect` are jq filters over the tree of the page one second after the last step; each has to be true. An element has
   `key`, `role`, `text`, `label`, `focused`, `itemSelected`, `expanded`, `disabled` and `rect`. `"at": 2.7` takes the tree and
   the picture at that time instead, such as 0.1 s after a tap that has to show something at once.
+- `"frames": { "2.65": ["…"] }` has filters for other times of the same script, such as while a slow program (`afterMs`)
+  has not answered. Each frame is drawn light and dark.
 - On every script and story, Rune may have no `warnings`, such as text that runs past its box, and what a person can click
   or type into has a `.key(..)`, a role and a name: its own text, or `.label(..)` where it shows none, such as an icon
   button or a field. Tab reaches every button (`.focusable(true)` on what is not one of the kit's), where Enter and Space
