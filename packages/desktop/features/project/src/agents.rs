@@ -212,28 +212,31 @@ fn second_line(store: &Store, room: f32, row_of: &AgentRow, group: &ProjectGroup
     let machine = (!s.local).then(|| {
         let id = s.environment_id();
         let badge = tinted(label_of(group, id).unwrap_or(id), p.muted_foreground, k).truncate();
-        (badge.measure_width(k).ceil(), badge.build(k).max_w_full())
+        (badge.measure_width(k).ceil(), badge.build(k))
     });
-    let on = store
-        .project()
-        .map_or("", |data| data.member.place.environment_id.as_str());
-    let tags = issues.iter().map(|issue| issue_tag(on, issue, &s.widget(), k, p));
-    let (widths, tags): (Vec<f32>, Vec<El>) = tags.unzip();
+    let widths: Vec<f32> = issues.iter().map(|issue| tag_width(issue, k, p)).collect();
     let branch = first_branch(&s.branch);
     let folded = folded_words(row_of, p);
     let beside: f32 = folded.iter().chain(&machine).map(|(width, _)| width + INLINE_GAP).sum();
     let most = written(&format!("+{}", issues.len()), TEXT_XS);
     let line = agent_line(room - beside, INLINE_GAP, &widths, most, written(&branch, TEXT_XS));
+    let on = store
+        .project()
+        .map_or("", |data| data.member.place.environment_id.as_str());
+    let tags = issues.iter().take(line.issues);
+    let tags = tags.map(|issue| issue_tag(on, issue, &s.widget(), k, p));
     let more = issues.len() - line.issues;
     let more = (more > 0).then(|| fact(&format!("+{more}"), p.muted_foreground));
+    // The branch gives way first; without it the computer's name is cut where it has to be.
+    let machine = machine.map(|(_, name)| if line.branch { name } else { name.shrink() });
     let words = |(_, words): (f32, El)| words;
     folded
         .into_iter()
         .map(words)
-        .chain(tags.into_iter().take(line.issues))
+        .chain(tags)
         .chain(more.map(words))
         .chain(line.branch.then(|| attribute(&branch, p)))
-        .chain(machine.map(words))
+        .chain(machine)
         .collect()
 }
 
@@ -251,20 +254,23 @@ fn attribute(words: &str, p: &Palette) -> El {
     text(words).font(TEXT_XS).color(p.muted_foreground).truncate()
 }
 
-/// An issue the agent works on, and how wide it is; a click opens its page.
-fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, k: &Kit, p: &Palette) -> (f32, El) {
+/// How wide the tag of an issue is.
+fn tag_width(issue: &IssueInfo, k: &Kit, p: &Palette) -> f32 {
+    // The kit counts the gap after what stands before the name, but not that itself.
+    let tag = tinted(&format!("I-{}", issue.number), p.muted_foreground, k).leading(el());
+    tag.measure_width(k).ceil() + SIZE_ICON_XS
+}
+
+/// An issue the agent works on; a click opens its page.
+fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, k: &Kit, p: &Palette) -> El {
     let at = IssueRef::of(on, issue);
     let name = format!("I-{}", issue.number);
-    // The kit counts the gap after what stands before the name, but not that itself.
-    let measured = tinted(&name, p.muted_foreground, k).leading(el());
-    let width = measured.measure_width(k).ceil() + SIZE_ICON_XS;
-    let tag = badge(status_icon(issue.status, SIZE_ICON_XS, p), &name, p.muted_foreground, k)
+    badge(status_icon(issue.status, SIZE_ICON_XS, p), &name, p.muted_foreground, k)
         .key(format!("agent-issue-{agent}-{}", issue.issue_id.as_str()))
         .label(name)
         .hover(p.accent)
         .focusable(true)
-        .on_press(move |app: &mut App| app[&STORE].show_issue(&at));
-    (width, tag)
+        .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
 
 /// Folds and unfolds the agents under one.

@@ -36,15 +36,18 @@ pub struct AgentLine {
 /// As many issues as fit into the room, with place for the number of the others, and then the branch. `issues`, `more`
 /// and `branch` are how wide each is.
 pub fn agent_line(room: f32, gap: f32, issues: &[f32], more: f32, branch: f32) -> AgentLine {
-    let taken = |shown: usize| {
-        let more = if shown < issues.len() { more + gap } else { 0.0 };
-        issues[..shown].iter().map(|width| width + gap).sum::<f32>() + more
-    };
-    let shown = (1..=issues.len()).rev().find(|shown| taken(*shown) - gap <= room);
-    let shown = shown.unwrap_or(0);
+    let mut shown = issues.len();
+    let mut taken: f32 = issues.iter().map(|width| width + gap).sum();
+    while shown > 0 && taken - gap > room {
+        if shown == issues.len() {
+            taken += more + gap;
+        }
+        shown -= 1;
+        taken -= issues[shown] + gap;
+    }
     AgentLine {
         issues: shown,
-        branch: branch > 0.0 && taken(shown) + branch.min(BRANCH_MIN) <= room,
+        branch: branch > 0.0 && taken + branch.min(BRANCH_MIN) <= room,
     }
 }
 

@@ -91,14 +91,15 @@ export const agentLine = (
   more: number,
   branch: number,
 ): AgentLine => {
-  const taken = (shown: number): number =>
-    issues.slice(0, shown).reduce((sum, width) => sum + width + gap, shown < issues.length ? more + gap : 0)
-
   let shown = issues.length
+  let taken = issues.reduce((sum, width) => sum + width + gap, 0)
 
-  while (shown > 0 && taken(shown) - gap > room) shown--
+  while (shown > 0 && taken - gap > room) {
+    if (shown === issues.length) taken += more + gap
+    taken -= issues[--shown]! + gap
+  }
 
-  return { issues: shown, branch: branch > 0 && taken(shown) + Math.min(branch, BRANCH_MIN) <= room }
+  return { issues: shown, branch: branch > 0 && taken + Math.min(branch, BRANCH_MIN) <= room }
 }
 
 export interface PanelAgent extends AgentCard {

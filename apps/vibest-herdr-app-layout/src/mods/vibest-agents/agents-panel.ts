@@ -169,13 +169,14 @@ const agentCard = (
           .when(!s.local, (row) =>
             row.child(
               div()
-                .flex_none()
+                .flex_initial()
+                .min_w(0)
+                .truncate()
+                .when(line.branch, (el) => el.flex_none())
                 .px(TAG_INSET_X)
                 .rounded(RADIUS_SMALL)
                 .bg(t.hover)
                 .text_size(META)
-                .max_w_full()
-                .truncate()
                 .child(machine),
             ),
           ),
