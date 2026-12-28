@@ -7,11 +7,16 @@ const TIMEOUT = Duration.seconds(8)
 
 export const shell = Config.String("SHELL").pipe(Config.withDefault("/bin/sh"))
 
-export const environment = Effect.fn("LoginShell.environment")(function* (command: string) {
+export const environment = Effect.fn("LoginShell.environment")(function* (
+  command: string,
+  env?: { readonly PATH: undefined },
+) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
 
   return yield* spawner
-    .string(ChildProcess.make(command, ["-lic", "env"], { stdin: "ignore", extendEnv: true, killSignal: "SIGKILL" }))
+    .string(
+      ChildProcess.make(command, ["-lic", "env"], { stdin: "ignore", env, extendEnv: true, killSignal: "SIGKILL" }),
+    )
     .pipe(
       Effect.timeoutOption(TIMEOUT),
       Effect.map(Option.getOrElse(() => "")),

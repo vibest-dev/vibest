@@ -300,7 +300,11 @@ func checkHarness(client *api.Client, row api.HarnessInfo, log string) harnessCh
 		return harnessCheck{info: info, text: "ready (" + text + ")"}
 	case status.Outdated != nil:
 		outdated := failed("outdated", status.Outdated.Message, "is outdated", strings.Join(status.Outdated.Update, " "))
-		outdated.optional = withFix(id+" "+valueOr(row.Version, "")+" is too old (optional)", outdated.info.Fix)
+		short := id + " does not start (optional)"
+		if row.Version != nil {
+			short = id + " " + *row.Version + " is too old (optional)"
+		}
+		outdated.optional = withFix(short, outdated.info.Fix)
 		return outdated
 	case status.Missing != nil:
 		missing := failed("missing", "not installed", "is not installed", installHarnessFix(id, row.Binary))
@@ -334,7 +338,11 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 		return usable
 	}
 	var rows api.HarnessListResponse
-	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
+	err := client.GetJSON(api.EndpointHarnessList.Path, &rows)
+	if err == nil {
+		rows, err = listAfterReadingLoginPathAgain(client, rows)
+	}
+	if err != nil {
 		r.unanswered(&r.harnessLines, "- ", "harnesses", "vibestd did not answer the harness list")
 		return usable
 	}

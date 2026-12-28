@@ -176,12 +176,16 @@ const world = (definition: HarnessPlugin.HarnessDefinition = plugged) => {
   ])
 
   const links = new Map<string, string>()
-  const shipped = { version: "1.0.0", node: "22.19.0" }
+  const shipped = { version: "1.0.0", on24: "", node: "22.19.0", login: "/bin" }
 
   const spawner = FakeSpawner.make((call) => {
-    if (call.command === "/bin/sh") return { stdout: files.has("/bin/plugged") ? "/bin/plugged\n" : "" }
+    if (call.command === "/bin/sh") return { stdout: `PATH=${shipped.login}\n` }
 
     if (call.command === "/bin/node") return { stdout: `v${shipped.node}\n` }
+
+    if (call.command === "/node24/bin/node") return { stdout: "v24.24.0\n" }
+
+    if (call.command === "/node24/bin/plugged") return { stdout: `plugged ${shipped.on24}\n` }
 
     return { stdout: `plugged ${shipped.version}\n` }
   })
@@ -204,6 +208,15 @@ const world = (definition: HarnessPlugin.HarnessDefinition = plugged) => {
     },
     useNode: (version: string) => {
       shipped.node = version
+    },
+    addNode24: () => {
+      files.set("/node24/bin/node", 0)
+      shipped.login = "/node24/bin:/bin"
+    },
+    installOnNode24: (version: string) => {
+      files.set("/node24/bin/plugged", (files.get("/node24/bin/plugged") ?? 0) + 1)
+      links.set("/node24/bin/plugged", "/node24/lib/node_modules/plugged/cli.js")
+      shipped.on24 = version
     },
     spawned: () => spawner.calls.map((call) => call.line),
   }
@@ -256,7 +269,7 @@ describe("harness upgrade plan", () => {
         assert.deepStrictEqual((yield* harnessGet("plugged")).upgrade, {
           type: "unknown",
           path: real,
-          fix: "plugged 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Run vibest harness upgrade plugged",
+          fix: "plugged 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Then run vibest harness upgrade plugged",
         })
       }
 
@@ -266,6 +279,50 @@ describe("harness upgrade plan", () => {
       w.useNode("22.19.0")
       w.install(npm, "1.4.9")
       assert.strictEqual((yield* harnessGet("plugged")).upgrade?.type, "run")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("upgrades an outdated harness once the login shell has a Node.js that is new enough", () => {
+    const w = world({ ...plugged, version: { min: "1.5.0", node: "22.19.0" } })
+
+    return Effect.gen(function* () {
+      w.useNode("20.20.2")
+      w.install("/usr/local/lib/node_modules/plugged/cli.js", "1.4.9")
+      assert.strictEqual((yield* harnessGet("plugged")).upgrade?.type, "unknown")
+
+      w.addNode24()
+      const { upgrade } = yield* harnessGet("plugged")
+      assert.include(upgrade?.type === "run" ? upgrade.argv : [], "/usr/local")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("upgrades the harness of the login shell's Node.js when both Node.js have one of their own", () => {
+    const w = world({ ...plugged, version: { min: "1.5.0", node: "22.19.0" } })
+
+    return Effect.gen(function* () {
+      w.useNode("20.20.2")
+      w.install("/usr/local/lib/node_modules/plugged/cli.js", "1.4.9")
+      w.addNode24()
+      w.installOnNode24("1.4.8")
+
+      const { version, upgrade } = yield* harnessGet("plugged")
+      assert.strictEqual(version, "1.4.8")
+      assert.strictEqual(upgrade?.path, "/node24/lib/node_modules/plugged/cli.js")
+      assert.deepStrictEqual(upgrade?.type === "run" ? upgrade.argv : [], [
+        "npm",
+        "install",
+        "-g",
+        "--prefix",
+        "/node24",
+        "--engine-strict",
+        "plugged@latest",
+      ])
+
+      w.installOnNode24("1.5.0")
+      const after = yield* harnessGet("plugged")
+      assert.strictEqual(after.version, "1.5.0")
+      assert.strictEqual(after.status.type, "available")
+      assert.strictEqual(yield* (yield* Harness.Service).path, "/node24/bin:/bin")
     }).pipe(Effect.provide(w.layer))
   })
 })

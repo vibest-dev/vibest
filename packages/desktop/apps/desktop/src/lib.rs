@@ -159,7 +159,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     look::wear(app, cx, |cx| {
         #[cfg(feature = "tooling")]
-        let (page, over) = {
+        let (page, mut over) = {
             let mut over = vec![];
             let page = match stories::shown(app) {
                 Some(story) => {
@@ -171,25 +171,24 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             (page, over)
         };
         #[cfg(not(feature = "tooling"))]
-        let page = shell::view(app, cx);
+        let (page, mut over) = (shell::view(app, cx), vec![]);
+        over.extend(app.layers(cx));
+        look::even_menus(&mut over);
         // The keyboard is in a field or list that is clicked or in the pane in front, never in a button or in what comes
         // to stand where the last one was.
         cx.keyboard_focus_only();
         cx.no_focus_rescue();
         // Enter presses the button that has the keyboard, as Space does.
         cx.press_on_return();
-        let page = app
-            .listen(col().w_full().h_full())
+        app.listen(col().w_full().h_full())
             .on_key_preview(copy_selected)
             .on_focus_within_change(|app: &mut App, is_within: bool, tx: &mut Tx| {
                 if !is_within {
                     vibest_feature_panes::focus(app, tx);
                 }
             })
-            .child(page);
-        #[cfg(feature = "tooling")]
-        let page = page.children(over);
-        page.children(app.layers(cx))
+            .child(page)
+            .children(over)
     })
 }
 

@@ -252,6 +252,8 @@ export const make = Effect.gen(function* () {
     const relaunched = adapter.ownHarnessSessionId && (session.process?.placedAt ?? null) !== null
     const id = resumeThis || !relaunched ? known : yield* secureRandom.uuidV4()
     const env = { ...terminalEnv(session.id, layout.home), ...(yield* cliEnv(vibest, adapter.id)) }
+    const terminal = { PATH: yield* harness.path, ...caller }
+    yield* harness.followLoginShell(adapter.id)
 
     const scratchpadDir = layout.scratchpadDir(session.projectId)
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
@@ -280,7 +282,7 @@ export const make = Effect.gen(function* () {
           harness: adapter.id,
           argv: PluginHarness.harnessArgv(adapter, { ...launchInput, logFile }, inArgv),
           ...(inArgv !== undefined && { prompt: inArgv }),
-          ...PluginHarness.harnessEnv(adapter, launchInput, caller),
+          ...PluginHarness.harnessEnv(adapter, launchInput, terminal),
         },
         process,
       )

@@ -170,6 +170,8 @@ const lastLines = (text: string, lines: number) => (lines > 0 ? text.split("\n")
 
 const failWith = <A, R>(effect: Effect.Effect<A, HcFailure, R>) => effect.pipe(Effect.mapError(failure))
 
+const FOREGROUND_KNOWN = Duration.seconds(2)
+
 export const FOLLOW_ATTEMPTS = 8
 
 const FOLLOW_BACKOFF = Host.reconnectSchedule({ first: Duration.millis(500), max: Duration.seconds(30) })
@@ -614,10 +616,19 @@ export const make = (options: {
       )
 
     const closeIfOwned = (terminal: HcTerminal, sessionId: string) =>
-      get(terminal).pipe(
-        Effect.flatMap((t) =>
-          t.labels[LABEL.session] === sessionId && atShell(t.pid, t.foreground) ? close(terminal) : Effect.void,
-        ),
+      Effect.gen(function* () {
+        const { core, address } = yield* reach(terminal)
+        const left = (t: api.Terminal) => t.labels[LABEL.session] === sessionId && atShell(t.pid, t.foreground)
+        const first = yield* get(terminal)
+        const known = first.foreground !== null && first.foreground !== undefined
+
+        if (!known)
+          yield* core.waiters
+            .wait(address, formatHcTerminal(terminal), Effect.map(get(terminal), left))
+            .pipe(Effect.timeoutOption(FOREGROUND_KNOWN))
+
+        if (left(known ? first : yield* get(terminal))) yield* close(terminal)
+      }).pipe(
         Effect.catchIf(
           (e) => e.code === "not_found",
           () => Effect.void,

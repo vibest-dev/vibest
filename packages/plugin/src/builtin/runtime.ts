@@ -62,6 +62,7 @@ export type RuntimeEvent<T = TerminalTarget> =
   | { readonly type: "exited"; readonly terminal: T }
   | { readonly type: "status"; readonly terminal: T; readonly status: AgentStatus }
   | { readonly type: "runtime"; readonly status: RuntimeStatus }
+  | { readonly type: "mirrors" }
 
 const sameStatus = (a: RuntimeStatus, b: RuntimeStatus) =>
   a.status === b.status && ("reason" in a ? a.reason : undefined) === ("reason" in b ? b.reason : undefined)
@@ -283,7 +284,7 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
     close: wrap(spec.close),
     events: spec.events.pipe(
       Stream.map((event): RuntimeEvent =>
-        event.type === "runtime" ? event : { ...event, terminal: encode(event.terminal) },
+        "terminal" in event ? { ...event, terminal: encode(event.terminal) } : event,
       ),
     ),
     ...(spec.agentStatus !== undefined && { agentStatus: wrap(spec.agentStatus) }),
