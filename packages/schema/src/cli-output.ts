@@ -64,7 +64,8 @@ export const Doctor = Schema.Struct({
       version: Schema.optionalKey(Schema.String),
       state: Schema.String,
       optional: Schema.Boolean.annotate({
-        description: "Not running while another runtime works, so not an issue",
+        description:
+          "Not running, or non-default with only missing state hooks, while another runtime works; not an issue",
       }),
       fix: Schema.optionalKey(Schema.String),
       hooks: Schema.optionalKey(Schema.Array(Schema.Struct({ harness: Schema.String, state: Schema.String }))),

@@ -526,25 +526,44 @@ func (r *doctorReport) checkRuntimes(rows *api.ExperimentalRuntimeDoctorResponse
 	}
 }
 
+func hookMissing(state string) bool {
+	return state == "not installed" || state == "missing"
+}
+
 func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bool) {
 	name, version, _ := strings.Cut(row.Name, " ")
 	info := doctorRuntime{ID: row.Runtime, Version: version, State: row.Status}
-	var failing, failingHooks []api.RuntimeCheckChecksItem
+	var failing []api.RuntimeCheckChecksItem
+	var failingHooks, missingHooks []string
 	for _, check := range row.Checks {
-		if checkSubject(check) != "" {
-			info.Hooks = append(info.Hooks, doctorHook{Harness: checkSubject(check), State: hookState(check)})
+		subject := checkSubject(check)
+		state := ""
+		if subject != "" {
+			state = hookState(check)
+			info.Hooks = append(info.Hooks, doctorHook{Harness: subject, State: state})
 		}
 		if !check.Ok {
 			failing = append(failing, check)
+			if subject != "" {
+				failingHooks = append(failingHooks, subject)
+				if hookMissing(state) {
+					missingHooks = append(missingHooks, subject)
+				}
+			}
 		}
 	}
 	info.Fix = joinedFixes(failing)
+	isDefault := r.Defaults.Runtime != nil && *r.Defaults.Runtime == row.Runtime
 	line := "- " + row.Name + ": "
 	switch {
 	case row.Status == "offline" && anyHealthy:
 		info.Optional = true
 		info.Fix = ""
 		line += "not running (optional)"
+	case row.Status == "online" && anyHealthy && !isDefault && len(failing) > 0 && len(missingHooks) == len(failing):
+		info.Optional = true
+		info.Fix = ""
+		line += "online (optional; state hooks not installed for " + strings.Join(missingHooks, ", ") + ")"
 	case row.Status != "online":
 		reasons := make([]string, len(failing))
 		for i, check := range failing {
@@ -573,7 +592,6 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 			}
 			if subject := checkSubject(check); subject != "" {
 				issue.Message = subject + ": " + check.Message
-				failingHooks = append(failingHooks, check)
 				r.Issues = append(r.Issues, issue)
 				continue
 			}
@@ -581,11 +599,7 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 			r.problem(name+": "+strings.TrimSuffix(check.Message, "."), issue)
 		}
 		if len(failingHooks) > 0 {
-			blind := make([]string, len(failingHooks))
-			for i, check := range failingHooks {
-				blind[i] = checkSubject(check)
-			}
-			r.problem(name + " cannot see " + joinedOr(blind))
+			r.problem(name + " cannot see " + joinedOr(failingHooks))
 		}
 		if len(failing) > 0 {
 			info.Fix = orFix(info.Fix, "see "+r.log())

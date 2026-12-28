@@ -55,6 +55,9 @@ func TestDoctorRuntimeLinesStateEachRuntimeOnceWithItsFix(t *testing.T) {
 	if got := mixed.verdict(); got != "✘ 2 issues: herdr cannot see agy or opencode. Run the Fix lines above." {
 		t.Fatal(got)
 	}
+	if mixed.Runtimes[1].Optional {
+		t.Fatalf("%+v", mixed.Runtimes[1])
+	}
 	if hooks := mixed.Runtimes[1].Hooks; len(hooks) != 4 || hooks[2] != (doctorHook{Harness: "agy", State: "missing"}) {
 		t.Fatalf("%+v", hooks)
 	}
@@ -75,6 +78,121 @@ func TestDoctorRuntimeLinesStateEachRuntimeOnceWithItsFix(t *testing.T) {
 	none := runtimeReport()
 	if none.runtimeLines[0] != "- none loaded; agents have nowhere to run. Fix: remove -vibest.runtime-herdr-core from plugins in "+pathJoin(unitHome, "vibest.json") || none.verdict() != "✘ 1 issue: no runtime loaded. Run the Fix lines above." {
 		t.Fatalf("%q %q", none.runtimeLines, none.verdict())
+	}
+}
+
+func TestDoctorTreatsMissingHooksOnNonDefaultRuntimeAsOptional(t *testing.T) {
+	hcOnline := api.RuntimeCheck{Runtime: "hc", Status: "online", Name: "herdr-core 0.1.22", Checks: []api.RuntimeCheckChecksItem{}}
+	herdrMissingHooks := api.RuntimeCheck{Runtime: "herdr", Status: "online", Name: "herdr 0.9.5", Checks: []api.RuntimeCheckChecksItem{
+		{Subject: new("pi"), Message: "herdr cannot see its state, hook not installed; its agents never become ready", Fix: new("herdr integration install pi")},
+		{Subject: new("claude"), Message: "herdr cannot see its state, hook not installed; its agents never become ready", Fix: new("herdr integration install claude")},
+		{Subject: new("grok"), Message: "herdr cannot see its state, hook not installed; its agents never become ready", Fix: new("herdr integration install grok")},
+		{Subject: new("opencode"), Message: "herdr cannot see its state, hook not installed; its agents never become ready", Fix: new("herdr integration install opencode")},
+	}}
+
+	for _, saved := range []*string{nil, new("hc")} {
+		report := newDoctorReport(unitHome)
+		report.Defaults.Runtime = saved
+		report.checkRuntimes(&api.ExperimentalRuntimeDoctorResponse{Data: []api.RuntimeCheck{hcOnline, herdrMissingHooks}}, false)
+		report.OK = len(report.Issues) == 0
+		wantLines := "- herdr-core 0.1.22: online\n- herdr 0.9.5: online (optional; state hooks not installed for pi, claude, grok, opencode)"
+		if got := strings.Join(report.runtimeLines, "\n"); got != wantLines {
+			t.Fatal(got)
+		}
+		wantRendered := "\nRuntimes\n" + wantLines + "\n\n✔ No issues found."
+		if got := report.render(); !strings.HasSuffix(got, wantRendered) {
+			t.Fatal(got)
+		}
+		if !report.OK || report.verdict() != "✔ No issues found." || len(report.Issues) != 0 || !report.Runtimes[1].Optional || report.Runtimes[1].Fix != "" || len(report.Runtimes[1].Hooks) != 4 {
+			t.Fatalf("%q %+v %+v", report.verdict(), report.Runtimes[1], report.Issues)
+		}
+	}
+
+	hcOffline := api.RuntimeCheck{Runtime: "hc", Status: "offline", Reason: new("no herdr-core answers"), Name: "herdr-core", Checks: []api.RuntimeCheckChecksItem{{Message: "herdr-core is not running", Fix: new("hc server start")}}}
+	noHealthy := runtimeReport(hcOffline, herdrMissingHooks)
+	if noHealthy.Runtimes[1].Optional || len(noHealthy.Issues) != 5 {
+		t.Fatalf("%+v %+v", noHealthy.Runtimes[1], noHealthy.Issues)
+	}
+	if got := noHealthy.runtimeLines[1]; got != "- herdr 0.9.5: online · state hooks: pi not installed, claude not installed, grok not installed, opencode not installed. Fix: herdr integration install pi && herdr integration install claude && herdr integration install grok && herdr integration install opencode" {
+		t.Fatal(got)
+	}
+	if got := noHealthy.verdict(); got != "✘ 5 issues: herdr-core offline; herdr cannot see pi, claude, grok or opencode. Run the Fix lines above." {
+		t.Fatal(got)
+	}
+
+	asDefault := newDoctorReport(unitHome)
+	asDefault.Defaults.Runtime = new("herdr")
+	asDefault.checkRuntimes(&api.ExperimentalRuntimeDoctorResponse{Data: []api.RuntimeCheck{hcOnline, herdrMissingHooks}}, false)
+	if got := asDefault.runtimeLines[1]; got != "- herdr 0.9.5: online · state hooks: pi not installed, claude not installed, grok not installed, opencode not installed. Fix: herdr integration install pi && herdr integration install claude && herdr integration install grok && herdr integration install opencode" {
+		t.Fatal(got)
+	}
+	if got := asDefault.verdict(); got != "✘ 4 issues: herdr cannot see pi, claude, grok or opencode. Run the Fix lines above." {
+		t.Fatal(got)
+	}
+	if asDefault.Runtimes[1].Optional || len(asDefault.Issues) != 4 {
+		t.Fatalf("%+v %+v", asDefault.Runtimes[1], asDefault.Issues)
+	}
+
+	otherFailing := api.RuntimeCheck{Runtime: "herdr", Status: "online", Name: "herdr 0.9.5", Checks: []api.RuntimeCheckChecksItem{
+		{Message: "herdr daemon did not answer", Fix: new("herdr server start")},
+		{Subject: new("pi"), Message: "herdr cannot see its state, hook not installed; its agents never become ready", Fix: new("herdr integration install pi")},
+	}}
+	withOther := newDoctorReport(unitHome)
+	withOther.Defaults.Runtime = new("hc")
+	withOther.checkRuntimes(&api.ExperimentalRuntimeDoctorResponse{Data: []api.RuntimeCheck{hcOnline, otherFailing}}, false)
+	if withOther.Runtimes[1].Optional || len(withOther.Issues) != 2 {
+		t.Fatalf("%+v %+v", withOther.Runtimes[1], withOther.Issues)
+	}
+	if got := withOther.runtimeLines[1]; got != "- herdr 0.9.5: online · state hooks: pi not installed · herdr daemon did not answer. Fix: herdr server start && herdr integration install pi" {
+		t.Fatal(got)
+	}
+	if got := withOther.verdict(); got != "✘ 2 issues: herdr: herdr daemon did not answer; herdr cannot see pi. Run the Fix lines above." {
+		t.Fatal(got)
+	}
+}
+
+func TestDoctorExits0WhenNonDefaultRuntimeOnlyMissesHooks(t *testing.T) {
+	version, err := packageVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := doctorRoutes(version)
+	routes["GET /api/experimental/server/concurrency"] = `{"max":1,"problems":[],"unsupported":[]}`
+	routes["POST /api/experimental/runtime/doctor"] = `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]},{"runtime":"herdr","status":"online","name":"herdr 0.9.5","checks":[{"ok":false,"subject":"pi","message":"herdr cannot see its state, hook not installed; its agents never become ready","fix":"herdr integration install pi"},{"ok":false,"subject":"claude","message":"herdr cannot see its state, hook not installed; its agents never become ready","fix":"herdr integration install claude"},{"ok":false,"subject":"grok","message":"herdr cannot see its state, hook not installed; its agents never become ready","fix":"herdr integration install grok"},{"ok":false,"subject":"opencode","message":"herdr cannot see its state, hook not installed; its agents never become ready","fix":"herdr integration install opencode"}]}],"cursor":{}}`
+
+	clean := runDoctorAgainst(t, routes)
+	wantBlock := "\nRuntimes\n- herdr-core 0.1.22: online\n- herdr 0.9.5: online (optional; state hooks not installed for pi, claude, grok, opencode)\n"
+	if clean.Code != 0 || clean.Stderr != "" || !strings.Contains(clean.Stdout, wantBlock) || !strings.HasSuffix(clean.Stdout, "\n\n✔ No issues found.\n") {
+		t.Fatalf("%+v", clean)
+	}
+
+	asJSON := runDoctorAgainst(t, routes, "--json")
+	var decoded struct {
+		OK       bool
+		Runtimes []doctorRuntime
+		Issues   []doctorIssue
+	}
+	if err := json.Unmarshal([]byte(asJSON.Stdout), &decoded); err != nil || asJSON.Code != 0 {
+		t.Fatalf("%v %+v", err, asJSON)
+	}
+	if !decoded.OK || len(decoded.Issues) != 0 || len(decoded.Runtimes) != 2 || !decoded.Runtimes[1].Optional || decoded.Runtimes[1].Fix != "" || len(decoded.Runtimes[1].Hooks) != 4 {
+		t.Fatalf("%+v", decoded)
+	}
+
+	h := harnessWithHomeAndWorkdir(t)
+	if err := os.WriteFile(filepath.Join(h.home, "vibest.json"), []byte(`{"defaultVibestRuntime":"herdr"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	startScriptedServer(t, h.home, func(method, path, _ string) (int, string) {
+		if body, ok := routes[method+" "+path]; ok {
+			return 200, body
+		}
+		return 404, "{}"
+	})
+	asDefault := h.run(t, []string{"doctor"}, "PATH=/usr/bin:/bin")
+	wantDefault := "\nRuntimes\n- herdr-core 0.1.22: online\n- herdr 0.9.5: online · state hooks: pi not installed, claude not installed, grok not installed, opencode not installed. Fix: herdr integration install pi && herdr integration install claude && herdr integration install grok && herdr integration install opencode\n"
+	if asDefault.Code != 1 || h.sentinelRan() || !strings.Contains(asDefault.Stdout, wantDefault) || !strings.HasSuffix(asDefault.Stdout, "\n\n✘ 4 issues: herdr cannot see pi, claude, grok or opencode. Run the Fix lines above.\n") {
+		t.Fatalf("%+v", asDefault)
 	}
 }
 
