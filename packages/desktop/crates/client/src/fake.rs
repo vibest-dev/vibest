@@ -426,8 +426,7 @@ mod tests {
             &error,
             Error::Api {
                 tag,
-                protocol: Some(76),
-                caller_protocol: Some(75),
+                protocol_older: Some(vibest_api::ProtocolOlder::Client),
                 ..
             } if tag == "ProtocolRejected"
         ));

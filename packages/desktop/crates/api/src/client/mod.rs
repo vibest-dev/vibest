@@ -11,7 +11,7 @@ mod project;
 mod session;
 mod workflow;
 
-use std::{fmt, sync::Arc};
+use std::{cmp::Ordering, fmt, sync::Arc};
 
 use http_body_util::BodyExt;
 use hyper::Method;
@@ -30,6 +30,13 @@ pub enum Older {
     Here,
     /// The one that the vibestd here passes the call on to.
     There,
+}
+
+/// Which side speaks the older protocol on a local `ProtocolRejected` refusal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProtocolOlder {
+    Client,
+    Server,
 }
 
 /// Where a call goes: another environment through the local vibestd, and the project it is about.
@@ -61,15 +68,14 @@ pub enum Error {
     Connect(std::io::Error),
     Http(hyper::Error),
     /// vibestd refused the call: its error tag (`ProtocolRejected`, `SessionNotFound`, ...), the kind of its reason
-    /// when it names one, message, action, and the local protocol numbers on `ProtocolRejected`.
+    /// when it names one, message, action, and which side speaks the older protocol on a local `ProtocolRejected`.
     Api {
         status: u16,
         tag: String,
         reason: Option<String>,
         message: String,
         action: Option<String>,
-        protocol: Option<u64>,
-        caller_protocol: Option<u64>,
+        protocol_older: Option<ProtocolOlder>,
     },
     Decode(serde_json::Error),
     /// The event stream ended with a failure frame (its encoded cause).
@@ -202,28 +208,35 @@ fn json_body(input: &impl Serialize) -> Result<Value, Error> {
     serde_json::to_value(input).map_err(Error::Decode)
 }
 
+fn protocol_older(tag: &str, value: &Value) -> Option<ProtocolOlder> {
+    if tag != "ProtocolRejected" || !value["generation"].is_null() {
+        return None;
+    }
+    let server = value["protocol"].as_u64()?;
+    let caller = value["callerProtocol"].as_str()?.parse::<u64>().ok()?;
+    match caller.cmp(&server) {
+        Ordering::Less => Some(ProtocolOlder::Client),
+        Ordering::Greater => Some(ProtocolOlder::Server),
+        Ordering::Equal => None,
+    }
+}
+
 fn api_error(status: u16, body: &[u8]) -> Error {
     let value: Value = serde_json::from_slice(body).unwrap_or_default();
     let text = |key: &str| value[key].as_str().map(String::from);
+    let tag = text("_tag").unwrap_or_else(|| "Unknown".into());
     let said = text("message").unwrap_or_else(|| String::from_utf8_lossy(body).into_owned());
-    let (protocol, caller_protocol) = match value["generation"].is_null() {
-        true => (
-            value["protocol"].as_u64(),
-            value["callerProtocol"].as_str().and_then(|s| s.parse().ok()),
-        ),
-        false => (None, None),
-    };
+    let protocol_older = protocol_older(&tag, &value);
     Error::Api {
         status,
-        tag: text("_tag").unwrap_or_else(|| "Unknown".into()),
+        tag,
         reason: value["reason"]["type"].as_str().map(String::from),
         message: match said.trim() {
             "" => format!("Vibest answered {status} without a reason"),
             _ => said,
         },
         action: text("action"),
-        protocol,
-        caller_protocol,
+        protocol_older,
     }
 }
 
@@ -288,16 +301,37 @@ mod tests {
     }
 
     #[test]
-    fn reads_protocol_numbers_from_local_protocol_rejected() {
-        let local = api_error(
+    fn compares_protocol_numbers_from_local_protocol_rejected() {
+        let client_older = api_error(
             409,
             br#"{"_tag":"ProtocolRejected","protocol":76,"callerProtocol":"75","message":"old"}"#,
         );
         assert!(matches!(
-            local,
+            client_older,
             Error::Api {
-                protocol: Some(76),
-                caller_protocol: Some(75),
+                protocol_older: Some(ProtocolOlder::Client),
+                ..
+            }
+        ));
+        let server_older = api_error(
+            409,
+            br#"{"_tag":"ProtocolRejected","protocol":74,"callerProtocol":"75","message":"old"}"#,
+        );
+        assert!(matches!(
+            server_older,
+            Error::Api {
+                protocol_older: Some(ProtocolOlder::Server),
+                ..
+            }
+        ));
+        let equal = api_error(
+            409,
+            br#"{"_tag":"ProtocolRejected","protocol":75,"callerProtocol":"75","message":"old"}"#,
+        );
+        assert!(matches!(
+            equal,
+            Error::Api {
+                protocol_older: None,
                 ..
             }
         ));
@@ -308,8 +342,7 @@ mod tests {
         assert!(matches!(
             missing,
             Error::Api {
-                protocol: Some(75),
-                caller_protocol: None,
+                protocol_older: None,
                 ..
             }
         ));
@@ -320,8 +353,7 @@ mod tests {
         assert!(matches!(
             generation,
             Error::Api {
-                protocol: None,
-                caller_protocol: None,
+                protocol_older: None,
                 ..
             }
         ));

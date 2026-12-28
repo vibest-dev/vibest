@@ -16,7 +16,7 @@ use hyper::{Request, Response, body::Incoming, service::service_fn};
 use hyper_util::rt::TokioIo;
 use serde_json::Value;
 use tokio::{net::UnixListener, runtime::Handle};
-use vibest_api::{Client, Error, Location, PROTOCOL, Socket, Target, types::*};
+use vibest_api::{Client, Error, Location, PROTOCOL, ProtocolOlder, Socket, Target, types::*};
 
 fn samples() -> Value {
     serde_json::from_str(include_str!("samples.json")).unwrap()
@@ -295,13 +295,17 @@ async fn answers_the_error_tag() {
             status,
             tag,
             action,
-            protocol,
-            caller_protocol,
+            protocol_older,
             ..
         }) => {
             assert_eq!(
-                (status, tag.as_str(), action.as_deref(), protocol, caller_protocol),
-                (409, "ProtocolRejected", Some("vibest upgrade"), Some(69), Some(68))
+                (status, tag.as_str(), action.as_deref(), protocol_older),
+                (
+                    409,
+                    "ProtocolRejected",
+                    Some("vibest upgrade"),
+                    Some(ProtocolOlder::Client)
+                )
             );
         }
         other => panic!("expected ProtocolRejected, got {other:?}"),

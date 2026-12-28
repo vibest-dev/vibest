@@ -16,7 +16,7 @@ use tokio::time::Instant;
 use vibest_api::types::{
     AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
 };
-use vibest_api::{Client, Error, Events, Target};
+use vibest_api::{Client, Error, Events, ProtocolOlder, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
 use vibest_state::model::mark_away;
@@ -90,14 +90,13 @@ fn problem_of(error: &Error) -> Option<Problem> {
     match error {
         Error::Connect(_) => Some(Problem::NotRunning),
         Error::Api {
-            tag,
-            protocol: Some(server),
-            caller_protocol: Some(caller),
+            protocol_older: Some(ProtocolOlder::Client),
             ..
-        } if tag == "ProtocolRejected" && caller != server => match caller < server {
-            true => Some(Problem::AppTooOld),
-            false => Some(Problem::VibestTooOld),
-        },
+        } => Some(Problem::AppTooOld),
+        Error::Api {
+            protocol_older: Some(ProtocolOlder::Server),
+            ..
+        } => Some(Problem::VibestTooOld),
         Error::Api { message, action, .. } => Some(Problem::Refused {
             message: message.clone(),
             action: action.clone(),
