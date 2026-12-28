@@ -412,19 +412,6 @@ func TestDoctorKeepsTheIssueOfAMissingHarnessThatIsTheSavedDefault(t *testing.T)
 	}
 }
 
-func TestDoctorSaysOfAnOptionalHarnessWithoutAVersionThatItDoesNotStart(t *testing.T) {
-	routes := map[string]string{
-		"/api/harness":              `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","minVersion":"0.2.0","status":{"type":"outdated","message":"pi does not start. Then run vibest again","update":["vibest","harness","upgrade","pi"]},"listing":{"type":"pending"}}],"cursor":{}}`,
-		"/api/harness/claude/model": `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`,
-	}
-	client := userClient(startScriptedServer(t, testkit.TempDir(t), func(_, path, _ string) (int, string) { return 200, routes[path] }))
-	report := newDoctorReport(unitHome)
-	report.checkHarnesses(client, nil, true)
-	if got := strings.Join(report.harnessLines, "\n"); got != "- claude: ready (1 model, default m)\n- pi: pi does not start (optional). Fix: vibest harness upgrade pi" {
-		t.Fatal(got)
-	}
-}
-
 func TestDoctorCountsAnOutdatedHarnessOnlyWhenItIsTheSavedDefault(t *testing.T) {
 	routes := map[string]string{
 		"/api/harness":              `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi","update":["vibest","harness","upgrade","pi"]},"listing":{"type":"pending"}}],"cursor":{}}`,
@@ -456,6 +443,19 @@ func TestDoctorNotesTestBuiltins(t *testing.T) {
 		t.Fatal(got)
 	}
 	if got := testBuiltinsNote("/tmp/w"); len(got) != 1 || !strings.HasPrefix(got[0], "Note: VIBEST_TEST_BUILTINS is set") {
+		t.Fatal(got)
+	}
+}
+
+func TestDoctorSaysOfAnOptionalHarnessWithoutAVersionThatItDoesNotStart(t *testing.T) {
+	routes := map[string]string{
+		"/api/harness":              `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","minVersion":"0.2.0","status":{"type":"outdated","message":"pi does not start. Then run vibest again","update":["vibest","harness","upgrade","pi"]},"listing":{"type":"pending"}}],"cursor":{}}`,
+		"/api/harness/claude/model": `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`,
+	}
+	client := userClient(startScriptedServer(t, testkit.TempDir(t), func(_, path, _ string) (int, string) { return 200, routes[path] }))
+	report := newDoctorReport(unitHome)
+	report.checkHarnesses(client, nil, true)
+	if got := strings.Join(report.harnessLines, "\n"); got != "- claude: ready (1 model, default m)\n- pi: pi does not start (optional). Fix: vibest harness upgrade pi" {
 		t.Fatal(got)
 	}
 }
