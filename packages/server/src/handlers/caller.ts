@@ -7,7 +7,7 @@ import {
 import { Agents } from "@vibest/core/agent/registry"
 import { BotText } from "@vibest/core/bot/text"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
-import { isBot } from "@vibest/core/database/rows"
+import { BOT_RUNTIME } from "@vibest/core/database/rows"
 import {
   type Located,
   folderToWorkIn,
@@ -148,7 +148,7 @@ export const make = Effect.gen(function* () {
 
   const isBotCalling = Effect.flatMap(Caller, (c) =>
     Predicate.isTagged(c, "Session")
-      ? Effect.map(sessionStore.getSession(c.sessionId), (session) => session !== undefined && isBot(session))
+      ? Effect.map(sessionStore.sessionIdentity(c.sessionId), (row) => row?.runtime === BOT_RUNTIME)
       : Effect.succeed(false),
   )
 

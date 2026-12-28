@@ -7,7 +7,7 @@ import { Transcript } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Schema } from "effect"
 
-import { archived, isBot } from "../database/rows.ts"
+import { archived, BOT_RUNTIME, isBot } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { type Answered, isInTurn, TAKEN_BACK, whoseWords } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
@@ -86,6 +86,8 @@ export const make = Effect.gen(function* () {
     )
   })
 
+  const isBotAt = (id: string) => Effect.map(sessionStore.sessionIdentity(id), (row) => row?.runtime === BOT_RUNTIME)
+
   const admit = Effect.fn("Sends.admit")(function* (
     sender: { readonly sessionId: Session.Id; readonly projectId: Project.Id },
     input: string,
@@ -97,7 +99,7 @@ export const make = Effect.gen(function* () {
     const id = yield* sessionStore.resolveSession(input)
 
     if (id === sender.sessionId) {
-      if (!isBot(yield* requireSession(sessionStore, id)))
+      if (!(yield* isBotAt(id)))
         return yield* new SendRefused({ message: `${id} is you; a session does not send to itself` })
       yield* inboxStore.sayToUser(id, text, request)
 
@@ -105,14 +107,14 @@ export const make = Effect.gen(function* () {
     }
 
     const target = yield* sessionStore.sessionIdentity(id)
-    const session = yield* sessionStore.getSession(id)
+    const isElsewhere = target?.projectId !== sender.projectId
     const linked = yield* inboxStore.maySend(sender.sessionId, id)
-    const toBot = session !== undefined && isBot(session)
+    const toBot = target?.runtime === BOT_RUNTIME
 
     const fromBot =
-      !toBot && isBot(yield* requireSession(sessionStore, sender.sessionId)) && (yield* sessionStore.isRoot(id))
+      (isElsewhere || !linked) && !toBot && (yield* isBotAt(sender.sessionId)) && (yield* sessionStore.isRoot(id))
 
-    if (target?.projectId !== sender.projectId && !fromBot && !(toBot && linked))
+    if (isElsewhere && !fromBot && !(toBot && linked))
       return yield* new SendRefused({
         message: `${id} belongs to another project; a message goes only to an agent of your own project`,
       })
@@ -123,6 +125,7 @@ export const make = Effect.gen(function* () {
       return yield* new SendRefused({
         message: `${id} is not linked from this session; link them with vibest session link${mine === undefined || mine === id ? "" : ` (you may send to ${mine})`}`,
       })
+    const session = yield* sessionStore.getSession(id)
     const stopped = !session || archived(session)
     const from = { type: "session" as const, sessionId: sender.sessionId, environmentId: sessionStore.environmentId }
 

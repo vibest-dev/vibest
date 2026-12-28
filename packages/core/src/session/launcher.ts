@@ -12,8 +12,7 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { definitionIn, terminalEnv, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
-import { readSoul } from "../bot/home.ts"
-import { botText } from "../bot/text.ts"
+import { startOf } from "../bot/home.ts"
 import { Bus } from "../bus.ts"
 import {
   type SessionRow,
@@ -237,19 +236,11 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  const botOf = Effect.fnUntraced(function* (session: SessionRow) {
-    const folder = layout.bot(session.agent)
-    const { name, model, character } = yield* readSoul(folder)
-    const memoryDir = path.join(folder, "memory")
-    yield* fs.makeDirectory(memoryDir, { recursive: true })
-
-    return {
-      projectDir: folder,
-      memoryDir,
-      model,
-      systemPrompt: secrets.redact(`${botText(name, session.id)}\n\n${character}`),
-    }
-  }, provided)
+  const botOf = (session: SessionRow) =>
+    Effect.map(provided(startOf(layout.bot(session.agent), session.id)), (told) => ({
+      ...told,
+      systemPrompt: secrets.redact(told.systemPrompt),
+    }))
 
   const agentOf = (session: SessionRow) =>
     Effect.map(systemPromptOf(session), (systemPrompt) => ({

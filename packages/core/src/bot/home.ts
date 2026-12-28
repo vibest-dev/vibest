@@ -7,6 +7,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { ProjectStore } from "../project/store.ts"
 import * as Reactor from "../reactor.ts"
 import { SessionStore } from "../session/store.ts"
+import { botText } from "./text.ts"
 
 export * as BotHome from "./home.ts"
 
@@ -34,11 +35,21 @@ export const soulOf = (folder: string, content: string): Soul => {
   }
 }
 
-export const readSoul = Effect.fn("BotHome.readSoul")(function* (folder: string) {
+const readSoul = Effect.fn("BotHome.readSoul")(function* (folder: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
   return soulOf(path.basename(folder), yield* fs.readFileString(path.join(folder, SOUL)))
+})
+
+export const startOf = Effect.fn("BotHome.startOf")(function* (folder: string, id: string) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const { name, model, character } = yield* readSoul(folder)
+  const memoryDir = path.join(folder, "memory")
+  yield* fs.makeDirectory(memoryDir, { recursive: true })
+
+  return { projectDir: folder, memoryDir, model, systemPrompt: `${botText(name, id)}\n\n${character}` }
 })
 
 const findBots = Effect.gen(function* () {

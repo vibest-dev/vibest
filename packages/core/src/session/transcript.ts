@@ -11,7 +11,7 @@ import { Base64 } from "effect/encoding"
 
 import { BotMessages } from "../bot/messages.ts"
 import { Bus } from "../bus.ts"
-import { isBot } from "../database/rows.ts"
+import { BOT_RUNTIME } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
@@ -129,8 +129,8 @@ export const layer = Layer.effect(
     const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
 
     const botOf = (sessionId: string) =>
-      Effect.map(sessionStore.getSession(Session.Id.make(sessionId)), (row) =>
-        row !== undefined && isBot(row) ? row : undefined,
+      Effect.flatMap(sessionStore.sessionIdentity(sessionId), (row) =>
+        row?.runtime === BOT_RUNTIME ? sessionStore.getSession(row.id) : Effect.undefined,
       )
 
     const source = Effect.fn("Transcript.source")(function* (sessionId: string) {

@@ -58,6 +58,7 @@ const Identity = Schema.Struct({
   harness: Schema.String,
   harnessSessionId: Schema.NullOr(Schema.String),
   parentSessionId: SessionRow.fields.parentSessionId,
+  runtime: Schema.String,
 })
 
 const decodeIdentity = Schema.decodeSync(Schema.UndefinedOr(Identity))
@@ -345,7 +346,8 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
     sql<typeof Identity.Encoded>`SELECT a.id, a.project_id, a.agent, a.directory,
           coalesce(p.harness, '') AS harness,
           p.harness_session_id,
-          a.parent_session_id
+          a.parent_session_id,
+          a.runtime
         FROM session a
         LEFT JOIN process p ON p.session_id = a.id AND p.id = a.process_id
         WHERE a.id = ${id}`.pipe(
