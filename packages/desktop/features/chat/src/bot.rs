@@ -28,7 +28,7 @@ pub enum Line {
     /// When what stands below was said.
     Time(String),
     Says {
-        item: Item,
+        item: Box<Item>,
         /// The bot by its name; None for the person.
         from: Option<String>,
         /// It follows another one of the same side.
@@ -59,7 +59,9 @@ pub fn rows(chat: &Chat, name: &str, writes: bool, now: i64) -> Vec<Row> {
         let from = (!is_person).then(|| name.to_owned());
         let is_next =
             matches!(rows.last(), Some(Row { line: Of::Bot(Line::Says { from: last, .. }), .. }) if *last == from);
-        rows.push(row(item.id().into(), Line::Says { item, from, is_next }));
+        let key = item.id().into();
+        let item = Box::new(item);
+        rows.push(row(key, Line::Says { item, from, is_next }));
     };
     for message in &chat.messages {
         if let Some(end) = ended(message) {

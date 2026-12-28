@@ -11,13 +11,14 @@ use vibest_ui::style::{INLINE_GAP, SIZE_TILE_SM, TEXT_SM_MEDIUM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::bot_face;
 
+use crate::contents;
 use crate::split::TERMINAL_INSET;
-use crate::{PANES, contents};
 
 const ROOM: &str = "bot-room";
 
 pub fn bot(app: &App, cx: &mut Cx<App>, first: El) -> El {
-    let p = cx.kit().ext::<Palette>();
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let page = col().w_full().h_full();
     let Some((pane, bot)) = store.bot_pane().and_then(|pane| Some((pane, store.bot(pane)?))) else {

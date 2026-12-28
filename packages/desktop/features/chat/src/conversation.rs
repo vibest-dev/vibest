@@ -378,7 +378,8 @@ impl Page {
         let mut pictures = HashMap::new();
         for row in self.rows.iter().skip(lines.start).take(lines.len()) {
             let item = match &row.line {
-                Line::Item(item) | Line::Bot(bot::Line::Says { item, .. }) => Some(item),
+                Line::Item(item) => Some(item),
+                Line::Bot(bot::Line::Says { item, .. }) => Some(item.as_ref()),
                 _ => None,
             };
             let files = match (item, &row.line) {
