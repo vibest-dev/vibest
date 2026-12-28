@@ -122,6 +122,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         (Some(_), Some(pull)) => page::view(app, cx, id, pull, &k, &p),
         (Some((_, github)), None) => list::view(app, id, github.repositories.len() > 1, &k, &p),
     };
+    // The bar of a pull request stands right under the tabs, as that of an issue does.
+    let top = if page.pull().is_some() { 0.0 } else { EDGE };
     // Another page of the panel is there at once.
     at_once(
         col()
@@ -130,7 +132,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .padding(EDGE)
+            .px(EDGE)
+            .pt(top)
+            .pb(EDGE)
             .child(at_once(shown)),
     )
 }

@@ -361,6 +361,8 @@ The steps of `spacing`, and nothing between them.
   read, begin `4`.
 - `1` between controls of one group and between rows with a fill, `2` between icon and word and between cards, `4` between
   parts, `6` between groups of a page.
+- A page of one thing, such as an issue, a pull request or a run, begins with a bar as high as `toolbar`; its title and the facts
+  about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
 - Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text.
 - An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`, so the words of

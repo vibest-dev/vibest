@@ -52,7 +52,10 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .gap(INLINE_GAP)
+        .gap(INLINE_GAP);
+    let head = col()
+        .w_full()
+        .gap(INLINE_GAP_TIGHT)
         .child(header(app, id, pull, state, detail, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let (words, tone) = match notice {
@@ -62,6 +65,7 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         // The parts are there for the keyboard before what is in them.
         let shown = page.map(|page| page.section).unwrap_or_default();
         return shell
+            .child(head)
             .child(tabs(cx, id, None, shown, p))
             .child(line(words, tone).key("pull-note"));
     };
@@ -74,16 +78,14 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .center_y()
         .children(author.map(|author| copied("author", author, p.foreground, p)))
         .child(copied("head branch", &detail.head, p.muted_foreground, p))
-        .child(text("→").font(TEXT_SM).color(p.muted_foreground))
+        .child(text("→").font(TEXT_XS).color(p.muted_foreground))
         .child(copied("base branch", &detail.base, p.muted_foreground, p));
+    let title = col()
+        .w_full()
+        .px(CONTROL_INSET_X)
+        .child(selectable(title.wrap().w_full()));
     shell
-        .child(
-            col()
-                .w_full()
-                .px(CONTROL_INSET_X)
-                .child(selectable(title.wrap().w_full())),
-        )
-        .child(branches)
+        .child(head.child(title).child(branches))
         .children((!notice.is_empty()).then(|| cut(notice, notice_tone(app, notice, p)).key("pull-notice")))
         .children(next::line(app, id, page, k, p))
         .child(tabs(cx, id, Some(detail), page.section, p))
@@ -127,9 +129,13 @@ fn header(
                 .grow(1.0),
         )
         .children(start)
-        .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
-        .child(open.build(k).key("pull-open"))
-        .child(refresh.build(k).key("pull-refresh"))
+        .child(
+            row()
+                .gap(INLINE_GAP_TIGHT)
+                .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
+                .child(open.build(k).key("pull-open"))
+                .child(refresh.build(k).key("pull-refresh")),
+        )
 }
 
 /// A word a click copies.
@@ -145,7 +151,7 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
         .label(words)
         .focusable(true)
         .help(format!("Copy {label}"))
-        .child(text(words).font(TEXT_SM).color(tone).truncate().shrink().min_w(0.0))
+        .child(text(words).font(TEXT_XS).color(tone).truncate().shrink().min_w(0.0))
         .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.as_str()))
 }
 
