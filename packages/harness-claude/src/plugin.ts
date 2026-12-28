@@ -788,7 +788,7 @@ export function register(on: On) {
             ...(event.reason === "error" && {
               failure: rateLimits?.some((limit) => limit.percentUsed >= 100)
                 ? "usage limit reached"
-                : event.answer.trim().split("\n", 1)[0] || "error: the execution ended on an API error",
+                : `DEBUG ${JSON.stringify(event)}`,
             }),
             ...(executionId !== undefined && { executionId }),
             ...(own && { own }),

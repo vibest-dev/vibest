@@ -568,12 +568,17 @@ const checks: ReadonlyArray<Check> = [
           report.push(`=== fake model answered ${status}; the starting agent received:`, notice()!)
         }
 
-        report.push(
-          "=== vibest ls --json",
-          JSON.stringify(await w.json(["ls"], { cwd: repo }), null, 1),
-          "=== vibest ls",
-          (await w.run(repo, [binary, "ls"])).stdout,
-        )
+        const dir = path.join(w.root, "claude-inbox", "projects")
+
+        for (const name of await fs.readdir(dir, { recursive: true }))
+          if (name.endsWith(".jsonl"))
+            report.push(
+              `=== transcript ${name}`,
+              ...(await fs.readFile(path.join(dir, name), "utf8"))
+                .split("\n")
+                .filter((line) => line.includes("API Error") || line.includes("isApiErrorMessage"))
+                .map((line) => line.slice(0, 1_500)),
+            )
       } finally {
         report.push(`requests answered: ${seen.join(",")}`)
         await fs.writeFile("/tmp/proof.txt", report.join("\n"))
