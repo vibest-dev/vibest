@@ -12,7 +12,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::split_layout::{Area, Axis, Divider, Side};
 
 use crate::style::{
-    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, PANE_FRAME, PANE_HANDLE, PANE_ROUNDED, RADIUS_MD,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BADGE_TYPOGRAPHY, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, RADIUS_MD,
 };
 use crate::theme::Palette;
 
@@ -217,12 +217,12 @@ fn highlight([x, y, wide, tall]: [f32; 4], words: &str, p: &Palette) -> El {
 
 /// Split the room plus one gap, then take the trailing gap off each part.
 pub fn place(area: Area, (width, height): (f32, f32)) -> (f32, f32, f32, f32) {
-    let (width, height) = (width + PANE_FRAME, height + PANE_FRAME);
+    let (width, height) = (width + PANE_GAP, height + PANE_GAP);
     (
         area.x * width,
         area.y * height,
-        area.width * width - PANE_FRAME,
-        area.height * height - PANE_FRAME,
+        area.width * width - PANE_GAP,
+        area.height * height - PANE_GAP,
     )
 }
 
@@ -243,12 +243,12 @@ pub fn divider(
         .map(|at| format!("-{at}"))
         .collect();
     let (x, y, w, h) = place(split, (width, height));
-    let (width, height) = (width + PANE_FRAME, height + PANE_FRAME);
+    let (width, height) = (width + PANE_GAP, height + PANE_GAP);
     let (along, start) = match axis {
         Axis::Row => (width, (split.x + at * split.width) * width),
         Axis::Column => (height, (split.y + at * split.height) * height),
     };
-    let from = start - (PANE_FRAME + PANE_HANDLE) / 2.;
+    let from = start - (PANE_GAP + PANE_HANDLE) / 2.;
     let edge = match axis {
         Axis::Row => el().absolute(from, y).size(PANE_HANDLE, h).cursor(Cursor::ResizeColumn),
         Axis::Column => el().absolute(x, from).size(w, PANE_HANDLE).cursor(Cursor::ResizeRow),

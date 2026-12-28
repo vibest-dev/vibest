@@ -14,5 +14,5 @@
       "dx": 44
     }
   ],
-  "expect": ["any(.elements[]; .key == \"sidebar\" and (.rect[2] - 304 | fabs) < 1)"]
+  "expect": ["any(.elements[]; .key == \"sidebar\" and (.rect[2] - 302 | fabs) < 1)"]
 }

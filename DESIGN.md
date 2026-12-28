@@ -171,7 +171,8 @@ opacity:
   sidebar_active_dark: 0.12 # ours
 components:
   pane:
-    frame: "{spacing.1}" # ours
+    frame: "{spacing.1.5}" # ours
+    gap: "{spacing.1}" # ours
     handle: "{spacing.2}" # ours
     rounded: 12px # ours
   button-xs:
@@ -357,7 +358,8 @@ Two weights in a line at most.
 
 The steps of `spacing`, and nothing between them.
 
-- The pane frame (`pane.frame`) is `1` between panes and around the window. Its resize handle spans `2` across the gap.
+- Panes stand `pane.frame`, `1.5`, from the edge of the window and `pane.gap`, `1`, from each other and from the sidebar. The
+  resize handle spans `2` across the gap. The sidebar is no pane: it stands `1` from the window too.
   Sidebar rows and cards leave `1.5` on both sides. What stands in a pane begins `2` from its edge; words, and all of a page to
   read, begin `4`.
 - `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
@@ -366,6 +368,7 @@ The steps of `spacing`, and nothing between them.
 - A page of one thing, such as an issue, a pull request or a run, begins with a bar as high as `toolbar`; its title and the facts
   about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
+- The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
 - Words in one row stand on its middle; a fact in `xs` beside a title of `lg_semibold` stands on the title's base line, for there
   the middle is seen to be another.
 - Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. Their line is 2 of 24 points, as Lucide draws them.
@@ -410,7 +413,8 @@ the 50 % that Rune's kit fixes.
   (filled). One solid button in a view. Cancel is a ghost.
 - **Icon button.** A ghost in `muted_foreground`. Pressed it stays filled. An active filter is a pressed button, not a blue icon.
   Where one thing is shown in two ways, one button leads to the other way and back, always at the same place. Its icon and name
-  are of where it leads: "Show chat" over a terminal, "Show terminal" over a chat.
+  are of where it leads: "Show chat" over a terminal, "Show terminal" over a chat. The buttons of the sidebar and of the right
+  panel are one drawing, mirrored; the strip in it is filled while its side is shown.
 - **Tab.** As wide as its icon and words, at most `maxWidth`, then the name is cut. In a full row the widest are cut first, down
   to `minWidth`; then the row scrolls, shows only whole tabs, and the chosen one has its own width again. The chosen one shows its
   close button; on another it lies over the end of the name under the pointer. coss ui has no tabs that close.

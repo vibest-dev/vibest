@@ -12,12 +12,12 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::model::HERE_WITHIN;
 use vibest_ui::feedback::copy_button;
-use vibest_ui::parts::{beside_lights, pill, working_mark};
+use vibest_ui::parts::{beside_toggle, pill, working_mark};
 use vibest_ui::prose::readable;
 use vibest_ui::stories::{self, Story};
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_ICON_XS_SIZE, CARD_ROUNDED, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SPACING_1_5,
-    SPACING_3, SPACING_6, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
+    BORDER_LINE, CARD_ROUNDED, EDGE, INLINE_GAP, SIZE_ICON, SPACING_1_5, SPACING_3, SPACING_6, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_SM_MONO,
 };
 use vibest_ui::theme::Palette;
 
@@ -71,7 +71,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     // With the sidebar hidden the traffic lights and the button beside them stand over the banner.
     Some(match store.sidebar_open() {
         true => banner,
-        false => banner.pl(beside_lights(cx) + BUTTON_ICON_XS_SIZE + INLINE_GAP_TIGHT),
+        false => banner.pl(beside_toggle(cx)),
     })
 }
 

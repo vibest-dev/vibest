@@ -18,5 +18,5 @@
       "y": 400
     }
   ],
-  "expect": [".reduced_motion", "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 4 and .rect[1] == 4)"]
+  "expect": [".reduced_motion", "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 6 and .rect[1] == 6)"]
 }

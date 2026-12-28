@@ -18,17 +18,17 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{DRAWER, bar, beside_lights, divider, icon_button, is_on_sidebar, pane};
+use vibest_ui::parts::{DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane};
 use vibest_ui::split::{Over, hint, lands};
-use vibest_ui::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, PANE_FRAME, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
+use vibest_ui::style::{BAR_PAD, EDGE, PANE_FRAME, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use super::{banner, reveal};
-use vibest_client::store::widths::{Widths, share_out};
+use vibest_client::store::widths::{Widths, share_out, sidebar_room};
 
 /// The pointer can catch the divider on either lip of the gap.
-const OVERHANG: f32 = (PANE_HANDLE - PANE_FRAME) / 2.;
+const OVERHANG: f32 = (PANE_HANDLE - PANE_GAP) / 2.;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
@@ -59,7 +59,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .px(PANE_FRAME)
         .fill(chrome)
         .motion(motion::PANEL)
-        .child(room("sidebar", if is_open { wide + PANE_FRAME } else { 0. }))
+        .child(room("sidebar", if is_open { sidebar_room(wide) } else { 0. }))
         .child(page);
     // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
     let shell = el()
@@ -106,14 +106,15 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
         .w_full()
         .h_full()
         .child(vibest_feature_sidebar::view(app, cx));
-    let (face, gap) = match is_open {
-        true => (el(), 0.),
+    let (face, left, gap) = match is_open {
+        true => (el(), PANE_GAP, 0.),
         // No click or wheel on it reaches the terminal below.
         false => (
             popover::raised(k, el(), PANE_ROUNDED)
                 .fill(k.ext::<Palette>().sidebar)
                 .hit()
                 .child(dialog_focus_shield()),
+            PANE_FRAME,
             PANE_FRAME,
         ),
     };
@@ -123,7 +124,7 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
     };
     let drawer = el()
         .key(DRAWER)
-        .pin(Some(PANE_FRAME), Some(gap), None, Some(gap))
+        .pin(Some(left), Some(gap), None, Some(gap))
         // The divider stands past the sidebar's own edge.
         .w(wide + PANE_HANDLE - OVERHANG)
         .paint_order(1)
@@ -137,8 +138,8 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
 /// The button beside the traffic lights that hides and shows the sidebar. The sidebar and the page pass under it.
 fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
     let (glyph, label) = match is_open {
-        true => (&icons::PANEL_LEFT_CLOSE, "Hide sidebar"),
-        false => (&icons::PANEL_LEFT_OPEN, "Show sidebar"),
+        true => (&icons::PANEL_LEFT_SHOWN, "Hide sidebar"),
+        false => (&icons::PANEL_LEFT, "Show sidebar"),
     };
     let toggle = toggle(cx, "toggle-sidebar", glyph, label, "sidebar.toggle").paint_order(2);
     reveal::heard(toggle.absolute(PANE_FRAME + beside_lights(cx), PANE_FRAME + BAR_PAD))
@@ -146,11 +147,11 @@ fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
 
 /// The button at the other end that hides and shows the panel.
 fn panel_toggle(cx: &Cx<App>, mode: PanelMode) -> El {
-    let label = match mode {
-        PanelMode::Hidden => "Show panel",
-        _ => "Hide panel",
+    let (glyph, label) = match mode {
+        PanelMode::Hidden => (&icons::PANEL_RIGHT, "Show panel"),
+        _ => (&icons::PANEL_RIGHT_SHOWN, "Hide panel"),
     };
-    let toggle = toggle(cx, "toggle-panel", &icons::PANEL_RIGHT, label, "panel.toggle");
+    let toggle = toggle(cx, "toggle-panel", glyph, label, "panel.toggle");
     toggle.pin(None, Some(BAR_PAD), Some(EDGE), None)
 }
 
@@ -221,7 +222,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let (main, wide) = (widths.main, widths.panel);
     let panel = row()
         .pin(Some(0.0), Some(0.0), None, Some(0.0))
-        .pl(PANE_FRAME)
+        .pl(PANE_GAP)
         .child(at_once(el().key(format!("panel-of-{}", project.key)).h_full().child(
             hears_clicks(vibest_feature_project::places(app, cx, bar(), panel_page).w(wide)),
         )));
@@ -236,7 +237,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
                 }
             })
     });
-    page.child(sliding("panel", mode == PanelMode::Split, PANE_FRAME + wide, panel))
+    page.child(sliding("panel", mode == PanelMode::Split, PANE_GAP + wide, panel))
         .children(edge)
 }
 
@@ -300,8 +301,6 @@ fn first_bar(app: &App, cx: &Cx<App>) -> El {
     let store = &app[&STORE];
     match store.sidebar_open() || store.snapshot().problem.is_some() {
         true => bar(),
-        false => bar()
-            .pl(beside_lights(cx))
-            .child(el().size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)),
+        false => bar().pl(beside_toggle(cx)),
     }
 }
