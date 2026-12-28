@@ -117,7 +117,8 @@ For a permission, **Yes** allows this call. **No** tells the agent what to do in
 An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
 if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
 is the only action when the program or server cannot show the request. An item in Overview opens that exact item in the project's own Attention tab.
-An Agents card shows only its agent's own status.
+An Agents card shows only its agent's own status. It names as many of the agent's issues as fit, the open ones first and the
+newest first, with a "+3" for the rest, and always its computer when that is another.
 
 In herdr-app, a bell beside Overview shows how much waits in the open project, on all its machines. Its tab lists only those items
 and requests, with the same forms and answers. An unsent draft is there in both places. When its item closes elsewhere, the
@@ -134,7 +135,8 @@ An item can also be resolved without an answer. A disconnected environment's ite
 
 Each repository is its own Project, and the same one wherever you stand in it: a subdirectory or a linked worktree of a
 repository is that repository's Project, while a nested repository and another clone of the same origin are other
-Projects. Folders outside Git are in [P17](#p17-a-folder-that-is-not-a-git-repository). Agents started in two repositories at once each work in a worktree of their own repository (a nested
+Projects. A new root session started with bare `vibest` in a linked worktree made by hand works in that worktree, at its top folder, and Vibest
+never removes it; in a worktree Vibest made, the session works in the project's directory. Folders outside Git are in [P17](#p17-a-folder-that-is-not-a-git-repository). Agents started in two repositories at once each work in a worktree of their own repository (a nested
 repository is not copied into it), each result belongs to its own run, and neither run is listed in the other
 repository.
 

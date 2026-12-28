@@ -1,5 +1,7 @@
 //! project-focus.ts: agent cards and the Overview focus of one project.
 
+use std::cmp::Reverse;
+
 use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus, SessionNeeds};
 
 use crate::groups::{ProjectGroup, ProjectMember};
@@ -74,16 +76,12 @@ pub fn agent_cards(sessions: &[Session], issues: &[IssueInfo]) -> AgentCards {
                     .and_then(|(environment, id)| title_of(environment, id)),
                 role: (!agent.is_empty() && agent.to_lowercase() != session.session.title.to_lowercase())
                     .then(|| agent.clone()),
-                issues: issues
-                    .iter()
-                    .filter(|issue| {
-                        issue
-                            .sessions
-                            .iter()
-                            .any(|r| session.is(&r.environment_id, &r.session_id))
-                    })
-                    .cloned()
-                    .collect(),
+                issues: card_issues(issues.iter().filter(|issue| {
+                    issue
+                        .sessions
+                        .iter()
+                        .any(|r| session.is(&r.environment_id, &r.session_id))
+                })),
             }
         })
         .partition(|card| is_busy(shown_status(&card.session)));
@@ -419,6 +417,13 @@ pub fn issue_label(status: IssueStatus) -> &'static str {
 
 pub fn is_closed_issue(status: IssueStatus) -> bool {
     matches!(status, IssueStatus::Done | IssueStatus::Canceled)
+}
+
+/// As a card names them: the open ones first, and the newest first.
+pub fn card_issues<'a>(issues: impl IntoIterator<Item = &'a IssueInfo>) -> Vec<IssueInfo> {
+    let mut issues: Vec<IssueInfo> = issues.into_iter().cloned().collect();
+    issues.sort_by_key(|issue| (is_closed_issue(issue.status), Reverse(issue.number)));
+    issues
 }
 
 pub fn open_issue_count(issues: &[IssueInfo]) -> usize {

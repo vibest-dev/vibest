@@ -198,7 +198,7 @@ export const drawnUi = (
           .bg(t.background)
           .text_size(BODY)
           .text_color(t.foreground)
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .when(!ui.closed, (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
 
         return grown(v_flex(), d.grow)
           .gap(INLINE_GAP_TIGHT)

@@ -45,7 +45,7 @@ Then, in the folder you want to work in:
 vibest
 ```
 
-Press Enter at each question; if it asks which coding agent to open, pick yours. When it opens, tell it:
+Press Enter at each question; if it asks which coding agent to open, pick yours. If Claude Code asks "Trust this folder?", choose Yes: Enter alone picks No. When it opens, tell it:
 
 ```text
 Use Vibest to start two agents that only read this project: one finds out how it is organised, the other how to get started with it. When both have reported back, give me a short summary.

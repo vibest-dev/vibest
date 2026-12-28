@@ -139,10 +139,15 @@ pub struct Breadcrumb {
     pub directory: String,
 }
 
-/// The parts of the path from the folder the file is shown in; the last three for a file elsewhere.
+/// The parts of the path from the folder the file is shown in; the last three for a file elsewhere. A file of a
+/// message has only its name: nobody chose its folder.
 pub fn breadcrumb_menus(file: &PanelFile, cwd: Option<&str>) -> Vec<Breadcrumb> {
     let parts: Vec<&str> = file.path.split('/').filter(|part| !part.is_empty()).collect();
-    let shown = relative_file_path(file, cwd).map_or(3, |path| path.split('/').count() + 1);
+    let shown = match relative_file_path(file, cwd) {
+        _ if file.is_attachment => 1,
+        Some(path) => path.split('/').count() + 1,
+        None => 3,
+    };
     let first = parts.len().saturating_sub(shown);
     (first..parts.len())
         .map(|at| {

@@ -33,6 +33,13 @@ const segmentAfter = (real: string, marker: string) => {
 const programIn = (dir: string, name: string, exists: PlanInput["exists"]) =>
   Effect.map(exists(`${dir}/${name}`), (found) => (found ? `${dir}/${name}` : name))
 
+const MOVED = new Map([["@mariozechner/pi-coding-agent", "@earendil-works/pi-coding-agent"]])
+
+const latest = (installed: string) => `${MOVED.get(installed) ?? installed}@latest`
+
+const TAKE_OVER_THE_COMMAND = "--force"
+const REFUSE_WHAT_THIS_NODE_CANNOT_RUN = "--engine-strict"
+
 const BUN_GLOBAL = "/install/global/node_modules/"
 const NPM_GLOBAL = "/lib/node_modules/"
 
@@ -49,7 +56,7 @@ const packageManager = ({ real, path, exists }: PlanInput): Effect.Effect<Run | 
 
       return {
         method: "bun",
-        argv: [yield* programIn(`${home}/bin`, "bun", exists), "add", "-g", `${bunPackage}@latest`],
+        argv: [yield* programIn(`${home}/bin`, "bun", exists), "add", "-g", latest(bunPackage)],
         env: [{ name: "BUN_INSTALL", value: home }],
       }
     }
@@ -66,7 +73,7 @@ const packageManager = ({ real, path, exists }: PlanInput): Effect.Effect<Run | 
             home === undefined ? "pnpm" : yield* programIn(home, "pnpm", exists),
             "add",
             "-g",
-            `${pnpmPackage}@latest`,
+            latest(pnpmPackage),
           ],
           env:
             home === undefined
@@ -91,7 +98,8 @@ const packageManager = ({ real, path, exists }: PlanInput): Effect.Effect<Run | 
           "-g",
           "--prefix",
           prefix,
-          `${npmPackage}@latest`,
+          MOVED.has(npmPackage) ? TAKE_OVER_THE_COMMAND : REFUSE_WHAT_THIS_NODE_CANNOT_RUN,
+          latest(npmPackage),
         ],
         env: [],
       }

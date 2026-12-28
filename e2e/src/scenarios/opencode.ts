@@ -475,11 +475,13 @@ const draftAndChild: Check = {
         ),
         `the model did not get the agent's message: ${shown(o, id)}`,
       )
-      const told = await terminal.screen(id)
-      expect(
-        told.includes("Message from @Coordinator") && !told.includes("oc-ping from an agent"),
-        `the agent's message does not show its header alone: ${told}`,
-      )
+      let told = ""
+      await until("the header of the agent's message on screen", async () =>
+        (told = await terminal.screen(id)).includes("Message from @Coordinator"),
+      ).catch((e: Error) => {
+        throw new Error(`${e.message}: ${told}`)
+      })
+      expect(!told.includes("oc-ping from an agent"), `the agent's message shows more than its header: ${told}`)
     } finally {
       await o.close(ids)
     }

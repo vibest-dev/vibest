@@ -86,7 +86,7 @@ export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIss
         session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
           ? null
           : session.session.agent,
-      issues: issuesOf.get(sessionKey(session.session)) ?? [],
+      issues: cardIssues(issuesOf.get(sessionKey(session.session)) ?? []),
     }
   })
 
@@ -291,6 +291,9 @@ const ISSUE_LABELS: Readonly<Record<VibestIssueStatus, string>> = {
 export const issueLabel = (status: VibestIssueStatus): string => ISSUE_LABELS[status]
 
 export const isClosedIssue = (status: VibestIssueStatus): boolean => status === "done" || status === "canceled"
+
+export const cardIssues = (issues: readonly VibestIssue[]): readonly VibestIssue[] =>
+  [...issues].sort((a, b) => Number(isClosedIssue(a.status)) - Number(isClosedIssue(b.status)) || b.number - a.number)
 
 export const openIssueCount = (issues: readonly VibestIssue[]): number =>
   issues.filter((issue) => !isClosedIssue(issue.status)).length

@@ -29,14 +29,26 @@ func (w *upgradeWorld) info(id string) (string, string) {
 		return "200 OK", `{"harnessId":"gone","binary":"gone","status":{"type":"missing","message":"gone is not on PATH"},"listing":{"type":"pending"}}`
 	case "odd":
 		return "200 OK", `{"harnessId":"odd","binary":"odd","version":"1.0.0",` + harnessListing + `,"upgrade":{"type":"unknown","path":"/opt/odd","fix":"/opt/odd update"}}`
+	case "kept":
+		return "200 OK", `{"harnessId":"kept","binary":"kept","version":"1.0.0","minVersion":"2.0.0","status":{"type":"outdated","message":"kept 1.0.0 is too old. Update Node.js first","update":[]},"listing":{"type":"pending"},"upgrade":{"type":"unknown","path":"/n/node_modules/kept","fix":"kept 1.0.0 is too old. Update Node.js first"}}`
 	case "nope":
 		return "404 Not Found", `{"_tag":"HarnessNotFound","message":"no harness nope","harness":"nope","known":[]}`
 	}
-	version := w.before[id]
+	version, status := w.before[id], harnessListing
 	if w.upgraded[id] {
 		version = w.after[id]
 	}
-	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `","version":"` + version + `",` + harnessListing + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"PNPM_HOME","value":"/h/pnpm"},{"name":"PATH","value":"/h/pnpm:/usr/bin"}],"directory":"/h/.vibest"}}`
+	if version == "0.73.1" {
+		status = `"minVersion":"0.84.3","status":{"type":"outdated","message":"pi 0.73.1 is too old","update":[]},"listing":{"type":"pending"}`
+	}
+	said := `"version":"` + version + `",`
+	if version == "" {
+		said = ""
+		if id == "pi" {
+			said = `"minVersion":"0.84.3",`
+		}
+	}
+	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `",` + said + status + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"PNPM_HOME","value":"/h/pnpm"},{"name":"PATH","value":"/h/pnpm:/usr/bin"}],"directory":"/h/.vibest"}}`
 }
 
 func (w *upgradeWorld) runner(step upgradeStep) (int, error) {
@@ -131,6 +143,37 @@ func TestHarnessUpgradeOfEveryHarnessGoesOnAfterAFailureAndRunsNothingItCannotPr
 	}
 	if got := report.verdict(); got != "1 upgraded, 1 already current, 2 not upgraded" {
 		t.Fatalf("verdict %q", got)
+	}
+}
+
+func TestHarnessUpgradeIsNotDoneWhileTheHarnessIsTooOldOrGivesNoVersion(t *testing.T) {
+	for _, c := range []struct{ id, before, after, want string }{
+		{"pi", "0.73.1", "0.73.1", "pi: failed: pi 0.73.1 is too old"},
+		{"pi", "0.73.1", "", "pi: failed: /h/bin/pi left an unreadable version. Fix: pi 0.73.1 is too old"},
+		{"grok", "0.2.9", "", "grok: failed: /h/bin/grok left an unreadable version. Fix: fix what /h/bin/grok said above, then run vibest harness upgrade grok again"},
+	} {
+		w, client := newUpgradeWorld(t)
+		w.before[c.id], w.after[c.id] = c.before, c.after
+		var said []string
+		report, err := upgradeHarnesses(client, &c.id, harnessUpgrader{run: w.runner, say: func(line string) { said = append(said, line) }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.OK || report.Harnesses[0].State != "failed" || len(w.ran) != 1 || said[len(said)-1] != c.want {
+			t.Fatalf("%s after %q: %+v\n%s", c.id, c.after, report.Harnesses[0], strings.Join(said, "\n"))
+		}
+	}
+}
+
+func TestHarnessUpgradeRunsNothingWhenTheFixIsWhatTheHarnessNeedsFirst(t *testing.T) {
+	w, client := newUpgradeWorld(t)
+	var said []string
+	report, err := upgradeHarnesses(client, new("kept"), harnessUpgrader{run: w.runner, say: func(line string) { said = append(said, line) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.OK || report.Harnesses[0].State != "manual" || len(w.ran) != 0 || said[0] != "kept: not upgraded: kept 1.0.0 is too old. Update Node.js first" {
+		t.Fatalf("%+v\n%s", report.Harnesses[0], strings.Join(said, "\n"))
 	}
 }
 

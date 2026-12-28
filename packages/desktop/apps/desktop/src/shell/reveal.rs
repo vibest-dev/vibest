@@ -6,7 +6,7 @@ use rune_kit::headless::{TooltipEffect, TooltipEvent, TooltipState};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_ui::parts::is_on_sidebar;
-use vibest_ui::style::PANE_FRAME;
+use vibest_ui::style::PANE_GAP;
 
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_7369_6465);
 /// How long the pointer rests at the edge before the sidebar comes, in seconds.
@@ -74,7 +74,7 @@ pub fn toggle(app: &mut App, tx: &mut Tx) {
 
 /// The strip at the window's edge where the pointer rests.
 pub fn edge() -> El {
-    heard(el().key(EDGE).absolute(0., 0.).w(PANE_FRAME).h_full().paint_order(1))
+    heard(el().key(EDGE).absolute(0., 0.).w(PANE_GAP).h_full().paint_order(1))
 }
 
 /// Has the sidebar follow the pointer as it comes to this and leaves it.
@@ -116,7 +116,7 @@ fn is_wanted(app: &App, tx: &Tx) -> bool {
     let is_out = is_out(app);
     // The row that is dragged has the pointer, wherever that is.
     if let Some(drag) = tx.active_app_drag() {
-        let reach = if is_out { PANE_FRAME + width(app) } else { PANE_FRAME };
+        let reach = if is_out { PANE_GAP + width(app) } else { PANE_GAP };
         return drag.pointer().is_some_and(|[x, _]| x < reach);
     }
     let is_held = || {

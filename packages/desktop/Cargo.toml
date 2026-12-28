@@ -13,7 +13,7 @@ rust-version = "1.100.1"
 
 [workspace.dependencies]
 # Every line has the same revision. embedded-fonts is left out, since apps/desktop registers the app's own fonts.
-rune = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7", default-features = false, features = [
+rune = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", default-features = false, features = [
   "animated",
   "cpu-boot",
   "desktop-shell",
@@ -28,12 +28,12 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204a
   "uber-shaders",
   "virtual-list",
 ] }
-rune-host = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7", default-features = false }
-rune-objc = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7", features = [
+rune-host = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", default-features = false }
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", features = [
   "app-kit",
 ] }
-rune-core = { git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7", default-features = false }
-rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "971740b05952707cc204abb5fdd891bf2bf5d7e7" }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", default-features = false }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
 anyhow = "1"
 base64 = "0.22"
 bytes = "1"
