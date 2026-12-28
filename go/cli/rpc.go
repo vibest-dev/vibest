@@ -128,7 +128,8 @@ func ensureServer(socket string) (api.PingResult, error) {
 	if err != nil {
 		return api.PingResult{}, err
 	}
-	return api.StartServer(options)
+	awaitReplacement(homes.Vibest, api.Unix(socket))
+	return api.EnsureServer(options)
 }
 
 func connectAPI(caller CallerContext) (*api.Client, api.PingResult, error) {
@@ -401,11 +402,7 @@ func bridge(headers api.CallerHeaders, allowStart bool, action func(*api.Client,
 		return 1, &api.ApiError{Kind: api.ErrServerUnavailable, Socket: socket, Message: "vibestd is unreachable on " + socket + " (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start"}
 	}
 	if err != nil {
-		options, err := api.ServerOptionsFor(homes.Vibest)
-		if err != nil {
-			return 1, err
-		}
-		if ping, err = api.EnsureServer(options); err != nil {
+		if ping, err = ensureServer(socket); err != nil {
 			return 1, err
 		}
 	}
