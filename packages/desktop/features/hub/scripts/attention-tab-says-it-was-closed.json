@@ -164,12 +164,12 @@
   },
   "events": [
     {
-      "t": 0.1,
+      "t": 0.35,
       "type": "tap",
-      "key": "project-h/focus"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     },
     {
-      "t": 0.6,
+      "t": 0.85,
       "type": "tap",
       "key": "tab-attention"
     },
@@ -211,7 +211,7 @@
     {
       "t": 5.1,
       "type": "tap",
-      "key": "project-h/focus"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     },
     {
       "t": 5.6,
