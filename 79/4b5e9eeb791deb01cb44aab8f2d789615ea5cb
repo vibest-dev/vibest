@@ -1,0 +1,25 @@
+walk/linked.sh
+  s_496e594eadb9dd::t_c5d5a280ca4556 1-59
+.github/workflows/walk-linked.yml
+  s_496e594eadb9dd::t_cded998d3960a6 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "794b5e9eeb791deb01cb44aab8f2d789615ea5cb",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_c5d5a280ca4556": 45,
+    "t_cded998d3960a6": 45
+  }
+}
