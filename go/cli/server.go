@@ -167,16 +167,13 @@ func serverRestart(m *Matches) int {
 
 func restartServer(target serverTarget, yes, agents bool) error {
 	home := homes.Vibest
-	lock, err := takeReplaceLock(home, target.command, newProgressLine())
-	if err != nil {
-		return err
-	}
+	replacing := lockReplacement(home)
 	var oldCommand []string
 	if ping, err := api.Unix(sock.SocketPathIn(home)).Ping(); err == nil {
 		oldCommand = ping.Command
 	}
 	failed := replaceServer(target, target.command, !yes)
-	_ = lock.Close()
+	_ = replacing.Close()
 	if failed != nil {
 		if failed.outcome == outcomeDeclined {
 			WriteStdoutLine(leftMessage(outcomeDeclined) + ".")

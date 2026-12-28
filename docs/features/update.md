@@ -154,11 +154,16 @@ manager is not on `PATH`, and (npm with node's own prefix) when node has no npm 
 `vibest upgrade` holds a lock in the vibest home for its whole run. A second `vibest upgrade` started meanwhile says it is
 waiting for the one running (naming its pid), waits for it to end, and then runs the vibest now installed, which
 normally says vibest is up to date; the first installs the new version and replaces vibestd as if it ran alone, and the
-new version is downloaded once. `vibest server restart` takes the same lock until the new vibestd answers.
+new version is downloaded once.
 
-Only the command that stopped vibestd starts the new one: while either holds the lock and no vibestd answers, every other
-command that would start vibestd, and a linked environment that connects again over ssh, waits for the one it starts. An
-upgrade that is cut off gives the lock up, and the next command starts vibestd. Checked by `go/cli/server_test.go`.
+Only the command that replaces vibestd starts the new one. `vibest upgrade` and `vibest server restart` hold a second lock
+from before they stop vibestd until the new one answers, or the old one again after a roll back. While it is held and no
+vibestd answers, every other command that would start vibestd, and a linked environment that connects again over ssh, waits
+for the one it starts. A command that is cut off gives the lock up, and the next command starts vibestd. Before the
+replacement nobody waits: when no vibestd runs, a command started during the download starts one at once, and the upgrade
+then replaces it. Two cases are not covered: the first upgrade of an `install.sh` install onto the release that brings this
+lock, because the older vibest does the replacing, and an upgrade over ssh (`vibest environment upgrade`), which itself
+starts vibestd in the ssh login. Checked by `go/cli/server_test.go`.
 
 ## U20. An older npm install moves onto this version
 

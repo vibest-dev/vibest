@@ -205,7 +205,7 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	}
 }
 
-func TestReplacingVibestdHoldsTheUpgradeLockUntilTheNewOneAnswers(t *testing.T) {
+func TestReplacingVibestdHoldsTheReplaceLockUntilTheNewOneAnswers(t *testing.T) {
 	version := testVersion(t)
 	for _, args := range [][]string{{"server", "restart", "--yes"}, {"upgrade", "--yes"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
@@ -215,7 +215,7 @@ func TestReplacingVibestdHoldsTheUpgradeLockUntilTheNewOneAnswers(t *testing.T) 
 				t.Fatal(err)
 			}
 			held := func() bool {
-				lock, err := os.Open(upgradeLockPath(h.home))
+				lock, err := os.Open(replaceLockPath(h.home))
 				if err != nil {
 					return false
 				}
@@ -251,7 +251,7 @@ func TestReplacingVibestdHoldsTheUpgradeLockUntilTheNewOneAnswers(t *testing.T) 
 
 func TestACommandWaitsForTheVibestdAnUpgradeStarts(t *testing.T) {
 	h := harnessWithHomeAndWorkdir(t)
-	lock, err := os.Create(upgradeLockPath(h.home))
+	lock, err := os.Create(replaceLockPath(h.home))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,6 +273,20 @@ func TestACommandWaitsForTheVibestdAnUpgradeStarts(t *testing.T) {
 	out := h.run(t, []string{"environment", "ls"})
 	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"data\":[]}\n" {
 		t.Fatalf("%+v started its own vibestd: %t", out, h.sentinelRan())
+	}
+}
+
+func TestACommandStartsVibestdWhileAnUpgradeDownloads(t *testing.T) {
+	h := harnessWithHomeAndWorkdir(t)
+	lock, _, err := takeUpgradeLock(h.home, newProgressLine())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+
+	out := h.run(t, []string{"connect"})
+	if out.Code != 1 || !h.sentinelRan() {
+		t.Fatalf("%+v started vibestd: %t", out, h.sentinelRan())
 	}
 }
 
