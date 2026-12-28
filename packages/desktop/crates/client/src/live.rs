@@ -1,17 +1,18 @@
 //! From apps/vibest-desktop/crates/app/src/live.rs.
 //!
 //! The connection to vibestd: subscribe to the event stream, read the inventory, read a machine's lists on its
-//! `server.connected`, apply the events, and on stream end show "Reconnecting to vibest…", wait and start again. Each list
-//! is read in a task of its own ([`Reads`]) and shows as soon as it is there. One that fails says why in
-//! `Watched::lists` and is read again by itself, while the others and the events go on. Each change is published as a
-//! shared [`Snapshot`]; an event that changes nothing publishes nothing.
+//! `server.connected`, apply the events, and on stream end show "Reconnecting to vibest…" and start again. Each list is
+//! read in a task of its own ([`Reads`]) and shows as soon as it is there. One that fails says why in `Watched::lists`
+//! and is read again by itself, while the others and the events go on. Each change is published as a shared
+//! [`Snapshot`]; an event that changes nothing publishes nothing.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tokio::sync::{Notify, Semaphore, broadcast, mpsc, watch};
+use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 use vibest_api::types::{
     AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
 };
@@ -21,15 +22,13 @@ use vibest_state::harness::harnesses_connected;
 use vibest_state::model::mark_away;
 use vibest_state::watch::{
     List, News, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, news_of, projects_read,
-    read_ended, runs_news_of, sessions_read, with_inventory,
+    read_ended, runs_news_of, sessions_read, statuses_read, with_inventory,
 };
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
 /// How often a machine that joins is asked about, each time after twice the wait.
 const JOIN_READS: u32 = 5;
-/// So many lists of issues are read at a time: a person can have many projects.
-const ISSUE_READS: usize = 8;
 /// So much news of conversations is kept for the one who hears it. Who missed some reads all again.
 const NEWS: usize = 256;
 
@@ -47,8 +46,8 @@ pub struct Snapshot {
     pub state: Watched,
     /// By environment id.
     pub attention: HashMap<String, Vec<AttentionInfo>>,
-    /// By environment id and project id.
-    pub issues: HashMap<(String, String), Vec<IssueInfo>>,
+    /// By environment id, then by project id; a project without issues is not there.
+    pub issues: HashMap<String, HashMap<String, Vec<IssueInfo>>>,
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
     pub problem: Option<Problem>,
@@ -170,10 +169,8 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
                     _ => None,
                 }
             };
-            let sessions = async { tokio::try_join!(client.session_list(to), client.session_status(to)) };
-            let (sessions, kind, machine) = tokio::join!(sessions, kind, place);
-            let (sessions, statuses) = sessions?;
-            let statuses: Vec<_> = statuses.0.into_values().collect();
+            let (sessions, kind, machine) = tokio::join!(client.session_list(to), kind, place);
+            let sessions = sessions?;
             let kind = kind.and_then(|kind| serde_json::from_value(serde_json::to_value(kind).ok()?).ok());
             Box::new(move |s: &mut Snapshot| {
                 let state = &mut s.state;
@@ -181,8 +178,12 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
                 if let Some(machine) = machine {
                     placed(state, *machine);
                 }
-                sessions_read(state, &at, &sessions, &statuses);
+                sessions_read(state, &at, &sessions);
             })
+        }
+        List::Statuses => {
+            let statuses: Vec<_> = client.session_status(to).await?.0.into_values().collect();
+            Box::new(move |s: &mut Snapshot| statuses_read(&mut s.state, &statuses))
         }
         List::Earlier => {
             let sessions = client.session_history(to).await?;
@@ -204,11 +205,13 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
                 s.automations.insert(at, automations);
             })
         }
-        List::Issues(project_id) => {
-            let issues = client.issue_list(&Target::project(environment_id, project_id)).await?;
-            let key = (at, project_id.clone());
+        List::Issues => {
+            let mut issues: HashMap<String, Vec<IssueInfo>> = HashMap::new();
+            for issue in client.issue_list(to).await? {
+                issues.entry(issue.project_id.to_string()).or_default().push(issue);
+            }
             Box::new(move |s: &mut Snapshot| {
-                s.issues.insert(key, issues);
+                s.issues.insert(at, issues);
             })
         }
     };
@@ -221,7 +224,6 @@ pub struct Live {
     wake: Arc<Notify>,
     snapshot: Snapshot,
     reads: Reads,
-    issue_reads: Arc<Semaphore>,
     publish: watch::Sender<Arc<Snapshot>>,
     news: broadcast::Sender<News>,
     /// The machines whose projects are to be read once more.
@@ -240,7 +242,6 @@ impl Live {
             wake,
             snapshot: Snapshot::default(),
             reads: Reads::default(),
-            issue_reads: Arc::new(Semaphore::new(ISSUE_READS)),
             publish,
             news: broadcast::Sender::new(NEWS),
             asks,
@@ -270,14 +271,28 @@ impl Live {
 
     /// Runs until every receiver is gone.
     pub async fn run(mut self) {
+        let mut is_lost = false;
         while !self.publish.is_closed() {
-            match self.client.event_subscribe().await {
-                Ok(events) => self.follow(events).await,
-                Err(error) => self.snapshot.problem = problem_of(&error),
-            }
+            let lasted = match self.client.event_subscribe().await {
+                Ok(events) => {
+                    let since = Instant::now();
+                    self.follow(events).await;
+                    since.elapsed()
+                }
+                // It is not said to be down yet: after an upgrade it is back in a moment.
+                Err(Error::Connect(_)) if is_lost => Duration::ZERO,
+                Err(error) => {
+                    self.snapshot.problem = problem_of(&error);
+                    Duration::ZERO
+                }
+            };
             self.snapshot.state.note = RECONNECTING.into();
             self.send();
-            tokio::time::timeout(self.retry, self.wake.notified()).await.ok();
+            // The first try after a connection was lost is made at once, unless vibestd ended it as soon as it was there.
+            is_lost = lasted >= self.retry;
+            if !is_lost {
+                tokio::time::timeout(self.retry, self.wake.notified()).await.ok();
+            }
         }
     }
 
@@ -349,14 +364,9 @@ impl Live {
             false if placed => Beside::Nothing,
             false => Beside::Place,
         };
-        let (client, turns) = (self.client.clone(), self.issue_reads.clone());
-        let environment_id = environment_id.to_string();
+        let (client, environment_id) = (self.client.clone(), environment_id.to_string());
         tasks.spawn(async move {
             tokio::time::sleep(wait).await;
-            let _turn = match list {
-                List::Issues(_) => turns.acquire().await.ok(),
-                _ => None,
-            };
             let rows = read_list(&client, &environment_id, &list, beside).await;
             Done::List {
                 environment_id,
@@ -378,22 +388,6 @@ impl Live {
             let rows = read_list(&client, &environment_id, &List::Projects, Beside::Nothing).await;
             Done::Asked(environment_id, read, rows)
         });
-    }
-
-    /// Reads the issues of a project that has not had them read.
-    fn read_new_issues(&mut self, environment_id: &str, project_id: String, tasks: &mut Tasks) {
-        let key = (environment_id.to_string(), project_id);
-        let issues = List::Issues(key.1.clone());
-        if !self.snapshot.issues.contains_key(&key) && !self.reads.is_under_way(environment_id, issues.clone()) {
-            self.start(environment_id, issues, tasks);
-        }
-    }
-
-    /// The projects of a machine, by their ids.
-    fn projects_of(&self, environment_id: &str) -> Vec<String> {
-        let projects = self.snapshot.state.projects.iter();
-        let here = projects.filter(|project| project.environment_id == environment_id);
-        here.map(|project| project.id().to_string()).collect()
     }
 
     /// Asks again for a machine that herdr-core here does not show yet: it joins after vibestd has connected to it, and
@@ -434,19 +428,10 @@ impl Live {
                     self.apply(event, tasks);
                 }
                 read_ended(&mut self.snapshot.state, &environment_id, list.clone(), Ok(()));
-                match list {
-                    List::Projects => {
-                        for id in self.projects_of(&environment_id) {
-                            if !self.reads.is_under_way(&environment_id, List::Issues(id.clone())) {
-                                self.start(&environment_id, List::Issues(id), tasks);
-                            }
-                        }
-                    }
-                    List::Sessions => {
-                        self.read_joining(&environment_id, 0, tasks);
-                        self.start(&environment_id, List::Earlier, tasks);
-                    }
-                    _ => {}
+                if list == List::Sessions {
+                    self.read_joining(&environment_id, 0, tasks);
+                    self.start(&environment_id, List::Statuses, tasks);
+                    self.start(&environment_id, List::Earlier, tasks);
                 }
                 true
             }
@@ -471,9 +456,6 @@ impl Live {
                 put(&mut self.snapshot);
                 for event in &since {
                     self.apply(event, tasks);
-                }
-                for id in self.projects_of(&environment_id) {
-                    self.read_new_issues(&environment_id, id, tasks);
                 }
                 true
             }
@@ -502,14 +484,10 @@ impl Live {
                     List::Harnesses,
                     List::Attention,
                     List::Automations,
+                    List::Issues,
                 ] {
                     self.start(at, list, tasks);
                 }
-                false
-            }
-            Event::ProjectUpdated(e) => {
-                // A project added after its environment's lists were read (`vibest project add`).
-                self.read_new_issues(&e.environment_id, e.data.project.project_id.to_string(), tasks);
                 false
             }
             Event::AttentionUpdated(e) => {
@@ -543,6 +521,7 @@ impl Live {
             Event::EnvironmentRemoved(e) => {
                 self.snapshot.attention.remove(e.data.environment_id.as_str());
                 self.snapshot.automations.remove(e.data.environment_id.as_str());
+                self.snapshot.issues.remove(e.data.environment_id.as_str());
                 true
             }
             _ => false,

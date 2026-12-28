@@ -17,7 +17,7 @@
       ],
       "cursor": {}
     },
-    "GET /api/issue 00000000-0000-4000-8000-000000000002 prj_000000000002FixtureFixture": {
+    "GET /api/issue 00000000-0000-4000-8000-000000000002": {
       "data": [
         {
           "issueId": "iss_000000000009FixtureFixture",

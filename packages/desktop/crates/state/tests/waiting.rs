@@ -33,7 +33,7 @@ fn state(sessions: &[(Value, u32)]) -> Watched {
         serde_json::from_value(info).unwrap()
     });
     let sessions: Vec<_> = sessions.collect();
-    sessions_read(&mut state, HERE, &sessions, &[]);
+    sessions_read(&mut state, HERE, &sessions);
     state
 }
 
