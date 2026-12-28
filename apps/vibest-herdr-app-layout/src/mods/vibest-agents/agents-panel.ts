@@ -1,5 +1,5 @@
 import type { AgentStatus } from "@vibest/schema/session"
-import { type PanelAgent, projectOfflineEnvironments } from "@vibest/state/panel-data"
+import { agentLine, type PanelAgent, projectOfflineEnvironments } from "@vibest/state/panel-data"
 import { type VibestIssue, failureLine, firstBranch } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import {
@@ -21,6 +21,7 @@ import { sessionName } from "../../shared/control-name.ts"
 import { button, readable, readableLine, oneLine } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { iconButton } from "../../shared/icon-button.ts"
+import { CARD_BORDER } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
@@ -46,6 +47,12 @@ const statusText = (t: Theme, status: AgentStatus): Element =>
 
 const AGENT_TILE = 20
 const TAG_ICON = 12
+const DEPTH_INSET = 16
+const LETTER_WIDTH = META * 0.6
+const ISSUE_PREFIX_WIDTH = LETTER_WIDTH
+
+const written = (words: string): number => words.length * LETTER_WIDTH
+const tagWidth = (words: string): number => written(words) + TAG_INSET_X * 2
 
 const agentIcon = (harness: string): Element => toolTile(harnessVisual(harness, []).icon, AGENT_TILE)
 
@@ -81,17 +88,39 @@ const agentCard = (
   const s = item.session
   const placed = item.issues.length > 0 || s.branch !== "" || item.folded || !s.local
   const why = failureLine(s)
+  const branch = firstBranch(s.branch)
+  const under = item.under === 1 ? "1 agent" : item.under + " agents"
+  const waiting = item.waiting === 1 ? "1 needs you" : item.waiting + " need you"
 
   const id = `agent-${sessionKey(s.session)}`
   const place = group?.members.find((m) => m.environmentId === s.session.environmentId)?.label
   const name = sessionName(s.session, place)
+  const machine = place ?? s.session.environmentId
+
+  const beside = [
+    item.folded ? written(under) : 0,
+    item.folded && item.waiting > 0 ? written(waiting) : 0,
+    s.local ? 0 : tagWidth(machine),
+  ].reduce((sum, width) => sum + (width > 0 ? width + INLINE_GAP : 0), 0)
+
+  const inside = ui.width - 2 * (PANEL_INSET + CARD_BORDER + CARD_INSET_X) - item.depth * DEPTH_INSET
+
+  const line = agentLine(
+    ui.width === 0 ? Infinity : inside - beside,
+    INLINE_GAP,
+    item.issues.map((issue) => tagWidth(String(issue.number)) + ISSUE_PREFIX_WIDTH + TAG_ICON + INLINE_GAP_TIGHT),
+    written(`+${item.issues.length}`),
+    written(branch),
+  )
+
+  const more = item.issues.length - line.issues
 
   return card(t, id, `Open agent ${name}`, s.address ? () => peekSession(s) : null, isLight(t) ? t.foreground : t.muted)
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation()
       openAgentRowMenu(s)
     })
-    .ml(item.depth * 16)
+    .ml(item.depth * DEPTH_INSET)
     .text_color(t.muted)
     .when(s.away === true, (el) => el.opacity(0.6))
     .gap(CARD_PART_GAP)
@@ -131,28 +160,25 @@ const agentCard = (
         h_flex()
           .gap(INLINE_GAP)
           .items_center()
-          .when(item.folded, (row) =>
-            row.child(cardAttribute(t, item.under === 1 ? "1 agent" : item.under + " agents")),
-          )
+          .when(item.folded, (row) => row.child(cardAttribute(t, under).flex_none()))
           .when(item.folded && item.waiting > 0, (row) =>
-            row.child(
-              div()
-                .text_size(META)
-                .text_color(t.blocked)
-                .child(item.waiting === 1 ? "1 needs you" : item.waiting + " need you"),
-            ),
+            row.child(div().flex_none().text_size(META).text_color(t.blocked).child(waiting)),
           )
-          .children(item.issues.map((issue) => issueTag(t, issue, name)))
-          .when(s.branch !== "", (row) => row.child(cardAttribute(t, firstBranch(s.branch))))
+          .children(item.issues.slice(0, line.issues).map((issue) => issueTag(t, issue, name)))
+          .when(more > 0, (row) => row.child(cardAttribute(t, `+${more}`).flex_none()))
+          .when(line.branch, (row) => row.child(cardAttribute(t, branch)))
           .when(!s.local, (row) =>
             row.child(
               div()
-                .flex_none()
+                .flex_initial()
+                .min_w(0)
+                .truncate()
+                .when(line.branch, (el) => el.flex_none())
                 .px(TAG_INSET_X)
                 .rounded(RADIUS_SMALL)
                 .bg(t.hover)
                 .text_size(META)
-                .child(place ?? s.session.environmentId),
+                .child(machine),
             ),
           ),
       ),
@@ -177,6 +203,7 @@ export const agentsBody = (
     .min_h(0)
     .p(PANEL_INSET)
     .gap(CARD_STACK_GAP)
+    .on_size_change((size, cx) => ui.resize(size.width, cx))
     .overflow_y_scrollbar()
     .when(cards.length === 0, (el) =>
       el.child(

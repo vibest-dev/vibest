@@ -92,7 +92,8 @@ workspace, and a main checkout's workspace takes its linked worktrees' workspace
 `failed` (anything else). `events` carries at least `exited` for each terminal whose program ended or that closed, and
 `{ type: "runtime", status }` with the runtime's own status (`{ status: "online" }` or `{ status: "offline" | "blocked", reason }`):
 first the current one, as soon as the stream is subscribed, then each change, and only a change. `Runtime.makeEvents(initial)`
-gives a runtime the stream, `publish` for terminal events and `status` that pushes only a different status. A runtime
+gives a runtime the stream, `publish` for terminal events and `status` that pushes only a different status.
+A runtime with `locate` sends `{ type: "mirrors" }` when its product says that what `locate` answers may be another now. A runtime
 whose own connection is its source reports it: subscribed is online, a lost or refused connection is offline with the
 reason, a connected but incompatible product is blocked with the reason; it never polls. herdr reports once at start
 (on `PATH` online, otherwise offline), and a herdr session restart as offline then online. On failure of the stream core

@@ -185,7 +185,7 @@ func TestFirstRunInARuntimesTerminalAsksAmongSeveralHarnessesAndKeepsTheOtherKey
 func TestFirstRunWithoutAUsableHarnessSaysWhatToDoBeforeItAsksAnything(t *testing.T) {
 	const noRuntime = ""
 	for _, place := range []string{noRuntime, launchPlace} {
-		for pi, want := range map[string]string{notOnPath: noHarnessHelp, outdated: "pi 0.74.2 is too old. Run vibest harness upgrade pi"} {
+		for pi, want := range map[string]string{notOnPath: noHarnessHelp(), outdated: "pi 0.74.2 is too old. Run vibest harness upgrade pi"} {
 			w := newFirstRunWorld(t, map[string]string{"claude": notOnPath, "pi": pi})
 			w.place = place
 			ui := newScriptedUI(true, "\n")

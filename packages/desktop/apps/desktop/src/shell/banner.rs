@@ -6,12 +6,13 @@
 use std::sync::Arc;
 
 use rune::{Cx, El, Tx, col, icon, row, text};
-use rune_kit::{Kit, KitCx as _, glyphs};
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::live::{Problem, Snapshot};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::model::HERE_WITHIN;
 use vibest_ui::feedback::copy_button;
+use vibest_ui::icons;
 use vibest_ui::parts::{beside_toggle, pill, working_mark};
 use vibest_ui::prose::readable;
 use vibest_ui::stories::{self, Story};
@@ -137,7 +138,7 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         .radius(CARD_ROUNDED)
         .border(BORDER_LINE, k.c.warning.border)
         .fill(p.background)
-        .child(icon(&glyphs::WARNING, SIZE_ICON).color(k.c.warning.icon))
+        .child(icon(&icons::WARNING, SIZE_ICON).color(k.c.warning.icon))
         .child(readable(words))
         .children(start)
 }

@@ -224,10 +224,12 @@ goes for an agent whose conversation stands beside it: answer it there, and what
 whose panel was arranged before there was this tab gets it once.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
-plain terminal it keeps the agents of the last conversation shown in this project. Expand
-Earlier to see the project's last twenty agents that ended. Choose Show more for the next twenty. From here or Go to…,
-opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages or says why it cannot
-read them. Sending a message resumes the same session.
+plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
+agents under that conversation that ended. Choose Show more for the next twenty. Those of another main agent are in
+Go to…. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages
+or says why it cannot read them. Sending a message resumes the same session.
+The second line of a card names the agent's issues, the open ones first and the newest first, as many as fit and a "+3" for
+the rest; then its branch, cut with "…" or left out where little room is left; and always its computer when that is another.
 
 Issues shows a list by status in a narrow panel and a board where three whole columns fit; a button changes between them
 from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and a
@@ -297,8 +299,8 @@ in sight while its text scrolls. A button that still lacks something says what w
 resolves the item, also when the session that asks has stopped. One that is closed elsewhere before you sent what you
 wrote says so in the list and beside it. It stays with your words until you have seen that and go to another or leave the
 page. An item of a disconnected machine stays, with what you wrote in it, and takes no answer until the machine is back.
-Automation lists every automation with its next run, and one can be paused, resumed or run at once. Of those that
-finished it lists the last three, and the rest after a click.
+Automation lists every automation with its next run, and one can be paused, resumed or run at once. The chosen one names
+the session that it sends to. Of those that finished it lists the last three, and the rest after a click.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a

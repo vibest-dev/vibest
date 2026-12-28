@@ -300,10 +300,14 @@ func checkHarness(client *api.Client, row api.HarnessInfo, log string) harnessCh
 		return harnessCheck{info: info, text: "ready (" + text + ")"}
 	case status.Outdated != nil:
 		outdated := failed("outdated", status.Outdated.Message, "is outdated", strings.Join(status.Outdated.Update, " "))
-		outdated.optional = withFix(id+" "+valueOr(row.Version, "")+" is too old (optional)", outdated.info.Fix)
+		short := id + " does not start (optional)"
+		if row.Version != nil {
+			short = id + " " + *row.Version + " is too old (optional)"
+		}
+		outdated.optional = withFix(short, outdated.info.Fix)
 		return outdated
 	case status.Missing != nil:
-		missing := failed("missing", status.Missing.Message, "is not installed", "install "+id+" so that "+row.Binary+" is on PATH")
+		missing := failed("missing", "not installed", "is not installed", installHarnessFix(id, row.Binary))
 		missing.optional = "not installed (optional)"
 		return missing
 	case status.Setup != nil:
@@ -355,17 +359,24 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 	}
 	group.Wait()
 	anyReady := slices.ContainsFunc(checked, func(harness harnessCheck) bool { return harness.info.State == "ready" })
+	isDefault := func(harness harnessCheck) bool {
+		return r.Defaults.Harness != nil && *r.Defaults.Harness == harness.info.ID
+	}
+	anyChosen := slices.ContainsFunc(checked, func(harness harnessCheck) bool { return harness.info.State != "missing" || isDefault(harness) })
 	for _, harness := range checked {
 		r.Harnesses = append(r.Harnesses, harness.info)
-		isDefault := r.Defaults.Harness != nil && *r.Defaults.Harness == harness.info.ID
-		if anyReady && !isDefault && harness.optional != "" {
+		enough := anyReady || anyChosen && harness.info.State == "missing"
+		if enough && !isDefault(harness) && harness.optional != "" {
 			r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": "+harness.optional)
 			continue
 		}
 		r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": "+withFix(harness.text, harness.info.Fix))
-		if harness.problem != "" {
+		if anyChosen && harness.problem != "" {
 			r.problem(harness.info.ID+" "+harness.problem, doctorIssue{Subject: harness.info.ID, Message: harness.text, Fix: harness.info.Fix})
 		}
+	}
+	if len(checked) > 0 && !anyChosen {
+		r.problem("no coding agent is installed (one is enough)", doctorIssue{Subject: "harnesses", Message: "no coding agent is installed", Fix: "install one of them"})
 	}
 	return usable
 }
@@ -555,9 +566,10 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 	}
 	info.Fix = joinedFixes(failing)
 	isDefault := r.Defaults.Runtime != nil && *r.Defaults.Runtime == row.Runtime
+	needed := isDefault || r.Defaults.Runtime == nil && row.Runtime == hcRuntime
 	line := "- " + row.Name + ": "
 	switch {
-	case row.Status == "offline" && anyHealthy:
+	case row.Status == "offline" && (anyHealthy || !needed):
 		info.Optional = true
 		info.Fix = ""
 		line += "not running (optional)"

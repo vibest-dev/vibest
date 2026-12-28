@@ -269,7 +269,7 @@ describe("harness upgrade plan", () => {
         assert.deepStrictEqual((yield* harnessGet("plugged")).upgrade, {
           type: "unknown",
           path: real,
-          fix: "plugged 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Run vibest harness upgrade plugged",
+          fix: "plugged 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Then run vibest harness upgrade plugged",
         })
       }
 
@@ -305,7 +305,8 @@ describe("harness upgrade plan", () => {
       w.addNode24()
       w.installOnNode24("1.4.8")
 
-      const { upgrade } = yield* harnessGet("plugged")
+      const { version, upgrade } = yield* harnessGet("plugged")
+      assert.strictEqual(version, "1.4.8")
       assert.strictEqual(upgrade?.path, "/node24/lib/node_modules/plugged/cli.js")
       assert.deepStrictEqual(upgrade?.type === "run" ? upgrade.argv : [], [
         "npm",

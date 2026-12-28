@@ -32,19 +32,23 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
   const links = new Map<string, string>()
   const login = { path: "/login/bin:/bin", other: "" }
   const versions = new Map<string, string>()
+  const needs = { node: "" }
 
   const spawner = FakeSpawner.make((call) => {
     if (call.command === "/bin/zsh") return { stdout: `welcome banner\nHOME=/home\n${login.other}PATH=${login.path}\n` }
 
     const version = versions.get(call.command)
+    const onPath = String(call.env?.["PATH"] ?? "")
 
-    if (version !== undefined) return version === "" ? { exitCode: 1 } : { stdout: `version ${version}\n` }
+    if (version !== undefined)
+      return version === "" || !onPath.startsWith(needs.node)
+        ? { stderr: "Node.js v18.19.1\n", exitCode: 1 }
+        : { stdout: `version ${version}\n` }
 
     if (call.command === "late") return { stdout: "late-model\n" }
 
-    const dirs = String(call.env?.["PATH"] ?? "").split(":")
     const file = `/${call.args.at(-1)}`
-    const found = dirs.find((dir) => files.has(`${dir}${file}`))
+    const found = onPath.split(":").find((dir) => files.has(`${dir}${file}`))
 
     return found === undefined ? { exitCode: 1 } : { stdout: `${found}${file}\n` }
   })
@@ -67,6 +71,9 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
       versions.set(`${dir}/${binary}`, version)
     },
     installNode: (dir: string) => files.set(`${dir}/node`, 0),
+    needNode: (dir: string) => {
+      needs.node = `${dir}:`
+    },
     link: (dir: string, real: string) => {
       for (const binary of ["node", "late"]) links.set(`${dir}/${binary}`, `${real}/${binary}`)
     },
@@ -77,6 +84,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
       login.other = `${line}\n`
     },
     shells: () => spawner.calls.filter((call) => call.command === "/bin/zsh").length,
+    runs: () => spawner.calls.filter((call) => call.command.endsWith("/late")).length,
     lookups: () => spawner.calls.filter((call) => call.command === "/bin/sh" && call.args.at(-1) === "late").length,
     pathOf: (command: string) => spawner.calls.findLast((call) => call.command === command)?.env?.["PATH"],
     askedWith: () => spawner.calls.filter((call) => call.command === "/bin/zsh").map((call) => call.env),
@@ -115,8 +123,7 @@ describe("harness lookup", () => {
 
     return Effect.gen(function* () {
       const harness = yield* Harness.Service
-      assert.isTrue(yield* harness.lookUp("late"))
-      assert.strictEqual(yield* harness.version("late"), "1.2.0")
+      assert.strictEqual((yield* harness.lookUp("late")).version, "1.2.0")
       assert.strictEqual(w.pathOf("/login/bin/late"), "/login/bin:/bin:/usr/bin")
 
       const listed = yield* harness.models("late", null)
@@ -179,6 +186,32 @@ describe("harness lookup", () => {
         assert.strictEqual(w.shells(), 1)
       }).pipe(Effect.provide(w.layer))
     })
+
+  for (const asked of ["late", "absent"])
+    it.effect(
+      `starts a harness that did not start once the login shell has a newer Node.js and ${asked} is asked for`,
+      () => {
+        const w = world([{ ...late, id: "absent", binary: "absent" }, late])
+        w.install("/usr/bin")
+        w.needNode("/nvm/bin")
+        w.loginPath("/usr/bin:/bin")
+
+        return Effect.gen(function* () {
+          assert.include((yield* Effect.flip(startable("late", null))).message, "late does not start")
+
+          w.installNode("/nvm/bin")
+          w.loginPath("/nvm/bin:/usr/bin:/bin")
+          yield* harnessGet(asked)
+          assert.strictEqual((yield* harnessList)[1]!.status.type, "available")
+          assert.strictEqual(yield* (yield* Harness.Service).path, "/nvm/bin:/usr/bin:/bin")
+          assert.strictEqual(w.pathOf("/usr/bin/late"), "/nvm/bin:/usr/bin:/bin")
+
+          const [runs, shells] = [w.runs(), w.shells()]
+          yield* startable("late", null)
+          assert.deepStrictEqual([w.runs(), w.shells()], [runs, shells], "one that starts is not looked at again")
+        }).pipe(Effect.provide(w.layer))
+      },
+    )
 
   it.effect("names the old harness when the login shell has no other", () => {
     const w = world()

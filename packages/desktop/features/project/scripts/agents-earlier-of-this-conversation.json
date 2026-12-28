@@ -1,0 +1,128 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session?limit=500&allProjects=true&stopped=true&archived=false": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_00000000002bFixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "parentSessionId": "ses_000000000015FixtureFixture",
+          "title": "Draw the backs of the cards",
+          "agent": "helper",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "",
+            "endedAt": 1799999800000
+          },
+          "state": "stopped",
+          "createdAt": 1799999000000,
+          "activeAt": 1799999800000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000027FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "parentSessionId": "ses_000000000017FixtureFixture",
+          "title": "Review the cards",
+          "agent": "helper",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "",
+            "endedAt": 1799999700000
+          },
+          "state": "stopped",
+          "createdAt": 1799999000000,
+          "activeAt": 1799999700000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_000000000028FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "parentSessionId": "ses_000000000027FixtureFixture",
+          "title": "Count the deck",
+          "agent": "helper",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": null,
+          "to": [],
+          "task": null,
+          "execution": {
+            "executionId": 1,
+            "outcome": "completed",
+            "summary": "",
+            "endedAt": 1799999600000
+          },
+          "state": "stopped",
+          "createdAt": 1799999000000,
+          "activeAt": 1799999600000
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "agents-earlier"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+    }
+  ],
+  "frames": {
+    "2.3": [
+      "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000027FixtureFixture\")",
+      "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000028FixtureFixture\")",
+      "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_00000000002bFixtureFixture\")",
+      "any(.elements[]; .text == \"2\" and (.path | contains(\"/agents-earlier/\")))"
+    ],
+    "3.3": [
+      "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_00000000002bFixtureFixture\")",
+      "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_000000000027FixtureFixture\")",
+      "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_000000000028FixtureFixture\")",
+      "any(.elements[]; .text == \"1\" and (.path | contains(\"/agents-earlier/\")))",
+      "all(.elements[]; .text != \"No agents yet\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_00000000002bFixtureFixture\")",
+    "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_000000000027FixtureFixture\")",
+    "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_000000000028FixtureFixture\")",
+    "any(.elements[]; .text == \"1\" and (.path | contains(\"/agents-earlier/\")))"
+  ]
+}

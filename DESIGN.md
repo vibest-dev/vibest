@@ -369,7 +369,8 @@ The steps of `spacing`, and nothing between them.
 - The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
 - Words in one row stand on its middle; a fact in `xs` beside a title of `lg_semibold` stands on the title's base line, for there
   the middle is seen to be another.
-- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. Their line is 2 of 24 points, as Lucide draws them.
+- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. They are of Hugeicons, stroke rounded, and their line is
+  1.4 at 16, which is 2.1 of 24 points.
 - An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`, so the words of
   all rows begin on one line. Where rows with a program's tile stand among them the place is as wide as that tile.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
@@ -420,8 +421,8 @@ the 50 % that Rune's kit fixes.
   light and `selected` in dark, no line.
 - **Row of the sidebar.** 4 points apart, 6 around open groups. Tile, or an icon in the place of one, then the name. State words
   end on one line at the right, also inside an open group. Every name is `sm`: the arrow and the indented rows say what is a
-  group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses `background`
-  with the control shadow in light and 12% white in dark.
+  group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses `selected` in
+  light and 12% white in dark.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in

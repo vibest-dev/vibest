@@ -10,6 +10,7 @@ import { type Environment, Plugin, Runtime } from "@vibest/plugin/builtin"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { EventDeliveryFailed } from "@vibest/protocol/errors"
 import { GENERATION, sessionHeaders } from "@vibest/protocol/protocol"
+import type { EventStream } from "@vibest/schema/event-stream"
 import { ENVIRONMENT_ID_HEADER } from "@vibest/schema/headers"
 import { Effect, Fiber, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -24,6 +25,7 @@ type Side = {
   readonly removes: Array<Environment.Info>
   refuse: boolean
   hang: boolean
+  login: boolean
   initial: Runtime.RuntimeStatus
   events?: Runtime.RuntimeEvents
 }
@@ -36,10 +38,13 @@ const side = (id: string): Side => ({
   removes: [],
   refuse: false,
   hang: false,
+  login: false,
   initial: { status: "online" },
 })
 
 const unused = () => Effect.die(new Error("not used in this test"))
+
+const LOGIN = { message: "view here reaches mb as mb: needs_login", fix: "view login mb" }
 
 const coreOf = (event: Environment.Info) => event.runtimes?.find((r) => r.runtime === "view")?.link?.core
 
@@ -69,6 +74,7 @@ const viewPlugin = (s: Side) =>
                   : {
                       missing: false,
                       as: name,
+                      ...(s.login && { note: `${LOGIN.message}; fix: ${LOGIN.fix}` }),
                       terminals: new Map([...sessions.keys()].map((id) => [id, { id: `${name}/${id}` }])),
                     }
               }),
@@ -87,6 +93,8 @@ const viewPlugin = (s: Side) =>
 
               if (core === undefined || s.mirror.has(core)) return Effect.void
               s.mirror.set(core, event.name)
+
+              if (s.login) return Effect.succeed([{ ...LOGIN, kept: false as const }])
 
               return Effect.succeed([{ message: `added ${event.name}` }])
             }),
@@ -120,7 +128,7 @@ const counting = (seen: Array<string>) =>
 
 const pair = (
   extra: ReadonlyArray<Plugin.Plugin> = [],
-  options: { readonly late?: boolean; readonly bView?: Runtime.RuntimeStatus } = {},
+  options: { readonly late?: boolean; readonly login?: boolean; readonly bView?: Runtime.RuntimeStatus } = {},
 ) =>
   Effect.gen(function* () {
     const net = new Net()
@@ -128,6 +136,7 @@ const pair = (
     const B = side("b")
 
     if (options.bView !== undefined) B.initial = options.bView
+    A.login = options.login === true
     const ran: Array<RunInput> = []
     const a = yield* repoStack(net, { plugins: [...(options.late ? [] : [viewPlugin(A)]), ...extra] })
 
@@ -256,6 +265,48 @@ describe("another environment's terminals here", () => {
           row!.notes?.map((n) => [n.plugin, n.message]),
           [["view-a", "added mb"]],
         )
+      }),
+    ),
+  )
+
+  it.effect("a machine that needs a login at connect and is connected later: its note goes, and clients are told", () =>
+    runs(
+      Effect.gen(function* () {
+        const { A, a, added } = yield* pair([], { login: true })
+        const view = (row: Environment.Info | undefined) => row?.here?.find((r) => r.runtime === "view")
+        assert.deepInclude(added.notes, { plugin: "view-a", ...LOGIN })
+        assert.deepStrictEqual(view((yield* listedEnvironments(a))[0]), {
+          runtime: "view",
+          visible: false,
+          as: "mb",
+          note: `${LOGIN.message}; fix: ${LOGIN.fix}`,
+        })
+
+        const seen: Array<EventStream.Item> = []
+        yield* a.cli(a.raw["server.event"]["event.subscribe"]({ query: {} })).pipe(
+          Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
+          Effect.forkScoped,
+        )
+        yield* until(
+          Effect.sync(() => seen),
+          (events) => events.some((event) => event.type === "server.connected"),
+        )
+
+        A.login = false
+        const [row] = yield* listedEnvironments(a)
+        assert.deepStrictEqual(view(row), { runtime: "view", visible: true, as: "mb" })
+        assert.deepStrictEqual(row!.notes, [])
+
+        yield* A.events!.publish({ type: "mirrors" })
+
+        const told = yield* until(
+          Effect.sync(() =>
+            seen.flatMap((event) => (event.type === "environment.updated" ? [view(event.data.environment)] : [])),
+          ),
+          (rows) => rows.at(-1) !== undefined,
+        )
+
+        assert.deepStrictEqual(told.at(-1), { runtime: "view", visible: true, as: "mb" })
       }),
     ),
   )

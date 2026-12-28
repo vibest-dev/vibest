@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -9,7 +10,30 @@ import (
 	"github.com/vibest-dev/vibest/go/api"
 )
 
-const noHarnessHelp = "no coding agent can start on this machine: install Claude Code (claude), Pi (pi), Antigravity (agy), Grok Build (grok) or OpenCode (opencode), or finish its setup (vibest doctor says what is missing), then run vibest again"
+var harnessInstallers = []struct{ id, name, command string }{
+	{"claude", "Claude Code", "curl -fsSL https://claude.ai/install.sh | bash"},
+	{"pi", "Pi", "curl -fsSL https://pi.dev/install.sh | sh"},
+	{"agy", "Antigravity", "curl -fsSL https://antigravity.google/cli/install.sh | bash"},
+	{"grok", "Grok Build", "curl -fsSL https://x.ai/cli/unified/install.sh | bash"},
+	{"opencode", "OpenCode", "curl -fsSL https://opencode.ai/v2/install | bash"},
+}
+
+func noHarnessHelp() string {
+	help := "no coding agent can start on this machine. Install one, then run vibest again:"
+	for _, installer := range harnessInstallers {
+		help += fmt.Sprintf("\n  %-14s%s", installer.name, installer.command)
+	}
+	return help
+}
+
+func installHarnessFix(id, binary string) string {
+	for _, installer := range harnessInstallers {
+		if installer.id == id {
+			return installer.command
+		}
+	}
+	return "install " + id + " so that " + binary + " is on PATH"
+}
 
 func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
 	saved, _ := setting(savedDefaults(env.Home).DefaultVibestRuntime)
@@ -114,7 +138,7 @@ func listAfterReadingLoginPathAgain(client *api.Client, unusable []string) (api.
 func usableAmong(rows []api.HarnessInfo) ([]api.HarnessInfo, []string, string) {
 	var found []api.HarnessInfo
 	var labels []string
-	help := noHarnessHelp
+	help := noHarnessHelp()
 	for _, row := range rows {
 		switch {
 		case row.Status.Available != nil:
