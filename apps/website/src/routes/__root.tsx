@@ -1,3 +1,4 @@
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url"
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 
@@ -7,7 +8,7 @@ import { NotFound } from "../not-found"
 import css from "../site.css?url"
 
 const Shell = ({ children }: { readonly children: ReactNode }) => (
-  <html lang="en" className="dark">
+  <html lang="en">
     <head>
       <HeadContent />
     </head>
@@ -24,14 +25,15 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "theme-color", content: "#0E1218" },
+      { name: "color-scheme", content: "light dark" },
       {
         name: "description",
         content:
-          "One coding agent starts many, on different harnesses, each in its own terminal of the runtime you already use.",
+          "Vibest lets Claude Code, Grok Build, Pi, Antigravity and OpenCode work on one project together. You talk to one, it starts the others, and they write to each other.",
       },
     ],
     links: [
+      { rel: "preload", href: geist, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
       { rel: "stylesheet", href: css },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
