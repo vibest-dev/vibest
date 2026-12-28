@@ -8,7 +8,6 @@ pub const TEXT_XS: TextStyle = TextStyle::new(12.0, 400.0).lh(16.0);
 pub const TEXT_XS_MEDIUM: TextStyle = TextStyle::new(12.0, 500.0).lh(16.0);
 pub const TEXT_SM: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0);
 pub const TEXT_SM_MEDIUM: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
-pub const TEXT_SM_SEMIBOLD: TextStyle = TextStyle::new(14.0, 600.0).lh(20.0);
 pub const TEXT_SM_MONO: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0).mono();
 pub const TEXT_SM_PROSE: TextStyle = TextStyle::new(14.0, 400.0).lh(22.0);
 pub const TEXT_BASE_SEMIBOLD: TextStyle = TextStyle::new(16.0, 600.0).lh(24.0);

@@ -122,7 +122,6 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
-  sm_semibold: { fontFamily: Geist, fontSize: 14px, fontWeight: 600, lineHeight: 20px } # ours
   sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
@@ -405,9 +404,9 @@ the 50 % that Rune's kit fixes.
   close button; on another it lies over the end of the name under the pointer. coss ui has no tabs that close.
 - **Segmented control.** Two to four short words that exclude each other. Track `accent`, item `background` with a small shadow in
   light and `selected` in dark, no line.
-- **Row of the sidebar.** 4 points apart, 6 around open groups. Tile or icon, name, state word at the right. Group names use
-  `sm_semibold`. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses
-  `background` with the control shadow in light and 12% white in dark.
+- **Row of the sidebar.** 4 points apart, 6 around open groups. Tile or icon, name, state word at the right. Every name is
+  `sm`: the arrow and the indented rows say what is a group. Inside an open group, indent rows 16 points and leave 3 at the
+  right and bottom. The current row uses `background` with the control shadow in light and 12% white in dark.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in
