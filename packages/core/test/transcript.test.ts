@@ -27,15 +27,20 @@ const state = {
   configDir: undefined as string | undefined,
   own: 7,
   looks: 0,
+  watches: 0,
   tell: (_name: string): void => undefined,
 }
 
 const watchFolder = () =>
   Stream.callback<FileSystem.WatchEvent>((queue) =>
-    Effect.sync(() => {
-      // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- FileSystem.WatchEvent has no constructor
-      state.tell = (path) => void Queue.offerUnsafe(queue, { _tag: "Update", path })
-    }),
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        state.watches++
+        // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- FileSystem.WatchEvent has no constructor
+        state.tell = (path) => void Queue.offerUnsafe(queue, { _tag: "Update", path })
+      }),
+      () => Effect.sync(() => state.watches--),
+    ),
   )
 
 const decode = (lines: ReadonlyArray<T.Line>): ReadonlyArray<T.Read> =>
@@ -295,9 +300,18 @@ describe("Transcript", () => {
         yield* heard("20 millis")
         assert.strictEqual(state.looks, 0, "another record in the same folder")
 
+        files.set("/home/u/t//work/c2.jsonl", "new\n")
+        state.conversation = "c2"
+        assert.lengthOf(yield* heard(), 1, "a new conversation")
+        assert.strictEqual(state.watches, 1, "the old record is no longer watched")
+        files.set("/home/u/t//work/c2.jsonl", "new\nnewer\n")
+        state.tell("c2.jsonl")
+        assert.lengthOf(yield* heard("20 millis"), 1, "the new record, at once when its folder says so")
+
         yield* Fiber.interrupt(listener)
+        assert.strictEqual(state.watches, 0)
         state.looks = 0
-        files.set(FILE, "one\ntwo\nthree\n")
+        files.set("/home/u/t//work/c2.jsonl", "new\nnewer\nnewest\n")
         assert.deepStrictEqual(yield* heard(), [], "nobody listens")
         assert.strictEqual(state.looks, 0)
       }).pipe(Effect.provide(transcript)),
