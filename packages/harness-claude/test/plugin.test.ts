@@ -343,9 +343,6 @@ describe("Claude plugin requests", () => {
     await h.executionComplete({ reason: "error", answer: "" })
     await h.stopFailure("API Error: of a subagent", "a1")
     await h.executionComplete({ reason: "error", answer: "" })
-    await h.stopFailure("API Error: of an earlier turn")
-    await h.turnStart("go on", "t2")
-    await h.executionComplete({ reason: "error", answer: "" })
     await h.prompt("a notification", { kind: "task-notification" })
     await settle()
     assert.deepStrictEqual(
@@ -356,12 +353,24 @@ describe("Claude plugin requests", () => {
         { type: "execution.end", reply: "", failure: "refusal: the model refused to answer" },
         { type: "execution.end", reply: "", failure: "API Error: 500" },
         { type: "execution.end", reply: "", failure: "error: the execution ended on an API error" },
-        { type: "execution.end", reply: "", failure: "error: the execution ended on an API error", own: true },
       ],
     )
     assert.lengthOf(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")),
       0,
+    )
+  })
+
+  it("an API error written in a turn that did not report its end is not the next turn's", async () => {
+    const h = host(WORKER)
+    await h.start()
+    await h.stopFailure("API Error: of an earlier turn")
+    await h.turnStart("go on", "t2")
+    await h.executionComplete({ reason: "error", answer: "" })
+    await settle()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/execution-end")).map((r) => r.body),
+      [{ type: "execution.end", reply: "", failure: "error: the execution ended on an API error", own: true }],
     )
   })
 
