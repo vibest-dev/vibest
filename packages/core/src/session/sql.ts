@@ -21,6 +21,7 @@ import { BoundProcessSchema, type Bus, SessionChanged } from "../bus.ts"
 import { pageLimit } from "../database/page.ts"
 import {
   archived,
+  BOT_RUNTIME,
   decodeRoutingJson,
   SessionRow,
   type ExecutionEnd,
@@ -281,6 +282,9 @@ export const allocateExecution = (
 
 export const isLiveSession = (sql: SqlClient.SqlClient, id: string) =>
   sql`SELECT 1 FROM session WHERE id = ${id} AND ended_at IS NULL`.pipe(Effect.map((rows) => rows.length > 0))
+
+export const isBotSession = (sql: SqlClient.SqlClient, id: string) =>
+  sql`SELECT 1 FROM session WHERE id = ${id} AND runtime = ${BOT_RUNTIME}`.pipe(Effect.map((rows) => rows.length > 0))
 
 export const markSeen = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], id: string) =>
   sql`SELECT 1 FROM session WHERE id = ${id} AND needs_look = 1`.pipe(

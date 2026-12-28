@@ -29,6 +29,7 @@ import {
   queuedFrom,
   queueSend,
   type Said,
+  sayToUser,
   sendWhere,
   type Sent,
   tellSenders,
@@ -128,6 +129,10 @@ export const make = Effect.gen(function* () {
     ),
 
     sendOnce,
+
+    sayToUser: Effect.fn("InboxStore.sayToUser")((bot: string, text: string, request?: string) =>
+      tx(sayToUser(sql, publish, bot, text, request)).pipe(Effect.catchTag("SqlError", Effect.die)),
+    ),
 
     tellSenders: Effect.fn("InboxStore.tellSenders")((recipient: string, sent: ReadonlyArray<Sent>, what: string) =>
       tx(tellSenders(sql, publish, random, recipient, sent, what)).pipe(Effect.orDie),
@@ -300,8 +305,16 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    handedIn: Effect.fn("InboxStore.handedIn")((sessionId: string, execution: number) =>
-      inboxWhere(sql, sql`m.recipient_session_id = ${sessionId} AND m.recipient_execution_id = ${execution}`).pipe(
+    handedIn: Effect.fn("InboxStore.handedIn")((sessionId: string, execution: number, last = execution) =>
+      inboxWhere(
+        sql,
+        sql`m.recipient_session_id = ${sessionId} AND m.recipient_execution_id BETWEEN ${execution} AND ${last}`,
+      ).pipe(Effect.orDie),
+    ),
+
+    message: Effect.fn("InboxStore.message")((sessionId: string, id: number) =>
+      inboxIn(sql, sessionId, [id]).pipe(
+        Effect.map((rows) => rows[0]),
         Effect.orDie,
       ),
     ),

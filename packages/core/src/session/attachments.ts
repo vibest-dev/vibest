@@ -1,5 +1,6 @@
 import { Layout } from "@vibest/schema/layout"
 import type { InboxRow } from "@vibest/schema/session"
+import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError } from "effect"
 
@@ -52,6 +53,14 @@ export const withFiles =
             Effect.map((paths) => withAttachments(text, paths)),
             Effect.orDie,
           )
+
+export const sentFile = (messageId: number, name: string, size: number): typeof T.FilePart.Type => ({
+  type: "file",
+  mediaType: T.mediaTypeOf(name),
+  filename: name,
+  url: "",
+  providerMetadata: { vibest: { ref: `file:${messageId}/${name}`, size } },
+})
 
 export const saidIn = (
   { shown }: Pick<Interface, "shown">,

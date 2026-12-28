@@ -7,9 +7,9 @@ import { Transcript } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Schema } from "effect"
 
-import { archived } from "../database/rows.ts"
+import { archived, isBot } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { type Answered, TAKEN_BACK } from "../inbox/sql.ts"
+import { type Answered, isInTurn, TAKEN_BACK, whoseWords } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Secret } from "../secret/secret.ts"
@@ -96,8 +96,14 @@ export const make = Effect.gen(function* () {
     const text = secrets.redact(raw)
     const id = yield* sessionStore.resolveSession(input)
 
-    if (id === sender.sessionId)
-      return yield* new SendRefused({ message: `${id} is you; a session does not send to itself` })
+    if (id === sender.sessionId) {
+      if (!isBot(yield* requireSession(sessionStore, id)))
+        return yield* new SendRefused({ message: `${id} is you; a session does not send to itself` })
+      yield* inboxStore.sayToUser(id, text, request)
+
+      return { sessionId: id }
+    }
+
     const target = yield* sessionStore.sessionIdentity(id)
 
     if (target?.projectId !== sender.projectId)
@@ -184,8 +190,7 @@ export const make = Effect.gen(function* () {
     time: { created: enqueuedAt },
   })
 
-  const waiting = Effect.fn("Sends.waiting")(function* (id: Session.Id) {
-    const session = yield* requireSession(sessionStore, id)
+  const unshown = Effect.fnUntraced(function* (id: Session.Id) {
     const facts = harnessStates.of(id)
     const rows = (yield* inboxStore.undeliveredTo(id)).filter(({ text }) => text !== ROOT_FIRST_INPUT)
     const taken = rows.filter((row) => row.status === "delivered" && commandIn(facts, row) === undefined)
@@ -198,16 +203,24 @@ export const make = Effect.gen(function* () {
             taken.map((row) => row.id),
           )
 
-    return yield* Effect.forEach(
-      rows.filter((row) => row.status !== "delivered" || unread.includes(row.id)),
-      (row) =>
-        Effect.map(saidIn(attachments, session, row), ({ text, files }): InboxItem.Info => ({
-          ...itemOf(row, row.failed),
-          payload: {
-            text,
-            files: files.map(({ name, size }) => ({ name, mediaType: Transcript.mediaTypeOf(name), size })),
-          },
-        })),
+    return rows.filter((row) => row.status !== "delivered" || unread.includes(row.id))
+  })
+
+  const waiting = Effect.fn("Sends.waiting")(function* (id: Session.Id) {
+    const session = yield* requireSession(sessionStore, id)
+
+    const rows = isBot(session)
+      ? (yield* inboxStore.undeliveredTo(id)).filter((row) => whoseWords(row) === "user" && !isInTurn(row))
+      : yield* unshown(id)
+
+    return yield* Effect.forEach(rows, (row) =>
+      Effect.map(saidIn(attachments, session, row), ({ text, files }): InboxItem.Info => ({
+        ...itemOf(row, row.failed),
+        payload: {
+          text,
+          files: files.map(({ name, size }) => ({ name, mediaType: Transcript.mediaTypeOf(name), size })),
+        },
+      })),
     )
   })
 
