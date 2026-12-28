@@ -51,9 +51,11 @@ naming where it runs. Once the old program is being stopped, the move runs to it
 gone; before that it can be given up. A reopened session keeps the agent it started with, and `--agent` naming another is refused.
 Refused, opening nothing, with a message that says what to type: `--continue` together with `--resume`, `--resume`
 without an id, an id that names no session of this project in this environment, an archived session, and `--continue` in a
-project with no root session. It counts as working when a root session whose pane closed is reopened by an id prefix
-with its earlier conversation, `--continue` opens it after a newer root session was woken by a message, and each
-refusal above opens nothing.
+project with no root session. The start page of a project in the Herdr layout lists under "Earlier" the five root
+conversations of the project that were active most recently among those that have ended and are not archived, and
+pressing one reopens it in place, as `--resume` does. It counts as working when a root session whose pane closed is
+reopened by an id prefix with its earlier conversation, `--continue` opens it after a newer root session was woken by a
+message, and each refusal above opens nothing.
 
 ## S69. The first run asks only what it needs
 
