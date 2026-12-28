@@ -119,7 +119,7 @@ const ensure = (machines: Inventory, startFix: Effect.Effect<string>, event: Eve
         const mine = rows.find((row) => row.id === core)
 
         if (mine !== undefined) {
-          if (mine.state !== "connected") notes.push(stateNote(event.name, mine))
+          if (mine.state !== "connected") notes.push({ ...stateNote(event.name, mine), kept: false })
 
           return
         }
@@ -202,12 +202,11 @@ const ensure = (machines: Inventory, startFix: Effect.Effect<string>, event: Eve
     })
   }).pipe(
     Effect.catch((e) =>
-      Effect.map(
-        Predicate.isTagged(e, "HcTransportError")
-          ? startFix
-          : Effect.succeed(addCommand(event, hcThere(event)?.link?.session ?? "")),
-        (fix) => notes.push({ message: failed(e), fix }),
-      ),
+      Predicate.isTagged(e, "HcTransportError")
+        ? Effect.map(startFix, (fix) => notes.push({ message: failed(e), fix, kept: false }))
+        : Effect.sync(() =>
+            notes.push({ message: failed(e), fix: addCommand(event, hcThere(event)?.link?.session ?? "") }),
+          ),
     ),
     Effect.as(notes),
   )
@@ -398,6 +397,24 @@ export const locator = (hc: Hc, startFix: Effect.Effect<string>) =>
         locate(sessions.size === 0 ? machines : list, remote, sessions, startFix),
     }
   })
+
+export const mirrorEvents = (
+  hc: Pick<HcClient, "subscribe">,
+  online: Stream.Stream<unknown>,
+): Stream.Stream<{ readonly type: "mirrors" }> =>
+  online.pipe(
+    Stream.switchMap(() =>
+      hc.subscribe({ docs: ["vibest"] }).pipe(
+        Stream.filter(
+          (notice) =>
+            Predicate.isTagged(notice, "Subscribed") ||
+            (Predicate.isTagged(notice, "Notification") && notice.method === "missed"),
+        ),
+        Stream.map(() => ({ type: "mirrors" as const })),
+        Stream.catch(() => Stream.empty),
+      ),
+    ),
+  )
 
 export const mirror = (
   environment: VibestPlugin.EnvironmentDomain,

@@ -188,7 +188,7 @@ const make = Effect.gen(function* () {
         const kept = noted.get(row.environmentId) ?? new Map()
 
         for (const plugin of fired.plugins) {
-          const notes = fired.notes.filter((note) => note.plugin === plugin)
+          const notes = fired.notes.filter((note) => note.plugin === plugin && note.kept !== false)
 
           if (notes.length === 0) kept.delete(plugin)
           else kept.set(plugin, { notes, at })
@@ -551,6 +551,10 @@ const make = Effect.gen(function* () {
         ),
         Effect.forkIn(scope, { startImmediately: true }),
       )
+      yield* runtimes.mirrors.pipe(
+        Stream.runForEach(() => publishHere),
+        Effect.forkIn(scope, { startImmediately: true }),
+      )
 
       for (const row of yield* remoteStore.environments) yield* start(row.environmentId)
     }).pipe(Reactor.logFailure("environments")),
@@ -612,6 +616,23 @@ const make = Effect.gen(function* () {
           return EnvironmentInfo.listed(environment, rows, here, notes)
         }),
       { concurrency: "unbounded" },
+    ),
+  )
+
+  const publishHere = Effect.flatMap(listing, (rows) =>
+    Effect.forEach(
+      rows,
+      ({ environmentId, here }) => {
+        const entry = entries.get(environmentId)
+
+        return entry?.status === "connected"
+          ? PubSub.publish(
+              changes,
+              EnvironmentChanges.Updated({ environment: { ...info(entry), here }, link: entry.link }),
+            )
+          : Effect.void
+      },
+      { discard: true },
     ),
   )
 

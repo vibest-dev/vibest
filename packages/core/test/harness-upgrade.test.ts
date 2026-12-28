@@ -256,7 +256,7 @@ describe("harness upgrade plan", () => {
         assert.deepStrictEqual((yield* harnessGet("plugged")).upgrade, {
           type: "unknown",
           path: real,
-          fix: "plugged 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Run vibest harness upgrade plugged",
+          fix: "plugged 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Then run vibest harness upgrade plugged",
         })
       }
 

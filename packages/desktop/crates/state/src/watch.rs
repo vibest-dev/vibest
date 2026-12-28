@@ -601,7 +601,7 @@ mod tests {
         assert_eq!(shop.earlier[1].session.title, "Agent 1");
         let mut list = crate::agent_tree::Earlier::default();
         list.toggle(shop.key.clone());
-        let (rows, more) = list.rows(shop);
+        let (rows, more) = list.rows(&shop.key, &shop.earlier);
         assert!(!more);
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].card.session.session.title, "Agent 3");
