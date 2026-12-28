@@ -18,9 +18,9 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{DRAWER, bar, beside_lights, divider, icon_button, is_on_sidebar, pane};
+use vibest_ui::parts::{DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane};
 use vibest_ui::split::{Over, hint, lands};
-use vibest_ui::style::{BAR_PAD, BUTTON_ICON_XS_SIZE, EDGE, PANE_FRAME, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
+use vibest_ui::style::{BAR_PAD, EDGE, PANE_FRAME, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -137,8 +137,8 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
 /// The button beside the traffic lights that hides and shows the sidebar. The sidebar and the page pass under it.
 fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
     let (glyph, label) = match is_open {
-        true => (&icons::PANEL_LEFT_CLOSE, "Hide sidebar"),
-        false => (&icons::PANEL_LEFT_OPEN, "Show sidebar"),
+        true => (&icons::PANEL_LEFT_SHOWN, "Hide sidebar"),
+        false => (&icons::PANEL_LEFT, "Show sidebar"),
     };
     let toggle = toggle(cx, "toggle-sidebar", glyph, label, "sidebar.toggle").paint_order(2);
     reveal::heard(toggle.absolute(PANE_FRAME + beside_lights(cx), PANE_FRAME + BAR_PAD))
@@ -146,11 +146,11 @@ fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
 
 /// The button at the other end that hides and shows the panel.
 fn panel_toggle(cx: &Cx<App>, mode: PanelMode) -> El {
-    let label = match mode {
-        PanelMode::Hidden => "Show panel",
-        _ => "Hide panel",
+    let (glyph, label) = match mode {
+        PanelMode::Hidden => (&icons::PANEL_RIGHT, "Show panel"),
+        _ => (&icons::PANEL_RIGHT_SHOWN, "Hide panel"),
     };
-    let toggle = toggle(cx, "toggle-panel", &icons::PANEL_RIGHT, label, "panel.toggle");
+    let toggle = toggle(cx, "toggle-panel", glyph, label, "panel.toggle");
     toggle.pin(None, Some(BAR_PAD), Some(EDGE), None)
 }
 
@@ -300,8 +300,6 @@ fn first_bar(app: &App, cx: &Cx<App>) -> El {
     let store = &app[&STORE];
     match store.sidebar_open() || store.snapshot().problem.is_some() {
         true => bar(),
-        false => bar()
-            .pl(beside_lights(cx))
-            .child(el().size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)),
+        false => bar().pl(beside_toggle(cx)),
     }
 }
