@@ -1,0 +1,65 @@
+walk/model_r32.mjs
+  s_a4ea080cabfcf0::t_461883e256a508 1-167
+walk/herdr_install.sh
+  s_a4ea080cabfcf0::t_bedd8ebe2f8060 1-44
+walk/pt.py
+  s_a4ea080cabfcf0::t_4803e1e277c7bc 1-90
+walk/contrast.py
+  s_a4ea080cabfcf0::t_1ccc000103ede5 1-174
+walk/walk_desktop.py
+  s_a4ea080cabfcf0::t_792f170c6ae430 1-693
+walk/ui.py
+  s_a4ea080cabfcf0::t_21c4b203081356 1-5,8-9
+  s_a4ea080cabfcf0::t_24322419ff90ea 6
+  s_a4ea080cabfcf0::t_d8686bad8b0a5d 7,10-282
+walk/ax.py
+  s_a4ea080cabfcf0::t_526aed252d2a50 1-2,5-6,8-9,11-15,17-21,23-65
+  s_a4ea080cabfcf0::t_d8686bad8b0a5d 3-4,7,10,16,22
+walk/walk_herdr.py
+  s_a4ea080cabfcf0::t_c21f1df29511f9 1-537
+walk/setup_r32.sh
+  s_a4ea080cabfcf0::t_be2b63ea2f01c6 1-167
+.github/workflows/walk-r32.yml
+  s_a4ea080cabfcf0::t_a1e544c026c5ba 27-32
+  s_a4ea080cabfcf0::t_8331ce7bb31aec 1-25,34-217
+  s_a4ea080cabfcf0::t_5ed2333c194953 26,33
+walk/screen_timer.py
+  s_a4ea080cabfcf0::t_4ca9574cdb172b 10,41-60
+  s_a4ea080cabfcf0::t_d8686bad8b0a5d 1-9,11-40,61-187
+walk/fake_gh.sh
+  s_a4ea080cabfcf0::t_bf3eae7b257966 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "7a1212c0ea14cb0e48ea0c72635a8bf6c2531ced",
+  "prompts": {},
+  "sessions": {
+    "s_a4ea080cabfcf0": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "11d73ad2-343e-4f1d-afd0-b326ad32b8a6",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1ccc000103ede5": 1,
+    "t_21c4b203081356": 1,
+    "t_24322419ff90ea": 1,
+    "t_461883e256a508": 1,
+    "t_4803e1e277c7bc": 1,
+    "t_4ca9574cdb172b": 1,
+    "t_526aed252d2a50": 1,
+    "t_5ed2333c194953": 1,
+    "t_792f170c6ae430": 1,
+    "t_8331ce7bb31aec": 1,
+    "t_a1e544c026c5ba": 1,
+    "t_be2b63ea2f01c6": 1,
+    "t_bedd8ebe2f8060": 1,
+    "t_bf3eae7b257966": 1,
+    "t_c21f1df29511f9": 1,
+    "t_d8686bad8b0a5d": 1
+  }
+}
