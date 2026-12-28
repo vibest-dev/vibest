@@ -530,7 +530,9 @@ file (Claude, Pi, agy), the number of the session's last event (OpenCode) or the
 `session.message.updated` says that the messages changed. It comes on `event.subscribe` with the session's `sessionId`,
 for the user only, as the text while it is written does (S97), and on no other stream: once when the stream opens and
 once for each change, also one that a person made in the terminal between two turns. While such a stream is open vibestd
-looks at the same marks every half second; while none is, it does not look. A client that missed one misses nothing: it
+looks at the same marks as soon as the record's folder tells of a write to it, at most ten times a second, and every half
+second besides, because macOS does not tell of a write to a database that stays open (Grok Build, OpenCode); while none
+is, it does not look. A client that missed one misses nothing: it
 reads with the `cursor.previous` it has.
 
 A read costs what it answers, however long the file: a list is read backwards from the end or from its cursor until the
