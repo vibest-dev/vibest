@@ -13,8 +13,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tokio::sync::Notify;
+use vibest_client::alerts::Alerts;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
+use vibest_client::settings::Settings;
 use vibest_client::store::{Page, Store};
 use vibest_state::composer::Letter;
 use vibest_state::identity::{Field, ProjectKey, RowId};
@@ -41,6 +43,13 @@ async fn opened(change: impl FnOnce(&mut Value)) -> (FakeVibestd, Store, Arc<Not
     store.show_chat(&pane);
     shows(&mut store, &woken, |store| store.chat(&pane).is_some()).await;
     (vibestd, store, woken, pane)
+}
+
+/// The bot in vibestd's list of sessions.
+fn bot_of(fixture: &mut Value) -> &mut Value {
+    let steps = fixture["steps"].as_array_mut().unwrap();
+    let lists = steps.iter_mut().find_map(|step| step.get_mut("lists")).unwrap();
+    lists["sessions"].as_array_mut().unwrap().last_mut().unwrap()
 }
 
 async fn shows(store: &mut Store, woken: &Notify, shown: impl Fn(&Store) -> bool) {
@@ -181,11 +190,7 @@ async fn a_message_that_got_no_answer_is_said_again() {
 
 #[tokio::test]
 async fn vibestd_hears_once_that_the_person_read_what_the_bot_wrote() {
-    let unread = |fixture: &mut Value| {
-        let steps = fixture["steps"].as_array_mut().unwrap();
-        let lists = steps.iter_mut().find_map(|step| step.get_mut("lists")).unwrap();
-        lists["sessions"].as_array_mut().unwrap().last_mut().unwrap()["needs"] = json!("look");
-    };
+    let unread = |fixture: &mut Value| bot_of(fixture)["needs"] = json!("look");
     let (vibestd, mut store, woken, pane) = opened(unread).await;
     vibestd.data().answers.insert(SEEN.into(), json!({ "sessionId": ID }));
     assert!(store.has_written(&pane));
@@ -195,6 +200,36 @@ async fn vibestd_hears_once_that_the_person_read_what_the_bot_wrote() {
     until(&woken, || !vibestd.asked(SEEN).is_empty()).await;
     store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
     assert_eq!(store.unread_bot(), None, "it is not on screen");
+}
+
+#[tokio::test]
+async fn an_old_mark_that_comes_back_after_a_silent_turn_is_no_news() {
+    let mut bot = Value::Null;
+    let unread = |fixture: &mut Value| {
+        bot_of(fixture)["needs"] = json!("look");
+        bot = bot_of(fixture).clone();
+    };
+    let (vibestd, mut store, woken, pane) = opened(unread).await;
+    let settings = Settings {
+        sounds: false,
+        ..Settings::default()
+    };
+    let mut alerts = Alerts::new(&store);
+    let mut told = vec![];
+    for (turn, says) in [(44, ""), (45, "The shop is open.")] {
+        // vibestd takes the mark away while the bot works.
+        for (outcome, summary, needs) in [(None, "", None), (Some("completed"), says, Some("look"))] {
+            bot["needs"] = json!(needs);
+            bot["execution"] = json!({ "executionId": turn, "outcome": outcome, "summary": summary, "endedAt": outcome.map(|_| turn) });
+            vibestd.say(&[json!({
+                "type": "session.updated", "eventId": format!("evt_{:012}FixtureFixture", told.len() + 1),
+                "createdAt": turn, "environmentId": LOCAL, "data": { "session": bot },
+            })]);
+            shows(&mut store, &woken, |store| store.has_written(&pane) == needs.is_some()).await;
+            told.push(alerts.follow(&store, &settings, false).len());
+        }
+    }
+    assert_eq!(told, [0, 0, 0, 1], "only the turn that says something");
 }
 
 #[tokio::test]

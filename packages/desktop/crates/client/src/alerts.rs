@@ -33,7 +33,7 @@ pub fn news<'a>(before: &Snapshot, after: &'a Snapshot, looking: &[&RowId]) -> V
         let another = || asks_another(before, after, session).then_some(News::NeedsYou);
         let news = news_of(was, session).filter(|news| !session.is_helper() || is_question(*news, session));
         let news = news.or_else(another)?;
-        // What wakes a bot often comes to nothing.
+        // What wakes a bot often comes to nothing. An old mark, which vibestd takes away while it works, then comes back.
         (!session.is_bot() || is_heard(news, session)).then_some((news, session))
     };
     let sessions = after.state.sessions.iter();
