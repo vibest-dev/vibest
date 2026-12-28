@@ -287,12 +287,16 @@ impl Worker {
         }
     }
 
-    fn pictures(&mut self) -> Vec<(crate::vt::Placement, Arc<Image>)> {
+    fn pictures(&mut self) -> Vec<(crate::vt::Placement, Option<Arc<Image>>)> {
         let placements = self.vt.placements_for_paint().to_vec();
         let mut last = std::mem::take(&mut self.images);
         let mut pictures = Vec::with_capacity(placements.len());
         for placement in placements {
-            let key = (placement.image, placement.generation, placement.source);
+            let Some(generation) = placement.generation else {
+                pictures.push((placement, None));
+                continue;
+            };
+            let key = (placement.image, generation, placement.source);
             let image = match self.images.get(&key).cloned().or_else(|| last.remove(&key)) {
                 Some(image) => image,
                 None => match self.vt.image_rgba(placement.image, placement.source) {
@@ -301,7 +305,7 @@ impl Worker {
                 },
             };
             self.images.insert(key, image.clone());
-            pictures.push((placement, image));
+            pictures.push((placement, Some(image)));
         }
         pictures
     }
