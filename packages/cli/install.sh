@@ -59,7 +59,7 @@ fi
 target="${os}-${cpu}${abi}"
 
 if [ -n "$from" ]; then
-  url=file://$(cd "$from" && pwd)
+  url=file://$(cd "$from" && pwd | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g')
 else
   source=${releases:-https://github.com/vibest-dev/vibest/releases}
   source=${source%/}

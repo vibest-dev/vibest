@@ -42,6 +42,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"start-button-h/cards\" and .disabled)",
-    "any(.elements[]; .key == \"start-says\" and .text == \"Install one of these programs and sign in to it: Pi, Claude Code.\")"
+    "any(.elements[]; .text == \"No coding agent found on this Mac\")",
+    "any(.elements[]; .text == \"Install Claude Code, Pi, Grok Build, Antigravity or OpenCode.\")"
   ]
 }

@@ -6,7 +6,7 @@ import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import { decodeRoutingJson, type RunBefore, sameEnvironment, SessionRow } from "../database/rows.ts"
-import { handoffNotice } from "../inbox/sql.ts"
+import { handoffNotice, typedByPerson } from "../inbox/sql.ts"
 import { caseFoldedWorktrees } from "../paths.ts"
 import { ofRemote, type RemoteStart, type RemoteScope } from "../remote/sql.ts"
 import { creatorOf, nearestAlive } from "./sql.ts"
@@ -252,9 +252,7 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
             AND NOT ${handoffNotice(sql)}`
 
       const typed = yield* sql<{ at: number; text: string }>`SELECT e.allocated_at AS at, e.typed AS text
-        FROM execution e WHERE e.session_id = ${id} AND e.id > ${after} AND e.typed IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = ${id}
-            AND m.recipient_execution_id = e.id AND instr(e.typed, m.text) > 0)`
+        FROM execution e WHERE e.session_id = ${id} AND e.id > ${after} AND ${typedByPerson(sql)}`
 
       const sent = yield* sql<{ at: number; to: string; text: string }>`SELECT m.enqueued_at AS at,
           m.recipient_session_id AS "to", m.text FROM inbox m

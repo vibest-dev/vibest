@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use rune::{Cx, El, Tx, col, icon, row, text};
+use rune::{Cx, El, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::live::{Problem, Snapshot};
 use vibest_client::store::STORE;
@@ -52,20 +52,53 @@ pub const STORIES: &[Story] = &[("banner", |app| {
             action: action.map(Into::into),
         };
         col().w_full().padding(SPACING_6).gap(SPACING_6).children([
-            card(app, &Problem::NotRunning, Start::Offered, &k),
-            card(app, &Problem::NotRunning, Start::Runs, &k),
-            card(app, &Problem::NotRunning, Start::Missing, &k),
-            card(app, &Problem::AppTooOld, Start::Offered, &k),
-            card(app, &Problem::VibestTooOld, Start::Offered, &k),
-            card(app, &refused(Some("vibest server status")), Start::Offered, &k),
-            card(app, &refused(None), Start::Offered, &k),
+            card(app, &Problem::NotRunning, Start::Offered, false, &k),
+            card(app, &Problem::NotRunning, Start::Runs, false, &k),
+            card(app, &Problem::NotRunning, Start::Missing, false, &k),
+            card(app, &Problem::AppTooOld, Start::Offered, false, &k),
+            card(
+                app,
+                &Problem::VibestTooOld { can_update: true },
+                Start::Offered,
+                false,
+                &k,
+            ),
+            card(
+                app,
+                &Problem::VibestTooOld { can_update: true },
+                Start::Offered,
+                true,
+                &k,
+            ),
+            card(
+                app,
+                &Problem::VibestTooOld { can_update: false },
+                Start::Offered,
+                false,
+                &k,
+            ),
+            card(app, &refused(Some("vibest server status")), Start::Offered, false, &k),
+            card(app, &refused(None), Start::Offered, false, &k),
         ])
     });
 })];
 
+/// Whether a banner sits over the page right now (`SettingUp` is drawn in the main pane instead).
+pub fn is_shown(app: &App) -> bool {
+    app[&STORE]
+        .snapshot()
+        .problem
+        .as_ref()
+        .is_some_and(|problem| !matches!(problem, Problem::SettingUp))
+}
+
 pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     let store = &app[&STORE];
     let snapshot = store.snapshot();
+    let problem = snapshot
+        .problem
+        .as_ref()
+        .filter(|problem| !matches!(problem, Problem::SettingUp))?;
     let is_starting = app[&STARTING]
         .as_ref()
         .is_some_and(|shown| Arc::ptr_eq(shown, snapshot));
@@ -74,7 +107,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
         false if store.is_installed() => Start::Offered,
         false => Start::Missing,
     };
-    let banner = card(app, snapshot.problem.as_ref()?, start, &cx.kit());
+    let banner = card(app, problem, start, store.is_updating_vibest(), &cx.kit());
     let banner = row().key("banner").w_full().pb(EDGE).child(banner);
     // With the sidebar hidden the traffic lights and the button beside them stand over the banner.
     Some(match store.sidebar_open() {
@@ -83,29 +116,31 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     })
 }
 
-fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
+fn card(app: &App, problem: &Problem, start: Start, is_updating: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let is_missing = *problem == Problem::NotRunning && start == Start::Missing;
     let missing = format!("Vibest is not installed on {HERE_WITHIN}");
     let (title, words, command) = match problem {
+        Problem::SettingUp => return el(),
         Problem::NotRunning if is_missing => (
             missing.as_str(),
-            "Install it with this command in a terminal, then press Start vibest.".to_string(),
+            Some("Install it with this command in a terminal, then press Start vibest.".to_string()),
             Some(("install-vibest", "copy-install", INSTALL)),
         ),
         Problem::NotRunning => (
             "vibest is not running",
-            "Start it to see your projects and agents.".to_string(),
+            Some("Start it to see your projects and agents.".to_string()),
             None,
         ),
         Problem::AppTooOld => (
             "This app is too old",
-            "Vibest on this Mac is newer than the app. Update the app.".to_string(),
+            Some("Vibest on this Mac is newer than the app. Update the app.".to_string()),
             None,
         ),
-        Problem::VibestTooOld => (
+        Problem::VibestTooOld { can_update: true } => ("Vibest on this Mac is older than the app.", None, None),
+        Problem::VibestTooOld { can_update: false } => (
             "Vibest on this Mac is too old",
-            "Update it, then the app connects by itself.".to_string(),
+            Some("Update it, then the app connects by itself.".to_string()),
             Some(("upgrade-vibest", "copy-upgrade", UPGRADE)),
         ),
         Problem::Refused {
@@ -113,10 +148,10 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
             action: Some(action),
         } => (
             "vibest refused the connection",
-            format!("{message} Run: {action}"),
+            Some(format!("{message} Run: {action}")),
             None,
         ),
-        Problem::Refused { message, action: None } => ("vibest refused the connection", message.clone(), None),
+        Problem::Refused { message, action: None } => ("vibest refused the connection", Some(message.clone()), None),
     };
     let command = command.map(|(row_key, copy_key, line)| {
         let words = text(line).font(TEXT_SM_MONO).color(p.foreground);
@@ -127,27 +162,38 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
             .child(words.wrap_anywhere().shrink().min_w(0.0))
             .child(copy_button(app, copy_key, "Copy command", line.into(), k))
     });
-    let start = (*problem == Problem::NotRunning).then(|| {
-        let is_starting = start == Start::Runs;
-        let start = pill("Start vibest", true).disabled(is_starting).on_press(start_vibest);
-        let start = match is_starting {
-            true => start.leading(working_mark(&p)),
-            false => start,
-        };
-        start.build(k).key("start-vibest")
-    });
+    let action = match problem {
+        Problem::NotRunning => {
+            let is_starting = start == Start::Runs;
+            let button = pill("Start vibest", true).disabled(is_starting).on_press(start_vibest);
+            let button = match is_starting {
+                true => button.leading(working_mark(&p)),
+                false => button,
+            };
+            Some(button.build(k).key("start-vibest"))
+        }
+        Problem::VibestTooOld { can_update: true } => {
+            let button = pill("Update", true).disabled(is_updating).on_press(update_vibest);
+            let button = match is_updating {
+                true => button.leading(working_mark(&p)),
+                false => button,
+            };
+            Some(button.build(k).key("update-vibest"))
+        }
+        _ => None,
+    };
     let words = col()
         .grow(1.0)
         .shrink()
         .min_w(0.0)
         .child(text(title).font(TEXT_SM_MEDIUM).color(p.foreground).wrap().w_full())
-        .child(
+        .children(words.map(|words| {
             text(words)
                 .font(TEXT_SM)
                 .color(p.muted_foreground)
                 .wrap_anywhere()
-                .w_full(),
-        )
+                .w_full()
+        }))
         .children(command);
     row()
         .role("alert")
@@ -163,11 +209,19 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         .fill(p.background)
         .child(icon(&icons::WARNING, SIZE_ICON).color(k.c.warning.icon))
         .child(readable(words))
-        .children(start)
+        .children(action)
 }
 
 fn start_vibest(app: &mut App, _: &mut Tx) {
     let shown = app[&STORE].snapshot().clone();
     app[&STARTING] = Some(shown);
     (app[&FRAME].start_vibest)(&app[&STORE]);
+}
+
+fn update_vibest(app: &mut App, _: &mut Tx) {
+    if app[&STORE].is_updating_vibest() {
+        return;
+    }
+    app[&STORE].set_updating_vibest(true);
+    (app[&FRAME].update_vibest)(&app[&STORE]);
 }

@@ -417,7 +417,7 @@ const checks: ReadonlyArray<Check> = [
 
         const before = c.delivered(a)
         const queued = results()
-        await w.ok(["send", a, "--", ask("cmmid")], { cwd: c.repo })
+        await w.ok(["send", a, "--", ask("cmmid")], { cwd: c.repo, env: { VIBEST_SESSION_ID: c.entryId } })
         await until(
           "the cmmid result queued while the root session's execution runs",
           () => results() > queued,
@@ -496,9 +496,9 @@ const checks: ReadonlyArray<Check> = [
         await until("the batch nobody accepted stays reserved", () => status(id) === "delivering", 60_000)
         const restart = await w.tty(["server", "restart"], "y\nn\n", { cwd: c.repo, timeoutMs: 60_000 })
         expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
-        const after = c.delivered(b)
-        await w.ok(["send", b, "--", ask("cmafter")], { cwd: c.repo })
-        await c.result(b, "Answer probe beta", "cmafter", after)
+        const after = c.delivered(a)
+        await w.ok(["send", a, "--", ask("cmafter")], { cwd: c.repo })
+        await c.result(a, "Answer probe alpha", "cmafter", after)
       } finally {
         for (const pid of stopped.reverse()) process.kill(pid, "SIGCONT")
         model.stop()

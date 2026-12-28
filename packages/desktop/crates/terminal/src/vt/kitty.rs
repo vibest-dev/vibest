@@ -13,8 +13,9 @@ use std::sync::OnceLock;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
     pub image: u32,
-    /// Changes whenever the image's pixels do (cache key).
-    pub generation: u64,
+    /// Changes whenever the image's pixels do (cache key). None while the terminal does not have the image: this is the
+    /// place that the program left for it.
+    pub generation: Option<u64>,
     pub col: i32,
     pub row: i32,
     pub width: u32,
@@ -128,6 +129,22 @@ fn kitty_placeholder_color_to_id(color: GhosttyStyleColor) -> u32 {
     }
 }
 
+/// The place of a run whose image is not here. Its source counts in cells, so that the runs of one image join.
+fn kitty_virtual_place(run: KittyVirtualRun, cell_width: u32, cell_height: u32) -> Placement {
+    Placement {
+        image: run.image_id(),
+        generation: None,
+        col: i32::from(run.x),
+        row: i32::from(run.y),
+        width: run.width * cell_width,
+        height: cell_height,
+        source: [run.col, run.row, run.width, 1],
+        offset: [0, 0],
+        cell_pixels: Some([cell_width, cell_height]),
+        z: -1,
+    }
+}
+
 fn kitty_virtual_placement_geometry(
     run: KittyVirtualRun,
     spec: KittyVirtualPlacementSpec,
@@ -190,7 +207,7 @@ fn kitty_virtual_placement_geometry(
     }
     Some(Placement {
         image: spec.image_id,
-        generation,
+        generation: Some(generation),
         col: i32::from(run.x),
         row: i32::from(run.y),
         width,
@@ -380,7 +397,7 @@ impl Vt {
                     offset[1] = offset[1].min(self.shared.size.cell_height.saturating_sub(1));
                     out.push(Placement {
                         image: id,
-                        generation,
+                        generation: Some(generation),
                         col: info.viewport_col,
                         row: info.viewport_row,
                         width: info.pixel_width,
@@ -405,9 +422,6 @@ impl Vt {
         graphics: GhosttyKittyGraphics,
         specs: &[KittyVirtualPlacementSpec],
     ) -> Vec<Placement> {
-        if specs.is_empty() {
-            return Vec::new();
-        }
         let (mut width, mut height) = (0u32, 0u32);
         unsafe {
             ghostty_terminal_get(
@@ -470,43 +484,44 @@ impl Vt {
         let mut placements = Vec::new();
         for run in runs {
             let id = run.image_id();
-            let Some(spec) = specs
-                .iter()
-                .find(|spec| spec.image_id == id && (run.placement_id == 0 || spec.placement_id == run.placement_id))
-            else {
-                continue;
-            };
             let image = unsafe { ghostty_kitty_graphics_image(graphics, id) };
-            if image.is_null() {
-                continue;
-            }
-            let (mut image_width, mut image_height, mut generation) = (0u32, 0u32, 0u64);
-            unsafe {
-                ghostty_kitty_graphics_image_get(
-                    image,
-                    GHOSTTY_KITTY_IMAGE_DATA_WIDTH,
-                    &mut image_width as *mut _ as *mut c_void,
-                );
-                ghostty_kitty_graphics_image_get(
-                    image,
-                    GHOSTTY_KITTY_IMAGE_DATA_HEIGHT,
-                    &mut image_height as *mut _ as *mut c_void,
-                );
-                ghostty_kitty_graphics_image_get(
-                    image,
-                    GHOSTTY_KITTY_IMAGE_DATA_GENERATION,
-                    &mut generation as *mut _ as *mut c_void,
-                );
-            }
-            let Some(placement) = kitty_virtual_placement_geometry(
-                run,
-                *spec,
-                image_width,
-                image_height,
-                cell_width,
-                cell_height,
-                generation,
-            ) else {
+            let placement = if image.is_null() {
+                Some(kitty_virtual_place(run, cell_width, cell_height))
+            } else {
+                let spec = specs.iter().find(|spec| {
+                    spec.image_id == id && (run.placement_id == 0 || spec.placement_id == run.placement_id)
+                });
+                let (mut image_width, mut image_height, mut generation) = (0u32, 0u32, 0u64);
+                unsafe {
+                    ghostty_kitty_graphics_image_get(
+                        image,
+                        GHOSTTY_KITTY_IMAGE_DATA_WIDTH,
+                        &mut image_width as *mut _ as *mut c_void,
+                    );
+                    ghostty_kitty_graphics_image_get(
+                        image,
+                        GHOSTTY_KITTY_IMAGE_DATA_HEIGHT,
+                        &mut image_height as *mut _ as *mut c_void,
+                    );
+                    ghostty_kitty_graphics_image_get(
+                        image,
+                        GHOSTTY_KITTY_IMAGE_DATA_GENERATION,
+                        &mut generation as *mut _ as *mut c_void,
+                    );
+                }
+                spec.and_then(|spec| {
+                    kitty_virtual_placement_geometry(
+                        run,
+                        *spec,
+                        image_width,
+                        image_height,
+                        cell_width,
+                        cell_height,
+                        generation,
+                    )
+                })
+            };
+            let Some(placement) = placement else {
                 continue;
             };
 

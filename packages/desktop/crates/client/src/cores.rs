@@ -15,6 +15,7 @@ use vibest_terminal::cores::{Cores as Connections, Env, INSTALL, START, UPDATE};
 use vibest_terminal::hc::Core;
 use vibest_terminal::place::{Place, Unreachable, place};
 
+use crate::bundled::path_with_local_bin;
 use crate::exec::{Command, Exec};
 use crate::work::{Job, Work, blocking};
 
@@ -87,6 +88,7 @@ pub struct Cores {
     env: Env,
     /// None runs nothing: a played fixture and the tests.
     shell: Option<Shell>,
+    folders: Arc<OnceLock<Vec<PathBuf>>>,
     connections: Connections,
     /// What a played fixture answers in place of a core.
     played: Arc<Value>,
@@ -98,6 +100,7 @@ impl Cores {
         Self {
             env,
             shell: None,
+            folders: Arc::default(),
             connections: Connections::new(env),
             played: Arc::default(),
         }
@@ -105,12 +108,31 @@ impl Cores {
 
     /// Lets the person install, start and update the core from the window.
     pub fn with_shell(self, shell: Shell) -> Self {
-        let folders = OnceLock::new();
+        let folders = Arc::new(OnceLock::new());
+        let shared = folders.clone();
         Self {
             shell: Some(shell),
-            connections: self.connections.with_installed(move || is_installed(shell, &folders)),
+            folders,
+            connections: self.connections.with_installed(move || is_installed(shell, &shared)),
             ..self
         }
+    }
+
+    /// The person's shell `PATH` on this Mac with `$HOME/.local/bin` included, for terminals opened inside the app on
+    /// an empty home. Returns `None` in fixture mode.
+    pub async fn local_path(&self) -> Option<String> {
+        let shell = self.shell?;
+        let folders = self.folders.clone();
+        let home = (self.env)("HOME").unwrap_or_default();
+        blocking(move || {
+            let dirs = shell_folders(shell, &folders);
+            let joined = std::env::join_paths(dirs)
+                .ok()
+                .and_then(|path| path.into_string().ok())
+                .unwrap_or_default();
+            Some(path_with_local_bin(&joined, &home))
+        })
+        .await
     }
 
     /// Plays the answers of a fixture, `{ "terminal.run": { "afterMs": 500, "result": {} } }`.
@@ -211,17 +233,22 @@ fn reason(wrote: String) -> String {
     said.unwrap_or(wrote)
 }
 
-/// Whether the shell that would start herdr-core finds it now. The shell itself is asked only once, for it is slow to
-/// start and a missing core is looked for again and again.
-fn is_installed(shell: Shell, folders: &OnceLock<Vec<PathBuf>>) -> bool {
-    let folders = folders.get_or_init(|| {
+fn shell_folders(shell: Shell, folders: &OnceLock<Vec<PathBuf>>) -> &[PathBuf] {
+    folders.get_or_init(|| {
         let said = shell(ASK_FOLDERS).unwrap_or_default();
         let path = said
             .split_once("vibest-path[")
             .and_then(|(_, path)| path.split_once(']'));
         std::env::split_paths(path.map_or("", |(path, _)| path)).collect()
-    });
-    folders.iter().any(|folder| folder.join("hc").is_file())
+    })
+}
+
+/// Whether the shell that would start herdr-core finds it now. The shell itself is asked only once, for it is slow to
+/// start and a missing core is looked for again and again.
+fn is_installed(shell: Shell, folders: &OnceLock<Vec<PathBuf>>) -> bool {
+    shell_folders(shell, folders)
+        .iter()
+        .any(|folder| folder.join("hc").is_file())
 }
 
 fn out_of_reach(why: Unreachable) -> String {

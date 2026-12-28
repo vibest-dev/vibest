@@ -218,6 +218,8 @@ pub struct Store {
     visible: bool,
     /// Whether this computer has the vibest command; looked up when the person starts vibest.
     pub(crate) is_installed: bool,
+    /// Whether an in-app bundled Vibest update is currently running.
+    pub(crate) updating_vibest: bool,
     /// What the programs of the terminals of a played fixture wrote, by address.
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
@@ -309,6 +311,7 @@ impl Store {
             colors: BTreeMap::new(),
             visible: true,
             is_installed: true,
+            updating_vibest: false,
             recorded: None,
             pictures: HashMap::new(),
             kept: Saved::new(),
@@ -721,6 +724,14 @@ impl Store {
     /// Whether this computer has vibest: true until it was looked for and not found.
     pub fn is_installed(&self) -> bool {
         self.is_installed
+    }
+
+    pub fn is_updating_vibest(&self) -> bool {
+        self.updating_vibest
+    }
+
+    pub fn set_updating_vibest(&mut self, updating: bool) {
+        self.updating_vibest = updating;
     }
 
     /// Whether the person can see the window: not while it is hidden, minimized or covered.

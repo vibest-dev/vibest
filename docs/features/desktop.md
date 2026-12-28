@@ -36,10 +36,21 @@ The client asks each computer for Earlier without downloading its archived agent
 The sessions of a computer are there as soon as it has listed them. “Needs you” for a question in a terminal and the
 branch of each come a moment later, when git has answered for every worktree.
 
-Without a vibestd the window says so and offers to start it. When the app and vibest on this Mac do not match, the
-banner compares their protocol numbers and says which one is too old: to update the app, or to run `vibest upgrade`
-beside a copy button, after which the app connects by itself. When the connection drops, what was read stays, and the
-window catches up by itself: it asks again at once, then every three seconds.
+A bundled `Vibest.app` carries the matching Vibest CLI release (`vibest-darwin-arm64.tar.gz`, `SHA256SUMS` and
+`install.sh`). On first start with no Vibest on this Mac, the app shows “Setting up Vibest…”, installs into `~/.local`
+with `install.sh --from` (no click, no network, no changes to `~/.zshrc` or other shell files), starts `vibestd`, and
+opens the home page; agents and terminals opened inside the app find `vibest` on their `PATH`. When Vibest is already
+installed and as new as the app or newer, it is left untouched (and if `vibestd` is stopped, the window offers to start
+it). When Vibest on this Mac is older than the app (either refused by protocol or a lower version while connected over a
+matching protocol), an `install.sh` installation shows “Vibest on this Mac is older than the app.” with an “Update”
+button that installs from the bundle, stops `vibestd` without interrupting running agents, and starts the new `vibestd`
+(while the protocol fits, this banner sits over a working app and blocks nothing); an npm, pnpm or bun installation
+keeps “Vibest on this Mac is too old” with `vibest upgrade` to copy and installs no second copy. When the app is older
+than `vibestd`, the banner shows “This app is too old” and tells you to update the app. When no coding agent is
+installed on this Mac, the home page and start page show “No coding agent found on this Mac” with clickable links to
+install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically once one is installed. When the
+connection drops, what was read stays, and the window catches up by itself: it asks again at once, then every three
+seconds.
 
 ## Sidebar
 
