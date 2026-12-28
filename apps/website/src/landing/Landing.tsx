@@ -89,21 +89,30 @@ const First = () => (
 
 const useHere = () => {
   const panes = useRef<HTMLDivElement>(null)
-  const [here, setHere] = useState<string[]>([])
+  const [here, setHere] = useState("")
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entered = entries.filter((entry) => entry.isIntersecting).map((entry) => entry.target.id)
+    const look = () => {
+      const all = Array.from(panes.current?.children ?? [], (pane) => ({
+        id: pane.id,
+        top: pane.getBoundingClientRect().top,
+      }))
 
-        if (entered.length > 0) setHere(entered)
-      },
-      { rootMargin: "-20% 0px -75% 0px" },
-    )
+      const ended = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1
+      const last = ended ? all.at(-1) : all.findLast((pane) => pane.top <= window.innerHeight * 0.2)
+      const row = all.filter((pane) => pane.top === last?.top)
 
-    for (const pane of panes.current?.children ?? []) observer.observe(pane)
+      setHere(row.map((pane) => pane.id).join(" "))
+    }
 
-    return () => observer.disconnect()
+    look()
+    window.addEventListener("scroll", look, { passive: true })
+    window.addEventListener("resize", look)
+
+    return () => {
+      window.removeEventListener("scroll", look)
+      window.removeEventListener("resize", look)
+    }
   }, [])
 
   return { panes, here }
@@ -125,7 +134,7 @@ export const Landing = () => {
                 <ol>
                   {list.rows.map((row) => (
                     <li key={row.id}>
-                      <a href={`#${row.id}`} aria-current={here.includes(row.id) ? "true" : undefined}>
+                      <a href={`#${row.id}`} aria-current={here.split(" ").includes(row.id) ? "true" : undefined}>
                         <Icon name={row.icon} />
                         <span>{row.name}</span>
                         {row.coming && <small>Coming</small>}
