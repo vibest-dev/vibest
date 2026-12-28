@@ -448,11 +448,11 @@
       "[.elements[] | select((.text // \"\") | test(\"^\\\\+[0-9]+$\"))] | length >= 1"
     ],
     "2.8": [
-      "any(.elements[]; .key == \"panel\" and (.rect[2] - 364 | fabs) < 1)",
+      "any(.elements[]; .key == \"panel\" and (.rect[2] - 370 | fabs) < 1)",
       "[.elements[] | select(.key == \"agent-about\") | .rect] as $lines | ($lines | length) == 4 and all(.elements[] | select((.key // \"\") | startswith(\"agent-issue-\")); .rect as $r | any($lines[]; $r[1] >= .[1] - 1 and $r[1] + $r[3] <= .[1] + .[3] + 1 and $r[0] >= .[0] - 1 and $r[0] + $r[2] <= .[0] + .[2] + 1))",
       "[.elements[] | select(.key == \"agent-about\") | .rect] as $lines | [.elements[] | select(.text == \"mac-mini\") | select(.rect as $r | any($lines[]; $r[1] >= .[1] - 1 and $r[1] + $r[3] <= .[1] + .[3] + 1 and $r[0] >= .[0] - 1 and $r[0] + $r[2] <= .[0] + .[2] + 1))] | length == 4",
       "[.elements[] | select((.text // \"\") | test(\"^\\\\+[0-9]+$\"))] | length >= 1"
     ]
   },
-  "expect": ["any(.elements[]; .key == \"panel\" and (.rect[2] - 364 | fabs) < 1)"]
+  "expect": ["any(.elements[]; .key == \"panel\" and (.rect[2] - 370 | fabs) < 1)"]
 }
