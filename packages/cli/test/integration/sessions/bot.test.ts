@@ -348,7 +348,7 @@ test(
     const { id, api, user } = yield* reading.takenUp
     const { id: agent, entryId } = yield* runWorking(yield* makeRepository)
     const bot = yield* asSession(api, id)
-    const { data } = yield* bot["server.session"]["session.list"]({ query: {} })
+    const { data } = yield* bot["server.session"]["session.list"]({ headers: {}, query: {} })
     assert.deepStrictEqual(
       data.map(({ sessionId }) => sessionId),
       [entryId],
@@ -360,7 +360,7 @@ test(
     assert.strictEqual(other.data.length, 1, "another agent sees its own project only")
 
     const refused = yield* Effect.flip(
-      bot["server.session"]["session.run"]({ headers: {}, payload: { prompt: "do it", agent: "general" } }),
+      bot["server.session"]["session.run"]({ payload: { prompt: "do it", agent: "general", callerEnv: {} } }),
     )
 
     assert.include(refused.message, "a bot starts no agents")
