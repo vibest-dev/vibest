@@ -232,7 +232,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             packages/desktop/target
-          key: rune-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml') }}
+          key: rune-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml') }}
           restore-keys: rune-release-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build published desktop binary and rune-cli
@@ -251,6 +251,12 @@ jobs:
           shasum -a 256 vibest-desktop rune "cli/$ARCHIVE" cli/SHA256SUMS > SHA256SUMS-build
           cat SHA256SUMS-build
 
+      # Without the workspace's own crates, as in ci.yml: those of the tests and those of the release.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: packages/desktop
+        run: |
+          cargo clean --locked --workspace
+          cargo clean --locked --workspace --release --target "$TARGET"
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         timeout-minutes: 10
