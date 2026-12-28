@@ -15,9 +15,12 @@ use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::parts::{beside_toggle, pill, working_mark};
 use vibest_ui::prose::readable;
+#[cfg(feature = "tooling")]
 use vibest_ui::stories::{self, Story};
+#[cfg(feature = "tooling")]
+use vibest_ui::style::SPACING_6;
 use vibest_ui::style::{
-    BORDER_LINE, CARD_ROUNDED, EDGE, INLINE_GAP, SIZE_ICON, SPACING_1_5, SPACING_3, SPACING_6, TEXT_SM, TEXT_SM_MEDIUM,
+    BORDER_LINE, CARD_ROUNDED, EDGE, INLINE_GAP, SIZE_ICON, SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM,
     TEXT_SM_MONO,
 };
 use vibest_ui::theme::Palette;
@@ -40,6 +43,7 @@ enum Start {
 /// What was shown when vibest was started from here; the next snapshot ends the wait.
 pub static STARTING: Slot<Option<Arc<Snapshot>>> = Slot::new();
 
+#[cfg(feature = "tooling")]
 pub const STORIES: &[Story] = &[("banner", |app| {
     stories::show(app, |app, cx, _| {
         let k = cx.kit();
