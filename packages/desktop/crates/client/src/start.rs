@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use vibest_api::{Client, Socket};
 
+use crate::bundled::{BundledVibest, SystemHost, VibestHost};
 use crate::cores::Cores;
 use crate::exec::Exec;
 use crate::fake::{self, FakeVibestd};
@@ -38,6 +39,10 @@ pub struct Started {
     pub files: Files,
     /// Starts vibest on this computer; the store hears whether it is installed, and says why when it does not start.
     pub start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Updates an `install.sh` Vibest installation from the app bundle and restarts vibestd without interrupting agents.
+    pub update_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Triggers an immediate check for newly installed coding agents (e.g. when the window regains focus).
+    pub check_harnesses: Arc<dyn Fn() + Send + Sync>,
 }
 
 /// `wake` is called from other threads when `Store::poll` or a job has something new. The text of an error is for the
@@ -67,6 +72,7 @@ pub fn live(wake: Wake) -> Result<Started, String> {
         .filter(|saved| !saved.is_empty())
         .unwrap_or_default();
     let again = Arc::new(Notify::new());
+    let host: Arc<dyn VibestHost> = Arc::new(SystemHost::new(BundledVibest::discover(), shell));
     let start_vibest: Arc<dyn Fn(&Store) + Send + Sync> = {
         let again = again.clone();
         Arc::new(move |store: &Store| {
@@ -86,6 +92,26 @@ pub fn live(wake: Wake) -> Result<Started, String> {
             said.detach();
         })
     };
+    let update_vibest: Arc<dyn Fn(&Store) + Send + Sync> = {
+        let host = host.clone();
+        let again = again.clone();
+        Arc::new(move |store: &Store| {
+            let host = host.clone();
+            let again = again.clone();
+            let update = blocking(move || {
+                let result = host.update_and_restart();
+                again.notify_one();
+                result
+            });
+            let said = store.after(update, |store, result| {
+                store.updating_vibest = false;
+                if let Err(why) = result {
+                    store.fail("Couldn't update vibest", why);
+                }
+            });
+            said.detach();
+        })
+    };
     Ok(open(
         Parts {
             client,
@@ -93,11 +119,13 @@ pub fn live(wake: Wake) -> Result<Started, String> {
             exec,
             runtime,
             again,
+            host: Some(host),
             folder,
             state,
             saved,
             wake,
             start_vibest,
+            update_vibest,
         },
         |_, _| {},
     ))
@@ -133,6 +161,7 @@ fn played(fixture: &Path, wake: Wake) -> Result<Started, String> {
         .unwrap_or_default();
     let again = Arc::new(Notify::new());
     let start_vibest: Arc<dyn Fn(&Store) + Send + Sync> = Arc::new(|_| {});
+    let update_vibest: Arc<dyn Fn(&Store) + Send + Sync> = Arc::new(|_| {});
     Ok(open(
         Parts {
             client,
@@ -140,11 +169,13 @@ fn played(fixture: &Path, wake: Wake) -> Result<Started, String> {
             exec,
             runtime,
             again,
+            host: None,
             folder: None,
             state,
             saved,
             wake,
             start_vibest,
+            update_vibest,
         },
         |store, files| {
             if let Some(settings) = settings {
@@ -164,11 +195,13 @@ struct Parts {
     exec: Exec,
     runtime: tokio::runtime::Runtime,
     again: Arc<Notify>,
+    host: Option<Arc<dyn VibestHost>>,
     folder: Option<PathBuf>,
     state: Option<PathBuf>,
     saved: saved::Saved,
     wake: Wake,
     start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    update_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
 }
 
 fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started {
@@ -178,13 +211,20 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
         exec,
         runtime,
         again,
+        host,
         folder,
         state,
         mut saved,
         wake,
         start_vibest,
+        update_vibest,
     } = parts;
-    let (live, snapshots) = Live::new(client.clone(), RETRY, again);
+    let (mut live, snapshots) = Live::new(client.clone(), RETRY, again);
+    if let Some(host) = host {
+        live = live.with_host(host);
+    }
+    let check_harnesses = live.check_harnesses();
+    let check_harnesses: Arc<dyn Fn() + Send + Sync> = Arc::new(move || check_harnesses.notify_one());
     let (news, asks) = (live.news(), live.asks());
     let work = Work::new(runtime.handle().clone(), wake);
     std::thread::spawn(move || runtime.block_on(live.run()));
@@ -202,6 +242,8 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
         keeper: state.map(|file| saved::Keeper::new(file, back_up)),
         files,
         start_vibest,
+        update_vibest,
+        check_harnesses,
     }
 }
 
@@ -224,8 +266,9 @@ fn shell(line: &str) -> Result<String, String> {
     let said = std::env::temp_dir().join(format!("vibest-desktop-{}-{line_number}.log", std::process::id()));
     let log = File::create(&said).map_err(|error| error.to_string())?;
     // Interactive too: zsh reads ~/.zshrc only then, and started from the Finder the app has no other PATH.
+    // Separate flags so fish (which rejects `-c` bundled after `-li`) accepts them along with zsh, bash and sh.
     let status = Command::new(shell.as_deref().unwrap_or("/bin/sh"))
-        .args(["-lic", line])
+        .args(["-l", "-i", "-c", line])
         // Where herdr-core installs itself, which a shell need not know.
         .env("PATH", format!("{}:{}/.local/bin", var("PATH"), var("HOME")))
         .stdin(Stdio::null())

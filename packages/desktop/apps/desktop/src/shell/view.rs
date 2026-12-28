@@ -8,9 +8,12 @@
 //! While something slides, only the edge it shares with the page moves, and what stands at the page's other edge stays
 //! where it is. So nothing here takes its new width at once: text that breaks at that width does, where it is drawn.
 
-use rune::{Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row};
+use rune::{
+    Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row, text,
+};
 use rune_kit::headless::dialog_focus_shield;
 use rune_kit::{Kit, KitCx as _, popover};
+use vibest_client::live::Problem;
 use vibest_client::store::drops::{Landing, Spot};
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
@@ -18,9 +21,11 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::look::FRAME_COVER;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane};
+use vibest_ui::parts::{
+    DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane, working_mark,
+};
 use vibest_ui::split::{Over, hint, lands};
-use vibest_ui::style::{BAR_PAD, EDGE, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
+use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -182,6 +187,23 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let mode = store.panel_mode();
     let is_full = store.project().is_some() && mode.is_full();
     let first = first_bar(app, cx).key("main-bar");
+    if store.snapshot().problem == Some(Problem::SettingUp) {
+        let p = k.ext::<Palette>();
+        let body = row()
+            .key("setting-up-vibest")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .center()
+            .gap(INLINE_GAP)
+            .child(working_mark(&p))
+            .child(text("Setting up Vibest…").font(TEXT_SM).color(p.muted_foreground));
+        let main = pane(&k, col().w_full().h_full().child(first).child(body))
+            .key("main")
+            .grow(1.0)
+            .shrink();
+        return row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
+    }
     let projects = |cx: &mut Cx<App>, bar: El| {
         let projects = vibest_feature_panes::view(app, cx, bar);
         col().w_full().grow(1.0).shrink().min_h(0.0).child(projects)
@@ -300,7 +322,7 @@ fn dragged(drag: &mut Drag, width: f32) -> Option<f32> {
 /// they stand over the banner above it.
 fn first_bar(app: &App, cx: &Cx<App>) -> El {
     let store = &app[&STORE];
-    match store.sidebar_open() || store.snapshot().problem.is_some() {
+    match store.sidebar_open() || banner::is_shown(app) {
         true => bar(),
         false => bar().pl(beside_toggle(cx)),
     }

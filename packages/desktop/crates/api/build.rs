@@ -128,6 +128,12 @@ fn kinds(union: &serde_json::Value) -> String {
 fn main() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/protocol/openapi.json");
     println!("cargo::rerun-if-changed={}", path.display());
+    let cli_pkg_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../packages/cli/package.json");
+    println!("cargo::rerun-if-changed={}", cli_pkg_path.display());
+    let cli_pkg: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&cli_pkg_path).expect("read packages/cli/package.json"))
+            .expect("parse packages/cli/package.json");
+    let app_version = cli_pkg["version"].as_str().expect("packages/cli/package.json version");
     let text = fs::read_to_string(&path).expect("read packages/protocol/openapi.json");
     let doc: serde_json::Value =
         serde_json::from_str(&text.replace("\"#/components/schemas/", "\"#/$defs/")).expect("parse openapi.json");
@@ -184,6 +190,7 @@ fn main() {
         out.join("protocol.rs"),
         format!(
             "pub const PROTOCOL: &str = {protocol:?};\n\
+             pub const APP_VERSION: &str = {app_version:?};\n\
              pub(crate) const EVENT_KINDS: &[&[(&str, &str)]] = {event_kinds};\n\
              pub(crate) const PART_KINDS: &[&[(&str, &str)]] = {part_kinds};\n"
         ),
