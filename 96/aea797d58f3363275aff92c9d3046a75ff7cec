@@ -1,0 +1,22 @@
+walk/setup_r32.sh
+  s_a4ea080cabfcf0::t_882c36dbbe7eb5 134-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "96aea797d58f3363275aff92c9d3046a75ff7cec",
+  "prompts": {},
+  "sessions": {
+    "s_a4ea080cabfcf0": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "11d73ad2-343e-4f1d-afd0-b326ad32b8a6",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_882c36dbbe7eb5": 2
+  }
+}
