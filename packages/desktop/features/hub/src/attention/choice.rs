@@ -9,6 +9,7 @@ use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::identity::ProjectKey;
 use vibest_state::panel_tabs::PanelTab;
 
+use super::agent;
 use crate::form::Form;
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,102 +27,110 @@ impl Place {
         Some(Self::Tab(project.key.clone()))
     }
 
-    /// What waits there, the newest first.
-    pub fn open<'s>(&self, store: &'s Store) -> Vec<Waiting<'s, 's>> {
-        let mut open = store.waiting();
-        if let Self::Tab(project) = self {
-            open.retain(|each| each.group().key == *project);
+    pub fn has(&self, waiting: &Waiting) -> bool {
+        match self {
+            Self::Page => true,
+            Self::Tab(project) => waiting.group().key == *project,
         }
-        open
+    }
+
+    /// What its list has, the newest first: of all that waits what is of this place, and what was closed elsewhere
+    /// before the person's words for it were sent.
+    pub fn listed<'a>(
+        &self,
+        store: &'a Store,
+        waiting: Vec<Waiting<'a, 'a>>,
+        known: &'a HashMap<AskKey, Known>,
+    ) -> Vec<Waiting<'a, 'a>> {
+        let closed = known.iter().filter(|(_, known)| known.is_closed);
+        let closed = closed.filter_map(|(key, known)| known.waiting(store, key));
+        let mut listed: Vec<Waiting> = waiting.into_iter().chain(closed).collect();
+        listed.retain(|each| self.has(each));
+        listed.sort_by(|a, b| b.at().total_cmp(&a.at()));
+        listed
     }
 }
 
 #[derive(Default)]
 pub(super) struct Choice {
-    /// What stands beside the list, or in its place. Only `follow` sets it.
-    pub shown: Option<Shown>,
-    /// The item or the session to show next.
-    pub picked: Option<AskKey>,
-    /// Whether the person opened what is shown. Where there is no room for both, the list stands there otherwise.
+    /// What stands beside the list, or in its place.
+    pub key: Option<AskKey>,
+    /// Whether the person opened it. Where there is no room for both, the list stands there otherwise.
     pub is_open: bool,
 }
 
-pub(super) struct Shown {
-    pub key: AskKey,
+/// An item or an agent that was shown, as it was when it last waited.
+pub(super) struct Known {
     /// The key of its project.
-    pub group: ProjectKey,
-    pub what: What,
-    /// Whether it was closed elsewhere while the person wrote an answer. It is kept until they go to another one or
-    /// leave the place.
+    group: ProjectKey,
+    what: What,
+    /// Whether it was closed elsewhere while the person's words for it were not sent. It stays in the lists until they
+    /// were told, and then until they go to another one or leave the place.
     pub is_closed: bool,
     /// What was written for a question of an agent that was answered elsewhere.
     pub lost: Option<String>,
+    /// Whether it was on screen that the words were not sent.
+    pub is_told: bool,
 }
 
-pub(super) enum What {
-    /// An item as it was when it was last open.
+enum What {
     Item(Box<AttentionInfo>),
     /// What an agent asked, in one line: the headline once it waits no more.
     Agent(String),
 }
 
-impl Choice {
-    /// The key of what is shown, or will be.
-    pub fn key(&self) -> Option<&AskKey> {
-        self.picked.as_ref().or(self.shown.as_ref().map(|shown| &shown.key))
-    }
-
-    /// Whether the person wrote an answer for what is shown that was not sent.
-    pub fn has_unsent(&self, forms: &HashMap<AskKey, Form>) -> bool {
-        let is_filled_in = |key: &AskKey| forms.get(key).is_some_and(Form::is_filled_in);
-        let shown = self.shown.as_ref();
-        shown.is_some_and(|shown| shown.lost.is_some() || is_filled_in(&shown.key))
-    }
-
-    /// Whether it goes on with an item that was closed elsewhere while the person wrote an answer.
-    pub fn keeps_closed(&mut self, store: &Store, open: &[Waiting], forms: &HashMap<AskKey, Form>) -> bool {
-        let may_stay = self.picked.is_none() && self.has_unsent(forms);
-        let Some(shown) = &mut self.shown else { return false };
-        let is_open = open.iter().any(|each| waiting_key(each) == shown.key);
-        shown.is_closed = may_stay && !is_open && shown.waiting(store).is_some();
-        shown.is_closed
-    }
-
-    /// Shows this one. It is open when the person chose it, and not when it follows one that went.
-    pub fn show(&mut self, shown: Shown) {
-        let picked = self.picked.take();
-        let before = self.shown.take().filter(|before| before.key == shown.key);
-        self.is_open &= before.is_some() || picked.as_ref() == Some(&shown.key);
-        let lost = before.and_then(|before| before.lost);
-        self.shown = Some(Shown { lost, ..shown });
-    }
-
-    /// An item that is closed while the person is elsewhere stays for when they are back, and they are told then.
-    pub fn leave(&mut self) {
-        let is_over = |shown: &mut Shown| shown.is_closed || matches!(shown.what, What::Agent(_));
-        if let Some(left) = self.shown.take_if(is_over) {
-            self.picked.get_or_insert(left.key);
+impl Known {
+    pub fn new(store: &Store, waiting: &Waiting) -> Self {
+        let what = match waiting {
+            Waiting::Item(ask) => What::Item(Box::new(ask.ask.info.clone())),
+            Waiting::Agent { session, .. } => What::Agent(agent::asked_by_agent_in(store, session).line),
+        };
+        Self {
+            group: waiting.group().key.clone(),
+            what,
+            is_closed: false,
+            lost: None,
+            is_told: false,
         }
     }
 
-    /// What is shown, as it stands in the store, while `open` waits there or it was closed as the person wrote.
-    pub fn on_show<'a>(&'a self, store: &'a Store, open: &[Waiting]) -> Option<(&'a Shown, Waiting<'a, 'a>)> {
-        let shown = self.shown.as_ref();
-        let shown = shown.filter(|shown| shown.is_closed || !open.is_empty())?;
-        Some((shown, shown.waiting(store)?))
+    /// Hears how it stands while it waits.
+    pub fn waits(&mut self, store: &Store, waiting: &Waiting) {
+        let lost = self.lost.take();
+        let is_told = self.is_told && lost.is_some();
+        *self = Self {
+            lost,
+            is_told,
+            ..Self::new(store, waiting)
+        };
     }
-}
 
-impl Shown {
+    /// Whether the person wrote an answer for it that was not sent.
+    pub fn has_unsent(&self, form: Option<&Form>) -> bool {
+        self.lost.is_some() || form.is_some_and(Form::is_filled_in)
+    }
+
+    pub fn is_agent(&self) -> bool {
+        matches!(self.what, What::Agent(_))
+    }
+
+    /// What an agent asked that waits no more.
+    pub fn asked(&self) -> Option<&str> {
+        match &self.what {
+            What::Agent(line) if self.is_closed => Some(line),
+            _ => None,
+        }
+    }
+
     /// It as it stands in the store, open or not; None once its project or its session is gone.
-    fn waiting<'a>(&'a self, store: &'a Store) -> Option<Waiting<'a, 'a>> {
-        let (group, environment_id) = (store.group_of(&self.group)?, self.key.0.as_str());
+    fn waiting<'a>(&'a self, store: &'a Store, key: &'a AskKey) -> Option<Waiting<'a, 'a>> {
+        let (group, environment_id) = (store.group_of(&self.group)?, key.0.as_str());
         if let What::Item(info) = &self.what {
             let ask = focus::Attention { info, environment_id };
             return Some(Waiting::Item(OpenAsk { ask, group }));
         }
         let mut sessions = group.sessions.iter();
-        let session = sessions.find(|session| session.is(environment_id, &self.key.1))?;
+        let session = sessions.find(|session| session.is(environment_id, &key.1))?;
         Some(Waiting::Agent { session, group })
     }
 }
@@ -138,11 +147,14 @@ pub(super) fn waiting_key(waiting: &Waiting) -> AskKey {
     }
 }
 
+pub(super) fn find<'o, 'g, 's>(listed: &'o [Waiting<'g, 's>], key: Option<&AskKey>) -> Option<&'o Waiting<'g, 's>> {
+    listed.iter().find(|each| Some(&waiting_key(each)) == key)
+}
+
 /// The selected one, else the first of the list.
 pub(super) fn chosen<'o, 'g, 's>(
-    open: &'o [Waiting<'g, 's>],
+    listed: &'o [Waiting<'g, 's>],
     selected: Option<&AskKey>,
 ) -> Option<&'o Waiting<'g, 's>> {
-    let selected = open.iter().find(|each| Some(&waiting_key(each)) == selected);
-    selected.or(open.first())
+    find(listed, selected).or(listed.first())
 }

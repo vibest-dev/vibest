@@ -118,14 +118,17 @@ fn reply(shown: &Attention, key: &AskKey) -> String {
     dock.buttons[0].reply.clone().unwrap()
 }
 
-fn is_closed(page: &Attention) -> bool {
-    let shown = page.choice().and_then(|choice| choice.shown.as_ref());
-    shown.is_some_and(|shown| shown.is_closed)
+fn is_closed(page: &Attention, key: &AskKey) -> bool {
+    page.known.get(key).is_some_and(|known| known.is_closed)
 }
 
-/// What is shown, or will be, in the place on screen.
-fn current(page: &Attention) -> Option<&AskKey> {
-    page.choice().and_then(Choice::key)
+/// What the list of a place has where there is no room beside it, and what stands there in its place.
+fn alone(page: &Attention, place: &Place, store: &Store) -> (Vec<AskKey>, Option<AskKey>) {
+    let (listed, shown) = page.listed(place, store, false);
+    (
+        listed.iter().map(waiting_key).collect(),
+        shown.as_ref().map(waiting_key),
+    )
 }
 
 #[tokio::test]
@@ -159,8 +162,7 @@ async fn a_newer_request_leaves_the_form_that_is_being_filled_in() {
     let vibestd = focus();
     let (store, _woken) = asking(&vibestd, &json!([ask(newer), ask(first)])).await;
     shown.follow(&store);
-    let open = store.waiting();
-    assert_eq!(chosen(&open, current(&shown)).map(waiting_key), Some(key.clone()));
+    assert_eq!(shown.current(), Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
 }
 
@@ -175,18 +177,60 @@ async fn a_request_closed_elsewhere_stays_while_its_form_is_filled_in() {
     let mut shown = Attention::default();
     let field = written(&mut shown, &open, &woken, &key).await;
     *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
-    assert!(!is_closed(&shown));
+    assert!(!is_closed(&shown, &key));
     shown.follow(&closed);
-    assert!(is_closed(&shown) && current(&shown) == Some(&key));
+    assert!(is_closed(&shown, &key) && shown.current() == Some(&key));
     assert_eq!(reply(&shown, &key), "Use main.");
+    shown.told(&key);
     shown.select(Place::Page, other.clone());
     shown.follow(&closed);
-    assert!(!is_closed(&shown) && !shown.forms.contains_key(&key));
+    assert!(!is_closed(&shown, &key) && !shown.forms.contains_key(&key));
 
     let mut shown = Attention::default();
     written(&mut shown, &open, &woken, &key).await;
     shown.follow(&closed);
-    assert_eq!(current(&shown), Some(&other));
+    assert_eq!(shown.current(), Some(&other));
+}
+
+#[tokio::test]
+async fn a_request_closed_after_the_way_back_to_the_list_stays_until_it_was_said() {
+    let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
+    let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let (before, after) = (focus(), focus());
+    let (mut open, woken) = asking(&before, &json!([ask(first), ask(newer)])).await;
+    let (mut closed, _woken) = asking(&after, &json!([ask(newer)])).await;
+    let project = ProjectKey::repository("h/focus");
+    let tab = Place::Tab(project.clone());
+    for store in [&mut open, &mut closed] {
+        store.open(Page::Project(project.clone()));
+        store.show_tab(PanelTab::Attention);
+    }
+    let mut shown = Attention::default();
+    shown.select(tab.clone(), key.clone());
+    let field = written(&mut shown, &open, &woken, &key).await;
+    *shown.forms.get_mut(&key).unwrap().text(&field).unwrap() = TextEdit::new("Use main.");
+    shown.back();
+    shown.follow(&closed);
+    let both = vec![other.clone(), key.clone()];
+    assert_eq!(alone(&shown, &tab, &closed), (both, None));
+
+    // Neither another one nor the page Attention lets go of words that nobody saw were not sent.
+    shown.select(tab.clone(), other.clone());
+    shown.follow(&closed);
+    closed.open(Page::Attention);
+    shown.follow(&closed);
+    closed.open(Page::Project(project));
+    shown.follow(&closed);
+    shown.select(tab.clone(), key.clone());
+    shown.follow(&closed);
+    assert_eq!(alone(&shown, &tab, &closed).1, Some(key.clone()));
+    assert_eq!(reply(&shown, &key), "Use main.");
+
+    shown.told(&key);
+    shown.back();
+    shown.follow(&closed);
+    assert_eq!(alone(&shown, &tab, &closed), (vec![other], None));
+    assert!(!shown.forms.contains_key(&key));
 }
 
 #[tokio::test]
@@ -206,7 +250,8 @@ async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
         shown.follow(&closed);
         closed.open(Page::Attention);
         shown.follow(&closed);
-        assert_eq!(current(&shown), Some(&selected));
+        assert_eq!(shown.current(), Some(&selected));
+        shown.told(&selected);
     }
 }
 
@@ -235,6 +280,6 @@ async fn the_tab_of_a_project_has_the_form_of_the_page_and_shows_its_list_after_
     shown.forms.remove(&key);
     store.answered(key);
     shown.follow(&store);
-    assert_eq!(current(&shown), Some(&other));
+    assert_eq!(shown.current(), Some(&other));
     assert!(!shown.choices[&tab].is_open);
 }
