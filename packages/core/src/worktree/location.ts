@@ -1,19 +1,14 @@
 import { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config as EffectConfig, Context, Effect, FileSystem, Layer, Path, Ref, Stream } from "effect"
+import { Config as EffectConfig, Context, Effect, FileSystem, Layer, Path } from "effect"
 
 import { Config } from "../config.ts"
 import { PlatformNode } from "../effect/platform.ts"
 
 export * as WorktreeLocation from "./location.ts"
 
-export interface Setting {
-  readonly directory: string | undefined
-}
-
 export interface Interface {
-  readonly configure: (setting: Setting) => Effect.Effect<void>
   readonly parentFor: (projectDirectory: string) => Effect.Effect<string>
   readonly roots: (projectDirectory: string | undefined) => Effect.Effect<ReadonlyArray<string>>
   readonly managed: (directory: string, projectDirectory: string | undefined) => Effect.Effect<boolean>
@@ -29,11 +24,11 @@ export const make = Effect.gen(function* () {
 
   const userHome = yield* EffectConfig.String("HOME").pipe(Effect.orElseSucceed(() => path.dirname(layout.home)))
 
-  const setting = yield* Ref.make<Setting>({ directory: undefined })
+  const configured = Effect.map(config.current, ({ worktree }) => worktree?.directory)
   const real = (directory: string) => fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
 
   const parentFor = (projectDirectory: string) =>
-    Effect.map(Ref.get(setting), ({ directory }) =>
+    Effect.map(configured, (directory) =>
       ConfigWorktree.parentFor(path, { directory, worktrees: layout.worktrees, userHome, project: projectDirectory }),
     )
 
@@ -44,22 +39,16 @@ export const make = Effect.gen(function* () {
     )
 
   const managed = (directory: string, projectDirectory: string | undefined) =>
-    Effect.flatMap(Ref.get(setting), (current) =>
+    Effect.flatMap(configured, (parent) =>
       ConfigWorktree.owned(
         path,
         real,
-        { directory: current.directory, worktrees: layout.worktrees, userHome, project: projectDirectory },
+        { directory: parent, worktrees: layout.worktrees, userHome, project: projectDirectory },
         directory,
       ),
     )
 
-  const configure = (next: Setting) => Ref.set(setting, next)
-  const apply = (loaded: Config.Loaded) => configure({ directory: loaded.worktree?.directory })
-
-  yield* Effect.flatMap(config.current, apply)
-  yield* config.changes.pipe(Stream.runForEach(apply), Effect.forkScoped({ startImmediately: true }))
-
-  return Service.of({ configure, parentFor, roots, managed })
+  return Service.of({ parentFor, roots, managed })
 })
 
 export const layer = Layer.effect(Service, make)

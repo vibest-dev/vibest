@@ -69,8 +69,17 @@
       "type": "secondary-click",
       "key": "notes.txt",
       "wait_s": 2
+    },
+    {
+      "t": 2.1,
+      "type": "move",
+      "key": "files-row-menu-item2",
+      "wait_s": 2
     }
   ],
+  "frames": {
+    "2.8": ["any(.elements[]; .text == \"Copy relative path\")"]
+  },
   "expect": [
     "any(.elements[]; (.text // \"\") | contains(\"Copy relative path\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Copy full path\"))"

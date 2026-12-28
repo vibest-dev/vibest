@@ -52,6 +52,7 @@ const layer = Transcript.layer.pipe(
   Layer.provideMerge(databaseWithBusAndSql(memorySqlOnly)),
   Layer.provide([
     FileSystem.layerNoop({ exists: () => Effect.sync(() => disk.hasRecord) }),
+    Path.layer,
     Layer.mock(Harnesses.Service, { all: [pi], find: () => pi }),
     Layer.mock(HarnessHost.Service, {}),
     attachments,

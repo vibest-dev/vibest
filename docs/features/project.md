@@ -153,8 +153,8 @@ issues and sessions. Its `repositories` is `[]`. A subfolder belongs to the near
 there opens that Project; an archived Project counts only in its own directory. A Git repository inside the folder
 stays its own Project. A folder whose direct children are Git repositories is one Project of several repositories
 (S14). Only a folder with no `.git` in it, above it or in a direct child counts as outside Git: where there is
-one and git fails, for example after an Xcode update, vibest refuses with `NotInRepository` and what git said, as in any repository. The home folder and `/` are refused with `ProjectFolderRefused` and nothing is recorded, because every other
-folder would belong to that Project.
+one and git fails, for example after an Xcode update, vibest refuses with `NotInRepository` and what git said, as in any repository; a `.git` that is no repository is named. The home folder and `/` are refused with `ProjectFolderRefused` and nothing is recorded, also when Git repositories lie directly in them, because every other
+folder would belong to that Project. A home folder that is itself a Git repository opens like any other repository.
 
 All its sessions work in the folder itself, and each session's system prompt says so: change only the files your task
 names, run no `git init`, and list the changed files in the report instead of a branch. `vibest run` makes no worktree, copies nothing and runs no

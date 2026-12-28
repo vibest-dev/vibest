@@ -1,16 +1,10 @@
 English | [简体中文](README.zh-CN.md)
 
-<p align="center">
-  <img src="apps/vibest-web/public/icon-192.png" width="96" alt="Vibest" />
-</p>
-
-# Vibest
+# <img src="apps/vibest-web/public/icon-192.png" width="36" align="top" alt="" /> Vibest
 
 **Run projects, not sessions.** Vibest is a multi-agent harness: Claude Code, Grok Build, Pi, Antigravity and OpenCode work on one project together.
 
-Talk to one agent. It can start others and give them work, and they write to each other, whichever coding agent each one runs. The project keeps your rules, notes and issues, so the next agent still knows them. Each agent has its own terminal, and you can open any of them and step in. A running task can move to a different coding agent without losing its messages or changing its working folder. In a Git project, agents can also run on your other machines.
-
-Close the window and the agents keep working. Restart Vibest and the sessions and waiting messages are still there. Built on [herdr-core](https://github.com/herdrdev/herdr-core).
+Talk to one agent. It can start others and give them work, and they write to each other, whichever coding agent each one runs. The project keeps your rules, notes and issues, so the next agent still knows them. Each agent has its own terminal, and you can open any of them and step in.
 
 ## Get started
 
@@ -20,7 +14,14 @@ On macOS or Linux, with one of these coding agents installed and signed in (Pi 0
 curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
 ```
 
-If your terminal does not find `vibest` afterwards, paste the line for your shell and open a new terminal:
+Then, in the folder you want to work in:
+
+```sh
+vibest
+```
+
+<details>
+<summary>If your terminal does not find <code>vibest</code> afterwards, paste the line for your shell and open a new terminal</summary>
 
 | Shell         | Line                                                             |
 | ------------- | ---------------------------------------------------------------- |
@@ -29,7 +30,10 @@ If your terminal does not find `vibest` afterwards, paste the line for your shel
 | bash on macOS | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bash_profile` |
 | fish          | `fish_add_path "$HOME/.local/bin"`                               |
 
-Or install it with npm or Bun instead:
+</details>
+
+<details>
+<summary>Or install it with npm or Bun instead</summary>
 
 ```sh
 npm i -g @vibest/cli
@@ -39,11 +43,7 @@ npm i -g @vibest/cli
 bun add -g @vibest/cli
 ```
 
-Then, in the folder you want to work in:
-
-```sh
-vibest
-```
+</details>
 
 Press Enter at each question; if it asks which coding agent to open, pick yours. If Claude Code asks "Trust this folder?", choose Yes: Enter alone picks No. When it opens, tell it:
 
@@ -69,8 +69,6 @@ Read https://raw.githubusercontent.com/vibest-dev/vibest/main/docs/install-with-
 
 It also adds the Vibest layout to the app and shows it: your projects on the left, the conversation with your agent in the middle, and the agents it started and the project's issues on the right.
 
-![Vibest in the Herdr app: on the left are the projects and their conversations; in the middle an agent lists the plan and says what is done; on the right are the eight agents it started, each with its state, its issue and its branch: one needs you, five are working, two are done and idle](docs/images/herdr-app.png)
-
 Your own layout stays as it is. To go back to it, open Settings, the gear at the bottom of the sidebar, and click it under **Look**.
 
 ## How it works
@@ -86,7 +84,9 @@ vibest handoff ses_7f3a --harness claude   # same session, same folder, another 
 
 - **Inbox.** A message to a busy agent waits until its current turn ends.
 - **Parallel work.** In a Git repository, agents started by another agent work in separate worktrees by default. In a plain folder, give each writer different files.
-- **Terminals.** Agents run in herdr-core, so they keep working when you close the window.
+- **Terminals.** Agents run in [herdr-core](https://github.com/herdrdev/herdr-core), so they keep working when you close the window.
+- **Another coding agent.** A running task can move to a different coding agent without losing its messages or changing its working folder.
+- **Other machines.** In a Git project, agents can also run on your other machines.
 - **Durable sessions.** A local server, `vibestd`, keeps sessions, messages and replies in SQLite. Restart it and the queued messages are still there.
 
 ## Status

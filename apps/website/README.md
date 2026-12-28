@@ -1,31 +1,47 @@
 # vibest website
 
-The landing page and the documentation, built with [TanStack Start](https://tanstack.com/start) (React) and deployed to
-Vercel. The documentation pages are the files of `docs/` in the repository root that `published` in `markdown.ts` names,
-rendered at build time. A link in them to any other repository file goes to GitHub. Every page is prerendered.
+The landing page and the documentation, built with [TanStack Start](https://tanstack.com/start) (React) and served by
+Cloudflare. The documentation pages are the files of `docs/` in the repository root that `published` in `markdown.ts`
+names, rendered at build time. A link in them to any other repository file goes to GitHub. Every page is prerendered, so
+no server renders anything.
 
 ## Develop
 
 ```sh
 pnpm install              # in the repository root
 pnpm --filter @vibest/website dev
-pnpm --filter @vibest/website build     # writes .vercel/output (Vercel Build Output API)
+pnpm --filter @vibest/website build     # writes the site to dist/client
 pnpm --filter @vibest/website preview
+npx wrangler@4.177.0 dev                # in apps/website, after a build: the site as Cloudflare serves it
 ```
 
-## Vercel project
+## Landing page
 
-The build uses Nitro's `vercel` preset (`vite.config.ts`), so it writes `.vercel/output`, which Vercel deploys as
-is. The project needs no `vercel.json`. Connect it once in the Vercel dashboard:
+`src/landing`. The five scenes show the shop of the picture on the first screen: its agents, issues and branches. The
+model names in `Scenes.tsx` change with new models.
 
-| Setting                                                    | Value                                                                                                                        |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Git repository                                             | `vibest-dev/vibest` (Git integration), production branch `main`                                                              |
-| Root Directory                                             | `apps/website`                                                                                                               |
-| Include files outside the root directory in the Build Step | Enabled (the docs pages are read from `docs/`)                                                                               |
-| Framework Preset                                           | TanStack Start (or Other; the build output decides)                                                                          |
-| Install Command                                            | default (`pnpm install`, run in the repository root)                                                                         |
-| Build Command                                              | `pnpm build`                                                                                                                 |
-| Output Directory                                           | default (the build writes `.vercel/output`)                                                                                  |
-| Node.js Version                                            | 26.x                                                                                                                         |
-| Environment variable                                       | `ENABLE_EXPERIMENTAL_COREPACK=1`, so Vercel installs with the pnpm version in the root `package.json` `packageManager` field |
+The pictures are WebP files in `src/landing/media`. `public/card.jpg` is the exception: programs that show a link to the
+site ask for it by its address, and not all of them read WebP.
+
+## Cloudflare
+
+`wrangler.jsonc` describes one Worker with static files only, at `vibest.dev` and `www.vibest.dev`. Cloudflare sends the
+files of `dist/client`, and `404.html` for an address that does not exist.
+
+Workers Builds deploys every change of `main`. Its settings are in the Cloudflare dashboard:
+
+| Setting           | Value                               |
+| ----------------- | ----------------------------------- |
+| Worker            | `vibest-website`                    |
+| Production branch | `main`                              |
+| Root directory    | `apps/website`                      |
+| Build command     | `pnpm build`                        |
+| Deploy command    | `npx --yes wrangler@4.177.0 deploy` |
+| Build variable    | `NODE_VERSION` = `24.22.1`          |
+| Build watch paths | `apps/website/*`, `docs/*`          |
+| Preview builds    | off                                 |
+
+Cloudflare picks pnpm with Corepack, which Node.js 26 no longer brings, so the build runs on Node.js 24.
+
+`www.vibest.dev` goes to `vibest.dev` through a Redirect Rule of the domain (template "Redirect from WWW to root").
+Wrangler cannot create that rule.

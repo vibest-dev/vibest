@@ -6,7 +6,7 @@ import type { ConfigWorktree } from "@vibest/schema/config/worktree"
 import { messageOf } from "@vibest/schema/error"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Duration, Effect, FileSystem, Layer, Path, Predicate, PubSub, Ref, Schema, Stream } from "effect"
+import { Context, Effect, FileSystem, Layer, Predicate, Ref, Schema } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 
@@ -97,19 +97,14 @@ export const merge = (previous: Loaded, read: Read): Loaded => {
 
 export interface Interface {
   readonly current: Effect.Effect<Loaded>
-  readonly changes: Stream.Stream<Loaded>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Config") {}
 
-export const DEBOUNCE = Duration.millis(100)
-
 export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
   const layout = yield* Layout
   const state = yield* Ref.make(empty)
-  const published = yield* PubSub.unbounded<Loaded>()
 
   const read = Effect.suspend(() => fs.readFileString(layout.config)).pipe(
     Effect.map((text): Read => ({ kind: "text", text })),
@@ -123,17 +118,8 @@ export const make = Effect.gen(function* () {
   )
 
   const current = Effect.flatMap(read, (next) => Ref.updateAndGet(state, (previous) => merge(previous, next)))
-  const name = path.basename(layout.config)
 
-  yield* fs.watch(layout.home).pipe(
-    Stream.filter((event) => path.basename(event.path) === name),
-    Stream.debounce(DEBOUNCE),
-    Stream.runForEach(() => Effect.flatMap(current, (loaded) => PubSub.publish(published, loaded))),
-    Effect.catch((cause) => Effect.logWarning("vibest.json watch failed", { cause })),
-    Effect.forkScoped,
-  )
-
-  return Service.of({ current, changes: Stream.fromPubSub(published) })
+  return Service.of({ current })
 })
 
 export const layer = Layer.effect(Service, make)
@@ -141,8 +127,8 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.layout, PlatformNode.fileSystem, PlatformNode.path],
+  deps: [PlatformNode.layout, PlatformNode.fileSystem],
 })
 
 export const testLayer = (loaded: Partial<Loaded> = {}) =>
-  Layer.succeed(Service, Service.of({ current: Effect.succeed({ ...empty, ...loaded }), changes: Stream.never }))
+  Layer.succeed(Service, Service.of({ current: Effect.succeed({ ...empty, ...loaded }) }))

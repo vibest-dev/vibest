@@ -19,6 +19,7 @@ import { Layout } from "@vibest/schema/layout"
 import { formatDelivery, senderHead, type Taken } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 import {
+  Clock,
   Config,
   Deferred,
   Effect,
@@ -441,10 +442,14 @@ const integration = (ctx: Context, sessionId: string) =>
           const uncompactedFor = yield* Ref.getAndSet(uncompacted, undefined)
           const failure = event.type === "session.execution.failed" ? failureOf(event) : uncompactedFor
 
+          const retryAfter = event.type === "session.execution.failed" ? event.data.error?.retryAfterMs : undefined
+          const resetAt = retryAfter === undefined ? undefined : (yield* Clock.currentTimeMillis) + retryAfter
+
           yield* closed(
             {
               reply: lastReply(read?.messages ?? []),
               ...(failure !== undefined && { failure }),
+              ...(resetAt !== undefined && { resetAt }),
               ...(event.type === "session.execution.interrupted" && { interrupted: true }),
             },
             read,

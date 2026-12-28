@@ -1,7 +1,8 @@
 import { assert, describe } from "@effect/vitest"
 import { authed } from "@vibest/cli/fakes/fakes"
-import { asEntry, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
+import { asCli, asEntry, client, failureTag, test } from "@vibest/cli/fakes/rpc-helpers"
 import { cliHeaders } from "@vibest/client/client"
+import { withHeaders } from "@vibest/client/unix-http"
 import { tempDirectory } from "@vibest/core/fakes/directory"
 import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { joinVirtual, until } from "@vibest/core/fakes/observe"
@@ -9,6 +10,8 @@ import { locateOrFolder, locateProject } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
+import { renderError } from "@vibest/schema/guided-error"
+import { DIRECTORY_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
 import { ConfigProvider, Effect, FileSystem } from "effect"
 
@@ -48,6 +51,68 @@ describe("a project that is not a git repository", () => {
       assert.deepStrictEqual(
         repository.repositories.map((entry) => entry.path),
         [folder],
+      )
+    }),
+  )
+
+  test(
+    "a command that acts on a project says that its folder is in none, and names project add only where that makes it one",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const raw = yield* client
+      const { folder } = yield* folderWithNotes
+
+      const create = (directory: string) =>
+        withHeaders(raw["server.issue"]["issue.create"]({ headers: {}, payload: { title: "Sort the notes" } }), {
+          ...cliHeaders(),
+          [DIRECTORY_HEADER]: directory,
+        }).pipe(Effect.flip, Effect.map(renderError))
+
+      const located = withHeaders(raw["server.project"]["project.locate"]({ query: { directory: folder } }), {
+        ...cliHeaders(),
+        [DIRECTORY_HEADER]: folder,
+      }).pipe(Effect.flip, Effect.map(renderError))
+
+      const inNone = `${folder} is in no project\nNext: Run vibest project add . to make it one.`
+      assert.strictEqual(yield* create(folder), `Forbidden: ${inNone}`)
+      assert.strictEqual(yield* located, `NotInRepository: ${inNone}`)
+      assert.strictEqual(
+        renderError(yield* Effect.flip(locate(folder))),
+        `NotInRepository: ${folder} is in no project\nNext: Run vibest project add ${folder} to make it one.`,
+      )
+      const spaced = `${folder}/My Notes`
+      yield* fs.makeDirectory(spaced)
+      assert.strictEqual(
+        renderError(yield* Effect.flip(locate(spaced))),
+        `NotInRepository: ${spaced} is in no project\nNext: Run vibest project add '${spaced}' to make it one.`,
+      )
+      assert.include(yield* create("/"), "Forbidden: / cannot be a project")
+      yield* fs.makeDirectory(`${folder}/.git`)
+      assert.notInclude(yield* create(folder), "vibest project add")
+    }),
+  )
+
+  test(
+    "a project without a conversation has none to continue",
+    Effect.gen(function* () {
+      const { folder } = yield* folderWithNotes
+      const { "server.session": session } = yield* asCli(yield* client, folder)
+
+      const refused = yield* Effect.flip(
+        session["session.claim"]({
+          headers: {},
+          payload: {
+            agent: "coordinator",
+            harness: "claude",
+            harnessSession: "continue",
+            terminal: { id: "test/p1" },
+          },
+        }),
+      )
+
+      assert.strictEqual(
+        renderError(refused),
+        "SessionNotFound: No conversation to continue in this project\nNext: Run vibest to start one.",
       )
     }),
   )
@@ -114,10 +179,26 @@ describe("a project that is not a git repository", () => {
         "ProjectFolderRefused",
       )
       yield* projectStore.createProject(home, [])
+      assert.isUndefined(yield* locateProject(projectStore, notes).pipe(atHome))
+    }),
+  )
+
+  test(
+    "a repository directly in the home folder does not make the home folder a project",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const projectStore = yield* ProjectStore.Service
+      const { folder: home } = yield* folderWithNotes
+      const atHome = Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home })))
+      const shop = `${home}/shop`
+      yield* fs.makeDirectory(shop)
+      yield* (yield* FakeGit).repository(shop)
       assert.strictEqual(
-        failureTag(yield* Effect.exit(locateProject(projectStore, notes).pipe(atHome))),
-        "NotInRepository",
+        renderError(yield* Effect.flip(locateOrFolder(projectStore, home).pipe(atHome))),
+        `ProjectFolderRefused: ${home} cannot be a project: it holds all your other folders\nNext: Go to the folder you want to work in and open that one; nothing was recorded.`,
       )
+      assert.isUndefined(yield* locateProject(projectStore, home).pipe(atHome))
+      assert.strictEqual((yield* locateOrFolder(projectStore, shop).pipe(atHome)).root, shop)
     }),
   )
 

@@ -1,5 +1,7 @@
 //! The agents under a conversation as a tree: each under the one that started it.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::focus::{AgentCard, waits_for_you};
@@ -74,10 +76,11 @@ impl Earlier {
         self.project = Some(project);
     }
 
-    pub fn rows(&self, group: &ProjectGroup) -> (Vec<AgentRow>, bool) {
-        let count = self.shown(&group.key);
-        let rows = group.earlier.iter().take(count).map(|s| AgentRow::earlier(s)).collect();
-        (rows, group.earlier.len() > count)
+    /// As many of the agents that ended as are open, and whether there are more.
+    pub fn rows(&self, project: &ProjectKey, ended: &[Arc<Session>]) -> (Vec<AgentRow>, bool) {
+        let count = self.shown(project);
+        let rows = ended.iter().take(count).map(|s| AgentRow::earlier(s)).collect();
+        (rows, ended.len() > count)
     }
 
     pub fn more(&mut self) {

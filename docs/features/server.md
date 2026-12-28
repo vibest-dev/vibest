@@ -15,7 +15,7 @@ home holds one vibestd's pid, and both commands exit 0.
 
 vibestd finds the same programs as the person's login shell, wherever it was started from: a terminal, a command over ssh
 (`ssh <host> vibest upgrade --yes`) or `vibest environment upgrade` on another computer. Each start asks the login shell
-for its `PATH` once and waits for it, at most 8 seconds.
+for its `PATH` once and waits for it, at most 8 seconds. While it runs it asks again only for harnesses ([H8](harnesses.md#h8-every-shipped-harness-is-loaded)).
 
 ## D3. One server per home
 

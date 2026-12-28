@@ -1,6 +1,7 @@
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, Schema } from "effect"
 
+import { limitedEnd, piLimit } from "./limit.ts"
 import { findMessage, jsonLines, opt, withConfigured } from "./models.ts"
 import { piRequest } from "./pi-request.ts"
 
@@ -76,7 +77,11 @@ export const pi: Harness.HarnessDefinition = {
   interrupt: "integration",
   delivery: "pull",
   promptArgs: ["--"],
-  version: { min: "0.84.3", node: "22.19.0", beforeUpdate: "Update Node.js first if it is older than 22.19." },
+  version: {
+    min: "0.84.3",
+    node: "22.19.0",
+    beforeUpdate: "If node -v is below 22.19, update Node.js first: https://nodejs.org.",
+  },
   checkProvider: () => undefined,
   launchArgs: (i) => [
     ...opt("--session-id", i.harnessSessionId),
@@ -95,7 +100,7 @@ export const pi: Harness.HarnessDefinition = {
     answer: piModels,
   },
   prompt: Harness.hookPrompt,
-  executionEnd: Harness.hookExecutionEnd,
+  executionEnd: limitedEnd(piLimit),
   request: (event) => Effect.succeed(piRequest(event)),
   switchModel: "session",
 }

@@ -620,7 +620,7 @@ jobs:
     # GitHub-hosted: npm provenance and trusted publishing (OIDC) refuse self-hosted runners. It ships the artifacts as
     # they are: no install, build or check of the code.
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       contents: write # the GitHub Release and its tag
       id-token: write # npm trusted publishing (OIDC) and provenance
@@ -681,7 +681,23 @@ jobs:
           }
           npm_dir="$RUNNER_TEMP/release/npm"
           transient='TLOG_CREATE_ENTRY_ERROR|code E5[0-9][0-9]|\(5[0-9][0-9]\)|npm error network|code (ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|EPIPE)|cannot publish over the previously published version'
+          platforms=$(grep -o '^@vibest/cli-[^ ]*' "$npm_dir/publish-order")
           while read -r name file; do
+            # npm hands out a large package only minutes after it took it (18 at 0.0.10), and @vibest/cli installs
+            # without its program while its platform package is missing.
+            if [ "$name" = @vibest/cli ]; then
+              give_up=$((SECONDS + 45 * 60))
+              for platform in $platforms; do
+                until npm pack "$platform@$VERSION" --prefer-online --pack-destination "$RUNNER_TEMP" >"$RUNNER_TEMP/npm-pack.log" 2>&1 </dev/null; do
+                  if [ "$SECONDS" -ge "$give_up" ]; then
+                    cat "$RUNNER_TEMP/npm-pack.log"
+                    echo "::error::npm still does not hand out $platform@$VERSION, so @vibest/cli is not published; re-run the failed job later"; exit 1
+                  fi
+                  sleep 15
+                done
+                echo "$platform@$VERSION can be downloaded"
+              done
+            fi
             for pause in 30 60 120 0; do
               published=$(npm_view "$name@$VERSION" dist.integrity)
               if [ -n "$published" ]; then

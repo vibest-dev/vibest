@@ -2,6 +2,8 @@
 //!
 //! The panel's Agents: those under the open conversation, each under the one that started it.
 
+use std::sync::Arc;
+
 use rune::{Color, Cx, El, PointerPress, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _};
 use vibest_api::types::IssueInfo;
@@ -24,7 +26,7 @@ use vibest_ui::parts::{
 };
 use vibest_ui::style::{
     CARD_PADDING, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
@@ -48,18 +50,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut list = col().label("Agents").padding(EDGE).gap(SPACING_1);
     if let Some((group, data)) = store.group().zip(store.project()) {
         let rows = agent_tree(&data.agents, is_pinned, is_folded);
-        let empty = rows.is_empty().then(|| {
+        let empty = (rows.is_empty() && data.earlier.is_empty()).then(|| {
             let (title, about) = match store.session() {
                 Some(_) => ("No agents yet", "Agents that this conversation starts show up here."),
                 None => ("No conversation open", "Open a conversation to see its agents."),
             };
-            match group.earlier.is_empty() {
-                true => empty_state(title, about, &p).h_fit().grow(1.0),
-                false => {
-                    let title = text(title).font(TEXT_SM).color(p.muted_foreground);
-                    row().h(LIST_ROW_HEIGHT).px(LIST_ROW_PADDING).center_y().child(title)
-                }
-            }
+            empty_state(title, about, &p).h_fit().grow(1.0)
         });
         list = list.children(empty).children(rows.iter().map(|row| {
             let indent = row.depth as f32 * SPACING_4;
@@ -71,8 +67,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .transition(motion::fade())
                 .child(agent_card(store, cx, row, group, &k, &p))
         }));
-        if !group.earlier.is_empty() {
-            list = list.child(earlier(app, cx, group, &k, &p));
+        if !data.earlier.is_empty() {
+            list = list.child(earlier(app, cx, group, &data.earlier, &k, &p));
         }
         let offline = project_offline_environments(group, &state.environments);
         let offline = offline.into_iter().filter_map(|id| away(&state.environments, id));
@@ -99,7 +95,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(note)
 }
 
-fn earlier(app: &App, cx: &Cx<App>, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
+/// The agents under the open conversation that have ended.
+fn earlier(app: &App, cx: &Cx<App>, group: &ProjectGroup, ended: &[Arc<Session>], k: &Kit, p: &Palette) -> El {
     let pages = &app[&EARLIER];
     let open = pages.shown(&group.key) > 0;
     let key = group.key.clone();
@@ -115,12 +112,12 @@ fn earlier(app: &App, cx: &Cx<App>, group: &ProjectGroup, k: &Kit, p: &Palette) 
         .focusable(true)
         .expanded(open)
         .child(icon_place(chevron(open, p)))
-        .child(counted_label("Earlier", &group.earlier.len().to_string(), p))
+        .child(counted_label("Earlier", &ended.len().to_string(), p))
         .on_press(move |app: &mut App| app[&EARLIER].toggle(key.clone()));
     if !open {
         return heading;
     }
-    let (rows, more) = pages.rows(group);
+    let (rows, more) = pages.rows(&group.key, ended);
     let more = more.then(|| {
         pill("Show more", false)
             .on_press(|app: &mut App| app[&EARLIER].more())

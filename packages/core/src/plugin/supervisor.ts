@@ -4,7 +4,7 @@ import { logFailure } from "../reactor.ts"
 import { type Candidate, keyOf, openSources, openWatcher, type Operation } from "./sources.ts"
 
 export const DEBOUNCE = Duration.millis(100)
-export const RECHECK = Duration.seconds(1)
+export const RECHECK = Duration.seconds(5)
 
 type Sources = Effect.Success<ReturnType<typeof openSources>>
 
@@ -114,10 +114,6 @@ export const supervise = Effect.fnUntraced(function* (
   }
 
   const watcher = yield* openWatcher(notify)
-  yield* sources.changes.pipe(
-    Stream.runForEach((file) => Effect.sync(() => notify(file))),
-    Effect.forkScoped,
-  )
   const lock = yield* Semaphore.make(1)
   let users: ReadonlyArray<Candidate> = []
   let activated: string | undefined
