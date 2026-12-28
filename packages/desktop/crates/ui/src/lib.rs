@@ -14,6 +14,7 @@ pub mod drag;
 pub mod feedback;
 pub mod hover;
 pub mod icons;
+pub mod lines;
 pub mod look;
 pub mod messages;
 pub mod motion;

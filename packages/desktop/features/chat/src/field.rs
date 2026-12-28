@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, TextStyle, Tx, col, el, row, text};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, TextStyle, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use serde_json::{Value, json};
 use vibest_client::attached::Adding;
@@ -12,13 +12,13 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter, mention};
 use vibest_state::identity::{Field, RowId};
-use vibest_ui::icons;
 use vibest_ui::parts::{faded, working_mark};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
     RADIUS_MD, SPACING_1,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::{icons, lines};
 
 use crate::conversation::list_key;
 use crate::{attach, commands, model, request, waiting};
@@ -33,7 +33,6 @@ const NARROW: f32 = 380.0;
 /// The line of the words as they are measured, and the kit's inset of a text on both sides of them.
 const MEASURED_LINE: f32 = 20.0;
 const TEXT_INSET: f32 = 8.0;
-const WIDEST_LETTER: f32 = 20.0;
 
 /// What was written for a conversation and not sent.
 #[derive(Default)]
@@ -261,18 +260,23 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
 
 /// Whether the words need a second line between the buttons. What an input method is still composing counts.
 fn wraps(app: &App, cx: &Cx<App>, pane: &Field) -> bool {
-    let Some(draft) = app[&DRAFTS].by_pane.get(pane) else {
-        return false;
-    };
-    let measured = cx.layout_size_in(&name("frame", pane), "measure");
-    draft.edit.text_with_preedit().contains('\n') || measured.is_some_and(|[_, high]| high > 1.5 * MEASURED_LINE)
+    let draft = app[&DRAFTS].by_pane.get(pane);
+    draft.is_some_and(|draft| {
+        let words = draft.edit.text_with_preedit();
+        lines::wraps(cx, &name("frame", pane), &words, measured_style(&cx.kit()))
+    })
 }
 
-/// The words once more and not seen, as wide as they are between the buttons, whether they stand there or not. So the
-/// form does not change back where they would not fit.
+fn measured_style(k: &Kit) -> TextStyle {
+    TextStyle {
+        line_height: MEASURED_LINE,
+        ..k.ty.ui
+    }
+}
+
+/// What tells `wraps` how high the words are between the buttons.
 fn measure(cx: &Cx<App>, pane: &Field, edit: &TextEdit, k: &Kit) -> Option<El> {
-    let words = edit.text_with_preedit();
-    if pane.project().is_some() || words.is_empty() || words.contains('\n') {
+    if pane.project().is_some() {
         return None;
     }
     let frame = name("frame", pane);
@@ -281,17 +285,7 @@ fn measure(cx: &Cx<App>, pane: &Field, edit: &TextEdit, k: &Kit) -> Option<El> {
     let inside = wide - 2.0 * (COMPOSER_PADDING + BORDER_LINE);
     let between = inside - ["add", "runs", "go"].into_iter().filter_map(beside).sum::<f32>();
     let between = between.max(inside * WORDS_MIN) - 2.0 * TEXT_INSET;
-    // Words this short fit however wide their letters are, and stand in the page once.
-    if words.chars().count() as f32 * WIDEST_LETTER <= between {
-        return None;
-    }
-    let style = TextStyle {
-        line_height: MEASURED_LINE,
-        ..k.ty.ui
-    };
-    let words = text(words.into_owned()).font(style).wrap_anywhere().w(between.max(1.0));
-    let words = words.key("measure").opacity(0.0).a11y_hidden();
-    Some(row().w_full().h(0.0).items_start().child(words))
+    lines::measure(&edit.text_with_preedit(), between, measured_style(k))
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
