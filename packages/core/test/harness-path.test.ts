@@ -24,11 +24,12 @@ const late: HarnessPlugin.HarnessDefinition = {
 const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [late]) => {
   const files = new Map<string, number>([["/shipped/late", 0]])
   const login = { path: "/login/bin:/bin", other: "" }
+  const answering = { late: (_file: string, _path: string): FakeSpawner.Process => ({ stdout: "late 1.2.0\n" }) }
 
   const spawner = FakeSpawner.make((call) => {
     if (call.command === "/bin/zsh") return { stdout: `welcome banner\nHOME=/home\n${login.other}PATH=${login.path}\n` }
 
-    if (call.command.endsWith("/late")) return { stdout: "late 1.2.0\n" }
+    if (call.command.endsWith("/late")) return answering.late(call.command, String(call.env?.["PATH"] ?? ""))
 
     if (call.command === "late") return { stdout: "late-model\n" }
 
@@ -56,10 +57,14 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
     loginPath: (path: string) => {
       login.path = path
     },
+    answer: (late: typeof answering.late) => {
+      answering.late = late
+    },
     loginVariable: (line: string) => {
       login.other = `${line}\n`
     },
     shells: () => spawner.calls.filter((call) => call.command === "/bin/zsh").length,
+    runs: () => spawner.calls.filter((call) => call.command.endsWith("/late")).length,
     lookups: () => spawner.calls.filter((call) => call.command === "/bin/sh" && call.args.at(-1) === "late").length,
     pathOf: (command: string) => spawner.calls.findLast((call) => call.command === command)?.env?.["PATH"],
   }
@@ -73,7 +78,6 @@ describe("harness lookup", () => {
       const harness = yield* Harness.Service
       assert.isFalse(yield* harness.available("late"))
       assert.deepStrictEqual((yield* harnessGet("late")).status, { type: "missing", message: "late is not on PATH" })
-      assert.strictEqual(yield* harness.path, "/usr/bin:/bin")
 
       w.install("/login/bin")
       assert.isTrue(yield* harness.available("late"))
@@ -128,6 +132,48 @@ describe("harness lookup", () => {
       yield* startable("late", null)
       assert.strictEqual(w.shells(), 2)
       assert.strictEqual((yield* harnessList)[0]!.status.type, "available")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  for (const asked of ["late", "absent"])
+    it.effect(
+      `starts a harness that did not start once the login shell has a newer Node.js and ${asked} is asked for`,
+      () => {
+        const w = world([{ ...late, id: "absent", binary: "absent" }, late])
+        w.install("/usr/bin")
+        w.loginPath("/usr/bin:/bin")
+        w.answer((_, path) =>
+          path.startsWith("/nvm/bin:") ? { stdout: "late 1.2.0\n" } : { stderr: "Node.js v18.19.1\n", exitCode: 1 },
+        )
+
+        return Effect.gen(function* () {
+          const harness = yield* Harness.Service
+          assert.include((yield* Effect.flip(startable("late", null))).message, "late does not start")
+
+          w.loginPath("/nvm/bin:/usr/bin:/bin")
+          yield* harnessGet(asked)
+          assert.strictEqual((yield* harnessList)[1]!.status.type, "available")
+          assert.strictEqual(yield* harness.path, "/nvm/bin:/usr/bin:/bin")
+          assert.strictEqual(w.pathOf("/usr/bin/late"), "/nvm/bin:/usr/bin:/bin")
+
+          const [runs, shells] = [w.runs(), w.shells()]
+          yield* startable("late", null)
+          assert.deepStrictEqual([w.runs(), w.shells()], [runs, shells], "one that starts is not looked at again")
+        }).pipe(Effect.provide(w.layer))
+      },
+    )
+
+  it.effect("starts a harness that was too old once the login shell's PATH has a newer one", () => {
+    const w = world()
+    w.install("/usr/bin")
+    w.answer((file) => ({ stdout: file === "/nvm/bin/late" ? "late 1.2.0\n" : "late 0.9.0\n" }))
+
+    return Effect.gen(function* () {
+      assert.include((yield* Effect.flip(startable("late", null))).message, "late 0.9.0 is too old")
+
+      w.loginPath("/nvm/bin:/usr/bin:/bin")
+      w.install("/nvm/bin")
+      yield* startable("late", null)
     }).pipe(Effect.provide(w.layer))
   })
 
