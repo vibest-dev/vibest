@@ -74,7 +74,8 @@ pub fn view(
         Some(row) => movable(part, Moved::Pane(row.clone()), "Move panel"),
         None => part,
     };
-    let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP);
+    // Beside the window's buttons a narrow panel has room for the picture alone.
+    let title = row().center_y().grow(1.).shrink().min_w(0.).gap(INLINE_GAP).clip_x();
     let title = if let Some(tab) = tab {
         let key = tab.key();
         let title = title.key(format!("panel-title-{key}"));

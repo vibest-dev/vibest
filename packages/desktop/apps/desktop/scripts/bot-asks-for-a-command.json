@@ -316,6 +316,7 @@
     }
   ],
   "expect": [
+    "any(.elements[]; .label == \"Or say what to do instead\")",
     "any(.elements[]; (.text // \"\") | contains(\"curl -s http://localhost:3000/health\"))",
     "any(.elements[]; .key == \"chat-option-once-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")",
     "any(.elements[]; (.text // \"\") | contains(\"Needs you\"))",

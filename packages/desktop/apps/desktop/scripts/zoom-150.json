@@ -3,11 +3,24 @@
   "settings": {
     "zoom": 1.5
   },
-  "events": [],
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "toggle-panel"
+    }
+  ],
   "expect": [
     "any(.elements[]; .key == \"project-github.com/acme/vibest\")",
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected and .rect[2] >= 75)",
-    "any(.elements[]; .text == \"Agents\" and .rect[2] > 0)",
+    "any(.elements[]; .key == \"toggle-sidebar\" and .label == \"Hide sidebar\")",
     "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[0]) * 1.5 >= 70"
-  ]
+  ],
+  "frames": {
+    "0.4": [
+      "any(.elements[]; .text == \"Agents\" and .rect[2] > 0)",
+      "any(.elements[]; .key == \"toggle-sidebar\" and .label == \"Show sidebar\")",
+      "first(.elements[] | select(.key == \"toggle-sidebar\") | .rect[0]) * 1.5 >= 70"
+    ]
+  }
 }

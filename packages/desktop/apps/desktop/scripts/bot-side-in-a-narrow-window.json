@@ -24,11 +24,7 @@
             "type": "prompt",
             "prompt": "Say what happened over night"
           },
-          "target": {
-            "type": "session",
-            "environmentId": "00000000-0000-4000-8000-000000000001",
-            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
-          },
+          "target": { "type": "send", "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu" },
           "status": "active",
           "nextDueAt": 1800061200000,
           "runCount": 2,
@@ -50,17 +46,13 @@
           "updatedAt": 1799856000000,
           "trigger": {
             "type": "every",
-            "every": "12h"
+            "every": "12 hours"
           },
           "action": {
             "type": "prompt",
             "prompt": "Look for broken links in the shop"
           },
-          "target": {
-            "type": "session",
-            "environmentId": "00000000-0000-4000-8000-000000000001",
-            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
-          },
+          "target": { "type": "send", "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu" },
           "status": "paused",
           "nextDueAt": null,
           "runCount": 2,
@@ -91,11 +83,7 @@
         "type": "prompt",
         "prompt": "Say what happened over night"
       },
-      "target": {
-        "type": "session",
-        "environmentId": "00000000-0000-4000-8000-000000000001",
-        "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
-      },
+      "target": { "type": "send", "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu" },
       "status": "paused",
       "nextDueAt": 1800061200000,
       "runCount": 2,
@@ -132,6 +120,7 @@
   ],
   "frames": {
     "2.4": [
+      "any(.elements[]; (.text // \"\") | contains(\"Say what happened over night\"))",
       "any(.elements[]; .key == \"panel\" and .rect[2] >= 364)",
       "any(.elements[]; .key == \"main\" and .rect[2] >= 320)",
       "any(.elements[]; .key == \"toggle-sidebar\" and .label == \"Show sidebar\")"
