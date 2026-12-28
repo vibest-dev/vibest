@@ -225,8 +225,9 @@ pub fn creator_of<'a>(
     })
 }
 
+/// Also of one that has ended.
 fn session_name(group: &ProjectGroup, environment_id: &str, session_id: &str) -> Option<String> {
-    let known = group.sessions.iter().find(|s| s.is(environment_id, session_id))?;
+    let known = group.listed().find(|s| s.is(environment_id, session_id))?;
     Some(match known.session.title == known.id() {
         true => "Untitled session".into(),
         false => known.session.title.clone(),
