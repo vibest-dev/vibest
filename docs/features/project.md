@@ -111,7 +111,7 @@ The event stream sends an `attention.updated` row with the whole item each time 
 resolved item carries `resolvedAt`), so a client reads `attention.list` once after `server.connected` and applies the rows.
 
 In herdr-app, Attention lists open items and agents waiting in their terminals, newest first within each project.
-Each question, plan or permission request counts separately from an agent's own open items. A failed helper stays out of the list unless it asks for an answer.
+Each question, plan or permission request counts separately from an agent's own open items. A failed agent that another agent started stays out of the list unless it asks for an answer.
 Select a request to see who asked, what would run and what else approval allows. Send a question with **Answer**. For a plan, press the button that names your decision. No approval is preselected.
 For a permission, **Yes** allows this call. **No** tells the agent what to do instead. Without words Claude stops its turn, but a Claude subagent goes on.
 An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;

@@ -486,7 +486,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
         .w(column)
         .max_h(highest)
         .gap(INLINE_GAP)
-        .children(progress::view(app, pane, &k))
+        .children(progress::view(app, pane, column, &k))
         .child(field::dock(app, cx, pane, highest));
     let along_the_end = |bottom: f32, part: El| {
         let along = row().pin(Some(0.0), None, Some(0.0), Some(bottom));

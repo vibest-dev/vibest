@@ -124,10 +124,10 @@ fn the_helpers_of_a_main_agent_are_told_while_one_works_or_waits() {
     let needs = |words: &str, needs: Option<&str>| Some((words.to_string(), needs.map(String::from)));
     assert_eq!(
         said([Working, Blocked, Working]),
-        needs("3 helpers · 2 working", Some("1 needs you"))
+        needs("3 agents · 2 working", Some("1 needs you"))
     );
-    assert_eq!(said([Error, Blocked, Idle]), needs("3 helpers", Some("2 need you")));
-    assert_eq!(said([Working, Done, Idle]), needs("3 helpers · 1 working", None));
+    assert_eq!(said([Error, Blocked, Idle]), needs("3 agents", Some("2 need you")));
+    assert_eq!(said([Working, Done, Idle]), needs("3 agents · 1 working", None));
     assert_eq!(said([Idle, Done, Idle]), None);
 }
 

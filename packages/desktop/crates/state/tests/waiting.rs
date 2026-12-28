@@ -182,7 +182,7 @@ fn an_agent_says_what_it_asks() {
         ("read", "read a file"),
         ("search", "search the files"),
         ("web", "use the web"),
-        ("agent", "start a helper"),
+        ("agent", "start a subagent"),
     ] {
         let read = asked(session, Some(&permission(kind, "", "")));
         assert_eq!(read.line, format!("Agent 1 wants to {wants}"));
@@ -191,7 +191,7 @@ fn an_agent_says_what_it_asks() {
         "facts": ["Runs outside the sandbox"], "always": null, "subagent": "Explore" });
     let outside = Ask::Permission(serde_json::from_value(outside).unwrap());
     let helped = asked(session, Some(&outside));
-    assert_eq!(helped.line, "A helper of Agent 1 (Explore) wants to run a command");
+    assert_eq!(helped.line, "A subagent of Agent 1 (Explore) wants to run a command");
     assert_eq!(helped.facts, ["Runs outside the sandbox"]);
     assert!(helped.names_agent);
 

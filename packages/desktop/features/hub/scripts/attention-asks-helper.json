@@ -33,7 +33,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"A helper of Stuck (Explore) wants to read a file\")",
+    "any(.elements[]; .text == \"A subagent of Stuck (Explore) wants to read a file\")",
     "any(.elements[]; .key == \"attention-answer-open-ses_000000000020FixtureFixture\")"
   ]
 }
