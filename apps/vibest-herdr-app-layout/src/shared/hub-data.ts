@@ -72,6 +72,7 @@ export const NO_HUB: HubData = { attention: [], automations: [], requests: [] }
 export interface HubCounts {
   readonly attention: number
   readonly automation: number
+  readonly projects: Readonly<Record<string, number>>
 }
 
 const newestFirst = (attention: readonly VibestAttention[]): VibestAttention[] =>
@@ -173,7 +174,19 @@ export const hubEvent = (hub: HubData, event: Item): HubData => {
   }
 }
 
-export const hubCounts = (hub: HubData, state: VibestState): HubCounts => ({
-  attention: waiting(state, hub.attention, hub.requests).length,
-  automation: hub.automations.filter((a) => a.status === "active").length,
-})
+export const hubCounts = (hub: HubData, state: VibestState): HubCounts => {
+  const items = waiting(state, hub.attention, hub.requests)
+  const projects: Record<string, number> = {}
+
+  for (const { environmentId, projectId } of items) {
+    const key = `${environmentId}:${projectId}`
+
+    projects[key] = (projects[key] ?? 0) + 1
+  }
+
+  return {
+    attention: items.length,
+    automation: hub.automations.filter((a) => a.status === "active").length,
+    projects,
+  }
+}

@@ -33,7 +33,7 @@ Then tell the user in one or two lines what is running and end your execution. N
 
 ## Track
 
-- A piece of work is an issue: `vibest issue create '<title>'` prints its `number`; `vibest run --issue <n>` puts the agent on it. The agent keeps `in_progress`, `blocked` and `in_review` current; you set `--status done` or `canceled`. For a session that already runs: `vibest issue update <n> --add-session <id>`.
+- One piece of work, one issue: `vibest issue create '<title>'` prints its `number`; `vibest run --issue <n>` puts the agent on it. The agent keeps `in_progress`, `blocked` and `in_review` current. What a report leaves to do becomes an issue before you end your execution, unless you drop it. You set `--status done` once you have checked the result, or `canceled`. For a session that already runs: `vibest issue update <n> --add-session <id>`.
 - `vibest ls` shows the sessions that run, `vibest issue get <n>` those of one issue, archived ones too; `parentSessionId` is the session that started one. `vibest result <id>` shows one session: its directory and its last reply. Use them after a restart or a compaction, or when you are unsure. Do not trust memory.
 - Update `notes.md` when work lands or plans change. Link a deliverable to its issue: `vibest issue update <n> --add-artifact artifacts/<file>`.
 - What waits on the user goes in the attention queue; read the `attention` skill first. `vibest attention resolve <id> '<message>'` answers an agent's item. The answer is the caller's message, not consent.

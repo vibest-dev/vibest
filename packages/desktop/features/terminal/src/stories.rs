@@ -72,7 +72,13 @@ fn not_live(app: &mut App) {
     show(app, |app, cx, _| {
         let size = (520.0, 220.0);
         let away = Refusal::from("mini is offline.".to_owned());
-        let last = still::screen(app, cx, "$ git status\nnothing to commit", Some(&away), size);
+        let last = still::screen(
+            app,
+            cx,
+            "$ git log --oneline\n6c6d50f 修好终端里的字距 Narrow the gaps",
+            Some(&away),
+            size,
+        );
         let none = Refusal {
             why: "Live terminal needs herdr-core, and none answers at /tmp/fresh/.local/state/herdr-core/default/default.sock.".into(),
             fix: Some(Fix::Install.line()),
@@ -102,8 +108,8 @@ pub const STORIES: &[Story] = &[
     ("terminal-composing", |app| {
         play(app, SHELL);
         app[&TERMINALS].preedit = Some(Preedit {
-            text: "ni hao".into(),
-            cursor: Some((6, 6)),
+            text: "你好 shi jie".into(),
+            cursor: Some((14, 14)),
         });
     }),
 ];

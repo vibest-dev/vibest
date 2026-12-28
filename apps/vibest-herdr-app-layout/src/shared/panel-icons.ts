@@ -10,6 +10,7 @@ export const PULL_ICONS = {
 
 export const PANEL_ICONS = {
   overview: "mods/vibest-panel-tabs/overview.svg",
+  attention: "mods/vibest-sidebar/attention.svg",
   agents: "layers",
   issues: "circle-check",
   notes: "file-text",

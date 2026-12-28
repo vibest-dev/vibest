@@ -19,7 +19,7 @@ describe("view state slots", () => {
     expect(VIEW.projectMarks.parse("")).toEqual({})
     expect(VIEW.machineKinds.parse("")).toEqual({})
     expect(VIEW.machineIcons.parse(null)).toEqual({})
-    expect(VIEW.hubCounts.parse(null)).toEqual({ attention: 0, automation: 0 })
+    expect(VIEW.hubCounts.parse(null)).toEqual({ attention: 0, automation: 0, projects: {} })
     expect(VIEW.foldedMachines.parse(null)).toEqual([])
     expect(VIEW.openProjects.parse(null)).toEqual([])
     expect(VIEW.recentProjects.parse(null)).toEqual([])
@@ -27,6 +27,11 @@ describe("view state slots", () => {
   })
 
   it("reads the values the mods stored before", () => {
+    expect(VIEW.hubCounts.parse(`{"attention":2,"automation":1}`)).toEqual({
+      attention: 2,
+      automation: 1,
+      projects: {},
+    })
     expect(VIEW.machineIcons.parse(`{"local":"laptop"}`)).toEqual({ local: "laptop" })
     expect(VIEW.foldedMachines.parse(`["mac-mini"]`)).toEqual(["mac-mini"])
     expect(VIEW.foldedMachines.parse("not json")).toEqual([])

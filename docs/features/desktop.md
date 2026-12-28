@@ -169,11 +169,11 @@ Text appears while Claude Code, Pi and OpenCode write it. A conversation with no
 read the record, or the machine is away. When its Vibest is too old for the chat, the pane says instead of the field that
 "Chat needs a newer Vibest on studio." and has a button to the terminal, which goes on working.
 
-What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
-long as it is open, the field takes the answer in one's own words; what stood in it before stays a message, as does one
-that is taken back. Each question keeps its own words, and they take the place of its one choice. Words that did not get
-through are still in the field. The card goes away when it was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its
-terminal".
+What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. It
+is there as soon as the agent asks, here and in Attention. As long as it is open, the field takes the answer in one's own
+words; what stood in it before stays a message, as does one that is taken back. Each question keeps its own words, and
+they take the place of its one choice. Words that did not get through are still in the field. The card goes away when it
+was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its terminal".
 
 While agents that a main agent started work or need you, or one of its to-dos is open, a quiet line above the field
 says so: "3 agents · 2 working · 1 needs you", "Run the tests · 2 of 5". Where it is narrow, the agents are cut first
@@ -245,14 +245,16 @@ and both start an agent. Notes shows the project's `notes.md`.
 
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
-pictures. One that is not kept closes when you go on in another folder, such as that of an agent with a worktree. Files
-follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
-repository, groups matching lines by file, and asks for a narrower search after the first 100 lines. A new query replaces
-the old one. A click opens the matching line, showing Markdown as source. When the file changes, the mark follows the
-matching text without scrolling the page and disappears if the match is gone. On this Mac the file menu opens a file in
-its default app, reveals it in the Finder or opens it in an installed editor at the line in view. The last editor chosen in
-this window comes first. A drag puts a file into a terminal or the Finder. Library shows the files that agents and people
-keep in the project's folder of vibest, the newest five on top.
+pictures. Opening another file, here or in Changes, turns like a page: the one on screen stays, and pales when the next
+one takes long, until that one can be drawn. A file in a tab comes back as you left it, and is read again. One that is
+not kept closes when you go on in another folder, such as that of an agent with a worktree. Files follows the disk and
+finds files by name or by the words in them. Content search skips ignored files in a repository, groups matching lines
+by file, and asks for a narrower search after the first 100 lines. A new query replaces the old one. A click opens the
+matching line, showing Markdown as source. When the file changes, the mark follows the matching text without scrolling
+the page and disappears if the match is gone. On this Mac the file menu opens a file in its default app, reveals it in
+the Finder or opens it in an installed editor at the line in view. The last editor chosen in this window comes first. A
+drag puts a file into a terminal or the Finder. Library shows the files that agents and people keep in the project's
+folder of vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
@@ -287,9 +289,10 @@ refuses, the page says what GitHub said.
 
 Attention lists every open item of every project and every agent that waits for you in its terminal, the newest first,
 and beside the list the chosen one. An agent you started waits when it asks you something and when it failed, one
-that an agent started only while it asks. The number beside Attention in the sidebar stands on the icon in the Dock too. For an agent
-the chosen one says what it asks and has a button that opens it, and it goes as soon as it is answered. For an item it is
-its issue, which a click opens, the session that asks and its form. The field and the buttons that a form ends with stay
+that an agent started only while it asks. One that has an open item and asks a question too stands there with both. The
+number beside Attention in the sidebar stands on the icon in the Dock too. For an agent the chosen one says what it asks
+and has a button that opens it, and it goes as soon as it is answered. For an item it is its issue, which a click opens,
+the session that asks and its form. The field and the buttons that a form ends with stay
 in sight while its text scrolls. A button that still lacks something says what when it is pressed. An answer sent there
 resolves the item, also when the session that asks has stopped. One that is closed elsewhere before you sent what you
 wrote says so in the list and beside it. It stays with your words until you have seen that and go to another or leave the

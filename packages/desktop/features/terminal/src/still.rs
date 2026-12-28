@@ -4,7 +4,7 @@
 //! What a pane shows while its terminal is not live: the session's screen as vibestd read it last, why that is, and what
 //! helps.
 
-use rune::{Cx, El, ScrollSpec, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, col, icon, text};
 use rune_kit::KitCx as _;
 use vibest_api::Target;
 use vibest_client::cores::{Fix, Refusal};
@@ -21,6 +21,7 @@ use vibest_ui::theme::Palette;
 
 use crate::herdr_core::help;
 use crate::panes::Pane;
+use crate::rows::line;
 use crate::{TERMINALS, panes};
 
 const WORDS: f32 = 360.0;
@@ -125,10 +126,6 @@ pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refus
     let metrics = terminals.metrics(cx.env().scale);
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let line = |line: &str| {
-        let words = text(line.to_owned()).font(metrics.style).color(p.terminal_foreground);
-        row().h(metrics.cell.1).child(words)
-    };
     let screen = col()
         .key("last-screen")
         .w_full()
@@ -138,7 +135,11 @@ pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refus
         .px(terminals.settings.padding.0)
         .py(terminals.settings.padding.1)
         .scroll(ScrollSpec::default())
-        .children(read.trim_end().lines().map(line));
+        .children(
+            read.trim_end()
+                .lines()
+                .map(|words| line(words, &metrics, p.terminal_foreground)),
+        );
     let why = why.map(|why| {
         col()
             .key("not-live")

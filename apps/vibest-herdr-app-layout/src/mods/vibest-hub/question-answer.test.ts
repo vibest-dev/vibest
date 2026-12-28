@@ -119,7 +119,7 @@ it("keeps the draft open through a failed read and a retry, until a successful r
   const selection = new AttentionSelection()
   const draft = new QuestionAnswer(ref, question)
   const filled = (key: string) => key === askKey(ref) && draft.filled
-  const follow = (refs: readonly (typeof ref)[]) => selection.follow(waiting(state, [], refs), filled)
+  const follow = (refs: readonly (typeof ref)[]) => selection.follow(waiting(state, [], refs), filled, () => true)
   follow([ref])
   draft.write(question.fields[0], "Still working")
 
@@ -150,14 +150,14 @@ it("keeps a closed draft apart from the next question in the same session", asyn
   const selection = new AttentionSelection()
   const draft = new QuestionAnswer(ref, question)
   const filled = (key: string) => key === askKey(ref) && draft.filled
-  const first = selection.follow(waiting(state, [], [ref]), filled)
+  const first = selection.follow(waiting(state, [], [ref]), filled, () => true)
   draft.write(question.fields[0], "Not sent")
   const next = waiting(state, [], [{ ...ref, requestId: "r2" }])
-  expect(selection.follow(next, filled)).toBe(first)
+  expect(selection.follow(next, filled, () => true)).toBe(first)
   expect(selection.closed).toBe(true)
   expect(draft.words.get("where")).toBe("Not sent")
   selection.leave()
-  expect(selection.follow(next, filled)).toBe(next[0])
+  expect(selection.follow(next, filled, () => true)).toBe(next[0])
   expect(selection.closed).toBe(false)
 
   const reply = vi.fn(async () => {

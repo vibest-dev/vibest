@@ -44,6 +44,7 @@ pub mod live;
 pub mod machine_links;
 pub mod mark;
 pub mod model;
+pub mod news;
 pub mod panel_data;
 pub mod panel_state;
 pub mod panel_tabs;

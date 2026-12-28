@@ -33,6 +33,11 @@ drawn() {
   "$desktop" "$@" --settle --scale 2 --snap "$out.png" --tree "$out.tree.json" 2>&1 | tee "$out.txt" || return 1
   ! grep -q 'called Tx::live_only, but' "$out.txt" || failed=1
 }
+expected() {
+  while IFS= read -r wanted; do
+    jq -e "$wanted" "$1" > /dev/null || { echo "  not so: $wanted"; failed=1; }
+  done
+}
 for file; do
   folder=$(dirname "$(dirname "$file")")
   out=captures/$(basename "$folder")-$(basename "$file" .json)
@@ -54,10 +59,18 @@ for file; do
     jq '{ events: .restart }' "$file" > "$out.restart.json"
     drawn --fixture "$out.fixture.json" --script "$out.restart.json" || { failed=1; continue; }
   fi
-  while IFS= read -r wanted; do
-    jq -e "$wanted" "$out.tree.json" > /dev/null || { echo "  not so: $wanted"; failed=1; }
-  done < <(jq -r '.expect[]' "$file")
+  expected "$out.tree.json" < <(jq -r '.expect[]' "$file")
   faultless "$out.tree.json"
+  whole=$out
+  for frame in $(jq -r '.frames // {} | keys_unsorted[]' "$file"); do
+    for theme in light dark; do
+      out=$whole-$frame-$theme
+      echo "$out"
+      drawn --fixture "$whole.fixture.json" --at "$frame" --theme "$theme" --script "$file" || { failed=1; continue; }
+      expected "$out.tree.json" < <(jq -r --arg frame "$frame" '.frames[$frame][]' "$file")
+      faultless "$out.tree.json"
+    done
+  done
 done
 for story in $stories; do
   for theme in light dark; do

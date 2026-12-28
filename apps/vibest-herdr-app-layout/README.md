@@ -35,7 +35,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   role. The role button shows the default role, which a plugin can still change, or the one you picked, and lists every
   role with its description; a pick holds for that session only. "Start with a task…"
   in the new session menu opens that page.
-- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
+- **The right panel**: Overview, Attention, Agents and Issues. Attention is a bell with the number of what waits in this project. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
   A tab is as wide as its name, up to a limit where the name is cut. Hover to close a tab or see its full name or file path.
   The strip scrolls to keep the selected tab in view. Click a file to open a preview tab, named in italics. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
@@ -251,14 +251,19 @@ read at once. Overview keeps the last branch and numbers of each folder and show
 
 Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
 
+The Attention tab of the right panel is the same mod, `vibest-hub`, placed a second time with `panel: true`. It lists what waits
+in the open project, on all its machines, in one column: a click shows an item in place of the list, and **Back** or an
+answer returns to it. Both places share what was read and what you wrote (`shared-asks.ts`); each has its own input
+fields, which follow those words.
+
 Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
 see **Closed elsewhere** and leave or choose another item.
 
 The summary, body, captions, field labels and errors of an item can be selected and copied, and so can the title, facts and fields of an agent's question. Buttons, option labels, the issue line, the lines that say where an item comes from and short status lines cannot.
-Plain text goes through the Markdown view, the only one that can select, with its punctuation escaped. That view folds
-spaces, so a plain text with a tab, or one of several lines with an indented line or several spaces in a row, is drawn
-as a code block, which keeps them. In a single line, two spaces after a full stop become one.
+Plain text goes through the Markdown view, the only one that can select, with its punctuation escaped. That view
+keeps spaces and tabs within a line; those at the start or end of a line, which Markdown drops, are written as character
+references. So a plain text with indented lines looks as it was written and is not drawn as a code block.
 A body stays one view, so Select All takes all of it. Below it is one **Copy code** button for each top-level code
 block; a block in a list or a quote has none. The blocks of the shown item are kept until its text changes.
 

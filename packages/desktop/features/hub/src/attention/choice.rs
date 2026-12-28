@@ -105,10 +105,10 @@ impl Known {
         };
     }
 
-    /// Whether an agent's question still stands though the agent does not wait. The store forgets it only while Attention
-    /// is on screen, and keeps it while its machine is away. The card then takes what was written along.
+    /// Whether an agent's question still stands though the agent is not among those that wait, as on a machine that is
+    /// away. The card then keeps what was written.
     pub fn stands(&self, store: &Store, key: &AskKey) -> bool {
-        self.is_agent() && store.asked(&RowId::session(&key.0, &key.1)).is_some()
+        self.is_agent() && !store.still_asked(&RowId::session(&key.0, &key.1)).is_empty()
     }
 
     /// Whether the person wrote an answer for it that was not sent.

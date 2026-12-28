@@ -12,7 +12,7 @@ use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::asked::Ask;
-use vibest_state::chat::{Chat, Which};
+use vibest_state::chat::{Chat, Doing, Which};
 use vibest_state::identity::{Field, RowId};
 use vibest_state::live::Writing;
 use vibest_state::model::AgentStatus;
@@ -141,20 +141,19 @@ fn chat(messages: Value, ends: Value) -> Chat {
     let page = json!({ "data": all, "cursor": { "previous": null, "next": null } });
     let mut chat = Chat::default();
     chat.take(&Which::Newest, sent(page));
-    chat.take_asks(Some(vec![]));
     chat
 }
 
 /// Shows a conversation, with these lines open and these whole steps read.
 fn play(app: &mut App, chat: &Chat, status: AgentStatus, open: &[&str], parts: Value) {
-    play_live(app, chat, &[], status, open, parts);
+    play_live(app, chat, &[], chat.doing(status, Some(&[])), open, parts);
 }
 
 /// The same with what the agent is writing.
-fn play_live(app: &mut App, chat: &Chat, live: &[Writing], status: AgentStatus, open: &[&str], parts: Value) {
+fn play_live(app: &mut App, chat: &Chat, live: &[Writing], doing: Option<Doing>, open: &[&str], parts: Value) {
     let mut page = Page::default();
     page.open.extend(open.iter().map(|key| key.to_string()));
-    page.lay(chat, live, chat.doing(status));
+    page.lay(chat, live, doing);
     let parts: HashMap<String, SessionMessagePart> = sent(parts);
     let parts: HashMap<_, _> = parts.into_iter().map(|(name, part)| (name, Arc::new(part))).collect();
     page.unread_parts();
@@ -537,7 +536,9 @@ fn writes(app: &mut App) {
         writing(3, true, "Is it the only one?"),
     ];
     let ends = json!([end(1, 90, 90, "completed")]);
-    play_live(app, &chat(messages, ends), &live, AgentStatus::Working, &[], json!({}));
+    let chat = chat(messages, ends);
+    let works = chat.doing(AgentStatus::Working, None);
+    play_live(app, &chat, &live, works, &[], json!({}));
 }
 
 /// Messages too long to stand in the conversation as they are.
@@ -631,10 +632,10 @@ fn asks(app: &mut App, ask: Ask, many: usize) {
             json!([says("I need your word for the next step.")])
         ),
     ]);
-    let mut chat = chat(messages, json!([]));
-    chat.take_asks(Some(vec![ask.clone()]));
+    let chat = chat(messages, json!([]));
+    let waits = chat.doing(AgentStatus::Blocked, Some(std::slice::from_ref(&ask)));
     put(app, &Field::Message { row: pane() }, ask, many);
-    play(app, &chat, AgentStatus::Blocked, &[], json!({}));
+    play_live(app, &chat, &[], waits, &[], json!({}));
 }
 
 fn permission(action: &str, title: &str, detail: &str, facts: &[&str], subagent: Option<&str>) -> Ask {
