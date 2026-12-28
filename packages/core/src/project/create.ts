@@ -197,24 +197,27 @@ const upwards = (path: Path.Path, directory: string): ReadonlyArray<string> => {
   return parent === directory ? [directory] : [directory, ...upwards(path, parent)]
 }
 
-export const outsideGit = Effect.fn("Project.outsideGit")(function* (directory: string) {
+export const folderToAskGitAbout = Effect.fn("Project.folderToAskGitAbout")(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const git = yield* Git.Service
-
-  if (yield* git.insideWorkTree(directory)) return false
   const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => undefined))
 
-  if (names === undefined) return false
+  if (names === undefined) return directory
   const children = names.filter(safeRepositoryDirectory).map((name) => path.join(directory, name))
 
-  const repositories = yield* Effect.filter(
+  const [nearest] = yield* Effect.filter(
     [...upwards(path, directory), ...children],
     (place) => fs.exists(path.join(place, ".git")).pipe(Effect.orElseSucceed(() => false)),
     { concurrency: REPO_CONCURRENCY },
   )
 
-  return repositories.length === 0
+  return nearest
+})
+
+export const outsideGit = Effect.fn("Project.outsideGit")(function* (directory: string) {
+  const git = yield* Git.Service
+
+  return !(yield* git.insideWorkTree(directory)) && (yield* folderToAskGitAbout(directory)) === undefined
 })
 
 const resolveProjectRoot = Effect.fn("Project.resolveProjectRoot")(function* (directory: string) {
@@ -223,7 +226,7 @@ const resolveProjectRoot = Effect.fn("Project.resolveProjectRoot")(function* (di
 
   if (Result.isSuccess(single)) return { root: single.success.mainCheckout, inspections: [single.success] }
 
-  const children = yield* childRepositories(directory)
+  const children = yield* childRepositories(directory).pipe(Effect.orElseSucceed(() => undefined))
 
   if (children) {
     const path = yield* Path.Path

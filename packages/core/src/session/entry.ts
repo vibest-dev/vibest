@@ -187,7 +187,8 @@ const make = Effect.gen(function* () {
       if (last === undefined)
         return yield* new SessionNotFound({
           sessionId: "",
-          message: "no root session to continue in this project; run vibest to start one",
+          message: "No conversation to continue in this project",
+          action: "Run vibest to start one.",
         })
 
       return last

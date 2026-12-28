@@ -14,15 +14,16 @@ import {
   projectRoot,
   workspaceGit,
 } from "@vibest/core/project/create"
-import { locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
+import { locateOrFolder, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
 import { projectRemotes, rankedRemotes } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { copyIncluded } from "@vibest/core/worktree"
 import { Git } from "@vibest/core/worktree/git"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
+import { renderError } from "@vibest/schema/guided-error"
 import { Layout } from "@vibest/schema/layout"
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path } from "effect"
+import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path, PlatformError } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
@@ -126,7 +127,7 @@ layer(FakeGit.layers.pipe(Layer.provideMerge(files)))("Git consumers", (it) => {
       yield* fake.repository(repo)
       const projects = yield* ProjectStore.Service
       const sessions = yield* SessionStore.Service
-      const first = yield* resolveProject(projects, yield* locateProject(projects, repo))
+      const first = yield* resolveProject(projects, yield* locateOrFolder(projects, repo))
       const inside = "ses_aaaaaaaaaaaaGitMoveSessA01"
       const outside = "ses_bbbbbbbbbbbbGitMoveSessB01"
       yield* sessions.insertSession(session(inside), first.id, { cwd: `${repo}/sub` })
@@ -146,7 +147,7 @@ layer(FakeGit.layers.pipe(Layer.provideMerge(files)))("Git consumers", (it) => {
       yield* fs.rename(repo, moved)
       yield* fs.rename(parent, path.join(root, "renamed"))
       yield* fake.repository(moved)
-      const located = yield* locateProject(projects, moved)
+      const located = yield* locateOrFolder(projects, moved)
       const from = path.join(alias, "parent", "repo")
       const stopped = { ...projects, moveProject: () => Effect.die("vibestd stopped") }
       assert.isTrue(Exit.isFailure(yield* Effect.exit(moveProjectHere(stopped, located, from))))
@@ -469,25 +470,109 @@ it.effect(
     }).pipe(Effect.provide(files), Effect.scoped),
 )
 
-it.effect("Git.mainCheckout names what git said when git itself fails", () =>
-  Effect.gen(function* () {
-    const repo = yield* tempDirectory("vibest-broken-git-")
+const gitSays = (stderrAt: (cwd: string) => string) =>
+  FakeSpawner.make((call) => ({ exitCode: 128, stderr: stderrAt(call.cwd ?? "") })).spawner
 
-    const refusalWith = (stderr: string) =>
-      Git.Service.use((git) => Effect.flip(git.mainCheckout(repo))).pipe(
-        Effect.provide(Git.layer),
-        Effect.provideService(
-          ChildProcessSpawner.ChildProcessSpawner,
-          FakeSpawner.make(() => ({ exitCode: 1, stderr })).spawner,
-        ),
+const noRepository = gitSays(() => "fatal: not a git repository (or any of the parent directories): .git")
+
+const platformError = (_tag: "NotFound" | "PermissionDenied") =>
+  PlatformError.systemError({ _tag, module: "test", method: "refused" })
+
+const noGit = ChildProcessSpawner.make(() => Effect.fail(platformError("NotFound")))
+
+const opened = (directory: string, spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]) =>
+  Effect.flatMap(ProjectStore.Service, (projects) => locateOrFolder(projects, directory)).pipe(
+    Effect.provide(Git.layer),
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+  )
+
+const refusal = (...given: Parameters<typeof opened>) => Effect.map(Effect.flip(opened(...given)), renderError)
+
+layer(database(memorySqlOnly).pipe(Layer.provideMerge(files)))("a refused folder", (it) => {
+  it.effect("names the .git that is no repository, in the folder, above it or directly below it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const root = yield* tempDirectory("vibest-leftover-")
+
+      for (const folder of ["empty/.git", "file", "above/.git", "above/2026", "below/attic/.git"])
+        yield* fs.makeDirectory(`${root}/${folder}`, { recursive: true })
+      yield* fs.writeFileString(`${root}/file/.git`, "gitdir: /gone/worktrees/notes\n")
+
+      for (const [folder, leftover] of [
+        ["empty", "empty/.git"],
+        ["file", "file/.git"],
+        ["above/2026", "above/.git"],
+        ["below", "below/attic/.git"],
+      ])
+        assert.strictEqual(
+          yield* refusal(`${root}/${folder}`, noRepository),
+          `NotInRepository: Git says ${root}/${leftover} is not a repository\nNext: Repair it, or move it away to use the folder without Git.`,
+        )
+    }),
+  )
+
+  it.effect("says that Git is not installed only where there is a repository", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const root = yield* tempDirectory("vibest-no-git-")
+      yield* fs.makeDirectory(`${root}/shop/.git`, { recursive: true })
+      yield* fs.makeDirectory(`${root}/notes`)
+      assert.strictEqual(
+        yield* refusal(`${root}/shop`, noGit),
+        "NotInRepository: Git is not installed\nNext: Install Git, then run it again.",
+      )
+      assert.strictEqual((yield* opened(`${root}/notes`, noGit)).root, `${root}/notes`)
+    }),
+  )
+
+  it.effect("repeats what git said when git itself fails, there or directly below", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const root = yield* tempDirectory("vibest-broken-git-")
+      const shop = `${root}/shop`
+      yield* fs.makeDirectory(`${shop}/.git`, { recursive: true })
+
+      const broken = gitSays((cwd) =>
+        cwd === shop ? "fatal: bad config line 6 in file .git/config" : "fatal: not a git repository",
       )
 
-    const broken = yield* refusalWith("xcrun: error: invalid active developer path")
-    assert.strictEqual(broken._tag, "NotInRepository")
-    assert.include(broken.action, "xcrun: error: invalid active developer path")
-    assert.notInclude((yield* refusalWith("fatal: not a git repository: .git")).action, "Git failed")
-  }).pipe(Effect.provide(files), Effect.scoped),
-)
+      for (const folder of [shop, root])
+        assert.strictEqual(
+          yield* refusal(folder, broken),
+          `NotInRepository: Git failed in ${shop}: bad config line 6 in file .git/config`,
+        )
+    }),
+  )
+
+  it.effect("says that Vibest may not read it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const closed = yield* tempDirectory("vibest-closed-")
+
+      assert.strictEqual(
+        yield* refusal(closed, noRepository).pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fs,
+            readDirectory: (path, options) =>
+              path === closed ? Effect.fail(platformError("PermissionDenied")) : fs.readDirectory(path, options),
+          }),
+        ),
+        `NotInRepository: Vibest may not read ${closed}`,
+      )
+    }),
+  )
+
+  it.effect("says that there is no such folder, a file included", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const root = yield* tempDirectory("vibest-nowhere-")
+      yield* fs.writeFileString(`${root}/README.md`, "")
+
+      for (const path of [`${root}/nowhere`, `${root}/README.md`])
+        assert.strictEqual(yield* refusal(path, noRepository), `NotInRepository: There is no folder ${path}`)
+    }),
+  )
+})
 
 it.effect("Git.layer makes a list through an alias wait for the same repository's worktree add", () =>
   Effect.gen(function* () {
