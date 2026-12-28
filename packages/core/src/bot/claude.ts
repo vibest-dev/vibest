@@ -10,13 +10,13 @@ import { PlatformNode } from "../effect/platform.ts"
 import { Integration } from "../harness/integration.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
-import { isInTurn, whoseWords } from "../inbox/sql.ts"
+import { AUTOMATION_REQUEST, isInTurn, whoseWords } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { SessionStore } from "../session/store.ts"
 import { EXECUTION_ENDED } from "../session/transition.ts"
-import { CONTINUE, REFUSED, SIGNED_OUT } from "./text.ts"
+import { CONTINUE, NOBODY_ANSWERED, REFUSED, SIGNED_OUT } from "./text.ts"
 
 export * as BotClaude from "./claude.ts"
 
@@ -50,6 +50,8 @@ export const ENV = { CLAUDE_CODE_ENTRYPOINT: "vibest", VIBEST_BOT: "1" }
 export const PROGRAM = "claude"
 
 const READY = "ready"
+
+const PERSON_ANSWERS_WITHIN = "30 minutes"
 
 const Uuids = { user_message_uuids: Schema.optional(Schema.Array(Schema.String)) }
 
@@ -187,6 +189,12 @@ export const make = Effect.gen(function* () {
     return sent.at(-1)?.text ?? ""
   })
 
+  const onlyScheduled = Effect.fn("BotClaude.onlyScheduled")(function* (id: SessionId, execution: number) {
+    const said = (yield* inboxStore.handedIn(id, execution)).filter((row) => isInTurn(row) && whoseWords(row) !== "bot")
+
+    return said.length > 0 && said.every(({ requestId }) => requestId?.startsWith(AUTOMATION_REQUEST) === true)
+  })
+
   const converse = Effect.fn("BotClaude.converse")(function* ({ id, process, pid, first, write }: Talk) {
     const who = { id, harness: PROGRAM, process }
     const unheard = new Map<string, Effect.Effect<number | undefined>>()
@@ -266,27 +274,33 @@ export const make = Effect.gen(function* () {
     const ask = Effect.fnUntraced(function* ({ request_id, request }: Said<"control_request">) {
       const adapter = yield* harnesses.get(PROGRAM)
 
-      const answer = yield* integration.request(
-        id,
-        process,
-        adapter,
-        JSON.stringify({
-          type: "asked",
-          hook_event_name: "PermissionRequest",
-          tool_name: request.tool_name,
-          tool_input: request.input,
-          permission_suggestions: request.permission_suggestions,
-        }),
-      )
+      const answer =
+        running !== undefined && (yield* onlyScheduled(id, running))
+          ? Option.none()
+          : yield* integration
+              .request(
+                id,
+                process,
+                adapter,
+                JSON.stringify({
+                  type: "asked",
+                  hook_event_name: "PermissionRequest",
+                  tool_name: request.tool_name,
+                  tool_input: request.input,
+                  permission_suggestions: request.permission_suggestions,
+                }),
+              )
+              .pipe(Effect.timeoutOption(PERSON_ANSWERS_WITHIN))
 
-      const decision = Option.getOrUndefined(decodeAnswer(answer))?.hookSpecificOutput.decision
+      const decision = Option.getOrUndefined(Option.flatMap(answer, decodeAnswer))?.hookSpecificOutput.decision
+      const message = Option.isNone(answer) ? NOBODY_ANSWERED : REFUSED
 
       if (decision?.behavior === "deny" && decision.interrupt === true) interrupted = running
 
       const response =
         decision?.behavior === "allow"
           ? { ...decision, updatedInput: decision.updatedInput ?? request.input }
-          : { behavior: "deny", message: REFUSED, ...decision }
+          : { behavior: "deny", message, ...decision }
 
       yield* write(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id, response } }))
     })

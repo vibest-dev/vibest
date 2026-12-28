@@ -3,7 +3,7 @@ import { asCli, asSession, client, test } from "@vibest/cli/fakes/rpc-helpers"
 import { restartWithRuntimePlugin } from "@vibest/cli/fakes/session"
 import { latestSend, runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { BotHome } from "@vibest/core/bot/home"
-import { CONTINUE, REFUSED, SIGNED_OUT } from "@vibest/core/bot/text"
+import { CONTINUE, NOBODY_ANSWERED, REFUSED, SIGNED_OUT } from "@vibest/core/bot/text"
 import { isBot } from "@vibest/core/database/rows"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
@@ -20,6 +20,7 @@ import { claudeRequest } from "@vibest/plugin-harnesses/claude-request"
 import { Layout } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, FileSystem, Layer, Path, Queue, Schema, Stream } from "effect"
+import { TestClock } from "effect/testing"
 
 const FIRST_PID = 7000
 
@@ -409,6 +410,62 @@ test(
     ])
   }),
   asking.options,
+)
+
+const alone = withBot()
+
+test(
+  "a question is refused at once while only a schedule has spoken, and after 30 minutes otherwise",
+  Effect.gen(function* () {
+    const { id, session, params, run, told, write, info } = yield* alone.takenUp
+    const inboxStore = yield* InboxStore.Service
+    const { environmentId } = yield* SessionStore.Service
+
+    yield* inboxStore.sendOnce(
+      id,
+      "Tell the user what happened over night.",
+      { type: "session", sessionId: id, environmentId },
+      `${AUTOMATION_REQUEST}aut_1:1`,
+    )
+    yield* told(1, 1)
+    const { heard, say } = yield* run(1)
+
+    const ask = (request_id: string) =>
+      say({
+        type: "control_request",
+        request_id,
+        request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "gh pr list" } },
+      })
+
+    const open = Effect.map(session["experimental.session.permission.list"]({ params }), ({ data }) => data)
+
+    const answers = Effect.sync(() =>
+      heard.flatMap((line) => (line.type === "control_response" ? [line.response] : [])),
+    )
+
+    const refused = (request_id: string) => ({
+      subtype: "success",
+      request_id,
+      response: { behavior: "deny", message: NOBODY_ANSWERED },
+    })
+
+    yield* ask("at night")
+    assert.deepStrictEqual(yield* untilVirtual(answers, ({ length }) => length === 1), [refused("at night")])
+    assert.deepStrictEqual(yield* open, [])
+
+    yield* write("What is going on?")
+    yield* told(1, 2)
+    yield* ask("by day")
+    yield* untilVirtual(open, ({ length }) => length === 1)
+    yield* TestClock.adjust("29 minutes")
+    assert.strictEqual((yield* info).needs, "answer")
+    assert.deepStrictEqual(
+      (yield* untilVirtual(answers, ({ length }) => length === 2, "10 seconds"))[1],
+      refused("by day"),
+    )
+    assert.deepStrictEqual(yield* open, [])
+  }),
+  alone.options,
 )
 
 const resting = withBot()

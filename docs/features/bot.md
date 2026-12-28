@@ -28,6 +28,11 @@ What Claude Code asks before a tool call waits in the clients like the request o
 to the program. A No with words lets the turn go on, one without words ends it as in a terminal. The guard of tool calls
 applies as in a terminal.
 
+Nobody is asked in a turn in which only an automation has spoken: the question is refused at once and never stands in a
+client. In any other turn it closes after 30 minutes. Either way the bot reads
+`Nobody answered. Go on without it, and tell the user what you left out.` and the turn goes on. A message of the person
+into a turn of an automation makes it a turn like any other.
+
 ## BOT5. A bot rests and is never archived by itself
 
 [The idle stop](plugins.md#g20-stopping-idle-subagents), where it is on, ends the program of a bot at rest like that of an
@@ -64,7 +69,7 @@ of claude.ai. Vibest's plugin with its guard and skills stays, and so does `vibe
 
 Without asking, it runs `vibest` commands, searches the web, fetches pages, reads and changes files in its folder and its
 scratchpad, and reads the files the person sent it. It asks before any other command, also one that is joined to a
-`vibest` command, and before it touches any other file (BOT4). Commands that Claude Code knows to only read, such as `cat`,
+`vibest` command, and before it touches any other file; in a turn of an automation it goes without (BOT4). Commands that Claude Code knows to only read, such as `cat`,
 `jq` and `date`, need no question inside these folders. What the person allows for good is kept in
 `.claude/settings.local.json` in its folder.
 

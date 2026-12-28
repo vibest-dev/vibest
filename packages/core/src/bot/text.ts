@@ -4,6 +4,8 @@ export const CONTINUE = "Continue where you left off."
 
 export const NO_AGENTS = "a bot starts no agents"
 
+export const NOBODY_ANSWERED = "Nobody answered. Go on without it, and tell the user what you left out."
+
 export const REFUSED = "The user refused it."
 
 export const SIGNED_OUT =
