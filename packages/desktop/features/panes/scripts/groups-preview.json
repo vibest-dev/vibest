@@ -12,11 +12,22 @@
     },
     {
       "t": 0.95,
+      "type": "tap",
+      "key": "project-github.com/acme/website"
+    },
+    {
+      "t": 1.2,
+      "type": "move",
+      "x": 790,
+      "y": 480
+    },
+    {
+      "t": 1.65,
       "type": "move",
       "key": "project-github.com/acme/website"
     },
     {
-      "t": 1.65,
+      "t": 2.35,
       "type": "move",
       "key": "project-github.com/acme/website"
     }

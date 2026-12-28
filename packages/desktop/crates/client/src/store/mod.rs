@@ -526,6 +526,7 @@ impl Store {
     }
 
     fn refresh_project(&mut self) {
+        self.forget_folds();
         self.offer_start();
         self.derive_project();
     }

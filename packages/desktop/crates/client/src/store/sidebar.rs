@@ -102,10 +102,9 @@ impl Sidebar {
             return &mut self.projects[index];
         }
         let index = self.projects.len();
-        let open = index == 0;
         self.projects.push(Home {
             project: project.clone(),
-            open,
+            open: true,
         });
         &mut self.projects[index]
     }
@@ -240,5 +239,14 @@ impl Store {
 
     pub fn set_expanded(&mut self, project: &ProjectKey, open: bool) {
         self.sidebar.ensure(project).open = open;
+    }
+
+    /// A fold goes with its list: when a second row comes, both are in sight.
+    pub(super) fn forget_folds(&mut self) {
+        let mut projects = std::mem::take(&mut self.sidebar.projects);
+        for home in &mut projects {
+            home.open |= self.group_rows(&home.project).len() < 2;
+        }
+        self.sidebar.projects = projects;
     }
 }

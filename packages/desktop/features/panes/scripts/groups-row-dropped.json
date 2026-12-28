@@ -10,6 +10,6 @@
     }
   ],
   "expect": [
-    "[.elements[] | select((.key // \"\") | startswith(\"session-row-\"))] | sort_by(.rect[1]) | map(.key | split(\":\")[-1]) == [\"ses_000000000016FixtureFixture\", \"ses_000000000018FixtureFixture\", \"ses_000000000015FixtureFixture\"]"
+    "[.elements[] | select((.key // \"\") | startswith(\"session-row-\"))] | sort_by(.rect[1]) | map(.key | split(\":\")[-1]) | .[0:3] == [\"ses_000000000016FixtureFixture\", \"ses_000000000018FixtureFixture\", \"ses_000000000015FixtureFixture\"]"
   ]
 }

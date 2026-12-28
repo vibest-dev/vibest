@@ -3,6 +3,11 @@
   "events": [
     {
       "t": 0.1,
+      "type": "tap",
+      "key": "project-h/quiet"
+    },
+    {
+      "t": 0.35,
       "focus_key": "project-h/quiet"
     },
     {

@@ -13,8 +13,8 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture\")",
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture\")",
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture\")",
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture\")",
     "any(.elements[]; .key == \"new-session-h/quiet\")",
     "[.elements[] | select(.itemSelected and ((.key // \"\") | startswith(\"session-row-\"))) | .key] == [\"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\"]",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",

@@ -195,6 +195,25 @@ async fn a_pair_stands_at_its_anchor_once_and_a_mixed_pair_leaves_no_empty_headi
 }
 
 #[tokio::test]
+async fn a_list_is_folded_by_hand_and_a_second_row_stands_beside_the_first() {
+    let mut store = store(&vibestd()).await.0;
+    assert!(store.groups().iter().all(|group| store.expanded(&group.key)));
+    let cards = ProjectKey::repository("h/cards");
+    let rows: Vec<RowId> = store.group_rows(&cards).into_iter().map(TabEntry::key).collect();
+    let [_, b, c]: [RowId; 3] = rows.try_into().unwrap();
+    store.set_expanded(&cards, false);
+    store.put_away(&cards, &c);
+    store.select_tab(&cards, &c);
+    let saved = store.saved();
+    store.restore(saved);
+    assert!(!store.expanded(&cards));
+    store.put_away(&cards, &c);
+    store.put_away(&cards, &b);
+    store.select_tab(&cards, &b);
+    assert!(store.expanded(&cards));
+}
+
+#[tokio::test]
 async fn a_helper_at_the_front_keeps_the_remaining_pair_in_the_sidebar_after_restart() {
     let service = vibestd();
     let mut before = store(&service).await.0;

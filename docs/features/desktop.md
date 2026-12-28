@@ -39,10 +39,11 @@ window catches up by itself.
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
-that needs a login offers the command. A press on a project unfolds the list of its sessions and terminals, or folds it,
-and the window goes on showing what it showed. A project with one of them opens that one. An unfolded project under the
-pointer shows a card with its machines, folders and agents, a folded one its list. Pressing a project or a pull
-request’s Changes dismisses its card until the pointer leaves and comes back.
+that needs a login offers the command. The list of its sessions and terminals is in sight until a press on the project
+folds it; another press unfolds it, and the window goes on showing what it showed. A project with one of them is a single
+line and opens that one; when a second comes, both are in sight. An unfolded project under the pointer shows a card with
+its machines, folders and agents, a folded one its list. Pressing a project or a pull request’s Changes dismisses its
+card until the pointer leaves and comes back.
 
 While the sidebar is hidden, rest the pointer at the left edge of the window and it floats in over the page, which keeps
 its size. A pointer that is there when Cmd+B hides the sidebar has to leave the edge once first. It goes a moment after
