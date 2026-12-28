@@ -265,19 +265,19 @@ export default class Start extends View {
         v_flex()
           .h(this.earlier.length * ROW_HEIGHT)
           .child(
-            this.earlierList.view({
+            this.earlierList.view(t, {
               id: "start-earlier",
               label: "Earlier conversations",
               rows: this.earlier,
               height: ROW_HEIGHT,
-              draw: (session, selected) => this.earlierRow(t, session, selected, now),
+              draw: (session) => this.earlierRow(t, session, now),
               activate: (session, cx) => this.resume(session, cx),
             }),
           ),
       )
   }
 
-  earlierRow(t: Theme, session: Conversation, selected: boolean, now: number): Element {
+  earlierRow(t: Theme, session: Conversation, now: number): Element {
     const title = session.title === session.sessionId ? "Untitled session" : session.title
     const name = controlName("Open", title)
 
@@ -291,8 +291,6 @@ export default class Start extends View {
       .gap(INLINE_GAP)
       .items_center()
       .rounded(RADIUS)
-      .when(selected, (row) => row.bg(t.selected))
-      .hover((s) => s.bg(selected ? t.selected : t.hover))
       .cursor_pointer()
       .child(
         readableLine(`earlier-title-${session.sessionId}`, title, name)
