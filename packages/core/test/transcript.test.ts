@@ -13,7 +13,7 @@ import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Stream } from "effect"
+import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Path, Queue, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -27,7 +27,16 @@ const state = {
   configDir: undefined as string | undefined,
   own: 7,
   looks: 0,
+  tell: (_name: string): void => undefined,
 }
+
+const watchFolder = () =>
+  Stream.callback<FileSystem.WatchEvent>((queue) =>
+    Effect.sync(() => {
+      // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- FileSystem.WatchEvent has no constructor
+      state.tell = (path) => void Queue.offerUnsafe(queue, { _tag: "Update", path })
+    }),
+  )
 
 const decode = (lines: ReadonlyArray<T.Line>): ReadonlyArray<T.Read> =>
   lines.map((line) =>
@@ -84,7 +93,8 @@ const definition: LoadedHarness = {
 const transcript = Transcript.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
-      FileSystem.layerNoop({ exists: (path) => Effect.succeed(files.has(path)) }),
+      FileSystem.layerNoop({ exists: (path) => Effect.succeed(files.has(path)), watch: watchFolder }),
+      Path.layer,
       Layer.mock(Bus.Service, {
         sequenceOf: () => Effect.sync(() => state.own),
         storedOf: () => Effect.succeed([]),
@@ -259,7 +269,7 @@ describe("Transcript", () => {
         const { watch } = yield* Transcript.Service
         const told: Array<string> = []
 
-        const heard = Effect.fnUntraced(function* (wait: "1 millis" | "3 seconds" = "3 seconds") {
+        const heard = Effect.fnUntraced(function* (wait: "1 millis" | "20 millis" | "3 seconds" = "3 seconds") {
           yield* TestClock.adjust(wait)
 
           return told.splice(0)
@@ -276,6 +286,14 @@ describe("Transcript", () => {
         assert.lengthOf(yield* heard(), 1, "the record")
         state.own++
         assert.lengthOf(yield* heard(), 1, "the end of a turn")
+
+        files.set(FILE, "one\ntwo\n2b\n")
+        state.tell("c1.jsonl")
+        assert.lengthOf(yield* heard("20 millis"), 1, "the record, at once when its folder says so")
+        state.looks = 0
+        state.tell("c2.jsonl")
+        yield* heard("20 millis")
+        assert.strictEqual(state.looks, 0, "another record in the same folder")
 
         yield* Fiber.interrupt(listener)
         state.looks = 0

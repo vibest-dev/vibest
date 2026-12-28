@@ -59,7 +59,7 @@
     },
     "@vibest/website#build": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/*.md"],
-      "outputs": [".vercel/output/**"]
+      "outputs": ["dist/**"]
     },
     "dev": {
       "persistent": true,

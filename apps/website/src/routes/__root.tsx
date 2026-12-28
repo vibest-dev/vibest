@@ -1,7 +1,8 @@
-import { HeadContent, Link, Scripts, createRootRoute } from "@tanstack/react-router"
+import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 
 import { Nav } from "../nav"
+import { NotFound } from "../not-found"
 
 import css from "../site.css?url"
 
@@ -16,14 +17,6 @@ const Shell = ({ children }: { readonly children: ReactNode }) => (
       <Scripts />
     </body>
   </html>
-)
-
-const NotFound = () => (
-  <main className="missing">
-    <h1>404</h1>
-    <p>Page not found.</p>
-    <Link to="/">Take me home</Link>
-  </main>
 )
 
 export const Route = createRootRoute({
