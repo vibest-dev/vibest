@@ -87,11 +87,13 @@ async fn until(receiver: &mut watch::Receiver<Arc<Snapshot>>, done: impl Fn(&Sna
     .unwrap_or_else(|_| panic!("the snapshot never got there: {:?}", receiver.borrow()))
 }
 
+type InstallHook = Box<dyn FnOnce() -> Result<(), String> + Send>;
+
 struct FakeHost {
     bundled: Option<String>,
     installed: Option<LocalVibest>,
     installs: AtomicUsize,
-    on_install: Mutex<Option<Box<dyn FnOnce() -> Result<(), String> + Send>>>,
+    on_install: Mutex<Option<InstallHook>>,
 }
 
 impl FakeHost {
