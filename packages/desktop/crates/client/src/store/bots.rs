@@ -67,9 +67,11 @@ impl Store {
         bot.is_some_and(|bot| bot.session.needs == Some(Some(SessionNeeds::Look)))
     }
 
-    /// The bot on screen, as long as vibestd does not know that the person looked at it.
+    /// The bot on screen, as long as vibestd does not know that the person read what it wrote. One whose conversation
+    /// could not be read shows nothing of it.
     pub fn unread_bot(&self) -> Option<&RowId> {
-        let shown = self.bot_pane().filter(|bot| self.visible && self.chat(bot).is_some())?;
+        let is_read = |bot: &&RowId| self.chat(bot).is_some_and(|chat| chat.unread.is_none());
+        let shown = self.bot_pane().filter(|_| self.visible).filter(is_read)?;
         (self.bot_read.as_ref() != Some(shown) && self.has_written(shown)).then_some(shown)
     }
 

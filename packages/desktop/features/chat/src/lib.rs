@@ -25,7 +25,7 @@ mod to_end;
 mod turns;
 mod waiting;
 
-use vibest_kernel::Builder;
+use vibest_kernel::{App, Builder};
 
 pub use asking::{follow as follow_asked, view as asked_card};
 pub use attach::drops;
@@ -33,6 +33,14 @@ pub use bot::join;
 pub use conversation::view;
 pub use field::{choose, keep_unsent, task};
 pub use stories::STORIES;
+
+/// Hears that the window got or lost the keyboard.
+pub fn on_window_focus(app: &mut App, on: bool) {
+    app[&conversation::CHATS].in_front = on;
+    if !on {
+        keep_unsent(app);
+    }
+}
 
 pub fn register(app: &mut Builder) {
     field::register(app);

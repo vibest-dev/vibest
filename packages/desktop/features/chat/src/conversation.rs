@@ -58,6 +58,8 @@ pub struct Chats {
     seen: Option<u64>,
     /// When the seconds of what goes on are said again.
     tick: f64,
+    /// The window has the keyboard.
+    pub in_front: bool,
 }
 
 #[derive(Default)]
@@ -136,6 +138,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
         tx.wake_at_key(WAKE, app[&CHATS].tick);
     }
+    bot::mark_read(app);
     is_new
 }
 
@@ -340,6 +343,11 @@ impl Page {
                 self.kept.insert(key, was.key.clone());
             }
         }
+    }
+
+    /// Whether the person sees the last of what was said, as far as the page goes.
+    pub fn shows_the_end(&self) -> bool {
+        !self.rows.is_empty() && !self.is_away
     }
 
     /// Whether to ask for the messages before the first one, once for each first one.

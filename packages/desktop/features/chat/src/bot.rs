@@ -6,12 +6,14 @@
 use rune::El;
 use rune_kit::Kit;
 use vibest_api::types::{SessionIdleOutcome, SessionInboxItem, VibestUiMessage, VibestUiMessageRole as Role};
-use vibest_client::store::AskKey;
+use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::{App, Slot};
 use vibest_state::bot::{Question, day, without_question};
 use vibest_state::chat::{Chat, ended};
+use vibest_state::identity::RowId;
 use vibest_state::model::millis;
 
+use crate::conversation::{CHATS, Page};
 use crate::rows::{Line as Of, NOW, Row};
 use crate::turns::{Item, Message, Sender, items_of};
 
@@ -25,6 +27,15 @@ pub static FORM: Slot<Option<Form>> = Slot::new();
 
 pub fn join(app: &mut App, form: Form) {
     app.put(&FORM, Some(form));
+}
+
+/// Tells vibestd that the person read what a bot wrote, once they see the end of its conversation.
+pub fn mark_read(app: &mut App) {
+    let chats = &app[&CHATS];
+    let is_seen = |bot: &&RowId| chats.in_front && chats.pages.get(*bot).is_some_and(Page::shows_the_end);
+    if let Some(bot) = app[&STORE].unread_bot().filter(is_seen).cloned() {
+        app[&STORE].read_bot(&bot);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
