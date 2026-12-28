@@ -18,6 +18,7 @@ import {
   triggerLabel,
   triggerWithZone,
 } from "@vibest/state/automations"
+import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
@@ -50,16 +51,17 @@ const toneOf = (automation: HubAutomation, now: number): ToneName => {
   return automation.status === "active" ? "working" : "idle"
 }
 
-function AutomationRow({ item, project, now }: { item: HubAutomation; project: string; now: number }) {
+function AutomationRow({ item, group, now }: { item: HubAutomation; group: ProjectGroup | null; now: number }) {
   const link = useRowLink(automationHref(item.environmentId, item.automationId))
   const away = useDisconnected(item.environmentId)
+  const project = group === null ? "" : fullName(group)
 
   return (
     <ListRow
       {...link}
       chevron
       label={item.name}
-      leading={<ProjectMark name={project} />}
+      leading={<ProjectMark name={group?.label ?? ""} />}
       subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now)} · ${project}`}`}
       testID={`automation-${item.name}`}
       title={item.name}
@@ -99,7 +101,7 @@ export function AutomationList() {
                 item={item}
                 key={`${item.environmentId}:${item.automationId}`}
                 now={now}
-                project={projectOf(item)?.label ?? ""}
+                group={projectOf(item)}
               />
             ))}
             {some.length === items.length ? null : (
@@ -201,7 +203,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
         {target === null ? null : (
           <ListRow subtitle={receiver ?? target} title={receiver === null ? "Sends" : SENDS_TO.trim()} />
         )}
-        {group === null ? null : <ListRow subtitle={group.label} title="Project" />}
+        {group === null ? null : <ListRow subtitle={fullName(group)} title="Project" />}
       </Section>
       <Section title={item.action.type === "prompt" ? "Prompt" : "Code"}>
         <View style={styles.block}>
