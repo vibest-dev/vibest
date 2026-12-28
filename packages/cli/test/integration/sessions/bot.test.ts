@@ -220,7 +220,7 @@ test(
     const rules = valueOf("--allowedTools").split(",")
     assert.strictEqual(rules[0], "Bash")
     assert.deepStrictEqual(rules.slice(-3, -1), ["WebSearch", "WebFetch"])
-    assert.match(rules.at(-1)!, new RegExp(`^Read\\(//.*/sessions/${id}/\\*\\*\\)$`))
+    assert.match(rules.at(-1)!, new RegExp(`^Read\\(//.*/sessions/${id}/files/\\*\\*\\)$`))
     assert.strictEqual(call.env?.VIBEST_BOT, "1")
   }),
   oneTurn.options,

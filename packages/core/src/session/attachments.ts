@@ -11,6 +11,8 @@ import { handoffOf } from "./system-prompt.ts"
 
 export * as Attachments from "./attachments.ts"
 
+export const FILES = "files"
+
 export interface Attachment {
   readonly name: string
   readonly content: Uint8Array
@@ -99,7 +101,7 @@ export const layer = Layer.effect(
     const layout = yield* Layout
 
     const folderOf = ({ projectId, id }: Owner, messageId?: number) =>
-      path.join(layout.sessionFolder(projectId, id), "files", ...(messageId === undefined ? [] : [String(messageId)]))
+      path.join(layout.sessionFolder(projectId, id), FILES, ...(messageId === undefined ? [] : [String(messageId)]))
 
     return Service.of({
       add: Effect.fn("Attachments.add")(function* (session, given, messageId) {

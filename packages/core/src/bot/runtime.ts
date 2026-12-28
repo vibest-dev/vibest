@@ -4,7 +4,7 @@ import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Effect, Exit, Fiber, Layer, Queue, Schema, Scope, Stream } from "effect"
+import { Effect, Exit, Fiber, Layer, Path, Queue, Schema, Scope, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { Bus } from "../bus.ts"
@@ -14,6 +14,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
 import * as Reactor from "../reactor.ts"
 import { Runtimes } from "../runtime/registry.ts"
+import { FILES } from "../session/attachments.ts"
 import { SessionStore } from "../session/store.ts"
 import { argsOf, BotClaude, ENV, PROGRAM } from "./claude.ts"
 
@@ -37,6 +38,7 @@ export const make = Effect.gen(function* () {
   const harness = yield* Harness.Service
   const claude = yield* BotClaude.Service
   const layout = yield* Layout
+  const path = yield* Path.Path
   const { events, publish } = yield* Runtime.makeEvents<Terminal>({ status: "online" })
   const children = new Map<string, Child>()
 
@@ -65,7 +67,7 @@ export const make = Effect.gen(function* () {
     const lines = yield* Queue.unbounded<string>()
 
     const program = yield* spawner.spawn(
-      ChildProcess.make(command, argsOf(args, layout.sessionFolder(projectId!, id)), {
+      ChildProcess.make(command, argsOf(args, path.join(layout.sessionFolder(projectId!, id), FILES)), {
         cwd,
         env: { ...launch.env, ...ENV, PATH: yield* harness.path },
         extendEnv: true,
@@ -185,6 +187,7 @@ export const node = LayerNode.make({
     Harness.node,
     BotClaude.node,
     PlatformNode.layout,
+    PlatformNode.path,
     PlatformNode.childProcessSpawner,
   ],
 })

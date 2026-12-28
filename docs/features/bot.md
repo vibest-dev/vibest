@@ -62,9 +62,10 @@ It starts with `--strict-mcp-config --setting-sources project,local`, so nothing
 the permission mode, deny rules and hooks, `CLAUDE.md`, skills, agents and plugins. Neither do MCP servers and the connectors
 of claude.ai. Vibest's plugin with its guard and skills stays, and so does `vibest mcp`.
 
-Without asking, it runs commands, searches the web, fetches pages, reads and changes files in its folder and its
-scratchpad, and reads the files the person sent it. For any other file it asks (BOT4). What the person allows for good is
-kept in `.claude/settings.local.json` in its folder.
+Without asking, it runs any command, searches the web, fetches pages, reads and changes files in its folder and its
+scratchpad, and reads the files the person sent it. For any other file its file tools ask (BOT4). That is no wall around
+files: a command may read and change whatever the person's account may, and only Vibest's guard refuses some. What the
+person allows for good is kept in `.claude/settings.local.json` in its folder.
 
 A sign-in with `claude auth login` counts for a bot too, one through `env` or `apiKeyHelper` in `~/.claude/settings.json`
 does not. The turn then fails, and the page says: `Claude Code is signed out on this computer, or it signs in through env or
