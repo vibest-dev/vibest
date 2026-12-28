@@ -73,7 +73,7 @@ fn scenes() -> &'static [stories::Story] {
 }
 
 #[cfg(not(feature = "tooling"))]
-fn scenes() -> &'static [(&'static str, fn(&mut App))] {
+fn scenes() -> &'static [vibest_ui::stories::Story] {
     &[]
 }
 
