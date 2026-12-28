@@ -1,10 +1,7 @@
-//! What the conversation with a bot has beside its messages: when something was said, which a conversation of messages
-//! says only after a pause, and what the bot asks.
+//! What the conversation with a bot has beside its messages: when something was said, and what the bot asks.
 
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 
-/// So long nothing was said, in milliseconds, before a message stands under its time.
-const PAUSE: i64 = 5 * 60_000;
 const WEEK: i64 = 7;
 
 /// What a bot asked the person in Attention. It stands in its conversation too, also once it was answered.
@@ -34,34 +31,35 @@ pub fn without_question(text: &str) -> &str {
     }
 }
 
-/// What stands above a message that was sent `at` that time; None soon after the one `before`. The first one of a day
-/// other than today says the day too: "09:04", "Monday 18:20" within a week, else "3 February 18:20".
-pub fn time_above(before: Option<i64>, at: i64, now: i64) -> Option<String> {
-    time_in(&TimeZone::system(), before, at, now)
+/// The day on which a message was sent `at` that time: "Today", "Yesterday", "Monday" within a week, else "3 February".
+pub fn day(at: i64, now: i64) -> String {
+    day_in(&TimeZone::system(), at, now)
 }
 
-fn time_in(zone: &TimeZone, before: Option<i64>, at: i64, now: i64) -> Option<String> {
-    if before.is_some_and(|before| at - before < PAUSE) {
-        return None;
+/// The time of day of a message: "09:04".
+pub fn clock(at: i64) -> String {
+    clock_in(&TimeZone::system(), at)
+}
+
+fn day_in(zone: &TimeZone, at: i64, now: i64) -> String {
+    let (Some(sent), Some(today)) = (there(zone, at), there(zone, now)) else {
+        return String::new();
+    };
+    match today.date().duration_since(sent.date()).as_hours() / 24 {
+        0 => "Today".into(),
+        1 => "Yesterday".into(),
+        2..WEEK => sent.strftime("%A").to_string(),
+        _ => sent.strftime("%-d %B").to_string(),
     }
-    let there = |millis| {
-        Some(
-            Timestamp::from_millisecond(millis)
-                .ok()?
-                .to_zoned_datetime(zone.clone()),
-        )
-    };
-    let (sent, today) = (there(at)?, there(now)?.date());
-    let is_known = before
-        .and_then(there)
-        .is_some_and(|before| before.date() == sent.date());
-    let days = today.duration_since(sent.date()).as_hours() / 24;
-    let form = match days {
-        _ if is_known || days == 0 => "%H:%M",
-        1..WEEK => "%A %H:%M",
-        _ => "%-d %B %H:%M",
-    };
-    Some(sent.strftime(form).to_string())
+}
+
+fn clock_in(zone: &TimeZone, at: i64) -> String {
+    there(zone, at).map_or_else(String::new, |sent| sent.strftime("%H:%M").to_string())
+}
+
+fn there(zone: &TimeZone, at: i64) -> Option<ZonedDateTime> {
+    let at = Timestamp::from_millisecond(at).ok()?;
+    Some(at.to_zoned_datetime(zone.clone()))
 }
 
 #[cfg(test)]
@@ -79,22 +77,18 @@ mod tests {
     }
 
     #[test]
-    fn a_message_says_its_time_after_a_pause_and_the_day_once() {
+    fn a_day_goes_by_its_name_within_a_week_and_a_message_has_its_time() {
         let at = |time: &str| time.parse::<Timestamp>().unwrap().as_millisecond();
         let now = at("2027-02-10T12:00:00Z");
-        let above = |before: Option<&str>, sent| time_in(&TimeZone::UTC, before.map(at), at(sent), now);
-        assert_eq!(above(None, "2027-02-10T09:04:00Z").as_deref(), Some("09:04"));
-        let soon = above(Some("2027-02-10T09:04:00Z"), "2027-02-10T09:08:59Z");
-        assert_eq!(soon, None);
-        let monday = "2027-02-08T18:20:00Z";
-        assert_eq!(above(None, monday).as_deref(), Some("Monday 18:20"));
-        let later = above(Some(monday), "2027-02-08T19:00:00Z");
-        assert_eq!(later.as_deref(), Some("19:00"));
-        let old = above(None, "2027-02-03T18:20:00Z");
+        let day = |time| day_in(&TimeZone::UTC, at(time), now);
+        assert_eq!(day("2027-02-10T00:04:00Z"), "Today");
+        assert_eq!(day("2027-02-09T23:59:00Z"), "Yesterday");
+        assert_eq!(day("2027-02-08T18:20:00Z"), "Monday");
         assert_eq!(
-            old.as_deref(),
-            Some("3 February 18:20"),
+            day("2027-02-03T18:20:00Z"),
+            "3 February",
             "this would be called like today"
         );
+        assert_eq!(clock_in(&TimeZone::UTC, at("2027-02-10T09:04:00Z")), "09:04");
     }
 }

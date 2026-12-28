@@ -69,6 +69,18 @@ const PLACES = {
   "input.typography": ["input", /function Input\(/, "text-"],
   "composer.rounded": ["composer", /function ComposerFrame\(/, "[--composer-radius:var(--radius-"],
   "composer.padding": ["composer", /function ComposerFrame\(/, "[--composer-padding:"],
+  "chat-bubble.rounded": ["chat/chat-bubble", /function ChatBubble\(/, "rounded-"],
+  "chat-bubble.corner": ["chat/chat-bubble", /function ChatBubble\(/, "rounded-se-"],
+  "chat-bubble.paddingX": ["chat/chat-bubble", /function ChatBubble\(/, "px-"],
+  "chat-bubble.paddingY": ["chat/chat-bubble", /function ChatBubble\(/, "py-"],
+  "chat-bubble.outgoing": ["chat/chat-bubble", /function ChatBubble\(/, "bg-foreground/"],
+  "chat-message.avatar": ["chat/chat-message-layout", /function ChatMessageAvatar\(/, "w-"],
+  "chat-message.gap": ["chat/chat-states", /function ChatLoadingState\(/, "gap-"],
+  "chat-date-pill.height": ["chat/chat-date-pill", /function ChatDatePill\(/, "h-"],
+  "chat-date-pill.padding": ["chat/chat-date-pill", /function ChatDatePill\(/, "px-"],
+  "chat-date-pill.typography": ["chat/chat-date-pill", /function ChatDatePill\(/, "text-"],
+  "chat-typing-indicator.paddingX": ["chat/chat-typing-indicator", /function ChatTypingIndicatorContent\(/, "px-"],
+  "chat-typing-indicator.paddingY": ["chat/chat-typing-indicator", /function ChatTypingIndicatorContent\(/, "py-"],
   "checkbox.size": ["checkbox", /function Checkbox\(/, "size-"],
   "checkbox.rounded": ["checkbox", /function Checkbox\(/, "rounded-"],
   "radio.size": ["radio-group", /function Radio\(/, "size-"],
@@ -129,6 +141,7 @@ const themeValues = (styles: string, theme: Scope) => {
 
 const SCALES = new Map([
   ["rounded-", "radius"],
+  ["rounded-se-", "radius"],
   ["[--composer-radius:var(--radius-", "radius"],
   ["text-", "text"],
   ["max-w-", "container"],
@@ -210,7 +223,8 @@ export const cossValues = (read: Read, tailwind: string): ReadonlyMap<string, st
   )
 
   const components = new Set(Object.values(PLACES).map(([component]) => component))
-  const sources = new Map([...components].map((name) => [name, read(`${UI}/components/${name}.tsx`)]))
+  const file = (name: string) => (name.includes("/") ? `${UI}/${name}.tsx` : `${UI}/components/${name}.tsx`)
+  const sources = new Map([...components].map((name) => [name, read(file(name))]))
 
   const parts = Object.entries(PLACES).flatMap(([name, place]) => {
     const value = partValue(sources.get(place[0]) ?? "", place, spacing, values)

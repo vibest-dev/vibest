@@ -22,6 +22,7 @@ use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SPACING_3, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Page, view};
+use crate::empty;
 use crate::progress;
 use crate::request::put;
 use crate::waiting;
@@ -697,6 +698,14 @@ pub const STORIES: &[Story] = &[
         });
     }),
     ("chat-waits", waits),
+    ("chat-of-a-bot-comes", |app| {
+        show(app, |_, cx, _| {
+            let p = cx.kit().ext::<Palette>();
+            let page = col().w_full().h_full().padding(SPACING_3).gap(SPACING_3);
+            page.child(empty::opening(640.0, true, &p))
+                .child(empty::away("Reconnecting to vibest…", &p))
+        });
+    }),
     ("chat-progress", progress_line),
     ("chat-writes", writes),
     ("chat-path", path),

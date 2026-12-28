@@ -78,11 +78,18 @@ face and name, in at most a quarter of its height, and then scroll; without one 
 "Needs you" while the bot waits for an answer, and has a dot while something it wrote was not read. A press opens the
 conversation. It has no terminal and no button for one. Going back to a project shows that one as it was left.
 
-Only messages show there, the bot's on the left and yours on the right, with their time after a pause. What the bot does
-meanwhile is not told: three dots stand there while it works on a message of yours, and none while an agent or an
-automation woke it. A message goes into the turn that runs. When no answer comes, one line says why, "Juno cannot answer:
-Claude's limit is used up until 14:00.", with "Try again" under it until something else is said. A permission is asked for
-above the field, as an agent asks, and in Attention. The name of a conversation in what it writes is a link to it.
+Only messages show there, in bubbles: the bot's on the left and yours on the right. What one side says in one go stands
+together, the bot's face and name over the first and the time under the last, and each day has its name. A long message shows
+its beginning and "Show more". Under the pointer a message has a button that copies it as it was written. What came while you
+looked elsewhere stands under "New messages", and further up in the conversation a button leads back to the end and counts what
+is new there.
+
+What the bot does meanwhile is not told: "Juno is typing" stands there while it works on a message of yours, and nothing while
+an agent or an automation woke it. Enter sends, Shift+Enter begins a new line, and a message goes into the turn that runs. One
+that did not get there stays where it was said, with the reason, "Retry" and "Edit". When no answer comes, one line says why,
+"Juno cannot answer: Claude's limit is used up until 14:00.", with "Try again" under it until something else is said. While
+vibest does not answer, a line above the field says so. A permission is asked for above the field, as an agent asks, and in
+Attention. The name of a conversation in what it writes is a link to it.
 
 What a bot asks in Attention is a message too, with its buttons under it. A button answers it, and so do words written in
 the conversation while it is the only open question. It is the same item in both places: answered in one, it is answered

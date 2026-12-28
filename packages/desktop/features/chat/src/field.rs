@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use serde_json::{Value, json};
 use vibest_client::attached::Adding;
@@ -16,12 +16,12 @@ use vibest_ui::icons;
 use vibest_ui::parts::{faded, working_mark};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
-    RADIUS_MD, SPACING_1,
+    RADIUS_MD, SPACING_1, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
 use crate::conversation::list_key;
-use crate::{attach, commands, model, request, waiting};
+use crate::{attach, commands, empty, model, request, waiting};
 
 pub const MAX_ROWS: usize = 12;
 /// The lines of the field on the start page, which is about a task.
@@ -245,13 +245,24 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
         .gap(INLINE_GAP)
         .children(request::card(app, cx, pane, None))
         .children(waiting::view(app, row_id, &k, &p))
+        .children(empty::cut_off(app, row_id, &p))
         .child(
             col()
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
                 .child(field(app, cx, pane, is_narrow, words, &k, &p))
-                .child(model::context(app, row_id, &k, &p)),
+                .child(match app[&STORE].bot(row_id) {
+                    Some(_) => hint(&p),
+                    None => model::context(app, row_id, &k, &p),
+                }),
         )
+}
+
+/// How the field of a bot sends, under it.
+fn hint(p: &Palette) -> El {
+    let words = text("Enter to send, Shift + Enter for a new line").font(TEXT_XS);
+    let words = words.color(p.muted_foreground).truncate();
+    row().w_full().px(SPACING_1).child(words)
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
@@ -340,7 +351,13 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .skin_with(faded)
         .side(BUTTON_SM_HEIGHT)
         .build(k);
-    let button = button.radius(RADIUS_MD).key(name("button", pane));
+    // As in the chat of coss ui, that of a talk is round.
+    let corner = if to_bot.is_empty() {
+        RADIUS_MD
+    } else {
+        BUTTON_SM_HEIGHT / 2.0
+    };
+    let button = button.radius(corner).key(name("button", pane));
     // With the kit's inset of a text, one line of it is as high as the field.
     let words = el().key("words").py(SPACING_1).child(area);
     let runs = model::button(app, cx, pane, k, p);

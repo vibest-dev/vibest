@@ -227,13 +227,27 @@ impl Store {
 
     /// Takes a message that the agent has not taken yet back into the field: `take_returned` has it then.
     pub fn take_back(&mut self, pane: &RowId, message_id: i64) {
+        self.take_out(pane, message_id, Self::give_back);
+    }
+
+    /// Sends a message that did not get there once more.
+    pub fn send_again(&mut self, pane: &RowId, message_id: i64) {
+        self.take_out(pane, message_id, |store, pane, letter| {
+            if let Err(letter) = store.send_letter(pane, letter) {
+                store.give_back(pane, letter);
+            }
+        });
+    }
+
+    /// Takes a message that the agent has not taken yet out of the conversation, and `then` does something else with it.
+    fn take_out(&mut self, pane: &RowId, message_id: i64, then: fn(&mut Self, &RowId, Letter)) {
         let call = self.session_call(pane);
         let Some(chat) = self.reading_mut(pane).and_then(|reading| reading.chat.as_mut()) else {
             return;
         };
         // One that vibestd never had is only here.
         if let Some(letter) = chat.take_back(message_id) {
-            return self.give_back(pane, letter);
+            return then(self, pane, letter);
         }
         let Some((client, target, session_id)) = call else {
             return;
@@ -245,7 +259,7 @@ impl Store {
         };
         let pane = pane.clone();
         let take = move |store: &mut Self, answer: Result<Letter, Error>| match answer {
-            Ok(letter) => store.give_back(&pane, letter),
+            Ok(letter) => then(store, &pane, letter),
             Err(error) => {
                 if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
                     chat.hide(message_id, false);

@@ -511,7 +511,7 @@ impl Store {
     }
 
     /// Reads what waits, and the messages that came or changed.
-    pub(super) fn refresh_chat(&mut self, pane: &RowId) {
+    pub fn refresh_chat(&mut self, pane: &RowId) {
         if let Some(reading) = self.reading_mut(pane) {
             reading.wants_inbox = true;
             self.read_chat(pane);

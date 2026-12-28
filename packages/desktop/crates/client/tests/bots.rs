@@ -196,3 +196,32 @@ async fn vibestd_hears_once_that_the_person_read_what_the_bot_wrote() {
     store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
     assert_eq!(store.unread_bot(), None, "it is not on screen");
 }
+
+#[tokio::test]
+async fn a_message_that_did_not_get_there_is_sent_again_as_the_same_one() {
+    let (vibestd, mut store, woken, pane) = opened(|_| {}).await;
+    let refused = json!({ "_tag": "SessionNotFound", "message": "Vibest is starting again" });
+    vibestd.data().answers.insert(SEND.into(), refused);
+    let letter = Letter {
+        text: "And the shop?".into(),
+        files: vec![],
+    };
+    store.send_chat(&Field::Message { row: pane.clone() }, letter).unwrap();
+    let unsent = |store: &Store| {
+        let mut waiting = store.chat(&pane)?.waiting.iter();
+        waiting.find(|each| each.failed.is_some()).map(|each| each.id)
+    };
+    shows(&mut store, &woken, |store| unsent(store).is_some()).await;
+    assert!(!store.writes_back(&pane), "nobody has it");
+
+    vibestd.data().answers.insert(SEND.into(), json!({ "sessionId": ID }));
+    let id = unsent(&store).unwrap();
+    store.send_again(&pane, id);
+    assert_eq!(unsent(&store), None);
+    assert!(store.writes_back(&pane));
+    shows(&mut store, &woken, |_| vibestd.asked(SEND).len() == 2).await;
+    let sent = vibestd.asked(SEND).into_iter().map(|each| each.body.unwrap());
+    let sent: Vec<Value> = sent.collect();
+    assert_eq!(sent[0]["requestId"], sent[1]["requestId"]);
+    assert_eq!(sent[1]["text"], "And the shop?");
+}

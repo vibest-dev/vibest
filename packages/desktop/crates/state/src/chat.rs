@@ -215,6 +215,13 @@ impl Chat {
         self.sent.iter().any(is_unsent)
     }
 
+    /// Whether the message with this id was sent from here and is still on its way to vibestd.
+    pub fn is_sending(&self, id: &str) -> bool {
+        let number = id.strip_prefix(SENT).and_then(|number| number.parse::<i64>().ok());
+        let is_it = |sent: &Sent| Some(-sent.id) == number && sent.way == Way::Sending;
+        self.sent.iter().any(is_it)
+    }
+
     /// Shows a message that is sent now, and gives its number and its request: in the conversation when the agent rests,
     /// else with what waits. The same message, sent next, goes with the same request again: vibestd may have it already.
     pub fn send(&mut self, letter: Letter, now: i64, rests: bool) -> (i64, String) {

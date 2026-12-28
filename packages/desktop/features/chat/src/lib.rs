@@ -6,6 +6,7 @@
 mod asking;
 mod attach;
 mod bot;
+mod bubble;
 mod cards;
 mod commands;
 mod conversation;
@@ -20,6 +21,7 @@ mod request;
 mod rows;
 mod step;
 mod stories;
+mod to_end;
 mod turns;
 mod waiting;
 

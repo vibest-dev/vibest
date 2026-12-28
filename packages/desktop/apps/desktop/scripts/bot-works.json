@@ -110,7 +110,8 @@
     "any(.elements[]; .key == \"chat-writes\")",
     "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\" and .label == \"Stop\")",
     "[.elements[] | select(.text == \"And the shop?\")] | length == 1",
-    "all(.elements[]; (.text // \"\") | contains(\"Waiting for the next step\") | not)"
+    "all(.elements[]; (.text // \"\") | contains(\"Waiting for the next step\") | not)",
+    "any(.elements[]; .text == \"Juno is typing\")"
   ],
   "frames": {
     "2.6": ["any(.elements[]; .key == \"chat-writes\")"]

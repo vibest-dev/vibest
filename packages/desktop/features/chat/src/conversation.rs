@@ -8,24 +8,21 @@ use std::ops::Range;
 use std::sync::Arc;
 use vibest_state::identity::{Field, RowId};
 
-use rune::{Align, Cx, El, GrowthSpec, Image, ScrollSpec, Spring, Tx, WakeKey, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
+use rune::{Align, Cx, El, GrowthSpec, Image, ScrollSpec, Spring, Tx, WakeKey, col, el, row, text};
+use rune_kit::{Kit, KitCx as _};
 use vibest_api::types::SessionMessagePart;
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
 use vibest_state::live::Writing;
-use vibest_ui::motion::{SLOW, fade};
-use vibest_ui::parts::empty_state;
-use vibest_ui::style::{
-    BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, SIZE_ICON_SM, SIZE_READ, SPACING_6, TEXT_SM,
-};
+use vibest_ui::messages;
+use vibest_ui::motion::SLOW;
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, SIZE_READ, SPACING_6, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
-use vibest_ui::{icons, messages};
 
-use crate::empty::{empty, opening};
+use crate::empty::{empty, opening, unread};
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::named::{name_of, named, picture_in};
@@ -33,7 +30,7 @@ use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
-use crate::{bot, field, request};
+use crate::{bot, field, request, to_end};
 
 /// Between the column and the pane's edges. On each side of a narrow pane it is at most this part of the width.
 pub const SIDE: f32 = SPACING_6;
@@ -102,6 +99,8 @@ pub struct Page {
     is_away: bool,
     /// Something arrived there since.
     has_new: bool,
+    /// When the person last did not see it, for what a bot said meanwhile.
+    away: bot::Away,
 }
 
 pub fn register(app: &mut Builder) {
@@ -148,6 +147,7 @@ fn let_go(app: &mut App, shown: &[RowId]) {
         .filter(|(pane, page)| page.is_read && !shown.contains(pane))
     {
         page.pictures.clear();
+        page.look(false);
     }
     let is_gone = |pane: &RowId, page: &Page| page.is_read && app[&STORE].chat(pane).is_none();
     let gone: Vec<_> = pages.extract_if(|pane, page| is_gone(pane, page)).collect();
@@ -169,8 +169,9 @@ fn follow(app: &mut App, pane: &RowId) -> bool {
     page.is_cut_off = store.is_cut_off(pane);
     let is_new = match store.bot(pane) {
         Some(bot) => {
-            let questions = store.questions(pane);
-            page.lay_bot(bot::rows(chat, &bot.name, &questions, store.writes_back(pane), now()))
+            page.look(store.visible());
+            let (questions, writes) = (store.questions(pane), store.writes_back(pane));
+            page.lay_bot(bot::rows(chat, &bot.name, &questions, writes, (page.away, now())))
         }
         None => page.lay(chat, store.chat_live(pane), store.doing(pane)),
     };
@@ -263,6 +264,14 @@ impl Page {
             self.version += 1;
         }
         is_new
+    }
+
+    /// Notes whether the person sees the end now. What was new when they came back stays marked while they read above it.
+    fn look(&mut self, is_shown: bool) {
+        let is_there = is_shown && !self.is_away;
+        if is_there || !is_shown || bot::new_ones(&self.rows) == 0 {
+            self.away.look(is_there, &self.rows, now());
+        }
     }
 
     /// The line that was opened, once there is what it opened to. One that others fold into has nothing of its own.
@@ -382,7 +391,7 @@ impl Page {
         for row in self.rows.iter().skip(lines.start).take(lines.len()) {
             let item = match &row.line {
                 Line::Item(item) => Some(item),
-                Line::Bot(bot::Line::Says { item, .. }) => Some(item.as_ref()),
+                Line::Bot(bot::Line::Says(says)) => Some(&says.item),
                 _ => None,
             };
             let files = match (item, &row.line) {
@@ -512,17 +521,21 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
         along.justify_center().child(part)
     };
     let page = app[&CHATS].pages.get(pane).filter(|page| !page.rows.is_empty());
+    let is_bot = app[&STORE].bot(pane).is_some();
     let body = match (app[&STORE].chat_unread(pane), page) {
-        (Some(why), _) => empty_state("This conversation cannot be shown", &why, &p).pb(room),
+        (Some(why), _) => unread(app, pane, &why, &k, &p).pb(room),
         (None, Some(page)) => {
-            let to_end = page
-                .is_away
-                .then(|| along_the_end(room, to_end(pane, page.has_new, &k)));
+            let to_end = page.is_away.then(|| match is_bot {
+                true if page.has_new => to_end::view_of_bot(pane, bot::new_ones(&page.rows), &k),
+                true => to_end::view_of_bot(pane, 0, &k),
+                false => to_end::view(pane, page.has_new, &k),
+            });
+            let to_end = to_end.map(|to_end| along_the_end(room, to_end));
             let above = (height - room + SIDE / 2.0).max(0.0);
             let lines = el().size(width, above).child(lines(pane, page, column, &k));
             el().size(width, height).child(lines).children(to_end)
         }
-        (None, None) if app[&STORE].chat(pane).is_none() => opening(column, &p),
+        (None, None) if app[&STORE].chat(pane).is_none() => opening(column, is_bot, &p),
         (None, None) => empty(app, pane, &k, &p).pb(room),
     };
     let page = el()
@@ -610,35 +623,11 @@ fn lines(pane: &RowId, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
             let page = page_of(app, &away);
             page.is_away = is_away;
             page.has_new &= is_away;
+            page.look(true);
             true
         })
         .child(lines);
     k.scroll_bar(list)
-}
-
-/// The way back to the end. It says when something arrived there.
-fn to_end(pane: &RowId, has_new: bool, k: &Kit) -> El {
-    let list = list_key(pane);
-    let press = move |_: &mut App, tx: &mut Tx| tx.scroll_to_bottom(list.as_str());
-    let down = |ink| icon(&icons::ARROW_DOWN, SIZE_ICON_SM).color(ink);
-    let button = match has_new {
-        true => Button::new("New")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
-            .leading_with(down)
-            .on_press(press)
-            .build(k)
-            .label("To the end, where something is new"),
-        false => IconButton::from_el_with(down)
-            .variant(IconButtonVariant::GhostMuted)
-            .help("To the end")
-            .on_press(press)
-            .build(k),
-    };
-    let button = button.h(BUTTON_SM_HEIGHT).min_w(BUTTON_SM_HEIGHT);
-    popover::raised(k, button.radius(BUTTON_SM_ROUNDED), BUTTON_SM_ROUNDED)
-        .key(format!("chat-to-end-{pane}"))
-        .transition(fade())
 }
 
 #[cfg(test)]

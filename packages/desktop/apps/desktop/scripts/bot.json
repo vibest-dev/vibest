@@ -18,7 +18,10 @@
     "all(.elements[]; .key != \"chat-try-again\")",
     "any(.elements[]; .key == \"toggle-panel\" and .label == \"Show panel\")",
     "all(.elements[]; .key != \"chat-writes\")",
-    "all(.elements[]; .key // \"\" | (startswith(\"pane-terminal-\") or startswith(\"chat-runs-\") or startswith(\"chat-context-\")) | not)"
+    "all(.elements[]; .key // \"\" | (startswith(\"pane-terminal-\") or startswith(\"chat-runs-\") or startswith(\"chat-context-\")) | not)",
+    "any(.elements[]; .key == \"chat-message-inbox:91/0\" and .label == \"Juno\")",
+    "any(.elements[]; .text == \"Enter to send, Shift + Enter for a new line\")",
+    "all(.elements[]; (.key // \"\") != \"chat-new\")"
   ],
   "frames": {
     "1.6": ["any(.elements[]; (.text // \"\") | contains(\"Gift cards are ready to read: #218.\"))"]

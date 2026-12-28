@@ -1,0 +1,25 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message": {
+      "_tag": "SessionNotFound",
+      "message": "Vibest is starting again"
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; (.text // \"\") | contains(\"Couldn't load the conversation\"))",
+    "any(.elements[]; (.text // \"\") | contains(\"Vibest is starting again\"))",
+    "any(.elements[]; .key == \"chat-read-again\")",
+    "all(.elements[]; .key != \"chat-cut-off\")"
+  ],
+  "frames": {
+    "1.4": ["any(.elements[]; .key == \"chat-read-again\")"]
+  }
+}
