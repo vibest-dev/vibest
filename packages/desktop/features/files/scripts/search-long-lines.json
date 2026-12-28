@@ -52,10 +52,11 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Pickup available at 17:00\" and (.textCut | not))",
-    "any(.elements[]; .text == \"取货时间到 17:00\" and (.textCut | not))",
-    "any(.elements[]; .text == \"The counter on the second floor is open for pickup until 17:00\" and .textCut)",
-    "any(.elements[]; .text == \"At 17:00\" and (.textCut | not))",
+    "any(.elements[]; .text == \"Pickup available at \" and (.textCut | not))",
+    "any(.elements[]; .text == \"取货时间到 \" and (.textCut | not))",
+    "any(.elements[]; .text == \"The counter on the second floor is open for pickup until \" and .textCut)",
+    "any(.elements[]; .text == \"At \" and (.textCut | not))",
+    "[.elements[] | select((.key // \"\") | endswith(\"-match\"))] | length == 4 and all(.text == \"17:00\" and (.textCut | not))",
     "any(.elements[]; .key == \"files-hit-0\" and .label == \"sign.txt:1 Pickup available at 17:00\")"
   ]
 }
