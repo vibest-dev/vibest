@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Vcs } from "@vibest/core/vcs"
-import { Effect, Layer } from "effect"
+import { Effect, Fiber, FileSystem, Layer, Path } from "effect"
+import { TestClock } from "effect/testing"
 
 const REPO = "/worktrees/feat"
 
@@ -26,6 +27,13 @@ const PATCH = [
 
 const NEW_FILE =
   "diff --git a/new.md b/new.md\nnew file mode 100644\n--- /dev/null\n+++ b/new.md\n@@ -0,0 +1,2 @@\n+hi\n+there\n"
+
+const newFile = (name: string) => NEW_FILE.replaceAll("new.md", name)
+
+const platform = Layer.merge(
+  FileSystem.layerNoop({ makeTempDirectoryScoped: () => Effect.succeed("/tmp/vibest-vcs-1") }),
+  Path.layer,
+)
 
 interface Facts {
   readonly branch?: string
@@ -71,7 +79,7 @@ const repository = (facts: Facts = {}) => {
     return answers.get(line) ?? { exitCode: 1 }
   })
 
-  return Vcs.layer.pipe(Layer.provide(layer))
+  return Vcs.layer.pipe(Layer.provide(Layer.merge(layer, platform)))
 }
 
 const run = <A, E>(facts: Facts, use: (vcs: Vcs.Interface) => Effect.Effect<A, E>) =>
@@ -158,5 +166,77 @@ describe("Vcs", () => {
           more: true,
         })
       }),
+  )
+
+  it.effect("many new files are read in two processes, and one that they do not name on its own", () =>
+    Effect.gen(function* () {
+      const files = ["a.md", "b.md", "c d.md", "nested/", 'say "hi".md']
+      const together = files.slice(0, 3)
+
+      const { layer, calls } = FakeSpawner.make((call) => {
+        if (call.line.includes("status")) return { stdout: files.map((file) => `?? ${file}\0`).join("") }
+
+        if (call.line.includes("--no-index")) return { stdout: NEW_FILE, exitCode: 1 }
+
+        if (call.env?.GIT_INDEX_FILE !== "/tmp/vibest-vcs-1/index") return { stdout: "\n" }
+
+        if (call.line.includes("--numstat")) return { stdout: together.map((file) => `2\t0\t${file}\0`).join("") }
+
+        return { stdout: call.line.includes("--unified=3") ? together.map(newFile).join("") : "" }
+      })
+
+      const vcs = yield* Effect.provide(Vcs.Service, Vcs.layer.pipe(Layer.provide(Layer.merge(layer, platform))))
+
+      const listed = yield* vcs.status(REPO)
+      assert.deepStrictEqual(
+        listed.map(({ file, additions }) => [file, additions]),
+        [
+          ["a.md", 2],
+          ["b.md", 2],
+          ["c d.md", 2],
+          ["nested/", 0],
+          ['say "hi".md', 2],
+        ],
+      )
+      assert.deepStrictEqual(
+        calls.flatMap((call) => (/ add | diff /.test(call.line) ? [call.args.at(-1)] : [])),
+        ["--pathspec-file-nul", "-z", 'say "hi".md'],
+      )
+
+      const changed = yield* vcs.diff(REPO, "working", {})
+      assert.deepStrictEqual(
+        changed.map(({ patch }) => patch),
+        [...together.map(newFile), "", NEW_FILE],
+      )
+    }),
+  )
+
+  it.effect("at most four git processes run at once, however many ask", () =>
+    Effect.gen(function* () {
+      const running = { now: 0, most: 0 }
+
+      const { layer } = FakeSpawner.make(() =>
+        Effect.gen(function* () {
+          running.now++
+          running.most = Math.max(running.most, running.now)
+          yield* Effect.sleep("10 millis")
+          running.now--
+
+          return { stdout: "\n" }
+        }),
+      )
+
+      const asked = yield* Vcs.Service.pipe(
+        Effect.flatMap((vcs) =>
+          Effect.forEach(Array.from({ length: 10 }), () => vcs.info(REPO), { concurrency: "unbounded" }),
+        ),
+        Effect.provide(Vcs.layer.pipe(Layer.provide(Layer.merge(layer, platform)))),
+        Effect.forkChild,
+      )
+
+      yield* TestClock.adjust("1 second")
+      assert.lengthOf(yield* Fiber.join(asked), 10)
+      assert.strictEqual(running.most, 4)
+    }),
   )
 })
