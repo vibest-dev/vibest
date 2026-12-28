@@ -16,6 +16,9 @@
       "key": "new-session-github.com/acme/vibest"
     }
   ],
+  "frames": {
+    "2.4": ["any(.elements[]; .text == \"Start an agent\")"]
+  },
   "expect": [
     "any(.elements[]; .key == \"new-terminal\")",
     "any(.elements[]; .key == \"harness-pi\" and .disabled != true)",
