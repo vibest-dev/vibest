@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { BotMessages } from "@vibest/core/bot/messages"
 import { databaseWithBusAndSql, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { PI } from "@vibest/core/fakes/harnesses"
@@ -54,6 +55,7 @@ const layer = Transcript.layer.pipe(
     FileSystem.layerNoop({ exists: () => Effect.sync(() => disk.hasRecord) }),
     Layer.mock(Harnesses.Service, { all: [pi], find: () => pi }),
     Layer.mock(HarnessHost.Service, {}),
+    Layer.mock(BotMessages.Service, {}),
     attachments,
     ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home/u" })),
   ]),

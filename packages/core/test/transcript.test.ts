@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { BotMessages } from "@vibest/core/bot/messages"
 import { Bus } from "@vibest/core/bus"
 import { PI } from "@vibest/core/fakes/harnesses"
 import { openMessages } from "@vibest/core/fakes/transcript"
@@ -91,6 +92,7 @@ const transcript = Transcript.layer.pipe(
       }),
       Layer.mock(SessionStore.Service, {
         executionsSince: () => Effect.succeed([]),
+        getSession: () => Effect.succeed(undefined),
         environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
         sessionIdentity: (id: string) =>
           Effect.succeed(
@@ -107,6 +109,7 @@ const transcript = Transcript.layer.pipe(
               : undefined,
           ) as never,
       }),
+      Layer.mock(BotMessages.Service, {}),
       Layer.mock(InboxStore.Service, {}),
       Layer.mock(Attachments.Service, {}),
       Layer.mock(Harnesses.Service, { all: [definition], find: (id) => (id === "fake" ? definition : undefined) }),
