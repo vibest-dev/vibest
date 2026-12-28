@@ -49,6 +49,27 @@ describe("the selected row of a list", () => {
     expect(looks).toBe(0)
   })
 
+  it("passes over the rows that take no mark, and starts again at the first that does", () => {
+    const selection = new RowSelection<string>(
+      (row) => row,
+      (row) => !row.endsWith(":"),
+    )
+
+    const rows = ["a:", "a1", "b:", "b1", "b2"]
+
+    selection.follow(rows)
+    expect(selection.row).toBe("a1")
+    selection.select(selection.index - 1)
+    expect(selection.row).toBe("a1")
+    selection.select(selection.index + 1)
+    expect(selection.row).toBe("b1")
+    selection.select(selection.index + 1)
+    selection.restart()
+    selection.follow([...rows])
+    expect(selection.row).toBe("a1")
+    expect(selection.pick("b:")).toBeUndefined()
+  })
+
   it("picks a row by its key, and keeps the selection for a key that is gone", () => {
     const selection = selectionOf("a", "b")
 
