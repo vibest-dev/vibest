@@ -287,12 +287,23 @@ func checkErr(t *testing.T, h *harness, args []string, status, body, want string
 func TestResourceListsHarnessAndAgentMatchQueriesAndTransforms(t *testing.T) {
 	h := newHarness(t, false)
 	data := `[{"harnessId":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]`
-	out, req := h.mockOne(t, []string{"harness", "ls", "--environment", peerEnvironmentID}, "200 OK", `{"data":`+data+`,"cursor":{}}`)
-	if out.Code != 0 || req.Route != "/api/harness" || req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != `{"data":`+data+`,"cursor":{}}`+"\n" {
+	afterLogin := strings.Replace(data, `{"type":"missing","message":"pi is not on PATH"}`, `{"type":"available"}`, 1)
+	page := func(rows string) *mockStep { return ok200(`{"data":` + rows + `,"cursor":{}}`) }
+	out, reqs := h.mockScript(t, []string{"harness", "ls", "--environment", peerEnvironmentID}, page(data), ok200("{}"), page(afterLogin))
+	if out.Code != 0 || len(reqs) != 3 || reqs[1].Route != "/api/harness/pi" || reqs[2].Route != "/api/harness" || out.Stdout != `{"data":`+afterLogin+`,"cursor":{}}`+"\n" {
+		t.Errorf("%+v %+v", out, reqs)
+	}
+	for _, req := range reqs {
+		if req.Headers[sock.HeaderEnvironmentID] != peerEnvironmentID {
+			t.Errorf("%+v", req)
+		}
+	}
+	out, req := h.mockOne(t, []string{"harness", "ls"}, "200 OK", `{"data":`+afterLogin+`,"cursor":{}}`)
+	if out.Code != 0 || req.Route != "/api/harness" || out.Stdout != `{"data":`+afterLogin+`,"cursor":{}}`+"\n" {
 		t.Errorf("%+v %+v", out, req)
 	}
 	models := `{"data":[{"modelId":"m","name":"M","default":true,"provider":"p"}],"cursor":{}}`
-	out, reqs := h.mockScript(t, []string{"harness", "models", "pi", "--environment", peerEnvironmentID}, ok200(pingReply(true)), ok200(models))
+	out, reqs = h.mockScript(t, []string{"harness", "models", "pi", "--environment", peerEnvironmentID}, ok200(pingReply(true)), ok200(models))
 	if out.Code != 0 || len(reqs) != 2 || reqs[1].Route != "/api/harness/pi/model" || reqs[1].Headers[sock.HeaderEnvironmentID] != peerEnvironmentID || out.Stdout != models+"\n" {
 		t.Errorf("%+v %+v", out, reqs)
 	}

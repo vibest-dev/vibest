@@ -338,14 +338,13 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 		return usable
 	}
 	var rows api.HarnessListResponse
-	if err := client.GetJSON(api.EndpointHarnessList.Path, &rows); err != nil {
+	err := client.GetJSON(api.EndpointHarnessList.Path, &rows)
+	if err == nil {
+		rows, err = listAfterReadingLoginPathAgain(client, rows)
+	}
+	if err != nil {
 		r.unanswered(&r.harnessLines, "- ", "harnesses", "vibestd did not answer the harness list")
 		return usable
-	}
-	if outdated := outdatedAmong(rows.Data); len(outdated) > 0 {
-		if again, err := listAfterReadingLoginPathAgain(client, outdated); err == nil {
-			rows = again
-		}
 	}
 	for _, row := range rows.Data {
 		if row.Status.Available != nil {

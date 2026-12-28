@@ -96,14 +96,9 @@ func usableHarnesses(client *api.Client) ([]api.HarnessInfo, []string, error) {
 		return nil, nil, err
 	}
 	found, labels, help := usableAmong(rows.Data)
-	missing := slices.IndexFunc(rows.Data, func(row api.HarnessInfo) bool { return row.Status.Missing != nil })
-	unusable := outdatedAmong(rows.Data)
-	if len(unusable) == 0 && missing >= 0 {
-		unusable = []string{rows.Data[missing].HarnessId}
-	}
-	if len(found) == 0 && len(unusable) > 0 {
+	if len(found) == 0 {
 		var err error
-		if rows, err = listAfterReadingLoginPathAgain(client, unusable); err != nil {
+		if rows, err = listAfterReadingLoginPathAgain(client, rows); err != nil {
 			return nil, nil, err
 		}
 		found, labels, help = usableAmong(rows.Data)
@@ -114,25 +109,26 @@ func usableHarnesses(client *api.Client) ([]api.HarnessInfo, []string, error) {
 	return found, labels, nil
 }
 
-func outdatedAmong(rows []api.HarnessInfo) []string {
-	var ids []string
+func firstThatCannotStart(rows []api.HarnessInfo) string {
 	for _, row := range rows {
-		if row.Status.Outdated != nil {
-			ids = append(ids, row.HarnessId)
+		if row.Status.Missing != nil || row.Status.Outdated != nil {
+			return row.HarnessId
 		}
 	}
-	return ids
+	return ""
 }
 
-func listAfterReadingLoginPathAgain(client *api.Client, unusable []string) (api.HarnessListResponse, error) {
-	var rows api.HarnessListResponse
-	for _, id := range unusable {
-		if err := client.GetJSON(harnessGetPath(id), new(api.HarnessInfo)); err != nil {
-			return rows, err
-		}
+func listAfterReadingLoginPathAgain(client *api.Client, rows api.HarnessListResponse) (api.HarnessListResponse, error) {
+	id := firstThatCannotStart(rows.Data)
+	if id == "" {
+		return rows, nil
 	}
-	err := client.GetJSON(api.EndpointHarnessList.Path, &rows)
-	return rows, err
+	var again api.HarnessListResponse
+	if _, err := client.Answer("GET", harnessGetPath(id), nil, nil); err != nil {
+		return again, err
+	}
+	err := client.GetJSON(api.EndpointHarnessList.Path, &again)
+	return again, err
 }
 
 func usableAmong(rows []api.HarnessInfo) ([]api.HarnessInfo, []string, string) {

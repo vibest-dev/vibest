@@ -66,9 +66,8 @@ func (w *firstRunWorld) answer(method, path, body string) (int, string) {
 		w.loginPathReads++
 		maps.Copy(w.harnesses, w.onNewLoginPath)
 		return 200, harnessRow("claude", w.harnesses["claude"])
-	case "/api/harness/pi", "/api/harness/agy":
-		id := strings.TrimPrefix(path, "/api/harness/")
-		return 200, harnessRow(id, w.harnesses[id])
+	case "/api/harness/agy":
+		return 200, harnessRow("agy", w.harnesses["agy"])
 	case "/api/experimental/harness/agy/setup":
 		if method == "POST" {
 			w.harnesses["agy"] = available
