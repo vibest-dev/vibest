@@ -406,10 +406,11 @@ jobs:
         working-directory: packages/desktop
         env:
           SIGNED: ${{ steps.apple.outputs.signed }}
-          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
-          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID || vars.APPLE_NOTARY_KEY_ID }}
-          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID || vars.APPLE_NOTARY_ISSUER_ID }}
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY || vars.APPLE_SIGN_IDENTITY }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID || vars.APPLE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID || vars.APPLE_NOTARY_ISSUER_ID }}
         run: |
+          unset APPLE_SIGN_IDENTITY RUNE_BUNDLE_SIGN_IDENTITY APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_PROFILE
           args=(
             bundle
             -p vibest-desktop
@@ -425,7 +426,9 @@ jobs:
           )
           if [ "$SIGNED" = true ]; then
             export APPLE_NOTARY_KEY="$RUNNER_TEMP/notary.p8"
-            args+=(--sign-identity "$APPLE_SIGN_IDENTITY" --notarize)
+            export APPLE_NOTARY_KEY_ID="$NOTARY_KEY_ID"
+            export APPLE_NOTARY_ISSUER_ID="$NOTARY_ISSUER_ID"
+            args+=(--sign-identity "$SIGN_IDENTITY" --notarize)
           fi
           "$RUNNER_TEMP/desktop-build/rune" "${args[@]}"
 
