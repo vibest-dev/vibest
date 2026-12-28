@@ -20,9 +20,10 @@ use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
 use vibest_state::model::mark_away;
+use vibest_state::news::{News, news_of, runs_news_of};
 use vibest_state::watch::{
-    List, News, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, news_of, projects_read,
-    read_ended, runs_news_of, sessions_read, statuses_read, with_inventory,
+    List, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, projects_read, read_ended,
+    sessions_read, statuses_read, with_inventory,
 };
 
 pub const CONNECTING: &str = "Connecting…";

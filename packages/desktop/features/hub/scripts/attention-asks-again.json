@@ -23,29 +23,29 @@
   "after": {
     "POST /api/experimental/session/ses_000000000020FixtureFixture/permission/req_1/reply": [
       {
-        "answers": {
-          "GET /api/experimental/session/ses_000000000020FixtureFixture/permission": {
-            "data": [
-              {
-                "id": "req_2",
-                "action": "command",
-                "title": "Run the migration",
-                "detail": "pnpm db:migrate",
-                "facts": [],
-                "always": null
-              }
-            ],
-            "cursor": {}
-          }
-        }
-      },
-      {
         "type": "permission.replied",
         "data": {
           "sessionId": "ses_000000000020FixtureFixture",
           "requestId": "req_1"
         },
         "eventId": "evt_0000000000a3FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      {
+        "type": "permission.asked",
+        "data": {
+          "sessionId": "ses_000000000020FixtureFixture",
+          "permission": {
+            "id": "req_2",
+            "action": "command",
+            "title": "Run the migration",
+            "detail": "pnpm db:migrate",
+            "facts": [],
+            "always": null
+          }
+        },
+        "eventId": "evt_0000000000a4FixtureFixture",
         "createdAt": 1799999999000,
         "environmentId": "00000000-0000-4000-8000-000000000001"
       }

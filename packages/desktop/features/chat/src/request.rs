@@ -99,12 +99,9 @@ pub fn entry(app: &App, pane: &Field) -> String {
 /// and the words of the page Attention for a request that was answered elsewhere.
 pub fn follow(app: &mut App, pane: &Field, tx: &mut Tx) -> (bool, Option<String>) {
     let asks = match pane {
-        Field::Answer { row } => app[&STORE].all_asked(row),
+        Field::Answer { row } => app[&STORE].still_asked(row),
         Field::Start { .. } => return (false, None),
-        Field::Message { row } => match app[&STORE].chat(row) {
-            Some(chat) => &chat.asks,
-            None => return (false, None),
-        },
+        Field::Message { row } => app[&STORE].all_asked(row),
     };
     let (many, old) = (asks.len(), app[&CARDS].open.get(pane));
     let is_same = old.map(|card| card.ask.id()) == asks.first().map(Ask::id);

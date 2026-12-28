@@ -8,8 +8,8 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
 use vibest_api::{Error, Target};
 use vibest_state::model::environment_down;
+use vibest_state::news::News;
 use vibest_state::panel_tabs::{PanelTab, WorkflowRef};
-use vibest_state::watch::News;
 use vibest_state::workflow::{Run, Status, sort};
 
 use crate::live::now;

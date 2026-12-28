@@ -53,6 +53,7 @@ use vibest_state::groups::{
     ProjectGroup, ProjectMember, active_project_member, by_creation, folder_key, main_session, project_groups,
 };
 use vibest_state::model::{Session, is_connected};
+use vibest_state::news::News;
 use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
@@ -60,7 +61,7 @@ use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions};
 use vibest_state::splits::{Item, Splits};
 use vibest_state::start::Chosen;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
-use vibest_state::watch::{List, News, pending_environments, reading, why_unread};
+use vibest_state::watch::{List, pending_environments, reading, why_unread};
 
 use crate::cores::{Cores, Refusal};
 use crate::exec::Exec;
@@ -229,7 +230,7 @@ pub struct Store {
     models: HashMap<chat_controls::ModelsOf, Vec<HarnessModel>>,
     /// The messages that came back and are not in their fields yet, each with its pane.
     returned: Vec<(Field, Letter)>,
-    /// What the agents ask that wait in their terminals, by the key of a pane.
+    /// What the agents ask, by the key of a pane.
     asked: HashMap<RowId, asked::Asked>,
     /// What changes of the conversations.
     news: broadcast::Sender<News>,

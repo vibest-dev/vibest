@@ -169,11 +169,11 @@ Text appears while Claude Code, Pi and OpenCode write it. A conversation with no
 read the record, or the machine is away. When its Vibest is too old for the chat, the pane says instead of the field that
 "Chat needs a newer Vibest on studio." and has a button to the terminal, which goes on working.
 
-What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. As
-long as it is open, the field takes the answer in one's own words; what stood in it before stays a message, as does one
-that is taken back. Each question keeps its own words, and they take the place of its one choice. Words that did not get
-through are still in the field. The card goes away when it was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its
-terminal".
+What an agent asks is a card above the field: a permission, a question or a plan, with the answers the agent offers. It
+is there as soon as the agent asks, here and in Attention. As long as it is open, the field takes the answer in one's own
+words; what stood in it before stays a message, as does one that is taken back. Each question keeps its own words, and
+they take the place of its one choice. Words that did not get through are still in the field. The card goes away when it
+was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its terminal".
 
 While agents that a main agent started work or need you, or one of its to-dos is open, a quiet line above the field
 says so: "3 agents · 2 working · 1 needs you", "Run the tests · 2 of 5". Where it is narrow, the agents are cut first
