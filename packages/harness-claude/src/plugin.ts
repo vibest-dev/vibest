@@ -664,27 +664,6 @@ export function register(on: On) {
     return result
   })
 
-  on("session.compact", async ($, e, next) => {
-    if (e.agentId !== undefined || e.trigger === "precompute") return next(e)
-    const host = nativeHost($)
-
-    if (!(await identity(host).catch(() => undefined))) return next(e)
-
-    const say = (running: boolean) =>
-      void inOrder(() => report(host, hookRoute("claude", "prompt"), { type: "compaction", running }))
-
-    say(true)
-
-    try {
-      return await next(e)
-    } catch (cause) {
-      notCompacted = messageOf(cause)
-      throw cause
-    } finally {
-      say(false)
-    }
-  })
-
   on("turn.start", async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
     const host = nativeHost($)
