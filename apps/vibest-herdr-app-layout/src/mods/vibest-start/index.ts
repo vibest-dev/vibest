@@ -1,3 +1,4 @@
+import { ago } from "@vibest/state/automations"
 import { lastSpoke } from "@vibest/state/earlier"
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
 import { fullName } from "@vibest/state/project-groups"
@@ -6,7 +7,6 @@ import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable,
 import {
   type EnvironmentPlace,
   isDisconnected,
-  relativeTime,
   type VibestHarness,
   type VibestSession,
 } from "@vibest/state/vibest-model"
@@ -303,7 +303,7 @@ export default class Start extends View {
           .flex_none()
           .text_size(META)
           .text_color(t.dim)
-          .child(`${harnessVisual(session.harness, this.known).label} · ${relativeTime(lastSpoke(session), now)}`),
+          .child(`${harnessVisual(session.harness, this.known).label} · ${ago(lastSpoke(session), now)}`),
       )
   }
 
