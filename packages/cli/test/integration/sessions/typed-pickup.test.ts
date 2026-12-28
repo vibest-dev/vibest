@@ -21,6 +21,7 @@ const idleGrok = Effect.gen(function* () {
   yield* sessions.check(id)
   yield* settled
   yield* rt.updateAgent(id, (agent) => ({ ...agent, registerPrompt: false }))
+  yield* TestClock.adjust("6 minutes")
   const who = { id, harness: "grok", process: yield* sessionStore.currentProcessId(id) }
 
   const typed = untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
@@ -102,6 +103,29 @@ describe.concurrent("a message typed into a harness", () => {
         yield* grok.ends("done")
       }
 
+      assert.deepStrictEqual(yield* grok.waiting, [])
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
+    "a notice waits while the person talks in the terminal, and is typed by itself once they have been quiet for five minutes",
+    Effect.gen(function* () {
+      const rt = yield* FakeRuntime
+      const grok = yield* idleGrok
+      const notice = noticeEnvelope("a helper stopped")
+      yield* grok.reports("how far is it?")
+      yield* grok.ends("half way")
+      yield* grok.queue("a helper stopped")
+      yield* grok.typed
+      assert.deepStrictEqual(yield* grok.waiting, [notice])
+      assert.notStrictEqual((yield* rt.callsTo("send")).at(-1)?.text, notice)
+
+      yield* TestClock.adjust("6 minutes")
+      yield* untilVirtual(rt.callsTo("send"), (calls) => calls.at(-1)?.text === notice)
+      yield* grok.typed
+      yield* grok.reports(notice)
+      yield* grok.ends("seen")
       assert.deepStrictEqual(yield* grok.waiting, [])
     }),
     { hooked: ["grok"] },

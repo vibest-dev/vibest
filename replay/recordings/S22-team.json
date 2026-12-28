@@ -18,7 +18,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+                  "text": "Re: att_e2e \"do this\"\nStart one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
                   "type": "text"
                 }
               ],
@@ -156,7 +156,7 @@
             {
               "content": [
                 {
-                  "text": "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+                  "text": "Re: att_e2e \"do this\"\nStart one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
                   "type": "text"
                 }
               ],
@@ -325,7 +325,7 @@
             {
               "content": [
                 {
-                  "text": "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+                  "text": "Re: att_e2e \"do this\"\nStart one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
                   "type": "text"
                 }
               ],
@@ -522,7 +522,7 @@
             {
               "content": [
                 {
-                  "text": "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+                  "text": "Re: att_e2e \"do this\"\nStart one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
                   "type": "text"
                 }
               ],
@@ -892,7 +892,7 @@
             {
               "content": [
                 {
-                  "text": "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+                  "text": "Re: att_e2e \"do this\"\nStart one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
                   "type": "text"
                 }
               ],
@@ -1139,7 +1139,7 @@
             {
               "content": [
                 {
-                  "text": "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+                  "text": "Re: att_e2e \"do this\"\nStart one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
                   "type": "text"
                 }
               ],
@@ -1414,7 +1414,7 @@
             {
               "content": [
                 {
-                  "text": "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+                  "text": "Re: att_e2e \"do this\"\nStart one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
                   "type": "text"
                 }
               ],
@@ -1717,7 +1717,7 @@
             {
               "content": [
                 {
-                  "text": "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+                  "text": "Re: att_e2e \"do this\"\nStart one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
                   "type": "text"
                 }
               ],

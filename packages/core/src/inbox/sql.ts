@@ -11,6 +11,7 @@ import type { SqlClient, Statement } from "effect/sql"
 import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
 import {
+  BOT_RUNTIME,
   type InboxSql as InboxColumns,
   localSessionOf,
   type NewInboxRow,
@@ -21,8 +22,9 @@ import {
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
+import { ROOT_FIRST_INPUT } from "../session/system-prompt.ts"
 import { newestStep, taskMessages } from "../workflow/sql.ts"
-import { holds } from "./spill.ts"
+import { holds, SPILLED } from "./spill.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
@@ -313,7 +315,57 @@ export type Answered = Pick<Attention.Info, "attentionId" | "summary">
 const answer = (item: Answered, text: string) =>
   `Re: ${item.attentionId} "${item.summary.replace(/\s+/g, " ")}"\n${text}`
 
+const ANSWER = 'Re: att_* "*'
+
 export const withoutItemId = (text: string) => text.replace(/^Re: att_\w+ (?=")/, "Re: ")
+
+export const typedByPerson = (sql: SqlClient.SqlClient) => sql`e.typed IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = e.session_id
+    AND m.recipient_execution_id = e.id AND instr(e.typed, m.text) > 0)`
+
+export type Talk = { readonly startedAt: number; readonly endedAt: number | null }
+
+export const lastTalk = (sql: SqlClient.SqlClient, sessionId: string, silentPrompts: ReadonlyArray<string>) =>
+  sql<Talk>`SELECT e.allocated_at AS started_at, e.ended_at FROM execution e
+    JOIN session s ON s.id = e.session_id AND s.parent_session_id IS NULL AND s.origin_environment_id IS NULL
+      AND s.runtime != ${BOT_RUNTIME}
+    JOIN process running ON running.session_id = s.id AND running.id = s.process_id
+      AND running.placed_at IS NOT NULL AND running.ended_at IS NULL
+    WHERE e.session_id = ${sessionId} AND (
+      EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = e.session_id AND m.recipient_execution_id = e.id
+        AND m.sender_type = 'user' AND m.text NOT GLOB ${ANSWER} AND m.text != ${ROOT_FIRST_INPUT})
+      OR (${typedByPerson(sql)} AND instr(e.typed, ${SPILLED}) = 0)
+      OR (e.typed IS NULL AND e.started_at IS NOT NULL
+        AND EXISTS (SELECT 1 FROM process p WHERE p.session_id = e.session_id AND p.id = e.process_id
+          AND ${sql.in("p.harness", silentPrompts)})
+        AND NOT EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = e.session_id
+          AND m.recipient_execution_id = e.id)))
+    ORDER BY e.id DESC LIMIT 1`.pipe(Effect.map(([talk]) => talk))
+
+export const repliesTo = (sql: SqlClient.SqlClient, sessionId: string, talk: Talk) => {
+  const asked = (at: Statement.Fragment) =>
+    sql`${at} BETWEEN ${talk.startedAt} AND min(m.enqueued_at, coalesce(${talk.endedAt}, m.enqueued_at))`
+
+  return sql<{ id: number }>`SELECT m.id FROM inbox m
+    WHERE m.recipient_session_id = ${sessionId} AND m.status = 'pending' AND m.sender_session_id != ${sessionId}
+      AND (EXISTS (SELECT 1 FROM inbox a WHERE a.sender_session_id = ${sessionId}
+          AND a.recipient_session_id = m.sender_session_id AND ${asked(sql`a.enqueued_at`)})
+        OR EXISTS (SELECT 1 FROM outbox o WHERE o.session_id = ${sessionId}
+          AND o.recipient_session_id = m.sender_session_id AND ${asked(sql`o.created_at`)}))`.pipe(
+    Effect.map((rows) => new Set(rows.map(({ id }) => id))),
+  )
+}
+
+export const linkedDuring = (bus: Bus.Interface, sessionId: string, talk: Talk) =>
+  Effect.map(
+    bus.storedOf(sessionId, [SessionEvent.Linked]),
+    (links) =>
+      new Set(
+        links
+          .filter(({ created }) => created >= talk.startedAt && created <= (talk.endedAt ?? created))
+          .map(({ data }) => sendingSession({ type: "session", ...data.to })),
+      ),
+  )
 
 export const queueSend = (
   sql: SqlClient.SqlClient,

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./check": "./src/check.ts",
+    "./fake-model": "./src/fake-model.ts",
     "./main": "./src/main.ts",
     "./runner/run": "./src/runner/run.ts",
     "./scenarios/hc": "./src/scenarios/hc.ts",

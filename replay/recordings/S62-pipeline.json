@@ -18,7 +18,7 @@
                   "cache_control": {
                     "type": "ephemeral"
                   },
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -156,7 +156,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -342,7 +342,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -573,7 +573,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -836,7 +836,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -1716,7 +1716,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -2080,7 +2080,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -12829,7 +12829,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -13194,7 +13194,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -14014,7 +14014,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -14868,7 +14868,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -19536,7 +19536,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -20768,7 +20768,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -21273,7 +21273,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -21801,7 +21801,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -22502,7 +22502,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -23094,7 +23094,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -26583,7 +26583,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -27227,7 +27227,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
@@ -27903,7 +27903,7 @@
             {
               "content": [
                 {
-                  "text": "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+                  "text": "Re: att_e2e \"do this\"\nAdd a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
                   "type": "text"
                 }
               ],
