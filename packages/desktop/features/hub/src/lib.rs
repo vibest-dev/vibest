@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
 //! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
-//! itself.
+//! itself. The tab Attention of a project's panel is that page for one project.
 
 #![forbid(unsafe_code)]
 
@@ -14,8 +14,9 @@ use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
-use vibest_state::identity::RowId;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_data::LOADING;
+use vibest_state::panel_tabs::PanelTab;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::messages;
 use vibest_ui::parts::{empty_state, raised};
@@ -28,7 +29,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-pub use attention::show_ask;
+pub use attention::{show_ask, tab};
 
 const PAGE_X: f32 = SPACING_4;
 const LIST_WIDTH: f32 = SIZE_LIST;
@@ -39,6 +40,10 @@ const TILE: f32 = SIZE_TILE;
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
     ("attention", |app| app[&STORE].open(Page::Attention)),
+    ("attention-tab", |app| {
+        app[&STORE].open(Page::Project(ProjectKey::repository("h/focus")));
+        app[&STORE].show_tab(PanelTab::Attention);
+    }),
     ("automation", |app| app[&STORE].open(Page::Automation)),
 ];
 
@@ -102,7 +107,7 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
                 .wrap()
                 .w_full(),
         )
-        .children(unread(app, list, &p))
+        .children(unread(unread_lines(&store.snapshot().state, list), &p))
         .child(body);
     col()
         .w_full()
@@ -195,11 +200,10 @@ fn line(words: impl Into<String>, p: &Palette) -> El {
     text(words.into()).font(TEXT_SM).color(p.foreground)
 }
 
-/// A line for each machine that could not say its part of a list.
-fn unread(app: &App, list: &List, p: &Palette) -> Vec<El> {
-    let lines = unread_lines(&app[&STORE].snapshot().state, list).into_iter();
+/// The lines of the machines that could not say their part of a list.
+fn unread(lines: Vec<String>, p: &Palette) -> Vec<El> {
     let line = |why: String| text(why).font(TEXT_XS).color(p.destructive_foreground).wrap().w_full();
-    lines.map(line).map(selectable).collect()
+    lines.into_iter().map(line).map(selectable).collect()
 }
 
 fn note(words: impl Into<String>, p: &Palette) -> El {

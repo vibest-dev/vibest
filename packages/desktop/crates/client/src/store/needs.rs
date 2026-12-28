@@ -2,8 +2,11 @@
 //!
 //! What needs the person, over all projects: the list of the page Attention, and the command that goes to the next.
 
+use std::collections::{BTreeMap, HashSet};
+
 use vibest_state::Session;
 use vibest_state::focus::{Needed, Waiting, needed, waiting};
+use vibest_state::identity::ProjectKey;
 
 use super::{AskKey, Page, Store, ask_key, open_asks};
 
@@ -34,12 +37,24 @@ impl Store {
 
     /// Works out how many stand there and which agents do, once for each change and not on every frame.
     pub(super) fn follow_waiting(&mut self) {
-        let all = self.waiting();
-        let agents = all.iter().filter_map(|each| match each {
-            Waiting::Agent { session, .. } => Some(session.key()),
-            Waiting::Item(_) => None,
-        });
-        (self.waiting_agents, self.attention) = (agents.collect(), all.len());
+        let (mut count, mut agents) = (BTreeMap::new(), HashSet::new());
+        for each in self.waiting() {
+            *count.entry(each.group().key.clone()).or_default() += 1;
+            if let Waiting::Agent { session, .. } = each {
+                agents.insert(session.key());
+            }
+        }
+        (self.attention, self.waiting_agents) = (count, agents);
+    }
+
+    /// How many stand on the page Attention.
+    pub fn attention_count(&self) -> usize {
+        self.attention.values().sum()
+    }
+
+    /// How many of them are of one project.
+    pub fn attention_in(&self, project: &ProjectKey) -> usize {
+        self.attention.get(project).copied().unwrap_or_default()
     }
 
     /// Goes on from the one with the keyboard to the one after it, so that a question can be left for later, and from the

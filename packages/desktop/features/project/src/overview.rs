@@ -21,6 +21,7 @@ use vibest_ui::changed::line_counts;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -257,7 +258,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
             .hover_group()
             .child(
                 text(label)
-                    .font(TEXT_XS)
+                    .font(TEXT_XS_MEDIUM)
                     .color(p.muted_foreground)
                     .group_color(p.foreground),
             )
@@ -272,7 +273,7 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
         };
         jump("overview-issues", label, PanelTab::Issues)
     });
-    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_XS).color(p.muted_foreground));
+    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_XS_MEDIUM).color(p.muted_foreground));
     row()
         .key("overview-elsewhere")
         .px(LIST_ROW_PADDING)

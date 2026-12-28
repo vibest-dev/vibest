@@ -145,6 +145,9 @@ pub struct PanelState {
     pub flipped: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub changes_list_hidden: bool,
+    /// Whether it was given the tab Attention. One that was saved before there was that tab gets it once.
+    #[serde(default)]
+    pub attention_added: bool,
 }
 
 impl Default for PanelState {
@@ -164,6 +167,7 @@ impl Default for PanelState {
             issues_view: IssuesView::Board,
             flipped: vec![],
             changes_list_hidden: false,
+            attention_added: true,
         }
     }
 }
@@ -200,6 +204,18 @@ impl PanelState {
     }
     pub fn focused_mut(&mut self) -> &mut Place {
         self.layout.focused_mut()
+    }
+
+    /// Puts the tab Attention after Overview, the first time alone: closed, it stays closed.
+    pub fn add_attention(&mut self) {
+        let tab = PanelItem::Tab(PanelTab::Attention);
+        if std::mem::replace(&mut self.attention_added, true) || self.layout.place_of(&tab).is_some() {
+            return;
+        }
+        if let Some(place) = self.layout.places.values_mut().find(|place| place.pinned()) {
+            place.tabs.insert(1, tab);
+            place.selected += usize::from(place.selected > 0);
+        }
     }
 
     fn previews(&self, item: &PanelItem) -> bool {

@@ -27,7 +27,6 @@ use vibest_client::store::{Event, Page, Store};
 use vibest_state::chat::Doing;
 use vibest_state::composer::{Attached, Letter};
 
-use asked::{permission, replied};
 use playing::{store_running, until};
 
 const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
@@ -153,28 +152,6 @@ async fn tell(vibestd: &FakeVibestd, store: &Store, event: Value) {
     vibestd.data().after.insert(stop, vec![event]);
     let target = Target::environment(LOCAL);
     store.client().session_stop(&target, ID).await.unwrap();
-}
-
-#[tokio::test]
-async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
-    let mut asks = fixture();
-    asks["answers"][format!("GET {CHAT}/permission")] = json!({ "data": [permission("req_1")], "cursor": {} });
-    let whole = message(&mut page(), "c41:612").clone();
-    asks["answers"][format!("GET {CHAT}/message/c41%3A612")] = json!({ "data": whole });
-    let (vibestd, mut store, woken, pane) = store_over(&asks).await;
-    shows(&mut store, &woken, |store| store.asked(&pane).is_some()).await;
-    assert_eq!(store.chat(&pane).unwrap().messages.len(), 5);
-
-    store.read_chat_part(&pane, "c41:2210");
-    shows(&mut store, &woken, |store| store.chat_part(&pane, "c41:2210").is_some()).await;
-
-    let reply = format!("POST {CHAT}/permission/req_1/reply");
-    vibestd.data().answers.insert(reply.clone(), json!(""));
-    vibestd.data().after.insert(reply.clone(), vec![replied("req_1")]);
-    let yes = store.asked(&pane).unwrap().offers().remove(0);
-    store.reply(&pane, "req_1", yes.reply(None));
-    shows(&mut store, &woken, |store| store.asked(&pane).is_none()).await;
-    assert_eq!(vibestd.asked(&reply)[0].body, Some(json!({ "decision": "once" })));
 }
 
 #[tokio::test]

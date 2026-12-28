@@ -1,14 +1,14 @@
-//! What the agent asks: the lists that are read once, and the events that change them.
+//! What the agent of a conversation asks: the lists that are read once, the events that change them, and the answers.
 
 use super::*;
 
 /// What the agent asks before it runs a command.
-pub fn permission(id: &str) -> Value {
+fn permission(id: &str) -> Value {
     json!({ "id": id, "action": "command", "title": "Push", "detail": "git push", "facts": [], "always": null })
 }
 
 /// That it was answered.
-pub fn replied(id: &str) -> Value {
+fn replied(id: &str) -> Value {
     event("permission.replied", json!({ "sessionId": ID, "requestId": id }))
 }
 
@@ -71,4 +71,35 @@ async fn a_question_stands_in_attention_beside_the_item_of_its_agent_while_that_
     tell(&vibestd, &store, asked).await;
     shows(&mut store, &woken, |store| stands(store) == (2, 1)).await;
     assert_eq!(vibestd.asked(&list).len(), 1);
+}
+
+#[tokio::test]
+async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
+    let mut asks = fixture();
+    asks["answers"][format!("GET {CHAT}/permission")] = json!({ "data": [permission("req_1")], "cursor": {} });
+    let whole = message(&mut page(), "c41:612").clone();
+    asks["answers"][format!("GET {CHAT}/message/c41%3A612")] = json!({ "data": whole });
+    let (vibestd, mut store, woken, pane) = store_over(&asks).await;
+    shows(&mut store, &woken, |store| store.asked(&pane).is_some()).await;
+    assert_eq!(store.chat(&pane).unwrap().messages.len(), 5);
+
+    store.read_chat_part(&pane, "c41:2210");
+    shows(&mut store, &woken, |store| store.chat_part(&pane, "c41:2210").is_some()).await;
+
+    let reply = format!("POST {CHAT}/permission/req_1/reply");
+    vibestd.data().answers.insert(reply.clone(), json!(""));
+    vibestd.data().after.insert(reply.clone(), vec![replied("req_1")]);
+    let yes = store.asked(&pane).unwrap().offers().remove(0);
+    let field = Field::Message { row: pane.clone() };
+    store.reply(&field, "req_1", yes.reply(None));
+    let is_through = |store: &Store| store.replied(&field, "req_1") == Some(true);
+    shows(&mut store, &woken, |store| {
+        is_through(store) && store.asked(&pane).is_none()
+    })
+    .await;
+    assert_eq!(vibestd.asked(&reply)[0].body, Some(json!({ "decision": "once" })));
+
+    // The page Attention can have words for the same request. They were not sent.
+    let attention = Field::Answer { row: pane };
+    assert_eq!(store.replied(&attention, "req_1"), None);
 }

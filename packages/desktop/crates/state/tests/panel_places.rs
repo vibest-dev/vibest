@@ -5,6 +5,7 @@ use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab, WorkflowRef};
 use vibest_state::split_layout::Side;
 
 const AGENTS: PanelItem = PanelItem::Tab(PanelTab::Agents);
+const ATTENTION: PanelItem = PanelItem::Tab(PanelTab::Attention);
 const ISSUES: PanelItem = PanelItem::Tab(PanelTab::Issues);
 const OVERVIEW: PanelItem = PanelItem::Tab(PanelTab::Overview);
 
@@ -32,8 +33,26 @@ fn a_saved_row_opens_as_one_place_and_a_new_repository_also_has_prs() {
             .focused()
             .tabs
             .len(),
-        4
+        5
     );
+}
+
+#[test]
+fn a_saved_panel_gets_attention_once_after_overview() {
+    let saved = |panel: &PanelState| -> PanelState {
+        let mut panel: PanelState = serde_json::from_value(json!(panel)).unwrap();
+        panel.add_attention();
+        panel
+    };
+    let old = json!({ "open": ["overview", "agents"], "active": "agents" });
+    let mut old: PanelState = serde_json::from_value(old).unwrap();
+    old.add_attention();
+    assert_eq!(old.focused().tabs, [OVERVIEW, ATTENTION, AGENTS]);
+    assert_eq!(old.focused().active(), &AGENTS);
+    let mut kept = saved(&old);
+    assert_eq!(kept, old);
+    kept.close_item(&ATTENTION);
+    assert_eq!(saved(&kept).focused().tabs, [OVERVIEW, AGENTS]);
 }
 
 #[test]
@@ -54,7 +73,7 @@ fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
     assert_eq!(restored.layout.tree.panes().len(), 2);
     restored.layout.move_tab(&OVERVIEW, "1", TabDrop::Row(0));
     restored.layout.move_tab(&ISSUES, FIRST, TabDrop::Row(0));
-    assert_eq!(restored.focused().tabs, [OVERVIEW, ISSUES]);
+    assert_eq!(restored.focused().tabs, [OVERVIEW, ISSUES, ATTENTION]);
     restored.close_item(&AGENTS);
     assert!(!restored.layout.tree.is_split());
 }

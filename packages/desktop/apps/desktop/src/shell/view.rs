@@ -257,6 +257,7 @@ fn hears_clicks(panel: El) -> El {
 /// The page under the panel's tabs.
 fn panel_page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
     match item.page() {
+        PanelTab::Attention => Some(vibest_feature_hub::tab(app, cx)),
         PanelTab::Changes => Some(vibest_feature_changes::view(app, cx)),
         PanelTab::Files => Some(vibest_feature_files::view(app, cx, item)),
         PanelTab::Library => Some(vibest_feature_files::library::view(app, cx)),

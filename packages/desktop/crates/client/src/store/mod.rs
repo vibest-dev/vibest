@@ -54,7 +54,7 @@ use vibest_state::groups::{
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::news::News;
-use vibest_state::panel_state::Panels;
+use vibest_state::panel_state::{PanelState, Panels};
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions};
@@ -160,7 +160,8 @@ pub struct Store {
     project: Option<ProjectData>,
     /// The last conversation shown in each project, for Agents beside a plain terminal.
     last_agent: BTreeMap<ProjectKey, RowId>,
-    attention: usize,
+    /// How many stand on the page Attention, by project.
+    attention: BTreeMap<ProjectKey, usize>,
     /// The agents among them.
     waiting_agents: HashSet<RowId>,
     automations: usize,
@@ -221,8 +222,8 @@ pub struct Store {
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
     pictures: HashMap<PaneId, RowId>,
-    /// The answers to agents that were sent, by pane and request: true for those that got through.
-    replies: HashMap<(RowId, String), bool>,
+    /// The answers to agents that were sent, by field and request: true for those that got through.
+    replies: HashMap<(Field, String), bool>,
     /// What the views keep in state.json, by name.
     kept: Saved,
     recovery: saved::Recovery,
@@ -275,7 +276,7 @@ impl Store {
             presenting: vec![],
             project: None,
             last_agent: BTreeMap::new(),
-            attention: 0,
+            attention: BTreeMap::new(),
             waiting_agents: HashSet::new(),
             automations: 0,
             answered: HashSet::new(),
@@ -411,6 +412,7 @@ impl Store {
         read(&mut saved, "splits", &mut self.splits);
         read(&mut saved, "presenting", &mut self.presenting);
         self.panels = saved::by_project(&mut saved, "panels");
+        self.panels.values_mut().for_each(PanelState::add_attention);
         self.colors = saved::by_project(&mut saved, "projectColors");
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);
@@ -709,11 +711,6 @@ impl Store {
         let mut asks = open_asks(&self.snapshot, &self.groups);
         asks.retain(|a| !self.answered.contains(&ask_key(a.ask.environment_id, a.ask.info)));
         asks
-    }
-
-    /// How many stand on the page Attention.
-    pub fn attention_count(&self) -> usize {
-        self.attention
     }
 
     /// The active automations of every machine.

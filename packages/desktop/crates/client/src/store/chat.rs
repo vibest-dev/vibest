@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use vibest_state::identity::RowId;
+use vibest_state::identity::{Field, RowId};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -354,19 +354,20 @@ impl Store {
         self.after(answer, take).detach();
     }
 
-    /// How the answer to a request fared: false while it is on its way, true once it got through; None when none was
-    /// sent, or it did not get through.
-    pub fn replied(&self, pane: &RowId, ask: &str) -> Option<bool> {
-        self.replies.get(&(pane.to_owned(), ask.to_owned())).copied()
+    /// How the answer to a request fared that was sent from a field: false while it is on its way, true once it got
+    /// through; None when none was sent from there, or it did not get through.
+    pub fn replied(&self, field: &Field, ask: &str) -> Option<bool> {
+        self.replies.get(&(field.to_owned(), ask.to_owned())).copied()
     }
 
-    /// Answers what the agent asks. vibestd tells when that is over, also when its terminal was faster.
-    pub fn reply(&mut self, pane: &RowId, ask: &str, reply: Reply) {
-        let Some((client, target, session_id)) = self.session_call(pane) else {
+    /// Answers from a field what the agent asks. vibestd tells when that is over, also when its terminal was faster.
+    pub fn reply(&mut self, field: &Field, ask: &str, reply: Reply) {
+        let Some(pane) = field.row().cloned() else { return };
+        let Some((client, target, session_id)) = self.session_call(&pane) else {
             return;
         };
         let ask = ask.to_string();
-        let sent = (pane.clone(), ask.clone());
+        let sent = (field.clone(), ask.clone());
         self.replies.insert(sent.clone(), false);
         let answer = async move {
             match reply {

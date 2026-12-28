@@ -4,7 +4,7 @@
 //! A changed file: the letter and the colour of its state, its line counts, and the text of code. And the mark of a pull
 //! request.
 
-use rune::{Color, Drag, DragHandler, El, Family, Phase, Picked, TextStyle, Tx, el, icon, text};
+use rune::{Color, Drag, DragHandler, El, Family, Phase, Picked, TextStyle, Tx, el, icon, row, text};
 use rune_kit::diff::{DiffLine, DiffRowKind, DiffRowMeta, DiffState, DiffView, LineRange, LineRef, Side};
 use rune_kit::{Kit, ScrollBarStyle};
 use vibest_kernel::App;
@@ -12,7 +12,7 @@ use vibest_state::changes::FileStatus;
 use vibest_state::pulls::PullState;
 
 use crate::icons;
-use crate::style::{SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM};
+use crate::style::{BORDER_LINE, INLINE_GAP, LIST_ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM};
 use crate::theme::Palette;
 
 /// Only what came and what went has a colour: most files are modified.
@@ -32,6 +32,20 @@ pub fn status_letter(status: FileStatus, p: &Palette) -> El {
         FileStatus::Conflicted => "U",
     };
     text(letter).font(TEXT_XS_MEDIUM).color(status_color(status, p))
+}
+
+/// The line over the changes of a file, in Changes and on the page of a pull request: what became of the file and its path.
+/// `fold` stands before them, and what the caller adds at the end.
+pub fn file_head(fold: Option<El>, (state, tone): (&str, Color), path: El, p: &Palette) -> El {
+    row()
+        .w_full()
+        .h(LIST_ROW_HEIGHT)
+        .gap(INLINE_GAP)
+        .center_y()
+        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
+        .children(fold)
+        .child(text(state).font(TEXT_XS).color(tone))
+        .child(path.truncate_head().grow(1.0).shrink().min_w(0.0))
 }
 
 /// "+3" and "−1"; a file without either shows neither.
