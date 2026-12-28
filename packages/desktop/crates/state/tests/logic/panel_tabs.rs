@@ -6,7 +6,12 @@ use crate::input::arg;
 pub fn answer(call: &str, input: &Value) -> Value {
     let open = || arg::<Vec<PanelTab>>(input, "open");
     match call {
-        "openTabs" => json!(open_tabs(&arg::<Vec<String>>(input, "saved"))),
+        "openTabs" => {
+            let mut open = open_tabs(&arg::<Vec<String>>(input, "saved"));
+            // Only the client has it.
+            open.retain(|tab| *tab != PanelTab::Attention);
+            json!(open)
+        }
         "moveTab" => json!(move_tab(&open(), arg(input, "tab"), arg(input, "onto"))),
         "closeTab" => {
             let (open, next) = close_tab(&open(), arg(input, "tab"));

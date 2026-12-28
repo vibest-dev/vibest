@@ -94,7 +94,9 @@ pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
                 PanelTab::Agents => agents::view(app, cx),
                 PanelTab::Issues => issues::view(app, cx),
                 PanelTab::Notes => notes::view(app, cx),
-                PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => return None,
+                PanelTab::Attention | PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => {
+                    return None;
+                }
             };
             (page, tab.label())
         }
@@ -275,6 +277,7 @@ impl Tabs {
 fn glyph(tab: PanelTab) -> &'static Icon {
     match tab {
         PanelTab::Overview => &icons::OVERVIEW,
+        PanelTab::Attention => &icons::ATTENTION,
         PanelTab::Agents => &icons::LAYERS,
         PanelTab::Issues => &icons::CIRCLE_CHECK,
         PanelTab::Notes => &icons::FILE_TEXT,
@@ -336,6 +339,7 @@ fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, k: &Kit) -
         PanelItem::Tab(tab) => {
             let title = tab.label().to_string();
             let count = store.project().map_or(0, |project| match tab {
+                PanelTab::Attention => store.group().map_or(0, |group| store.attention_in(&group.key)),
                 PanelTab::Agents => project.agents.len(),
                 PanelTab::Issues => project.open_issues,
                 _ => 0,
@@ -461,7 +465,10 @@ fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: 
         true => TAB_TYPOGRAPHY.italic(),
         false => TAB_TYPOGRAPHY,
     };
-    let mut parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
+    // The row of a window as wide as it first is has no room for the name of this one.
+    let is_named = item != PanelItem::Tab(PanelTab::Attention);
+    let mut parts = vec![label.glyph];
+    parts.extend(is_named.then(|| name(&label.title, style, tone(bright, p), p)));
     parts.extend((label.count > 0).then(|| small(&label.count.to_string())));
     let hint = match &item {
         PanelItem::File(file) if file.is_on_disk() => "Close file",
@@ -484,7 +491,8 @@ fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: 
         card: movable(card, Moved::Tab(item), &label.title),
         parts,
         note: label.is_preview.then(|| small("Preview")),
-        close: Some(close),
+        // Over an icon alone it would be in the way of the press that opens the tab.
+        close: (is_named || is_on).then_some(close),
         is_on,
     }
 }

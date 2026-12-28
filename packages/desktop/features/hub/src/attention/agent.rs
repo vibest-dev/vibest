@@ -3,7 +3,7 @@
 
 use rune::{Cx, El, Tx, col, text};
 use rune_kit::{ControlSize, Kit};
-use vibest_client::store::{Page, STORE, Store};
+use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
@@ -12,22 +12,21 @@ use vibest_state::model::Session;
 use vibest_ui::style::{INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD};
 use vibest_ui::theme::Palette;
 
-use super::{ATTENTION, Shown, TEXT_GAP, What, answer_key, asked_by, column, floating, open_button};
+use super::{ATTENTION, Place, Shown, TEXT_GAP, What, answer_key, asked_by, column, floating, open_button};
 use crate::prose;
 
 /// Has the card of the shown agent follow what it asks, and keeps what was written for a question answered elsewhere.
 pub(super) fn follow_card(app: &mut App, tx: &mut Tx) {
-    if *app[&STORE].page() != Page::Attention {
-        return;
-    }
     let page = &app[&ATTENTION];
-    let Some((asking, shown)) = page.asking.zip(page.shown.as_ref()) else {
+    let choice = page.choice().filter(|_| Place::on_screen(&app[&STORE]) == page.at);
+    let Some((asking, shown)) = page.asking.zip(choice.and_then(|choice| choice.shown.as_ref())) else {
         return;
     };
     if let What::Agent(_) = shown.what {
         let pane = RowId::session(&shown.key.0, &shown.key.1);
         let lost = (asking.follow)(app, &pane, tx);
-        if let Some(shown) = app[&ATTENTION].shown.as_mut().filter(|_| lost.is_some()) {
+        let choice = app[&ATTENTION].choice_mut().filter(|_| lost.is_some());
+        if let Some(shown) = choice.and_then(|choice| choice.shown.as_mut()) {
             shown.lost = lost;
         }
     }
@@ -43,7 +42,7 @@ pub(super) fn asked_by_agent_in(store: &Store, session: &Session) -> Asked {
 }
 
 /// The chosen agent: what it asks, the card to answer it with, and the way to it.
-pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, shown: &Shown, k: &Kit) -> El {
+pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, shown: &Shown, top: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let id = session.id();
     let pane = session.key();
@@ -114,5 +113,5 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, shown: &Shown, k:
     // Messages keep off it, as off the answer of an item.
     let card = card.map(|card| col().key(answer_key(id)).w_full().child(card));
     let words = [Some(head), lost, more, card].into_iter().flatten().collect();
-    column(cx, id, words, answer, open, k)
+    column(cx, id, words, answer, top.children(open), k)
 }

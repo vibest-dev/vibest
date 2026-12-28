@@ -3,42 +3,47 @@
 //! the answer over the end of the text.
 //!
 //! The Attention page: on the left the open items and the agents that wait in their terminals, by project, and on the
-//! right the selected one, with its issue, the session that asks and its text, over whose end the answer floats.
+//! right the selected one, with its issue, the session that asks and its text, over whose end the answer floats. The tab
+//! Attention of a project has the same for that one alone.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use vibest_state::identity::ProjectKey;
 
-use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ControlSize, Kit, KitCx as _};
+use rune::{Cx, El, ScrollSpec, Tx, col, el, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _};
 use vibest_api::types::{AttentionInfo, AttentionResolveInput, AttentionResolvePage, IssueInfo};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
 use vibest_client::model::{AskSection, ask_sections, asker, issue_of};
-use vibest_client::store::{AskKey, Next, Page, STORE, Store, ask_key};
+use vibest_client::store::{AskKey, Next, Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
-use vibest_state::focus::{self, OpenAsk, Waiting};
+use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time};
-use vibest_state::panel_tabs::IssueRef;
-use vibest_state::watch::List;
+use vibest_state::panel_data::LOADING;
+use vibest_state::panel_tabs::{IssueRef, PanelTab};
+use vibest_state::watch::{List, reading, unread_lines, unread_lines_of};
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::parts::{bar, icon_button, issue_badge, pill};
+use vibest_ui::parts::{self, icon_button, issue_badge, pane_text, pill};
 use vibest_ui::prose::readable;
+use vibest_ui::reading::remember;
 use vibest_ui::style::{
     BADGE_ROUNDED, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING,
-    COMPOSER_ROUNDED, INLINE_GAP, INPUT_PADDING, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ, SPACING_0_5,
-    SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD, TEXT_XS,
-    TEXT_XS_MEDIUM,
+    COMPOSER_ROUNDED, EDGE, INLINE_GAP, INPUT_PADDING, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_BAR, SIZE_ICON, SIZE_READ,
+    SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_XL_SEMIBOLD, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
 
+use self::choice::{Choice, Place, Shown, What, chosen, key_of, waiting_key};
 use crate::form::{self, Form};
 use crate::{Asking, LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, part, prose, unread};
 
 mod agent;
+mod choice;
 #[cfg(test)]
 mod tests;
 
@@ -60,41 +65,26 @@ const ANSWER_AWAY: f32 = TEXT_X - INPUT_PADDING;
 const ANSWER_FIELD: f32 = 230.0;
 
 const TITLE: &str = "Attention";
+/// The key of the tab, whose width says whether both columns fit.
+const TAB: &str = "attention-tab";
+/// The room that the chosen one needs beside the list.
+const ITEM_LEAST: f32 = 400.0;
 
 pub(crate) static ATTENTION: Slot<Attention> = Slot::new();
 
 #[derive(Default)]
 pub(crate) struct Attention {
-    /// What the page shows. Only `follow` sets it.
-    shown: Option<Shown>,
-    /// The item or the session to show next.
-    picked: Option<AskKey>,
+    /// The place on screen. Only `follow` sets it.
+    at: Option<Place>,
+    choices: BTreeMap<Place, Choice>,
     pub asking: Option<Asking>,
     /// The project the person comes from, until an item is chosen on the page.
     from: Option<ProjectKey>,
     sent: Vec<Sent>,
+    /// What is written and chosen in an item, wherever it is shown.
     pub forms: HashMap<AskKey, Form>,
     /// The version of the store that what is read was last chosen by.
     followed: Option<u64>,
-}
-
-struct Shown {
-    key: AskKey,
-    /// The key of its project.
-    group: ProjectKey,
-    what: What,
-    /// Whether it was closed elsewhere while the person wrote an answer. The page keeps it until they go to another one
-    /// or leave the page.
-    is_closed: bool,
-    /// What was written for a question of an agent that was answered elsewhere.
-    lost: Option<String>,
-}
-
-enum What {
-    /// An item as it was when it was last open.
-    Item(Box<AttentionInfo>),
-    /// What an agent asked, in one line: the headline once it waits no more.
-    Agent(String),
 }
 
 /// An item that is being closed, and not answered by vibestd yet.
@@ -106,9 +96,20 @@ struct Sent {
 }
 
 impl Attention {
-    fn select(&mut self, ask: AskKey) {
-        self.picked = Some(ask);
+    fn select(&mut self, place: Place, ask: AskKey) {
+        let choice = self.choices.entry(place).or_default();
+        choice.picked = Some(ask);
+        choice.is_open = true;
         self.from = None;
+        self.followed = None;
+    }
+
+    /// Goes from the chosen one back to the list.
+    fn back(&mut self) {
+        if let Some(choice) = self.choice_mut() {
+            choice.leave();
+            choice.is_open = false;
+        }
         self.followed = None;
     }
 
@@ -128,54 +129,59 @@ impl Attention {
         asks_form(ask.ask.info) && form.map_or(!is_away(store, ask), Form::is_there)
     }
 
-    /// The key of what is shown, or will be.
-    fn key(&self) -> Option<&AskKey> {
-        self.picked.as_ref().or(self.shown.as_ref().map(|shown| &shown.key))
+    /// What the person chose in the place on screen.
+    fn choice(&self) -> Option<&Choice> {
+        self.choices.get(self.at.as_ref()?)
     }
 
-    /// Whether the person wrote an answer for what is shown that was not sent.
-    fn has_unsent(&self) -> bool {
-        let is_filled_in = |key: &AskKey| self.forms.get(key).is_some_and(Form::is_filled_in);
-        let shown = self.shown.as_ref();
-        shown.is_some_and(|shown| shown.lost.is_some() || is_filled_in(&shown.key))
+    fn choice_mut(&mut self) -> Option<&mut Choice> {
+        self.choices.get_mut(self.at.as_ref()?)
     }
 
     fn has_news(&self) -> bool {
-        let is_closed = self.shown.as_ref().is_some_and(|shown| shown.is_closed);
-        self.forms.values().any(Form::has_news) || is_closed && !self.has_unsent()
+        let lets_go = |choice: &Choice| {
+            let is_closed = choice.shown.as_ref().is_some_and(|shown| shown.is_closed);
+            is_closed && !choice.has_unsent(&self.forms)
+        };
+        self.forms.values().any(Form::has_news) || self.choice().is_some_and(lets_go)
     }
 
-    /// Chooses what is shown, and reads the form of an item the first time.
+    /// Chooses what is shown in the place on screen, and reads the form of an item the first time.
     fn follow(&mut self, store: &Store) {
         self.forms.values_mut().for_each(Form::take);
-        if *store.page() != Page::Attention {
-            // An item that is closed while they are away stays for when they are back, and they are told then.
-            let is_over = |shown: &mut Shown| shown.is_closed || matches!(shown.what, What::Agent(_));
-            if let Some(left) = self.shown.take_if(is_over) {
-                self.picked.get_or_insert(left.key);
+        self.at = Place::on_screen(store);
+        for (place, choice) in &mut self.choices {
+            if self.at.as_ref() != Some(place) {
+                choice.leave();
             }
+        }
+        if self.at != Some(Place::Page) {
             self.from = store.group().map(|group| group.key.clone());
+        }
+        let Some(at) = self.at.clone() else { return };
+        let open = at.open(store);
+        // An answer to one that is closed by now is told of where it was written.
+        let elsewhere = self.choices.iter().filter(|(place, _)| **place != at);
+        let elsewhere = elsewhere.filter_map(|(_, choice)| Some(choice.shown.as_ref()?.key.clone()));
+        let elsewhere: Vec<AskKey> = elsewhere.collect();
+        let choice = self.choices.entry(at.clone()).or_default();
+        if choice.keeps_closed(store, &open, &self.forms) {
             return;
         }
-        let open = store.waiting();
-        let is_open = |key: &AskKey| open.iter().any(|each| waiting_key(each) == *key);
-        let may_stay = self.picked.is_none() && self.has_unsent();
-        if let Some(shown) = &mut self.shown {
-            shown.is_closed = may_stay && !is_open(&shown.key) && shown.waiting(store).is_some();
-            if shown.is_closed {
-                return;
-            }
-        }
         // Opened from a project, the page begins with an item of that one.
-        if let Some(from) = self.from.take() {
+        if at == Place::Page
+            && let Some(from) = self.from.take()
+        {
             let own: Vec<Waiting> = open.iter().filter(|each| each.group().key == from).copied().collect();
-            let own = chosen(&own, self.key()).map(waiting_key);
-            self.picked = own.or(self.picked.take());
+            let own = chosen(&own, choice.key()).map(waiting_key);
+            choice.picked = own.or(choice.picked.take());
         }
-        self.forms.retain(|key, _| is_open(key));
+        let all: Vec<AskKey> = store.waiting().iter().map(waiting_key).collect();
+        self.forms.retain(|key, _| all.contains(key) || elsewhere.contains(key));
         // It stays when a newer one comes before it: the person may be filling in its form. It also stays when nothing
         // is open, for when it is asked again.
-        let Some(next) = chosen(&open, self.key()) else {
+        let Some(next) = chosen(&open, choice.key()) else {
+            choice.is_open = false;
             return;
         };
         let key = waiting_key(next);
@@ -189,14 +195,12 @@ impl Attention {
             }
             Waiting::Agent { session, .. } => What::Agent(agent::asked_by_agent_in(store, session).line),
         };
-        let before = self.shown.take().filter(|shown| shown.key == key);
-        self.picked = None;
-        self.shown = Some(Shown {
+        choice.show(Shown {
             key,
             group: next.group().key.clone(),
             what,
             is_closed: false,
-            lost: before.and_then(|shown| shown.lost),
+            lost: None,
         });
     }
 
@@ -221,45 +225,13 @@ impl Attention {
     }
 }
 
-impl Shown {
-    /// It as it stands in the store, open or not; None once its project or its session is gone.
-    fn waiting<'a>(&'a self, store: &'a Store) -> Option<Waiting<'a, 'a>> {
-        let (group, environment_id) = (store.group_of(&self.group)?, self.key.0.as_str());
-        if let What::Item(info) = &self.what {
-            let ask = focus::Attention { info, environment_id };
-            return Some(Waiting::Item(OpenAsk { ask, group }));
-        }
-        let mut sessions = group.sessions.iter();
-        let session = sessions.find(|session| session.is(environment_id, &self.key.1))?;
-        Some(Waiting::Agent { session, group })
-    }
-}
-
-fn key_of(ask: &OpenAsk) -> AskKey {
-    ask_key(ask.ask.environment_id, ask.ask.info)
-}
-
-/// An agent goes by its session, whose id is never that of an item.
-fn waiting_key(waiting: &Waiting) -> AskKey {
-    match waiting {
-        Waiting::Item(ask) => key_of(ask),
-        Waiting::Agent { session, .. } => (session.environment_id().into(), session.id().into()),
-    }
-}
-
-/// The selected one, else the first of the list.
-fn chosen<'o, 'g, 's>(open: &'o [Waiting<'g, 's>], selected: Option<&AskKey>) -> Option<&'o Waiting<'g, 's>> {
-    let selected = open.iter().find(|each| Some(&waiting_key(each)) == selected);
-    selected.or(open.first())
-}
-
 fn answer_key(id: &str) -> String {
     format!("attention-answer-{id}")
 }
 
 /// Where the shown item is answered.
 pub(crate) fn answers(app: &App) -> Vec<String> {
-    let shown = app[&ATTENTION].key().into_iter();
+    let shown = app[&ATTENTION].choice().and_then(Choice::key).into_iter();
     shown.map(|ask| answer_key(&ask.1)).collect()
 }
 
@@ -292,18 +264,25 @@ pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Op
     app[&ATTENTION] = page;
 }
 
-/// Shows an item on the page.
+/// Shows an item in the tab of its project while the person is in that one, else on the page.
 pub fn show_ask(app: &mut App, ask: AskKey) {
-    app[&STORE].open(Page::Attention);
-    app[&ATTENTION].select(ask);
+    let store = &mut app[&STORE];
+    let tab = store.group().map(|group| Place::Tab(group.key.clone()));
+    let tab = tab.filter(|tab| tab.open(store).iter().any(|each| waiting_key(each) == ask));
+    match tab {
+        Some(_) => store.show_tab(PanelTab::Attention),
+        None => store.open(Page::Attention),
+    }
+    app[&ATTENTION].select(tab.unwrap_or(Place::Page), ask);
 }
 
 /// Goes to what needs the person next, over all projects.
 pub(crate) fn next(app: &mut App, tx: &mut Tx) {
-    let shown = app[&ATTENTION].key().cloned();
+    let page = app[&ATTENTION].choices.get(&Place::Page);
+    let shown = page.and_then(Choice::key).cloned();
     match app[&STORE].go_to_next_needed(shown.as_ref()) {
         Next::Session => {}
-        Next::Ask(ask) => app[&ATTENTION].select(ask),
+        Next::Ask(ask) => app[&ATTENTION].select(Place::Page, ask),
         Next::Nothing(why) => messages::done(app, why, tx),
     }
 }
@@ -322,8 +301,8 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         has_changed = true;
     }
-    // Before the page follows, so that the card of an agent that waits no more is closed while it is still shown.
-    if *app[&STORE].page() == Page::Attention && app[&STORE].has_unread_asked() {
+    // Before the place follows, so that the card of an agent that waits no more is closed while it is still shown.
+    if Place::on_screen(&app[&STORE]).is_some() && app[&STORE].has_unread_asked() {
         app[&STORE].read_asked();
     }
     let version = app.version(&STORE);
@@ -339,35 +318,27 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     has_changed
 }
 
-/// Two columns as high as the page, with a line between them: the open items, and the one that is shown.
+/// Two columns as high as the page: the open items, and the one that is shown.
 pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let open = store.waiting();
-    let shown = app[&ATTENTION].shown.as_ref();
-    let shown = shown.filter(|shown| shown.is_closed || !open.is_empty());
-    let shown = shown.and_then(|shown| Some((shown, shown.waiting(store)?)));
+    let open = Place::Page.open(store);
+    let choice = app[&ATTENTION].choices.get(&Place::Page);
+    let shown = choice.and_then(|choice| choice.on_show(store, &open));
     let bar = match store.sidebar_open() {
         true => bar.pl(LIST_X + SPACING_3),
         false => bar,
     };
     let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
-    let unread = unread(app, &List::Attention, &p);
+    let unread = unread(unread_lines(&store.snapshot().state, &List::Attention), &p);
     let list = match open.is_empty() {
         true => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(SPACING_3),
         false => {
+            let selected = choice.and_then(Choice::key);
             let sections = ask_sections(&open);
-            let sections = sections.iter().map(|section| section_of(app, section, &k));
-            col()
-                .key("asks")
-                .label(TITLE)
-                .role("list")
-                .focus_group()
-                .focus_follows()
-                .w_full()
-                .gap(SECTION_GAP)
-                .children(sections)
+            let sections = sections.iter().map(|section| section_of(app, section, selected, &k));
+            asks(sections.collect()).focus_follows().gap(SECTION_GAP)
         }
     };
     let list = col()
@@ -381,30 +352,116 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .children(unread.into_iter().map(|line| line.px(SPACING_3)))
         .child(list)
         .scroll(ScrollSpec::default());
-    let list = col()
-        .key("attention-list-column")
-        .h_full()
-        .min_w(0.0)
-        .child(bar.gap(PART_GAP).child(title))
-        .child(k.scroll_bar(list));
-    let list = match shown {
-        None => list.grow(1.0).shrink(),
-        Some(_) => list.w(LIST_WIDTH).border_sides([0.0, BORDER_LINE, 0.0, 0.0], p.border),
-    };
+    let list = col().child(bar.gap(PART_GAP).child(title)).child(k.scroll_bar(list));
+    let top = parts::bar().justify_end();
+    let shown = shown.map(|shown| chosen_one(app, cx, shown, top, &k));
+    columns(Some(list), shown, &p)
+}
+
+/// The tab of the project in use: what waits there, and the chosen one beside it as on the page. Where both do not fit,
+/// the one that was opened takes the place of the list, with the way back.
+pub(crate) fn tab(app: &App, cx: &Cx<App>) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let store = &app[&STORE];
+    let Some(group) = store.group() else { return col() };
+    let place = Place::Tab(group.key.clone());
+    let open = place.open(store);
+    let choice = app[&ATTENTION].choices.get(&place);
+    let has_both = cx
+        .layout_size(TAB)
+        .is_some_and(|[width, _]| width >= LIST_WIDTH + ITEM_LEAST);
+    let shown = choice.filter(|choice| has_both || choice.is_open);
+    let shown = shown.and_then(|choice| choice.on_show(store, &open));
+    let list = (has_both || shown.is_none()).then(|| {
+        let state = &store.snapshot().state;
+        let is_of = |id: &str| group.members.iter().any(|member| member.place.environment_id == id);
+        let lines = unread_lines_of(state, &List::Attention, is_of);
+        let is_reading = reading(state, &List::Attention).any(is_of);
+        let nothing = match is_reading {
+            true => LOADING,
+            false => "Nothing needs you in this project.",
+        };
+        let list = match open.is_empty() {
+            // Why it is not known stands there then.
+            true if !is_reading && !lines.is_empty() => el(),
+            true => pane_text(nothing, p.muted_foreground),
+            false => {
+                let selected = choice.and_then(Choice::key).filter(|_| has_both);
+                let rows = open.iter().map(|waiting| list_row(app, waiting, selected, &k));
+                let list = asks(rows.collect()).gap(ROW_GAP).padding(LIST_X);
+                // Alone, the list would go with the first one that an arrow leads to.
+                if has_both { list.focus_follows() } else { list }
+            }
+        };
+        let unread = unread(lines, &p).into_iter();
+        let list = col()
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .children(unread.map(|line| line.px(LIST_X + SPACING_3).pt(LIST_X)))
+            .child(list)
+            .scroll(ScrollSpec::default());
+        col().child(k.scroll_bar(remember(list, Some(group.key.clone()), "attention-tab-list")))
+    });
+    let shown = shown.map(|shown| {
+        let back = (!has_both).then(|| {
+            Button::new("All")
+                .variant(ButtonVariant::GhostMuted)
+                .control_size(ControlSize::Small)
+                .icon(&icons::CHEVRON_LEFT)
+                .help("Back to the list")
+                .on_press(|app: &mut App| app[&ATTENTION].back())
+                .build(&k)
+                .key("attention-back")
+        });
+        let top = row().w_full().h(SIZE_BAR).px(EDGE).gap(INLINE_GAP).center_y();
+        chosen_one(app, cx, shown, top.children(back).child(spacer()), &k)
+    });
+    // Another page of the panel is there at once.
+    motion::at_once(columns(list, shown, &p).key(TAB))
+}
+
+/// The list, and the chosen one beside it with a line between them, or one of them alone.
+fn columns(list: Option<El>, shown: Option<El>, p: &Palette) -> El {
+    let list = list.map(|list| {
+        let list = list.key("attention-list-column").h_full().min_w(0.0);
+        match shown {
+            None => list.grow(1.0).shrink(),
+            Some(_) => list.w(LIST_WIDTH).border_sides([0.0, BORDER_LINE, 0.0, 0.0], p.border),
+        }
+    });
     row()
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .child(list)
-        .children(shown.map(|(shown, waiting)| match waiting {
-            Waiting::Item(ask) => detail(app, cx, &ask, shown.is_closed, &k),
-            Waiting::Agent { session, .. } => agent::view(app, cx, session, shown, &k),
-        }))
+        .children(list)
+        .children(shown)
+}
+
+/// The chosen one under this row, in which stands what leads to its session.
+fn chosen_one(app: &App, cx: &Cx<App>, (shown, waiting): (&Shown, Waiting), top: El, k: &Kit) -> El {
+    match waiting {
+        Waiting::Item(ask) => detail(app, cx, &ask, shown.is_closed, top, k),
+        Waiting::Agent { session, .. } => agent::view(app, cx, session, shown, top, k),
+    }
+}
+
+/// The list that the arrows walk through.
+fn asks(rows: Vec<El>) -> El {
+    col()
+        .key("asks")
+        .label(TITLE)
+        .role("list")
+        .focus_group()
+        .w_full()
+        .children(rows)
 }
 
 /// The items of one project under its name.
-fn section_of(app: &App, section: &AskSection, k: &Kit) -> El {
+fn section_of(app: &App, section: &AskSection, selected: Option<&AskKey>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let head = text(section.group.label.as_str())
         .font(TEXT_XS_MEDIUM)
@@ -412,7 +469,7 @@ fn section_of(app: &App, section: &AskSection, k: &Kit) -> El {
         .truncate()
         .max_w_full();
     let rows = section.asks.iter();
-    let rows = rows.map(|ask| list_row(app, ask, k));
+    let rows = rows.map(|ask| list_row(app, ask, selected, k));
     col()
         .key(format!("asks-{}", section.group.key))
         .w_full()
@@ -421,11 +478,11 @@ fn section_of(app: &App, section: &AskSection, k: &Kit) -> El {
         .children(rows)
 }
 
-fn list_row(app: &App, waiting: &Waiting, k: &Kit) -> El {
+fn list_row(app: &App, waiting: &Waiting, selected: Option<&AskKey>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let state = &app[&STORE].snapshot().state;
     let key = waiting_key(waiting);
-    let is_on = app[&ATTENTION].key() == Some(&key);
+    let is_on = selected == Some(&key);
     let on = key.0.as_str();
     let is_away = is_disconnected(state, on);
     let tone = if is_away { p.muted_foreground } else { p.foreground };
@@ -497,12 +554,17 @@ fn list_row(app: &App, waiting: &Waiting, k: &Kit) -> El {
     row.focusable(true)
         .focus_on_press()
         .focus_selected(is_on)
-        .on_press(move |app: &mut App| app[&ATTENTION].select(key.clone()))
+        .on_press(move |app: &mut App| {
+            let page = &mut app[&ATTENTION];
+            if let Some(at) = page.at.clone() {
+                page.select(at, key.clone());
+            }
+        })
 }
 
 /// The chosen item: its text, which scrolls, and the answer, which stays over the end of it. One that is kept is open no
 /// more, and the session that asked can be gone.
-fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El {
+fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, top: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let (info, on) = (ask.ask.info, ask.ask.environment_id);
@@ -539,11 +601,11 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     };
     let words = [Some(head), task, words].into_iter().flatten().collect();
     let open = open.map(|open| open.build(k).key(format!("attention-open-{id}")));
-    column(cx, id, words, answer, open, k)
+    column(cx, id, words, answer, top.children(open), k)
 }
 
-/// The column of the chosen one: its text, the answer over the end of that, and a button in the first bar.
-fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Option<El>, k: &Kit) -> El {
+/// The column of the chosen one: its first row, its text, and the answer over the end of that.
+fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, top: El, k: &Kit) -> El {
     let answer_key = answer_key(id);
     // The text goes on under the answer, and its end can be scrolled clear of it.
     let room = answer.as_ref().and_then(|_| cx.layout_size(&answer_key));
@@ -579,12 +641,12 @@ fn column(cx: &Cx<App>, id: &str, words: Vec<El>, answer: Option<El>, open: Opti
         .grow(1.0)
         .shrink()
         .min_w(0.0)
-        .child(bar().justify_end().children(open))
+        .child(top)
         .child(k.scroll_bar(words))
         .children(answer)
 }
 
-/// The issue an item is about. A click opens its page in its project.
+/// The issue an item is about. A click opens its page in its project, beside the conversation the person is in there.
 fn issue_line(ask: &OpenAsk, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
     let (project, at) = (ask.group.key.clone(), IssueRef::of(ask.ask.environment_id, issue));
     let name = format!("I-{} {}", issue.number, issue.title);
@@ -609,7 +671,9 @@ fn issue_line(ask: &OpenAsk, issue: &IssueInfo, k: &Kit, p: &Palette) -> El {
         )
         .focusable(true)
         .on_press(move |app: &mut App| {
-            app[&STORE].open(Page::Project(project.clone()));
+            if app[&STORE].group().is_none_or(|group| group.key != project) {
+                app[&STORE].open(Page::Project(project.clone()));
+            }
             app[&STORE].show_issue(&at);
         })
 }

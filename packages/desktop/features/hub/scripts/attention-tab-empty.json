@@ -1,0 +1,19 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/quiet"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-attention"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected and .label == \"Attention\")",
+    "any(.elements[]; .text == \"Nothing needs you in this project.\")"
+  ]
+}

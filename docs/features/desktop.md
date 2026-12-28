@@ -213,6 +213,12 @@ preview to keep it. Several files or pull requests can be read at once.
 Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
 item in Attention.
 
+Attention lists what waits for you in this project, on all its machines: its icon and its number stand beside Overview.
+It is the page [Attention](#attention-and-automation) for one project, with the same items, agents and answers. In a
+narrow panel a click shows the item in place of the list, with a button that leads back; from 720 points on both stand
+side by side. After an answer the list is there again. What you wrote and did not send is there in both places. A
+project whose panel was arranged before there was this tab gets it once.
+
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand
 Earlier to see the project's last twenty agents that ended. Choose Show more for the next twenty. From here or Go to…,

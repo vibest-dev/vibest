@@ -43,8 +43,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
-    "[.elements[] | select(.text == \"How long should somebody stay signed in?\")] | length == 2",
-    "[.elements[] | select(.text == \"Which branch?\")] | length == 1"
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-back\")",
+    "[.elements[] | select(.text == \"How long should somebody stay signed in?\")] | length == 1",
+    "all(.elements[]; .text != \"Which branch?\")"
   ]
 }

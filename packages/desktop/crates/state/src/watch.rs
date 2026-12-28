@@ -193,7 +193,12 @@ fn answering(state: &Watched) -> impl Iterator<Item = (&str, &str)> {
 
 /// A line for each machine that could not say this list, with why.
 pub fn unread_lines(state: &Watched, list: &List) -> Vec<String> {
-    let lines = answering(state).filter_map(|(id, name)| {
+    unread_lines_of(state, list, |_| true)
+}
+
+/// The same of some machines, by their ids.
+pub fn unread_lines_of(state: &Watched, list: &List, is_of: impl Fn(&str) -> bool) -> Vec<String> {
+    let lines = answering(state).filter(|(id, _)| is_of(id)).filter_map(|(id, name)| {
         let why = why_unread(state, id, list.clone())?;
         Some(format!("Couldn't load {} from {name}: {why}", list.word()))
     });
