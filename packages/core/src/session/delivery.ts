@@ -4,7 +4,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Duration, Effect, Layer, Option, Predicate, Ref, type Schema } from "effect"
 
-import { Bus } from "../bus.ts"
+import { Bus, InboxDue } from "../bus.ts"
 import {
   type SessionRow,
   harnessIdOf,
@@ -251,7 +251,7 @@ export const make = Effect.gen(function* () {
   })
 
   yield* reactor.on(
-    [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
+    [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved, InboxDue],
     (event) => wake(event.data.sessionId),
   )
   yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>

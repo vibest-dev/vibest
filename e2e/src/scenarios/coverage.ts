@@ -856,9 +856,9 @@ const delivery: ReadonlyArray<Check> = [
         const entryId = (await w.entryOf(m.repo))!
         const sub = await runSub(w, m.repo, session, subModel.url, "s39-sub", "finish")
         await until("the subagent finished", async () => (await replyOf(w, sub, m.repo)).includes("done-sub"), 90_000)
-        await w.ok(["send", entryId, "--", ask("hold")], { cwd: m.repo })
-        await until("the root session is busy", () => held, 60_000)
         const env = { VIBEST_SESSION_ID: sub }
+        await w.ok(["send", entryId, "--", ask("hold")], { cwd: m.repo, env })
+        await until("the root session is busy", () => held, 60_000)
 
         for (const text of ["alpha-from-sub", "beta-from-sub"])
           await w.ok(["send", entryId, "--", text], { cwd: m.repo, env })
