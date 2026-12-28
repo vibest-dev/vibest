@@ -113,11 +113,9 @@ pub fn follow(app: &mut App, pane: &Field, tx: &mut Tx) -> (bool, Option<String>
     }
     let is_attention = matches!(pane, Field::Answer { .. });
     // How the answer of this page fared: None when it sent none, or it did not get through.
-    let sent = pane
-        .row()
+    let sent = old
         .filter(|_| is_attention)
-        .zip(old)
-        .and_then(|(at, old)| app[&STORE].replied(at, old.ask.id()));
+        .and_then(|old| app[&STORE].replied(pane, old.ask.id()));
     // What becomes of the words is known once the answer has arrived or not.
     if !is_same && sent == Some(false) {
         return (false, None);
@@ -338,9 +336,7 @@ fn reply(app: &mut App, pane: &Field, reply: Reply, said: Option<String>) {
     if let Some(card) = app[&CARDS].open.get_mut(pane) {
         card.said = said;
         let id = card.ask.id().to_owned();
-        if let Some(row) = pane.row() {
-            app[&STORE].reply(row, &id, reply);
-        }
+        app[&STORE].reply(pane, &id, reply);
     }
 }
 

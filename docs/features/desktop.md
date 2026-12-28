@@ -216,6 +216,13 @@ preview to keep it. Several files or pull requests can be read at once.
 Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
 item in Attention.
 
+Attention lists what waits for you in this project, on all its machines: its icon and its number stand beside Overview.
+It is the page [Attention](#attention-and-automation) for one project, with the same items, agents and answers. In a
+narrow panel a click shows the item in place of the list, with a button that leads back; from 720 points on both stand
+side by side. After an answer the list is there again. What you wrote and did not send is there in both places. The same
+goes for an agent whose conversation stands beside it: answer it there, and what you wrote here is not lost. A project
+whose panel was arranged before there was this tab gets it once.
+
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand
 Earlier to see the project's last twenty agents that ended. Choose Show more for the next twenty. From here or Go to…,
@@ -284,11 +291,11 @@ that an agent started only while it asks. The number beside Attention in the sid
 the chosen one says what it asks and has a button that opens it, and it goes as soon as it is answered. For an item it is
 its issue, which a click opens, the session that asks and its form. The field and the buttons that a form ends with stay
 in sight while its text scrolls. A button that still lacks something says what when it is pressed. An answer sent there
-resolves the item, also when the session that asks has stopped. One that is closed elsewhere while you fill it in says
-so, and stays with what you wrote until you go to another or leave the page. An item of a disconnected machine stays,
-with what you wrote in it, and takes no answer until the machine is back. Automation lists every automation with its next
-run, and one can be paused, resumed or run at once. Of those that finished it lists the last three, and the rest after a
-click.
+resolves the item, also when the session that asks has stopped. One that is closed elsewhere before you sent what you
+wrote says so in the list and beside it. It stays with your words until you have seen that and go to another or leave the
+page. An item of a disconnected machine stays, with what you wrote in it, and takes no answer until the machine is back.
+Automation lists every automation with its next run, and one can be paused, resumed or run at once. Of those that
+finished it lists the last three, and the rest after a click.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a

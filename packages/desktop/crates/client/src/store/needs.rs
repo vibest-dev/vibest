@@ -2,7 +2,10 @@
 //!
 //! What needs the person, over all projects: the list of the page Attention, and the command that goes to the next.
 
+use std::collections::BTreeMap;
+
 use vibest_state::focus::{Needed, Waiting, needed, waiting};
+use vibest_state::identity::ProjectKey;
 
 use super::{AskKey, Page, Store, ask_key, open_asks};
 
@@ -28,6 +31,24 @@ impl Store {
             Waiting::Agent { .. } => true,
         });
         all
+    }
+
+    pub(super) fn count_waiting(&self) -> BTreeMap<ProjectKey, usize> {
+        let mut count = BTreeMap::new();
+        for each in self.waiting() {
+            *count.entry(each.group().key.clone()).or_default() += 1;
+        }
+        count
+    }
+
+    /// How many stand on the page Attention.
+    pub fn attention_count(&self) -> usize {
+        self.attention.values().sum()
+    }
+
+    /// How many of them are of one project.
+    pub fn attention_in(&self, project: &ProjectKey) -> usize {
+        self.attention.get(project).copied().unwrap_or_default()
     }
 
     /// Goes on from the one with the keyboard to the one after it, so that a question can be left for later, and from the

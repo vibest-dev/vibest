@@ -57,8 +57,9 @@
     }
   ],
   "expect": [
-    "[.elements[] | select(.text == \"Which colour do the cards get?\")] | length == 2",
-    "[.elements[] | select(.text == \"Which branch?\")] | length == 1",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "[.elements[] | select(.text == \"Which colour do the cards get?\")] | length == 1",
+    "all(.elements[]; .text != \"Which branch?\")",
     "all(.elements[]; .key != \"peek-close\")"
   ]
 }

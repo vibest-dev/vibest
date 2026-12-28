@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod card;
+mod diff;
 mod filter;
 mod list;
 mod next;
