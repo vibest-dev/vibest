@@ -12,6 +12,7 @@ use rune_kit::{
 };
 use vibest_kernel::{App, Slot};
 
+use crate::icons;
 use crate::motion;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
@@ -173,6 +174,9 @@ fn kit(p: &Palette) -> Kit {
     k.motion.control = Spring::new(motion::BASE, 0.0);
     k.motion.overlay = Spring::new(motion::BASE, 0.0);
     k.motion.disclosure = Spring::new(motion::SLOW, 0.0);
+    // What the kit draws where our icons stand: in a menu, on a folder of a tree and beside a refusal.
+    (k.glyph.check_small, k.glyph.caret_right) = (&icons::CHECK, &icons::CHEVRON_RIGHT);
+    (k.glyph.chevron_down, k.glyph.circle_x) = (&icons::CHEVRON_DOWN, &icons::CIRCLE_X);
 
     let button = |height, padding_x, radius, icon| ButtonMetrics {
         height,

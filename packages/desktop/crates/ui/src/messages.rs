@@ -14,7 +14,7 @@ use rune::{
 use rune_kit::toast_stack::{CONTENT_FADE_SECS, FADE_SECS, MOVE_SECS};
 use rune_kit::{
     ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, ToastEffect, ToastEntry, ToastEvent, ToastStack,
-    glyphs, popover,
+    popover,
 };
 use vibest_kernel::{App, Slot};
 
@@ -271,10 +271,10 @@ fn card(app: &App, entry: &ToastEntry<Message>, shows: bool, cx: &mut Cx<App>, k
     let (id, message) = (entry.id, &entry.options);
     let p = k.ext::<Palette>();
     let mark = match message.kind {
-        Kind::Info => tick(&glyphs::INFO).color(p.muted_foreground),
+        Kind::Info => tick(&icons::INFO).color(p.muted_foreground),
         Kind::Done => tick(&icons::CIRCLE_CHECK).color(p.done),
-        Kind::Warning => tick(&glyphs::WARNING).color(p.blocked),
-        Kind::Failed => tick(&glyphs::CIRCLE_X).color(p.destructive_foreground),
+        Kind::Warning => tick(&icons::WARNING).color(p.blocked),
+        Kind::Failed => tick(&icons::CIRCLE_X).color(p.destructive_foreground),
     };
     let more = message.more.as_ref().map(|more| more(app, cx).mt(SPACING_1_5));
     let words = message.text.as_ref().map(|words| {
