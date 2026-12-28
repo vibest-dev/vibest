@@ -16,5 +16,6 @@
       "name": "Enter"
     }
   ],
+  "frames": { "1.0": ["any(.elements[]; .text == \"Start with a task…\")"] },
   "expect": ["any(.elements[]; .key == \"start-page-h/cards\")", "all(.elements[]; .key != \"choices-field\")"]
 }

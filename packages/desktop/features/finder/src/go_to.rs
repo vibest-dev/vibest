@@ -43,19 +43,17 @@ pub fn choices(app: &App) -> Choices {
     }
     sessions.sort_by_key(|(rank, _)| *rank);
     let more = [
-        ("session.new", "New session…", &icons::SQUARE_PEN),
-        ("tab.new-terminal", "New terminal", &icons::TERMINAL),
-        ("project.add", "Add project…", &icons::PLUS),
+        ("session.new", &icons::SQUARE_PEN),
+        ("tab.new-terminal", &icons::TERMINAL),
+        ("project.add", &icons::PLUS),
     ];
-    let more = more
-        .into_iter()
-        .filter(|(name, ..)| app.command(name).is_some_and(|command| command.can_run(app)));
-    let more = more.map(|(name, label, glyph)| {
+    let more = more.into_iter().filter_map(|(name, glyph)| {
+        let command = app.command(name).filter(|command| command.can_run(app))?;
         let run = move |app: &mut App, tx: &mut Tx| {
             app.run(name, tx);
         };
-        Choice::new(name, label, run)
-            .lead(move |_, k| icon(glyph, SIZE_ICON).color(k.ext::<Palette>().muted_foreground))
+        let choice = Choice::new(name, &command.label, run).words(name);
+        Some(choice.lead(move |_, k| icon(glyph, SIZE_ICON).color(k.ext::<Palette>().muted_foreground)))
     });
     let earlier = earlier_agents(store.groups())
         .into_iter()

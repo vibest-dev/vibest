@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune::{Cx, El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{
     ButtonVariant, Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, SegmentedControl, TextArea,
     TextAreaMetrics, TextInput,
@@ -25,7 +25,7 @@ use vibest_ui::parts::{pill, segmented};
 use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use crate::attention::{ATTENTION, floating, resolve, sending};
+use crate::attention::{ATTENTION, Typed, floating, resolve, sending};
 use crate::{PART_GAP, prose};
 
 /// The lines a long field shows, and how many it grows to before it scrolls.
@@ -139,6 +139,7 @@ impl Filled {
 /// which `away` says why; what is written in it stays, and can be gone on with.
 pub(crate) fn view(
     app: &App,
+    cx: &Cx<App>,
     ask: &AskKey,
     project_id: &str,
     is_kept: bool,
@@ -157,6 +158,7 @@ pub(crate) fn view(
             let is_sending = sending(app, ask);
             let ui = Ui {
                 app,
+                cx,
                 ask,
                 project_id,
                 fields: &filled.fields,
@@ -172,7 +174,7 @@ pub(crate) fn view(
             let dock = dock.map(|dock| ui.dock(&dock));
             let stopped = ui.why_stopped().map(|why| {
                 let words = ui.reason(why).w_full().padding(INPUT_PADDING);
-                floating(Some(words), vec![], false, k)
+                floating(Some(words), vec![], false, None, k)
             });
             Some((ui.node(&form), dock.or(stopped)))
         }
@@ -256,6 +258,7 @@ fn name_of(field: &TextField) -> &str {
 
 struct Ui<'a> {
     app: &'a App,
+    cx: &'a Cx<App>,
     ask: &'a AskKey,
     project_id: &'a str,
     fields: &'a HashMap<String, Written>,
@@ -294,6 +297,12 @@ impl Ui<'_> {
         let is_wrong = wrong.is_some() || field.as_ref().is_some_and(|field| about == Some(&field.id));
         let why = missed.map(|blocked| blocked.why.as_str()).or(wrong);
         let why = self.why_stopped().or(why);
+        let typed = field.as_ref().and_then(|field| self.fields.get(&field.id));
+        let typed = typed.map(|written| Typed {
+            cx: self.cx,
+            id: &self.ask.1,
+            words: written.text.text_with_preedit(),
+        });
         let field = field.as_ref().and_then(|field| {
             let words = [field.label.as_str(), field.placeholder.as_str()];
             let words = words.into_iter().filter(|words| !words.is_empty());
@@ -308,7 +317,7 @@ impl Ui<'_> {
         let buttons = buttons.iter().filter(|_| self.away.is_none());
         let buttons = buttons.map(|button| self.button(button, ControlSize::Regular));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
-        floating(field, buttons.collect(), is_wrong, self.k)
+        floating(field, buttons.collect(), is_wrong, typed, self.k)
     }
 
     /// A button that answers. One whose condition is not met says so when it is pressed.
