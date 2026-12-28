@@ -488,7 +488,12 @@ export const make = Effect.gen(function* () {
               shared === undefined
                 ? yield* prepare(
                     root,
-                    { base: input.worktreeBase, commit: input.commit, folders: input.folders },
+                    {
+                      base: input.worktreeBase,
+                      commit: input.commit,
+                      folders: input.folders,
+                      creator: input.parentSessionId,
+                    },
                     handedOver,
                   )
                 : shared

@@ -48,7 +48,8 @@ pub fn archive_prompt(
         }
         (false, false) => "The session ends for good and leaves the lists. Its messages stay readable.",
     };
-    let folder = match has_own_worktree(session, project_directory, has_repositories) {
+    let opened_by_person = session.session.parent_session_id.is_none() && session.session.remote_parent.is_none();
+    let folder = match has_own_worktree(session, project_directory, has_repositories) && !opened_by_person {
         true => "Before removing its worktree, Vibest saves unsaved files in Git for 90 days.",
         false => "The project folder is left alone.",
     };
@@ -197,7 +198,8 @@ mod tests {
 
     #[test]
     fn prompt_describes_worktree_project_folder_plain_folder_ended_and_helpers() {
-        let helper = sample_session(ID, "Reviewer", "/trees/reviewer", "running", live_terminal());
+        let mut helper = sample_session(ID, "Reviewer", "/trees/reviewer", "running", live_terminal());
+        helper.session.parent_session_id = serde_json::from_value(json!("ses_000000000018FixtureFixture")).unwrap();
         assert!(has_own_worktree(&helper, Some("/work/cards"), true));
         let prompt = archive_prompt(&helper, Some("/work/cards"), true, &[]);
         assert_eq!(prompt.title, "Archive Reviewer?");
@@ -222,6 +224,10 @@ mod tests {
                 .words
                 .ends_with("\n\n1 agent it started keeps running: Reviewer.")
         );
+
+        let by_hand = sample_session(ID, "Main", "/work/cards-checkout", "running", live_terminal());
+        let prompt = archive_prompt(&by_hand, Some("/work/cards"), true, &[]);
+        assert!(prompt.words.ends_with("The project folder is left alone."));
 
         let plain = sample_session(ID, "", "/work/notes", "running", live_terminal());
         assert!(!has_own_worktree(&plain, Some("/work/notes"), false));

@@ -10,7 +10,7 @@ it counts as working.
 `vibest` in a project starts a new root session with a new conversation, prints its id (`session <id>`), and `vibest ls`
 lists it; in a git repository or a plain folder that is no Project yet, it records the Project first, one of the few calls that do (P14, [P17](project.md#p17-a-folder-that-is-not-a-git-repository)).
 From a plain terminal, in any subdirectory, it opens the session in a pane at the Project's directory (the parent
-workspace), with a system prompt, handed to the harness as text, that names the Project folder. Passing `--detach` (`-d`) always opens it in a new
+workspace; in a linked worktree see [S14](project.md#s14-several-repositories)), with a system prompt, handed to the harness as text, that names the Project folder. Passing `--detach` (`-d`) always opens it in a new
 background pane without taking over or attaching to the current terminal, even inside an existing runtime terminal.
 Taking over a runtime terminal without `--detach` requires an interactive TTY and is refused otherwise, hinting
 `--detach`. Every bare `vibest` starts a new root session, also after an earlier one's pane closed; the earlier one

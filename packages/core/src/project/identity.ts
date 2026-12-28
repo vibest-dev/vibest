@@ -1,8 +1,9 @@
 import type { Forbidden } from "@vibest/schema/error"
 import { ProjectFolderRefused, ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused } from "@vibest/schema/session"
-import { Config, Effect, FileSystem, Path } from "effect"
+import { Config, Effect, FileSystem, Option, Path } from "effect"
 
+import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
 import { inspectProject, outsideGit, projectRepositories } from "./create.ts"
 import type { ProjectStore } from "./store.ts"
@@ -75,6 +76,20 @@ export const locateOrFolder = Effect.fn("Project.locateOrFolder")(
       ),
     ),
 )
+
+export const folderToWorkIn = Effect.fn("Project.folderToWorkIn")(function* (
+  projectDirectory: string,
+  standingIn: string,
+) {
+  const git = yield* Git.Service
+  const fs = yield* FileSystem.FileSystem
+  const checkout = yield* git.inspect(standingIn).pipe(Effect.option)
+
+  if (Option.isNone(checkout) || checkout.value.isMainCheckout) return projectDirectory
+  const main = yield* fs.realPath(checkout.value.mainCheckout)
+
+  return main === projectDirectory ? yield* git.topLevel(standingIn) : projectDirectory
+}, Effect.orDie)
 
 const repairWorktrees = Effect.fn("Project.repairWorktrees")(function* (
   projectDirectory: string,

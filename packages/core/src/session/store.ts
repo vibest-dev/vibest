@@ -390,7 +390,7 @@ export const make = Effect.gen(function* () {
           readonly provider?: string | undefined
           readonly model?: string | undefined
           readonly routing?: Routing | undefined
-          readonly projectDirectory?: string | undefined
+          readonly directory?: string | undefined
           readonly pid?: number | undefined
           readonly sessionId?: Session.Id | undefined
           readonly targetSessionId?: Session.Id | undefined
@@ -435,8 +435,8 @@ export const make = Effect.gen(function* () {
                     sessionId: targetId,
                     projectId: project,
                     agent: start.agent,
-                    title: start.title || entryLabel(start.projectDirectory ?? ""),
-                    directory: start.projectDirectory ?? "",
+                    title: start.title || entryLabel(start.directory ?? ""),
+                    directory: start.directory ?? "",
                     ...(first !== undefined && { messageId: first.id }),
                     harness,
                     ...(start.provider && { provider: start.provider }),
@@ -448,13 +448,13 @@ export const make = Effect.gen(function* () {
                 )
               }
 
-              if (start.projectDirectory) {
+              if (start.directory) {
                 const [own] = yield* sql<{ directory: string }>`SELECT directory FROM session WHERE id = ${targetId}`
 
                 if (own?.directory === "")
                   yield* publish(
                     SessionEvent.DirectoryChanged,
-                    { sessionId: targetId, directory: start.projectDirectory },
+                    { sessionId: targetId, directory: start.directory },
                     { at },
                   )
               }

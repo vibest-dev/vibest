@@ -134,7 +134,8 @@ An item can also be resolved without an answer. A disconnected environment's ite
 
 Each repository is its own Project, and the same one wherever you stand in it: a subdirectory or a linked worktree of a
 repository is that repository's Project, while a nested repository and another clone of the same origin are other
-Projects. Folders outside Git are in [P17](#p17-a-folder-that-is-not-a-git-repository). Agents started in two repositories at once each work in a worktree of their own repository (a nested
+Projects. A new root session started with bare `vibest` in a linked worktree works in that worktree, at its top folder, and Vibest
+never removes one it did not make. Folders outside Git are in [P17](#p17-a-folder-that-is-not-a-git-repository). Agents started in two repositories at once each work in a worktree of their own repository (a nested
 repository is not copied into it), each result belongs to its own run, and neither run is listed in the other
 repository.
 

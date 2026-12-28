@@ -210,7 +210,9 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: ctx.Here}, &opened); err != nil {
 		return entryOutcome{}, err
 	}
-	client = client.WithHeaders(api.UserHeaders(&opened.ProjectId))
+	headers := api.UserHeaders(&opened.ProjectId)
+	headers.Directory = &ctx.Here
+	client = client.WithHeaders(headers)
 	placed, err := sendAttach(client, cmd, ctx.CallerEnv, cmd.Runtime)
 	if err != nil {
 		message, detected := isNoRuntimeDetected(err)

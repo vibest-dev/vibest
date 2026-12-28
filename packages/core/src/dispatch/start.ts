@@ -17,6 +17,7 @@ import {
 } from "../project/create.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { type Attachment, Attachments } from "../session/attachments.ts"
+import { handMadeWorktree } from "../session/hand-made-worktree.ts"
 import { SessionStore } from "../session/store.ts"
 import {
   addWorktree,
@@ -180,12 +181,21 @@ export const make = Effect.gen(function* () {
       Ref.get(owned).pipe(Effect.flatMap((kept) => (kept ? Effect.void : provided(Effect.ignore(undo(a)))))),
     )
 
+  const headOfHandMadeWorktree = (creator: string | undefined, root: string) =>
+    Effect.gen(function* () {
+      const worktree =
+        creator === undefined ? undefined : yield* handMadeWorktree(sessionStore, location)(creator, root)
+
+      return worktree === undefined ? undefined : yield* git.head(worktree).pipe(Effect.mapError(allocating))
+    })
+
   const prepare = (
     root: string,
     pin: {
       readonly base?: string | undefined
       readonly commit?: string | undefined
       readonly folders?: ReadonlyArray<PinnedFolder> | undefined
+      readonly creator?: string | undefined
     },
     owned: Ref.Ref<boolean>,
   ) =>
@@ -212,7 +222,7 @@ export const make = Effect.gen(function* () {
 
       const commit =
         base === undefined
-          ? pin.commit
+          ? (pin.commit ?? (yield* headOfHandMadeWorktree(pin.creator, root)))
           : yield* git
               .startCommit(root, base)
               .pipe(

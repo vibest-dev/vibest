@@ -5,13 +5,20 @@ import { archiveNote, archivePrompt, hasOwnWorktree } from "../src/session-archi
 
 describe("archiving a session", () => {
   it("says what happens to its worktree and the agents it started", () => {
-    const session = sessionOf({ title: "Fix", directory: "/w/1" })
+    const session = sessionOf({ title: "Fix", directory: "/w/1", parentSessionId: "ses_0" })
     const prompt = archivePrompt(session, hasOwnWorktree(session, "/repo", true), true, [sessionOf({ title: "Look" })])
 
     expect(prompt.title).toBe("Archive Fix?")
     expect(prompt.detail).toContain("branch is kept")
     expect(prompt.detail).toContain("saves unsaved files")
     expect(prompt.detail).toContain("1 agent it started keeps running: Look.")
+  })
+
+  it("speaks of removing no worktree for a session the person opened in one they made", () => {
+    const session = sessionOf({ directory: "/repo-checkout" })
+    const prompt = archivePrompt(session, hasOwnWorktree(session, "/repo", true), true, [])
+
+    expect(prompt.detail).toContain("The project folder is left alone.")
   })
 
   it("calls it an agent only while a terminal or an open turn is there", () => {

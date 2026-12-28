@@ -27,9 +27,12 @@ export const archivePrompt = (
   const kept = hasRepositories ? " and its branch is kept" : ""
   const first = `The ${who} ends for good and leaves the lists. Its messages stay readable${kept}.`
 
-  const folder = ownWorktree
-    ? "Before removing its worktree, Vibest saves unsaved files in Git for 90 days."
-    : "The project folder is left alone."
+  const openedByPerson = session.session.parentSessionId === null && session.session.remoteParent === undefined
+
+  const folder =
+    ownWorktree && !openedByPerson
+      ? "Before removing its worktree, Vibest saves unsaved files in Git for 90 days."
+      : "The project folder is left alone."
 
   const names = helpers.map((helper) => helper.session.title || helper.session.sessionId)
   const they = names.length === 1 ? "1 agent it started keeps" : `${names.length} agents it started keep`

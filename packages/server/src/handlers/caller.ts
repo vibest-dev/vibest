@@ -8,6 +8,7 @@ import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
 import {
   type Located,
+  folderToWorkIn,
   knownProject,
   locateOrFolder,
   locateProject,
@@ -150,6 +151,13 @@ export const make = Effect.gen(function* () {
         : Effect.succeed(found),
     )
 
+  const folderForNewSession = (projectDirectory: string) =>
+    Effect.flatMap(Caller, (c) =>
+      Predicate.isTagged(c, "Cli") && c.directory !== undefined
+        ? provided(folderToWorkIn(projectDirectory, c.directory))
+        : Effect.succeed(projectDirectory),
+    )
+
   const projectOfItem = <E, R>(
     method: MethodOf<"agent" | "owner" | "cli">,
     item: Effect.Effect<{ readonly projectId: string }, E, R>,
@@ -247,6 +255,7 @@ export const make = Effect.gen(function* () {
     knownAt,
     callProject,
     project,
+    folderForNewSession,
     projectOfItem,
     readProject,
     runtimeFromCaller,

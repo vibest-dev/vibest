@@ -82,14 +82,14 @@ func TestResolveRunningHandlesMoveCancelEOFAndNonInteractive(t *testing.T) {
 
 func TestDefaultAttachToClaimMovesSessionChdirsToItsOwnDirectoryAndPrintsNotices(t *testing.T) {
 	dir := testkit.TempDir(t)
-	type call struct{ path, body string }
+	type call struct{ path, body, directory string }
 	var mu sync.Mutex
 	var seen []call
-	socket := startScriptedServer(t, dir, func(_, path, body string) (int, string) {
+	socket := startRequestServer(t, dir, func(request testkit.Request) (int, string) {
 		mu.Lock()
-		seen = append(seen, call{path, body})
+		seen = append(seen, call{request.Route, request.Body, request.Headers[sock.HeaderDirectory]})
 		mu.Unlock()
-		switch path {
+		switch request.Route {
 		case "/api/session/attach":
 			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}},"running":{"sessionId":"ses_old","harness":"claude","location":"herdr w1:p2","runtime":"herdr","terminal":{"id":"p2"}}}`
 		case "/api/session/claim":
@@ -118,6 +118,11 @@ func TestDefaultAttachToClaimMovesSessionChdirsToItsOwnDirectoryAndPrintsNotices
 	}
 	if len(seen) != 2 || seen[0].path != "/api/session/attach" || seen[1].path != "/api/session/claim" {
 		t.Fatalf("%+v", seen)
+	}
+	for _, sent := range seen {
+		if sent.directory != ctx.Here {
+			t.Fatalf("%s says the person is in %q", sent.path, sent.directory)
+		}
 	}
 	attach := parsedBody(t, seen[0].body)
 	for key, want := range map[string]string{"sessionId": "ses_o", "harnessSession": "continue"} {

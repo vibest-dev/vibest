@@ -141,7 +141,7 @@ describe("the event stream with remote environments", () => {
               bProject,
               "pi",
               { runtime: "herdr", target: { id: "b/p1" } },
-              { agent: "coordinator", projectDirectory: bRepo },
+              { agent: "coordinator", directory: bRepo },
             ),
           ),
         )
@@ -754,7 +754,7 @@ describe("the event stream with remote environments", () => {
               aProject,
               "pi",
               { runtime: "hc", target: { address: "t1pk" } },
-              { agent: "coordinator", projectDirectory: aRepo },
+              { agent: "coordinator", directory: aRepo },
             ),
           ),
         )
