@@ -26,13 +26,34 @@ func noHarnessHelp() string {
 	return help
 }
 
-func installHarnessFix(id, binary string) string {
+func harnessInstaller(id string) string {
 	for _, installer := range harnessInstallers {
 		if installer.id == id {
 			return installer.command
 		}
 	}
+	return ""
+}
+
+func installHarnessFix(id, binary string) string {
+	if command := harnessInstaller(id); command != "" {
+		return command
+	}
 	return "install " + id + " so that " + binary + " is on PATH"
+}
+
+func whyNotStarted(row api.HarnessInfo) string {
+	switch {
+	case row.Status.Outdated != nil:
+		return row.Status.Outdated.Message
+	case row.Status.Missing == nil:
+		return ""
+	}
+	why := row.Status.Missing.Message + "\nNext: Install it, then run vibest again"
+	if command := harnessInstaller(row.HarnessId); command != "" {
+		return why + ":\n  " + command
+	}
+	return why + "."
 }
 
 func chooseRuntime(client *api.Client, ui Ui, env HostEnv) (string, error) {
@@ -153,11 +174,46 @@ func usableAmong(rows []api.HarnessInfo) ([]api.HarnessInfo, []string, string) {
 }
 
 func refuseWithoutHarness(client *api.Client, named *string, home string) error {
-	if _, saved := setting(savedDefaults(home).DefaultVibestHarness); saved || named != nil {
+	chosen := named
+	if chosen == nil {
+		chosen = savedDefaults(home).DefaultVibestHarness
+	}
+	id, ok := setting(chosen)
+	if !ok {
+		_, _, err := usableHarnesses(client)
+		return err
+	}
+	var row api.HarnessInfo
+	if client.GetJSON(harnessGetPath(id), &row) != nil {
 		return nil
 	}
-	_, _, err := usableHarnesses(client)
-	return err
+	why := whyNotStarted(row)
+	if why == "" {
+		return nil
+	}
+	if named == nil {
+		if found, _, _ := usableHarnesses(client); len(found) > 0 {
+			return nil
+		}
+	}
+	return errors.New(launchFailed(why))
+}
+
+func withInstallCommand(client *api.Client, refused error) error {
+	apiErr, ok := asAPIError(refused)
+	if !ok || apiErr.Kind != api.ErrTagged || apiErr.Tagged.Tag != "SessionLaunchFailed" {
+		return refused
+	}
+	var rows api.HarnessListResponse
+	if client.GetJSON(api.EndpointHarnessList.Path, &rows) != nil {
+		return refused
+	}
+	for _, row := range rows.Data {
+		if missing := row.Status.Missing; missing != nil && missing.Message == apiErr.Tagged.Message {
+			return errors.New(launchFailed(whyNotStarted(row)))
+		}
+	}
+	return refused
 }
 
 func chooseHarness(client *api.Client, ui Ui, home string) (string, error) {

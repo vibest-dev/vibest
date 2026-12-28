@@ -16,6 +16,7 @@ const (
 	available   = `{"type":"available"}`
 	notOnPath   = `{"type":"missing","message":"not on PATH"}`
 	outdated    = `{"type":"outdated","message":"pi 0.74.2 is too old. Run vibest harness upgrade pi","update":["vibest","harness","upgrade","pi"]}`
+	piIsGone    = `{"type":"missing","message":"pi is not on PATH"}`
 	needsSetup  = `{"type":"setup","message":"not set up","setup":["vibest","harness","setup","agy"]}`
 	launchPlace = `{"type":"launch","runtime":"hc"}`
 	inHerdr     = `{"type":"terminal","runtime":"herdr","terminal":{"id":"p1"}}`
@@ -66,8 +67,9 @@ func (w *firstRunWorld) answer(method, path, body string) (int, string) {
 		w.loginPathReads++
 		maps.Copy(w.harnesses, w.onNewLoginPath)
 		return 200, harnessRow("claude", w.harnesses["claude"])
-	case "/api/harness/agy":
-		return 200, harnessRow("agy", w.harnesses["agy"])
+	case "/api/harness/agy", "/api/harness/pi":
+		id := strings.TrimPrefix(path, "/api/harness/")
+		return 200, harnessRow(id, w.harnesses[id])
 	case "/api/experimental/harness/agy/setup":
 		if method == "POST" {
 			w.harnesses["agy"] = available
@@ -76,7 +78,10 @@ func (w *firstRunWorld) answer(method, path, body string) (int, string) {
 		return 200, `{"data":[{"harness":"agy","description":"Register the plugin","file":"/h/plugins.json","before":null,"after":"{}"}],"cursor":{}}`
 	case "/api/session/launch", "/api/session/claim":
 		w.starts = append(w.starts, body)
-		_, saved := setting(savedDefaults(w.env.Home).DefaultVibestHarness)
+		harness, saved := setting(savedDefaults(w.env.Home).DefaultVibestHarness)
+		if saved && w.harnesses[harness] == piIsGone {
+			return 500, `{"_tag":"SessionLaunchFailed","message":"pi is not on PATH"}`
+		}
 		if !strings.Contains(body, `"harness":`) && !saved {
 			return 500, `{"_tag":"SessionLaunchFailed","message":"no harness was chosen: pass --harness, or save a default with vibest config set defaultVibestHarness <harness>"}`
 		}
@@ -198,6 +203,30 @@ func TestFirstRunWithoutAUsableHarnessSaysWhatToDoBeforeItAsksAnything(t *testin
 			if _, err := os.Stat(filepath.Join(w.env.Home, "vibest.json")); err == nil {
 				t.Fatal("vibest.json written")
 			}
+		}
+	}
+}
+
+func TestAHarnessThatIsGoneIsRefusedWithTheCommandThatInstallsIt(t *testing.T) {
+	const want = "SessionLaunchFailed: pi is not on PATH\nNext: Install it, then run vibest again:\n  curl -fsSL https://pi.dev/install.sh | sh"
+	for _, c := range []struct {
+		name, claude, asked string
+		cmd                 entryArgs
+	}{
+		{"saved, and no other", notOnPath, "", entryArgs{}},
+		{"saved, and another works", available, agentQuestion, entryArgs{}},
+		{"named", available, "", entryArgs{Harness: new("pi")}},
+	} {
+		w := newFirstRunWorld(t, map[string]string{"claude": c.claude, "pi": piIsGone})
+		if c.cmd.Harness == nil {
+			w.write(t, `{"defaultVibestHarness":"pi"}`)
+		}
+		ui := newScriptedUI(true, "\n")
+		if err := w.run(c.cmd, ui); err == nil || err.Error() != want {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := ui.asked.String(); got != c.asked {
+			t.Fatalf("%s: asked %q", c.name, got)
 		}
 	}
 }

@@ -270,6 +270,9 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 		return claimEntry(client, cmd, ui, ctx, placed, harness, harnessSession, sessionID)
 	}
 	outcome, err := start(cmd.Harness)
+	if harnessSession == api.EntryHarnessSessionNew {
+		err = withInstallCommand(client, err)
+	}
 	if !isNoHarnessChosen(err) || !ui.IsInteractive() {
 		return outcome, err
 	}
