@@ -42,6 +42,7 @@ export const irohOver =
     Effect.succeed({
       publicKey: "a".repeat(64),
       relay: Effect.succeed("https://relay.example/"),
+      tailscale: Effect.succeed([]),
       incoming: Stream.never,
       connect: ({ publicKey }, protocol) =>
         net
