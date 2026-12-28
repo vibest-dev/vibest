@@ -1,0 +1,28 @@
+packages/schema/src/cli-output.ts
+  s_b5480e48a8d3bb::t_97cb2ee7946a4d 67
+  s_b5480e48a8d3bb::t_652ed60eeb7605 68
+go/cli/endpoints.gen.go
+  s_b5480e48a8d3bb::t_c73ae7b43c7539 200
+go/cli/testdata/output_schemas.json
+  s_b5480e48a8d3bb::t_c73ae7b43c7539 416
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "ace8813c407ac841108b15da42598eeafd488d29",
+  "prompts": {},
+  "sessions": {
+    "s_b5480e48a8d3bb": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "97d9058a-4706-4807-a780-e4a550d2cc9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_97cb2ee7946a4d": 2,
+    "t_c73ae7b43c7539": 2
+  }
+}
