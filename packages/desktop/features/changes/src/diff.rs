@@ -12,6 +12,7 @@ use rune_kit::diff::{Annotation, DiffState, parse};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
@@ -20,6 +21,7 @@ use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::icon_button;
 use vibest_ui::prose::selectable;
+use vibest_ui::reading::remember_lines;
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_XS, TEXT_XS_MEDIUM,
 };
@@ -135,6 +137,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
             },
         ),
     };
+    let lines = remember_lines(lines, app[&STORE].group().map(|group| group.key.clone()));
     let words = words.map(|(words, tone)| note(text(words).font(TEXT_XS).color(tone).wrap().w_full()).key("diff-note"));
     // It ends the lines, or stands in their place.
     let (instead, after) = match shown.diff.files().is_empty() {
