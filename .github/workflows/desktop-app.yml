@@ -45,19 +45,16 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             packages/desktop/target
-          key: rune-bundle-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/rust-toolchain.toml') }}
-          restore-keys: rune-bundle-${{ runner.os }}-
+          key: desktop-app-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh') }}
+          restore-keys: desktop-app-${{ runner.os }}-
       - run: bash scripts/bundle.sh aarch64-apple-darwin
       - run: |
           plutil -p target/bundle/Vibest.app/Contents/Info.plist
           codesign -dv target/bundle/Vibest.app
           file target/bundle/Vibest.app/Contents/MacOS/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Vibest.app
-          path: packages/desktop/target/bundle/*.zip
-          if-no-files-found: error
-          retention-days: 30
+      # Before the upload, so that a fault there does not lose what was compiled. Without the workspace's own crates, as in ci.yml.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --locked --workspace --release --target aarch64-apple-darwin
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         timeout-minutes: 10
@@ -65,3 +62,9 @@ jobs:
         with:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Vibest.app
+          path: packages/desktop/target/bundle/*.zip
+          if-no-files-found: error
+          retention-days: 30
