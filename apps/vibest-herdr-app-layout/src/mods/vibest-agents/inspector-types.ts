@@ -22,6 +22,8 @@ export interface InspectorUi {
   readonly handle: FocusHandle
   focusPanel(cx: Context): void
   onKeyDown(e: KeyEvent, cx: Context): void
+  readonly width: number
+  resize(width: number, cx: Context): void
   toggleGroup(status: string, cx: Context): void
   openArtifact(rel: string): void
 }

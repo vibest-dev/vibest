@@ -4,7 +4,7 @@ import type { InspectorTab } from "@vibest/state/panel-tabs"
 import { openIssueCount, projectRows } from "@vibest/state/project-focus"
 import { fullName, hasRepositories, type ProjectMember } from "@vibest/state/project-groups"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
-import { checking, nextCommand, panes, terminals } from "herdr"
+import { checking, nextCommand, panes, settings, terminals } from "herdr"
 
 import { readWorkContext } from "../../shared/git-read.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
@@ -46,6 +46,7 @@ export default class Agents extends View {
   seenChange: number
   seenMachine: string | null | undefined
   seenShown: number
+  width: number
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -64,6 +65,7 @@ export default class Agents extends View {
     this.seenChange = 0
     this.seenMachine = undefined
     this.seenShown = 0
+    this.width = 0
 
     if (checking()) return
 
@@ -220,6 +222,14 @@ export default class Agents extends View {
         cx.notify()
       },
       onKeyDown: (e, cx) => this.onKeyDown(e, cx),
+      width: this.width,
+      resize: (width, cx) => {
+        const room = width / Number(settings().zoom ?? 1)
+
+        if (room === this.width) return
+        this.width = room
+        cx.notify()
+      },
       toggleGroup: (status, cx) => {
         if (!flipped.delete(status)) flipped.add(status)
 

@@ -228,6 +228,8 @@ plain terminal it keeps the agents of the last conversation shown in this projec
 Earlier to see the project's last twenty agents that ended. Choose Show more for the next twenty. From here or Go to…,
 opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages or says why it cannot
 read them. Sending a message resumes the same session.
+The second line of a card names the agent's issues, the open ones first and the newest first, as many as fit and a "+3" for
+the rest; then its branch, cut with "…" or left out where little room is left; and always its computer when that is another.
 
 Issues shows a list by status in a narrow panel and a board where three whole columns fit; a button changes between them
 from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and a
