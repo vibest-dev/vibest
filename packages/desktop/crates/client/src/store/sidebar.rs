@@ -245,7 +245,7 @@ impl Store {
     pub(super) fn forget_folds(&mut self) {
         let mut projects = std::mem::take(&mut self.sidebar.projects);
         for home in &mut projects {
-            home.open |= self.group_rows(&home.project).len() < 2;
+            home.open = home.open || self.group_rows(&home.project).len() < 2;
         }
         self.sidebar.projects = projects;
     }

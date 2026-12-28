@@ -23,16 +23,27 @@
     },
     {
       "t": 2.4,
+      "type": "move",
+      "x": 790,
+      "y": 480
+    },
+    {
+      "t": 2.5,
+      "type": "move",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 3.1,
       "type": "tap",
       "key": "new-session-github.com/acme/vibest"
     },
     {
-      "t": 3,
+      "t": 3.7,
       "type": "key",
       "name": "Escape"
     },
     {
-      "t": 3.6,
+      "t": 4.3,
       "type": "key",
       "name": "Escape"
     }
