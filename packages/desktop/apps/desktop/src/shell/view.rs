@@ -20,12 +20,13 @@ use vibest_ui::look::FRAME_COVER;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane};
 use vibest_ui::split::{Over, hint, lands};
-use vibest_ui::style::{BAR_PAD, EDGE, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR, SPACING_0_5};
+use vibest_ui::style::{BAR_PAD, EDGE, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use super::{banner, reveal};
 use vibest_client::store::widths::{Widths, share_out, sidebar_room};
+use vibest_feature_sidebar::RIM;
 
 /// The pointer can catch the divider on either lip of the gap.
 const OVERHANG: f32 = (PANE_HANDLE - PANE_GAP) / 2.;
@@ -91,9 +92,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
     let is_open = app[&STORE].sidebar_open();
     let window = cx.window_size().0;
+    // Beside the page its rows stand a gap from the window and from the page, and it reaches into both gaps.
+    let rim = if is_open { RIM } else { 0. };
     let edge = divider("sidebar-edge")
         .w(PANE_HANDLE)
-        .absolute(wide - OVERHANG, 0.)
+        .absolute(rim + wide - OVERHANG, 0.)
         .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
             reveal::hold(app, drag.phase != Phase::Up);
             if let Some(wanted) = dragged(drag, wide) {
@@ -106,8 +109,8 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
         .w_full()
         .h_full()
         .child(vibest_feature_sidebar::view(app, cx));
-    let (face, gap, inset) = match is_open {
-        true => (el(), 0., 0.),
+    let (face, gap) = match is_open {
+        true => (el(), 0.),
         // No click or wheel on it reaches the terminal below.
         false => (
             popover::raised(k, el(), PANE_ROUNDED)
@@ -115,7 +118,6 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
                 .hit()
                 .child(dialog_focus_shield()),
             PANE_GAP,
-            SPACING_0_5,
         ),
     };
     let way = match cx.is_reduced_motion() {
@@ -124,13 +126,13 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
     };
     let drawer = el()
         .key(DRAWER)
-        .pin(Some(PANE_GAP), Some(gap), None, Some(gap))
+        .pin(Some(PANE_GAP - rim), Some(gap), None, Some(gap))
         // The divider stands past the sidebar's own edge.
-        .w(wide + PANE_HANDLE - OVERHANG)
+        .w(rim + wide + PANE_HANDLE - OVERHANG)
         .paint_order(1)
         .motion(motion::PANEL)
         .transition(way)
-        .child(face.key("sidebar-face").w(wide).h_full().child(contents.px(inset)))
+        .child(face.key("sidebar-face").w(wide + 2. * rim).h_full().child(contents))
         .child(edge);
     reveal::heard(drawer)
 }

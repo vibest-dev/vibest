@@ -35,8 +35,8 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 const BOTTOM: f32 = SPACING_4;
-/// How far a list reaches past its rows on both sides: it cuts off what is outside it, such as the shadow of a row.
-const RIM: f32 = SPACING_0_5;
+/// How far the rows stand from both sides of the sidebar. A list cuts off what is outside it, also a row's shadow.
+pub const RIM: f32 = SPACING_0_5;
 
 /// What can be done with a row, and what takes it away, which stands last.
 type RowMenu = (Vec<MenuEntry>, Vec<MenuEntry>);
@@ -128,7 +128,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let list = col()
         .key("sidebar-lists")
         .label("Projects")
-        .mx(-RIM)
+        .w_full()
         .px(RIM)
         .grow(1.0)
         .shrink()
@@ -147,7 +147,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(empty)
         .child(rows);
     let rule = |at: usize| {
-        let reserved = el().mx(PAD).h(BORDER_LINE);
+        let reserved = el().mx(RIM + PAD).h(BORDER_LINE);
         if app[&SIDEBAR].edges[at] {
             reserved.fill(p.border)
         } else {
@@ -164,6 +164,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(
             col()
                 .w_full()
+                .px(RIM)
                 .pt(BAR_PAD + ROW_GAP)
                 .pb(INLINE_GAP)
                 .gap(ROW_GAP)
@@ -246,7 +247,7 @@ fn footer(k: &Kit) -> El {
     list_line()
         .h(ROW - ROW_GAP)
         // The glyph stands under those of the rows.
-        .px(PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0)
+        .px(RIM + PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0)
         .child(settings.build(k).key("settings"))
 }
 

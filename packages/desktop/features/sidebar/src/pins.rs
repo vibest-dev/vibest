@@ -25,7 +25,7 @@ pub fn view(pinned: Vec<Row>, window: (f32, f32), k: &Rc<Kit>) -> Option<El> {
         col()
             .key("sidebar-pinned")
             .label("Pinned")
-            .mx(-RIM)
+            .w_full()
             .px(RIM)
             .max_h_frac(MOST_OF_THE_SIDEBAR)
             .gap(ROW_GAP)
