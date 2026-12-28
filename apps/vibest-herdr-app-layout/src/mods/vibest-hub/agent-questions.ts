@@ -121,7 +121,7 @@ export const agentDetail = (
   group: ProjectGroup | null,
   item: AgentQuestion,
   draft: QuestionAnswer | undefined,
-  kept: boolean,
+  isClosed: boolean,
   status: Read["status"],
   bodies: ShownBodies,
   inputs: Inputs,
@@ -134,7 +134,7 @@ export const agentDetail = (
   const form = request && "fields" in request ? request : null
   const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
   const more = form ? form.description : item.more
-  const closed = draft?.status === "closed" || (kept && status === "ready" && draft?.status !== "sending")
+  const closed = isClosed || draft?.status === "closed"
   const disabled = closed || status !== "ready" || draft?.status !== "open"
   const text = (value: string | Element) => div().text_size(BODY).text_color(t.foreground).child(value)
   const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)

@@ -8,7 +8,7 @@ export class KeptDrafts {
 
   constructor(private readonly filled: (key: string) => boolean) {}
 
-  closed(items: readonly Waiting[]): Waiting[] {
+  unlisted(items: readonly Waiting[]): Waiting[] {
     this.open = new Set(items.map(askKey))
 
     for (const item of items) this.last.set(askKey(item), item)

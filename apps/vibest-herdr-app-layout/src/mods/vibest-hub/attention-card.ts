@@ -80,14 +80,15 @@ export const mark = (t: Theme, round: boolean, on: boolean): Box =>
     .text_color(t.accent_foreground)
     .child(on ? (round ? "•" : "✓") : "")
 
-const pressable = (el: Box, onPress: (cx: Context) => void): Box =>
+const pressable = (el: Box, disabled: boolean, onPress: (cx: Context) => void): Box =>
   el
-    .cursor_pointer()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => {
-      cx.stop_propagation()
-      onPress(cx)
-    })
+    .when(!disabled, (it) =>
+      it.cursor_pointer().on_click((_e, cx) => {
+        cx.stop_propagation()
+        onPress(cx)
+      }),
+    )
 
 export const drawnUi = (
   t: Theme,
@@ -96,6 +97,7 @@ export const drawnUi = (
   tree: Drawn,
   ui: Answering,
 ) => {
+  const disabled = ui.sending || ui.closed
   const at = (id: string): string => `att-${item.attentionId}-${id}`
 
   const small = (id: string, text: string): Box =>
@@ -107,8 +109,6 @@ export const drawnUi = (
   const grown = (el: Box, grow: boolean): Box => el.when(grow, (it) => it.flex_1().min_w(0))
 
   const put = (path: string | null, value: Json, cx: Context): void => {
-    if (ui.closed) return
-
     if (path !== null) setAt(shown.data, path, value)
 
     cx.notify()
@@ -156,7 +156,7 @@ export const drawnUi = (
           .gap(INLINE_GAP)
           .items_center()
           .child(
-            actionPill(t, at(d.id), d.label, d.label, d.primary, reply === null || ui.sending || ui.closed, (cx) => {
+            actionPill(t, at(d.id), d.label, d.label, d.primary, reply === null || disabled, (cx) => {
               if (d.blocked === null) ui.answer(reply!, cx)
               else {
                 shown.missed = d.id
@@ -215,12 +215,12 @@ export const drawnUi = (
                 ? frame
                     .py(INLINE_GAP)
                     .h(LONG_FIELD_HEIGHT)
-                    .when(input !== null, (el) => el.child(input!.size_full()))
+                    .when(input !== null, (el) => el.child(input!.size_full().disabled(disabled)))
                 : frame
                     .h(FIELD_HEIGHT)
                     .flex()
                     .items_center()
-                    .when(input !== null, (el) => el.child(input!.h_full())),
+                    .when(input !== null, (el) => el.child(input!.h_full().disabled(disabled))),
           )
           .when(d.error !== null && d.error !== "", (it) => it.child(small(d.id + "-error", d.error)))
       }
@@ -229,7 +229,7 @@ export const drawnUi = (
         return v_flex()
           .gap(INLINE_GAP_TIGHT)
           .child(
-            pressable(h_flex().id(at(d.id)).gap(UI_GAP).items_center(), (cx) => put(d.path, !d.on, cx))
+            pressable(h_flex().id(at(d.id)).gap(UI_GAP).items_center(), disabled, (cx) => put(d.path, !d.on, cx))
               .child(mark(t, false, d.on))
               .child(div().text_size(BODY).child(d.label)),
           )
@@ -238,7 +238,7 @@ export const drawnUi = (
       case "choice": {
         const option = (each: Choice, i: number): Element =>
           d.chips
-            ? actionPill(t, at(`${d.id}-${i}`), each.label, each.label, each.on, false, (cx) =>
+            ? actionPill(t, at(`${d.id}-${i}`), each.label, each.label, each.on, disabled, (cx) =>
                 put(d.path, chosen(d, each.value), cx),
               )
             : pressable(
@@ -246,6 +246,7 @@ export const drawnUi = (
                   .id(at(`${d.id}-${i}`))
                   .gap(UI_GAP)
                   .items_center(),
+                disabled,
                 (cx) => put(d.path, chosen(d, each.value), cx),
               )
                 .child(mark(t, !d.many, each.on))

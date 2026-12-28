@@ -23,12 +23,29 @@ it("shows a draft closed while on Automation until the person sees the closing a
   const other = { ...item, attentionId: "att_2" }
   const filled = (key: string) => key === askKey(item)
 
-  selection.follow([item], filled)
+  selection.follow([item], filled, () => true)
   selection.leave()
-  expect(selection.follow([other], filled)).toBe(item)
+  expect(selection.follow([other], filled, () => true)).toBe(item)
   expect(selection.closed).toBe(true)
   selection.leave()
-  expect(selection.follow([other], filled)).toBe(other)
+  expect(selection.follow([other], filled, () => true)).toBe(other)
+  expect(selection.closed).toBe(false)
+})
+
+it("stays on a draft whose computer is away, and does not count it as closed", () => {
+  const selection = new AttentionSelection()
+  const other = { ...item, attentionId: "att_2" }
+  const filled = (key: string) => key === askKey(item)
+  let isAway = true
+  const follow = (items: readonly VibestAttention[]) => selection.follow(items, filled, () => !isAway)
+
+  follow([item])
+  expect(follow([other])).toBe(item)
+  expect(selection.closed).toBe(false)
+  selection.leave()
+  expect(follow([other])).toBe(item)
+  isAway = false
+  expect(follow([other, item])).toBe(item)
   expect(selection.closed).toBe(false)
 })
 

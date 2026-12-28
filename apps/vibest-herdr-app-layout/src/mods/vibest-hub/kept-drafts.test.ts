@@ -20,20 +20,20 @@ const items = (...ids: readonly string[]) =>
 it("keeps what was written in a question that closed elsewhere until it was seen, and nothing else", () => {
   const drafts = new KeptDrafts((key) => key === askKey(ref))
 
-  expect(drafts.closed(items("r1", "r2"))).toEqual([])
-  expect(drafts.closed(items("r3")).map(askKey)).toEqual([askKey(ref)])
+  expect(drafts.unlisted(items("r1", "r2"))).toEqual([])
+  expect(drafts.unlisted(items("r3")).map(askKey)).toEqual([askKey(ref)])
   expect(drafts.has(askKey({ ...ref, requestId: "r2" }))).toBe(false)
   drafts.forget(askKey(ref))
-  expect(drafts.closed(items("r3"))).toEqual([])
+  expect(drafts.unlisted(items("r3"))).toEqual([])
   expect(drafts.has(askKey(ref))).toBe(false)
 })
 
 it("keeps the words of a question that is open again", () => {
   const drafts = new KeptDrafts(() => true)
 
-  drafts.closed(items("r1"))
-  drafts.closed(items("r2"))
-  expect(drafts.closed(items("r1", "r2"))).toEqual([])
+  drafts.unlisted(items("r1"))
+  drafts.unlisted(items("r2"))
+  expect(drafts.unlisted(items("r1", "r2"))).toEqual([])
   drafts.forget(askKey(ref))
   expect(drafts.has(askKey(ref))).toBe(true)
 })

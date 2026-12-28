@@ -42,7 +42,9 @@ export class Inputs {
 
     if (known.last !== field.words) {
       known.last = field.words
-      this.cx.spawn(async () => {
+      this.cx.spawn(async (task) => {
+        await task.sleep(0)
+
         if (this.mounted.get(field.id) === known) stateOf(known).set_value(known.last)
       })
     }
@@ -53,6 +55,8 @@ export class Inputs {
   private mount({ id, long, words, placeholder, write }: WordsField): void {
     this.mounted.set(id, null)
     this.cx.spawn(async (task) => {
+      await task.sleep(0)
+
       if (this.mounted.get(id) !== null) return
 
       const options = { value: words, placeholder }
