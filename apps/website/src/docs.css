@@ -2,65 +2,49 @@
   --nav-height: 64px;
 }
 
-html {
-  background: var(--studio);
-  color: var(--text);
-  font-family: var(--sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-body {
-  margin: 0;
-}
-
-a {
-  color: var(--thread);
-}
-
 .nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: var(--nav-height);
+  padding-inline: max(24px, (100% - 1320px) / 2);
+  font-weight: 500;
+}
+
+.nav:has(+ .docs) {
   position: sticky;
   top: 0;
   z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: var(--nav-height);
-  padding-inline: 24px;
-  background: var(--studio);
-  border-bottom: 1px solid var(--edge);
+  background: var(--canvas);
+  border-bottom: 1px solid var(--line);
 }
 
 .nav a {
-  color: var(--text);
-  font-weight: 500;
-  font-size: 14px;
   text-decoration: none;
 }
 
-.nav a:hover {
-  color: var(--thread);
+.nav a:not(.nav-title):hover {
+  text-decoration: underline;
 }
 
-.nav .nav-title {
+.nav-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 16px;
+  gap: 10px;
+  margin-right: auto;
+  font-size: 18px;
   font-weight: 600;
-}
-
-.nav nav {
-  display: flex;
-  gap: 24px;
+  letter-spacing: -0.02em;
 }
 
 .docs {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr) 224px;
   gap: 48px;
-  max-width: 1440px;
+  box-sizing: border-box;
+  max-width: 1368px;
   margin-inline: auto;
-  padding-inline: 32px;
+  padding-inline: 24px;
 }
 
 .sidebar,
@@ -93,18 +77,18 @@ a {
 
 .sidebar a,
 .outline a {
-  color: var(--mute);
+  color: var(--muted);
   text-decoration: none;
 }
 
 .sidebar a:hover,
 .outline a:hover,
 .sidebar a.active {
-  color: var(--thread);
+  color: var(--fg);
 }
 
 .outline {
-  border-left: 1px solid var(--edge);
+  border-left: 1px solid var(--line);
   padding-left: 16px;
 }
 
@@ -140,7 +124,7 @@ a {
   font-size: 24px;
   margin: 48px 0 16px;
   padding-top: 24px;
-  border-top: 1px solid var(--edge);
+  border-top: 1px solid var(--line);
 }
 
 .doc h3 {
@@ -148,16 +132,10 @@ a {
   margin: 32px 0 0;
 }
 
-.doc a {
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
 .doc :not(pre) > code {
   padding: 3px 6px;
   border-radius: 4px;
-  background: var(--glass);
-  font-family: var(--mono);
+  background: var(--accent);
   font-size: 0.875em;
 }
 
@@ -166,13 +144,12 @@ a {
   padding: 20px 24px;
   border-radius: 8px;
   overflow-x: auto;
-  font-family: var(--mono);
   font-size: 14px;
   line-height: 1.6;
 }
 
 .doc pre.shiki {
-  background: var(--glass) !important;
+  background: var(--accent) !important;
 }
 
 .doc table {
@@ -186,19 +163,19 @@ a {
 .doc th,
 .doc td {
   padding: 8px 16px;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--line);
   text-align: left;
 }
 
 .doc th {
-  background: var(--glass);
+  background: var(--accent);
 }
 
 .doc blockquote {
   margin: 16px 0;
   padding-left: 16px;
-  border-left: 2px solid var(--edge);
-  color: var(--mute);
+  border-left: 2px solid var(--line);
+  color: var(--muted);
 }
 
 .missing {
@@ -236,5 +213,20 @@ a {
 
   .sidebar:not([open]) > ul {
     display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --nav-height: 56px;
+  }
+
+  .nav {
+    gap: 18px;
+    padding-inline: 16px;
+  }
+
+  .docs {
+    padding-inline: 16px;
   }
 }

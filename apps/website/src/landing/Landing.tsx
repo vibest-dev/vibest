@@ -1,135 +1,167 @@
+import { useEffect, useRef, useState } from "react"
+
+import { Icon, Sprite } from "./icons"
 import { Install } from "./Install"
-import { RuntimeWindows } from "./RuntimeWindows"
-import type { Harness } from "./scene"
-import { Story } from "./Story"
-import { Teams } from "./Teams"
+import { Mark } from "./Mark"
+import herdrAgents from "./media/herdr-agents.webp"
+import herdrApp from "./media/herdr-app.webp"
+import herdrTalk from "./media/herdr-talk.webp"
+import { Choose, Keep, Limit, Machines, Talk } from "./Scenes"
+import { Ways } from "./Ways"
 
-const harnesses: readonly { id: Harness; name: string; banner: readonly string[]; note: string }[] = [
-  {
-    id: "claude",
-    name: "Claude Code",
-    banner: [" ▐▛███▛█", "▝▜██████▀", " ▝▝   ▝▝"],
-    note: "Supported.",
-  },
-  { id: "pi", name: "Pi", banner: [" ▀▀█", " █▀ █"], note: "Supported." },
-  {
-    id: "opencode",
-    name: "OpenCode",
-    banner: ["┃", "┃  Build auto", "╹▀▀▀▀▀▀▀▀▀▀▀"],
-    note: "Runs in OpenCode's standalone mode, with the models OpenCode itself lists.",
-  },
-  {
-    id: "grok",
-    name: "Grok Build",
-    banner: ["╭──────────────────╮", "│ ❯                │", "╰─ always-approve ─╯"],
-    note: "Supported.",
-  },
-  {
-    id: "agy",
-    name: "Antigravity",
-    banner: ["    ▄▀▀▄", "   ▀▀▀▀▀▀", "  ▀▀▀▀▀▀▀▀", " ▄▀▀    ▀▀▄", "▄▀▀      ▀▀▄"],
-    note: "Needs a one-time setup step and your own Google sign-in.",
-  },
-]
+const repository = "https://github.com/vibest-dev/vibest"
+const film = "https://x.com/oxwen11/status/2137437957623836967"
 
-export const Landing = () => (
-  <div className="landing">
-    <Story />
+const lists = [
+  {
+    title: "What you gain",
+    rows: [
+      { id: "talk", icon: "layers", name: "Talk to one agent", coming: false },
+      { id: "choose", icon: "settings", name: "Choose for each job", coming: false },
+      { id: "keep", icon: "file-text", name: "Keep what you know", coming: false },
+      { id: "limit", icon: "refresh", name: "Go on after a limit", coming: false },
+      { id: "machines", icon: "server", name: "Use other machines", coming: false },
+    ],
+  },
+  {
+    title: "Where you use it",
+    rows: [
+      { id: "terminal", icon: "terminal", name: "Terminal", coming: false },
+      { id: "herdr", icon: "layers", name: "Herdr app", coming: false },
+      { id: "desktop", icon: "monitor", name: "Mac", coming: true },
+      { id: "phone", icon: "phone", name: "Phone", coming: true },
+    ],
+  },
+] as const
 
-    <section className="band runtime-band">
-      <div className="band-head">
-        <h2>It lives in the runtime you already use.</h2>
+const First = () => (
+  <section>
+    <div className="lead">
+      <h1>
+        Run projects,
+        <br />
+        not sessions.
+      </h1>
+      <div>
         <p>
-          vibest has no window of its own. Every agent is a real terminal of your runtime, running its vendor's own CLI
-          on your own login, and you can step into any of them and type. herdr-app, herdr and Rex run the terminals;
-          vibest gives the agents inside them an address, an inbox and a record.
+          Vibest lets Claude Code, Grok Build, Pi, Antigravity and OpenCode work on one project together. You talk to
+          one, it starts the others, and they write to each other.
+        </p>
+        <Install />
+        <div className="links">
+          <a href={repository}>Read the code on GitHub</a>
+          <a href={film} target="_blank" aria-label="Watch the film, 2:24, on X. Opens in a new tab.">
+            <Icon name="play" />
+            Watch the film, 2:24
+          </a>
+        </div>
+        <p className="note">
+          Public beta for macOS and Linux. <a href="#before">Read this before you start</a>
         </p>
       </div>
-      <RuntimeWindows />
-    </section>
-
-    <section className="band">
-      <div className="band-head">
-        <h2>Teams of any shape. The agents decide.</h2>
-        <p>
-          vibest names no boss and fixes no chain of command. Every session is the same kind of thing, and a link
-          decides who may message whom. The agents draw the links themselves, for the work in front of them.
-        </p>
-      </div>
-      <Teams />
-    </section>
-
-    <section className="band">
-      <div className="band-head">
-        <h2>Nothing is guessed.</h2>
-        <p>vibest never decides that an agent is done, never acts for you, and never drops work.</p>
-      </div>
-      <dl className="claims">
-        <div>
-          <dt>Reports are messages.</dt>
-          <dd>
-            An agent that goes quiet is not reported as finished. Work comes back only when an agent sends it, to the
-            agent that asked.
-          </dd>
-        </div>
-        <div>
-          <dt>Work waits for a slot.</dt>
-          <dd>Set a limit on running agents. Anything past it waits its turn and starts on its own.</dd>
-        </div>
-        <div>
-          <dt>Restarts keep the conversation.</dt>
-          <dd>Restart or update vibest while agents work. Every conversation and every message is still there.</dd>
-        </div>
-      </dl>
-    </section>
-
-    <section className="band">
-      <div className="band-head">
-        <h2>Bring the agents you already pay for.</h2>
-        <p>
-          Mix vendors in one team. Each agent runs its own CLI on your own subscription, and vibest joins each one
-          through that harness's own plugin or hook mechanism. Agents can also run on another machine over ssh, in the
-          same graph.
-        </p>
-      </div>
-      <ul className="harnesses">
-        {harnesses.map((harness) => (
-          <li key={harness.id} className={`h-${harness.id}`}>
-            <pre className="harness-screen" aria-hidden="true">
-              {harness.banner.join("\n")}
-            </pre>
-            <p className="harness-name">{harness.name}</p>
-            <p className="harness-note">{harness.note}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
-
-    <section className="band before">
-      <h2>Before you install</h2>
-      <ul>
-        <li>Agents run with your full shell and no sandbox. Use it where you would let an agent work alone.</li>
-        <li>You need herdr-app on herdr-core, herdr, or Rex as your terminal runtime.</li>
-        <li>Builds are for macOS and Linux, on arm64 and x64.</li>
-      </ul>
-    </section>
-
-    <section className="finale">
-      <h2>Install it, then type one word.</h2>
-      <Install />
-      <p className="finale-command">
-        <span className="prompt">~/your-repo %</span> vibest
-        <span className="caret" />
-      </p>
-    </section>
-
-    <footer className="foot">
-      <p className="foot-name">vibest</p>
-      <nav aria-label="Site">
-        <a href="/getting-started">Docs</a>
-        <a href="https://github.com/vibest-dev/vibest">GitHub</a>
-        <a href="https://github.com/vibest-dev/vibest/blob/main/LICENSE">Apache-2.0 License</a>
-      </nav>
-    </footer>
-  </div>
+    </div>
+    <div className="where" aria-hidden="true">
+      <span>Your projects</span>
+      <span>The agent you talk to</span>
+      <span>The agents it started</span>
+    </div>
+    <picture className="shot">
+      <source media="(max-width: 760px)" srcSet={herdrTalk} />
+      <img
+        src={herdrApp}
+        width="2048"
+        height="1366"
+        fetchPriority="high"
+        alt="Vibest in the Herdr app. Your projects are on the left. In the middle you ask why the checkout takes five seconds, and the agent answers with a plan for eight agents. On the right are those eight agents, each with its issue, its branch and its state."
+      />
+    </picture>
+    <div className="shot narrow">
+      <img
+        src={herdrAgents}
+        width="830"
+        height="1110"
+        loading="lazy"
+        alt="The eight agents it started, each with its issue, its branch and its state."
+      />
+    </div>
+  </section>
 )
+
+const useHere = () => {
+  const panes = useRef<HTMLDivElement>(null)
+  const [here, setHere] = useState("")
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) if (entry.isIntersecting) setHere(entry.target.id)
+      },
+      { rootMargin: "-35% 0px -60% 0px" },
+    )
+
+    for (const pane of panes.current?.children ?? []) observer.observe(pane)
+
+    return () => observer.disconnect()
+  }, [])
+
+  return { panes, here }
+}
+
+export const Landing = () => {
+  const { panes, here } = useHere()
+
+  return (
+    <div className="landing">
+      <Sprite />
+      <main>
+        <First />
+        <div className="app">
+          <nav className="side" aria-label="On this page">
+            {lists.map((list) => (
+              <div key={list.title}>
+                <h2>{list.title}</h2>
+                <ol>
+                  {list.rows.map((row) => (
+                    <li key={row.id}>
+                      <a href={`#${row.id}`} aria-current={here === row.id ? "true" : undefined}>
+                        <Icon name={row.icon} />
+                        <span>{row.name}</span>
+                        {row.coming && <small>Coming</small>}
+                      </a>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </nav>
+          <div className="panes" ref={panes}>
+            <Talk />
+            <Choose />
+            <Keep />
+            <Limit />
+            <Machines />
+            <Ways />
+          </div>
+        </div>
+        <section className="end" id="before">
+          <div>
+            <h2>Agents come and go. The project stays.</h2>
+            <Install />
+            <p className="risk">
+              You need one of the five coding agents, installed and signed in. Agents run shell commands without asking
+              you first, and there is no sandbox: pick a folder where you would let an agent work alone. Vibest is in
+              public beta.
+            </p>
+          </div>
+          <Mark />
+        </section>
+      </main>
+      <footer>
+        <span>Vibest is open source under Apache 2.0.</span>
+        <a href="/getting-started">Docs</a>
+        <a href={`${repository}/releases`}>Releases</a>
+        <a href={repository}>GitHub</a>
+      </footer>
+    </div>
+  )
+}

@@ -1,4 +1,5 @@
-@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
 @import "./tokens.css";
 @import "./docs.css";
 @import "./landing/landing.css";
