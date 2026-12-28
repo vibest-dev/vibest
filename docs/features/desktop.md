@@ -247,11 +247,12 @@ The second line of a card names the agent's issues, the open ones first and the 
 the rest; then its branch, cut with "…" or left out where little room is left; and always its computer when that is another.
 
 Issues shows a list by status in a narrow panel and a board where three whole columns fit; a button changes between them
-from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and a
-click brings one back. In each status an issue whose agent needs you or failed comes first, then the one that changed last.
-A card or row has the whole title up to three lines, the agents that work, need you or failed, how many files and links
-there are, and a pull request with its state. The search finds an issue by its number, its title, the path of a file, the
-number of a pull request and the name of an agent that is not archived.
+from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and
+a click brings one back. A search or a filter by status shows what it finds, in those two as well. In each status an
+issue whose agent needs you or failed comes first, then the one that changed last. A card or row has the whole title up
+to three lines, the agents that work, need you or failed, how many files and links there are, and a pull request with
+its state. The search finds an issue by its number, its title, the path of a file, the number of a pull request and the
+name of an agent that is not archived.
 
 A click opens the issue in a tab of its own, a preview as a file is, with every agent, file, pull request and link, each to
 be opened from there but an archived agent; the agents that ended are folded. An issue on an agent and in Attention leads
