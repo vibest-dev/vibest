@@ -146,7 +146,7 @@ fn line(color: Color) -> Shadow {
     }
 }
 
-/// Our icon for one that the kit does not let us choose: on a number field, in a diff and under an enlarged picture.
+/// Our icon for one that the kit does not let us choose: on a number field, and the plus under an enlarged picture.
 pub(crate) fn instead_of(icon: &Icon) -> Option<&'static Icon> {
     if std::ptr::eq(icon, &glyphs::MINUS) {
         Some(&icons::MINUS)
@@ -189,7 +189,7 @@ fn kit(p: &Palette) -> Kit {
     // an enlarged picture.
     (k.glyph.check_small, k.glyph.caret_right) = (&icons::CHECK, &icons::CHEVRON_RIGHT);
     (k.glyph.chevron_down, k.glyph.chevron_up) = (&icons::CHEVRON_DOWN, &icons::CHEVRON_UP);
-    (k.glyph.circle_x, k.glyph.dash) = (&icons::CIRCLE_X, &icons::MINUS);
+    (k.glyph.circle_x, k.glyph.close, k.glyph.dash) = (&icons::CIRCLE_X, &icons::X, &icons::MINUS);
 
     let button = |height, padding_x, radius, icon| ButtonMetrics {
         height,
