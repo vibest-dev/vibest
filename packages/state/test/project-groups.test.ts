@@ -13,6 +13,7 @@ import {
 import {
   agentTree,
   extraLinks,
+  fullName,
   groupAgents,
   groupKey,
   hasRepositories,
@@ -105,6 +106,46 @@ describe("projectGroups", () => {
 
     expect(labelOf("/work/MyRepo", "github.com/acme/myrepo")).toBe("MyRepo")
     expect(labelOf("/work/shop-fix", "github.com/acme/shop")).toBe("shop")
+  })
+
+  it("tells two folders of one name apart by their end, or by their machine, and keeps the name for the mark", () => {
+    const at = (environmentId: string, directory: string): VibestProject =>
+      base({ projectId: directory, environmentId, directory })
+
+    const labels = (projects: VibestProject[]) =>
+      projectGroups({ ...mockState(NOW), projects, sessions: [] })
+        .filter((g) => g.name === "shop")
+        .map((g) => [g.label, g.machine])
+
+    const here = at(LOCAL, "/Users/me/code/a/shop")
+    const there = at(MINI, "/Users/me/code/a/shop")
+
+    expect(labels([here])).toEqual([["shop", null]])
+    expect(labels([here, there])).toEqual([
+      ["shop", null],
+      ["shop", "mac-mini"],
+    ])
+    expect(labels([here, at(LOCAL, "/Users/me/code/b/shop")])).toEqual([
+      ["…/a/shop", null],
+      ["…/b/shop", null],
+    ])
+  })
+
+  it("tells two repositories of one name apart by their owner on one machine, else by the machine", () => {
+    const of = (owner: string, environmentId: string): VibestProject =>
+      base({ projectId: owner, environmentId, repositories: [{ path: "/a/b", identity: `github.com/${owner}/shop` }] })
+
+    const names = (...projects: VibestProject[]) =>
+      projectGroups({ ...mockState(NOW), projects, sessions: [] }).map((g) => [g.name, fullName(g)])
+
+    expect(names(of("acme", LOCAL), of("me", LOCAL))).toEqual([
+      ["acme/shop", "acme/shop"],
+      ["me/shop", "me/shop"],
+    ])
+    expect(names(of("acme", LOCAL), of("me", MINI))).toEqual([
+      ["shop", "shop"],
+      ["shop", "shop · mac-mini"],
+    ])
   })
 })
 

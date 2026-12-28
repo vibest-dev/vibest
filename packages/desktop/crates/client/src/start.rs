@@ -2,11 +2,12 @@
 //!
 //! Starts the client: the thread that watches vibestd, or plays a state fixture (packages/state/fixtures/*.json) with no
 //! vibestd, and the store that the window shows. The `programs` of a fixture answer in place of git and the others, its
-//! `core` are the terminals that herdr-core lists, its `terminals` are what the programs in them wrote, by address, and
-//! its `settings` stand for settings.json.
+//! `core` are the terminals that herdr-core lists, its `terminals` are what the programs in them wrote, by address, its
+//! `settings` stand for settings.json, and its `state` for the state.json that an earlier window left. Its `kept` names the
+//! file that is read and kept in place of state.json.
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -19,7 +20,7 @@ use crate::cores::Cores;
 use crate::exec::Exec;
 use crate::fake::{self, FakeVibestd};
 use crate::live::{Live, RETRY, now};
-use crate::saved::{self, Saved};
+use crate::saved;
 use crate::settings::Settings;
 use crate::settings::files::Files;
 use crate::store::Store;
@@ -61,6 +62,11 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     let settings = fixture.as_ref().and_then(|fixture| fixture.get("settings"));
     let settings = settings.map(|settings| Settings::parse(&settings.to_string()));
     let settings = settings.transpose()?;
+    let kept = fixture.as_ref().and_then(|fixture| fixture["kept"].as_str());
+    let kept = kept.map(PathBuf::from);
+    let left = fixture
+        .as_ref()
+        .and_then(|fixture| fixture["state"].as_object().cloned());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
     let runtime = runtime.map_err(|error| error.to_string())?;
     let client = match fixture {
@@ -79,12 +85,14 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     };
     let again = Arc::new(Notify::new());
     let (live, snapshots) = Live::new(client.clone(), RETRY, again.clone());
-    let news = live.news();
+    let (news, asks) = (live.news(), live.asks());
     let work = Work::new(runtime.handle().clone(), wake);
     std::thread::spawn(move || runtime.block_on(live.run()));
     let folder = saved::folder().filter(|_| !played);
-    let state = folder.as_ref().map(|folder| folder.join("state.json"));
-    let mut saved = state.as_deref().map_or_else(Saved::new, saved::read);
+    let state = kept.or_else(|| folder.as_ref().map(|folder| folder.join("state.json")));
+    let saved = state.as_deref().map(saved::read).filter(|saved| !saved.is_empty());
+    let mut saved = saved.or(left).unwrap_or_default();
+    let back_up = !saved.is_empty() && !saved.contains_key("sidebar");
     let place = saved::take_place(&mut saved);
     let mut files = Files::new(folder, &work);
     if let Some(settings) = settings {
@@ -92,6 +100,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     }
     let mut store = Store::new(snapshots, client, cores, exec, work);
     store.follow_news(news);
+    store.asks = asks;
     store.recorded = recorded;
     if let Some(listed) = listed {
         store.play_terminals(&listed);
@@ -100,7 +109,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
     Ok(Started {
         store,
         place,
-        keeper: state.map(saved::Keeper::new),
+        keeper: state.map(|file| saved::Keeper::new(file, back_up)),
         files,
         start_vibest: Arc::new(move |store: &Store| {
             if played {

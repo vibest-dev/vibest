@@ -84,13 +84,13 @@
     {
       "t": 3.1,
       "type": "tap",
-      "key": "listed-tab-agents",
+      "key": "listed-tab-attention",
       "wait_s": 2
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-agents\" and .itemSelected)",
-    "first(.elements[] | select(.key == \"tab-agents\") | .rect[0]) >= first(.elements[] | select(.key == \"panel-tab-strip\") | .rect[0])",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "first(.elements[] | select(.key == \"tab-attention\") | .rect[0]) >= first(.elements[] | select(.key == \"panel-tab-strip\") | .rect[0])",
     "any(.elements[]; .key == \"panel-tabs-after\")",
     "all(.elements[]; .key != \"panel-tabs-before\")"
   ]

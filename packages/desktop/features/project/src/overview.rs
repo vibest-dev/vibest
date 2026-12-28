@@ -11,20 +11,23 @@ use vibest_client::checkout::Checkout;
 use vibest_client::store::{ProjectData, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
-use vibest_state::focus::{FocusItem, FocusKind};
-use vibest_state::groups::ProjectMember;
+use vibest_state::focus::{FocusItem, FocusKind, working_among};
+use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::model::{HERE, failure, is_disconnected};
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::apps::harness_label;
+use vibest_ui::changed::line_counts;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, ROW_HEIGHT};
+use vibest_ui::style::{
+    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
+    TEXT_XS_MEDIUM,
+};
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::project_tile;
 use vibest_ui::{icons, motion};
 
-use crate::{CARD_PART_GAP, CARD_STACK_GAP, PANEL_INSET, SECTION_GAP, open_session, scrolls, show_ask};
-
-const DETAIL_ROW: f32 = 28.0;
+use crate::{scrolls, show_ask, unread_tone};
 
 pub(crate) static CHECKOUT: Slot<Checkout> = Slot::new();
 
@@ -42,8 +45,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let Some(data) = store.project().filter(|data| !data.loading) else {
-        return pane_text(LOADING, &p);
+    let Some((data, group)) = store.project().filter(|data| !data.loading).zip(store.group()) else {
+        return pane_text(LOADING, p.muted_foreground);
     };
     let environment_id = data.member.place.environment_id.as_str();
     let disconnected = is_disconnected(&store.snapshot().state, environment_id);
@@ -54,13 +57,15 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let problem = data.problem.as_ref();
     let page = col()
-        .key("overview")
         .label("Overview")
-        .padding(PANEL_INSET)
-        .gap(SECTION_GAP)
-        .child(context_section(app, data, disconnected, &p))
+        .padding(EDGE)
+        .gap(SPACING_2)
+        .child(context_section(app, group, data, disconnected, &p))
+        .children(crate::workflows::section(app, &p))
         .children(problem.map(|problem| {
-            let problem = text(problem.as_str()).font(META).color(p.muted);
+            let problem = text(problem.as_str())
+                .font(TEXT_XS)
+                .color(unread_tone(app, environment_id, &p));
             problem.wrap().w_full().key("overview-problem")
         }))
         .children(focus_section(
@@ -75,16 +80,16 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             p.done,
             cards(&focus.to_review),
         ))
-        .child(elsewhere(focus.working.len(), data.open_issues, &p));
-    scrolls(page, &k)
+        .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p));
+    scrolls(app, "overview", page, &k)
 }
 
 /// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch
 /// and what is changed there.
-fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palette) -> El {
+fn context_section(app: &App, group: &ProjectGroup, data: &ProjectData, disconnected: bool, p: &Palette) -> El {
     let store = &app[&STORE];
     let place = store.work_place();
-    let member = place.as_ref().zip(store.group()).and_then(|(place, group)| {
+    let member = place.as_ref().and_then(|place| {
         let there = |member: &&ProjectMember| member.place.environment_id == place.environment_id;
         group.members.iter().find(there)
     });
@@ -106,33 +111,42 @@ fn context_section(app: &App, data: &ProjectData, disconnected: bool, p: &Palett
     };
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
     let own = store.has_repositories() && *directory == data.directory && directory != root;
-    let worktree = own.then(|| "worktree".to_string());
     let folder = short_folder(directory, root);
+    let tile = project_tile(
+        app,
+        &group.name,
+        store.project_color(group),
+        store.favicon(group),
+        SIZE_ICON,
+    );
     raised(col(), p)
         .key("overview-context")
         .w_full()
-        .padding(CARD_PART_GAP)
-        .child(detail_row("machine", glyph, machine, vec![], p))
-        .child(detail_row("folder", &icons::FOLDER, &folder, said_of(worktree, p), p))
+        .padding(SPACING_1)
+        .child(detail_row("project", tile, &group.full_name(), vec![], p))
+        .child(detail_row("machine", detail_icon(glyph, p), machine, vec![], p))
+        .children((folder != group.label).then(|| {
+            let worktree = own.then(|| "worktree".to_string());
+            detail_row(
+                "folder",
+                detail_icon(&icons::FOLDER, p),
+                &folder,
+                said_of(worktree, p),
+                p,
+            )
+        }))
         .children(branch.filter(|_| store.has_repositories()).map(|branch| {
             let sync = said_of(work.map(sync_label), p);
-            detail_row("branch", &icons::GIT_BRANCH, &branch, sync, p)
+            detail_row("branch", detail_icon(&icons::GIT_BRANCH, p), &branch, sync, p)
         }))
         .children(work.map(|work| changes_row(work, p)))
 }
 
 fn changes_row(work: &WorkContext, p: &Palette) -> El {
-    let count = |sign: &str, count: u64, tone: Color| {
-        (count > 0).then(|| text(format!("{sign}{count}")).font(META).color(tone))
-    };
-    let counts = [
-        count("+", work.totals.add, p.ansi[2]),
-        count("−", work.totals.del, p.ansi[1]),
-    ];
-    let counts = counts.into_iter().flatten().collect();
+    let counts = line_counts(work.totals.add, work.totals.del, p).collect();
     let label = changes_label(work.totals.files);
-    detail_row("changes", &icons::GIT_COMPARE, &label, counts, p)
-        .hover(p.hover)
+    detail_row("changes", detail_icon(&icons::GIT_COMPARE, p), &label, counts, p)
+        .hover(p.accent)
         .focusable(true)
         .on_press(|app: &mut App| app[&STORE].show_changes())
 }
@@ -140,22 +154,26 @@ fn changes_row(work: &WorkContext, p: &Palette) -> El {
 fn said_of(detail: Option<String>, p: &Palette) -> Vec<El> {
     let detail = detail.filter(|detail| !detail.is_empty());
     detail
-        .map(|detail| text(detail).font(META).color(p.muted))
+        .map(|detail| text(detail).font(TEXT_XS).color(p.muted_foreground))
         .into_iter()
         .collect()
 }
 
-fn detail_row(name: &str, glyph: &'static Icon, value: &str, details: Vec<El>, p: &Palette) -> El {
+fn detail_icon(glyph: &'static Icon, p: &Palette) -> El {
+    icon(glyph, SIZE_ICON).color(p.muted_foreground)
+}
+
+fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette) -> El {
     row()
         .key(format!("context-{name}"))
         .w_full()
-        .h(DETAIL_ROW)
-        .px(CARD_INSET_X - CARD_PART_GAP)
-        .radius(RADIUS_SMALL)
+        .h(LIST_ROW_HEIGHT)
+        .px(SPACING_1)
+        .radius(RADIUS_SM)
         .gap(INLINE_GAP)
         .center_y()
-        .child(icon(glyph, INLINE_ICON).color(p.dim))
-        .child(text(value).font(BODY).color(p.foreground).grow(1.0).truncate())
+        .child(glyph)
+        .child(text(value).font(TEXT_SM).color(p.foreground).grow(1.0).truncate())
         .children(details)
 }
 
@@ -168,9 +186,10 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         (true, detail) => format!("disconnected · {detail}"),
         (false, detail) => detail.to_string(),
     };
+    let has_failed = item.kind == FocusKind::Session && item.session.as_ref().and_then(failure).is_some();
     let title = match &item.session {
         // The heading says already that it waits; this says who.
-        Some(waiting) if item.kind == FocusKind::Session && failure(waiting).is_none() => {
+        Some(waiting) if item.kind == FocusKind::Session && !has_failed => {
             format!(
                 "{} · {}",
                 harness_label(&waiting.session.harness),
@@ -179,18 +198,23 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         }
         _ => item.title.clone(),
     };
-    let title = text(title).font(BODY).wrap().w_full();
-    let detail = (!detail.is_empty()).then(|| text(detail).font(META).color(p.dim).truncate());
+    let title = text(title).font(TEXT_SM).wrap().w_full();
+    let tone = if has_failed {
+        p.destructive_foreground
+    } else {
+        p.muted_foreground
+    };
+    let detail = (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(tone).truncate());
     let card = card(p)
         .key(format!("focus-{}", item.id))
         .w_full()
-        .gap(CARD_PART_GAP)
+        .gap(SPACING_1)
         .transition(motion::fade())
         .child(title.color(if unanswerable { p.dim } else { p.foreground }))
         .children(detail);
     if item.kind == FocusKind::Attention {
         let ask = (environment_id.to_string(), item.id.clone());
-        let card = card.hover_fill(p.hover).focusable(true);
+        let card = card.hover(p.accent).focusable(true);
         return card.on_press(move |app: &mut App| show_ask(app, ask.clone()));
     }
     let Some(target) = focus_card_target(item) else {
@@ -205,10 +229,10 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         .filter(|_| item.kind == FocusKind::Session)
         .and_then(|s| vibest_ui::recovery::recovery(s, store.at_reset(s), k));
     card.children(recovery)
-        .hover_fill(p.hover)
+        .hover(p.accent)
         .focusable(true)
         .on_press(move |app: &mut App| match &session {
-            Some(session) => open_session(app, session),
+            Some(session) => app[&STORE].open_session(session.environment_id(), session.id()),
             None => app[&STORE].show_tab(PanelTab::Issues),
         })
 }
@@ -219,7 +243,7 @@ fn focus_section(name: &str, title: &str, tone: Color, cards: Vec<El>) -> Option
         col()
             .key(name)
             .w_full()
-            .gap(CARD_STACK_GAP)
+            .gap(SPACING_1)
             .child(section_label(title, tone))
             .children(cards)
     })
@@ -229,10 +253,15 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
     let jump = |name: &str, label: String, tab: PanelTab| {
         row()
             .key(name)
-            .h(ROW_HEIGHT)
+            .h(LIST_ROW_HEIGHT)
             .center_y()
             .hover_group()
-            .child(text(label).font(META).color(p.dim).group_color(p.foreground))
+            .child(
+                text(label)
+                    .font(TEXT_XS_MEDIUM)
+                    .color(p.muted_foreground)
+                    .group_color(p.foreground),
+            )
             .focusable(true)
             .on_press(move |app: &mut App| app[&STORE].show_tab(tab))
     };
@@ -244,10 +273,10 @@ fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
         };
         jump("overview-issues", label, PanelTab::Issues)
     });
-    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(META).color(p.dim));
+    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_XS_MEDIUM).color(p.muted_foreground));
     row()
         .key("overview-elsewhere")
-        .px(CARD_INSET_X)
+        .px(LIST_ROW_PADDING)
         .gap(INLINE_GAP)
         .center_y()
         .children(agents)

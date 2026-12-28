@@ -1,5 +1,5 @@
 {
-  "fixture": "../state/fixtures/focus.json",
+  "fixture": "../state/fixtures/attention.json",
   "events": [
     {
       "t": 0.1,

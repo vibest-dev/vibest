@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -203,6 +205,91 @@ func TestServerRestartChecksInteractiveTerminalBeforeStopping(t *testing.T) {
 	}
 }
 
+func TestReplacingVibestdHoldsTheReplaceLockUntilTheNewOneAnswers(t *testing.T) {
+	version := testVersion(t)
+	for _, args := range [][]string{{"server", "restart", "--yes"}, {"upgrade", "--yes"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			h := harnessWithHomeAndWorkdir(t)
+			command, err := filepath.EvalSymlinks(h.bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			held := func() bool {
+				lock, err := os.Open(replaceLockPath(h.home))
+				if err != nil {
+					return false
+				}
+				defer lock.Close()
+				return flockRetry(lock, syscall.LOCK_SH|syscall.LOCK_NB) == syscall.EWOULDBLOCK
+			}
+			var stopped, heldAtStop, heldAtFirstAnswer atomic.Bool
+			var first sync.Once
+			spawnLifecycleRouter(t, h.sock, func(method, route string) (string, string) {
+				switch {
+				case route == "/api/server/ping" && stopped.Load():
+					first.Do(func() { heldAtFirstAnswer.Store(held()) })
+					return "200 OK", `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":2002,"instance":"inst_new","command":[` + sock.JSON(command) + `]}`
+				case route == "/api/server/ping":
+					return "200 OK", `{"protocol":19,"version":"0.0.0","pid":1001,"instance":"inst_old","command":["/old/bin/vibest"]}`
+				case method == "POST" && route == "/api/server/stop":
+					heldAtStop.Store(held())
+					stopped.Store(true)
+					return "200 OK", `{"instance":"inst_old"}`
+				case route == "/api/experimental/agent/outdated?current=true":
+					return "200 OK", `{"data":[],"cursor":{}}`
+				}
+				return "404 Not Found", "{}"
+			})
+
+			out := h.run(t, args, "PATH=/usr/bin:/bin")
+			if out.Code != 0 || !heldAtStop.Load() || !heldAtFirstAnswer.Load() || held() {
+				t.Fatalf("%+v held at stop %t, at the first answer %t, afterwards %t", out, heldAtStop.Load(), heldAtFirstAnswer.Load(), held())
+			}
+		})
+	}
+}
+
+func TestACommandWaitsForTheVibestdAnUpgradeStarts(t *testing.T) {
+	h := harnessWithHomeAndWorkdir(t)
+	lock, err := os.Create(replaceLockPath(h.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := flockRetry(lock, syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	var pings atomic.Int32
+	spawnLifecycleRouter(t, h.sock, func(_, route string) (string, string) {
+		switch {
+		case route == "/api/server/ping" && pings.Add(1) <= 3:
+			return "503 Service Unavailable", "{}"
+		case route == "/api/server/ping":
+			return "200 OK", fullPing()
+		}
+		return "200 OK", `{"data":[]}`
+	})
+
+	out := h.run(t, []string{"environment", "ls"})
+	if out.Code != 0 || h.sentinelRan() || out.Stderr != "" || out.Stdout != "{\"data\":[]}\n" {
+		t.Fatalf("%+v started its own vibestd: %t", out, h.sentinelRan())
+	}
+}
+
+func TestACommandStartsVibestdWhileAnUpgradeDownloads(t *testing.T) {
+	h := harnessWithHomeAndWorkdir(t)
+	lock, _, err := takeUpgradeLock(h.home, newProgressLine())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+
+	out := h.run(t, []string{"connect"})
+	if out.Code != 1 || !h.sentinelRan() {
+		t.Fatalf("%+v started vibestd: %t", out, h.sentinelRan())
+	}
+}
+
 func TestServerRestartRestartsEveryAgentThatCanBe(t *testing.T) {
 	const running = "/api/experimental/agent/outdated?current=true"
 	const old = `{"sessionId":"ses_old","agent":"general","harness":"pi","integration":"0.0.0","working":false,"blocked":null}`
@@ -271,9 +358,9 @@ func TestRestartQuestionSaysWhatHappens(t *testing.T) {
 		working, idle int
 		question      string
 	}{
-		{2, 1, "Restart 3 agents? 2 working are interrupted and continue; 1 idle resumes on its next message."},
+		{2, 1, "Restart 3 agents? 2 working are interrupted and continue; 1 idle reopens."},
 		{1, 0, "Restart 1 agent? 1 working is interrupted and continues."},
-		{0, 2, "Restart 2 agents? 2 idle resume on their next message."},
+		{0, 2, "Restart 2 agents? 2 idle reopen."},
 	} {
 		if question := restartQuestion(c.working, c.idle); question != c.question {
 			t.Fatalf("got %q, want %q", question, c.question)

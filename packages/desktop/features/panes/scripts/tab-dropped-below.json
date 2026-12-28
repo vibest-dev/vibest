@@ -1,0 +1,28 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "core": [],
+  "events": [
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+    },
+    {
+      "t": 1.6,
+      "type": "drag",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "dy": 454,
+      "dur": 0.3,
+      "dx": 596
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[1]) > first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[1])",
+    "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[0]) == first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[0])",
+    "any(.elements[]; .key == \"split-row-1\" and .itemSelected)"
+  ]
+}

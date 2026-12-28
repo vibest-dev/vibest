@@ -12,18 +12,6 @@
   "terminal_menu": "vibest-context-menu",
   "terminal_padding": [4, 4],
   "background": "chrome",
-  "options": {
-    "space_marks": {
-      "kind": "choice",
-      "label": "Marks",
-      "description": "How projects and spaces are marked in the sidebar.",
-      "default": "color",
-      "choices": [
-        { "value": "color", "label": "Color" },
-        { "value": "letter", "label": "Letter" }
-      ]
-    }
-  },
   "children": [
     {
       "id": "sidebar",
@@ -219,6 +207,14 @@
                               "content": {
                                 "mod": "vibest-agents"
                               }
+                            },
+                            {
+                              "id": "attention",
+                              "type": "block",
+                              "content": {
+                                "mod": "vibest-hub",
+                                "props": { "panel": true }
+                              }
                             }
                           ]
                         }
@@ -301,6 +297,36 @@
                           }
                         }
                       ]
+                    }
+                  ]
+                }
+              ],
+              "padding": [6, 0]
+            },
+            {
+              "id": "first-view",
+              "type": "column",
+              "resizable": false,
+              "background": "chrome",
+              "children": [
+                {
+                  "id": "first-card",
+                  "type": "column",
+                  "resizable": false,
+                  "background": "background",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "radius": 8,
+                  "children": [
+                    {
+                      "id": "first",
+                      "type": "block",
+                      "window_drag": true,
+                      "content": {
+                        "mod": "vibest-first-start"
+                      }
                     }
                   ]
                 }

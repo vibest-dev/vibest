@@ -1,0 +1,77 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/harness 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "harnessId": "agy",
+          "binary": "agy",
+          "status": {
+            "type": "available"
+          },
+          "listing": {
+            "type": "pending"
+          }
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/agent": {
+      "data": [
+        {
+          "agentId": "coordinator",
+          "description": "Splits the work and hands it to agents",
+          "plugin": "vibest"
+        }
+      ],
+      "cursor": {},
+      "invalid": []
+    },
+    "GET /api/harness/agy/model": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "type": "secondary-click",
+      "key": "project-github.com/me/vibest"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "tab-menu-open-right"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 2.6,
+      "menu": "session.new"
+    },
+    {
+      "t": 3.1,
+      "type": "drag",
+      "key": "pane-edge-0",
+      "dx": -144,
+      "dur": 0.3
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"start-page-github.com/acme/vibest\") | .rect[2]) | . > 300 and . < 330",
+    "first(.elements[] | select(.key == \"start-harness\") | .rect) as $harness | first(.elements[] | select(.key == \"start-place\") | .rect) as $place | $place[0] == $harness[0] and $place[1] == $harness[1] + $harness[3] + 8",
+    "first(.elements[] | select(.key == \"start-page-github.com/acme/vibest\") | .rect) as $page | [.elements[] | select(.key == \"start-harness\" or .key == \"start-role\" or .key == \"start-place\") | .rect] | length == 3 and all(.[]; .[0] + .[2] <= $page[0] + $page[2] - 8)"
+  ]
+}

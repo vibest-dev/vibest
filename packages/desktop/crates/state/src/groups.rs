@@ -1,10 +1,10 @@
 //! project-groups.ts: projects merged by repository across machines, as the sidebar lists them. It names projects that
 //! are called the same in its own way.
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare, session_key};
+use crate::identity::ProjectKey;
+use crate::model::{EnvironmentPlace, Project, Session, Watched, environment_place, locale_compare, millis};
 use crate::project_card::folder_end;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -26,14 +26,14 @@ impl ProjectMember {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGroup {
-    pub key: String,
+    pub key: ProjectKey,
     pub label: String,
     /// The label, or the folder's name where the label is a path: what its mark is made from.
     pub name: String,
     /// The machine that stands after the label while a project of the same name is on another one; None for this one.
     pub machine: Option<String>,
     pub members: Vec<ProjectMember>,
-    /// The sessions no listed session started.
+    /// The live sessions that stand under no other one.
     pub tops: Vec<Session>,
     pub sessions: Vec<Session>,
     pub earlier: Vec<Arc<Session>>,
@@ -42,6 +42,14 @@ pub struct ProjectGroup {
 impl ProjectGroup {
     pub fn listed(&self) -> impl Iterator<Item = &Session> {
         self.sessions.iter().chain(self.earlier.iter().map(AsRef::as_ref))
+    }
+
+    /// Whether a session has a row of its own.
+    pub fn is_main(&self, s: &Session) -> bool {
+        match s.is_live() {
+            true => self.tops.iter().any(|top| top.is(s.environment_id(), s.id())),
+            false => s.is_head(),
+        }
     }
 
     /// The label with the machine, for a line of text.
@@ -58,27 +66,34 @@ impl ProjectGroup {
     }
 }
 
-pub fn group_key(p: &Project) -> String {
+pub fn group_key(p: &Project) -> ProjectKey {
     let repositories = &p.project.repositories;
-    let mut identities: Vec<&str> = repositories.iter().filter_map(|r| r.identity.as_deref()).collect();
+    let mut identities: Vec<_> = repositories.iter().filter_map(|r| r.identity.clone()).collect();
     if identities.is_empty() || identities.len() < repositories.len() {
         return folder_key(p);
     }
     identities.sort();
     identities.dedup();
-    identities.join("+")
+    ProjectKey::Repositories {
+        repositories: identities,
+    }
 }
 
 /// The key of a project while its repository has no remote.
-pub fn folder_key(p: &Project) -> String {
-    format!("environment:{}:{}", p.environment_id, p.project.directory)
+pub fn folder_key(p: &Project) -> ProjectKey {
+    ProjectKey::Folder {
+        environment_id: p.environment_id.clone(),
+        directory: p.project.directory.to_string(),
+    }
 }
 
-/// The agents a session started, each followed by those it started itself (groupAgents).
+/// The live agents a session started, each followed by those it started itself. Those of one that has ended stay.
 pub fn group_agents(group: &ProjectGroup, parent: &Session) -> Vec<Session> {
-    let agents = group.sessions.iter().filter(|s| parent.started(s));
-    agents
-        .flat_map(|s| std::iter::once(s.clone()).chain(group_agents(group, s)))
+    let live = group.sessions.iter().map(|s| (s, true));
+    let ended = group.earlier.iter().map(|s| (s.as_ref(), false));
+    live.chain(ended)
+        .filter(|(s, _)| parent.started(s))
+        .flat_map(|(s, is_live)| is_live.then(|| s.clone()).into_iter().chain(group_agents(group, s)))
         .collect()
 }
 
@@ -86,16 +101,16 @@ fn last_segment(path: &str) -> &str {
     path.split('/').rfind(|s| !s.is_empty()).unwrap_or(path)
 }
 
-fn single_identity<'a>(key: &str, p: &'a Project) -> Option<&'a str> {
+fn single_identity(p: &Project) -> Option<&str> {
     match p.project.repositories.as_slice() {
-        [only] => only.identity.as_deref().filter(|identity| *identity == key),
+        [only] => only.identity.as_deref(),
         _ => None,
     }
 }
 
-fn label_of(key: &str, p: &Project) -> String {
+fn label_of(p: &Project) -> String {
     let folder = last_segment(&p.project.directory);
-    let Some(single) = single_identity(key, p) else {
+    let Some(single) = single_identity(p) else {
         return folder.into();
     };
     let name = last_segment(single);
@@ -134,10 +149,10 @@ fn by_machine(a: &Session, b: &Session) -> std::cmp::Ordering {
         .then_with(|| locale_compare(a.environment_id(), b.environment_id()))
 }
 
-fn steady(a: &Session, b: &Session) -> std::cmp::Ordering {
-    by_machine(a, b)
-        .then_with(|| locale_compare(&a.session.title, &b.session.title))
-        .then_with(|| locale_compare(a.id(), b.id()))
+/// The one that began first comes first.
+pub fn by_creation(a: &Session, b: &Session) -> std::cmp::Ordering {
+    let created = |s: &Session| millis(&s.session.created_at);
+    created(a).total_cmp(&created(b)).then_with(|| a.id().cmp(b.id()))
 }
 
 /// The session a project opens with: one that is shown, here, used last.
@@ -160,13 +175,7 @@ pub fn active_project_member<'a>(group: &'a ProjectGroup, selected: Option<&Sess
 
 pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
     let local = state.local_environment_id.as_deref();
-    let listed: HashSet<String> = state.sessions.iter().map(Session::key).collect();
-    let started_by_listed = |s: &&Session| {
-        s.parent
-            .as_ref()
-            .is_some_and(|parent| listed.contains(&session_key(s.environment_id(), parent)))
-    };
-    let mut gathered: Vec<(String, Vec<ProjectMember>, Vec<Session>)> = vec![];
+    let mut gathered: Vec<(ProjectKey, Vec<ProjectMember>, Vec<Session>)> = vec![];
     for project in &state.projects {
         let key = group_key(project);
         let index = gathered.iter().position(|(k, ..)| *k == key).unwrap_or_else(|| {
@@ -190,11 +199,6 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                     .cmp(&here(a))
                     .then_with(|| locale_compare(&a.place.environment_id, &b.place.environment_id))
             });
-            // One started from another machine stands under its starter only where the two share the project.
-            let is_under = |s: &&Session| started_by_listed(s) || sessions.iter().any(|by| by.started(s));
-            let mut tops: Vec<Session> = sessions.iter().filter(|s| !is_under(s)).cloned().collect();
-            tops.sort_by(steady);
-            sessions.sort_by(by_recent);
             let mut earlier: Vec<_> = state
                 .earlier
                 .values()
@@ -202,7 +206,17 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
                 .cloned()
                 .collect();
             earlier.sort_by(|a, b| by_recent(a, b));
-            let label = label_of(&key, &members[0].project);
+            // One started from another machine stands under its starter only where the two share the project.
+            let starter = |s: &Session| {
+                let by = state.starter(s)?;
+                let is_here = by.environment_id() == s.environment_id() || members.iter().any(|m| m.holds(by));
+                is_here.then_some(by)
+            };
+            let is_under = |s: &Session| std::iter::successors(starter(s), |by| starter(by)).any(Session::is_head);
+            let mut tops: Vec<Session> = sessions.iter().filter(|s| !is_under(s)).cloned().collect();
+            tops.sort_by(by_creation);
+            sessions.sort_by(by_recent);
+            let label = label_of(&members[0].project);
             ProjectGroup {
                 key,
                 name: label.clone(),
@@ -227,7 +241,7 @@ pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
             g.machine = place.label.clone();
         }
         if near {
-            match single_identity(&g.key, project) {
+            match single_identity(project) {
                 Some(identity) => {
                     g.label = owner_and_name(identity);
                     g.name = g.label.clone();

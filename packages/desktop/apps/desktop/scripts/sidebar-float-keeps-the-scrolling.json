@@ -1,0 +1,47 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 1.1,
+      "type": "wheel",
+      "key": "settings-page-look",
+      "dy": -2000
+    },
+    {
+      "t": 1.7,
+      "type": "move",
+      "x": 2,
+      "y": 400
+    },
+    {
+      "t": 2.3,
+      "type": "move",
+      "x": 800,
+      "y": 400
+    },
+    {
+      "t": 3.1,
+      "type": "move",
+      "x": 2,
+      "y": 400
+    },
+    {
+      "t": 3.7,
+      "type": "tap",
+      "key": "toggle-sidebar"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"sidebar\" and .rect[2] > 0)",
+    "any(.elements[]; .key == \"scrollbar\" and .rect[1] < 700)"
+  ]
+}

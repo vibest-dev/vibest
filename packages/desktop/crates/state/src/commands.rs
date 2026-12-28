@@ -18,6 +18,12 @@ pub fn offered<'a>(typed: &str, commands: &'a [SessionCommand]) -> Vec<&'a Sessi
     offered
 }
 
+/// The name of the command that a message has the form of: one word after the slash. None for words, and for a path.
+pub fn named(text: &str) -> Option<&str> {
+    let name = text.strip_prefix('/')?.split(char::is_whitespace).next()?;
+    (!name.is_empty() && !name.contains('/')).then_some(name)
+}
+
 /// The command that a message gives, and what follows its name; None for words, and for a name that the agent's program
 /// does not have.
 pub fn given<'a>(text: &'a str, commands: &'a [SessionCommand]) -> Option<(&'a str, &'a str)> {
@@ -44,6 +50,15 @@ mod tests {
             Some(("compact", "keep the plan\nand the names"))
         );
         assert_eq!((given("/etc/hosts is wrong"), given("compact")), (None, None));
+    }
+
+    #[test]
+    fn one_word_after_the_slash_has_the_form_of_a_command_and_a_path_has_not() {
+        assert_eq!(named("/model"), Some("model"));
+        assert_eq!(named("/vibest:core the inbox\nand /etc/hosts"), Some("vibest:core"));
+        for words in ["/etc/hosts", "/etc/hosts is wrong", "/", "/ model", "see /model", ""] {
+            assert_eq!(named(words), None, "{words}");
+        }
     }
 
     #[test]

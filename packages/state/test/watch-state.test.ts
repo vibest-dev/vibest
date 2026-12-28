@@ -33,7 +33,7 @@ const event = (type: string, data: string, environmentId = LOCAL): Item =>
 const PROJECT = (id = "p1", directory = "/r") =>
   JSON.parse(`{"projectId":"${id}","directory":"${directory}","archivedAt":null,"repositories":[]}`)
 
-const SESSION = (title = "entry", environmentId = LOCAL) =>
+const SESSION = (title = "Plan the release", environmentId = LOCAL) =>
   sessionOf({
     sessionId: "s1",
     title,
@@ -146,7 +146,7 @@ describe("the lists read after server.connected", () => {
 
     client.answer(fresh!, LISTS)
 
-    expect(client.state.sessions[0]).toMatchObject({ session: { title: "entry" }, status: "working" })
+    expect(client.state.sessions[0]).toMatchObject({ session: { title: "Plan the release" }, status: "working" })
   })
 
   it("reads and replays only the connecting peer’s rows when session ids overlap", () => {
@@ -168,7 +168,7 @@ describe("the lists read after server.connected", () => {
     })
 
     expect(client.state.sessions.map((s) => [s.session.sessionId, s.session.environmentId, s.session.title])).toEqual([
-      ["s1", LOCAL, "entry"],
+      ["s1", LOCAL, "Plan the release"],
       ["s1", MINI, "late"],
     ])
     expect(client.state.sessions.map((s) => s.status)).toEqual(["idle", "blocked"])
@@ -245,9 +245,67 @@ describe("events after the lists", () => {
     for (const state of ["stopped", "archived"] as const) {
       const client = ready()
 
-      client.deliver(event("session.updated", `{"session":${JSON.stringify({ ...SESSION("entry"), state })}}`))
+      client.deliver(
+        event("session.updated", `{"session":${JSON.stringify({ ...SESSION("Plan the release"), state })}}`),
+      )
       expect(client.state.sessions).toEqual([])
     }
+  })
+
+  describe("an agent without a terminal", () => {
+    const turn = (executionId: number, outcome: "completed" | "failed" | null) => ({
+      executionId,
+      outcome,
+      summary: "",
+      endedAt: outcome === null ? null : 1,
+    })
+
+    const agent = { ...SESSION("Reviewer"), terminal: null, parentSessionId: "s0" }
+    const atRest = { ...agent, execution: turn(1, "completed") }
+    const waiting = { ...atRest, state: "queued" as const }
+    const working = { ...agent, state: "running" as const, terminal: SESSION().terminal, execution: turn(2, null) }
+
+    const updated = (session: WatchedState["sessions"][number]["session"]) =>
+      event("session.updated", JSON.stringify({ session }))
+
+    const shown = (client: Client) => client.state.sessions.map((s) => s.session.state)
+
+    it("leaves when it exits, and an update after that does not bring it back", () => {
+      const client = ready().deliver(updated(working), updated({ ...atRest, execution: turn(2, "completed") }))
+
+      expect(shown(client)).toEqual([])
+      expect(shown(client.deliver(updated({ ...atRest, title: "Renamed" })))).toEqual([])
+    })
+
+    it("stays while it waits for its first start", () => {
+      for (const first of [
+        { ...agent, task: "Review it", state: "queued" as const },
+        { ...agent, task: "Review it" },
+        { ...agent, execution: turn(1, null) },
+      ])
+        expect(shown(ready().deliver(updated(first)))).toHaveLength(1)
+    })
+
+    it("stays all the time while a message starts it again, from the queue to its new turn", () => {
+      const client = ready()
+      const seen = [waiting, atRest, atRest, working].map((s) => shown(client.deliver(updated(s))))
+
+      expect(seen).toEqual([["queued"], ["open"], ["open"], ["running"]])
+    })
+
+    it("stays when the list was read between the queue and its new turn", () => {
+      const client = new Client().deliver(connected())
+
+      expect(client.answer(client.reads[0]!, { ...LISTS, sessions: [atRest] }).state.sessions).toHaveLength(1)
+      expect(shown(client.deliver(updated(atRest)))).toEqual(["open"])
+      expect(shown(client.deliver(updated(working)))).toEqual(["running"])
+    })
+
+    it("leaves when the turn it was started for has failed", () => {
+      const client = ready().deliver(updated(waiting), updated(atRest))
+
+      expect(shown(client.deliver(updated({ ...atRest, execution: turn(2, "failed") })))).toEqual([])
+    })
   })
 
   it("publishes the affected session key for updates no longer in the live list", () => {

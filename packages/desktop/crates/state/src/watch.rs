@@ -3,16 +3,17 @@
 use std::collections::{HashMap, HashSet};
 
 use vibest_api::types::{
-    EnvironmentInfo, EnvironmentInfoStatus, Event, IssueInfo, ProjectInfo, SessionContextUsage, SessionGit,
-    SessionInfo, SessionState, SessionStatus,
+    EnvironmentInfo, EnvironmentInfoStatus, Event, IssueInfo, ProjectInfo, SessionGit, SessionInfo, SessionState,
+    SessionStatus,
 };
 
 use crate::harness::{harness_changed, without_harness_list};
-use crate::model::{
-    AgentStatus, HERE_WITHIN, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched, is_connected,
-    session_key,
-};
-use crate::project_tabs::session_tab_key;
+use crate::identity::RowId;
+use crate::model::{AgentStatus, IssueUpdate, Project, Session, SessionReply, TurnReply, Watched};
+
+mod lists;
+
+pub use lists::{is_reading, pending_environments, reading, unread_lines, unread_lines_of, why_unread};
 
 pub const RECONNECTING: &str = "Reconnecting to vibest…";
 pub const RECENT_ISSUES: usize = 100;
@@ -22,14 +23,15 @@ pub const RECENT_REPLIES: usize = 200;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum List {
     Projects,
-    /// With their statuses.
     Sessions,
+    /// What the sessions do, and their branches: vibestd asks git for them first.
+    Statuses,
     Earlier,
     Harnesses,
     Attention,
     Automations,
-    /// Of the project with this id.
-    Issues(String),
+    /// Of all its projects.
+    Issues,
 }
 
 impl List {
@@ -37,11 +39,12 @@ impl List {
         match self {
             List::Projects => "projects",
             List::Sessions => "sessions",
+            List::Statuses => "statuses",
             List::Earlier => "earlier agents",
             List::Harnesses => "harnesses",
             List::Attention => "attention",
             List::Automations => "automations",
-            List::Issues(_) => "issues",
+            List::Issues => "issues",
         }
     }
 }
@@ -84,16 +87,8 @@ fn session(s: &SessionInfo, local_environment_id: Option<&str>, before: Option<&
         address: None,
         status: before.map_or(AgentStatus::Unknown, |b| b.status),
         branch: before.map_or_else(String::new, |b| b.branch.clone()),
-    }
-}
-
-fn with_status(sessions: &mut [Session], status: &SessionStatus) {
-    for s in sessions
-        .iter_mut()
-        .filter(|s| s.is(&status.environment_id, &status.session_id))
-    {
-        s.status = status.status;
-        s.branch = branch_of(status.git.as_ref());
+        away: false,
+        is_starting: false,
     }
 }
 
@@ -110,7 +105,9 @@ fn upsert<T>(list: &mut Vec<T>, next: T, same: impl Fn(&T) -> bool) {
 fn put_session(state: &mut Watched, s: &SessionInfo, before: Option<&[Session]>) {
     let same = |each: &Session| each.is(&s.environment_id, &s.session_id);
     let prev = before.unwrap_or(&state.sessions).iter().find(|each| same(each));
-    let next = session(s, state.local_environment_id.as_deref(), prev);
+    let mut next = session(s, state.local_environment_id.as_deref(), prev);
+    // The list has only sessions that have not ended.
+    next.is_starting = !next.is_live() && (before.is_some() || prev.is_some_and(|prev| prev.still_starts(s)));
     if next.is_live() {
         state.earlier.remove(&next.key());
         upsert(&mut state.sessions, next, same);
@@ -122,7 +119,7 @@ fn put_session(state: &mut Watched, s: &SessionInfo, before: Option<&[Session]>)
 
 fn remove_session(state: &mut Watched, at: &str, id: &str) {
     state.sessions.retain(|s| !s.is(at, id));
-    state.earlier.remove(&session_key(at, id));
+    state.earlier.remove(&RowId::session(at, id));
 }
 
 fn upsert_project(list: &mut Vec<Project>, project: &ProjectInfo, environment_id: &str, now: i64) {
@@ -176,54 +173,6 @@ fn turn_ended(
     state.replies.drain(..extra);
 }
 
-/// Why a list could not be read; None when it could, and while the first read is under way.
-pub fn why_unread<'a>(state: &'a Watched, environment_id: &str, list: List) -> Option<&'a str> {
-    let ended = state.lists.get(&(environment_id.to_string(), list))?;
-    ended.as_ref().err().map(String::as_str)
-}
-
-/// This computer and the machines that answer: the id and the name of each.
-fn answering(state: &Watched) -> impl Iterator<Item = (&str, &str)> {
-    let local = state.local_environment_id.as_deref();
-    let others = state.environments.iter().filter(|machine| is_connected(machine));
-    let others = others.map(|machine| (machine.environment_id.as_str(), machine.name.as_str()));
-    let others = others.filter(move |(id, _)| Some(*id) != local);
-    local.map(|id| (id, HERE_WITHIN)).into_iter().chain(others)
-}
-
-/// A line for each machine that could not say this list, with why.
-pub fn unread_lines(state: &Watched, list: &List) -> Vec<String> {
-    let lines = answering(state).filter_map(|(id, name)| {
-        let why = why_unread(state, id, list.clone())?;
-        Some(format!("Couldn't load {} from {name}: {why}", list.word()))
-    });
-    lines.collect()
-}
-
-/// The machines that answer and have not said this list yet.
-pub fn reading<'a>(state: &'a Watched, list: &'a List) -> impl Iterator<Item = &'a str> {
-    let ids = answering(state).map(|(id, _)| id);
-    ids.filter(move |id| !state.lists.contains_key(&(id.to_string(), list.clone())))
-}
-
-pub fn is_reading(state: &Watched, list: &List) -> bool {
-    reading(state, list).next().is_some()
-}
-
-/// The machines whose projects and sessions were not read yet; None before the first answer and while vibest does not
-/// answer.
-pub fn pending_environments(state: &Watched) -> Option<HashSet<&str>> {
-    let local = state
-        .local_environment_id
-        .as_deref()
-        .filter(|_| state.note.is_empty())?;
-    let environments = state.environments.iter().map(|e| e.environment_id.as_str());
-    let mut pending: HashSet<&str> = std::iter::once(local).chain(environments).collect();
-    let read = |id: &str, list: List| matches!(state.lists.get(&(id.to_string(), list)), Some(Ok(())));
-    pending.retain(|id| !read(id, List::Projects) || !read(id, List::Sessions));
-    Some(pending)
-}
-
 pub fn with_inventory(state: &mut Watched, local_environment_id: &str, environments: &[EnvironmentInfo]) {
     if state
         .local_environment_id
@@ -253,17 +202,26 @@ pub fn projects_read(state: &mut Watched, environment_id: &str, projects: &[Proj
     }
 }
 
-pub fn sessions_read(state: &mut Watched, environment_id: &str, sessions: &[SessionInfo], statuses: &[SessionStatus]) {
-    let before = state.sessions.clone();
+/// What one that has changed does is not known before its status comes; its branch stays until then.
+pub fn sessions_read(state: &mut Watched, environment_id: &str, sessions: &[SessionInfo]) {
+    let mut before = state.sessions.clone();
+    for changed in before.iter_mut().filter(|s| !sessions.contains(&s.session)) {
+        changed.status = AgentStatus::Unknown;
+    }
     state.sessions.retain(|s| s.environment_id() != environment_id);
-    for s in sessions
-        .iter()
-        .filter(|s| !matches!(s.state, SessionState::Stopped | SessionState::Archived))
-    {
+    let ended = |s: &SessionInfo| matches!(s.state, SessionState::Stopped | SessionState::Archived);
+    for s in sessions.iter().filter(|s| !ended(s)) {
         put_session(state, s, Some(&before));
     }
+}
+
+pub fn statuses_read(state: &mut Watched, statuses: &[SessionStatus]) {
     for status in statuses {
-        with_status(&mut state.sessions, status);
+        let mut sessions = state.sessions.iter_mut();
+        if let Some(s) = sessions.find(|s| s.is(&status.environment_id, &status.session_id)) {
+            s.status = status.status;
+            s.branch = branch_of(status.git.as_ref());
+        }
     }
 }
 
@@ -326,7 +284,7 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
                 put_session(state, s, None);
             }
         }
-        Event::SessionStatus(e) => with_status(&mut state.sessions, &e.data.status),
+        Event::SessionStatus(e) => statuses_read(state, std::slice::from_ref(&e.data.status)),
         Event::SessionModelSelected(e) => {
             let mut sessions = state.sessions.iter_mut();
             let Some(session) = sessions.find(|s| s.is(&e.environment_id, &e.data.session_id)) else {
@@ -484,59 +442,6 @@ pub fn environment_of(event: &Event) -> &str {
     )
 }
 
-/// What is to be read again of the conversations.
-#[derive(Clone, Debug, PartialEq)]
-pub enum News {
-    /// What waits for the session with this pane.
-    Waits(String),
-    /// The same: a message waits that was sent with this request, and has this number.
-    Queued(String, String, i64),
-    /// The same, if something waits: a message went to its agent, or a turn of it ended.
-    Taken(String),
-    /// What the agent in this pane asks.
-    Asked(String),
-    /// How full its context is, as the event has it.
-    Context(String, Option<SessionContextUsage>),
-    /// The commands of its program.
-    Commands(String),
-    /// All of this machine: it connected, and what happened before is not known.
-    Connected(String),
-}
-
-/// What an event says of the conversations. That one has more messages is told on the stream of its session only.
-pub fn news_of(event: &Event) -> Option<News> {
-    let pane = |session_id: &str| session_tab_key(environment_of(event), session_id);
-    let (news, session_id): (fn(String) -> News, &str) = match event {
-        Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
-        Event::PermissionAsked(e) => (News::Asked, &e.data.session_id),
-        Event::PermissionReplied(e) => (News::Asked, &e.data.session_id),
-        Event::FormCreated(e) => (News::Asked, &e.data.session_id),
-        Event::FormReplied(e) => (News::Asked, &e.data.session_id),
-        Event::FormCancelled(e) => (News::Asked, &e.data.session_id),
-        Event::SessionUsageUpdated(e) => {
-            return Some(News::Context(pane(&e.data.session_id), e.data.usage));
-        }
-        Event::CommandUpdated(e) => (News::Commands, &e.data.session_id),
-        Event::SessionInboxEnqueued(e) => {
-            let Some(request) = &e.data.request_id else {
-                return Some(News::Waits(pane(&e.data.session_id)));
-            };
-            let number = e.data.message_id.get() as i64;
-            return Some(News::Queued(pane(&e.data.session_id), request.to_string(), number));
-        }
-        Event::SessionInboxDeliveryChanged(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxFailed(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxDropped(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxDelivered(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionCompleted(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionFailed(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionInterrupted(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionUnresolved(e) => (News::Taken, &e.data.session_id),
-        _ => return None,
-    };
-    Some(news(pane(session_id)))
-}
-
 /// Whether an event changes this list.
 fn changes(event: &Event, list: &List) -> bool {
     match list {
@@ -552,11 +457,12 @@ fn changes(event: &Event, list: &List) -> bool {
                 | Event::SessionExecutionUnresolved(_)
                 | Event::SessionHandoffDone(_)
         ),
+        List::Statuses => matches!(event, Event::SessionStatus(_)),
         List::Harnesses => matches!(event, Event::HarnessUpdated(_)),
         List::Attention => matches!(event, Event::AttentionUpdated(_)),
         List::Automations => matches!(event, Event::AutomationUpdated(_) | Event::AutomationRemoved(_)),
         // Its events are kept beside it, in `Watched::issues`.
-        List::Issues(_) => false,
+        List::Issues => false,
     }
 }
 
@@ -587,10 +493,6 @@ impl Reads {
         };
         if let Some(gone) = gone {
             self.under_way.retain(|(at, _), _| at != gone);
-        }
-        if let Event::ProjectRemoved(e) = event {
-            let issues = List::Issues(e.data.project_id.to_string());
-            self.under_way.remove(&(e.environment_id.to_string(), issues));
         }
         let environment_id = environment_of(event);
         for ((at, list), (_, events)) in &mut self.under_way {
@@ -632,20 +534,6 @@ mod tests {
             "environmentId": "00000000-0000-4000-8000-000000000001", "data": data,
         }))
         .unwrap()
-    }
-
-    #[test]
-    fn a_message_that_waits_is_told_by_its_request_and_its_number() {
-        let queued = json!({
-            "type": "session.inbox.enqueued", "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
-            "environmentId": "00000000-0000-4000-8000-000000000001",
-            "durable": { "aggregateId": "ses_1", "seq": 1, "version": 4 },
-            "data": { "sessionId": "ses_1", "messageId": 10, "requestId": "desktop-9-1", "sender": { "type": "user" },
-                "text": "Go on", "delivery": "queue", "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001" },
-        });
-        let pane = "session:00000000-0000-4000-8000-000000000001:ses_1".to_string();
-        let news = news_of(&serde_json::from_value(queued).unwrap());
-        assert_eq!(news, Some(News::Queued(pane, "desktop-9-1".into(), 10)));
     }
 
     #[test]
@@ -698,7 +586,6 @@ mod tests {
             info(3, 1, "stopped", 4),
             info(4, 1, "archived", 5),
         ];
-        sessions_read(&mut state, here, &sessions, &[]);
         earlier_read(&mut state, here, &sessions);
         let groups = project_groups(&state);
         assert!(
@@ -714,17 +601,22 @@ mod tests {
         assert_eq!(shop.earlier[1].session.title, "Agent 1");
         let mut list = crate::agent_tree::Earlier::default();
         list.toggle(shop.key.clone());
-        let (rows, more) = list.rows(shop, "agent 1");
+        let (rows, more) = list.rows(shop);
         assert!(!more);
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].card.session.session.title, "Agent 1");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].card.session.session.title, "Agent 3");
+        assert_eq!(rows[1].card.session.session.title, "Agent 1");
         for changed in [info(3, 1, "running", 6), info(2, 2, "archived", 7)] {
             apply_event(&mut state, &event("session.updated", json!({ "session": changed })), 0);
         }
         assert_eq!(state.sessions.len(), 1);
         assert_eq!(state.sessions[0].session.title, "Agent 3");
         assert_eq!(state.earlier.len(), 1);
-        assert!(state.earlier.contains_key(&session_key(here, &sessions[0].session_id)));
+        assert!(
+            state
+                .earlier
+                .contains_key(&RowId::session(here, &sessions[0].session_id))
+        );
     }
 
     #[test]
@@ -738,13 +630,13 @@ mod tests {
         let mut ended_after = |task: Value, terminal: Value, execution: Value| {
             let session = json!({
                 "sessionId": id, "environmentId": here, "projectId": "prj_000000000001FixtureFixture",
-                "parentSessionId": null, "title": "entry", "agent": "general", "harness": "pi",
+                "parentSessionId": null, "title": "Plan the release", "agent": "general", "harness": "pi",
                 "provider": null, "model": null, "runtime": "hc", "directory": "/work", "terminal": terminal,
                 "to": [], "task": task, "execution": execution, "state": "open", "createdAt": 1, "activeAt": 1,
             });
             apply_event(&mut state, &event("session.updated", json!({ "session": session })), 0);
             assert_eq!(state.sessions.len() + state.earlier.len(), 1);
-            has_ended(&state, &session_tab_key(here, id))
+            has_ended(&state, &RowId::session(here, id))
         };
         let execution =
             |outcome: Value| json!({ "executionId": 1, "outcome": outcome, "summary": "", "endedAt": null });

@@ -733,6 +733,63 @@ func (v AgentRestartInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type AgyAskQuestionInputQuestionsItem struct {
+	Question      string   `json:"question"`
+	Options       []string `json:"options"`
+	IsMultiSelect *bool    `json:"is_multi_select,omitzero"`
+}
+
+func (v AgyAskQuestionInputQuestionsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type AgyAskQuestionInput struct {
+	Questions []AgyAskQuestionInputQuestionsItem `json:"questions"`
+}
+
+func (v AgyAskQuestionInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type AgyAskQuestionOutput struct {
+	Answers []*string `json:"answers"`
+}
+
+func (v AgyAskQuestionOutput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type AgyUpdateStepsInputStepsItemStatus string
+
+const AgyUpdateStepsInputStepsItemStatusPending AgyUpdateStepsInputStepsItemStatus = "pending"
+const AgyUpdateStepsInputStepsItemStatusInProgress AgyUpdateStepsInputStepsItemStatus = "in_progress"
+const AgyUpdateStepsInputStepsItemStatusDone AgyUpdateStepsInputStepsItemStatus = "done"
+
+func (v AgyUpdateStepsInputStepsItemStatus) union() union {
+	return union{variants: []string{"pending", "in_progress", "done"}}
+}
+
+func (v *AgyUpdateStepsInputStepsItemStatus) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type AgyUpdateStepsInputStepsItem struct {
+	Title  string                             `json:"title"`
+	Status AgyUpdateStepsInputStepsItemStatus `json:"status"`
+}
+
+func (v AgyUpdateStepsInputStepsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type AgyUpdateStepsInput struct {
+	Steps []AgyUpdateStepsInputStepsItem `json:"steps"`
+}
+
+func (v AgyUpdateStepsInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type AmbiguousAttentionEncoded struct {
 	Tag      string         `json:"_tag"`
 	Message  *string        `json:"message,omitzero"`
@@ -1346,6 +1403,115 @@ type AutomationUpdateInput struct {
 }
 
 func (v AutomationUpdateInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeAskUserQuestionInput struct {
+	Questions []ClaudeQuestion `json:"questions"`
+}
+
+func (v ClaudeAskUserQuestionInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeAskUserQuestionOutputAnnotationsValue struct {
+	Preview    *string `json:"preview,omitzero"`
+	Notes      *string `json:"notes,omitzero"`
+	Unanswered *string `json:"unanswered,omitzero"`
+}
+
+func (v ClaudeAskUserQuestionOutputAnnotationsValue) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeAskUserQuestionOutput struct {
+	Questions   []ClaudeQuestion                                       `json:"questions"`
+	Answers     map[string]string                                      `json:"answers"`
+	Response    *string                                                `json:"response,omitzero"`
+	Annotations map[string]ClaudeAskUserQuestionOutputAnnotationsValue `json:"annotations,omitzero"`
+}
+
+func (v ClaudeAskUserQuestionOutput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeExitPlanModeInput struct {
+	Plan         *string `json:"plan,omitzero"`
+	PlanFilePath *string `json:"planFilePath,omitzero"`
+}
+
+func (v ClaudeExitPlanModeInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeExitPlanModeOutput struct {
+	Plan          *string `json:"plan" vibest:"nullable"`
+	FilePath      *string `json:"filePath,omitzero"`
+	PlanWasEdited *bool   `json:"planWasEdited,omitzero"`
+}
+
+func (v ClaudeExitPlanModeOutput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeQuestionOptionsItem struct {
+	Label       string  `json:"label"`
+	Description *string `json:"description,omitzero"`
+	Preview     *string `json:"preview,omitzero"`
+}
+
+func (v ClaudeQuestionOptionsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeQuestion struct {
+	Question    string                      `json:"question"`
+	Header      *string                     `json:"header,omitzero"`
+	Options     []ClaudeQuestionOptionsItem `json:"options"`
+	MultiSelect *bool                       `json:"multiSelect,omitzero"`
+}
+
+func (v ClaudeQuestion) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeTodoStatus string
+
+const ClaudeTodoStatusPending ClaudeTodoStatus = "pending"
+const ClaudeTodoStatusInProgress ClaudeTodoStatus = "in_progress"
+const ClaudeTodoStatusCompleted ClaudeTodoStatus = "completed"
+
+func (v ClaudeTodoStatus) union() union {
+	return union{variants: []string{"pending", "in_progress", "completed"}}
+}
+
+func (v *ClaudeTodoStatus) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type ClaudeTodo struct {
+	Content    string           `json:"content"`
+	Status     ClaudeTodoStatus `json:"status"`
+	ActiveForm *string          `json:"activeForm,omitzero"`
+}
+
+func (v ClaudeTodo) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeTodoWriteInput struct {
+	Todos []ClaudeTodo `json:"todos"`
+}
+
+func (v ClaudeTodoWriteInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type ClaudeTodoWriteOutput struct {
+	NewTodos []ClaudeTodo `json:"newTodos"`
+}
+
+func (v ClaudeTodoWriteOutput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -3317,6 +3483,126 @@ type GenerateUsage struct {
 }
 
 func (v GenerateUsage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokAskQuestionInputQuestionsItemOptionsItem struct {
+	Id    string `json:"id"`
+	Label string `json:"label"`
+}
+
+func (v GrokAskQuestionInputQuestionsItemOptionsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokAskQuestionInputQuestionsItem struct {
+	Id      string                                         `json:"id"`
+	Prompt  string                                         `json:"prompt"`
+	Options []GrokAskQuestionInputQuestionsItemOptionsItem `json:"options"`
+}
+
+func (v GrokAskQuestionInputQuestionsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokAskQuestionInput struct {
+	Title     *string                             `json:"title,omitzero"`
+	Questions []GrokAskQuestionInputQuestionsItem `json:"questions"`
+}
+
+func (v GrokAskQuestionInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokAskQuestionOutputAnswersItem struct {
+	Question     string   `json:"question"`
+	Chosen       []string `json:"chosen"`
+	FreeformText *string  `json:"freeformText,omitzero"`
+}
+
+func (v GrokAskQuestionOutputAnswersItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokAskQuestionOutput struct {
+	Answers []GrokAskQuestionOutputAnswersItem `json:"answers"`
+}
+
+func (v GrokAskQuestionOutput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokCreatePlanInput struct {
+	Name *string `json:"name,omitzero"`
+	Plan *string `json:"plan,omitzero"`
+}
+
+func (v GrokCreatePlanInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokTodosOutputTodosItemStatus string
+
+const GrokTodosOutputTodosItemStatusPending GrokTodosOutputTodosItemStatus = "pending"
+const GrokTodosOutputTodosItemStatusInProgress GrokTodosOutputTodosItemStatus = "in_progress"
+const GrokTodosOutputTodosItemStatusCompleted GrokTodosOutputTodosItemStatus = "completed"
+const GrokTodosOutputTodosItemStatusCancelled GrokTodosOutputTodosItemStatus = "cancelled"
+
+func (v GrokTodosOutputTodosItemStatus) union() union {
+	return union{variants: []string{"pending", "in_progress", "completed", "cancelled"}}
+}
+
+func (v *GrokTodosOutputTodosItemStatus) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type GrokTodosOutputTodosItem struct {
+	Content string                         `json:"content"`
+	Status  GrokTodosOutputTodosItemStatus `json:"status"`
+}
+
+func (v GrokTodosOutputTodosItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokTodosOutput struct {
+	Todos []GrokTodosOutputTodosItem `json:"todos"`
+}
+
+func (v GrokTodosOutput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokUpdateTodosInputTodosItemStatus string
+
+const GrokUpdateTodosInputTodosItemStatusPending GrokUpdateTodosInputTodosItemStatus = "pending"
+const GrokUpdateTodosInputTodosItemStatusInProgress GrokUpdateTodosInputTodosItemStatus = "in_progress"
+const GrokUpdateTodosInputTodosItemStatusCompleted GrokUpdateTodosInputTodosItemStatus = "completed"
+const GrokUpdateTodosInputTodosItemStatusCancelled GrokUpdateTodosInputTodosItemStatus = "cancelled"
+
+func (v GrokUpdateTodosInputTodosItemStatus) union() union {
+	return union{variants: []string{"pending", "in_progress", "completed", "cancelled"}}
+}
+
+func (v *GrokUpdateTodosInputTodosItemStatus) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type GrokUpdateTodosInputTodosItem struct {
+	Id      string                              `json:"id"`
+	Content *string                             `json:"content,omitzero"`
+	Status  GrokUpdateTodosInputTodosItemStatus `json:"status"`
+}
+
+func (v GrokUpdateTodosInputTodosItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type GrokUpdateTodosInput struct {
+	Todos []GrokUpdateTodosInputTodosItem `json:"todos"`
+}
+
+func (v GrokUpdateTodosInput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -5304,6 +5590,106 @@ func (v NotInRepositoryEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type OpenCodeQuestionInputQuestionsItemOptionsItem struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+}
+
+func (v OpenCodeQuestionInputQuestionsItemOptionsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type OpenCodeQuestionInputQuestionsItem struct {
+	Question string                                          `json:"question"`
+	Header   string                                          `json:"header"`
+	Options  []OpenCodeQuestionInputQuestionsItemOptionsItem `json:"options"`
+	Multiple *bool                                           `json:"multiple,omitzero"`
+}
+
+func (v OpenCodeQuestionInputQuestionsItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type OpenCodeQuestionInput struct {
+	Questions []OpenCodeQuestionInputQuestionsItem `json:"questions"`
+}
+
+func (v OpenCodeQuestionInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type OpenCodeQuestionOutput struct {
+	Answers [][]string `json:"answers"`
+}
+
+func (v OpenCodeQuestionOutput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type OpenCodeTodoWriteInputTodosItemStatus string
+
+const OpenCodeTodoWriteInputTodosItemStatusPending OpenCodeTodoWriteInputTodosItemStatus = "pending"
+const OpenCodeTodoWriteInputTodosItemStatusInProgress OpenCodeTodoWriteInputTodosItemStatus = "in_progress"
+const OpenCodeTodoWriteInputTodosItemStatusCompleted OpenCodeTodoWriteInputTodosItemStatus = "completed"
+const OpenCodeTodoWriteInputTodosItemStatusCancelled OpenCodeTodoWriteInputTodosItemStatus = "cancelled"
+
+func (v OpenCodeTodoWriteInputTodosItemStatus) union() union {
+	return union{variants: []string{"pending", "in_progress", "completed", "cancelled"}}
+}
+
+func (v *OpenCodeTodoWriteInputTodosItemStatus) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type OpenCodeTodoWriteInputTodosItem struct {
+	Content string                                `json:"content"`
+	Status  OpenCodeTodoWriteInputTodosItemStatus `json:"status"`
+}
+
+func (v OpenCodeTodoWriteInputTodosItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type OpenCodeTodoWriteInput struct {
+	Todos []OpenCodeTodoWriteInputTodosItem `json:"todos"`
+}
+
+func (v OpenCodeTodoWriteInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type OpenCodeTodoWriteOutputTodosItemStatus string
+
+const OpenCodeTodoWriteOutputTodosItemStatusPending OpenCodeTodoWriteOutputTodosItemStatus = "pending"
+const OpenCodeTodoWriteOutputTodosItemStatusInProgress OpenCodeTodoWriteOutputTodosItemStatus = "in_progress"
+const OpenCodeTodoWriteOutputTodosItemStatusCompleted OpenCodeTodoWriteOutputTodosItemStatus = "completed"
+const OpenCodeTodoWriteOutputTodosItemStatusCancelled OpenCodeTodoWriteOutputTodosItemStatus = "cancelled"
+
+func (v OpenCodeTodoWriteOutputTodosItemStatus) union() union {
+	return union{variants: []string{"pending", "in_progress", "completed", "cancelled"}}
+}
+
+func (v *OpenCodeTodoWriteOutputTodosItemStatus) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
+}
+
+type OpenCodeTodoWriteOutputTodosItem struct {
+	Content string                                 `json:"content"`
+	Status  OpenCodeTodoWriteOutputTodosItemStatus `json:"status"`
+}
+
+func (v OpenCodeTodoWriteOutputTodosItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type OpenCodeTodoWriteOutput struct {
+	Todos []OpenCodeTodoWriteOutputTodosItem `json:"todos"`
+}
+
+func (v OpenCodeTodoWriteOutput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type OutboxAck struct {
 	ItemIds []string `json:"itemIds"`
 }
@@ -5339,6 +5725,34 @@ type PermissionNotFoundEncoded struct {
 }
 
 func (v PermissionNotFoundEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type PiTodoInput struct {
+	Action string  `json:"action"`
+	Text   *string `json:"text,omitzero"`
+	Id     *int64  `json:"id,omitzero"`
+}
+
+func (v PiTodoInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type PiTodoOutputTodosItem struct {
+	Id   int64  `json:"id"`
+	Text string `json:"text"`
+	Done bool   `json:"done"`
+}
+
+func (v PiTodoOutputTodosItem) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type PiTodoOutput struct {
+	Todos []PiTodoOutputTodosItem `json:"todos"`
+}
+
+func (v PiTodoOutput) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 

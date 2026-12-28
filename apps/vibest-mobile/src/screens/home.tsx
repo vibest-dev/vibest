@@ -28,11 +28,12 @@ function Overview({ now, onStart }: { now: number; onStart: () => void }) {
     lines.map((line) => <AgentRow key={line.session.session.sessionId} line={line} now={now} old={old} />)
 
   const nothing = state.sessions.length === 0
-  const calm = !nothing && state.note === "" && !loading && home.needsYou.length + home.loose.length === 0
+  const asked = home.needsYou.length + home.loose.length > 0
+  const calm = state.note === "" && !loading && !asked
 
   return (
     <>
-      {nothing && state.note === "" ? (
+      {calm && nothing ? (
         <EmptyState
           icon={ICONS.agents}
           text={
@@ -49,15 +50,15 @@ function Overview({ now, onStart }: { now: number; onStart: () => void }) {
           )}
         </EmptyState>
       ) : null}
-      {calm ? <Callout icon={ICONS.answered} title="Nothing needs you" tone="done" /> : null}
-      {home.needsYou.length + home.loose.length === 0 ? null : (
+      {calm && !nothing ? <Callout icon={ICONS.answered} title="Nothing needs you" tone="done" /> : null}
+      {asked ? (
         <Section inset={MARK_ROW_INSET} title="Needs you">
           {home.loose.map((item) => (
             <AskRow item={item} key={item.ask.attentionId} now={now} />
           ))}
           {rows(home.needsYou)}
         </Section>
-      )}
+      ) : null}
       {home.working.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Working">
           {rows(home.working)}

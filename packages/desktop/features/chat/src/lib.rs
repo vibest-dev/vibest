@@ -3,7 +3,9 @@
 
 #![forbid(unsafe_code)]
 
+mod asking;
 mod attach;
+mod cards;
 mod commands;
 mod conversation;
 mod field;
@@ -21,6 +23,7 @@ mod waiting;
 
 use vibest_kernel::Builder;
 
+pub use asking::{follow as follow_asked, view as asked_card};
 pub use attach::drops;
 pub use conversation::view;
 pub use field::{choose, keep_unsent, task};

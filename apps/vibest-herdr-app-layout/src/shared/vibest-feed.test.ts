@@ -2,17 +2,17 @@ import type { Socket } from "net"
 
 import type { Attention } from "@vibest/schema/attention"
 import { LOCAL, MINI, environmentOf, sessionOf } from "@vibest/state/fakes/vibest-mock"
-import { MODS_OUTDATED } from "@vibest/state/vibest-model"
-import { type Item, type Lists, viewOf } from "@vibest/state/watch-state"
+import { environmentPlace, MODS_OUTDATED, NOT_CONNECTED } from "@vibest/state/vibest-model"
+import { type Item, RECONNECTING, type Rows, viewOf } from "@vibest/state/watch-state"
 import { expect, it } from "vitest"
 
-import type { HubLists } from "./hub-data.ts"
-import { VibestFeed, type FeedHost, HARNESSES, ISSUES, REPLIES, REQUESTS_CHANGED, STATE } from "./vibest-feed.ts"
+import { firstStart, type InTheMiddle } from "./first-start.ts"
+import { VibestFeed, type FeedHost, type FeedLists, HARNESSES, ISSUES, REPLIES, STATE } from "./vibest-feed.ts"
 import { VIEW } from "./view-state-slots.ts"
 
-const NO_LISTS: Lists & HubLists = {
-  projects: [],
-  sessions: [],
+const NO_ROWS: Rows = { projects: [], sessions: [] }
+
+const NO_LISTS: FeedLists = {
   statuses: [],
   harnesses: [],
   attention: [],
@@ -41,6 +41,7 @@ it("reads vibestd's address again after the connection drops and reconnects to i
     inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
+    rows: async () => NO_ROWS,
     lists: async () => ({ ...NO_LISTS }),
   }
 
@@ -76,6 +77,7 @@ it("shares the version of the vibestd that refuses the layout's protocol", async
     inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: (key) => stored.get(key) ?? "",
     write: (key, value) => void stored.set(key, value),
+    rows: async () => NO_ROWS,
     lists: async () => NO_LISTS,
   }
 
@@ -88,7 +90,7 @@ it("shares the version of the vibestd that refuses the layout's protocol", async
   expect(VIEW.vibestdVersion.parse(host.read(VIEW.vibestdVersion.key))).toBe("1.2.3")
 })
 
-const SESSION = (title: string) => sessionOf({ title, sessionId: "s1" }).session
+const SESSION = (title: string) => sessionOf({ title, sessionId: "s1", address: "t1" }).session
 
 const connected = (id: string) =>
   JSON.stringify({ environmentId: id, type: "server.connected", eventId: "evt_1", createdAt: 1, data: { stream: "s" } })
@@ -114,6 +116,7 @@ it("uses the inventory owner when a peer connects first and there are no local p
     inventory: async () => ({ environmentId: LOCAL, data: [peer], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
+    rows: async () => NO_ROWS,
     lists: async (environmentId, local) => {
       reads.push([environmentId, local])
 
@@ -174,6 +177,7 @@ it("starts against an empty daemon without consuming machine-keyed actions, tabs
     write: (key, value) => {
       stored.set(key, value)
     },
+    rows: async () => NO_ROWS,
     lists: async () => ({ ...NO_LISTS }),
   }
 
@@ -215,6 +219,7 @@ it("shares the new version of a vibestd that restarted", async () => {
     inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: (key) => stored.get(key) ?? "",
     write: (key, value) => void stored.set(key, value),
+    rows: async () => NO_ROWS,
     lists: async () => ({ ...NO_LISTS, vibestdVersion: versions.shift() }),
   }
 
@@ -238,7 +243,7 @@ it("shares the new version of a vibestd that restarted", async () => {
 
 it("does not apply the lists a read of a dropped connection answers after the next connection read its own", async () => {
   const retries: Array<(cx: FakeContext) => void> = []
-  const answers: Array<(lists: Lists & HubLists) => void> = []
+  const answers: Array<(rows: Rows) => void> = []
   const reads = [[stream(connected(LOCAL)), null], [stream(connected(LOCAL))]]
 
   const socket = (bytes: Array<Uint8Array | null>): Socket => ({
@@ -253,7 +258,8 @@ it("does not apply the lists a read of a dropped connection answers after the ne
     inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
     read: () => "",
     write: () => undefined,
-    lists: () => new Promise((resolve) => void answers.push(resolve)),
+    rows: () => new Promise((resolve) => void answers.push(resolve)),
+    lists: async () => NO_LISTS,
   }
 
   const cx: FakeContext = {
@@ -262,15 +268,15 @@ it("does not apply the lists a read of a dropped connection answers after the ne
   }
 
   const feed = new VibestFeed(host)
-  const lists = (title: string) => ({ ...NO_LISTS, sessions: [SESSION(title)] })
+  const rows = (title: string) => ({ ...NO_ROWS, sessions: [SESSION(title)] })
 
   feed.start(cx as never)
   await expect.poll(() => retries.length).toBe(1)
   retries.shift()!(cx)
   await expect.poll(() => answers.length).toBe(2)
-  answers[1]!(lists("new"))
+  answers[1]!(rows("new"))
   await expect.poll(() => feed.state.sessions.map((s) => s.session.title)).toEqual(["new"])
-  answers[0]!(lists("old"))
+  answers[0]!(rows("old"))
 
   for (let tick = 0; tick < 5; tick += 1) await Promise.resolve()
   feed.stop()
@@ -328,7 +334,8 @@ it("reads attention and automations with the lists, then writes only what a row 
       stored.set(key, value)
       written.add(key)
     },
-    lists: async () => ({ ...NO_LISTS, sessions: [SESSION("entry")], attention: [ASK], automations: [AUTOMATION] }),
+    rows: async () => ({ ...NO_ROWS, sessions: [SESSION("entry")] }),
+    lists: async () => ({ ...NO_LISTS, attention: [ASK], automations: [AUTOMATION] }),
   }
 
   const attention = () => VIEW.attention.parse(stored.get(VIEW.attention.key) ?? "")
@@ -363,10 +370,43 @@ it("reads attention and automations with the lists, then writes only what a row 
   await expect.poll(() => feed.state.sessions[0]?.status).toBe("working")
   expect(written).toEqual(new Set([STATE]))
   written.clear()
-  const request = row({ type: "form.cancelled", data: { sessionId: "s1", formId: "r1" } })
-  more(new TextEncoder().encode(`data: ${request}\n\n`))
-  await expect.poll(() => stored.get(REQUESTS_CHANGED)).toBe("evt_2")
-  expect(written).toEqual(new Set([REQUESTS_CHANGED]))
+
+  const form = {
+    id: "req_private_form",
+    title: "Private question",
+    fields: [],
+    metadata: { kind: "question" },
+    facts: [],
+  } as const
+
+  const created = row({ type: "form.created", data: { sessionId: "s1", form } })
+  more(new TextEncoder().encode(`data: ${created}\n\n`))
+  const counts = () => VIEW.hubCounts.parse(stored.get(VIEW.hubCounts.key) ?? "").attention
+  await expect.poll(counts).toBe(2)
+  expect([...stored.values()].join(" ")).not.toContain(form.title)
+  expect([...stored.values()].join(" ")).not.toContain(form.id)
+  expect(viewOf(host.read(STATE), "").sessions[0].session.needs).toBe("answer")
+  expect(written).toEqual(new Set([STATE, VIEW.hub.key, VIEW.hubCounts.key]))
+  const cancelled = row({ type: "form.cancelled", data: { sessionId: "s1", formId: form.id } })
+  more(new TextEncoder().encode(`data: ${cancelled}\n\n`))
+  await expect.poll(counts).toBe(1)
+
+  const permission = {
+    id: "req_private_edit",
+    title: "Private file",
+    action: "edit",
+    detail: "private file contents",
+    facts: ["private fact"],
+    always: "private suggestion",
+  }
+
+  const asked = row({ type: "permission.asked", data: { sessionId: "s1", permission } })
+  more(new TextEncoder().encode(`data: ${asked}\n\n`))
+  await expect.poll(counts).toBe(2)
+  expect([...stored.values()].join(" ").toLowerCase()).not.toContain("private")
+  const replied = row({ type: "permission.replied", data: { sessionId: "s1", requestId: permission.id } })
+  more(new TextEncoder().encode(`data: ${replied}\n\n`))
+  await expect.poll(counts).toBe(1)
 
   more(
     new TextEncoder().encode(
@@ -387,5 +427,183 @@ it("reads attention and automations with the lists, then writes only what a row 
     ),
   )
   await expect.poll(automations).toEqual([])
+  feed.stop()
+})
+
+it("shows the sessions before their status is there, and keeps what an event said meanwhile", async () => {
+  const frames = [stream(connected(LOCAL))]
+  let more: (bytes: Uint8Array) => void = () => undefined
+  let answer: (lists: FeedLists) => void = () => undefined
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? new Promise<Uint8Array>((resolve) => void (more = resolve)),
+      close: () => undefined,
+    }),
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+    read: () => "",
+    write: () => undefined,
+    rows: async () => ({
+      ...NO_ROWS,
+      sessions: [SESSION("one"), { ...SESSION("two"), sessionId: "s2" }],
+    }),
+    lists: () => new Promise((resolve) => void (answer = resolve)),
+  }
+
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
+  const shown = () => feed.state.sessions.map((s) => [s.session.title, s.status, s.branch])
+
+  const status = (sessionId: string, status: "idle" | "blocked", branch: string) => ({
+    environmentId: LOCAL,
+    sessionId,
+    status,
+    git: { type: "known" as const, branch, pushed: true, saved: true, why: "" },
+  })
+
+  feed.start(cx as never)
+  await expect.poll(shown).toEqual([
+    ["one", "unknown", ""],
+    ["two", "unknown", ""],
+  ])
+  expect(feed.state.note).toBe("")
+
+  const newer = row({ type: "session.status", data: { status: status("s1", "blocked", "newer") } })
+
+  more(new TextEncoder().encode(`data: ${newer}\n\n`))
+  await expect.poll(() => shown()[0]).toEqual(["one", "blocked", "newer"])
+
+  answer({ ...NO_LISTS, statuses: [status("s1", "idle", "older"), status("s2", "blocked", "main")] })
+  await expect.poll(shown).toEqual([
+    ["one", "blocked", "newer"],
+    ["two", "blocked", "main"],
+  ])
+  feed.stop()
+})
+
+it("tries at once after a lost connection, and brings no page before vibestd stays away past a further try", async () => {
+  const retries: Array<(cx: FakeContext) => void> = []
+  const waits: number[] = []
+  let drop: () => void = () => undefined
+  let up = true
+
+  const host: FeedHost = {
+    server: async () => (up ? { url: "http://test", port: 1000, token: "t" } : null),
+    connect: async () => {
+      const frames = [stream(connected(LOCAL))]
+
+      return {
+        write: async () => undefined,
+        read: async () =>
+          frames.shift() ?? new Promise<never>((_, reject) => void (drop = () => reject(new Error("reset")))),
+        close: () => undefined,
+      }
+    },
+    inventory: async () => ({ environmentId: LOCAL, data: [], guests: [], cursor: {} }),
+    read: () => "",
+    write: () => undefined,
+    rows: async () => NO_ROWS,
+    lists: async () => ({ ...NO_LISTS }),
+  }
+
+  const cx: FakeContext = {
+    spawn: (task) => void task(cx),
+    timer: {
+      after: (ms, again) => {
+        waits.push(ms)
+        retries.push(again)
+      },
+    },
+  }
+
+  const feed = new VibestFeed(host)
+
+  const page = (middle: InTheMiddle) =>
+    firstStart({
+      note: feed.state.note,
+      installed: true,
+      talked: true,
+      usedBefore: true,
+      projects: 1,
+      middle,
+      hub: false,
+      asked: false,
+    }).page
+
+  const lose = async () => {
+    drop()
+    await expect.poll(() => retries.length).toBe(1)
+  }
+
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.note).toBe("")
+  await lose()
+  expect([feed.state.note, page("terminal"), page("page")]).toEqual([RECONNECTING, null, null])
+
+  retries.shift()!(cx)
+  await expect.poll(() => feed.state.note).toBe("")
+  expect([page("page"), page("terminal")]).toEqual([null, null])
+
+  await lose()
+  up = false
+  retries.shift()!(cx)
+  await expect.poll(() => retries.length).toBe(1)
+  expect([feed.state.note, page("page")]).toEqual([RECONNECTING, null])
+
+  retries.shift()!(cx)
+  await expect.poll(() => feed.state.note).toBe(NOT_CONNECTED)
+  expect(waits.slice(0, 3)).toEqual([0, 0, 3000])
+  expect(page("page")).toBe("stopped")
+  feed.stop()
+})
+
+it("asks how another computer is reached again when the window's machines change", async () => {
+  const frames = [stream(connected(LOCAL), connected(MINI))]
+  const mini = environmentOf(MINI, "mini", "connected")
+
+  const answers = {
+    missing: { visible: false },
+    ready: { visible: true, as: "mini-hc" },
+    cut: { visible: false, as: "mini-hc" },
+  }
+
+  let now: keyof typeof answers = "missing"
+
+  const host: FeedHost = {
+    server: async () => ({ url: "http://test", port: 1000, token: "t" }),
+    connect: async () => ({
+      write: async () => undefined,
+      read: async () => frames.shift() ?? new Promise(() => undefined),
+      close: () => undefined,
+    }),
+    inventory: async () => ({
+      environmentId: LOCAL,
+      data: [{ ...mini, here: [{ runtime: "hc", ...answers[now] }] }],
+      guests: [],
+      cursor: {},
+    }),
+    read: () => "",
+    write: () => undefined,
+    rows: async () => NO_ROWS,
+    lists: async () => NO_LISTS,
+  }
+
+  const cx: FakeContext = { spawn: (task) => void task(cx), timer: { after: () => undefined } }
+  const feed = new VibestFeed(host)
+  const machine = () => environmentPlace(feed.state, MINI).machine
+
+  feed.start(cx as never)
+  await expect.poll(() => feed.state.note).toBe("")
+  expect(machine()).toBeUndefined()
+
+  now = "ready"
+  feed.machinesChanged(now)
+  await expect.poll(machine).toBe("mini-hc")
+
+  now = "cut"
+  feed.machinesChanged(now)
+  await expect.poll(machine).toBeUndefined()
   feed.stop()
 })

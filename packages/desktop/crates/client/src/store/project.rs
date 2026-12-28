@@ -4,6 +4,7 @@
 //! and the favicons.
 
 use std::path::{Path, PathBuf};
+use vibest_state::identity::RowId;
 
 use vibest_api::types::{AttentionInfo, EnvironmentInfoStatus, IssueInfo};
 use vibest_state::agents::session_in;
@@ -25,7 +26,7 @@ pub fn ask_key(environment_id: &str, info: &AttentionInfo) -> AskKey {
 }
 
 /// The session of a pane; None for a terminal, and until the machine of the pane was read.
-pub fn session_of<'g>(group: &'g ProjectGroup, pane: &str) -> Option<&'g Session> {
+pub fn session_of<'g>(group: &'g ProjectGroup, pane: &RowId) -> Option<&'g Session> {
     session_in(group.listed(), pane)
 }
 
@@ -42,7 +43,7 @@ pub struct ProjectData {
     pub problem: Option<String>,
     pub issues: Vec<IssueInfo>,
     pub open_issues: usize,
-    /// The helpers of the last conversation shown in this project, the newest first.
+    /// The helpers of the last root conversation shown in this project, the newest first.
     pub agents: Vec<AgentCard>,
     pub focus: Focus,
 }
@@ -61,15 +62,30 @@ fn attention_of<'s>(snapshot: &'s Snapshot, member: &ProjectMember) -> Vec<Atten
         .collect()
 }
 
+/// Why the issues on a machine cannot be read now.
+pub(super) fn issues_problem(snapshot: &Snapshot, environment_id: &str) -> Option<String> {
+    let away = snapshot.state.environments.iter().any(|e| {
+        e.environment_id.as_str() == environment_id
+            && !matches!(
+                e.status,
+                EnvironmentInfoStatus::Connected | EnvironmentInfoStatus::Connecting
+            )
+    });
+    let why = why_unread(&snapshot.state, environment_id, List::Issues);
+    let why = why.map(|why| format!("{ISSUES_NOT_LOADED}: {why}"));
+    why.or(away.then(|| ISSUES_NOT_LOADED.into()))
+}
+
 pub fn project_data(
     snapshot: &Snapshot,
     group: &ProjectGroup,
     member: &ProjectMember,
     session: Option<&Session>,
-    last_agent: Option<&str>,
+    last_agent: Option<&RowId>,
 ) -> ProjectData {
     let at = key(member);
-    let listed = snapshot.issues.get(&at);
+    let read = snapshot.issues.get(&at.0);
+    let listed = read.and_then(|all| all.get(&at.1));
     let updates: Vec<IssueInfo> = snapshot
         .state
         .issues
@@ -78,25 +94,18 @@ pub fn project_data(
         .map(|u| u.issue.clone())
         .collect();
     let issues = merge_issues(listed.map_or(&[][..], Vec::as_slice), &updates);
-    let away = snapshot.state.environments.iter().any(|e| {
-        e.environment_id.as_str() == at.0
-            && !matches!(
-                e.status,
-                EnvironmentInfoStatus::Connected | EnvironmentInfoStatus::Connecting
-            )
-    });
-    let why = why_unread(&snapshot.state, &at.0, List::Issues(at.1.clone()));
-    let why = why.map(|why| format!("{ISSUES_NOT_LOADED}: {why}"));
-    let problem = why.or(away.then(|| ISSUES_NOT_LOADED.into()));
+    let problem = issues_problem(snapshot, &at.0);
     let cards = agent_cards(&group.sessions, &issues);
     let parent = session.or_else(|| session_of(group, last_agent?));
-    let under = parent.map(|s| group_agents(group, s)).unwrap_or_default();
+    let under = parent
+        .map(|s| group_agents(group, snapshot.state.root_of(s).unwrap_or(s)))
+        .unwrap_or_default();
     let here = session.filter(|s| s.environment_id() == at.0);
     ProjectData {
         directory: here
             .map_or(&member.project.project.directory, |s| &s.session.directory)
             .to_string(),
-        loading: listed.is_none() && problem.is_none(),
+        loading: read.is_none() && problem.is_none(),
         problem,
         open_issues: open_issue_count(&issues),
         focus: focus_of(&cards, &issues, &attention_of(snapshot, member)),

@@ -5,14 +5,14 @@
 
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, TreeRoot, breadcrumb_menus, tree_root};
 use vibest_state::panel_data::folder_unavailable;
-use vibest_state::panel_state::panel_child;
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::PanelFile;
 
 use crate::content_search::Search;
 use crate::exec::Command;
 use crate::folder::{Folder, PER_FOLDER, list_folder};
 use crate::preview::Preview;
-use crate::store::{PanelMode, Store};
+use crate::store::Store;
 use crate::work::Job;
 
 #[derive(Clone, PartialEq)]
@@ -50,20 +50,13 @@ pub struct FilesPage {
     asked: Option<Asked>,
     /// None until the page was shown once.
     folder: Option<Folder>,
+    /// The file that was opened last. The preview says which one is on screen.
     file: Option<PanelFile>,
     preview: Preview,
     listed: Option<Listed>,
     words: String,
     pub search: Option<Search>,
     pub editors: crate::editors::Editors,
-}
-
-/// Whether the panel shows this page, or a file of it.
-pub fn on_screen(store: &Store, tab: PanelTab) -> bool {
-    store.visible()
-        && store.group().is_some()
-        && matches!(store.panel_mode(), PanelMode::Split | PanelMode::Panel)
-        && panel_child(&store.panel().active) == tab
 }
 
 /// Why the project on screen has no folder to read; None when it has one.
@@ -74,11 +67,8 @@ pub fn no_folder(store: &Store) -> Option<String> {
 }
 
 /// The file the store has open, in the folder it belongs to; None while the page, or a file in it, is not on screen.
-fn wanted(store: &Store) -> Option<Asked> {
-    if !on_screen(store, PanelTab::Files) {
-        return None;
-    }
-    let file = store.panel().visible_file().cloned();
+fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Asked> {
+    let file = item?.file().cloned();
     let root = tree_root(file.as_ref(), || match store.work_place() {
         Some(place) => TreeRoot {
             key: place.key,
@@ -93,17 +83,17 @@ fn wanted(store: &Store) -> Option<Asked> {
 
 impl FilesPage {
     /// Whether `poll` has something to do.
-    pub fn has_news(&self, store: &Store) -> bool {
+    pub fn has_news(&self, store: &Store, item: Option<&PanelItem>) -> bool {
         self.folder.as_ref().is_some_and(Folder::has_news)
             || self.search.as_ref().is_some_and(Search::has_news)
             || self.editors.has_news()
             || self.preview.has_news()
             || self.listed.as_ref().is_some_and(|listed| listed.reading.is_ready())
-            || self.asked != wanted(store)
+            || self.asked != wanted(store, item)
     }
 
-    pub fn poll(&mut self, store: &Store) {
-        let wanted = wanted(store);
+    pub fn poll(&mut self, store: &Store, item: Option<&PanelItem>) {
+        let wanted = wanted(store, item);
         if self.asked != wanted {
             let changed = self.asked.as_ref().map(|a| &a.root) != wanted.as_ref().map(|a| &a.root);
             self.asked.clone_from(&wanted);
@@ -127,6 +117,7 @@ impl FilesPage {
         }
         self.editors.poll();
         self.preview.poll();
+        self.turn();
         if let Some(listed) = &mut self.listed
             && let Some(entries) = listed.reading.take()
         {
@@ -141,9 +132,14 @@ impl FilesPage {
             }
             return;
         };
+        let is_first = self.folder.is_none();
         let new_folder = || Folder::new(store.exec().clone(), store.work().clone());
         self.folder.get_or_insert_with(new_folder).follow(root);
         self.preview.show(store, file.as_ref());
+        if is_first && self.preview.file().is_none() {
+            // Nothing is on screen that could stay.
+            self.preview.turn();
+        }
         if self.file != file {
             self.file = file;
             self.listed = None;
@@ -152,6 +148,36 @@ impl FilesPage {
             {
                 folder.reveal(&path);
             }
+        }
+    }
+
+    fn turn(&mut self) {
+        if self.preview.is_ready() {
+            self.preview.turn();
+        }
+    }
+
+    /// The picture that was read can be drawn now.
+    pub fn decoded(&mut self) {
+        self.preview.decoded();
+        self.turn();
+    }
+
+    /// The file on screen; None while nothing was read.
+    pub fn file_read(&self) -> Option<&PanelFile> {
+        self.preview.file_read()
+    }
+
+    /// The file on screen, to be shown again later.
+    pub fn sheet(&self) -> Preview {
+        self.preview.sheet()
+    }
+
+    /// Shows a file as it was the last time. The next `poll` reads it again.
+    pub fn put(&mut self, sheet: Preview) {
+        self.preview = sheet;
+        if let Some(asked) = &mut self.asked {
+            asked.file = None;
         }
     }
 
@@ -182,16 +208,16 @@ impl FilesPage {
         }
     }
 
-    /// The open file.
+    /// The file on screen.
     pub fn file(&self) -> Option<&PanelFile> {
-        self.file.as_ref()
+        self.preview.file()
     }
 
     pub fn preview(&self) -> &Preview {
         &self.preview
     }
 
-    /// The path of the open file in the folder.
+    /// The path of the file that was opened last in the folder.
     pub fn open_path(&self) -> Option<&str> {
         let root = self.folder.as_ref()?.root();
         let file = self.file.as_ref().filter(|file| file.on == root.on)?;
@@ -199,11 +225,10 @@ impl FilesPage {
         inside.strip_prefix('/')
     }
 
-    /// The parts of the open file's path.
+    /// The parts of the path of the file on screen.
     pub fn crumbs(&self) -> Vec<Breadcrumb> {
         let cwd = self.folder.as_ref().and_then(|folder| folder.root().cwd.as_deref());
-        let file = self.file.as_ref();
-        file.map(|file| breadcrumb_menus(file, cwd)).unwrap_or_default()
+        self.file().map(|file| breadcrumb_menus(file, cwd)).unwrap_or_default()
     }
 
     pub fn listed(&self) -> Option<&Listed> {
@@ -212,7 +237,7 @@ impl FilesPage {
 
     /// Lists a folder for this part of the path.
     pub fn list(&mut self, store: &Store, part: String, folder: String) {
-        let Some(file) = self.file.clone() else { return };
+        let Some(file) = self.file().cloned() else { return };
         let (exec, path) = (store.exec().clone(), folder.clone());
         let reading = store.work().start(async move {
             let mut entries = list_folder(&exec, file.on.as_deref(), &path).await?;

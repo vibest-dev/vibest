@@ -13,6 +13,11 @@ impl Fresh {
         self.is_old = true;
     }
 
+    /// What changed was told with the news of it. Only a read that is under way may not have it.
+    pub fn told(&mut self) {
+        self.is_old |= self.is_under_way;
+    }
+
     /// Whether `begin` has something to do.
     pub fn is_wanted(&self) -> bool {
         self.is_old && !self.is_under_way
@@ -50,5 +55,11 @@ mod tests {
         assert!(!fresh.end(), "its answer is an old one");
         assert!(fresh.begin() && fresh.end());
         assert!(!fresh.begin(), "once for both changes");
+        fresh.told();
+        assert!(!fresh.begin(), "it was told what changed");
+        fresh.changed();
+        assert!(fresh.begin());
+        fresh.told();
+        assert!(!fresh.end() && fresh.begin(), "the answer may be without it");
     }
 }

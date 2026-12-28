@@ -105,11 +105,11 @@
   "expect": [
     "any(.elements[]; .key == \"automation-aut_000000000001FixtureFixture\")",
     "any(.elements[]; .key == \"automation-aut_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"automation-aut_000000000003FixtureFixture\")",
+    "any(.elements[]; .key == \"automation-aut_000000000003FixtureFixture\")",
     "any(.elements[]; .text == \"Active\")",
     "any(.elements[]; .text == \"Paused\")",
     "any(.elements[]; .text == \"Finished\")",
-    "any(.elements[]; .key == \"automation-fold-finished\")",
+    "all(.elements[]; .key != \"automation-fold-finished\")",
     "all(.elements[]; .key != \"automation-detail\")"
   ]
 }

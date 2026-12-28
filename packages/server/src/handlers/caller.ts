@@ -6,12 +6,20 @@ import {
 } from "@vibest/core/agent/mcp-scope"
 import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
-import { knownProject, locateOrFolder, locateProject, resolveProject } from "@vibest/core/project/identity"
+import {
+  type Located,
+  folderToWorkIn,
+  knownProject,
+  locateOrFolder,
+  locateProject,
+  resolveProject,
+} from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
+import { WorktreeLocation } from "@vibest/core/worktree/location"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
@@ -64,6 +72,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const git = yield* Git.Service
   const remoteStore = yield* RemoteStore.Service
+  const location = yield* WorktreeLocation.Service
 
   const actorOf = (c: CallerIdentity, forwarded?: SessionActor): Effect.Effect<SessionActor | UserActor> =>
     Effect.gen(function* () {
@@ -84,23 +93,33 @@ export const make = Effect.gen(function* () {
 
   const actor = Effect.flatMap(Caller, (c) => actorOf(c))
 
-  const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
+  const provided = <A, E>(
+    effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service | WorktreeLocation.Service>,
+  ) =>
     effect.pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
       Effect.provideService(Git.Service, git),
+      Effect.provideService(WorktreeLocation.Service, location),
     )
 
   const folderAt = (directory: string) =>
     provided(locateOrFolder(projectStore, directory)).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
 
+  const attach = <A, E>(at: Located, effect: Effect.Effect<A, E>) =>
+    Effect.map(effect, (found) => ({
+      ...found,
+      inspected:
+        at.projectRepositories === undefined ? undefined : { root: at.root, repositories: at.projectRepositories },
+    }))
+
   const openAt = (directory: string) =>
-    folderAt(directory).pipe(Effect.flatMap((at) => resolveProject(projectStore, at)))
+    folderAt(directory).pipe(Effect.flatMap((at) => attach(at, resolveProject(projectStore, at))))
 
   const knownAt = (directory: string) =>
     provided(locateProject(projectStore, directory)).pipe(
       Effect.catchTag("PlatformError", (e) => Effect.die(e)),
-      Effect.flatMap((at) => knownProject(projectStore, at)),
+      Effect.flatMap((at) => attach(at, knownProject(projectStore, at))),
     )
 
   const callProject = Effect.flatMap(Caller, (c) => {
@@ -136,6 +155,24 @@ export const make = Effect.gen(function* () {
           )
         : Effect.succeed(found),
     )
+
+  const folderForNewSession = (projectDirectory: string) =>
+    Effect.flatMap(Caller, (c) =>
+      Predicate.isTagged(c, "Cli") && c.directory !== undefined
+        ? provided(folderToWorkIn(projectDirectory, c.directory))
+        : Effect.succeed(projectDirectory),
+    )
+
+  const projectOfItem = <E, R>(
+    method: MethodOf<"agent" | "owner" | "cli">,
+    item: Effect.Effect<{ readonly projectId: string }, E, R>,
+  ) =>
+    Effect.gen(function* () {
+      const isUser = callingSession(yield* Caller) === undefined
+      const named = isUser ? yield* readProject : yield* project(method)
+
+      return named === undefined ? (yield* item).projectId : named.id
+    })
 
   const runtimeFromCaller = (
     method: "session.launch" | "session.run",
@@ -223,6 +260,8 @@ export const make = Effect.gen(function* () {
     knownAt,
     callProject,
     project,
+    folderForNewSession,
+    projectOfItem,
     readProject,
     runtimeFromCaller,
     ownProject,

@@ -1,6 +1,14 @@
 import type { PullState } from "./github-pull.ts"
 import { type PanelFile, sameFile } from "./panel-file.ts"
-import { ALL_TABS, closeTab, type InspectorTab, openTabs, type PanelTab, pinnedFirst } from "./panel-tabs.ts"
+import {
+  ALL_TABS,
+  closeTab,
+  type InspectorTab,
+  isPinnedTab,
+  openTabs,
+  type PanelTab,
+  pinnedFirst,
+} from "./panel-tabs.ts"
 
 export type IssuesView = "board" | "list"
 
@@ -60,14 +68,19 @@ export const visibleFile = (state: PanelState): PanelFile | null => {
 }
 
 export const isInspectorTab = (item: PanelItem): item is InspectorTab =>
-  isPanelTab(item) && item !== "files" && item !== "changes" && item !== "prs"
+  isPanelTab(item) && item !== "attention" && item !== "files" && item !== "changes" && item !== "prs"
 
 export const panelChild = (active: PanelItem): string =>
   isInspectorTab(active) ? "agents" : isPanelTab(active) ? active : active.pull ? "prs" : "files"
 
 export const openItem = (state: PanelState, item: PanelItem, keep = false): PanelState => {
   if (isPanelTab(item))
-    return { ...state, active: item, open: state.open.includes(item) ? state.open : [...state.open, item] }
+    return {
+      ...state,
+      active: item,
+      open: isPinnedTab(item) || state.open.includes(item) ? state.open : [...state.open, item],
+    }
+
   const { files, preview } = state
   const existing = files.find((file) => sameFile(file, item))
 

@@ -56,6 +56,7 @@ const skippedOnGate = new Set([
 
 const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["AUTO12", "packages/cli/test/integration/server/automation.test.ts"],
+  ["AUTO14", "packages/core/test/unattended.test.ts and session-requests.test.ts"],
   ["CFG1", "packages/schema/test/config.test.ts, packages/core/test/config.test.ts and the plugin reload tests"],
   [
     "CFG2",
@@ -103,6 +104,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   [
     "H25",
     "packages/core/test/harness-upgrade.test.ts, go/cli/harness_upgrade_test.go and isolated herdr-app acceptance; no check runs a real installer",
+  ],
+  [
+    "S99",
+    "apps/vibest-herdr-app-layout/src/shared/first-start.test.ts and the tests in src/mods/vibest-first-start and src/mods/vibest-sidebar/first-popup.test.ts",
   ],
   ["D18", "packages/cli/test/integration/server/web-login.test.ts"],
   ["G24", "packages/plugin/test/public.test.ts and packages/core/test/generate.test.ts"],

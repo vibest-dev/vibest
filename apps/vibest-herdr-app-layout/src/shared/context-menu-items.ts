@@ -12,13 +12,14 @@ export interface ContextPlace extends EnvironmentPlace {
 }
 
 export type ContextMenuAction =
-  | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultEnvironmentId: string | null }
+  | { readonly kind: "open-new-menu"; readonly projectKey: string }
   | { readonly kind: "start-task"; readonly projectKey: string; readonly environmentId: string | null }
   | { readonly kind: "start-agent"; readonly projectKey: string; readonly place: StartPlace; readonly harness: string }
   | { readonly kind: "stop-session"; readonly session: SessionRef }
   | { readonly kind: "handoff-session"; readonly session: SessionRef }
   | { readonly kind: "archive-session"; readonly session: SessionRef }
   | { readonly kind: "pin-terminal"; readonly terminal: string; readonly pinned: boolean }
+  | { readonly kind: "start-terminal"; readonly projectKey: string; readonly place: StartPlace }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
@@ -32,7 +33,6 @@ export type ContextMenuAction =
   | { readonly kind: "rename-tab"; readonly tabId: string }
   | { readonly kind: "close-space-tab"; readonly tabId: string }
   | { readonly kind: "close-other-space-tabs"; readonly spaceId: string; readonly keepTabId: string }
-  | { readonly kind: "close-start-tab" }
   | { readonly kind: "close-panel-tab"; readonly tab: PanelTab }
   | { readonly kind: "close-other-panel-tabs"; readonly keepTab: PanelTab }
   | { readonly kind: "close-panel-file"; readonly file: PanelFile }
@@ -98,10 +98,13 @@ export interface ProjectContextInput {
   readonly group: ProjectGroup
   readonly closableCount: number
   readonly isMac: boolean
+  readonly agent?: readonly ContextMenuItem[]
 }
 
 export const projectContextItems = (input: ProjectContextInput): ContextMenuItem[] => {
-  const { group, closableCount, isMac } = input
+  const { group, closableCount, isMac, agent = [] } = input
+  const agentEnd = agent.map((item) => item.kind).lastIndexOf("separator")
+  const agentTop = agent.slice(0, Math.max(0, agentEnd))
   const primary = group.members[0] ?? null
   const localDir = group.members.find((m) => m.machine === null)?.project.project.directory || null
 
@@ -111,7 +114,7 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
       id: "project-new-session",
       label: "New session…",
       icon: "plus",
-      action: { kind: "open-new-menu", projectKey: group.key, defaultEnvironmentId: primary?.environmentId ?? null },
+      action: { kind: "open-new-menu", projectKey: group.key },
     },
   ]
 
@@ -165,9 +168,17 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     action: { kind: "archive-project", projectKey: group.key },
   }
 
-  return bottom.length > 0
-    ? [...top, { kind: "separator" }, ...bottom, { kind: "separator" }, archiveItem]
-    : [...top, { kind: "separator" }, archiveItem]
+  return [
+    ...[top, agentTop, bottom].flatMap((part): ContextMenuItem[] =>
+      part.length > 0 ? [...part, { kind: "separator" }] : [],
+    ),
+    ...agent
+      .slice(agentEnd + 1)
+      .map((item) =>
+        item.kind === "action" && item.id === "ses-archive" ? { ...item, label: "Archive session" } : item,
+      ),
+    archiveItem,
+  ]
 }
 
 export interface AgentRowInput extends SessionRef {
@@ -175,18 +186,19 @@ export interface AgentRowInput extends SessionRef {
   readonly terminal: { readonly address: string; readonly pinned: boolean } | null
 }
 
+const pinItem = ({ address, pinned }: NonNullable<AgentRowInput["terminal"]>): ContextMenuItem => ({
+  kind: "action",
+  id: "ses-pin",
+  label: pinned ? "Unpin" : "Pin",
+  icon: pinned ? "pin-off" : "pin",
+  action: { kind: "pin-terminal", terminal: address, pinned: !pinned },
+})
+
 export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] => {
   const { environmentId, sessionId, running, terminal } = input
   const items: ContextMenuItem[] = []
 
-  if (terminal !== null) {
-    items.push({
-      kind: "action",
-      id: "ses-pin",
-      label: terminal.pinned ? "Unpin" : "Pin",
-      action: { kind: "pin-terminal", terminal: terminal.address, pinned: !terminal.pinned },
-    })
-  }
+  if (terminal !== null) items.push(pinItem(terminal))
 
   items.push({
     kind: "action",
@@ -203,7 +215,7 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
       kind: "action",
       id: "ses-handoff",
       label: "Hand off…",
-      icon: "arrow-up",
+      icon: "mods/vibest-start/arrow-up.svg",
       action: { kind: "handoff-session", session: { environmentId, sessionId } },
     })
     items.push({
@@ -213,6 +225,7 @@ export const agentRowContextItems = (input: AgentRowInput): ContextMenuItem[] =>
       icon: "square",
       action: { kind: "stop-session", session: { environmentId, sessionId } },
     })
+    items.push({ kind: "separator" })
   }
 
   items.push({
@@ -241,9 +254,6 @@ export type TopbarContextTab =
       readonly tabId: string
       readonly spaceId: string
     }
-  | {
-      readonly kind: "start"
-    }
 
 export interface TopbarTabContextInput {
   readonly tab: TopbarContextTab
@@ -253,18 +263,6 @@ export interface TopbarTabContextInput {
 
 export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenuItem[] => {
   const { tab, spaceTabCount, terminal = null } = input
-
-  if (tab.kind === "start") {
-    return [
-      {
-        kind: "action",
-        id: "start-close-tab",
-        label: "Close tab",
-        icon: "x",
-        action: { kind: "close-start-tab" },
-      },
-    ]
-  }
 
   if (tab.kind === "space-tab") {
     const items: ContextMenuItem[] = [
@@ -276,6 +274,7 @@ export const topbarTabContextItems = (input: TopbarTabContextInput): ContextMenu
         action: { kind: "rename-tab", tabId: tab.tabId },
       },
       { kind: "separator" },
+      ...(terminal === null ? [] : [pinItem(terminal), { kind: "separator" } as const]),
       {
         kind: "action",
         id: "space-close-tab",

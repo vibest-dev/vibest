@@ -1,0 +1,43 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.95,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 1.4,
+      "type": "tap",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+    },
+    {
+      "t": 2.75,
+      "type": "move",
+      "x": 680,
+      "y": 670
+    },
+    {
+      "t": 3.3,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 3.85,
+      "type": "tap",
+      "key": "tab-menu-open-below"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"split-row-1\" and .itemSelected)",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")",
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")",
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")"
+  ]
+}

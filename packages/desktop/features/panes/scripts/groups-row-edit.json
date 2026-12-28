@@ -1,0 +1,22 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "type": "double-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 0.85,
+      "type": "type",
+      "text": "A shorter name"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .role == \"textbox\" and .focused and .text == \"A shorter name\")",
+    "any(.elements[]; .key == \"edit-sidebar-name\" and .rect[0] > 22 and .rect[0] + .rect[2] <= 255)"
+  ]
+}

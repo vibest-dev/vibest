@@ -6,6 +6,7 @@
 use vibest_api::types::SessionStepKind as Kind;
 use vibest_state::chat::{Doing, duration};
 
+use crate::cards::Card;
 use crate::turns::{File, Item, Outcome, Step, StepState, Turn, TurnResult};
 
 /// The key of the line that says what the agent does now.
@@ -83,7 +84,8 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         Item::Step(step) if !step.is_own => Some(step),
         _ => None,
     });
-    let answers: Vec<&str> = steps.clone().filter_map(|step| step.answer.as_deref()).collect();
+    let cards = steps.clone().filter_map(|step| step.card.as_ref());
+    let answers: Vec<String> = cards.filter_map(Card::answer).collect();
     let steps = steps.count();
     let folds = |at: usize| match &items[at] {
         Item::Step(step) => !step.is_own,
@@ -178,7 +180,7 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         let answer = said.reduce(|(_, said), (id, more)| (id, format!("{said}\n\n{more}")));
         let took = went.filter(|_| steps == 0 && (word.is_some() || answer.is_some()));
         let result = turn.result;
-        let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.commands == 0;
+        let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.failed == 0;
         let line = Line::Ended { took, result, answer };
         (!is_empty).then(|| row(format!("{}/end", turn.id), line))
     }));
@@ -421,6 +423,23 @@ mod tests {
     }
 
     #[test]
+    fn a_message_on_its_way_does_not_fold_the_turn_that_goes_on_above_it() {
+        let metadata = json!({ "harness": "agy", "time": 5, "executionId": 1 });
+        let step = tool("s1", "command", "node wait.mjs", "input-available");
+        let works = json!({ "id": "a", "role": "assistant", "metadata": metadata, "parts": [step] });
+        let sent = json!({ "id": "sent:1", "role": "user", "metadata": { "harness": "", "time": 9 },
+            "parts": [{ "type": "text", "text": "Go on" }] });
+        let shown = |messages: &[Value]| -> Vec<Row> {
+            let turns = of(messages, true);
+            turns.iter().flat_map(|turn| turn_rows(turn, |_| false)).collect()
+        };
+        assert_eq!(keys(&shown(&[works.clone(), sent.clone()])), ["s1", "sent:1"]);
+        let over = shown(&[works, end(20_000, "interrupted"), sent]);
+        assert_eq!(keys(&over), ["turn-1/worked", "sent:1"]);
+        assert_eq!(over[0].line, Line::Worked("Stopped after 20s · 1 step".into()));
+    }
+
+    #[test]
     fn steps_that_only_look_are_one_line_and_a_failed_one_is_not_among_them() {
         let done = "output-available";
         let parts = [
@@ -482,36 +501,25 @@ mod tests {
     }
 
     #[test]
-    fn only_a_question_a_plan_and_a_list_of_to_dos_open() {
-        let opens = |kind: &str, title: &str| {
-            let turn = turn(&[tool("s1", kind, title, "output-available")], None);
-            turn.items
-                .iter()
-                .any(|item| matches!(item, Item::Step(step) if step.opens()))
-        };
-        for title in ["Question", "Plan", "To-dos · Run the tests · 2 of 5"] {
-            assert!(opens("other", title), "{title}");
-        }
-        for (kind, title) in [("command", "Plan"), ("edit", "a.rs"), ("other", "github: create issue")] {
-            assert!(!opens(kind, title), "{title}");
-        }
-    }
-
-    #[test]
     fn a_turn_that_asked_something_folds_into_what_was_chosen() {
-        let parts = [
-            tool("s1", "command", "ls", "output-available"),
-            tool("s2", "other", "Question", "output-available"),
-        ];
-        let mut turn = turn(&parts, Some(20_000));
+        let asked = |output: Value| {
+            let mut asked = tool("s2", "other", "AskUserQuestion", "output-available");
+            asked["toolName"] = json!("AskUserQuestion");
+            asked["input"] =
+                json!({ "questions": [{ "question": "Where?", "options": [{ "label": "At the checkout" }] }] });
+            asked["output"] = output;
+            let parts = [tool("s1", "command", "ls", "output-available"), asked];
+            turn(&parts, Some(20_000))
+        };
         let folded = |turn: &Turn| turn_rows(turn, |_| false)[1].line.clone();
-        assert_eq!(folded(&turn), Line::Worked("20s · 2 steps".into()));
-        for item in &mut turn.items {
-            if let Item::Step(step) = item {
-                step.answer = step.has_asked().then(|| "At the checkout".into());
-            }
-        }
-        assert_eq!(folded(&turn), Line::Worked("20s · At the checkout".into()));
+        let skipped = asked(json!({ "questions": [], "answers": {} }));
+        assert_eq!(folded(&skipped), Line::Worked("20s · 2 steps".into()));
+        let answers = json!({ "questions": [], "answers": { "Where?": "At the checkout" } });
+        assert_eq!(folded(&asked(answers)), Line::Worked("20s · At the checkout".into()));
+        let Item::Step(step) = &skipped.items[2] else {
+            panic!("{:?}", skipped.items)
+        };
+        assert_eq!(step.title, "Question", "and not what vibestd calls it");
     }
 
     #[test]
@@ -577,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_without_closing_words_says_what_its_commands_came_to() {
+    fn a_turn_without_closing_words_says_that_a_command_failed() {
         let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
         let message = json!({ "id": "a", "role": "assistant", "metadata": metadata,
             "parts": [tool("s1", "command", "pnpm test", "output-error")] });
@@ -588,7 +596,7 @@ mod tests {
         let Line::Ended { result, answer, .. } = &rows[1].line else {
             panic!("{:?}", rows[1])
         };
-        assert_eq!((result.commands, result.failed, answer), (1, 1, &None));
+        assert_eq!((result.failed, answer), (1, &None));
     }
 
     #[test]

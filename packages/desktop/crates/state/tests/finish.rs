@@ -6,7 +6,7 @@ use vibest_state::finish::{
     BranchPull, Changed, ChangesNext, LOOKS, PullNext, branch_pull, changes_next, gh_refused, is_followed, pull_follow,
     pull_next,
 };
-use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullState};
+use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullState, is_no_failure};
 
 const ON_A_BRANCH: Changed = Changed {
     machine: "m1",
@@ -327,8 +327,24 @@ fn a_draft_becomes_ready_and_a_merged_one_has_nothing_next() {
 }
 
 #[test]
+fn the_conflicts_and_the_failing_checks_of_a_draft_are_repaired_before_it_is_ready() {
+    let label = |but: Value, checks| match next(&but, &detail(PullState::Draft, &[("test", checks)])) {
+        PullNext::Ask(errand) => errand.label,
+        PullNext::Do(act) => act.label,
+        PullNext::Wait(why) => why,
+    };
+    let conflicting = json!({ "mergeable": "CONFLICTING" });
+    assert_eq!(label(conflicting, CheckState::Fail), "Resolve the conflicts");
+    assert_eq!(label(json!({}), CheckState::Fail), "Fix the failing checks");
+    assert_eq!(label(json!({}), CheckState::Pending), "Ready for review");
+}
+
+#[test]
 fn a_refusal_is_told_in_the_words_of_github() {
-    let why = "gh: Pull request is not mergeable\n";
-    assert_eq!(gh_refused(1, why, None), "Pull request is not mergeable");
-    assert!(gh_refused(4, "gh: To get started, run: gh auth login", None).starts_with("Run gh auth login"));
+    let refused = gh_refused(1, "gh: Pull request is not mergeable\n", None);
+    assert_eq!(refused, "Pull request is not mergeable");
+    let sign_in = gh_refused(4, "gh: To get started, run: gh auth login", Some("studio"));
+    assert_eq!(sign_in, "Run gh auth login on studio");
+    let is_grey = [refused, sign_in].map(|notice| is_no_failure(&notice, Some("studio")));
+    assert_eq!(is_grey, [false, true]);
 }

@@ -204,28 +204,6 @@
     }
   },
   {
-    "rule": "tabs have one width",
-    "call": "panelTabSize",
-    "input": {
-      "room": 932
-    },
-    "answer": {
-      "width": 140,
-      "compact": false
-    }
-  },
-  {
-    "rule": "a panel narrower than one tab shows icons only",
-    "call": "panelTabSize",
-    "input": {
-      "room": 139
-    },
-    "answer": {
-      "width": 139,
-      "compact": true
-    }
-  },
-  {
     "rule": "a tab shows its number",
     "call": "panelTabControls",
     "input": {
@@ -247,91 +225,6 @@
     "answer": {
       "close": true,
       "badge": 0
-    }
-  },
-  {
-    "rule": "tabs that do not fit fade at the edge",
-    "call": "panelTabStrip",
-    "input": {
-      "room": 302,
-      "count": 9,
-      "offset": 0,
-      "reveal": null,
-      "pointer": null
-    },
-    "answer": {
-      "left": 0,
-      "fadeLeft": false,
-      "fadeRight": true,
-      "hovered": -1
-    }
-  },
-  {
-    "rule": "the strip scrolls just far enough to show the selected tab",
-    "call": "panelTabStrip",
-    "input": {
-      "room": 302,
-      "count": 9,
-      "offset": 0,
-      "reveal": 8,
-      "pointer": null
-    },
-    "answer": {
-      "left": 990,
-      "fadeLeft": true,
-      "fadeRight": false,
-      "hovered": -1
-    }
-  },
-  {
-    "rule": "the pointer is over the tab that scrolled under it",
-    "call": "panelTabStrip",
-    "input": {
-      "room": 302,
-      "count": 9,
-      "offset": 248,
-      "reveal": null,
-      "pointer": 40
-    },
-    "answer": {
-      "left": 248,
-      "fadeLeft": true,
-      "fadeRight": true,
-      "hovered": 2
-    }
-  },
-  {
-    "rule": "between two tabs it is over none",
-    "call": "panelTabStrip",
-    "input": {
-      "room": 302,
-      "count": 9,
-      "offset": 100,
-      "reveal": null,
-      "pointer": 40
-    },
-    "answer": {
-      "left": 100,
-      "fadeLeft": true,
-      "fadeRight": true,
-      "hovered": -1
-    }
-  },
-  {
-    "rule": "tabs that fit do not scroll",
-    "call": "panelTabStrip",
-    "input": {
-      "room": 600,
-      "count": 4,
-      "offset": 20,
-      "reveal": null,
-      "pointer": 40
-    },
-    "answer": {
-      "left": 0,
-      "fadeLeft": false,
-      "fadeRight": false,
-      "hovered": 0
     }
   }
 ]

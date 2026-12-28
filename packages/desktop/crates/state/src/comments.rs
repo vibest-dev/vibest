@@ -155,20 +155,32 @@ impl Comment {
     /// A comment on these lines of a file's patch, which says nothing yet. None when the patch does not have them.
     pub fn on(file: Selection, lines: Lines, patch: &str) -> Option<Self> {
         let rows = rows_for(patch, &lines);
-        let at = |line: Line| rows.iter().position(|row| row.on(line.side) == Some(line));
-        let (mut start, mut end) = ((at(lines.start)?, lines.start), (at(lines.end)?, lines.end));
+        // Where a line is among them, and where the next one is: the same for an opened line, which the patch does not have.
+        let at = |line: Line| {
+            let after = |row: &Row| row.on(line.side).is_some_and(|row| row.number > line.number);
+            match rows.iter().position(|row| row.on(line.side) == Some(line)) {
+                Some(at) => (at, at + 1),
+                None => {
+                    let at = rows.iter().position(after).unwrap_or(rows.len());
+                    (at, at)
+                }
+            }
+        };
+        let (mut start, mut end) = ((at(lines.start), lines.start.side), (at(lines.end), lines.end.side));
         // Marked from below.
         if start.0 > end.0 {
             (start, end) = (end, start);
         }
+        let (from, to) = (start.0.0, end.0.1);
+        let (first, last) = (rows[from..to].first()?, rows[from..to].last()?);
         let texts = |rows: &[Row]| rows.iter().map(|row| row.text.to_string()).collect();
-        let marked: Vec<&str> = rows[start.0..=end.0].iter().map(|row| row.line).collect();
+        let marked: Vec<&str> = rows[from..to].iter().map(|row| row.line).collect();
         let mut comment = Self {
             id: 0,
             file,
             lines: Lines {
-                start: start.1,
-                end: end.1,
+                start: first.on(start.1)?,
+                end: last.on(end.1)?,
             },
             marked: marked.join("\n"),
             above: vec![],
@@ -179,8 +191,8 @@ impl Comment {
         };
         let mut around = AROUND;
         loop {
-            comment.above = texts(&rows[start.0.saturating_sub(around)..start.0]);
-            comment.below = texts(&rows[end.0 + 1..rows.len().min(end.0 + 1 + around)]);
+            comment.above = texts(&rows[from.saturating_sub(around)..from]);
+            comment.below = texts(&rows[to..rows.len().min(to + around)]);
             let mut near: Vec<usize> = comment.found(patch).into_iter().map(|(near, _)| near).collect();
             near.sort_unstable_by(|a, b| b.cmp(a));
             comment.others = near.get(1).copied().unwrap_or(0);
@@ -267,7 +279,8 @@ pub struct Review {
     pub writing: Option<Comment>,
     pub seen: Vec<Seen>,
     /// The session the person chose to get the comments, by its key.
-    pub agent: Option<String>,
+    #[serde(rename = "recipient")]
+    pub agent: Option<crate::identity::RowId>,
 }
 
 impl Review {
@@ -442,6 +455,11 @@ Keep the old name.
         // Marked from below.
         let up = comment_on(lines((Side::New, 2), (Side::Old, 2)), PATCH);
         assert_eq!(up.lines, lines((Side::Old, 2), (Side::New, 2)));
+        // Into the unchanged lines that were opened, down and up.
+        for (start, end) in [(3, 30), (30, 3)] {
+            let over = comment_on(lines((Side::New, start), (Side::New, end)), PATCH);
+            assert_eq!(over.lines, lines((Side::New, 3), (Side::New, 4)));
+        }
     }
 
     #[test]

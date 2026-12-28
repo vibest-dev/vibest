@@ -1,7 +1,6 @@
-import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApp } from "@vibest/app-api/context"
-import { answersOf } from "@vibest/app-api/step"
-import type { Attached, Place, Step } from "@vibest/app-api/turns"
+import type { Attached, Place } from "@vibest/app-api/turns"
 import { Transcript } from "@vibest/schema/transcript"
 import { Base64 } from "effect/encoding"
 
@@ -25,15 +24,6 @@ export const useLoadPart = () => {
   const partQuery = usePartQuery()
 
   return (place: Place, version: string) => queryClient.prefetchQuery(partQuery(place, version))
-}
-
-export const useAnswers = (asked: readonly Step[]): string => {
-  const partQuery = usePartQuery()
-
-  return useQueries({
-    queries: asked.map(({ place, state }) => partQuery(place, state)),
-    combine: (parts) => parts.flatMap(({ data }) => (data === undefined ? [] : answersOf(data))).join(", "),
-  })
 }
 
 export interface Content {

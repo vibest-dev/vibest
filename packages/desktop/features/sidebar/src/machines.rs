@@ -3,29 +3,26 @@
 //!
 //! The machines in the sidebar that need something before their projects are here.
 
-use rune::{El, Tx, col, icon, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::Kit;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::machine_links::MachineLinkRow;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::parts::{machine_icon, pill};
-use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
+use vibest_ui::style::{INLINE_GAP, LIST_ROW_TWO_LINES, SIZE_ICON_SM, SPACING_0_5, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use super::{PAD, SIDE};
-
-const LINK_ROW: f32 = 44.0;
+use super::{PAD, placed};
 
 /// Which list a machine could not say, and why.
 pub fn unread_row(line: String, k: &Kit) -> El {
     text(line)
-        .font(META)
-        .color(k.ext::<Palette>().dim)
+        .font(TEXT_XS)
+        .color(k.ext::<Palette>().muted_foreground)
         .wrap()
-        .mx(SIDE)
         .px(PAD)
-        .py(SIDE)
+        .py(SPACING_0_5)
 }
 
 /// A machine that is not connected: what it needs, and a button that runs the command for that in a terminal, beside
@@ -45,32 +42,42 @@ pub fn machine_row(app: &App, link: MachineLinkRow, k: &Kit) -> El {
             .build(k)
             .key("run");
         let copy = format!("copy-{}", link.environment_id);
-        row().pt(SIDE).gap(INLINE_GAP).center_y().child(run).child(copy_button(
-            app,
-            &copy,
-            "Copy command",
-            help.line,
-            k,
-        ))
+        row()
+            .pt(SPACING_0_5)
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(run)
+            .child(copy_button(app, &copy, "Copy command", help.line, k))
     });
     let kind = app[&STORE].machine_kind(&link.environment_id);
     row()
         .key(format!("machine-{}", link.environment_id))
-        .min_h(LINK_ROW)
-        .py(SIDE)
-        .mx(SIDE)
+        .min_h(LIST_ROW_TWO_LINES)
+        .py(SPACING_0_5)
         .px(PAD)
         .gap(INLINE_GAP)
         .center_y()
         .help(about)
-        .child(icon(machine_icon(kind), INLINE_ICON).color(p.dim))
+        .child(placed(machine_icon(kind), SIZE_ICON_SM, p.muted_foreground))
         .child(
             col()
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
-                .child(text(link.name).font(META).color(p.muted).truncate().w_full())
-                .child(text(link.note).font(META).color(p.dim).truncate().w_full())
+                .child(
+                    text(link.name)
+                        .font(TEXT_XS)
+                        .color(p.muted_foreground)
+                        .truncate()
+                        .w_full(),
+                )
+                .child(
+                    text(link.note)
+                        .font(TEXT_XS)
+                        .color(p.muted_foreground)
+                        .truncate()
+                        .w_full(),
+                )
                 .children(buttons),
         )
 }

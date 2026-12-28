@@ -1,0 +1,55 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "settings": {
+    "zoom": 1.5
+  },
+  "answers": {
+    "POST /api/environment": {
+      "_tag": "EnvironmentIncompatible",
+      "message": "vibest is not installed on box; vibest environment add box --ssh me@box --install installs this version there"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "settings"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "settings-machines"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "add-machine"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "box"
+    },
+    {
+      "t": 2.21,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 2.71,
+      "type": "type",
+      "text": "me@box"
+    },
+    {
+      "t": 3.42,
+      "type": "key",
+      "name": "Enter"
+    }
+  ],
+  "expect": [
+    ".viewport as $window | any(.elements[]; .key == \"machine-dialog\" and .rect[0] >= 0 and .rect[0] + .rect[2] <= $window[0] and .rect[1] + .rect[3] <= $window[1])",
+    ".viewport as $window | any(.elements[]; .key == \"machine-no\" and .rect[0] >= 0 and .rect[0] + .rect[2] <= $window[0] and .rect[1] + .rect[3] <= $window[1])",
+    ".viewport as $window | any(.elements[]; .key == \"machine-yes\" and .rect[0] >= 0 and .rect[0] + .rect[2] <= $window[0] and .rect[1] + .rect[3] <= $window[1])",
+    "first(.elements[] | select(.key == \"machine-buttons\") | .rect[1]) as $end | any(.elements[]; .key == \"install\" and .rect[1] + .rect[3] <= $end)"
+  ]
+}

@@ -106,7 +106,7 @@ describe("the conversation of an agent", () => {
     const user = userEvent.setup()
 
     open(DEMO.release)
-    await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 2 of 5"))
+    await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 3 of 5"))
     expect(await screen.findByText("Write the notes")).toBeTruthy()
     expect(screen.getByText("Its helpers")).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "Live state" })).toHaveLength(2)
@@ -115,7 +115,7 @@ describe("the conversation of an agent", () => {
 
   it("opens a list of to-dos in the conversation", async () => {
     open(DEMO.release)
-    await userEvent.setup().click(await button("To-dos · Read each change before it goes in · 2 of 5"))
+    await userEvent.setup().click(await button("To-dos · Read each change before it goes in · 3 of 5"))
     expect(await screen.findByText("Write the notes")).toBeTruthy()
   })
 
@@ -152,6 +152,34 @@ describe("the conversation of an agent", () => {
 
     await userEvent.setup().click(await button(/^2 files \+6 −4 · /))
     expect(app.pushed).toEqual([`/changes/${DEMO_MACHINE}/${DEMO.chats.retry}`])
+  })
+
+  it("names only the files a turn changed when the lines of one are not known", async () => {
+    const app = mount({
+      messages: async (...asked) => {
+        const page = await app.api.messages(...asked)
+
+        if (page === null) return null
+
+        const data = page.data.map((message) => ({
+          ...message,
+          parts: message.parts.map((part) => {
+            if (part.type !== "data-vibest-idle") return part
+
+            const files = part.data.files.map((file, n) => (n === 0 ? file : { path: file.path }))
+
+            return { ...part, data: { ...part.data, files } }
+          }),
+        }))
+
+        return { ...page, data }
+      },
+    })
+
+    mounted.push(app)
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+
+    expect(await button(/^2 files · /)).toBeTruthy()
   })
 
   it("shows the changes of a folder file by file, each to be folded", async () => {

@@ -120,7 +120,10 @@ export const claude: Harness.HarnessDefinition = {
       ...opt("--model", i.model),
     ]
   },
-  launchEnv: () => ({ CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1" }),
+  launchEnv: () => ({
+    CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1",
+    CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT: "1",
+  }),
   models: {
     args: () => [
       "-p",

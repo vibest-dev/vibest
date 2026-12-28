@@ -7,13 +7,18 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::composer::mentioned;
 use vibest_state::file_meta::filter_repo_files;
+use vibest_state::identity::{Field, RowId};
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::look::for_list;
-use vibest_ui::style::{INLINE_GAP, MENU_ROW};
+use vibest_ui::messages::{self, Kind, Message};
+use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT};
 
 use crate::field::{DRAFTS, Draft, choose, name};
+use crate::line::to_terminal;
 
 const LIST: &str = "chat-commands";
+/// What says that a command was not given.
+pub const REFUSED: &str = "chat-command-refused";
 /// The most of the list that shows at once.
 const HEIGHT: f32 = 240.0;
 /// So many files are offered for what is typed.
@@ -41,7 +46,7 @@ impl Row {
 }
 
 /// The rows in the list of a pane; none when it is not open.
-fn listed(app: &App, pane: &str) -> Vec<Row> {
+fn listed(app: &App, pane: &Field) -> Vec<Row> {
     let draft = app[&DRAFTS].by_pane.get(pane);
     let Some(draft) = draft.filter(|draft| draft.edit.focused && !draft.is_shut) else {
         return vec![];
@@ -50,7 +55,10 @@ fn listed(app: &App, pane: &str) -> Vec<Row> {
         let files = filter_repo_files(app[&STORE].files_beside(pane), typed, FILES);
         return files.into_iter().map(Row::file).collect();
     }
-    let commands = app[&STORE].commands(pane, &draft.edit.text).into_iter();
+    let Some(row) = pane.row() else {
+        return vec![];
+    };
+    let commands = app[&STORE].commands(row, &draft.edit.text).into_iter();
     let rows = commands.map(|each| Row {
         id: each.name.clone(),
         label: format!("/{}", each.name),
@@ -70,7 +78,7 @@ fn marked_at(rows: &[Row], draft: &Draft) -> Option<usize> {
 }
 
 /// The key of the marked row, which the field names to a screen reader; None when the list is not open.
-pub fn marked(app: &App, pane: &str) -> Option<String> {
+pub fn marked(app: &App, pane: &Field) -> Option<String> {
     let rows = listed(app, pane);
     let row = rows.get(marked_at(&rows, app[&DRAFTS].by_pane.get(pane)?)?)?;
     Some(format!("{LIST}-option-{}", row.id))
@@ -110,12 +118,12 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 }
 
 /// What the keys do in the list, while the person types in the field.
-pub fn hear(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
+pub fn hear(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mut rows = listed(app, pane);
     let is_open = !rows.is_empty();
     rows.retain(|row| !row.is_in_terminal);
     let draft = app[&DRAFTS].of(pane);
-    let action = NavPolicy::search_list(false).decode(event, page_size(HEIGHT, MENU_ROW));
+    let action = NavPolicy::search_list(false).decode(event, page_size(HEIGHT, MENU_ITEM_HEIGHT));
     if is_open && matches!(action, Some(NavAction::Escape)) {
         draft.is_shut = true;
         return true;
@@ -138,8 +146,18 @@ pub fn hear(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// Says that a command works only in the terminal of the agent, and leads there.
+pub fn refuse(app: &mut App, pane: &RowId, command: &str, tx: &mut Tx) {
+    let of = pane.clone();
+    let message = Message::new(Kind::Failed, "Couldn't give the command")
+        .text(format!("/{command} works only in the agent's terminal"))
+        .key(REFUSED)
+        .more(move |_, cx| to_terminal(&of, &cx.kit()).self_start());
+    messages::show(app, message, tx);
+}
+
 /// Writes a command or the path of a file into the field, where words can follow it.
-fn fill(app: &mut App, pane: &str, id: &str, tx: &mut Tx) {
+fn fill(app: &mut App, pane: &Field, id: &str, tx: &mut Tx) {
     let draft = app[&DRAFTS].of(pane);
     match draft.mention().map(|(at, _)| at) {
         Some(at) => {

@@ -18,6 +18,7 @@ import {
   triggerLabel,
   triggerWithZone,
 } from "@vibest/state/automations"
+import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { useState } from "react"
 import { StyleSheet, View } from "react-native"
 
@@ -38,22 +39,29 @@ const FEW = 3
 
 const SENDS_TO = "Sends to "
 
+const receiverId = ({ target, actor }: HubAutomation): string | undefined => {
+  if (target?.type === "send") return target.sessionId
+
+  return target === undefined && actor.type === "session" ? actor.sessionId : undefined
+}
+
 const toneOf = (automation: HubAutomation, now: number): ToneName => {
   if (hasFailed(automation, now)) return "error"
 
   return automation.status === "active" ? "working" : "idle"
 }
 
-function AutomationRow({ item, project, now }: { item: HubAutomation; project: string; now: number }) {
+function AutomationRow({ item, group, now }: { item: HubAutomation; group: ProjectGroup | null; now: number }) {
   const link = useRowLink(automationHref(item.environmentId, item.automationId))
   const away = useDisconnected(item.environmentId)
+  const project = group === null ? "" : fullName(group)
 
   return (
     <ListRow
       {...link}
       chevron
       label={item.name}
-      leading={<ProjectMark name={project} />}
+      leading={<ProjectMark name={group?.label ?? ""} />}
       subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now)} · ${project}`}`}
       testID={`automation-${item.name}`}
       title={item.name}
@@ -93,7 +101,7 @@ export function AutomationList() {
                 item={item}
                 key={`${item.environmentId}:${item.automationId}`}
                 now={now}
-                project={projectOf(item)?.label ?? ""}
+                group={projectOf(item)}
               />
             ))}
             {some.length === items.length ? null : (
@@ -174,6 +182,8 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   const group = projectFinder(groups)(item)
   const target = targetText(item, creatorOf(item, group), group)
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
+  const receipt = receiver !== null && item.lastOutput === `Sent prompt to ${receiverId(item)}`
+  const ran = item.status !== "active" && item.lastRunAt !== undefined && !hasFailed(item, now)
 
   return (
     <Screen onRefresh={refresh} reading>
@@ -186,21 +196,21 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
           trailing={<StatusPill tone={toneOf(item, now)}>{STATUS_TEXT.get(item.status) ?? item.status}</StatusPill>}
         />
         <ListRow subtitle={triggerWithZone(item)} title="Runs" />
-        {away ? null : <ListRow subtitle={automationNow(item, now)} title="Now" />}
+        {away || ran ? null : <ListRow subtitle={automationNow(item, now)} title="Now" />}
         {item.lastRunAt === undefined ? null : (
           <ListRow subtitle={`${ago(item.lastRunAt, now)} · ${runCounts(item)}`} title="Last run" />
         )}
         {target === null ? null : (
           <ListRow subtitle={receiver ?? target} title={receiver === null ? "Sends" : SENDS_TO.trim()} />
         )}
-        {group === null ? null : <ListRow subtitle={group.label} title="Project" />}
+        {group === null ? null : <ListRow subtitle={fullName(group)} title="Project" />}
       </Section>
       <Section title={item.action.type === "prompt" ? "Prompt" : "Code"}>
         <View style={styles.block}>
           <Markdown text={item.action.type === "prompt" ? item.action.prompt : fenced(item.action.code, "js")} />
         </View>
       </Section>
-      {item.lastOutput === undefined ? null : (
+      {item.lastOutput === undefined || receipt ? null : (
         <Section title="Last output">
           <View style={styles.block}>
             <Txt>{item.lastOutput}</Txt>

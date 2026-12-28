@@ -10,10 +10,10 @@ use vibest_kernel::{App, Builder, Command};
 
 pub fn register(app: &mut Builder) {
     let commands = [
-        Command::new("sidebar.toggle", "Show or hide the sidebar", |app, _| {
-            app[&STORE].toggle_sidebar();
-        }),
-        Command::new("panel.toggle", "Show or hide the panel", toggle_panel).when(|app| app[&STORE].group().is_some()),
+        Command::new("sidebar.toggle", "Show or hide the sidebar", super::reveal::toggle).keys(&["cmd+b"]),
+        Command::new("panel.toggle", "Show or hide the panel", toggle_panel)
+            .keys(&["cmd+shift+b"])
+            .when(|app| app[&STORE].group().is_some()),
         Command::new("zoom.in", "Zoom in", |app, _| app[&FILES].zoom_by(1)),
         Command::new("zoom.out", "Zoom out", |app, _| app[&FILES].zoom_by(-1)),
         Command::new("zoom.reset", "Actual size", |app, _| app[&FILES].zoom_by(0)),

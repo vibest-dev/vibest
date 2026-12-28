@@ -7,8 +7,12 @@ as working.
 
 A Pi root session and its sessions run in herdr-core: results and sends go both ways, status shows, and herdr-app labels
 each terminal with its project and task and shows which session started which. The web and desktop clients show who
-started an agent on every runtime. In herdr-app's layout, whose tabs are herdr-core terminals, an agent with no such
-terminal gets no tab, and the agents it started lead tabs of their own.
+started an agent on every runtime. In herdr-app's layout a person sees the agents that run in herdr-core terminals under
+their project: two or more as rows in a group that folds, a single one as the project's own line. A folded project shows
+the most urgent status of the rows it hides. The bar above the terminal names the agent that is shown, also one that
+another agent started.
+Agents pinned in herdr stand in a section of their own above the projects. An agent with no such terminal gets no row,
+and the agents it started have rows of their own.
 
 ## S34. Starting in the user's own terminal
 

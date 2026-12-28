@@ -14,9 +14,17 @@
     },
     {
       "t": 0.6,
+      "type": "secondary-click",
+      "key": "start-heading-h/cards"
+    },
+    {
+      "t": 1.1,
       "type": "tap",
-      "key": "close-tab-start"
+      "key": "tab-menu-close"
     }
   ],
-  "expect": ["all(.elements[]; .key != \"tab-start\")", "any(.elements[]; .text == \"No conversation is running\")"]
+  "expect": [
+    "all(.elements[]; .key != \"start-page-h/cards\")",
+    "any(.elements[]; .text == \"No conversation is running\")"
+  ]
 }

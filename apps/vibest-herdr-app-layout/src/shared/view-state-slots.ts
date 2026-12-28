@@ -3,7 +3,7 @@ import type { MarkChoice } from "@vibest/state/project-mark"
 import { parseProjectTabs, type ProjectTabsState, serializeProjectTabs } from "@vibest/state/project-tabs"
 import type { MachineKinds } from "@vibest/state/watch-state"
 
-import type { HubCounts, HubData } from "./hub-data.ts"
+import type { HubCounts, HubData, HubView } from "./hub-data.ts"
 
 export type Stored = string | readonly string[] | null
 
@@ -53,7 +53,7 @@ export const switchChoice = (
 
 const noKinds: MachineKinds = {}
 const noMarks: ProjectMarks = {}
-const noCounts: HubCounts = { attention: 0, automation: 0 }
+const noCounts: HubCounts = { attention: 0, automation: 0, projects: {} }
 const noAttention: HubData["attention"] = []
 
 export const VIEW = {
@@ -66,9 +66,13 @@ export const VIEW = {
   projectMarks: jsonSlot("vibest.project-marks", noMarks),
   machineKinds: jsonSlot("vibest.environment.machine-kinds", noKinds),
   machineIcons: jsonSlot("vibest.machine-icons", noKinds),
-  hubCounts: jsonSlot("vibest.hub-counts", noCounts),
+  hubCounts: {
+    key: "vibest.hub-counts",
+    parse: (stored) => ({ ...noCounts, ...json<Partial<HubCounts>>(stored, noCounts) }),
+    serialize: (value) => JSON.stringify(value),
+  } satisfies Slot<HubCounts>,
   attention: jsonSlot("vibest.attention", noAttention),
-  hub: jsonSlot<Pick<HubData, "automations"> | null>("vibest.hub", null),
+  hub: jsonSlot<Pick<HubView, "automations" | "revision"> | null>("vibest.hub", null),
   vibestdVersion: {
     key: "vibest.vibestd-version",
     parse: text,
@@ -85,6 +89,7 @@ export const VIEW = {
     },
     serialize: (value) => JSON.stringify(value),
   } satisfies Slot<readonly string[]>,
+  openProjects: listSlot("vibest.open-projects"),
   recentProjects: listSlot("vibest.recent"),
   recentPlaces: listSlot("vibest.recent-places"),
 } as const
@@ -105,11 +110,11 @@ export const SIGNAL = {
   filesAction: "vibest.files-action",
   stopPending: "vibest.stop-pending",
   archivePending: "vibest.archive-pending",
-  projectSwitch: "vibest.project-switch",
-  switcherOpen: "vibest.switcher-open",
   switcherSteps: "vibest.switcher-steps",
   hubPage: "vibest.hub-page",
   hubItem: "vibest.hub-item",
   panelIssue: "vibest.environment.panel-issue",
   homeEnvironment: "vibest.environment.home-environment",
+  startAsked: "vibest.environment.start-asked",
+  shownTab: "vibest.environment.shown-tab",
 } as const

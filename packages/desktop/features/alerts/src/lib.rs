@@ -15,11 +15,10 @@ use vibest_client::alerts::{Alert, Alerts, News};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
-use vibest_state::model::session_key;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::parts::pill;
-use vibest_ui::style::{CODE, INLINE_GAP};
+use vibest_ui::style::{INLINE_GAP, TEXT_SM_MONO};
 use vibest_ui::theme::Palette;
 
 /// The key of what is said about the person's files.
@@ -94,7 +93,7 @@ fn tell(app: &mut App, alert: Alert, tx: &mut Tx) {
             };
             let message = Message::new(kind, title).text(project);
             message
-                .key(session_key(&environment_id, &session_id))
+                .key(format!("{environment_id}:{session_id}"))
                 .on_press(move |app, _| {
                     if let Some(close_look) = app[&FOLLOWED].close_look {
                         close_look(app);
@@ -121,7 +120,7 @@ fn tell(app: &mut App, alert: Alert, tx: &mut Tx) {
 fn login(app: &App, line: &str, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let words = text(line)
-        .font(CODE)
+        .font(TEXT_SM_MONO)
         .color(p.foreground)
         .wrap_anywhere()
         .shrink()

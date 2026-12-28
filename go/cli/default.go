@@ -25,14 +25,14 @@ func defaultCommand() *Command {
 			{ID: "harness", Long: "harness", Help: "The harness for the session. Leave it out to keep a reopened session's harness; another one goes on with the session from its task, messages and replies so far. A new session uses defaultVibestHarness. When nothing names one, an interactive terminal takes the only usable harness or asks, and saves it; without a terminal the start fails", ValueName: "harness"},
 			{ID: "provider", Long: "provider", Help: "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one", ValueName: "provider"},
 			{ID: "model", Long: "model", Help: "The model for the session. Used only when you pass it; leaving it out does not keep the previous model", ValueName: "model"},
-			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to use defaultVibestAgent. While that is not set, an interactive terminal asks each time, with coordinator preselected; without a terminal the session runs as general. A reopened session keeps the agent it started with", ValueName: "agent"},
+			{ID: "agent", Long: "agent", Help: "The agent definition a new session runs as (see vibest agent ls). Leave it out to use defaultVibestAgent. While that is not set, an interactive terminal asks each time, with coordinator preselected; without a terminal the session runs as coordinator. A reopened session keeps the agent it started with", ValueName: "agent"},
 			{ID: "runtime_session", Long: "runtime-session", Help: "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal", ValueName: "runtime-session"},
 			{ID: "detach", Long: "detach", Short: 'd', Help: "Open the session in a new background pane without attaching to it", Action: SetTrue},
 			{ID: "runtime", Long: "runtime", Help: "Override the detected terminal runtime. If none is available, an interactive start offers to install herdr-core and shows the installer's output only on failure. Without a terminal, pass a runtime if none is detected or saved", ValueName: "runtime"},
 			{ID: "prompt", Help: "The first prompt of the new session, which starts working on it right away; with --continue or --resume, a message to the reopened session. Literal text, or - for stdin", ValueName: "prompt", Last: true},
 		},
 		Run:    defaultEntry,
-		Prints: "nothing of its own: it opens or reopens a root session's harness in a terminal pane, or, with --help, this text",
+		Prints: "the session's id: it opens or reopens a root session's harness in a terminal pane, or, with --help, this text",
 	}
 }
 
@@ -210,7 +210,9 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: ctx.Here}, &opened); err != nil {
 		return entryOutcome{}, err
 	}
-	client = client.WithHeaders(api.UserHeaders(&opened.ProjectId))
+	headers := api.UserHeaders(&opened.ProjectId)
+	headers.Directory = &ctx.Here
+	client = client.WithHeaders(headers)
 	placed, err := sendAttach(client, cmd, ctx.CallerEnv, cmd.Runtime)
 	if err != nil {
 		message, detected := isNoRuntimeDetected(err)

@@ -10,7 +10,7 @@ it counts as working.
 `vibest` in a project starts a new root session with a new conversation, prints its id (`session <id>`), and `vibest ls`
 lists it; in a git repository or a plain folder that is no Project yet, it records the Project first, one of the few calls that do (P14, [P17](project.md#p17-a-folder-that-is-not-a-git-repository)).
 From a plain terminal, in any subdirectory, it opens the session in a pane at the Project's directory (the parent
-workspace), with a system prompt, handed to the harness as text, that names the Project folder. Passing `--detach` (`-d`) always opens it in a new
+workspace; in a linked worktree see [S14](project.md#s14-several-repositories)), with a system prompt, handed to the harness as text, that names the Project folder. Passing `--detach` (`-d`) always opens it in a new
 background pane without taking over or attaching to the current terminal, even inside an existing runtime terminal.
 Taking over a runtime terminal without `--detach` requires an interactive TTY and is refused otherwise, hinting
 `--detach`. Every bare `vibest` starts a new root session, also after an earlier one's pane closed; the earlier one
@@ -51,9 +51,11 @@ naming where it runs. Once the old program is being stopped, the move runs to it
 gone; before that it can be given up. A reopened session keeps the agent it started with, and `--agent` naming another is refused.
 Refused, opening nothing, with a message that says what to type: `--continue` together with `--resume`, `--resume`
 without an id, an id that names no session of this project in this environment, an archived session, and `--continue` in a
-project with no root session. It counts as working when a root session whose pane closed is reopened by an id prefix
-with its earlier conversation, `--continue` opens it after a newer root session was woken by a message, and each
-refusal above opens nothing.
+project with no root session. The start page of a project in the Herdr layout lists under "Earlier" the five root
+conversations of the project whose last turn ended most recently among those that have ended and are not archived, and
+pressing one reopens it in place, as `--resume` does. It counts as working when a root session whose pane closed is
+reopened by an id prefix with its earlier conversation, `--continue` opens it after a newer root session was woken by a
+message, and each refusal above opens nothing.
 
 ## S69. The first run asks only what it needs
 
@@ -90,9 +92,42 @@ asks that change as `vibest harness setup <harness>` does, for that harness only
 definitions (`vibest agent ls`, with descriptions): `coordinator` first and preselected, so Enter starts it, then `general`, then the
 others. The pick is not saved. The question comes after the runtime and before the harness, because an agent's definition can name its
 harness. A `defaultVibestAgent` that names no agent fails the start with the known agents listed. Without a terminal and with nothing set the session
-runs as `general`; a reopened one (`--resume`, `--continue`) keeps its own agent.
+runs as `coordinator`; a reopened one (`--resume`, `--continue`) keeps its own agent.
+
+The same holds wherever a person opens a session, also with **+** in a client: the agent picked on the spot, else
+`defaultVibestAgent`, else `coordinator`. That last one stands in the built-in plugin `vibest.agent`, and a plugin can change
+the choice. A session started with `vibest run` is `general` when none is named ([S42](sessions.md#s42-agent-definitions)).
+The start page of the Herdr layout has a role button beside the one for the coding agent: it shows the default
+(`defaultVibestAgent`, else `coordinator`), which a plugin can still change, or the role picked. A click lists every agent
+definition with its description. The pick holds for that session and is not saved.
 
 Without an interactive terminal nothing is asked: a start without a runtime fails naming `--runtime` and `vibest config set defaultVibestRuntime <runtime>`,
 and one without a harness fails naming `--harness` and `vibest config set defaultVibestHarness <harness>` (CFG3). It counts as working
 when a first run with one usable harness and one runtime asks only for the agent, `vibest.json` keeps its other keys, the second bare
 `vibest` asks only for the agent again, and with `defaultVibestAgent` set it asks nothing.
+
+## S99. The first start in the Herdr app
+
+In the Herdr app with vibest's layout, a small window "Welcome to Vibest" opens by itself while this Vibest never had a
+conversation; stopped and archived ones count. It asks for a folder and a coding agent and fills in what is known: the
+project used last, and the first coding agent that is ready. **Start** adds the folder as a project if it is none, then
+opens its first conversation, empty, with that coding agent. Nothing is added or started before that. A line under the
+folder recommends a Git repository while no folder is chosen or the chosen one is none; Start works with it. A coding
+agent that needs an update or a setup has a button for it. The × and Escape close the window, and it comes again at the next start
+of the app until there was a conversation. It also closes by itself once a conversation is running, also one
+started in a terminal. Nothing is stored about it.
+
+When vibestd does not run, the window first offers **Start Vibest**; when `vibest` is not installed, it shows the line
+to give to a coding agent. Both go on by themselves once vibestd answers. When it does not answer in 15 seconds after its
+start, the window says "Couldn't start Vibest" and offers the button again; when it does not match the layout, the window closes and the
+middle says so. vibestd cannot be asked before it answers, so a person who
+opened a project in this layout before gets no window.
+
+While no terminal is open, the middle says the same: Vibest is not running or not installed, or which folder to work in
+when there is no project. A terminal, Attention and Automation hide that page: the note beside Projects stays then, and
+a click on it leads there. What was chosen stays chosen, and the window shows it again once vibestd answers. vibestd is
+not started by itself. While it cannot be reached, the rows stay, dimmed, with no
+state of their agents; a restart that takes a few seconds changes nothing but the note.
+With projects and none open, the last used one opens. A project whose panel was never used and
+that has no conversation starts with the panel on Agents. It counts as working when a new person gets from an empty
+computer to an open conversation with a folder, a coding agent and Start.

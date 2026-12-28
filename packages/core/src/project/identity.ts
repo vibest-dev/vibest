@@ -1,10 +1,11 @@
 import type { Forbidden } from "@vibest/schema/error"
 import { ProjectFolderRefused, ProjectNotFound } from "@vibest/schema/project"
 import { ProjectMoveRefused } from "@vibest/schema/session"
-import { Config, Effect, FileSystem, Path } from "effect"
+import { Config, Effect, FileSystem, Option, Path } from "effect"
 
+import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
-import { outsideGit, projectRepositories, projectRoot } from "./create.ts"
+import { inspectProject, outsideGit, projectRepositories } from "./create.ts"
 import type { ProjectStore } from "./store.ts"
 
 const holdsEveryFolder = Effect.fn("Project.holdsEveryFolder")(function* (directory: string) {
@@ -36,22 +37,27 @@ export const locateProject = Effect.fn("Project.locateProject")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem
 
-  const root = yield* projectRoot(directory).pipe(
-    Effect.flatMap((found) => fs.realPath(found.root)),
+  return yield* inspectProject(directory).pipe(
     Effect.catchTag("NotInRepository", (outside) =>
       Effect.gen(function* () {
         const real = yield* fs.realPath(directory).pipe(Effect.mapError(() => outside))
         const found = (yield* outsideGit(real)) ? yield* recordedFolder(projectStore, real) : undefined
 
-        return found === undefined ? yield* outside : found
+        if (found === undefined) return yield* outside
+
+        if (found === real) return { root: found, repositories: [], projectRepositories: [] }
+
+        return { root: found, repositories: yield* projectRepositories(found), projectRepositories: undefined }
       }),
     ),
   )
-
-  return { root, repositories: yield* projectRepositories(root) }
 })
 
-export type Located = Effect.Success<ReturnType<typeof locateProject>>
+export type Located = {
+  readonly root: string
+  readonly repositories: ReadonlyArray<{ readonly path: string; readonly url: string | undefined }>
+  readonly projectRepositories?: ReadonlyArray<{ readonly path: string; readonly url: string | null }> | undefined
+}
 
 export const locateOrFolder = Effect.fn("Project.locateOrFolder")(
   (projectStore: ProjectStore.Interface, directory: string) =>
@@ -65,11 +71,28 @@ export const locateOrFolder = Effect.fn("Project.locateOrFolder")(
 
           if (!(yield* outsideGit(root))) return yield* outside
 
-          return { root, repositories: [] } satisfies Located
+          return { root, repositories: [], projectRepositories: [] } satisfies Located
         }),
       ),
     ),
 )
+
+export const folderToWorkIn = Effect.fn("Project.folderToWorkIn")(function* (
+  projectDirectory: string,
+  standingIn: string,
+) {
+  const git = yield* Git.Service
+  const fs = yield* FileSystem.FileSystem
+  const location = yield* WorktreeLocation.Service
+  const checkout = yield* git.inspect(standingIn).pipe(Effect.option)
+
+  if (Option.isNone(checkout) || checkout.value.isMainCheckout) return projectDirectory
+
+  if ((yield* fs.realPath(checkout.value.mainCheckout)) !== projectDirectory) return projectDirectory
+  const worktree = yield* git.topLevel(standingIn)
+
+  return (yield* location.managed(worktree, projectDirectory)) ? projectDirectory : worktree
+}, Effect.orDie)
 
 const repairWorktrees = Effect.fn("Project.repairWorktrees")(function* (
   projectDirectory: string,

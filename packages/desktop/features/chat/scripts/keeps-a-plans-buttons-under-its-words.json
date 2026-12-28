@@ -1,0 +1,11 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-asks-plan",
+  "settings": {
+    "zoom": 2.5
+  },
+  "events": [],
+  "expect": [
+    "first(.elements[] | select(.text == \"Also allows: run the tests\") | .rect) as $words | first(.elements[] | select((.key // \"\") | startswith(\"chat-read-plan-\")) | .rect) as $read | [.elements[] | select((.key // \"\") | startswith(\"chat-option-\")) | .rect | select(.[1] > $read[1] + 5)] | length > 0 and ((map(.[0]) | min) - $words[0] | fabs) < 1"
+  ]
+}

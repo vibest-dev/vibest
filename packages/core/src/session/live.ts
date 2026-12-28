@@ -1,7 +1,7 @@
 import type { Actor } from "@vibest/schema/event"
 import type { AgentStatus, Git } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
+import { Context, Effect, Equal, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
 
 import { executionStateOf, type SessionRow } from "../database/rows.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -28,6 +28,7 @@ export interface Tracked {
   readonly blockedAt: Ref.Ref<number>
   readonly typing: Ref.Ref<string | undefined>
   readonly stopping: Ref.Ref<boolean>
+  readonly archiver: Ref.Ref<Actor | undefined>
   readonly launchRechecked: Ref.Ref<boolean>
   readonly forgetOnRelease: Ref.Ref<boolean>
   readonly interruptedBy: Ref.Ref<{ readonly execution: number; readonly actor: Actor } | undefined>
@@ -38,6 +39,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
   blockedAt: Ref.make(0),
   typing: Ref.make<string | undefined>(undefined),
   stopping: Ref.make(false),
+  archiver: Ref.make<Actor | undefined>(undefined),
   launchRechecked: Ref.make(false),
   forgetOnRelease: Ref.make(false),
   interruptedBy: Ref.make<{ readonly execution: number; readonly actor: Actor } | undefined>(undefined),
@@ -46,7 +48,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
 export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
-  const gits = new Map<string, Git | null>()
+  const gits = new Map<string, { readonly state: Git | null; readonly epoch: number | undefined }>()
   const asking = new Set<string>()
   const handing = new Set<string>()
   const compacting = new Set<string>()
@@ -60,11 +62,13 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const stop = Effect.fn("SessionLive.stop")((id: string) =>
+  const stop = Effect.fn("SessionLive.stop")((id: string, actor?: Actor) =>
     SynchronizedRef.modifyEffect(tracked, (map) =>
       Effect.gen(function* () {
         const r = Option.getOrUndefined(HashMap.get(map, id)) ?? (yield* newTracked)
         const already = yield* Ref.getAndSet(r.stopping, true)
+
+        if (!already) yield* Ref.set(r.archiver, actor)
 
         return [{ r, already }, HashMap.set(map, id, r)] as const
       }),
@@ -96,6 +100,7 @@ export const make = Effect.gen(function* () {
 
         if (r === undefined) return map
         yield* Ref.set(r.stopping, false)
+        yield* Ref.set(r.archiver, undefined)
         const done = ended || (yield* Ref.get(r.forgetOnRelease))
 
         return done && (yield* Ref.get(r.typing)) === undefined ? HashMap.remove(map, id) : map
@@ -139,13 +144,22 @@ export const make = Effect.gen(function* () {
   )
 
   const git = Effect.fn("SessionLive.git")((id: string): Effect.Effect<Git | null | undefined> =>
-    Effect.sync(() => gits.get(id)),
+    Effect.sync(() => gits.get(id)?.state),
   )
 
-  const setGit = Effect.fn("SessionLive.setGit")((id: string, state: Git | null) =>
-    Effect.sync(() => {
-      gits.set(id, state)
-    }),
+  const setGit = Effect.fn("SessionLive.setGit")(
+    (id: string, state: Git | null, epoch?: number): Effect.Effect<boolean> =>
+      Effect.sync(() => {
+        const current = gits.get(id)
+
+        if (epoch !== undefined && current?.epoch !== undefined && epoch < current.epoch) return false
+        const nextEpoch = epoch ?? current?.epoch
+        const changed = current === undefined || !Equal.equals(current.state, state)
+
+        if (changed || nextEpoch !== current.epoch) gits.set(id, { state, epoch: nextEpoch })
+
+        return changed
+      }),
   )
 
   const isAsking = Effect.fn("SessionLive.isAsking")((id: string) => Effect.sync(() => asking.has(id)))
@@ -163,6 +177,16 @@ export const make = Effect.gen(function* () {
         Option.match(HashMap.get(map, id), {
           onNone: () => Effect.succeed(undefined),
           onSome: (r) => Ref.get(r.interruptedBy),
+        }),
+      ),
+    )
+
+  const archiver = (id: string) =>
+    SynchronizedRef.get(tracked).pipe(
+      Effect.flatMap((map) =>
+        Option.match(HashMap.get(map, id), {
+          onNone: () => Effect.succeed(undefined),
+          onSome: (r) => Ref.get(r.archiver),
         }),
       ),
     )
@@ -204,6 +228,7 @@ export const make = Effect.gen(function* () {
   return {
     track,
     interruption,
+    archiver,
     isTyping,
     stop,
     forget,

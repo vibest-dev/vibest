@@ -11,7 +11,7 @@ use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, Waker, el, r
 use vibest_kernel::{App, Slot};
 use vibest_state::mark::project_mark;
 
-use crate::style::BODY;
+use crate::style::{SPACING_3, TEXT_SM};
 use crate::theme::Palette;
 
 /// The corner of a card, and the size of its letters, in sizes of the card.
@@ -56,6 +56,29 @@ pub fn picture(app: &App, bytes: Arc<[u8]>) -> Option<Image> {
     Some(image)
 }
 
+/// The picture of a file on its way to the screen, where it goes when it can be drawn.
+#[derive(Clone)]
+pub struct Arriving {
+    bytes: Arc<[u8]>,
+    pub image: Option<Image>,
+}
+
+impl Arriving {
+    pub fn new(app: &App, bytes: Arc<[u8]>) -> Self {
+        let image = picture(app, bytes.clone());
+        Self { bytes, image }
+    }
+
+    pub fn is_of(&self, bytes: &Arc<[u8]>) -> bool {
+        Arc::ptr_eq(&self.bytes, bytes)
+    }
+
+    /// Whether it is decoded, or cannot be.
+    pub fn is_ready(&self) -> bool {
+        self.image.as_ref().is_none_or(Image::is_ready)
+    }
+}
+
 /// Whether a picture is there now that was not: it has a size only from then on, so the window lays it out anew.
 pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
     let mut decoding = app[&PICTURES].decoding.borrow_mut();
@@ -71,10 +94,14 @@ pub fn ready(app: &App) -> bool {
 
 /// A page with this picture in its middle, as large as it is unless there is less room.
 pub fn picture_page(image: Option<&Image>, p: &Palette) -> El {
-    let page = row().w_full().h_full().padding(12.0).center();
+    let page = row().w_full().h_full().padding(SPACING_3).center();
     let Some(image) = image else { return page };
     if image.error().is_some() {
-        return page.child(text("Unable to load image preview").font(BODY).color(p.dim));
+        return page.child(
+            text("Unable to load image preview")
+                .font(TEXT_SM)
+                .color(p.destructive_foreground),
+        );
     }
     let [wide, high] = image.intrinsic_size().unwrap_or_default();
     page.child(
@@ -94,6 +121,12 @@ pub(crate) fn card(fill: Color, size: f32) -> El {
         .radius(size * CORNER)
         .gradient(fill.mix(Color::WHITE, 0.14), fill)
         .border(0.5, Color::BLACK.alpha(0.15))
+}
+
+/// The part of a project tile visible behind the front one, with no lettering or picture.
+pub fn project_back(name: &str, chose: Option<&str>, size: f32) -> El {
+    let color = chose.unwrap_or_else(|| project_mark(name).color);
+    card(rune::hex(color).unwrap_or(Color::BLACK), size)
 }
 
 /// A project's app icon: its favicon on white when its folder has one on this machine, else its letters on its colour, as

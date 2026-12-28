@@ -1,3 +1,4 @@
+import { NO_PULLS, type PullList, type PullRow } from "@vibest/state/pulls"
 import type { exec } from "herdr"
 import { describe, expect, it } from "vitest"
 
@@ -25,14 +26,17 @@ const pull = {
   commits: none,
 }
 
-const json = JSON.stringify({ data: { r0: { open: { totalCount: 1, nodes: [pull] }, merged: none, closed: none } } })
+const replied = <T>(nodes: readonly T[]) =>
+  JSON.stringify({ data: { r0: { pullRequests: { totalCount: nodes.length, nodes } } } })
+
+const merged = { ...pull, number: 11, url: "https://github.com/Shop/web/pull/11", state: "MERGED" }
 
 const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" })
 
 const place: GitHubPlace = {
   on: "mini",
   cwd: "/repo",
-  owners: [{ directory: "/sessions/42/", title: "Fix cart totals" }],
+  owners: [{ sessionId: "ses_cart", directory: "/sessions/42/", title: "Fix cart totals" }],
   repositories: [{ path: "/repo", name: "shop/web" }],
 }
 
@@ -44,13 +48,39 @@ describe("GitHub CLI", () => {
       expect(opts.on).toBe("mini")
       calls.push([command, ...args.slice(0, 2)].join(" "))
 
-      return ok(command === "git" ? trees : json)
+      return ok(command === "git" ? trees : replied(args.join(" ").includes("states: OPEN") ? [pull] : []))
     })
 
-    const { rows } = await github.list(place)
+    const { rows } = await github.list(place, NO_PULLS, () => {})
 
-    expect(calls).toEqual(["git worktree list", "gh api graphql"])
+    expect(calls).toEqual(["git worktree list", "gh api graphql", "gh api graphql", "gh api graphql"])
     expect(rows[0]?.agent).toBe("Fix cart totals")
+  })
+
+  it("shows what GitHub gave at once, also when it does not answer for the others", async () => {
+    const shown: number[][] = []
+    const states: string[][] = []
+
+    const run: typeof exec = async (command, args) => {
+      const query = args.join(" ")
+
+      if (command === "git") return ok(trees)
+
+      if (query.includes("states: OPEN")) return ok(replied([pull]))
+
+      if (query.includes("states: MERGED")) return ok(replied([merged]))
+
+      return { code: 1, stdout: "", stderr: "gh: HTTP 502" }
+    }
+
+    const show = (list: PullList, answered: readonly PullRow[]) => {
+      shown.push(list.rows.map((row) => row.number))
+      states.push(answered.map((row) => row.state))
+    }
+
+    await expect(new GitHub(run).list(place, NO_PULLS, show)).rejects.toThrow("GitHub did not answer")
+    expect(shown).toEqual([[12], [12, 11]])
+    expect(states).toEqual([["open"], ["merged"]])
   })
 
   it("shows a pull request also when GitHub does not say what is next, and changes nothing that it refuses", async () => {
@@ -85,9 +115,10 @@ describe("GitHub CLI", () => {
     [127, "", "Install the GitHub CLI on mini"],
     [4, "gh auth login", "Run gh auth login on mini"],
     [1, "error connecting to api.github.com", "Offline"],
+    [1, "gh: HTTP 502", "GitHub did not answer"],
   ] as const)("reports gh status %i %s without showing process output", async (code, stderr, message) => {
     const run: typeof exec = async (command) => (command === "git" ? ok(trees) : { code, stderr, stdout: "" })
 
-    await expect(new GitHub(run).list(place)).rejects.toThrow(message)
+    await expect(new GitHub(run).list(place, NO_PULLS, () => {})).rejects.toThrow(message)
   })
 })

@@ -21,7 +21,8 @@ import { parseRemote, projectRemotes, rankedRemotes } from "../project/repositor
 
 export * as Git from "./git.ts"
 
-export const GIT_CONCURRENCY = 16
+const GIT_CONCURRENCY = 16
+const BACKGROUND_CONCURRENCY = 2
 export const ARCHIVE_DAYS = 90
 
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
@@ -48,7 +49,14 @@ export interface RepositoryCopy {
 
 export type RemoteOrder = "ranked" | "project"
 
+export interface GitInspection {
+  readonly mainCheckout: string
+  readonly isMainCheckout: boolean
+  readonly remoteUrl: (order?: RemoteOrder) => Effect.Effect<string | undefined>
+}
+
 export interface Interface {
+  readonly inspect: (dir: string) => Effect.Effect<GitInspection, NotInRepository>
   readonly mainCheckout: (dir: string) => Effect.Effect<string, NotInRepository>
   readonly topLevel: (dir: string) => Effect.Effect<string, GitError>
   readonly insideWorkTree: (dir: string) => Effect.Effect<boolean>
@@ -83,6 +91,8 @@ export const directoryAt = (fs: FileSystem.FileSystem, p: string) =>
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/Git") {}
 
+export const InBackground = Context.Reference<boolean>("@vibest/Git/InBackground", { defaultValue: () => false })
+
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
@@ -90,14 +100,20 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const gitSemaphore = yield* Semaphore.make(GIT_CONCURRENCY)
+    const background = yield* Semaphore.make(BACKGROUND_CONCURRENCY)
     const worktreeLocks = new Map<string, Semaphore.Semaphore>()
+
+    const inTurn = <A, E, R>(command: Effect.Effect<A, E, R>) =>
+      Effect.flatMap(InBackground, (behind) =>
+        behind ? command.pipe(gitSemaphore.withPermit, background.withPermit) : gitSemaphore.withPermit(command),
+      )
 
     const gitRaw = (
       cwd: string,
       args: ReadonlyArray<string>,
       { input, ok = [0], index }: { input?: string; ok?: ReadonlyArray<number>; index?: string } = {},
     ) =>
-      gitSemaphore.withPermits(1)(
+      inTurn(
         Host.capture("git", ["--no-optional-locks", ...args], {
           cwd,
           env: { GIT_TERMINAL_PROMPT: "0", ...(index && { GIT_INDEX_FILE: index }) },
@@ -186,35 +202,57 @@ export const layer = Layer.effect(
         Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args: ["read-tree"], message: e.message }))),
       )
 
-    return Service.of({
-      mainCheckout: Effect.fn("Git.mainCheckout")(function* (dir) {
-        const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
-
-        if (cwd === undefined) return yield* new NotInRepository({ path: dir })
-
-        const out = yield* git(
-          dir,
-          "rev-parse",
-          "--path-format=absolute",
-          "--show-toplevel",
-          "--git-dir",
-          "--git-common-dir",
-        ).pipe(
-          Effect.mapError(
-            (e) =>
-              new NotInRepository({
-                path: dir,
-                ...(!e.message.startsWith("fatal: not a git repository") && {
-                  action: `Git failed there: ${e.message}\nRepair git, then run it again; nothing was done.`,
-                }),
+    const revParseCheckout = (dir: string) =>
+      git(dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir").pipe(
+        Effect.mapError(
+          (e) =>
+            new NotInRepository({
+              path: dir,
+              ...(!e.message.startsWith("fatal: not a git repository") && {
+                action: `Git failed there: ${e.message}\nRepair git, then run it again; nothing was done.`,
               }),
-          ),
-        )
+            }),
+        ),
+        Effect.map((out) => {
+          const [top = "", gitDir, common = ""] = out.split("\n")
+          const isMain = gitDir !== "" && gitDir === common
 
-        const [top = "", gitDir, common = ""] = out.split("\n")
+          return { mainCheckout: isMain ? top : path.dirname(common), isMainCheckout: isMain }
+        }),
+      )
 
-        return gitDir === common ? top : path.dirname(common)
-      }),
+    const remoteReader = (dir: string) => {
+      let config: string | undefined
+      const urls = new Map<string, string | undefined>()
+
+      return (order: RemoteOrder = "ranked") =>
+        Effect.gen(function* () {
+          if (config === undefined)
+            config = (yield* tryGit(dir, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$")) ?? ""
+
+          for (const name of order === "project" ? projectRemotes(config) : rankedRemotes(config)) {
+            if (!urls.has(name)) urls.set(name, yield* tryGit(dir, "remote", "get-url", name))
+            const url = urls.get(name)
+
+            if (url !== undefined && parseRemote(url) !== undefined) return url
+          }
+
+          return undefined
+        })
+    }
+
+    const inspect: Interface["inspect"] = Effect.fn("Git.inspect")(function* (dir) {
+      const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
+
+      if (cwd === undefined) return yield* new NotInRepository({ path: dir })
+      const checkout = yield* revParseCheckout(dir)
+
+      return { ...checkout, remoteUrl: remoteReader(checkout.mainCheckout) } satisfies GitInspection
+    })
+
+    return Service.of({
+      inspect,
+      mainCheckout: Effect.fn("Git.mainCheckout")((dir) => Effect.map(inspect(dir), (info) => info.mainCheckout)),
       topLevel: Effect.fn("Git.topLevel")((dir) => git(dir, "rev-parse", "--show-toplevel")),
       insideWorkTree: Effect.fn("Git.insideWorkTree")((dir) =>
         git(dir, "rev-parse", "--is-inside-work-tree").pipe(
@@ -235,18 +273,7 @@ export const layer = Layer.effect(
       originUrl: Effect.fn("Git.originUrl")((dir) =>
         tryGit(dir, "config", "--get", "remote.origin.url").pipe(Effect.map((url) => url || undefined)),
       ),
-      remoteUrl: Effect.fn("Git.remoteUrl")(function* (dir, order = "ranked") {
-        const config = yield* tryGit(dir, "config", "--get-regexp", "^remote\\..*\\.(url|gh-resolved)$")
-        const names = order === "project" ? projectRemotes(config ?? "") : rankedRemotes(config ?? "")
-
-        for (const name of names) {
-          const url = yield* tryGit(dir, "remote", "get-url", name)
-
-          if (url !== undefined && parseRemote(url) !== undefined) return url
-        }
-
-        return undefined
-      }),
+      remoteUrl: Effect.fn("Git.remoteUrl")((dir, order = "ranked") => remoteReader(dir)(order)),
       currentBranch: Effect.fn("Git.currentBranch")((dir) => git(dir, "branch", "--show-current")),
       uncommitted: Effect.fn("Git.uncommitted")((dir) =>
         git(dir, "status", "--porcelain", "--branch", "--untracked-files=all").pipe(
@@ -311,7 +338,16 @@ export const layer = Layer.effect(
         yield* git(dest, "config", `branch.${branch}.merge`, merge)
       }),
       addWorktree: Effect.fn("Git.addWorktree")((root, worktree, commit) =>
-        git(root, "worktree", "add", "--detach", worktree, ...(commit === undefined ? [] : [commit])).pipe(
+        git(
+          root,
+          "-c",
+          "checkout.workers=0",
+          "worktree",
+          "add",
+          "--detach",
+          worktree,
+          ...(commit === undefined ? [] : [commit]),
+        ).pipe(
           Effect.asVoid,
           oneWorktreeChangeAtATime(root),
           Effect.catchTag("GitError", (e) =>
@@ -443,7 +479,8 @@ export const layer = Layer.effect(
         const branch = head === undefined || head === "(detached)" ? "" : head
         const dirty = lines.some((line) => line !== "" && !line.startsWith("#"))
 
-        const contained = !!branch || !!(yield* containingBranch(worktree).pipe(Effect.orElseSucceed(() => undefined)))
+        const contained =
+          dirty || !!branch || !!(yield* containingBranch(worktree).pipe(Effect.orElseSucceed(() => undefined)))
 
         const pushed = header("ab")?.startsWith("+0 ") === true
         const why = dirty ? "uncommitted changes" : !contained ? "commits not on any branch" : ""

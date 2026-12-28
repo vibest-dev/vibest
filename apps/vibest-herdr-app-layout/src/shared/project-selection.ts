@@ -1,13 +1,16 @@
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import type { StartPlace, StartRequest } from "@vibest/state/project-page"
+import { isProjectTab, placeOfSpace } from "@vibest/state/project-space"
 import type { VibestState } from "@vibest/state/vibest-model"
-import { checking, panes, shared } from "herdr"
+import { checking, panes, shared, spaces } from "herdr"
 
 import { lastSelection, resolveSelection, type Selected } from "./focus-target.ts"
 import { projectGroups } from "./hc-tabs.ts"
+import { HUB_PAGES, type HubPage } from "./hub-data.ts"
 import { findNode, MAIN, PROJECT_HOME } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
 import { activeFocus, focusedVibestSession, heldSession, mainPage, readProjectTabs } from "./project-tabs-store.ts"
+import { startPlace, startPlaces } from "./start-places.ts"
 import { SharedVibestState } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -18,20 +21,12 @@ export const startRequest = (): StartRequest | null => {
   return page && "places" in page ? page : null
 }
 
+export const hubPage = (): HubPage | null => HUB_PAGES.find((page) => page === shared(SIGNAL.hubPage)) ?? null
+
 export const projectHomeKey = (): string | null =>
   findNode(liveLayout(), MAIN)?.active === PROJECT_HOME ? (viewState.recentProjects.get()[0] ?? null) : null
 
 export const projectPageKey = (): string | null => mainPage()?.key ?? projectHomeKey()
-
-export const startPlace = (request: StartRequest): StartPlace | undefined =>
-  request.places.find((p) => p.environmentId === request.environmentId)
-
-export const startPlaces = (group: ProjectGroup): StartPlace[] =>
-  group.members.map(({ project, ...place }) => ({
-    ...place,
-    projectId: project.project.projectId,
-    directory: project.project.directory,
-  }))
 
 export const pagePlace = (groups: () => readonly ProjectGroup[]): StartPlace | undefined => {
   const start = startRequest()
@@ -65,10 +60,13 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
     ...(f?.pane ? [f.terminal, f.shown] : []).filter((t): t is string => Boolean(t)),
   ])
 
-  return resolveSelection(groups, drawn)
+  const space = spaces().find((s) => s.active)
+  const place = space === undefined || isProjectTab(tab) ? null : placeOfSpace(groups, space)
+
+  return resolveSelection(groups, drawn) ?? (place && { ...place, top: null })
 }
 
-const feed = new SharedVibestState()
+export const feed = new SharedVibestState()
 
 export const memberKeyOf = (member: ProjectMember): string =>
   `${member.environmentId}:${member.project.project.projectId}`
@@ -81,7 +79,7 @@ export const panelProject = (state: VibestState = feed.state) => {
     pagePlace(() => groups)?.environmentId ??
     (checking() ? null : focusedVibestSession(groups, state.sessions, panes())?.session.session.environmentId)
 
-  const member = activeProjectMember(chosen?.group, chosen?.top ?? null, fallback)
+  const member = chosen?.member ?? activeProjectMember(chosen?.group, chosen?.top ?? null, fallback)
 
   return { chosen, member, key: member ? memberKeyOf(member) : "", groups, sessions: state.sessions }
 }

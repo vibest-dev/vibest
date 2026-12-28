@@ -9,8 +9,7 @@ import { SessionStore } from "../session/store.ts"
 import { Git } from "./git.ts"
 import { WorktreeLocation } from "./location.ts"
 
-const real = (file: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.realPath(file).pipe(Effect.orElseSucceed(() => file)))
+const WORKTREE_CONCURRENCY = 2
 
 const namesIn = (dir: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -52,29 +51,33 @@ const repositoryAt = Effect.fn("Worktree.repository")(function* (folder: string)
   } satisfies WorktreeRepository
 })
 
-const checkoutOf = (dir: string) =>
+type RealPath = (file: string) => Effect.Effect<string>
+
+const checkoutOf = (dir: string, real: RealPath) =>
   Git.Service.use((git) => git.mainCheckout(dir)).pipe(
-    Effect.flatMap((main) => real(main)),
+    Effect.flatMap(real),
     Effect.orElseSucceed(() => undefined),
   )
 
-const placesOf = Effect.fn("Worktree.places")(function* (dir: string) {
+const placesOf = Effect.fn("Worktree.places")(function* (dir: string, real: RealPath) {
   const children = yield* listProjectRepositories(dir).pipe(Effect.orElseSucceed(() => undefined))
 
   if (children) {
-    const places: Array<{ readonly folder: string; readonly main: string }> = []
+    const places = yield* Effect.forEach(
+      children,
+      (child) =>
+        Effect.gen(function* () {
+          const main = yield* checkoutOf(child.path, real)
 
-    for (const child of children) {
-      const main = yield* checkoutOf(child.path)
+          return main === undefined ? undefined : { folder: yield* real(child.path), main }
+        }),
+      { concurrency: WORKTREE_CONCURRENCY },
+    )
 
-      if (main === undefined) return undefined
-      places.push({ folder: yield* real(child.path), main })
-    }
-
-    return places
+    return places.every((place) => place !== undefined) ? places : undefined
   }
 
-  const main = yield* checkoutOf(dir)
+  const main = yield* checkoutOf(dir, real)
 
   if (main === undefined) return undefined
 
@@ -114,38 +117,11 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     return found
   })
 
-  const owners = new Map<string, string>()
-
-  for (const row of chosen) {
-    for (const repository of yield* projectStore.projectRemote(row.id)) owners.set(yield* real(repository.path), row.id)
-  }
-
-  const sessionsAt = new Map<string, Array<WorktreeSession & { readonly projectId: string }>>()
-
-  for (const row of yield* sessionStore.worktreeSessions()) {
-    const at = yield* real(row.directory)
-
-    const session = {
-      sessionId: row.id,
-      title: row.title,
-      status: row.endedAt === null ? ("live" as const) : ("archived" as const),
-      projectId: row.projectId,
-    }
-
-    const listed = sessionsAt.get(at)
-
-    if (listed === undefined) sessionsAt.set(at, [session])
-    else listed.push(session)
-  }
-
-  const grouped = new Map<
-    string,
-    Array<{ path: string; repositories: WorktreeRepository[]; sessions: WorktreeSession[] }>
-  >()
-
   const parents = new Set<string>()
 
   for (const row of chosen) for (const root of yield* location.roots(row.directory ?? undefined)) parents.add(root)
+
+  const candidates: Array<string> = []
 
   for (const [root, bucket] of yield* allBuckets(parents)) {
     const parent = path.join(root, bucket)
@@ -153,55 +129,98 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
     for (const leaf of (yield* namesIn(parent)).slice().sort()) {
       if (!ALLOCATION_LEAF.test(leaf)) continue
       const dir = path.join(parent, leaf)
-
       const info = yield* fs.stat(dir).pipe(Effect.orElseSucceed(() => undefined))
 
-      if (info === undefined || info.type !== "Directory") continue
-      const at = yield* real(dir)
-      const places = yield* placesOf(at)
-
-      if (places === undefined || places.length === 0) continue
-      let projectId: string | undefined
-
-      for (const place of places) {
-        const id = owners.get(place.main)
-
-        if (id === undefined || (projectId !== undefined && projectId !== id)) {
-          projectId = undefined
-          break
-        }
-
-        projectId = id
-      }
-
-      if (projectId === undefined) continue
-      const repositories: WorktreeRepository[] = []
-
-      for (const place of places) repositories.push(yield* repositoryAt(place.folder))
-      const sessions: WorktreeSession[] = []
-
-      for (const session of sessionsAt.get(at) ?? []) {
-        if (session.projectId !== projectId) continue
-        sessions.push({ sessionId: session.sessionId, title: session.title, status: session.status })
-      }
-
-      const worktree = {
-        path: at,
-        repositories,
-        sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
-      }
-
-      const listed = grouped.get(projectId)
-
-      if (listed === undefined) grouped.set(projectId, [worktree])
-      else listed.push(worktree)
+      if (info !== undefined && info.type === "Directory") candidates.push(dir)
     }
   }
+
+  const emptyProjects = () =>
+    project === undefined
+      ? []
+      : chosen.map((row): WorktreeProject => ({ projectId: row.id, directory: row.directory, worktrees: [] }))
+
+  if (candidates.length === 0) return emptyProjects()
+
+  const realPaths = new Map<string, string>()
+
+  const real: RealPath = (file) =>
+    Effect.suspend(() => {
+      const hit = realPaths.get(file)
+
+      return hit !== undefined
+        ? Effect.succeed(hit)
+        : fs.realPath(file).pipe(
+            Effect.orElseSucceed(() => file),
+            Effect.tap((resolved) => Effect.sync(() => void realPaths.set(file, resolved))),
+          )
+    })
+
+  const owners = new Map<string, string>()
+
+  for (const row of chosen) {
+    for (const repository of yield* projectStore.projectRemote(row.id)) owners.set(yield* real(repository.path), row.id)
+  }
+
+  const matched = (yield* Effect.forEach(
+    candidates,
+    (dir) =>
+      Effect.gen(function* () {
+        const at = yield* real(dir)
+        const places = yield* placesOf(at, real)
+
+        if (places === undefined || places.length === 0) return undefined
+        const projectId = owners.get(places[0]!.main)
+
+        if (projectId === undefined || places.some((place) => owners.get(place.main) !== projectId)) return undefined
+
+        return { at, projectId, places }
+      }),
+    { concurrency: WORKTREE_CONCURRENCY },
+  )).filter((entry) => entry !== undefined)
+
+  if (matched.length === 0) return emptyProjects()
+
+  const sessionsAt = new Map<string, Array<WorktreeSession & { readonly projectId: string }>>(
+    matched.map(({ at }) => [at, []]),
+  )
+
+  for (const row of yield* sessionStore.worktreeSessions()) {
+    const listed = sessionsAt.get(yield* real(row.directory))
+
+    if (listed === undefined) continue
+    listed.push({
+      sessionId: row.id,
+      title: row.title,
+      status: row.endedAt === null ? "live" : "archived",
+      projectId: row.projectId,
+    })
+  }
+
+  const entries = yield* Effect.forEach(
+    matched,
+    ({ at, projectId, places }) =>
+      Effect.gen(function* () {
+        const repositories = yield* Effect.forEach(places, (place) => repositoryAt(place.folder), {
+          concurrency: WORKTREE_CONCURRENCY,
+        })
+
+        const sessions = (sessionsAt.get(at) ?? [])
+          .filter((s) => s.projectId === projectId)
+          .map(({ sessionId, title, status }): WorktreeSession => ({ sessionId, title, status }))
+          .sort((a, b) => a.sessionId.localeCompare(b.sessionId))
+
+        return { projectId, worktree: { path: at, repositories, sessions } }
+      }),
+    { concurrency: WORKTREE_CONCURRENCY },
+  )
+
+  const grouped = Map.groupBy(entries, (entry) => entry.projectId)
 
   const projects: WorktreeProject[] = []
 
   for (const row of chosen) {
-    const worktrees = byPath(grouped.get(row.id) ?? [])
+    const worktrees = byPath((grouped.get(row.id) ?? []).map((entry) => entry.worktree))
 
     if (worktrees.length === 0 && project === undefined) continue
     projects.push({ projectId: row.id, directory: row.directory, worktrees })

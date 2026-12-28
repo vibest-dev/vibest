@@ -18,7 +18,7 @@ export const sameSession = (a: SessionRef, b: SessionRef): boolean =>
 
 export const NOT_CONNECTED = "Not connected to vibest"
 
-export const MODS_OUTDATED = "The vibest layout needs updating to match vibest"
+export const MODS_OUTDATED = "This layout doesn't match your Vibest"
 
 export const REFUSED = "vibest refused the connection"
 
@@ -45,6 +45,7 @@ export interface VibestSession {
   readonly status: AgentStatus
   readonly branch: string
   readonly published?: boolean | undefined
+  readonly away?: boolean | undefined
 }
 
 export const starterOf = ({ session, parent, parentEnvironmentId }: VibestSession): SessionRef | null =>
@@ -53,7 +54,9 @@ export const starterOf = ({ session, parent, parentEnvironmentId }: VibestSessio
 export const failureOf = ({ execution }: VibestSession["session"]): string | null =>
   execution?.outcome === "failed" || execution?.outcome === "not_started" ? execution.summary : null
 
-export const shownStatus = ({ session, status }: VibestSession): AgentStatus => {
+export const shownStatus = ({ session, status, away }: VibestSession): AgentStatus => {
+  if (away) return "unknown"
+
   const live = status === "unknown" && session.state === "running" ? "working" : status
 
   if (session.needs === undefined || live === "working" || live === "blocked" || live === "error") return live
@@ -114,10 +117,13 @@ export interface EnvironmentPlace {
   readonly machine: string | null | undefined
 }
 
-export const hcMachine = (environment: VibestEnvironment): string | undefined =>
-  environment.here?.find((item) => item.runtime === "hc")?.as
+const inHc = (environment: VibestEnvironment) => environment.here?.find((item) => item.runtime === "hc")
+
+export const hcMachine = (environment: VibestEnvironment): string | undefined => inHc(environment)?.as
 
 export const environmentDown = (state: VibestState, environmentId: string): string | null => {
+  if (cannotWatch(state.note)) return state.note
+
   const environment = state.environments.find((each) => each.environmentId === environmentId)
 
   return environment && environment.status !== "connected"
@@ -128,8 +134,16 @@ export const environmentDown = (state: VibestState, environmentId: string): stri
 export const isDisconnected = (state: VibestState, environmentId: string): boolean =>
   environmentDown(state, environmentId) !== null
 
-export const downEnvironments = (state: VibestState): ReadonlySet<string> =>
-  new Set(state.environments.filter((each) => each.status !== "connected").map((each) => each.environmentId))
+export const downEnvironments = (state: VibestState): ReadonlySet<string> => {
+  const ids = [state.localEnvironmentId, ...state.environments.map((each) => each.environmentId)]
+
+  return new Set(ids.filter((id) => id !== null).filter((id) => isDisconnected(state, id)))
+}
+
+export const withAway = (state: VibestState, agent: VibestSession): VibestSession => ({
+  ...agent,
+  away: isDisconnected(state, agent.session.environmentId) || undefined,
+})
 
 export const hiddenTerminalNote = (state: VibestState, session: VibestSession["session"]): string | null => {
   const terminal = session.terminal
@@ -156,7 +170,7 @@ export const environmentPlace = (state: VibestState, environmentId: string): Env
   return {
     environmentId,
     label: sharesName(state.environments, environment) ? `${environment.name} (${environmentId})` : environment.name,
-    machine: hcMachine(environment),
+    machine: inHc(environment)?.visible === true ? hcMachine(environment) : undefined,
   }
 }
 

@@ -1,28 +1,14 @@
-import path from "node:path"
-
 import { deserializeMessage, serializeMessage, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Text } from "@vibest/schema/text"
-import {
-  Cause,
-  Config,
-  Duration,
-  Effect,
-  Fiber,
-  FiberSet,
-  FileSystem,
-  Option,
-  Path,
-  Queue,
-  Result,
-  Scope,
-  Stream,
-} from "effect"
+import { Cause, Duration, Effect, Fiber, FiberSet, Option, Queue, Result, Scope, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
-import { NpxResolver } from "./npx-resolver.ts"
+import { home, resolveCwd } from "./cwd.ts"
 
 export * as McpStdio from "./stdio.ts"
+
+export { home, resolveCwd }
 
 const CLOSE_GRACE = Duration.seconds(2)
 const FORCE_KILL_AFTER = Duration.seconds(2)
@@ -49,20 +35,8 @@ interface StdioState {
   stderrDropped: number
 }
 
-export const home = Config.String("HOME").pipe(Effect.orDie)
-
-export const resolveCwd = (home: string, directory: string, cwd: string | undefined): string => {
-  if (!cwd) return directory
-
-  if (cwd === "~" || cwd.startsWith("~/")) return path.join(home, cwd.slice(2))
-
-  return path.resolve(directory, cwd)
-}
-
 export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const fs = yield* FileSystem.FileSystem
-  const pathSvc = yield* Path.Path
   const processes = yield* Processes.Service
   const scope = yield* Effect.scope
   const run = yield* FiberSet.makeRuntimePromise()
@@ -132,14 +106,8 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
       state.phase = "starting"
       state.startup = run(
         Effect.gen(function* () {
-          const resolved = yield* NpxResolver.rewriteCommand({
-            command: options.command,
-            args: options.args,
-            spawner,
-          }).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, pathSvc))
-
           const handle = yield* spawner.spawn(
-            ChildProcess.make(resolved.command, [...resolved.args], {
+            ChildProcess.make(options.command, [...options.args], {
               cwd: options.cwd,
               env: { ...options.environment },
               extendEnv: true,

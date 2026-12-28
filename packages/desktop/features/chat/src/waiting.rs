@@ -7,13 +7,15 @@ use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
+use vibest_state::identity::{Field, RowId};
 use vibest_ui::icons;
-use vibest_ui::parts::{card, chevron, pill};
-use vibest_ui::style::{BODY, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, ROW_HEIGHT};
+use vibest_ui::parts::{chevron, pill};
+use vibest_ui::style::{CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_2, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, page_of};
 use crate::field::choose;
+use crate::line::{framed, side_by_side};
 use crate::progress::part;
 use crate::rows::{count, notice_title};
 use crate::turns::Sender;
@@ -29,23 +31,22 @@ const IN_SIGHT: f32 = 5.0;
 /// The name of their line among those the person opened.
 const OTHERS: &str = "waiting";
 
-pub fn view(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
+pub fn view(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
     let page = app[&CHATS].pages.get(pane);
     let is_open = page.is_some_and(|page| page.open.contains(OTHERS));
     list(pane, &app[&STORE].chat(pane)?.waiting, is_open, k, p)
 }
 
-pub fn list(pane: &str, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p: &Palette) -> Option<El> {
+pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p: &Palette) -> Option<El> {
     let (own, others) = split(waiting);
     let rows = |name: &str, messages: &[&SessionInboxItem]| {
         let rows = messages.iter().map(|each| message(pane, each, k, p));
-        let list = card(p)
+        let list = framed(col(), p)
             .key(format!("chat-{name}-{pane}"))
             .w_full()
             .shrink()
             .min_h(0.0)
-            .scroll(ScrollSpec::default())
-            .gap(INLINE_GAP_TIGHT);
+            .scroll(ScrollSpec::default());
         (!messages.is_empty()).then(|| list.children(rows))
     };
     let line = (!others.is_empty()).then(|| {
@@ -55,17 +56,24 @@ pub fn list(pane: &str, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p:
             .label(words.clone())
             .expanded(is_open)
             .self_start()
+            .max_w_full()
             .px(CONTROL_INSET_X);
-        line.child(text(words).font(META).color(p.muted).group_color(p.foreground))
-            .child(chevron(is_open, p))
-            .on_press(move |app: &mut App| {
-                let open = &mut page_of(app, &pane).open;
-                if !open.remove(OTHERS) {
-                    open.insert(OTHERS.into());
-                }
-            })
+        line.child(
+            text(words)
+                .font(TEXT_XS)
+                .color(p.muted_foreground)
+                .group_color(p.foreground)
+                .truncate(),
+        )
+        .child(chevron(is_open, p))
+        .on_press(move |app: &mut App| {
+            let open = &mut page_of(app, &pane).open;
+            if !open.remove(OTHERS) {
+                open.insert(OTHERS.into());
+            }
+        })
     });
-    let highest = IN_SIGHT * (ROW_HEIGHT + INLINE_GAP_TIGHT) - INLINE_GAP_TIGHT + 2.0 * CARD_INSET_Y;
+    let highest = IN_SIGHT * LIST_ROW_HEIGHT + 2.0 * SPACING_2;
     let opened = is_open.then(|| rows("opened", &others)).flatten();
     let all = col().w_full().shrink().min_h(0.0).gap(INLINE_GAP_TIGHT);
     let all = all.children(line).children(opened.map(|opened| opened.max_h(highest)));
@@ -83,19 +91,24 @@ fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionI
 }
 
 /// One of somebody else says whose it is. One that was not delivered says why.
-fn message(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
-    let words = text(summary(message)).font(BODY).color(p.muted).truncate();
-    let words = words.grow(1.0).flex_basis(WORDS_MIN).shrink().min_w(0.0);
-    let line = row().w_full().min_h(ROW_HEIGHT).gap(INLINE_GAP).center_y();
+fn message(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
+    let words = text(summary(message))
+        .font(TEXT_SM)
+        .color(p.muted_foreground)
+        .truncate();
+    let words = words.grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
     let line = match Sender::from(&message.sender) {
-        Sender::Person => line.flex_wrap().child(words).children(own(pane, message, k, p)),
+        Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, k, p))),
         Sender::Session { title, .. } | Sender::System(title) => {
-            let from = text(title).font(BODY).color(p.foreground).truncate();
-            line.child(from.shrink().min_w(0.0).max_w_frac(FROM_MAX)).child(words)
+            let from = text(title).font(TEXT_SM).color(p.foreground).truncate();
+            row().center_y().child(from.max_w_frac(FROM_MAX)).child(words)
         }
     };
+    let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);
     let why = message.failed.as_ref().map(|why| {
-        let why = text(format!("Not delivered: {why}")).font(META).color(p.blocked);
+        let why = text(format!("Not delivered: {why}"))
+            .font(TEXT_XS)
+            .color(p.destructive_foreground);
         why.wrap_anywhere().w_full()
     });
     let whole = col().key(format!("chat-message-{}", message.id)).w_full();
@@ -103,13 +116,13 @@ fn message(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
 }
 
 /// What the person can do with a message of theirs.
-fn own(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> {
+fn own(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> {
     let id = message.id;
-    let button = |name: &str, words: &str, press: fn(&mut Store, &str, i64)| {
-        let pane = pane.to_string();
+    let button = |name: &str, words: &str, press: fn(&mut Store, &RowId, i64)| {
+        let pane = pane.clone();
         let press = move |app: &mut App, tx: &mut Tx| {
             press(&mut app[&STORE], &pane, id);
-            choose(&pane, tx);
+            choose(&Field::Message { row: pane.clone() }, tx);
         };
         pill(words, false)
             .on_press(press)
@@ -127,8 +140,13 @@ fn own(pane: &str, message: &SessionInboxItem, k: &Kit, p: &Palette) -> Vec<El> 
     let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
     let back = button("back", "Take back", Store::take_back);
     // Both go below the words together.
-    let buttons = row().gap(INLINE_GAP).children(now).child(back);
-    let waits = (!waits_for_the_end).then(|| text("Waiting for the next step").font(META).color(p.dim));
+    let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
+    let waits = (!waits_for_the_end).then(|| {
+        text("Waiting for the next step")
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .wrap()
+    });
     waits.into_iter().chain([buttons]).collect()
 }
 

@@ -356,7 +356,9 @@ Each HTTP `event.subscribe` envelope carries its source `environmentId`, includi
 its own `environment.updated` about B: the envelope names A and `data.environment.environmentId` names B.
 A local user stream relays B's non-environment events, not B's peer inventory. A session subscribes only to its
 own project's events on its owner; a forwarded session cannot subscribe on B. On a relayed `server.connected`,
-refresh that owner's lists. A new stream is not a ledger replay. The source field is on the HTTP envelope, not
+refresh that owner's lists. A new stream is not a ledger replay. A stream leaves out a `session.updated`
+or `session.status` equal to the last one it sent for that session. A stream that another vibestd reads leaves out only
+`session.status`: the reader gives each `session.updated` the terminal address it sees at that moment. The source field is on the HTTP envelope, not
 on plugin subscriptions or stored facts.
 
 Forwarding projects declared session and project views, including terminal visibility, not strings that look like

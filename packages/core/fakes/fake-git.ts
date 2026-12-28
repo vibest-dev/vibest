@@ -120,7 +120,18 @@ export class FakeGit extends Context.Service<
           yield* fs.remove(path, { recursive: true }).pipe(Effect.ignore)
         })
 
-      const git = Git.Service.of({
+      const git: Git.Interface = Git.Service.of({
+        inspect: (dir) =>
+          Effect.gen(function* () {
+            const main = yield* git.mainCheckout(dir)
+            const isMain = yield* git.isMainCheckout(dir)
+
+            return {
+              mainCheckout: main,
+              isMainCheckout: isMain,
+              remoteUrl: (order = "ranked") => git.remoteUrl(main, order),
+            }
+          }),
         mainCheckout: (dir) =>
           Effect.gen(function* () {
             const found = yield* locate(dir)

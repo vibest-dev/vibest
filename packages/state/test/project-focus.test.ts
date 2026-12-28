@@ -70,12 +70,11 @@ it("counts terminal questions and unseen failures once, leaving out failed helpe
 
   const state = { ...emptyState(""), sessions, environments: [environmentOf(MINI, "Mini", "unreachable")] }
 
-  expect(waitingAgents(state, [ask]).map(({ session }) => session.sessionId)).toEqual([
-    "waiting",
-    "helper",
-    "failure",
-    "failed-turn",
-  ])
+  expect(
+    waitingAgents(state, [ask, { ...ask, sessionId: "helper", attentionId: "att_2" }]).map(
+      ({ session }) => session.sessionId,
+    ),
+  ).toEqual(["waiting", "helper", "failure", "failed-turn"])
 })
 
 it("does not count a failed helper as a root when its archived starter disappears from the tree", () => {
@@ -107,7 +106,10 @@ describe("focusOf", () => {
 
     const overview = (sessions: VibestSession[], attention: VibestAttention[]) =>
       focusOf(
-        agentCards(projectRows({ key: "k", label: "vibest", members: [], tops: [], sessions }), []),
+        agentCards(
+          projectRows({ key: "k", label: "vibest", name: "vibest", machine: null, members: [], tops: [], sessions }),
+          [],
+        ),
         [],
         attention,
       )
@@ -132,14 +134,44 @@ describe("focusOf", () => {
   })
 })
 
+it("finds the issues of hundreds of agents by looking at each link of an issue once or twice", () => {
+  let looks = 0
+
+  const linked = (n: number): VibestIssue => ({
+    issueId: Issue.ID.make(`iss_${String(n).padStart(12, "0")}IssueIssueIssu`),
+    projectId: "prj_1",
+    number: n,
+    title: `Issue ${n}`,
+    status: "todo",
+    artifacts: [],
+    sessions: [
+      {
+        environmentId: LOCAL,
+        get sessionId() {
+          looks++
+
+          return `ses_${n}`
+        },
+      },
+    ],
+    createdAt: n,
+    updatedAt: n,
+  })
+
+  const numbers = Array.from({ length: 300 }, (_, n) => n)
+  const rows = numbers.map((n) => ({ session: makeSession({ sessionId: `ses_${n}` }), depth: 0 }))
+  const { active } = agentCards(rows, numbers.map(linked))
+
+  expect(looks).toBeLessThanOrEqual(600)
+  expect(active.every((card) => card.issues.length === 1)).toBe(true)
+})
+
 describe("a failed agent in the Overview", () => {
-  it("stopped with an error, and why, until it was seen, also with an open attention item", () => {
-    const execution = {
-      executionId: 1,
-      outcome: "failed",
-      summary: "\nusage limit reached\nTry again later",
-      endedAt: 1,
-    } as const
+  it.each([
+    ["usage limit reached", "usage limit reached"],
+    ["\nusage limit reached\nTry again later", "usage limit reached…"],
+  ])("shows the failure until seen, even with an open attention item: %j", (summary, detail) => {
+    const execution = { executionId: 1, outcome: "failed", summary, endedAt: 1 } as const
 
     const lines = (needs: "answer" | "look" | null) =>
       focusOf(
@@ -148,7 +180,7 @@ describe("a failed agent in the Overview", () => {
         [],
       ).needsYou.map((item) => [item.title, item.detail])
 
-    expect(lines("look")).toEqual([["Coordinator stopped with an error", "usage limit reached…"]])
+    expect(lines("look")).toEqual([["Coordinator stopped with an error", detail]])
     expect(lines("answer")).toEqual(lines("look"))
     expect(lines(null)).toEqual([])
   })

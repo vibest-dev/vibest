@@ -32,7 +32,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
               return yield* feed.subscribe({ types, sessionId, project: caller.projectId })
 
             if (sessionId !== undefined || Predicate.isTagged(caller, "Remote"))
-              return yield* feed.subscribe({ types, sessionId })
+              return yield* feed.subscribe({ types, sessionId, relayed: Predicate.isTagged(caller, "Remote") })
 
             const relayed = yield* relay.open(feed.item, types)
             const local = yield* feed.subscribe({ types })

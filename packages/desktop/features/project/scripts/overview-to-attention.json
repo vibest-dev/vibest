@@ -31,9 +31,9 @@
   },
   "events": [
     {
-      "t": 0.1,
+      "t": 0.35,
       "type": "tap",
-      "key": "project-h/focus"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     },
     {
       "t": 0.6,
@@ -43,8 +43,9 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
-    "[.elements[] | select(.text == \"How long should somebody stay signed in?\")] | length == 2",
-    "[.elements[] | select(.text == \"Which branch?\")] | length == 1"
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-back\")",
+    "[.elements[] | select(.text == \"How long should somebody stay signed in?\")] | length == 1",
+    "all(.elements[]; .text != \"Which branch?\")"
   ]
 }

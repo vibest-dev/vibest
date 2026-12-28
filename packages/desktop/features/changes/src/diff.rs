@@ -6,24 +6,26 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use rune::{El, col, row, text};
+use rune::{El, col, text};
 use rune_kit::Kit;
-use rune_kit::diff::{Annotation, DiffState, parse};
+use rune_kit::diff::{Annotation, DiffState, LineRef, Side, parse};
 use vibest_client::changes_page::ChangesPage;
-use vibest_client::preview::Content;
+use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
-use vibest_ui::changed::{code_font, diff_view, status_color};
+use vibest_ui::changed::{code_font, diff_view, file_head, status_color};
 use vibest_ui::icons;
+use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, META, META_MEDIUM};
+use vibest_ui::prose::selectable;
+use vibest_ui::reading::remember_lines;
+use vibest_ui::style::{CONTROL_INSET_X, EDGE, INLINE_GAP_TIGHT, TEXT_XS, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
-use crate::list::ROW;
-use crate::{CHANGES, comments, unreadable, with_page};
+use crate::{CHANGES, comments, unread_tone, unreadable, with_page};
 
 /// The lines of the open file.
 pub const LINES: &str = "diff-lines";
@@ -59,14 +61,29 @@ impl Shown {
             self.diff.set_annotations(annotations);
         }
     }
+
+    pub fn is_in_sight(&self, line: LineRef) -> bool {
+        let mut rows = self.diff.visible_rows().filter_map(|row| self.diff.row_meta(row));
+        rows.any(|row| match line.side {
+            Side::Old => row.old_line == Some(line.line),
+            Side::New => row.new_line == Some(line.line),
+        })
+    }
 }
 
 pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let (page, shown) = (&app[&CHANGES].page, &app[&CHANGES].diff);
-    let open = page.open();
-    let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
-        let hint = text("Select a file to see its changes").font(META).color(p.dim);
-        return part().child(note(hint).key("diff-hint"));
+    let open = page.shown();
+    let Some((open, read, file)) = open.and_then(|open| {
+        let read = page.read()?;
+        Some((open, read, read.file(open)?))
+    }) else {
+        let hint = match page.is_late() {
+            true => "Loading this diff…",
+            false => "Select a file to see its changes",
+        };
+        let hint = text(hint).font(TEXT_XS).color(p.muted_foreground);
+        return part().child(at_once(note(hint).key("diff-hint")));
     };
     let state = match file.status {
         FileStatus::Added => "Added",
@@ -74,34 +91,30 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         FileStatus::Deleted => "Deleted",
         FileStatus::Conflicted => "Unmerged",
     };
-    let picture = page.picture().map(|picture| match picture.content() {
-        Content::Message(words) => words.as_str(),
-        _ => "",
-    });
-    let words = if let Some(words) = picture {
-        (!words.is_empty()).then(|| words.to_string())
-    } else if page.is_loading() {
-        Some("Loading this diff…".to_string())
+    let unread = unread_tone(app, p);
+    let said = |words: &str| Some((words.to_string(), p.muted_foreground));
+    let picture = page.picture().map(Preview::content);
+    let words = if let Some(picture) = picture {
+        match picture {
+            Content::Message(words) if !words.is_empty() => said(words),
+            Content::Unread(why) => Some((why.clone(), unread)),
+            _ => None,
+        }
     } else if let Some(problem) = page.unread() {
-        Some(unreadable("this diff", problem))
+        Some((unreadable("this diff", problem), unread))
     } else if shown.diff.files().is_empty() && !shown.patch.is_empty() {
-        Some("Cannot preview this diff".into())
+        said("Cannot preview this diff")
+    } else if shown.more > 0 {
+        said(&format!("… {} more lines", shown.more))
     } else {
-        (shown.more > 0).then(|| format!("… {} more lines", shown.more))
+        None
     };
-    let path = text(file.path.as_str()).font(META_MEDIUM).color(p.foreground);
+    let path = text(file.path.as_str()).font(TEXT_XS_MEDIUM).color(p.foreground);
     let seen = icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(open))
         .on_press(|app: &mut App| with_page(app, |page, _| page.toggle_seen()));
-    let header = row()
+    let header = file_head(None, (state, status_color(file.status, p)), selectable(path), p)
         .key("diff-header")
-        .w_full()
-        .h(ROW)
         .px(EDGE + CONTROL_INSET_X)
-        .gap(INLINE_GAP)
-        .center_y()
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .child(text(state).font(META).color(status_color(file.status, p)))
-        .child(path.truncate_head().grow(1.0).shrink().min_w(0.0))
         .child(seen.build(k).key("changes-seen"));
     let settings = app[&FILES].settings();
     let lines = match picture {
@@ -125,17 +138,21 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
             },
         ),
     };
-    let words = words.map(|words| note(text(words).font(META).color(p.dim).wrap().w_full()).key("diff-note"));
+    let lines = remember_lines(lines, read.key().as_str());
+    let words = words.map(|(words, tone)| {
+        let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
+        at_once(note(words).key("diff-note"))
+    });
     // It ends the lines, or stands in their place.
     let (instead, after) = match shown.diff.files().is_empty() {
         true => (words, None),
         false => (None, words),
     };
-    part()
-        .child(header)
+    let sheet = part()
         .children(instead)
-        .child(part().key(LINES).child(lines))
-        .children(after)
+        .child(part().key(LINES).child(at_once(lines)))
+        .children(after);
+    part().child(header).child(until_turned(sheet, page.is_late()))
 }
 
 fn part() -> El {
@@ -147,5 +164,5 @@ fn note(words: El) -> El {
         .w_full()
         .px(EDGE + CONTROL_INSET_X)
         .py(INLINE_GAP_TIGHT)
-        .child(words)
+        .child(selectable(words))
 }

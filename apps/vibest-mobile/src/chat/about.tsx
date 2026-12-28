@@ -1,6 +1,5 @@
 import { useLive } from "@vibest/app-api/context"
-import { helpersOf, type OpenTodo, todoLines } from "@vibest/app-api/progress"
-import { outputOf } from "@vibest/app-api/step"
+import { helpersOf, type OpenTodo } from "@vibest/app-api/progress"
 import { firstBranch } from "@vibest/state/project-focus"
 import { relativeTime, shownStatus, statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { useRouter } from "expo-router"
@@ -12,17 +11,13 @@ import { ICON_ROW_INSET, ListRow, MARK_ROW_INSET, RowIcon, Section, useSome } fr
 import { TODO_ICONS } from "./content.tsx"
 import { useOpenAgent } from "./context.ts"
 import { Markdown } from "./markdown.tsx"
-import { usePart } from "./part.ts"
 
 const FEW = 8
 
 function Todos({ todo }: { todo: OpenTodo }) {
-  const { data } = usePart(todo.place, "done")
-  const lines = data === undefined ? [{ state: "current" as const, text: todo.words }] : todoLines(outputOf(data))
-
   return (
     <Section inset={ICON_ROW_INSET} title={`To-dos · ${todo.done}`}>
-      {lines.map(({ state, text }, n) => (
+      {todo.todos.map(({ state, text }, n) => (
         <ListRow key={n} leading={<RowIcon name={TODO_ICONS[state]} />} title={text} />
       ))}
     </Section>

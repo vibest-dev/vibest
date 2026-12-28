@@ -32,7 +32,7 @@ export interface ProjectBundle {
   readonly issues: readonly VibestIssue[]
   readonly loadFailed: boolean
   readonly info: Project.Folder | null
-  readonly notes: string | null
+  readonly notes: string | null | undefined
   readonly loadedAt: number
 }
 
@@ -45,7 +45,7 @@ export const loadedBundle = (
   loading: false,
   issues: snap.issues,
   info: snap.info,
-  notes: snap.notes,
+  notes: snap.notes === undefined ? bundle.notes : snap.notes,
   loadFailed: false,
   loadedAt: now,
 })
@@ -75,6 +75,31 @@ export const steadyAgents = (rows: readonly AgentRow[], issues: readonly VibestI
     ({ session: { session: a } }, { session: { session: b } }) =>
       b.createdAt - a.createdAt || a.sessionId.localeCompare(b.sessionId),
   )
+}
+
+const BRANCH_MIN = 80
+
+export interface AgentLine {
+  readonly issues: number
+  readonly branch: boolean
+}
+
+export const agentLine = (
+  room: number,
+  gap: number,
+  issues: readonly number[],
+  more: number,
+  branch: number,
+): AgentLine => {
+  let shown = issues.length
+  let taken = issues.reduce((sum, width) => sum + width + gap, 0)
+
+  while (shown > 0 && taken - gap > room) {
+    if (shown === issues.length) taken += more + gap
+    taken -= issues[--shown]! + gap
+  }
+
+  return { issues: shown, branch: branch > 0 && taken + Math.min(branch, BRANCH_MIN) <= room }
 }
 
 export interface PanelAgent extends AgentCard {

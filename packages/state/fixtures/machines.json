@@ -105,7 +105,7 @@
             "sessionId": "ses_000000000001FixtureFixture",
             "projectId": "prj_000000000001FixtureFixture",
             "parentSessionId": null,
-            "title": "entry",
+            "title": "Plan the release",
             "agent": "coordinator",
             "harness": "pi",
             "provider": null,
@@ -122,7 +122,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799999940000,
+            "createdAt": 1799913660000,
             "activeAt": 1799999940000
           },
           {
@@ -142,7 +142,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799999820000,
+            "createdAt": 1799913720000,
             "activeAt": 1799999820000
           },
           {
@@ -162,7 +162,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799999280000,
+            "createdAt": 1799913780000,
             "activeAt": 1799999280000
           },
           {
@@ -170,7 +170,7 @@
             "sessionId": "ses_000000000006FixtureFixture",
             "projectId": "prj_000000000003FixtureFixture",
             "parentSessionId": null,
-            "title": "entry",
+            "title": "Plan the release",
             "agent": "coordinator",
             "harness": "pi",
             "provider": null,
@@ -187,7 +187,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799982000000,
+            "createdAt": 1799913960000,
             "activeAt": 1799982000000
           },
           {
@@ -195,7 +195,7 @@
             "sessionId": "ses_000000000007FixtureFixture",
             "projectId": "prj_000000000004FixtureFixture",
             "parentSessionId": null,
-            "title": "entry",
+            "title": "Plan the release",
             "agent": "coordinator",
             "harness": "pi",
             "provider": null,
@@ -212,7 +212,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799998200000,
+            "createdAt": 1799914020000,
             "activeAt": 1799998200000
           },
           {
@@ -232,7 +232,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799999700000,
+            "createdAt": 1799914080000,
             "activeAt": 1799999700000
           },
           {
@@ -240,7 +240,7 @@
             "sessionId": "ses_000000000009FixtureFixture",
             "projectId": "prj_000000000005FixtureFixture",
             "parentSessionId": null,
-            "title": "entry",
+            "title": "Plan the release",
             "agent": "coordinator",
             "harness": "pi",
             "provider": null,
@@ -257,7 +257,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799964000000,
+            "createdAt": 1799914140000,
             "activeAt": 1799964000000
           }
         ],
@@ -419,7 +419,7 @@
             "sessionId": "ses_000000000004FixtureFixture",
             "projectId": "prj_000000000002FixtureFixture",
             "parentSessionId": null,
-            "title": "entry",
+            "title": "Plan the release",
             "agent": "coordinator",
             "harness": "pi",
             "provider": null,
@@ -436,7 +436,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799997600000,
+            "createdAt": 1799913840000,
             "activeAt": 1799997600000
           },
           {
@@ -456,7 +456,7 @@
             "task": null,
             "execution": null,
             "state": "running",
-            "createdAt": 1799999880000,
+            "createdAt": 1799913900000,
             "activeAt": 1799999880000
           }
         ],
@@ -668,14 +668,14 @@
               "session": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
               "status": "working",
               "role": "general",
-              "startedBy": "entry",
+              "startedBy": "Plan the release",
               "issues": []
             },
             {
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
               "status": "working",
               "role": "general",
-              "startedBy": "entry",
+              "startedBy": "Plan the release",
               "issues": []
             }
           ],
@@ -684,7 +684,7 @@
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture",
               "status": "idle",
               "role": "general",
-              "startedBy": "entry",
+              "startedBy": "Plan the release",
               "issues": []
             },
             {
@@ -705,7 +705,7 @@
             {
               "kind": "session",
               "id": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
-              "title": "entry",
+              "title": "Plan the release",
               "detail": "",
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
             },
@@ -733,14 +733,14 @@
               "session": "00000000-0000-4000-8000-000000000002:ses_000000000005FixtureFixture",
               "status": "working",
               "role": "general",
-              "startedBy": "entry",
+              "startedBy": "Plan the release",
               "issues": []
             },
             {
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
               "status": "working",
               "role": "general",
-              "startedBy": "entry",
+              "startedBy": "Plan the release",
               "issues": []
             }
           ],
@@ -749,7 +749,7 @@
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000003FixtureFixture",
               "status": "idle",
               "role": "general",
-              "startedBy": "entry",
+              "startedBy": "Plan the release",
               "issues": []
             },
             {
@@ -805,7 +805,7 @@
               "session": "00000000-0000-4000-8000-000000000001:ses_000000000008FixtureFixture",
               "status": "blocked",
               "role": "general",
-              "startedBy": "entry",
+              "startedBy": "Plan the release",
               "issues": []
             }
           ],

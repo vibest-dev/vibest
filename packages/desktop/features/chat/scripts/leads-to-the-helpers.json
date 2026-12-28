@@ -261,14 +261,50 @@
               "type": "dynamic-tool",
               "toolName": "TodoWrite",
               "toolCallId": "toolu_04",
-              "input": null,
+              "input": {
+                "todos": [
+                  {
+                    "content": "Find the wait",
+                    "status": "completed",
+                    "activeForm": "Finding the wait"
+                  },
+                  {
+                    "content": "Cover a wait of zero",
+                    "status": "in_progress",
+                    "activeForm": "Covering a wait of zero"
+                  },
+                  {
+                    "content": "Open a pull request",
+                    "status": "pending",
+                    "activeForm": "Opening a pull request"
+                  }
+                ]
+              },
               "state": "output-available",
-              "output": null,
+              "output": {
+                "newTodos": [
+                  {
+                    "content": "Find the wait",
+                    "status": "completed",
+                    "activeForm": "Finding the wait"
+                  },
+                  {
+                    "content": "Cover a wait of zero",
+                    "status": "in_progress",
+                    "activeForm": "Covering a wait of zero"
+                  },
+                  {
+                    "content": "Open a pull request",
+                    "status": "pending",
+                    "activeForm": "Opening a pull request"
+                  }
+                ]
+              },
               "callProviderMetadata": {
                 "vibest": {
                   "ref": "c41:3000",
                   "size": 210,
-                  "title": "To-dos · Cover a wait of zero · 2 of 3",
+                  "title": "TodoWrite",
                   "kind": "other",
                   "startedAt": 1799999885000,
                   "endedAt": 1799999885000
@@ -351,14 +387,9 @@
   },
   "events": [
     {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-github.com/me/shop"
-    },
-    {
       "t": 0.6,
       "type": "tap",
-      "key": "tab-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+      "key": "project-github.com/me/shop"
     },
     {
       "t": 1.1,
@@ -372,8 +403,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"3 helpers · 2 working\")",
-    "any(.elements[]; .text == \"· 1 needs you\")",
+    "any(.elements[]; .text == \"3 agents · 2 working · 1 needs you\")",
     "any(.elements[]; .key == \"agents\")",
     "any(.elements[]; .key == \"input\" and .focused)"
   ]

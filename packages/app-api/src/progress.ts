@@ -3,7 +3,8 @@ import { agentInbox, inboxRank } from "@vibest/state/project-status"
 import { shownStatus, type VibestSession } from "@vibest/state/vibest-model"
 
 import { count } from "./rows.ts"
-import type { Place, Step, Turn } from "./turns.ts"
+import type { Todo } from "./step-content.ts"
+import type { Turn } from "./turns.ts"
 
 export const helpersOf = (sessions: readonly VibestSession[], agent: VibestSession): readonly VibestSession[] =>
   agentTree(sessions, agent.session)
@@ -34,40 +35,23 @@ export const helpersAtWork = (helpers: readonly VibestSession[]): HelpersAtWork 
 }
 
 export interface OpenTodo {
-  readonly place: Place
+  readonly todos: readonly Todo[]
   readonly words: string
   readonly done: string
 }
 
-const isTodos = (step: Step): boolean => step.state === "done" && /^To-dos( · |$)/.test(step.title)
-
 export const openTodo = (turns: readonly Turn[]): OpenTodo | null => {
   const items = turns.flatMap((turn) => turn.items)
-  const step = items.filter((item) => item.type === "step" && isTodos(item)).at(-1)
+  const step = items.filter((item) => item.type === "step" && item.content?.type === "todos").at(-1)
 
-  if (step?.type !== "step") return null
+  if (step?.type !== "step" || step.content?.type !== "todos") return null
 
+  const { todos } = step.content
   const later = items.slice(items.indexOf(step))
   const asked = later.filter((item) => item.type === "message" && item.from.type === "person").length
-  const [, words, done] = /^To-dos · (.+) · (\d+ of \d+)$/.exec(step.title) ?? []
+  const current = todos.find(({ state }) => state === "current") ?? todos.find(({ state }) => state === "open")
 
-  return asked > 1 || words === undefined || done === undefined ? null : { place: step.place, words, done }
+  return asked > 1 || current === undefined
+    ? null
+    : { todos, words: current.text, done: `${todos.indexOf(current) + 1} of ${todos.length}` }
 }
-
-export interface TodoLine {
-  readonly state: "done" | "current" | "open" | "canceled"
-  readonly text: string
-}
-
-const MARKS = new Map<string, TodoLine["state"]>([
-  ["✓", "done"],
-  ["○", "open"],
-  ["✕", "canceled"],
-])
-
-export const todoLines = (text: string): readonly TodoLine[] =>
-  text.split("\n").flatMap((line) => {
-    const [, mark, words] = /^(\S) (.+)$/.exec(line) ?? []
-
-    return mark === undefined || words === undefined ? [] : [{ state: MARKS.get(mark) ?? "current", text: words }]
-  })

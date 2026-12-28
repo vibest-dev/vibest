@@ -1,12 +1,16 @@
 //! Matching lines, in file order, as written by git grep or grep --null.
 
 pub const LIMIT: usize = 100;
+/// How many letters before a match are kept: more than the widest list shows.
+const BEFORE: usize = 120;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub path: String,
     pub line: usize,
     pub snippet: String,
+    pub start: usize,
+    pub end: usize,
 }
 
 #[derive(Debug, Default)]
@@ -40,13 +44,18 @@ impl Matches {
             }
             let path = path.strip_prefix("./").unwrap_or(path);
             let text = text.trim();
-            let at = text.to_lowercase().find(&query).unwrap_or_default();
-            let start = text.floor_char_boundary(at.saturating_sub(12).min(text.len()));
-            let snippet = text[start..].chars().take(160).collect();
+            let at = text.floor_char_boundary(text.to_lowercase().find(&query).unwrap_or_default());
+            let before = text[..at].char_indices().rev().take(BEFORE).last();
+            let from = before.map_or(0, |(from, _)| from);
+            let snippet: String = text[from..].chars().take(BEFORE + 160).collect();
+            let start = snippet.floor_char_boundary(at - from);
+            let end = snippet.floor_char_boundary(at - from + query.len());
             hits.push(Hit {
                 path: path.into(),
                 line,
                 snippet,
+                start,
+                end,
             });
         }
         Self { hits, more: truncated }
@@ -94,10 +103,28 @@ mod tests {
     }
 
     #[test]
+    fn a_line_is_parted_into_what_stands_before_the_match_the_match_and_after_it() {
+        let parts = |output, query| {
+            let hit = Matches::read(output, query, false).hits.remove(0);
+            let (before, rest) = hit.snippet.split_at(hit.start);
+            let (matched, after) = rest.split_at(hit.end - hit.start);
+            [before, matched, after].map(String::from)
+        };
+        assert_eq!(
+            parts("sign\x001\0  Pickup available at 17:00\n", "17:00"),
+            ["Pickup available at ", "17:00", ""]
+        );
+        assert_eq!(
+            parts("sign\x002\0本店取货时间到 17:00\n", "取货"),
+            ["本店", "取货", "时间到 17:00"]
+        );
+    }
+
+    #[test]
     fn only_an_extra_line_or_a_cut_answer_means_there_is_more() {
         let row = format!("file\0\x31\0{}needle\n", "字".repeat(200));
         let full = Matches::read(&row.repeat(LIMIT), "needle", false);
-        assert_eq!(full.hits[0].snippet, "字字字字needle");
+        assert_eq!(full.hits[0].snippet, "字".repeat(BEFORE) + "needle");
         assert!(!full.more);
         let longer = Matches::read(&row.repeat(LIMIT + 1), "needle", false);
         assert_eq!(longer.hits.len(), LIMIT);

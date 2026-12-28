@@ -1,35 +1,41 @@
 import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, View } from "gpui-kit"
-import { nextCommand } from "herdr"
+import { checking, nextCommand } from "herdr"
 
 import { processContextAction } from "../../shared/context-menu.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { isKeyCopy } from "../../shared/key-copy.ts"
-import { followPendingLaunch, followProjects, followSpace, hubPage } from "../../shared/session-ui.ts"
-import { switcherClosed } from "../../shared/switcher-signal.ts"
+import { ProjectPage } from "../../shared/project-page.ts"
+import { followNavigation, followPendingLaunch, followProjects, followSpace, hubPage } from "../../shared/session-ui.ts"
+import { openSwitcher, stepSwitcher, SWITCHER_CLOSED } from "../../shared/switcher-signal.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { viewState } from "../../shared/view-state.ts"
+import { FirstStartFollower } from "./first-start.ts"
 import { ProjectsView } from "./projects-view.ts"
 import { Projects } from "./projects.ts"
-import { followSwitch, listRevealIndex, revealed, SidebarView, sidebarCommand } from "./sidebar.ts"
+import { listReveal, openPlace, type Reveal, revealed, type SidebarScroll, SidebarView } from "./sidebar.ts"
 import Spaces from "./spaces.js"
 
 export default class Sidebar extends View {
   projects: Projects
   spaces: Spaces
-  scroll: ScrollHandle
-  revealedAt: number
+  firstStart: FirstStartFollower
+  scroll: SidebarScroll
+  revealedKey: string | null
   listHeight: number
   cx: AsyncContext
   moving = new Set<string>()
+  page = new ProjectPage()
+  switcherOpen = false
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.projects = new Projects()
     this.projects.init(cx)
-    this.scroll = ScrollHandle.new()
-    this.revealedAt = -1
+    this.scroll = { pinned: ScrollHandle.new(), lists: ScrollHandle.new() }
+    this.revealedKey = null
     this.listHeight = 0
     this.cx = cx
+    this.firstStart = new FirstStartFollower(cx)
 
     if (!isKeyCopy()) {
       this.spaces = new Spaces()
@@ -38,14 +44,29 @@ export default class Sidebar extends View {
       return
     }
 
-    switcherClosed(null)
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)
     })
   }
 
   command(name: string, cx: Context): void {
-    if (sidebarCommand(name)) return
+    if (name === "switch" || name === "switch-back") {
+      const by = name === "switch" ? 1 : -1
+
+      if (this.switcherOpen) stepSwitcher(by)
+      else openSwitcher(by)
+
+      this.switcherOpen = true
+
+      return
+    }
+
+    if (name.startsWith(SWITCHER_CLOSED)) {
+      this.switcherOpen = false
+      openPlace(name.slice(SWITCHER_CLOSED.length), projectGroups(this.projects.feed.state), cx)
+
+      return
+    }
 
     this.projects.command(name, cx)
   }
@@ -55,11 +76,16 @@ export default class Sidebar extends View {
       const state = this.projects.feed.state
       const groups = projectGroups(state)
 
-      followSwitch(groups, this.cx)
       processContextAction(groups, state.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
+      followNavigation(groups, state, this.page)
       followProjects(groups, this.moving, this.cx)
       followSpace()
+
+      if (!checking()) {
+        this.projects.followAdded(groups)
+        this.firstStart.follow(groups, state)
+      }
 
       return div()
     }
@@ -67,18 +93,12 @@ export default class Sidebar extends View {
     const frame = this.projects.sync()
     const spaceList = this.spaces.render()
 
-    const revealIndex = listRevealIndex(
-      frame.groups.length,
-      frame.linkRows.length,
-      frame.projectIndex,
-      spaceList.activeAt,
-    )
+    const reveal = listReveal(frame.rows, frame.linkRows.length, spaceList.activeAt)
 
-    this.revealedAt = revealed(this.scroll, this.revealedAt, revealIndex)
+    this.revealedKey = revealed(this.scroll, this.revealedKey, reveal)
 
     const theme = themeColors()
     const projectsView = new ProjectsView(theme, this.projects)
-    const parts = projectsView.section(frame.groups, frame.linkRows, frame.note)
 
     const counts = viewState.hubCounts.get()
     const page = hubPage()
@@ -90,24 +110,23 @@ export default class Sidebar extends View {
 
     return new SidebarView(theme).render(
       hubRows,
-      parts.header,
-      parts.projectRows,
-      parts.links,
+      projectsView.list(frame.rows, frame.linkRows, frame.note, frame.connected, frame.noteLeadsToPage),
       spaceList,
       this.scroll,
-      (height, cx) => this.resized(height, revealIndex, cx),
+      (height, cx) => this.resized(height, reveal, cx),
       (held, cx) => this.projects.watchCtrl(held, cx),
+      (on) => this.projects.hoverSidebar(on),
     )
   }
 
-  resized(height: number, revealIndex: number, cx: Context): void {
+  resized(height: number, reveal: Reveal, cx: Context): void {
     if (height === this.listHeight) return
 
     this.listHeight = height
 
-    if (revealIndex < 0) return
+    if (reveal.index < 0 || reveal.pinned) return
 
-    this.scroll.scroll_to_item(revealIndex)
+    this.scroll.lists.scroll_to_item(reveal.index)
     cx.notify()
   }
 }

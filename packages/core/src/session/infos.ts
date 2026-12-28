@@ -2,8 +2,8 @@ import { messageOf } from "@vibest/schema/error"
 import type { Session as SessionSchema } from "@vibest/schema/session"
 import { Text } from "@vibest/schema/text"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Equal, FileSystem, Layer, Path } from "effect"
-import { ChildProcessSpawner } from "effect/process"
+import { Context, Effect, FileSystem, Layer, type Path } from "effect"
+import type { ChildProcessSpawner } from "effect/process"
 
 import { Bus, SessionGitChanged } from "../bus.ts"
 import { archived, executionStateOf, exitedAt, harnessIdOf, type SessionRow, terminalOf } from "../database/rows.ts"
@@ -84,24 +84,34 @@ export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
   const self = yield* Identity.Service
   const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const git = yield* Git.Service
 
-  const oneRepository = (projectId: string) =>
+  const gitEnv = yield* Effect.context<
+    FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Git.Service
+  >()
+
+  let gitEpoch = 0
+
+  const oneRepository = (projectId: string, cache?: Map<string, boolean>) =>
     Effect.gen(function* () {
+      const hit = cache?.get(projectId)
+
+      if (hit !== undefined) return hit
       const directory = yield* projectStore.projectDirectory(projectId)
       const repositories = yield* projectStore.projectRemote(projectId)
 
-      if (directory === undefined || repositories.length !== 1) return undefined
-      const root = repositories[0]!.path
+      const single =
+        directory !== undefined &&
+        repositories.length === 1 &&
+        (yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))) === repositories[0]!.path
 
-      return (yield* fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))) === root ? root : undefined
+      cache?.set(projectId, single)
+
+      return single
     })
 
-  const readGit = (session: SessionRow, worktree: string) =>
+  const readGit = (projectId: string, worktree: string, oneRepoCache?: Map<string, boolean>) =>
     Effect.gen(function* () {
-      if ((yield* oneRepository(session.projectId)) !== undefined) return knownGit(yield* gitState(worktree))
+      if (yield* oneRepository(projectId, oneRepoCache)) return knownGit(yield* gitState(worktree))
 
       const repos = yield* workspaceGit(worktree)
 
@@ -121,15 +131,11 @@ export const make = Effect.gen(function* () {
       return knownGit(yield* gitState(worktree))
     }).pipe(Effect.catch((error) => Effect.succeed(unreadableGit(messageOf(error)))))
 
-  const gitOf = Effect.fn("Session.git")(
-    (session: SessionRow) =>
-      sessionStore
-        .sessionDirectory(session.id)
-        .pipe(Effect.flatMap((worktree) => (worktree ? readGit(session, worktree) : Effect.succeed(null)))),
-    Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.provideService(Path.Path, path),
-    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-    Effect.provideService(Git.Service, git),
+  const gitOf = Effect.fn("Session.git")((session: SessionRow) =>
+    sessionStore.sessionDirectory(session.id).pipe(
+      Effect.flatMap((worktree) => (worktree ? readGit(session.projectId, worktree) : Effect.succeed(null))),
+      Effect.provideContext(gitEnv),
+    ),
   )
 
   const statusNow = (row: SessionRow) => {
@@ -147,17 +153,21 @@ export const make = Effect.gen(function* () {
     git: sessionGit,
   })
 
+  const publishStatus = (row: SessionRow, sessionGit: SessionSchema.Git | null, epoch: number) =>
+    Effect.gen(function* () {
+      if (!archived(row) && (yield* sessionLive.setGit(row.id, sessionGit, epoch)))
+        yield* bus.publish(SessionGitChanged, { sessionId: row.id })
+
+      return statusOf(row, sessionGit)
+    })
+
   const readStatus = (before: SessionRow) =>
     Effect.gen(function* () {
+      const epoch = ++gitEpoch
       const sessionGit = yield* gitOf(before)
       const row = (yield* sessionStore.getSession(before.id)) ?? before
 
-      if (!archived(row) && !Equal.equals(sessionGit, yield* sessionLive.git(row.id))) {
-        yield* sessionLive.setGit(row.id, sessionGit)
-        yield* bus.publish(SessionGitChanged, { sessionId: row.id })
-      }
-
-      return statusOf(row, sessionGit)
+      return yield* publishStatus(row, sessionGit, epoch)
     })
 
   const infos = (rows: ReadonlyArray<SessionRow>, waiting: ReadonlySet<string>) =>
@@ -166,42 +176,35 @@ export const make = Effect.gen(function* () {
       const briefs = yield* sessionStore.sessionBriefs(ids)
       const edges = yield* sessionStore.sessionEdges(ids)
 
-      return yield* Effect.forEach(
-        rows,
-        (row) =>
-          sessionStore.sessionDirectory(row.id).pipe(
-            Effect.map((stored): SessionSchema.Info => {
-              const directory = stored ?? ""
-              const inUse = harnessStates.of(row.id).model
+      return rows.map((row): SessionSchema.Info => {
+        const brief = briefs.get(row.id)
+        const inUse = harnessStates.of(row.id).model
 
-              return {
-                sessionId: row.id,
-                environmentId: self.id,
-                projectId: row.projectId,
-                parentSessionId: row.parentSessionId,
-                ...(row.remoteParent !== null && { remoteParent: row.remoteParent }),
-                title: row.title,
-                agent: row.agent,
-                harness: row.choice.harness,
-                provider: inUse === undefined ? row.choice.provider : inUse.providerId,
-                model: inUse?.id ?? row.choice.model,
-                variant: inUse?.variant ?? null,
-                runtime: row.choice.runtime,
-                ...(row.process?.routing && { routing: row.process.routing }),
-                directory,
-                terminal: terminalOf(row),
-                to: edges.get(row.id) ?? [],
-                task: taskOf(briefs.get(row.id)?.task ?? null),
-                execution: executionOf(row),
-                state: stateOf(row, waiting.has(row.id)),
-                needs: needsOf(row, statusNow(row)),
-                createdAt: row.createdAt,
-                activeAt: row.lastActiveAt,
-              }
-            }),
-          ),
-        { concurrency: LIST_CONCURRENCY },
-      )
+        return {
+          sessionId: row.id,
+          environmentId: self.id,
+          projectId: row.projectId,
+          parentSessionId: row.parentSessionId,
+          ...(row.remoteParent !== null && { remoteParent: row.remoteParent }),
+          title: row.title,
+          agent: row.agent,
+          harness: row.choice.harness,
+          provider: inUse === undefined ? row.choice.provider : inUse.providerId,
+          model: inUse?.id ?? row.choice.model,
+          variant: inUse?.variant ?? null,
+          runtime: row.choice.runtime,
+          ...(row.process?.routing && { routing: row.process.routing }),
+          directory: brief?.directory ?? "",
+          terminal: terminalOf(row),
+          to: edges.get(row.id) ?? [],
+          task: taskOf(brief?.task ?? null),
+          execution: executionOf(row),
+          state: stateOf(row, waiting.has(row.id)),
+          needs: needsOf(row, statusNow(row)),
+          createdAt: row.createdAt,
+          activeAt: row.lastActiveAt,
+        }
+      })
     })
 
   const get = Effect.fn("Session.get")(function* (id: SessionSchema.Id) {
@@ -244,8 +247,45 @@ export const make = Effect.gen(function* () {
 
   const statuses = Effect.fn("Session.statuses")((filter: SessionFilter = {}) =>
     rowsOf(filter).pipe(
-      Effect.flatMap(({ rows }) => Effect.forEach(rows, readStatus, { concurrency: LIST_CONCURRENCY })),
-      Effect.map((all): SessionSchema.Statuses => Object.fromEntries(all.map((status) => [status.sessionId, status]))),
+      Effect.flatMap(({ rows }) =>
+        Effect.gen(function* () {
+          if (rows.length === 0) return {} satisfies SessionSchema.Statuses
+          const briefs = yield* sessionStore.sessionBriefs(rows.map((row) => row.id))
+          const directoryOf = (row: SessionRow) => briefs.get(row.id)?.directory ?? ""
+          const groups = Map.groupBy(rows, (row) => (directoryOf(row) ? `${row.projectId}\0${directoryOf(row)}` : ""))
+          const oneRepoCache = new Map<string, boolean>()
+
+          const chunks = yield* Effect.forEach(
+            [...groups.values()],
+            (group) =>
+              Effect.gen(function* () {
+                const epoch = ++gitEpoch
+                const worktree = directoryOf(group[0]!)
+
+                const sessionGit = worktree
+                  ? yield* readGit(group[0]!.projectId, worktree, oneRepoCache).pipe(Effect.provideContext(gitEnv))
+                  : null
+
+                const byId = new Map(
+                  (yield* sessionStore.listSessions({
+                    ids: group.map((r) => r.id),
+                    stopped: true,
+                    archived: true,
+                  })).map((row) => [row.id, row]),
+                )
+
+                return yield* Effect.forEach(group, (before) =>
+                  publishStatus(byId.get(before.id) ?? before, sessionGit, epoch).pipe(
+                    Effect.map((status): readonly [string, SessionSchema.Status] => [before.id, status]),
+                  ),
+                )
+              }),
+            { concurrency: LIST_CONCURRENCY },
+          )
+
+          return Object.fromEntries(chunks.flat()) satisfies SessionSchema.Statuses
+        }),
+      ),
     ),
   )
 

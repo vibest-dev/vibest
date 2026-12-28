@@ -406,7 +406,7 @@ export const make = Effect.gen(function* () {
         message: `workflow.run: this session belongs to workflow run ${above}, whose agents start no workflow`,
         action: "Do the work yourself or start agents with vibest run; nothing was done.",
       })
-    const problem = script.check(code)
+    const problem = yield* script.check(code)
 
     if (problem !== undefined)
       return yield* new Workflow.InvalidWorkflow({ codeFile, message: `${codeFile}: ${problem}` })

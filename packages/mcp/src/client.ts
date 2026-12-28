@@ -16,13 +16,9 @@ import {
   type AuthProvider,
   type CallToolResult as SdkCallToolResult,
   type FetchLike,
-  type GetPromptResult,
   type Implementation,
   type JSONRPCMessage,
-  type Prompt,
   type ReadResourceResult,
-  type Resource,
-  type ResourceTemplateType,
   type Tool as SdkTool,
   type Transport,
   type VersionNegotiationOptions,
@@ -123,9 +119,7 @@ const JsonObjectSchema = Schema.Record(Schema.String, Schema.Json)
 const decodeJsonObject = Schema.decodeUnknownOption(JsonObjectSchema)
 const decodeJson = Schema.decodeUnknownOption(Schema.Json)
 
-export type { GetPromptResult, Prompt, ReadResourceResult, Resource }
-
-export type ResourceTemplate = ResourceTemplateType
+export type { ReadResourceResult }
 
 export interface Tool {
   readonly name: string
@@ -166,14 +160,7 @@ export interface Connection {
   readonly instructions: string | undefined
   readonly capabilities: Mcp.ServerCapabilities
   readonly tools: () => Effect.Effect<ToolListResult, Error>
-  readonly prompts: () => Effect.Effect<ReadonlyArray<Prompt>, Error>
-  readonly resources: () => Effect.Effect<ReadonlyArray<Resource>, Error>
-  readonly resourceTemplates: () => Effect.Effect<ReadonlyArray<ResourceTemplateType>, Error>
   readonly readResource: (input: { readonly uri: string }) => Effect.Effect<ReadResourceResult | undefined, Error>
-  readonly prompt: (input: {
-    readonly name: string
-    readonly args?: Readonly<Record<string, string>> | undefined
-  }) => Effect.Effect<GetPromptResult, Error>
   readonly callTool: (input: {
     readonly name: string
     readonly args?: Schema.JsonObject | undefined
@@ -183,7 +170,6 @@ export interface Connection {
   readonly onClose: (callback: (reason: string) => void) => void
   readonly onSessionExpired: (callback: () => void) => void
   readonly onToolsChanged: (callback: () => void) => void
-  readonly onPromptsChanged: (callback: () => void) => void
   readonly onResourcesChanged: (callback: () => void) => void
 }
 
@@ -327,7 +313,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
 
   const timeout = resolvedConfig.type === "attached" ? undefined : resolvedConfig.timeout
   const protocol = resolvedConfig.type === "attached" ? "legacy" : resolvedConfig.protocol
-  const changed = { tools: () => {}, prompts: () => {}, resources: () => {} }
+  const changed = { tools: () => {}, resources: () => {} }
 
   const listChanged = (key: keyof typeof changed) => ({
     autoRefresh: false,
@@ -389,7 +375,6 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
       ...(versionNegotiation !== undefined && { versionNegotiation }),
       listChanged: {
         tools: listChanged("tools"),
-        prompts: listChanged("prompts"),
         resources: listChanged("resources"),
       },
     })
@@ -620,8 +605,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
         Effect.tapError((error) => Effect.logWarning(`failed to ${what}`, { server, error: error.message })),
       )
 
-    const advertised = (capability: "tools" | "prompts" | "resources") =>
-      Boolean(client.getServerCapabilities()?.[capability])
+    const advertised = (capability: "tools" | "resources") => Boolean(client.getServerCapabilities()?.[capability])
 
     const serverCapabilities = client.getServerCapabilities()
     const hasEvents = Boolean(options.events && serverCapabilities?.extensions?.[EVENTS_EXTENSION])
@@ -792,24 +776,6 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
               }),
             )
           : Effect.succeed({ tools: [] }),
-      prompts: () =>
-        advertised("prompts")
-          ? list("list MCP prompts", (signal) => client.listPrompts(undefined, { ...catalog, signal })).pipe(
-              Effect.map((r) => r.prompts),
-            )
-          : Effect.succeed([]),
-      resources: () =>
-        advertised("resources")
-          ? list("list MCP resources", (signal) => client.listResources(undefined, { ...catalog, signal })).pipe(
-              Effect.map((r) => r.resources),
-            )
-          : Effect.succeed([]),
-      resourceTemplates: () =>
-        advertised("resources")
-          ? list("list MCP resource templates", (signal) =>
-              client.listResourceTemplates(undefined, { ...catalog, signal }),
-            ).pipe(Effect.map((r) => r.resourceTemplates))
-          : Effect.succeed([]),
       readResource: (input) => {
         if (!advertised("resources") && !hasSkills) return Effect.succeed(undefined)
 
@@ -817,13 +783,6 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
           client.readResource({ uri: input.uri }, { signal, timeout: execution }),
         )
       },
-      prompt: (input) =>
-        request("get MCP prompt", (signal) =>
-          client.getPrompt(
-            { name: input.name, arguments: input.args ? { ...input.args } : {} },
-            { signal, timeout: execution },
-          ),
-        ),
       callTool: (input) => {
         const call = Effect.tryPromise({
           try: (signal) =>
@@ -860,9 +819,6 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
       },
       onToolsChanged: (callback) => {
         changed.tools = callback
-      },
-      onPromptsChanged: (callback) => {
-        changed.prompts = callback
       },
       onResourcesChanged: (callback) => {
         changed.resources = callback

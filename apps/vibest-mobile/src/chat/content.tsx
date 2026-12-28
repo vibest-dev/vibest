@@ -1,5 +1,4 @@
-import type { TodoLine } from "@vibest/app-api/progress"
-import { contentOf, type StepContent } from "@vibest/app-api/step"
+import { contentOf, type StepContent, type Todo } from "@vibest/app-api/step-content"
 import type { Step } from "@vibest/app-api/turns"
 import { StyleSheet, View } from "react-native"
 
@@ -10,19 +9,40 @@ import { Markdown } from "./markdown.tsx"
 import { usePart } from "./part.ts"
 import { Spinner } from "./spinner.tsx"
 
-export const TODO_ICONS: Readonly<Record<TodoLine["state"], IconName>> = {
+export const TODO_ICONS: Readonly<Record<Todo["state"], IconName>> = {
   done: ICONS.answered,
   current: ICONS.play,
   open: ICONS.open,
   canceled: ICONS.close,
 }
 
-function Drawn({ content }: { content: StepContent }) {
+function Plan({ step }: { step: Step }) {
+  const theme = useTheme()
+  const { data, isPending, refetch } = usePart(step.place, step.state)
+
+  if (isPending) return <Spinner style={styles.wait} />
+  const content = data?.type === "dynamic-tool" ? contentOf(step.harness, data) : null
+
+  if (content?.type === "plan" && content.text !== null) return <Markdown text={content.text} />
+
+  return (
+    <View style={styles.unread}>
+      <Txt color={theme.mutedForeground} kind="subhead">
+        Couldn't load this step
+      </Txt>
+      <Button kind="secondary" onPress={() => void refetch()} small>
+        Try again
+      </Button>
+    </View>
+  )
+}
+
+function Drawn({ content, step }: { content: StepContent; step: Step }) {
   const theme = useTheme()
 
   switch (content.type) {
     case "plan":
-      return <Markdown text={content.text} />
+      return <Plan step={step} />
     case "todos":
       return content.todos.map(({ state, text }, n) => (
         <View key={n} style={styles.todo}>
@@ -37,13 +57,13 @@ function Drawn({ content }: { content: StepContent }) {
         </View>
       ))
     case "answers":
-      return content.answers.map(({ question, answer }, n) => (
+      return content.answers.map(({ question, choices, answer }, n) => (
         <View key={n}>
           <Txt color={theme.mutedForeground} kind="subhead" selectable>
             {question}
           </Txt>
           <Txt kind="subhead" selectable>
-            {answer === "" ? "Not answered" : answer}
+            {[...choices.map((choice) => `• ${choice}`), answer === "" ? "Not answered" : answer].join("\n")}
           </Txt>
         </View>
       ))
@@ -51,27 +71,9 @@ function Drawn({ content }: { content: StepContent }) {
 }
 
 export function Content({ step }: { step: Step }) {
-  const theme = useTheme()
-  const { data, isPending, refetch } = usePart(step.place, step.state)
-
-  if (isPending) return <Spinner style={styles.wait} />
-  const content = data === undefined ? null : contentOf(data)
-
-  if (content === null)
-    return (
-      <View style={styles.unread}>
-        <Txt color={theme.mutedForeground} kind="subhead">
-          Couldn't load this step
-        </Txt>
-        <Button kind="secondary" onPress={() => void refetch()} small>
-          Try again
-        </Button>
-      </View>
-    )
-
-  return (
+  return step.content === null ? null : (
     <View style={styles.content}>
-      <Drawn content={content} />
+      <Drawn content={step.content} step={step} />
     </View>
   )
 }

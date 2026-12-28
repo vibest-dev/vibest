@@ -22,8 +22,7 @@ ENV HOME=/home/daytona \
 RUN mkdir -p ~/.local/bin ~/tools/hc ~/tools/zig \
   && curl -fsSL https://github.com/jdx/mise/releases/download/v2026.12.6/mise-v2026.12.6-linux-x64 -o ~/.local/bin/mise && chmod +x ~/.local/bin/mise \
   && git config --global user.email check@example.com && git config --global user.name check && git config --global init.defaultBranch main
-# The branch the client is worked on.
-RUN git clone -q --depth 1 --branch desktop/rune --recurse-submodules --shallow-submodules https://github.com/vibest-dev/vibest \
+RUN git clone -q --depth 1 --recurse-submodules --shallow-submodules https://github.com/vibest-dev/vibest \
   && cd vibest && mise install && pnpm install --frozen-lockfile
 RUN cd vibest \
   && curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
@@ -39,5 +38,5 @@ RUN cd vibest/packages/desktop/vendor/ghostty \
 RUN cd vibest/packages/desktop \
   && rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2) \
   && cargo install --locked --quiet --git https://github.com/anomalyco/rune --rev "$rune" rune-cli \
-  && bash scripts/rune.sh && cargo build --locked --quiet -p vibest-desktop
+  && cargo build --locked --quiet -p vibest-desktop
 RUN cd vibest && pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout

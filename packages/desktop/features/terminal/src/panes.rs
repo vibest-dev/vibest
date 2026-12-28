@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::PathBuf;
 
-use rune::{Cx, El, Family, OptionAsAlt, RetainedRegion, Tx, Waker, el};
+use rune::{Cx, Drag, El, Family, OptionAsAlt, RetainedRegion, Tx, Waker, el};
 use rune_kit::KitCx as _;
 use serde_json::{Value, json};
 use vibest_api::Target;
@@ -19,9 +19,9 @@ use vibest_client::settings::files::FILES;
 use vibest_client::settings::{self, OptionKey};
 use vibest_client::store::{PaneId, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::identity::RowId;
 use vibest_state::model::{Session, is_disconnected};
 use vibest_state::right_clicks;
-use vibest_state::split_layout::terminal_of;
 use vibest_terminal::keyboard;
 use vibest_terminal::place::Place;
 use vibest_terminal::session::{Command, Look, Status, Terminal};
@@ -37,9 +37,9 @@ const RIGHT_CLICKS: &str = "rightClicksToProgram";
 #[derive(Default)]
 struct Panes {
     waker: Option<Waker>,
-    open: BTreeMap<String, Pane>,
+    open: BTreeMap<RowId, Pane>,
     /// The panes that were drawn and have nothing here yet.
-    asked: RefCell<BTreeSet<String>>,
+    asked: RefCell<BTreeSet<RowId>>,
     /// How a terminal looks as the window was last drawn, and the size of its cell in device pixels.
     look: RefCell<Option<(Look, (u32, u32))>>,
     has_new_look: Cell<bool>,
@@ -49,12 +49,12 @@ struct Panes {
     /// What the person can see of the panes, as vibestd was last told of it.
     seen: Vec<Seen>,
     /// The pane whose terminal takes the keyboard once it is drawn.
-    chosen: Option<String>,
+    chosen: Option<RowId>,
     /// [`crate::next`] is drawn and has the keyboard, for a pane that is still to be opened.
     waits: bool,
     /// The pane that was opened last, until a terminal takes the keyboard.
-    opened: Option<String>,
-    look_into: Option<fn(&mut App, &str)>,
+    opened: Option<RowId>,
+    look_into: Option<fn(&mut App, &RowId)>,
 }
 
 static PANES: Slot<Panes> = Slot::new();
@@ -101,13 +101,13 @@ pub fn register(app: &mut Builder) {
 }
 
 /// Hands over what looks into another terminal, by the key of its pane, before the window opens.
-pub fn join(app: &mut App, look_into: fn(&mut App, &str)) {
+pub fn join(app: &mut App, look_into: fn(&mut App, &RowId)) {
     app[&PANES].look_into = Some(look_into);
 }
 
 /// The terminal of the pane with this key, in this size. It is opened when it is drawn first, stays attached while the
 /// pane has a place, and is closed after that. While the pane shows a conversation, it is only attached.
-pub fn pane(app: &App, cx: &mut Cx<App>, key: &str, size: (f32, f32)) -> El {
+pub fn pane(app: &App, cx: &mut Cx<App>, key: &RowId, size: (f32, f32)) -> El {
     let room = el().size(size.0, size.1);
     let panes = &app[&PANES];
     let Some(pane) = panes.open.get(key) else {
@@ -130,8 +130,17 @@ pub fn pane(app: &App, cx: &mut Cx<App>, key: &str, size: (f32, f32)) -> El {
     room.children(terminal).children(still).child(mark)
 }
 
+/// A press or a drag on the room around the terminal of this pane, `inset` wide at each side, as one on the terminal.
+pub fn press_around(app: &mut App, key: &RowId, inset: f32, drag: &mut Drag, tx: &mut Tx) {
+    let Some(id) = app[&PANES].open.get(key).and_then(|pane| pane.id.clone()) else {
+        return;
+    };
+    let (x, y) = app[&TERMINALS].settings.padding;
+    crate::pressed(app, &id, (inset + x, inset + y), drag, tx);
+}
+
 /// The person chose the pane with this key: its terminal takes the keyboard.
-pub fn choose(app: &mut App, key: &str, tx: &mut Tx) {
+pub fn choose(app: &mut App, key: &RowId, tx: &mut Tx) {
     app[&PANES].chosen = Some(key.to_owned());
     give_keyboard(app, tx);
 }
@@ -153,12 +162,12 @@ pub fn is_waiting(app: &App) -> bool {
 }
 
 /// The pane with this key is what the person asked for: its terminal gets what was typed since.
-pub fn opened(app: &mut App, key: String) {
+pub fn opened(app: &mut App, key: RowId) {
     app[&PANES].opened = Some(key);
 }
 
 /// The number the store knows a pane by.
-pub fn number(key: &str) -> PaneId {
+pub fn number(key: &RowId) -> PaneId {
     let mut hasher = DefaultHasher::new();
     key.hash(&mut hasher);
     hasher.finish()
@@ -199,11 +208,11 @@ impl Pane {
     }
 
     /// Goes to the terminal its session is in now, and reads the session's screen while it has none in reach.
-    fn follow(&mut self, key: &str, app: &mut App, look: &Look) {
+    fn follow(&mut self, key: &RowId, app: &mut App, look: &Look) {
         self.last.take();
         let store = &app[&STORE];
         let session = store.session_at(key);
-        if session.is_none() && terminal_of(key).is_none() {
+        if session.is_none() && key.address().is_none() {
             // Its last screen stays.
             return;
         }
@@ -263,7 +272,7 @@ impl Pane {
 
     /// Whether it shows its session as it is now. The last picture of a terminal or of a machine that is away does not
     /// count, unless the session has no terminal any more.
-    fn shows_now(&self, key: &str, app: &App) -> bool {
+    fn shows_now(&self, key: &RowId, app: &App) -> bool {
         let store = &app[&STORE];
         let Some(session) = store.session_at(key).filter(|_| self.drawn.is_mounted()) else {
             return false;
@@ -289,7 +298,7 @@ fn id_of(place: &Place, store: &Store) -> String {
 
 /// Where relative paths in a terminal start: the folder it is in now, or that of its session. Paths on another machine
 /// lead nowhere here.
-fn folder(key: &str, session: Option<&Session>, store: &Store) -> Option<PathBuf> {
+fn folder(key: &RowId, session: Option<&Session>, store: &Store) -> Option<PathBuf> {
     let here = store.address_of(key).filter(|address| !address.contains('/'));
     let now = here.and_then(|address| Some(PathBuf::from(store.terminals()?.folder(&address)?)));
     now.or_else(|| {
@@ -384,7 +393,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
 
 /// Has every pane go to the terminal its session is in now. A pane that is not drawn stays as long as it has a place.
 fn follow(app: &mut App, look: &Look) {
-    let ids = |panes: &BTreeMap<String, Pane>| -> BTreeSet<String> {
+    let ids = |panes: &BTreeMap<RowId, Pane>| -> BTreeSet<String> {
         panes.values().filter_map(|pane| pane.id.clone()).collect()
     };
     let mut panes = std::mem::take(&mut app[&PANES].open);
@@ -409,7 +418,7 @@ fn follow(app: &mut App, look: &Look) {
 }
 
 /// The pane that has a terminal.
-fn key_of(app: &App, id: &str) -> Option<String> {
+fn key_of(app: &App, id: &str) -> Option<RowId> {
     let mut panes = app[&PANES].open.iter();
     let (key, _) = panes.find(|(_, pane)| pane.id.as_deref() == Some(id))?;
     Some(key.clone())

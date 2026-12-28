@@ -127,6 +127,7 @@ export const make = Effect.gen(function* () {
     reason: string,
     extra?: Pick<SettlePatch, "failures" | "lastRunAt">,
     cause: AutomationNotice.Cause = "run",
+    refused?: Automation.Target,
   ) {
     const wasPaused = (yield* store.getRow(row.id))?.status === "paused"
 
@@ -147,7 +148,7 @@ export const make = Effect.gen(function* () {
     if (wasPaused || paused === undefined || paused.status !== "paused" || paused.lastOutput !== reason) return
     const info = toInfo(paused)
 
-    yield* notifyPaused(info, reason, now, cause)
+    yield* notifyPaused(info, reason, now, cause, refused)
   })
 
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
@@ -240,6 +241,7 @@ export const make = Effect.gen(function* () {
     outcome: Extract<AutomationCode.Outcome, { readonly ok: false }>,
     manual: boolean,
     cause: AutomationNotice.Cause = "run",
+    refused?: Automation.Target,
   ) {
     const ended = yield* Clock.currentTimeMillis
     const strikes = row.failures + 1
@@ -247,7 +249,7 @@ export const make = Effect.gen(function* () {
     const formatOutput = (prefix = "") => kept(row, prefix + reason)
 
     if (info.trigger.type === "event") {
-      yield* pauseWith(row, now, yield* formatOutput(), { failures: strikes, lastRunAt: now }, cause)
+      yield* pauseWith(row, now, yield* formatOutput(), { failures: strikes, lastRunAt: now }, cause, refused)
 
       return
     }
@@ -277,6 +279,7 @@ export const make = Effect.gen(function* () {
       yield* formatOutput(outcome.invalid ? "Paused: " : `Paused after ${strikes} failed runs: `),
       { failures: strikes, lastRunAt: now },
       cause,
+      refused,
     )
   })
 
@@ -326,12 +329,13 @@ export const make = Effect.gen(function* () {
 
       const target = checked.success
 
+      const previous = options?.event || options?.manual ? null : row.lastMessageId
+
       if (
-        !options?.event &&
-        !options?.manual &&
-        target.type === "send" &&
-        row.lastMessageId !== null &&
-        (yield* store.hasPendingInboxMessage(target.sessionId, row.lastMessageId, info.actor))
+        previous !== null &&
+        (yield* target.type === "send"
+          ? store.hasPendingInboxMessage(target.sessionId, previous, info.actor)
+          : store.hasUnfinishedRun(info.projectId, previous))
       ) {
         const ended = yield* Clock.currentTimeMillis
 
@@ -415,6 +419,7 @@ export const make = Effect.gen(function* () {
           },
           options?.manual === true,
           "target",
+          send.target,
         )
 
         return
@@ -435,6 +440,7 @@ export const make = Effect.gen(function* () {
           },
           options?.manual === true,
           "target",
+          send.target,
         )
 
         return

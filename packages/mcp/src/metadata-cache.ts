@@ -38,31 +38,34 @@ export interface FingerprintInput {
   readonly credentialId?: string | undefined
 }
 
-export const computeFingerprint = (input: FingerprintInput): string => {
-  const config = input.config
+export const serverIdentity = (input: FingerprintInput) =>
+  input.config.type === "local"
+    ? {
+        type: "local" as const,
+        command: input.config.command,
+        resolvedCwd: input.resolvedCwd ?? null,
+        envFingerprint: McpSecrets.fingerprintSecret(input.config.environment),
+      }
+    : {
+        type: "remote" as const,
+        url: input.config.url,
+        headerFingerprint: McpSecrets.fingerprintSecret(input.config.headers),
+        bearerFingerprint: McpSecrets.fingerprintSecret(input.config.bearerToken),
+        credentialId: input.credentialId ?? null,
+      }
 
-  const payload =
-    config.type === "local"
-      ? {
-          type: "local",
-          command: config.command,
-          resolvedCwd: input.resolvedCwd ?? null,
-          envFingerprint: McpSecrets.fingerprintSecret(config.environment),
-          includeTools: config.includeTools ?? null,
-          excludeTools: config.excludeTools ?? null,
-        }
-      : {
-          type: "remote",
-          url: config.url,
-          headerFingerprint: McpSecrets.fingerprintSecret(config.headers),
-          bearerFingerprint: McpSecrets.fingerprintSecret(config.bearerToken),
-          credentialId: input.credentialId ?? null,
-          includeTools: config.includeTools ?? null,
-          excludeTools: config.excludeTools ?? null,
-        }
-
-  return crypto.createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex")
-}
+export const computeFingerprint = (input: FingerprintInput): string =>
+  crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        ...serverIdentity(input),
+        includeTools: input.config.includeTools ?? null,
+        excludeTools: input.config.excludeTools ?? null,
+      }),
+      "utf8",
+    )
+    .digest("hex")
 
 export const isPersistable = (
   config: Mcp.ServerConfig,

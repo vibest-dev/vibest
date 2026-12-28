@@ -1,6 +1,8 @@
 import type { InboxItem } from "@vibest/schema/inbox-item"
 import type { Transcript as Schema } from "@vibest/schema/transcript"
 
+import { contentOf, type StepContent } from "./step-content.ts"
+
 export type ShownActor =
   | { readonly type: "person" }
   | {
@@ -46,6 +48,8 @@ export interface Step {
   readonly type: "step"
   readonly id: string
   readonly place: Place
+  readonly harness: string
+  readonly content: StepContent | null
   readonly size: number
   readonly state: StepState
   readonly kind: Schema.ToolKind
@@ -107,6 +111,9 @@ const begun = ({ id, metadata: { executionId, time = 0 } }: Schema.Message, goes
   items: [],
 })
 
+const sumOf = (counts: ReadonlyArray<number | undefined>): number =>
+  counts.includes(undefined) ? 0 : counts.reduce<number>((sum, count = 0) => sum + count, 0)
+
 const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   ...begun(first, false),
   startedAt: idle.allocatedAt,
@@ -115,8 +122,8 @@ const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   failure: idle.error?.message ?? null,
   result: {
     files: idle.files.length,
-    added: idle.files.reduce((sum, { added = 0 }) => sum + added, 0),
-    removed: idle.files.reduce((sum, { removed = 0 }) => sum + removed, 0),
+    added: sumOf(idle.files.map(({ added }) => added)),
+    removed: sumOf(idle.files.map(({ removed }) => removed)),
     failed: idle.commands.failed,
   },
 })
@@ -160,17 +167,20 @@ const stateOf = (state: Schema.ToolPart["state"], ended: boolean): StepState => 
   }
 }
 
-const stepOf = (part: Schema.ToolPart, messageId: string, ended: boolean, own: boolean): Step => {
+const stepOf = (part: Schema.ToolPart, { id: messageId, metadata, role }: Schema.Message, ended: boolean): Step => {
+  const { harness } = metadata
   const { ref, size, title, kind = "other", startedAt, endedAt, exitCode } = part.callProviderMetadata.vibest
 
   return {
     type: "step",
     id: part.toolCallId,
     place: { messageId, part: ref },
+    harness,
+    content: contentOf(harness, part),
     size,
     state: stateOf(part.state, ended),
     kind,
-    own,
+    own: role === "user",
     title: title === "" ? part.toolName : title,
     startedAt: startedAt ?? null,
     endedAt: endedAt ?? null,
@@ -254,7 +264,7 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
         break
 
       case "dynamic-tool":
-        items.push(stepOf(part, message.id, endedAt !== null, mine))
+        items.push(stepOf(part, message, endedAt !== null))
 
         break
       case "file":

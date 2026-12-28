@@ -12,6 +12,7 @@ use vibest_client::fake::FakeVibestd;
 use vibest_client::live::Live;
 use vibest_client::store::Store;
 use vibest_client::work::Work;
+use vibest_state::watch::{List, reading, why_unread};
 
 /// What the jobs of a window run on, and what they wake.
 pub fn work() -> (Work, Arc<Notify>) {
@@ -32,7 +33,8 @@ pub async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
         .expect("it never came");
 }
 
-/// The store over a played vibestd and what runs programs, once its projects are there, and what wakes it.
+/// The store over a played vibestd and what runs programs, once the projects, sessions and history of this
+/// computer were read, and what wakes it.
 pub async fn store_running(vibestd: &FakeVibestd, exec: Exec) -> (Store, Arc<Notify>) {
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
@@ -46,7 +48,13 @@ pub async fn store_running(vibestd: &FakeVibestd, exec: Exec) -> (Store, Arc<Not
         if store.has_news() {
             store.poll();
         }
-        !store.groups().is_empty()
+        // The projects can come before the sessions; the word on the connection goes when both are there.
+        let state = &store.snapshot().state;
+        let is_here = |on: &&str| state.local_environment_id.as_deref() == Some(*on);
+        let mut unread = reading(state, &List::Earlier).filter(is_here);
+        // The history is only asked for after the sessions.
+        let has_read = unread.all(|on| why_unread(state, on, List::Sessions).is_some());
+        !store.groups().is_empty() && state.note.is_empty() && has_read
     })
     .await;
     (store, woken)

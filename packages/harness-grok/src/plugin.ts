@@ -59,6 +59,10 @@ case "\${1:-}" in
       post /api/hook/grok/prompt "$input" >/dev/null
     fi
     ;;
+  request)
+    input=$(cat)
+    if in_vibest && own_session; then post /api/hook/grok/request "$input" >/dev/null; fi
+    ;;
   stop)
     input=$(cat)
     if in_vibest && own_session && ! older_turn; then post /api/hook/grok/execution-end "$input" >/dev/null; fi
@@ -76,6 +80,8 @@ const hook = (action: string) => ({
 
 const on = (action: string) => [{ hooks: [hook(action)] }]
 
+const question = { matcher: "ask_user_question", hooks: [hook("request")] }
+
 export const files = (version: string) => ({
   "plugin.json": `${JSON.stringify({ name: "vibest", version: version, description: pkg.description }, null, 2)}\n`,
   "hooks/hooks.json": `${JSON.stringify(
@@ -83,7 +89,9 @@ export const files = (version: string) => ({
       hooks: {
         SessionStart: on("start"),
         UserPromptSubmit: on("prompt"),
-        PreToolUse: [{ matcher: "", hooks: [{ ...hook("guard"), failClosed: true }] }],
+        PreToolUse: [{ matcher: "", hooks: [{ ...hook("guard"), failClosed: true }] }, question],
+        PostToolUse: [question],
+        PostToolUseFailure: [question],
         Stop: on("stop"),
         StopFailure: on("stop"),
         StopCancelled: on("stop"),

@@ -53,7 +53,7 @@
       "t": 1.6,
       "drop_files": {
         "paths": ["AGENTS.md", "../../apps/vibest-web/public/icon-192.png"],
-        "key": "start-frame",
+        "key": "start-frame-github.com/acme/vibest",
         "hover": 0.1
       }
     },
@@ -65,13 +65,13 @@
     {
       "t": 2.7,
       "type": "tap",
-      "key": "start-runs"
+      "key": "start-runs-github.com/acme/vibest"
     }
   ],
   "expect": [
     "any(.elements[]; .text == \"AGENTS.md\")",
     "any(.elements[]; .text == \"icon-192.png\")",
     "any(.elements[]; .key == \"chat-run-claude-opus-5-6\")",
-    "any(.elements[]; .key == \"start-button\" and .label == \"Send\" and (.disabled | not))"
+    "any(.elements[]; .key == \"start-button-github.com/acme/vibest\" and .label == \"Send\" and (.disabled | not))"
   ]
 }

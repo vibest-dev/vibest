@@ -63,30 +63,28 @@
     {
       "t": 0.1,
       "type": "tap",
-      "key": "project-h/quiet"
+      "key": "project-h/focus"
     },
     {
       "t": 0.6,
-      "menu": "panel.toggle"
+      "type": "secondary-click",
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "tab-terminal:00000000-0000-4000-8000-000000000001/t90"
+      "key": "tab-menu-close"
     },
     {
       "t": 1.6,
-      "type": "secondary-click",
-      "key": "tab-terminal:00000000-0000-4000-8000-000000000001/t90"
-    },
-    {
-      "t": 2.1,
       "type": "tap",
-      "key": "tab-menu-close-others"
+      "key": "question-no"
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Close 2 tabs?\")",
-    "any(.elements[]; .text == \"This ends what runs there: node, vim.\")"
+    "all(.elements[]; .key != \"question-yes\")",
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t90\")",
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t91\")",
+    "any(.elements[]; .key == \"session-row-terminal:00000000-0000-4000-8000-000000000001/t92\")"
   ]
 }

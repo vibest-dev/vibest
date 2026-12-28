@@ -10,7 +10,7 @@ import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-butto
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
 import type { IssueState } from "./issue-state.ts"
 import { statusIcon } from "./panel-parts.ts"
@@ -98,7 +98,7 @@ const trigger = (t: Theme, id: string, name: string, tip = name) =>
     .cursor_pointer()
     .rounded(RADIUS)
     .tooltip(tip)
-    .hover((el) => el.bg(t.selected))
+    .hover((el) => el.bg(hoverOnGround(t)))
 
 const popover = (id: string, state: IssueState, trigger: Element, content: () => Element) =>
   Popover.new(id)
@@ -125,7 +125,7 @@ export const statusFilter = (t: Theme, state: IssueState) =>
     "filter-status",
     state,
     trigger(t, "issues-filter", "Filter by status")
-      .when(state.statuses.size > 0, (el) => el.bg(t.selected))
+      .when(state.statuses.size > 0, (el) => el.bg(t.border))
       .child(
         svg("mods/vibest-agents/filter.svg")
           .size(CHROME_ICON)
@@ -149,7 +149,7 @@ export const issueStatus = (t: Theme, state: IssueState, issue: VibestIssue) =>
     () => statusMenu(t, state, issue),
   )
 
-const startAgent = ({ projectId, environmentId }: IssueState, { issueId, number, title }: VibestIssue): void => {
+export const startAgent = ({ projectId, environmentId }: IssueState, { issueId, number, title }: VibestIssue): void => {
   const { chosen } = panelProject()
 
   if (chosen)

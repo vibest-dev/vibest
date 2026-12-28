@@ -1,7 +1,8 @@
 use serde_json::json;
 use vibest_state::agent_tree::{AgentFolds, Earlier, agent_tree, helpers_at_work};
-use vibest_state::focus::AgentCard;
+use vibest_state::focus::{AgentCard, AgentCards, focus_of, working_among};
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::ProjectKey;
 use vibest_state::model::{AgentStatus, Session};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
@@ -9,14 +10,14 @@ const HERE: &str = "00000000-0000-4000-8000-000000000001";
 #[test]
 fn earlier_opens_twenty_at_a_time_in_one_project() {
     let mut earlier = Earlier::default();
-    assert_eq!(earlier.shown("shop"), 0);
-    earlier.toggle("shop".into());
-    assert_eq!(earlier.shown("shop"), 20);
+    assert_eq!(earlier.shown(&ProjectKey::repository("shop")), 0);
+    earlier.toggle(ProjectKey::repository("shop"));
+    assert_eq!(earlier.shown(&ProjectKey::repository("shop")), 20);
     earlier.more();
-    assert_eq!(earlier.shown("shop"), 40);
-    assert_eq!(earlier.shown("docs"), 0);
-    earlier.toggle("shop".into());
-    assert_eq!(earlier.shown("shop"), 0);
+    assert_eq!(earlier.shown(&ProjectKey::repository("shop")), 40);
+    assert_eq!(earlier.shown(&ProjectKey::repository("docs")), 0);
+    earlier.toggle(ProjectKey::repository("shop"));
+    assert_eq!(earlier.shown(&ProjectKey::repository("shop")), 0);
 }
 
 fn id(number: u8) -> String {
@@ -39,6 +40,8 @@ fn agent(number: u8, started_by: Option<u8>, status: AgentStatus) -> AgentCard {
             address: None,
             status,
             branch: String::new(),
+            away: false,
+            is_starting: false,
         },
         role: None,
         started_by: None,
@@ -108,7 +111,7 @@ fn the_helpers_of_a_main_agent_are_told_while_one_works_or_waits() {
         let [main, helpers @ ..] = agents();
         let helpers = helpers.iter().zip(statuses);
         let group = ProjectGroup {
-            key: "shop".into(),
+            key: ProjectKey::repository("shop"),
             label: "shop".into(),
             name: "shop".into(),
             machine: None,
@@ -122,10 +125,10 @@ fn the_helpers_of_a_main_agent_are_told_while_one_works_or_waits() {
     let needs = |words: &str, needs: Option<&str>| Some((words.to_string(), needs.map(String::from)));
     assert_eq!(
         said([Working, Blocked, Working]),
-        needs("3 helpers · 2 working", Some("1 needs you"))
+        needs("3 agents · 2 working", Some("1 needs you"))
     );
-    assert_eq!(said([Error, Blocked, Idle]), needs("3 helpers", Some("2 need you")));
-    assert_eq!(said([Working, Done, Idle]), needs("3 helpers · 1 working", None));
+    assert_eq!(said([Error, Blocked, Idle]), needs("3 agents", Some("2 need you")));
+    assert_eq!(said([Working, Done, Idle]), needs("3 agents · 1 working", None));
     assert_eq!(said([Idle, Done, Idle]), None);
 }
 
@@ -137,11 +140,25 @@ fn an_agent_is_folded_as_the_person_left_it_and_else_as_the_settings_say() {
     assert!(!folds.is_folded(&first, true));
     assert!(folds.is_folded(&second, true));
     let kept = serde_json::to_value(&folds).unwrap();
-    assert_eq!(kept, json!({ first.key(): false }));
+    assert_eq!(kept, json!([{ "row": first.key(), "folded": false }]));
 }
 
 #[test]
 fn a_folded_agent_counts_those_under_it_and_the_ones_that_wait() {
     assert_eq!(shown(&[], &[2]), [(1, 0, 3, 1), (2, 1, 1, 1), (4, 1, 0, 0)]);
     assert_eq!(shown(&[], &[2, 1]), [(1, 0, 3, 1)]);
+}
+
+#[test]
+fn the_overview_counts_the_working_agents_that_the_page_lists() {
+    let [main, idle, blocked, helper] = agents();
+    let helper = agent_of(&helper, AgentStatus::Working);
+    let all = AgentCards {
+        active: vec![main, helper.clone()],
+        finished: vec![],
+    };
+    let focus = focus_of(&all, &[], &[]);
+    assert_eq!(focus.working.len(), 2);
+    assert_eq!(working_among(&focus, &[idle, blocked, helper]), 1);
+    assert_eq!(working_among(&focus, &[]), 0);
 }

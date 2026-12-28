@@ -57,7 +57,7 @@ func anyLine(lines []string, match func(string) bool) bool {
 	return false
 }
 
-const agentPage = `{"data":[{"agentId":"reviewer","description":"reviews","plugin":"p"},{"agentId":"general","description":"does the work itself","plugin":"vibest.agent"},{"agentId":"coordinator","description":"directs the work","plugin":"vibest.agent"}],"cursor":{},"invalid":[]}`
+const agentPage = `{"data":[{"agentId":"coordinator","description":"directs the work","plugin":"vibest.agent"},{"agentId":"general","description":"does the work itself","plugin":"vibest.agent"},{"agentId":"reviewer","description":"reviews","plugin":"p"}],"cursor":{},"invalid":[]}`
 
 type scriptedHandler func(method, path, body string) (int, string)
 
@@ -74,6 +74,13 @@ func statusLine(status int) string {
 }
 
 func startScriptedServer(t *testing.T, dir string, handler scriptedHandler) string {
+	t.Helper()
+	return startRequestServer(t, dir, func(request testkit.Request) (int, string) {
+		return handler(request.Method, request.Route, request.Body)
+	})
+}
+
+func startRequestServer(t *testing.T, dir string, handler func(testkit.Request) (int, string)) string {
 	t.Helper()
 	socket := filepath.Join(dir, "vibest.sock")
 	_ = os.Remove(socket)
@@ -98,7 +105,7 @@ func startScriptedServer(t *testing.T, dir string, handler scriptedHandler) stri
 					_ = testkit.WriteJSONResponse(conn, "200 OK", `{"projectId":"prj_1","directory":"/repo/root","archivedAt":null,"repositories":[]}`)
 					return
 				}
-				status, payload := handler(request.Method, request.Route, request.Body)
+				status, payload := handler(request)
 				_ = testkit.WriteJSONResponse(conn, statusLine(status), payload)
 			}()
 		}

@@ -2697,7 +2697,7 @@
             "archived"
           ],
           "brief": "List this project's sessions that have not exited (every project's with --all), as JSON",
-          "about": "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
+          "about": "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time, with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
           "fields": {
             "stopped": {
               "help": "Include sessions that are not running, archived ones too",
@@ -2709,7 +2709,7 @@
             "allProjects": {
               "name": "all",
               "short": "a",
-              "help": "Every project's sessions, not only this one"
+              "help": "Every project's sessions; an agent session sees only its own project"
             },
             "limit": {
               "help": "At most this many items (default 50, at most 500)",
@@ -7204,7 +7204,7 @@
             }
           }
         },
-        "description": "The conversation as the session's harness recorded it, as AI SDK UI messages, the newest first. A message of the role system says that a turn ended, how, and what it changed. Read with the kept cursor.previous when session.message.updated says so, on event.subscribe with the session's sessionId: it answers what was written since, up to 50 messages also with a smaller limit, and a message that has grown again under its id. When more came, or the harness started a new record, the cursor is an InvalidCursor: list again without one. Files, to-do lists, plans and questions come without their content, which experimental.session.message.get answers; what the agent thought, and what its other steps were given and answered, neither says.",
+        "description": "The conversation as the session's harness recorded it, as AI SDK UI messages, the newest first. A message of the role system says that a turn ended, how, and what it changed. Read with the kept cursor.previous when session.message.updated says so, on event.subscribe with the session's sessionId: it answers what was written since, up to 50 messages also with a smaller limit, and a message that has grown again under its id. When more came, or the harness started a new record, the cursor is an InvalidCursor: list again without one. Questions and to-do lists come with the harness's own data. Files and plans come without their content, which experimental.session.message.get answers; what the agent thought, and what its other steps were given and answered, neither says.",
         "summary": "List a session's messages",
         "x-vibest-access": "user",
         "x-vibest-header-sets": [
@@ -7456,7 +7456,7 @@
             }
           }
         },
-        "description": "With the content of its files, to-do lists, plans and questions, which a list leaves out.",
+        "description": "With the content of its files and plans, which a list leaves out.",
         "summary": "Get one message of a session",
         "x-vibest-access": "user",
         "x-vibest-header-sets": [
@@ -18161,7 +18161,7 @@
           "output": "page",
           "about": "This project's automations, or every project's outside a project, oldest first, a page at a time",
           "fields": {
-            "status": "Filter by status: active, paused, or done",
+            "status": "Filter by status",
             "actorSessionId": {
               "name": "session",
               "help": "Only the automations this session created (ses_…)"
@@ -24288,7 +24288,7 @@
             "title"
           ],
           "fields": {
-            "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
+            "status": "Initial status",
             "sessions": {
               "name": "session",
               "help": "A session working on it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
@@ -36289,6 +36289,652 @@
   },
   "components": {
     "schemas": {
+      "ClaudeAskUserQuestionInput": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeQuestion"
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "ClaudeAskUserQuestionOutput": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeQuestion"
+            }
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "By the text of the question; the labels of several choices are joined with a comma"
+          },
+          "response": {
+            "type": "string",
+            "description": "What the person wrote in place of answering the questions"
+          },
+          "annotations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "preview": {
+                  "type": "string"
+                },
+                "notes": {
+                  "type": "string"
+                },
+                "unanswered": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "By the text of the question"
+          }
+        },
+        "required": [
+          "questions",
+          "answers"
+        ],
+        "additionalProperties": false
+      },
+      "ClaudeExitPlanModeInput": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string"
+          },
+          "planFilePath": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClaudeExitPlanModeOutput": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filePath": {
+            "type": "string"
+          },
+          "planWasEdited": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "additionalProperties": false
+      },
+      "ClaudeTodoWriteInput": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeTodo"
+            }
+          }
+        },
+        "required": [
+          "todos"
+        ],
+        "additionalProperties": false
+      },
+      "ClaudeTodoWriteOutput": {
+        "type": "object",
+        "properties": {
+          "newTodos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClaudeTodo"
+            }
+          }
+        },
+        "required": [
+          "newTodos"
+        ],
+        "additionalProperties": false
+      },
+      "OpenCodeQuestionInput": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string"
+                },
+                "header": {
+                  "type": "string"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "description"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "multiple": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "question",
+                "header",
+                "options"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "OpenCodeQuestionOutput": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "One list for each question, in their order; empty where the person did not answer"
+          }
+        },
+        "required": [
+          "answers"
+        ],
+        "additionalProperties": false
+      },
+      "OpenCodeTodoWriteInput": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "completed",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "content",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "todos"
+        ],
+        "additionalProperties": false
+      },
+      "OpenCodeTodoWriteOutput": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "completed",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "content",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "todos"
+        ],
+        "additionalProperties": false
+      },
+      "GrokAskQuestionInput": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "prompt": {
+                  "type": "string"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "prompt",
+                "options"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "GrokAskQuestionOutput": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string"
+                },
+                "chosen": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The labels of the options"
+                },
+                "freeformText": {
+                  "type": "string",
+                  "description": "What the person wrote"
+                }
+              },
+              "required": [
+                "question",
+                "chosen"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "answers"
+        ],
+        "additionalProperties": false
+      },
+      "GrokCreatePlanInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GrokUpdateTodosInput": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "completed",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "todos"
+        ],
+        "additionalProperties": false
+      },
+      "GrokTodosOutput": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "completed",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "content",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "todos"
+        ],
+        "additionalProperties": false,
+        "description": "The whole list as the step left it"
+      },
+      "AgyAskQuestionInput": {
+        "type": "object",
+        "properties": {
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "is_multi_select": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "question",
+                "options"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "AgyAskQuestionOutput": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "One for each question, in their order, as agy wrote it: several choices are one text. Null where the person did not answer"
+          }
+        },
+        "required": [
+          "answers"
+        ],
+        "additionalProperties": false
+      },
+      "AgyUpdateStepsInput": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "done"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "PiTodoInput": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "PiTodoOutput": {
+        "type": "object",
+        "properties": {
+          "todos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "text": {
+                  "type": "string"
+                },
+                "done": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "text",
+                "done"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "todos"
+        ],
+        "additionalProperties": false,
+        "description": "The whole list as the step left it"
+      },
+      "ClaudeTodo": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "in_progress",
+              "completed"
+            ]
+          },
+          "activeForm": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "ClaudeQuestion": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "header": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "preview": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "multiSelect": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "question",
+          "options"
+        ],
+        "additionalProperties": false
+      },
       "InvalidRequestErrorEncoded": {
         "type": "object",
         "properties": {
@@ -49059,7 +49705,9 @@
               "toolCallId": {
                 "type": "string"
               },
-              "input": {},
+              "input": {
+                "description": "What the harness's own tool was given, for a question, a plan and a to-do list; the schemas named after the harness and the tool say its form, by metadata.harness and toolName. Null for every other step, and for a plan in a list: experimental.session.message.get answers the message with it"
+              },
               "callProviderMetadata": {
                 "type": "object",
                 "properties": {
@@ -49141,7 +49789,9 @@
               "toolCallId": {
                 "type": "string"
               },
-              "input": {},
+              "input": {
+                "description": "What the harness's own tool was given, for a question, a plan and a to-do list; the schemas named after the harness and the tool say its form, by metadata.harness and toolName. Null for every other step, and for a plan in a list: experimental.session.message.get answers the message with it"
+              },
               "callProviderMetadata": {
                 "type": "object",
                 "properties": {
@@ -49197,7 +49847,9 @@
                   "output-available"
                 ]
               },
-              "output": {}
+              "output": {
+                "description": "What the harness recorded as the answer, as its own data. Null where `input` is, and where it recorded none. A text is the harness's own words where vibest did not find the answers in them; a list has null there"
+              }
             },
             "required": [
               "type",
@@ -49225,7 +49877,9 @@
               "toolCallId": {
                 "type": "string"
               },
-              "input": {},
+              "input": {
+                "description": "What the harness's own tool was given, for a question, a plan and a to-do list; the schemas named after the harness and the tool say its form, by metadata.harness and toolName. Null for every other step, and for a plan in a list: experimental.session.message.get answers the message with it"
+              },
               "callProviderMetadata": {
                 "type": "object",
                 "properties": {

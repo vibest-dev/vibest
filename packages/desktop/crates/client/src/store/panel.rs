@@ -2,18 +2,17 @@
 //!
 //! The panel of each project, the folders it is about, and the sizes of the window's parts.
 
-use std::sync::LazyLock;
-
 use serde_json::json;
 use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
+use vibest_state::identity::ProjectKey;
+use vibest_state::machine_links::is_away;
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
-use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, IssueRef, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
 use vibest_state::pulls::{PullState, github_pull};
-use vibest_state::split_layout::{environment_of, terminal_of};
-use vibest_state::worktrees::{Place, ProjectPlace, place_in};
+use vibest_state::worktrees::{Place, ProjectPlace, holding, place_in};
 
 use super::{Page, PanelMode, Store, launch};
 
@@ -41,6 +40,11 @@ impl Store {
         place_in(self.group()?, self.followed(), None, Some(&place))
     }
 
+    /// Nothing on this hc machine can be read now. None is this computer.
+    pub fn is_away(&self, on: Option<&str>) -> bool {
+        is_away(&self.snapshot.state.environments, on)
+    }
+
     /// The folder whose files and changes the panel shows: the one a terminal without a session is in while it has the
     /// keyboard, else the one of the project on screen.
     pub fn work_place(&self) -> Option<Place> {
@@ -58,31 +62,56 @@ impl Store {
         Some(Target { terminal, ..target })
     }
 
+    /// Has the panel follow the person to another folder of the project on screen.
+    pub(super) fn follow_work_place(&mut self) {
+        let Some((project, place)) = self.group().map(|group| group.key.clone()).zip(self.work_place()) else {
+            return;
+        };
+        let member = self.member_at(&place.environment_id, &place.project_id);
+        let root = member.map(|member| member.project.project.directory.clone());
+        let folders = place.owners.iter().map(|owner| &owner.directory).chain(&root);
+        let folders: Vec<&str> = folders.map(String::as_str).collect();
+        let folder = holding(folders.iter().copied(), &place.wanted);
+        let now = (place.on.clone(), folder.map(String::from));
+        let before = self.worked_in.insert(project.clone(), now.clone());
+        if before.is_some_and(|before| before != now) {
+            self.update_panel(&project, |panel| panel.work_in(place.on.as_deref(), folder, &folders));
+        }
+    }
+
     fn terminal_place(&self) -> Option<Place> {
         let group = self.group()?;
-        let layout = self.splits.of(&self.tab()?.key());
-        let pane = layout.recent().next()?;
-        let folder = self.terminals.as_ref()?.folder(terminal_of(pane)?)?;
-        let there = |member: &&ProjectMember| environment_of(pane) == Some(member.place.environment_id.as_str());
+        let pane = self.tab()?.key();
+        let folder = self.terminals.as_ref()?.folder(pane.address()?)?;
+        let there = |member: &&ProjectMember| pane.environment_id() == member.place.environment_id;
         folder_in(group, &launch::place_of(group.members.iter().find(there)?), folder)
     }
 
     /// The remote of a repository of a place, such as `github.com/owner/name`; None without one.
     pub fn remote_of(&self, place: &Place, repository: &str) -> Option<&str> {
-        let mut members = self.group()?.members.iter();
-        let is_there = |member: &&ProjectMember| {
-            member.place.environment_id == place.environment_id && member.project.id() == place.project_id
-        };
-        let mut repositories = members.find(is_there)?.project.project.repositories.iter();
+        let member = self.member_at(&place.environment_id, &place.project_id)?;
+        let mut repositories = member.project.project.repositories.iter();
         repositories.find(|each| *each.path == *repository)?.identity.as_deref()
+    }
+
+    /// Has the projects on the machine of the shown one read once more.
+    pub fn read_projects(&self) {
+        if let Some(machine) = self.project_place().map(|place| place.place.environment_id) {
+            // One that waits already asks for no less.
+            self.asks.try_send(machine).ok();
+        }
+    }
+
+    /// The part of the project on screen that is on a machine.
+    pub(super) fn member_at(&self, environment_id: &str, project_id: &str) -> Option<&ProjectMember> {
+        let mut members = self.group()?.members.iter();
+        members.find(|member| member.place.environment_id == environment_id && member.project.id() == project_id)
     }
 
     /// The panel of the project on screen.
     pub fn panel(&self) -> &PanelState {
-        static UNTOUCHED: LazyLock<PanelState> = LazyLock::new(PanelState::default);
-        self.group()
-            .and_then(|group| self.panels.get(&group.key))
-            .unwrap_or(&UNTOUCHED)
+        let project = self.group().map(|group| &group.key);
+        project_panel(&self.panels, project, self.has_repositories())
     }
 
     /// Whether the project on screen has a repository. One that is not listed yet may have one.
@@ -101,22 +130,28 @@ impl Store {
 
     /// Whether this page of the panel is on screen: a page reads files, git or a machine only then.
     pub fn shows(&self, tab: PanelTab) -> bool {
-        self.visible
-            && self.group().is_some()
-            && matches!(self.panel_mode, PanelMode::Split | PanelMode::Panel)
-            && self.panel().active == PanelItem::Tab(tab)
+        self.panel_visible() && self.panel().layout.visible().any(|item| *item == PanelItem::Tab(tab))
     }
 
-    pub fn main_share(&self) -> f32 {
-        self.main_share
+    pub fn panel_visible(&self) -> bool {
+        self.visible && self.group().is_some() && matches!(self.panel_mode, PanelMode::Split | PanelMode::Panel)
+    }
+
+    /// The conversation's share of the room that it and the panel have beside the open sidebar, and how wide it is at least
+    /// while the panel keeps its own. Projects beside each other have an edge of the panel of their own.
+    pub fn main_share(&self) -> (f32, f32) {
+        let Some(split) = self.active_split() else {
+            return (self.main_share, 0.);
+        };
+        (split.share, self.least(split))
     }
 
     pub fn sidebar_open(&self) -> bool {
-        self.sidebar_open
+        self.sidebar.open
     }
 
     pub fn sidebar_width(&self) -> f32 {
-        self.sidebar_width
+        self.sidebar.width
     }
 
     /// Shows a page or a file in the panel of the project on screen. A file that is not kept gives way to the next one.
@@ -130,17 +165,17 @@ impl Store {
             PanelMode::Hidden => PanelMode::Split,
             mode => mode,
         };
-        self.page = Page::Project(project);
     }
 
     /// Opens a file at these lines.
     pub fn open_file(&mut self, mut file: PanelFile, lines: Option<FileMark>) {
         file.as_text = lines.is_some() && crate::preview::is_image(&file.path);
-        if lines.is_some() && crate::preview::is_markdown(&file.path) {
-            self.change_panel(|panel| panel.md_source = true);
-        }
+        let as_source = lines.is_some() && crate::preview::is_markdown(&file.path);
         self.lines = lines.map(|lines| (file.clone(), lines));
         self.open_item(PanelItem::File(file), false);
+        if as_source {
+            self.change_panel(|panel| panel.focused_mut().options.md_source = true);
+        }
     }
 
     /// Opens the page of the pull request that a link leads to. False when the project is not on GitHub: it has no such
@@ -209,7 +244,7 @@ impl Store {
     }
 
     /// The project of a session, its part of it, and the folder it works in, where there is a repository.
-    fn works_in(&self, session: &Session) -> Option<(String, StartPlace, Place)> {
+    fn works_in(&self, session: &Session) -> Option<(ProjectKey, StartPlace, Place)> {
         let mut groups = self.groups.iter();
         let group = groups.find(|group| group.sessions.iter().any(|each| each.key() == session.key()))?;
         let member = active_project_member(group, Some(session)).filter(|member| member.has_repositories())?;
@@ -222,28 +257,23 @@ impl Store {
         self.picks.insert(project, key);
     }
 
-    /// Shows this issue in Issues.
-    pub fn show_issue(&mut self, issue_id: &str) {
-        self.issue = Some(issue_id.into());
-        self.show_tab(PanelTab::Issues);
-    }
-
-    /// The issue to show, until `issue_shown`: a new one is listed a little after something led to it.
-    pub fn leads_to_issue(&self) -> Option<&str> {
-        self.issue.as_deref()
-    }
-
-    pub fn issue_shown(&mut self) {
-        self.issue = None;
+    /// Opens the page of an issue of the project on screen. One that is not kept gives way to the next.
+    pub fn show_issue(&mut self, at: &IssueRef) {
+        let page = PanelFile {
+            path: at.issue_id.clone(),
+            issue: Some(at.clone().into()),
+            ..PanelFile::default()
+        };
+        self.open_item(PanelItem::File(page), false);
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.
-    pub fn update_panel(&mut self, project: &str, change: impl FnOnce(&mut PanelState)) {
-        let before = project_panel(&self.panels, project);
+    pub fn update_panel(&mut self, project: &ProjectKey, change: impl FnOnce(&mut PanelState)) {
+        let before = project_panel(&self.panels, Some(project), self.has_repositories());
         let mut panel = before.clone();
         change(&mut panel);
-        if panel != before {
-            self.panels.insert(project.into(), panel);
+        if panel != *before {
+            self.panels.insert(project.clone(), panel);
         }
     }
 
@@ -274,19 +304,26 @@ impl Store {
         let Some(project) = project.filter(|_| self.in_panel) else {
             return false;
         };
-        self.update_panel(&project, |panel| panel.close_item(&panel.active.clone()));
+        self.update_panel(&project, |panel| panel.close_item(&panel.focused().active().clone()));
         true
     }
 
     pub fn set_main_share(&mut self, share: f32) {
-        self.main_share = share;
+        if let Some(row) = self.focused_row().cloned()
+            && let Some(split) = self.splits.at(&row)
+        {
+            split.share = share;
+            split.makes_room = false;
+        } else {
+            self.main_share = share;
+        }
     }
 
     pub fn toggle_sidebar(&mut self) {
-        self.sidebar_open = !self.sidebar_open;
+        self.sidebar.open = !self.sidebar.open;
     }
 
     pub fn set_sidebar_width(&mut self, width: f32) {
-        self.sidebar_width = width.round().clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+        self.sidebar.width = width.round().clamp(SIDEBAR_MIN, SIDEBAR_MAX);
     }
 }

@@ -100,7 +100,7 @@ export const SessionGroup = callerGroup(
         hide: ["archived"],
         brief: "List this project's sessions that have not exited (every project's with --all), as JSON",
         about:
-          "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
+          "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time, with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
@@ -112,7 +112,7 @@ export const SessionGroup = callerGroup(
           allProjects: {
             name: "all",
             short: "a",
-            help: "Every project's sessions, not only this one",
+            help: "Every project's sessions; an agent session sees only its own project",
           },
           ...PAGE_FIELDS,
         },
@@ -462,7 +462,7 @@ export const SessionGroup = callerGroup(
   }).pipe(
     described("List a session's messages", "user", {
       description:
-        "The conversation as the session's harness recorded it, as AI SDK UI messages, the newest first. A message of the role system says that a turn ended, how, and what it changed. Read with the kept cursor.previous when session.message.updated says so, on event.subscribe with the session's sessionId: it answers what was written since, up to 50 messages also with a smaller limit, and a message that has grown again under its id. When more came, or the harness started a new record, the cursor is an InvalidCursor: list again without one. Files, to-do lists, plans and questions come without their content, which experimental.session.message.get answers; what the agent thought, and what its other steps were given and answered, neither says.",
+        "The conversation as the session's harness recorded it, as AI SDK UI messages, the newest first. A message of the role system says that a turn ended, how, and what it changed. Read with the kept cursor.previous when session.message.updated says so, on event.subscribe with the session's sessionId: it answers what was written since, up to 50 messages also with a smaller limit, and a message that has grown again under its id. When more came, or the harness started a new record, the cursor is an InvalidCursor: list again without one. Questions and to-do lists come with the harness's own data. Files and plans come without their content, which experimental.session.message.get answers; what the agent thought, and what its other steps were given and answered, neither says.",
     }),
   ),
   HttpApiEndpoint.get("experimental.session.message.get", "/api/experimental/session/:sessionId/message/:messageId", {
@@ -476,7 +476,7 @@ export const SessionGroup = callerGroup(
     error: [Forbidden, SessionNotFound, Transcript.MessageNotFound, ...LINE_ERRORS],
   }).pipe(
     described("Get one message of a session", "user", {
-      description: "With the content of its files, to-do lists, plans and questions, which a list leaves out.",
+      description: "With the content of its files and plans, which a list leaves out.",
     }),
   ),
   HttpApiEndpoint.get("experimental.session.inbox.list", "/api/experimental/session/:sessionId/inbox", {

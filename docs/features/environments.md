@@ -94,10 +94,14 @@ reconnecting. A normal forward in the other direction needs a live connection: A
 
 ## M3. Two origins on one B
 
-B separates callers by environment UUID, even when their names or session IDs match. A session on A can manage
-work it started on B; an explicit messaging link does not grant management. A accepts a return only if the recipient
+B separates the sessions that call it by environment UUID, even when their names or session IDs match. A session on A can
+manage work it started on B; an explicit messaging link does not grant management. A accepts a return only if the recipient
 has a link to B or the sender has a link to that recipient. It logs a missing grant and tries to notify the sender
 of a rejected send. A request from a peer cannot be forwarded to a third environment.
+
+A person is not separated: at every environment connected to B they see and manage the sessions of B as at B itself,
+whoever started them. With C also connected to B, `vibest ls --environment <B>` on C lists the agents A started there, and
+`result`, `read`, `send`, `stop` and `archive` reach them. An agent on C gets `SessionNotFound` for them.
 
 ## M4. Removing and re-adding an environment
 
@@ -170,7 +174,8 @@ platform, B checks its SHA-256 against the release's before anything is replaced
 `vibest upgrade` there, and, once it was replaced, the command asks in a terminal whether to restart the agents running
 on B ([U23](update.md#u23-restarting-every-agent)), where Enter means yes; after a no, or without a terminal, they keep
 running. Then A reconnects at once, so `vibest environment ls` shows B connected on this version when the command
-returns. A version with
+returns. An upgrade run on B itself ends the same way: A sees B's vibestd stop, shows B `connecting` and reconnects by
+itself. Checked by `packages/cli/test/integration/server/machines-connect.test.ts`. A version with
 no published release (a development build), a B on a newer vibest and a B whose version cannot be read are refused, and
 nothing is changed on B.
 B keeps exactly one vibest install. A B with no vibest, or whose one vibest is where install.sh puts it
@@ -246,8 +251,9 @@ keep the attention items and automations they last read from B, also on a projec
 `disconnected`, still counts as waiting for the person, and cannot be answered, dismissed, paused, resumed, run or
 removed until B is back. Removing B takes its items and automations away. herdr-app offers Open session only for a
 terminal it can still show. In the web UI and the phone app a session of B stays readable; sending to it, Stop and
-Archive are off until B is back, and what was typed stays. The rule is `isDisconnected` in `packages/state`; the `live`
-fixture keeps the desktop's Rust copy equal ([client state fixtures](../testing/client-state-fixtures.md)).
+Archive are off until B is back, and what was typed stays. herdr-app shows no live state for an agent of B and dims
+it, and the start page of a project on B says that B is disconnected. The rule is `isDisconnected` in
+`packages/state`; the `live` fixture keeps the desktop's Rust copy equal ([client state fixtures](../testing/client-state-fixtures.md)).
 
 ## M10. Environment load
 

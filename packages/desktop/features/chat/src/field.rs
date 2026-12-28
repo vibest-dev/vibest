@@ -2,48 +2,42 @@
 //! write in, with the files that go with the words and what the agent runs with. The start page has the same field for an
 //! agent that is still to start.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use serde_json::{Value, json};
-use vibest_client::attached::Read;
+use vibest_client::attached::Adding;
 use vibest_client::store::STORE;
-use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter, mention};
-use vibest_state::start::is_start;
+use vibest_state::identity::{Field, RowId};
 use vibest_ui::icons;
-use vibest_ui::parts::working_mark;
-use vibest_ui::style::{INLINE_GAP, INLINE_GAP_TIGHT};
+use vibest_ui::parts::{faded, working_mark};
+use vibest_ui::style::{
+    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
+    RADIUS_MD, SPACING_1,
+};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::list_key;
 use crate::{attach, commands, model, request, waiting};
 
-/// The field with one line. More lines keep its corners.
-const HEIGHT: f32 = 44.0;
-pub const BUTTON: f32 = 28.0;
-const BUTTON_INSET: f32 = (HEIGHT - BUTTON) / 2.0;
-/// The kit's inset of a text and one line of it leave this above and below.
-const TEXT_INSET: f32 = 4.0;
-const MAX_ROWS: usize = 12;
+pub const MAX_ROWS: usize = 12;
 /// The lines of the field on the start page, which is about a task.
 const TASK_ROWS: usize = 2;
 /// The least of the field that is for the words: what the agent runs with gives way to them.
 const WORDS_MIN: f32 = 1.0 / 3.0;
 /// In a narrower field the words stand over the buttons, as on the start page.
 const NARROW: f32 = 380.0;
-/// The files stand clear of the round corners.
-const FILES_INSET: f32 = 6.0;
 
 /// What was written for a conversation and not sent.
 #[derive(Default)]
 pub struct Draft {
     pub edit: TextEdit,
     pub files: Vec<Attached>,
-    /// The files that are being read.
-    pub reading: Vec<Job<Read>>,
+    /// What goes to them as soon as it is read.
+    pub adding: Adding,
     /// Files are held over the conversation.
     pub is_over: bool,
     /// The place of the marked row in the list of commands or files.
@@ -57,9 +51,7 @@ pub struct Draft {
 #[derive(Default)]
 pub struct Drafts {
     /// By the key of the pane, or of a project's start page.
-    pub by_pane: HashMap<String, Draft>,
-    /// Why files did not go with their message, as long as that was not said.
-    pub refusals: Vec<String>,
+    pub by_pane: BTreeMap<Field, Draft>,
 }
 
 pub static DRAFTS: Slot<Drafts> = Slot::new();
@@ -67,23 +59,37 @@ pub static DRAFTS: Slot<Drafts> = Slot::new();
 /// The words that were not sent, in what the store keeps over a restart.
 const UNSENT: &str = "unsent";
 
+#[derive(Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+struct Unsent {
+    field: Field,
+    words: String,
+}
+
 impl Drafts {
-    pub fn of(&mut self, pane: &str) -> &mut Draft {
-        self.by_pane.entry(pane.into()).or_default()
+    pub fn of(&mut self, pane: &Field) -> &mut Draft {
+        self.by_pane.entry(pane.clone()).or_default()
     }
 
     /// The words that were not sent, by the key of the pane. The files that go with them are not among them.
-    fn unsent(&self) -> BTreeMap<&str, &str> {
-        let words = self
-            .by_pane
+    fn unsent(&self) -> Vec<Unsent> {
+        self.by_pane
             .iter()
-            .map(|(pane, draft)| (&**pane, draft.edit.text.trim()));
-        words.filter(|(_, words)| !words.is_empty()).collect()
+            .filter_map(|(field, draft)| {
+                let words = draft.edit.text.trim();
+                if words.is_empty() || matches!(field, Field::Answer { .. }) {
+                    return None;
+                }
+                Some(Unsent {
+                    field: field.clone(),
+                    words: words.to_owned(),
+                })
+            })
+            .collect()
     }
 
-    fn restore(&mut self, unsent: BTreeMap<String, String>) {
-        for (pane, words) in unsent {
-            self.of(&pane).write(words);
+    fn restore(&mut self, unsent: Vec<Unsent>) {
+        for Unsent { field, words } in unsent {
+            self.of(&field).write(words);
         }
     }
 }
@@ -138,7 +144,7 @@ impl Draft {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.reading.is_empty() && self.files.is_empty() && self.edit.text.trim().is_empty()
+        self.adding.is_empty() && self.files.is_empty() && self.edit.text.trim().is_empty()
     }
 }
 
@@ -157,7 +163,7 @@ pub fn register(app: &mut Builder) {
 /// Has the store keep what was written and not sent. Not at each letter: the whole window would be drawn again for it.
 pub fn keep_unsent(app: &mut App) {
     let unsent = json!(app[&DRAFTS].unsent());
-    if app[&STORE].kept::<Value>(UNSENT).unwrap_or_else(|| json!({})) != unsent {
+    if app[&STORE].kept::<Value>(UNSENT).unwrap_or_else(|| json!([])) != unsent {
         app[&STORE].keep(UNSENT, unsent);
     }
 }
@@ -175,7 +181,7 @@ fn take_returned(app: &mut App) -> bool {
 
 /// Puts what the start page was opened for into its field, which takes the keyboard.
 fn take_task(app: &mut App, tx: &mut Tx) -> bool {
-    let Some(pane) = app[&STORE].start_key().filter(|_| app[&STORE].has_task()) else {
+    let Some(pane) = app[&STORE].start_field().filter(|_| app[&STORE].has_task()) else {
         return false;
     };
     let written = app[&DRAFTS].of(&pane).edit.text.clone();
@@ -186,46 +192,50 @@ fn take_task(app: &mut App, tx: &mut Tx) -> bool {
     true
 }
 
-/// The key of a part of a field. The start pages have the same ones, so that the keyboard stays in the field from one
-/// project to the next.
-pub fn name(part: &str, pane: &str) -> String {
-    match is_start(pane) {
-        true => format!("start-{part}"),
-        false => format!("chat-{part}-{pane}"),
+/// The key of a part of a field: of a conversation, or of the start page of a project.
+pub fn name(part: &str, pane: &Field) -> String {
+    match pane.project() {
+        Some(project) => format!("start-{part}-{project}"),
+        None => format!("chat-{part}-{pane}"),
     }
 }
 
 /// Gives the keyboard to the field of a conversation or of a start page, as soon as it is drawn.
-pub fn choose(pane: &str, tx: &mut Tx) {
+pub fn choose(pane: &Field, tx: &mut Tx) {
     tx.focus_when_shown(name("field", pane), false);
 }
 
 /// Whether what is in the field can go: all of it is there, and an agent to take it. One also starts without words.
-fn can_go(app: &App, pane: &str) -> bool {
+fn can_go(app: &App, pane: &Field) -> bool {
     let (store, draft) = (&app[&STORE], app[&DRAFTS].by_pane.get(pane));
-    let is_read = draft.is_none_or(|draft| draft.reading.is_empty());
+    let is_read = draft.is_none_or(|draft| draft.adding.is_empty());
     is_read
-        && match is_start(pane) {
-            true => store.starting().is_none() && store.start_harness().is_some(),
-            false => draft.is_some_and(|draft| !draft.is_empty()),
+        && match pane.project() {
+            Some(project) => store.starting_in(project).is_none() && store.start_harness(project).is_some(),
+            None => draft.is_some_and(|draft| !draft.is_empty()),
         }
 }
 
 /// The field for the task of an agent that is still to start.
-pub fn task(app: &App, cx: &mut Cx<App>, pane: &str) -> El {
+pub fn task(app: &App, cx: &mut Cx<App>, pane: &Field) -> El {
     let k = cx.kit();
-    field(app, pane, true, f32::INFINITY, &k, &k.ext::<Palette>())
+    field(app, cx, pane, true, f32::INFINITY, &k, &k.ext::<Palette>())
 }
 
 /// What the agent asks, the messages that wait and the field to write in, as wide as the conversation and at most this
 /// `high`.
-pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
+pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
+    let pane = &Field::Message { row: row_id.clone() };
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
     let is_narrow = is_narrow.unwrap_or_default();
     // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
-    let buttons = if is_narrow { 2.0 * HEIGHT } else { HEIGHT };
+    let buttons = if is_narrow {
+        2.0 * COMPOSER_HEIGHT
+    } else {
+        COMPOSER_HEIGHT
+    };
     let files = cx.layout_size(&name("files", pane)).map_or(0.0, |size| size[1]);
     let words = (high / 2.0 - buttons - files).max(1.0);
     col()
@@ -233,32 +243,33 @@ pub fn dock(app: &App, cx: &mut Cx<App>, pane: &str, high: f32) -> El {
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP)
-        .children(request::card(app, cx, pane))
-        .children(waiting::view(app, pane, &k, &p))
+        .children(request::card(app, cx, pane, None))
+        .children(waiting::view(app, row_id, &k, &p))
         .child(
             col()
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
-                .child(field(app, pane, is_narrow, words, &k, &p))
-                .children(model::context(app, pane, &k, &p)),
+                .child(field(app, cx, pane, is_narrow, words, &k, &p))
+                .child(model::context(app, row_id, &k, &p)),
         )
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
-fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Palette) -> El {
+fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
     let fresh = Draft::default();
     let draft = app[&DRAFTS].by_pane.get(pane).unwrap_or(&fresh);
-    let is_new = store
-        .chat(pane)
+    let is_new = pane
+        .row()
+        .and_then(|row| store.chat(row))
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
     let (label, asks, rows) = match request::takes_words(app, pane) {
         Some(asks) => (asks, asks, 1),
-        None if is_start(pane) => ("Task", "What should the agent do?", TASK_ROWS),
+        None if pane.project().is_some() => ("Task", "What should the agent do?", TASK_ROWS),
         None if is_new => ("Message", "Ask, or describe a task", 1),
         None => ("Message", "Send a follow-up", 1),
     };
-    let [edits, changes, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.to_string());
+    let [edits, changes, submits, hears, pastes, pressed] = std::array::from_fn(|_| pane.clone());
     let area = TextArea::new(&draft.edit)
         .label(label)
         .placeholder(asks)
@@ -269,8 +280,8 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
         .width(None)
         .on_edit(move |app: &mut App| &mut app[&DRAFTS].of(&edits).edit)
         .on_change(move |app: &mut App, _: &mut Tx| changed(app, &changes))
-        .on_input_paste(move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
-            attach::paste(app, &pastes, content)
+        .on_input_paste(move |app: &mut App, content: &ClipboardContent, tx: &mut Tx| {
+            attach::paste(app, &pastes, content, tx)
         })
         .on_submit(move |app: &mut App, tx: &mut Tx| send(app, &submits, tx))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
@@ -283,15 +294,15 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
             let store = &app[&STORE];
             match event.key {
                 // The card over the field gives the keyboard back with Escape.
-                Key::Tab if store.chat(&hears).is_some_and(|chat| !chat.asks.is_empty()) => {
+                Key::Tab if hears.row().is_some_and(|row| store.asked(row).is_some()) => {
                     tx.focus(request::entry(app, &hears), true);
                     true
                 }
-                Key::Escape if store.is_busy(&hears) => {
-                    app[&STORE].stop_turn(&hears);
-                    true
-                }
                 Key::Escape => {
+                    if let Some(row) = hears.row().filter(|row| store.is_busy(row)) {
+                        app[&STORE].stop_turn(row);
+                        return true;
+                    }
                     // It closes what is open over the page, else it would take the keyboard from the field.
                     choose(&hears, tx);
                     false
@@ -301,18 +312,19 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
         })
         .build(k)
         .key(name("field", pane));
-    let go = match is_start(pane) && store.starting().is_some() {
-        true => IconButton::from_el(working_mark(p)),
-        false => IconButton::new(&icons::ARROW_UP),
+    let starting = pane.project().and_then(|project| store.starting_in(project));
+    let go = match starting {
+        Some(_) => IconButton::from_el(working_mark(p)),
+        None => IconButton::new(&icons::ARROW_UP),
     };
-    let button = match draft.is_empty() && store.is_busy(pane) {
-        true => IconButton::new(&icons::SQUARE)
+    let button = match pane.row().filter(|row| draft.is_empty() && store.is_busy(row)).cloned() {
+        Some(row) => IconButton::new(&icons::SQUARE)
             .help("Stop")
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                app[&STORE].stop_turn(&pressed);
+                app[&STORE].stop_turn(&row);
                 choose(&pressed, tx);
             }),
-        false => go
+        None => go
             .help("Send")
             .disabled(!can_go(app, pane))
             .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -320,19 +332,24 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
                 choose(&pressed, tx);
             }),
     };
-    let button = button.variant(IconButtonVariant::Contrast).side(BUTTON).build(k);
-    let button = button.radius(BUTTON / 2.0).key(name("button", pane));
-    let words = el().key("words").py(TEXT_INSET).child(area);
-    let runs = model::button(app, pane, k, p);
+    let button = button
+        .variant(IconButtonVariant::Contrast)
+        .skin_with(faded)
+        .side(BUTTON_SM_HEIGHT)
+        .build(k);
+    let button = button.radius(RADIUS_MD).key(name("button", pane));
+    // With the kit's inset of a text, one line of it is as high as the field.
+    let words = el().key("words").py(SPACING_1).child(area);
+    let runs = model::button(app, cx, pane, k, p);
     let line = |beside: El| {
         row()
             .w_full()
             .items_end()
             .gap(INLINE_GAP_TIGHT)
-            .child(el().key("add").py(BUTTON_INSET).child(attach::button(pane, k)))
+            .child(el().key("add").py(COMPOSER_PADDING).child(attach::button(pane, k)))
             .child(beside)
-            .children(runs.map(|runs| row().key("runs").py(BUTTON_INSET).shrink().min_w(0.0).child(runs)))
-            .child(el().key("go").py(BUTTON_INSET).child(button))
+            .children(runs.map(|runs| row().key("runs").py(COMPOSER_PADDING).shrink().min_w(0.0).child(runs)))
+            .child(el().key("go").py(COMPOSER_PADDING).child(button))
     };
     // The words are below the same keys in both, so that they keep the keyboard when the pane gets narrow.
     let body = match is_stacked {
@@ -346,17 +363,17 @@ fn field(app: &App, pane: &str, is_stacked: bool, highest: f32, k: &Kit, p: &Pal
     let field = col()
         .key(name("frame", pane))
         .w_full()
-        .px(BUTTON_INSET)
-        .radius(HEIGHT / 2.0)
-        .border(1.0, if draft.is_over { p.accent } else { p.border })
+        .px(COMPOSER_PADDING)
+        .radius(COMPOSER_ROUNDED)
+        .border(BORDER_LINE, if draft.is_over { p.ring } else { p.border })
         .fill(p.raised)
-        .children(files.map(|files| files.pt(FILES_INSET).px(FILES_INSET)))
+        .children(files.map(|files| files.pt(COMPOSER_PADDING)))
         .child(body.key("body"));
     k.elevate(field, &k.elevation.raised)
 }
 
 /// Hears that the person wrote. The files of the agent's folder are read as soon as one is to be named.
-fn changed(app: &mut App, pane: &str) {
+fn changed(app: &mut App, pane: &Field) {
     let draft = app[&DRAFTS].of(pane);
     draft.changed();
     let is_first = draft.mention().map(|(_, typed)| typed.is_empty());
@@ -369,22 +386,23 @@ fn changed(app: &mut App, pane: &str) {
 }
 
 /// The words in the field, where they answer what the agent asks. A file goes only with a message.
-pub fn words(app: &App, pane: &str) -> Option<String> {
+pub fn words(app: &App, pane: &Field) -> Option<String> {
     let draft = app[&DRAFTS].by_pane.get(pane).filter(|draft| draft.files.is_empty())?;
     let words = Some(draft.edit.text.trim()).filter(|words| !words.is_empty())?;
     request::takes_words(app, pane).map(|_| words.into())
 }
 
 /// Takes them out of the field.
-pub fn take_words(app: &mut App, pane: &str) -> Option<String> {
+pub fn take_words(app: &mut App, pane: &Field) -> Option<String> {
     let words = words(app, pane)?;
     app[&DRAFTS].of(pane).write(String::new());
     Some(words)
 }
 
 /// Sends what is in the field, and takes the conversation to its end, where it shows. It stays in the field when there
-/// is no session to send it to. While the agent asks something, the words are the answer.
-fn send(app: &mut App, pane: &str, tx: &mut Tx) {
+/// is no session to send it to, and when it is a command that only the terminal takes. While the agent asks something, the
+/// words are the answer.
+fn send(app: &mut App, pane: &Field, tx: &mut Tx) {
     if !can_go(app, pane) {
         return;
     }
@@ -392,9 +410,20 @@ fn send(app: &mut App, pane: &str, tx: &mut Tx) {
         request::answer(app, pane, tx);
         return;
     }
+    let text = app[&DRAFTS].of(pane).edit.text.trim().to_string();
+    if let Some(row) = pane.row()
+        && let Some(command) = app[&STORE].only_in_terminal(row, &text)
+    {
+        commands::refuse(app, row, command, tx);
+        return;
+    }
     let letter = app[&DRAFTS].of(pane).take();
     match app[&STORE].send_chat(pane, letter) {
-        Ok(()) => tx.scroll_to_bottom(list_key(pane)),
+        Ok(()) => {
+            if let Some(row) = pane.row() {
+                tx.scroll_to_bottom(list_key(row));
+            }
+        }
         Err(letter) => app[&DRAFTS].of(pane).put_back(letter),
     }
 }
@@ -445,11 +474,29 @@ mod tests {
     #[test]
     fn the_words_that_were_not_sent_are_in_their_fields_again_after_a_restart() {
         let mut drafts = Drafts::default();
-        drafts.of("one").write("Look at @src".into());
-        drafts.of("two").write(" ".into());
-        drafts.of("start:shop").write("Fix the tests".into());
-        let kept = serde_json::to_value(drafts.unsent()).unwrap_or_default();
-        assert_eq!(kept, json!({ "one": "Look at @src", "start:shop": "Fix the tests" }));
+        let one = Field::Message {
+            row: RowId::session("here", "one"),
+        };
+        let start = Field::Start {
+            project: vibest_state::identity::ProjectKey::repository("shop"),
+        };
+        drafts.of(&one).write("Look at @src".into());
+        drafts
+            .of(&Field::Message {
+                row: RowId::session("there", "one"),
+            })
+            .write(" ".into());
+        drafts.of(&start).write("Fix the tests".into());
+        drafts
+            .of(&Field::Answer {
+                row: RowId::session("here", "one"),
+            })
+            .write("Only print it".into());
+        let kept = json!(drafts.unsent());
+        assert_eq!(
+            kept,
+            json!([{ "field": one, "words": "Look at @src" }, { "field": start, "words": "Fix the tests" }])
+        );
         let mut after = Drafts::default();
         after.restore(serde_json::from_value(kept).unwrap_or_default());
         assert_eq!(after.unsent(), drafts.unsent());

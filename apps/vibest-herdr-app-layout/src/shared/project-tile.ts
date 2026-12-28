@@ -3,8 +3,7 @@ import { chosenMark, FAVICONS } from "@vibest/state/project-mark"
 import type { AsyncContext, Color, Element } from "gpui-kit"
 import { appHome, exec } from "herdr"
 
-import { lettersOn } from "./mark-style.ts"
-import { appTile, markDot } from "./mark-tile.ts"
+import { appTile } from "./mark-tile.ts"
 import { viewState } from "./view-state.ts"
 
 const ICONS = "cache/vibest-icons"
@@ -35,8 +34,6 @@ export class ProjectTiles {
   }
 
   find(groups: readonly ProjectGroup[]): void {
-    if (!lettersOn()) return
-
     for (const g of groups) {
       const directory = localDirectory(g)
 
@@ -54,12 +51,10 @@ export class ProjectTiles {
     }
   }
 
-  tile(g: ProjectGroup, badge: Color | null, ring: Color, status?: string): Element {
+  tile(g: ProjectGroup, badge: Color | null, ring: Color, status?: string, size?: number): Element {
     const choice = viewState.projectMarks.get()[g.key]
-    const mark = chosenMark(g.label, choice)
+    const mark = chosenMark(g.name, choice)
 
-    if (!lettersOn()) return markDot(mark.color, badge, ring, status)
-
-    return appTile(mark, choice ? null : this.favicon(g), badge, ring, status)
+    return appTile(mark, choice ? null : this.favicon(g), badge, ring, status, size)
   }
 }

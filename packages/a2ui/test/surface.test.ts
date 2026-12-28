@@ -90,7 +90,7 @@ describe("attention ui", () => {
     expect(wait).toMatchObject({ kind: "button", label: "Wait", primary: false, blocked: null, reply: "Wait." })
   })
 
-  it("keeps the final answer field and buttons in view, primary last, leaving captions with the text", () => {
+  it("keeps the final answer field and buttons in view, as written, leaving captions with the text", () => {
     const { body, dock } = splitAnswer(
       drawn(
         EVERY_COMPONENT.replace('justify="spaceBetween")', 'justify="spaceBetween"), Text("After", variant="caption")'),
@@ -107,7 +107,7 @@ describe("attention ui", () => {
     expect(dock).toMatchObject({
       children: [
         { kind: "field", label: "Note" },
-        { kind: "row", children: [{ label: "Wait" }, { label: "Go", blocked: "Write a note first" }] },
+        { kind: "row", children: [{ label: "Go", blocked: "Write a note first" }, { label: "Wait" }] },
       ],
     })
   })

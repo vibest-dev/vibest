@@ -1,12 +1,10 @@
-//! How the terminals of a tab are arranged: panes in rows and columns, which of them has the keyboard, and which one
-//! fills the tab. The rules are herdr-app's (src/layout.rs, src/model.rs, src/window/pane_drag.rs). A pane is named by the
-//! key its tab would have if it were alone, and is in one tab only.
+//! Weighted rows and columns, shared by the middle of the window and the right-hand panel.
 
-use std::collections::{BTreeMap, HashSet};
+pub(crate) mod blocks;
+
+use std::borrow::Borrow;
 
 use serde::{Deserialize, Serialize};
-
-use crate::project_tabs::{LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +23,29 @@ pub enum Side {
 }
 
 impl Side {
+    /// The side to which something goes that is dropped at this point of a rectangle of this size: the nearest one from
+    /// its outer quarter, and none from the middle.
+    pub fn at((x, y): (f32, f32), (width, height): (f32, f32)) -> Option<Side> {
+        Self::nearest((x, y), (width, height), NEAR)
+    }
+
+    /// The middle uses the full pane for one leaf, thirds for several. Panel tabs keep their quarters.
+    pub fn middle(point: (f32, f32), size: (f32, f32), split: bool) -> Option<Self> {
+        Self::nearest(point, size, if split { 1. / 3. } else { 1. })
+    }
+
+    fn nearest((x, y): (f32, f32), (width, height): (f32, f32), outer: f32) -> Option<Self> {
+        let (x, y) = (x / width, y / height);
+        let sides = [
+            (x, Side::Left),
+            (1. - x, Side::Right),
+            (y, Side::Up),
+            (1. - y, Side::Down),
+        ];
+        let (away, side) = sides.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
+        (away < outer).then_some(side)
+    }
+
     fn axis(self) -> Axis {
         match self {
             Side::Left | Side::Right => Axis::Row,
@@ -62,11 +83,6 @@ impl Area {
         }
     }
 
-    fn holds(self, x: f32, y: f32) -> bool {
-        let inside = |(start, end): (f32, f32), at: f32| (start..end).contains(&at);
-        inside(self.along(Axis::Row), x) && inside(self.along(Axis::Column), y)
-    }
-
     /// The half on that side.
     pub fn half(self, side: Side) -> Area {
         self.part(side.axis(), if side.after() { 0.5 } else { 0. }, 0.5)
@@ -90,20 +106,20 @@ impl Area {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Node {
-    Pane(String),
+pub enum Node<K = String> {
+    Pane(K),
     /// Two or more parts, side by side or one above the other.
     Split {
         axis: Axis,
-        parts: Vec<Part>,
+        parts: Vec<Part<K>>,
     },
 }
 
 /// The shares of a split add up to 1.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Part {
+pub struct Part<K = String> {
     pub share: f32,
-    pub node: Node,
+    pub node: Node<K>,
 }
 
 /// What stands between two parts of a split. A drag moves it.
@@ -120,21 +136,34 @@ pub struct Divider {
     pub at: f32,
 }
 
-/// A pane keeps at least this share of its split and its neighbour.
-const LEAST: f32 = 0.1;
-/// A pane that is dropped this close to a side of another one goes there; further in, the two change places.
+/// A drag of the divider between two parts leaves each of them this many points.
+const LEAST: f32 = 24.;
+/// What is dropped this close to a side of a pane goes there.
 const NEAR: f32 = 0.25;
 /// Shares that differ by less are the same.
 const SAME: f32 = 0.001;
 
-impl Node {
-    fn is(&self, pane: &str) -> bool {
+/// A tree borrows its leaf ids: plain text for panel places, value identities for rows.
+pub trait Leaf: Clone + PartialEq<Self::Id> + Borrow<Self::Id> {
+    type Id: ?Sized + Eq + ToOwned<Owned = Self>;
+}
+
+impl Leaf for String {
+    type Id = str;
+}
+
+impl Leaf for crate::identity::RowId {
+    type Id = Self;
+}
+
+impl<K: Leaf> Node<K> {
+    fn is(&self, pane: &K::Id) -> bool {
         matches!(self, Node::Pane(id) if id == pane)
     }
 
-    fn each<'a>(&'a self, area: Area, placed: &mut Vec<(&'a str, Area)>) {
+    fn each<'a>(&'a self, area: Area, placed: &mut Vec<(&'a K::Id, Area)>) {
         match self {
-            Node::Pane(id) => placed.push((id, area)),
+            Node::Pane(id) => placed.push((id.borrow(), area)),
             Node::Split { axis, parts } => {
                 let mut from = 0.;
                 for part in parts {
@@ -166,15 +195,14 @@ impl Node {
     }
 
     /// Puts `new` on a side of `target`; the two share the room `target` had.
-    fn insert(&mut self, target: &str, side: Side, new: &str) -> bool {
-        let new_pane = || Node::Pane(new.to_owned());
+    fn insert(&mut self, target: &K::Id, side: Side, new: &Node<K>) -> bool {
         match self {
             Node::Pane(id) if id == target => {
                 let old = Node::Pane(id.clone());
                 let pair = if side.after() {
-                    [old, new_pane()]
+                    [old, new.clone()]
                 } else {
-                    [new_pane(), old]
+                    [new.clone(), old]
                 };
                 *self = Node::Split {
                     axis: side.axis(),
@@ -188,7 +216,7 @@ impl Node {
                     parts[at].share /= 2.;
                     let new = Part {
                         share: parts[at].share,
-                        node: new_pane(),
+                        node: new.clone(),
                     };
                     parts.insert(at + usize::from(side.after()), new);
                     true
@@ -199,7 +227,7 @@ impl Node {
     }
 
     /// The part before the pane, or the one after the first, gets its share.
-    fn remove(&mut self, pane: &str) -> bool {
+    fn remove(&mut self, pane: &K::Id) -> bool {
         let Node::Split { parts, .. } = self else {
             return false;
         };
@@ -215,7 +243,7 @@ impl Node {
         true
     }
 
-    fn swap(&mut self, a: &str, b: &str) {
+    fn swap(&mut self, a: &K::Id, b: &K::Id) {
         match self {
             Node::Pane(id) if id == a => *id = b.to_owned(),
             Node::Pane(id) if id == b => *id = a.to_owned(),
@@ -224,7 +252,7 @@ impl Node {
         }
     }
 
-    fn holds(&self, pane: &str) -> bool {
+    fn holds(&self, pane: &K::Id) -> bool {
         match self {
             Node::Pane(id) => id == pane,
             Node::Split { parts, .. } => parts.iter().any(|part| part.node.holds(pane)),
@@ -232,7 +260,7 @@ impl Node {
     }
 
     /// The way to a pane: the part to take at each level.
-    fn way(&self, pane: &str) -> Option<Vec<usize>> {
+    fn way(&self, pane: &K::Id) -> Option<Vec<usize>> {
         match self {
             Node::Pane(id) => (id == pane).then(Vec::new),
             Node::Split { parts, .. } => parts.iter().enumerate().find_map(|(at, part)| {
@@ -246,51 +274,34 @@ impl Node {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SplitLayout {
-    root: Node,
+pub struct SplitLayout<K = String> {
+    root: Node<K>,
     /// Every pane, in the order in which they had the keyboard; the last one has it now.
-    used: Vec<String>,
+    used: Vec<K>,
     zoomed: bool,
-    /// What the person calls a pane.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    names: BTreeMap<String, String>,
 }
 
-impl SplitLayout {
-    pub fn new(pane: &str) -> SplitLayout {
+impl<K: Leaf> SplitLayout<K> {
+    pub fn new(pane: &K::Id) -> Self {
         SplitLayout {
             root: Node::Pane(pane.to_owned()),
             used: vec![pane.to_owned()],
             zoomed: false,
-            names: BTreeMap::new(),
         }
     }
 
-    pub fn root(&self) -> &Node {
+    pub fn root(&self) -> &Node<K> {
         &self.root
     }
 
     /// The pane with the keyboard.
-    pub fn focused(&self) -> &str {
-        self.used.last().unwrap()
+    pub fn focused(&self) -> &K::Id {
+        self.used.last().unwrap().borrow()
     }
 
     /// The panes in the order in which they had the keyboard, the last one first.
-    pub fn recent(&self) -> impl Iterator<Item = &str> {
-        self.used.iter().rev().map(String::as_str)
-    }
-
-    /// What the person calls a pane.
-    pub fn name(&self, pane: &str) -> Option<&str> {
-        self.names.get(pane).map(String::as_str)
-    }
-
-    /// Gives a pane the person's name for it; None takes it back.
-    pub fn give_name(&mut self, pane: &str, name: Option<String>) {
-        self.names.remove(pane);
-        if let Some(name) = name.filter(|_| self.root.holds(pane)) {
-            self.names.insert(pane.to_owned(), name);
-        }
+    pub fn recent(&self) -> impl Iterator<Item = &K::Id> {
+        self.used.iter().rev().map(K::borrow)
     }
 
     pub fn is_split(&self) -> bool {
@@ -298,19 +309,19 @@ impl SplitLayout {
     }
 
     /// The pane that fills the tab.
-    pub fn zoomed(&self) -> Option<&str> {
+    pub fn zoomed(&self) -> Option<&K::Id> {
         self.zoomed.then(|| self.focused())
     }
 
     /// The panes on screen, each with its place.
-    pub fn shown(&self) -> Vec<(&str, Area)> {
+    pub fn shown(&self) -> Vec<(&K::Id, Area)> {
         match self.zoomed() {
             Some(pane) => vec![(pane, Area::TAB)],
             None => self.panes(),
         }
     }
 
-    pub fn panes(&self) -> Vec<(&str, Area)> {
+    pub fn panes(&self) -> Vec<(&K::Id, Area)> {
         let mut placed = vec![];
         self.root.each(Area::TAB, &mut placed);
         placed
@@ -323,7 +334,7 @@ impl SplitLayout {
     }
 
     /// In a zoomed tab the pane that gets the keyboard is the one that fills it.
-    pub fn focus(&mut self, pane: &str) {
+    pub fn focus(&mut self, pane: &K::Id) {
         if self.root.holds(pane) {
             self.used.retain(|used| used != pane);
             self.used.push(pane.to_owned());
@@ -331,33 +342,51 @@ impl SplitLayout {
     }
 
     /// Opens `new` on a side of `target` and gives it the keyboard.
-    pub fn split(&mut self, target: &str, side: Side, new: &str) {
-        if self.root.insert(target, side, new) {
+    pub fn split(&mut self, target: &K::Id, side: Side, new: &K::Id) {
+        self.take_in(target, side, Self::new(new));
+    }
+
+    /// Puts the panes of `other` as they stand on a side of `target`. The one that has the keyboard there has it here.
+    pub fn take_in(&mut self, target: &K::Id, side: Side, other: Self) {
+        if self.root.insert(target, side, &other.root) {
             self.zoomed = false;
-            self.focus(new);
+            self.used.extend(other.used);
         }
     }
 
+    /// Exchanges one leaf for a whole tree, keeping its share and the incoming focus order.
+    pub(crate) fn replace(&mut self, target: &K::Id, other: Self) {
+        let Some(path) = self.root.way(target) else { return };
+        let mut node = &mut self.root;
+        for at in path {
+            let Node::Split { parts, .. } = node else { return };
+            node = &mut parts[at].node;
+        }
+        *node = other.root;
+        self.used.retain(|pane| pane != target);
+        self.used.extend(other.used);
+        self.zoomed = false;
+    }
+
     /// Closes a pane; the pane used before it gets the keyboard. False when it is the last one and the tab closes.
-    pub fn close(&mut self, pane: &str) -> bool {
+    pub fn close(&mut self, pane: &K::Id) -> bool {
         if self.root.is(pane) {
             return false;
         }
         if self.root.remove(pane) {
             self.zoomed &= self.focused() != pane && self.is_split();
             self.used.retain(|used| used != pane);
-            self.names.remove(pane);
         }
         true
     }
 
-    pub fn toggle_zoom(&mut self, pane: &str) {
+    pub fn toggle_zoom(&mut self, pane: &K::Id) {
         self.zoomed = self.zoomed() != Some(pane) && self.is_split();
         self.focus(pane);
     }
 
     /// The nearest pane on that side, of several the one used last, else the one with the longest common edge.
-    pub fn neighbour(&self, pane: &str, side: Side) -> Option<&str> {
+    pub fn neighbour(&self, pane: &K::Id, side: Side) -> Option<&K::Id> {
         let panes = self.panes();
         let from = panes.iter().find(|(id, _)| *id == pane)?.1;
         let across = match side.axis() {
@@ -375,7 +404,7 @@ impl SplitLayout {
             };
             let (other_top, other_bottom) = area.along(across);
             let common = bottom.min(other_bottom) - top.max(other_top);
-            let used = self.used.iter().position(|used| used == id);
+            let used = self.used.iter().position(|used| used == *id);
             (gap.abs() < SAME && common > SAME).then_some((*id, used, common))
         });
         beside
@@ -386,52 +415,35 @@ impl SplitLayout {
             .map(|(id, ..)| id)
     }
 
-    /// Two panes change places.
-    pub fn swap(&mut self, pane: &str, other: &str) {
+    /// Two panes change places. The first one gets the keyboard.
+    pub fn swap(&mut self, pane: &K::Id, other: &K::Id) {
         if self.root.holds(pane) && self.root.holds(other) {
             self.root.swap(pane, other);
             self.focus(pane);
         }
     }
 
-    /// Where a pane goes that is dropped at a point of the tab: to a side of another pane, or with None in its place.
-    pub fn target(&self, pane: &str, x: f32, y: f32) -> Option<(&str, Option<Side>)> {
-        let panes = self.panes();
-        let (id, area) = panes.iter().find(|(id, area)| *id != pane && area.holds(x, y))?;
-        let (x, y) = ((x - area.x) / area.width, (y - area.y) / area.height);
-        let sides = [
-            (x, Side::Left),
-            (1. - x, Side::Right),
-            (y, Side::Up),
-            (1. - y, Side::Down),
-        ];
-        let (away, side) = sides.into_iter().min_by(|a, b| a.0.total_cmp(&b.0))?;
-        Some((id, (away < NEAR).then_some(side)))
-    }
-
     /// A pane goes on under another name.
-    fn rename(&mut self, pane: &str, to: &str) {
+    pub fn rename(&mut self, pane: &K::Id, to: &K::Id) {
         if self.root.holds(pane) {
             self.root.swap(pane, to);
             let used = self.used.iter_mut().filter(|used| *used == pane);
             used.for_each(|used| *used = to.to_owned());
-            if let Some(name) = self.names.remove(pane) {
-                self.names.insert(to.to_owned(), name);
-            }
         }
     }
 
     /// Takes a pane from its place and puts it on a side of another one.
-    pub fn move_beside(&mut self, pane: &str, target: &str, side: Side) {
+    pub fn move_beside(&mut self, pane: &K::Id, target: &K::Id, side: Side) {
         if pane != target && self.root.holds(target) && self.root.remove(pane) {
-            self.root.insert(target, side, pane);
+            self.root.insert(target, side, &Node::Pane(pane.to_owned()));
             self.focus(pane);
         }
     }
 
-    /// Moves the divider nearest a pane to that side by a share of the tab, whichever side of the pane it is on. Nothing
-    /// moves while one pane fills the tab, nor when the pane has no other beside it that way.
-    pub fn resize(&mut self, pane: &str, side: Side, by: f32) {
+    /// Moves the divider nearest a pane by this many points to that side, whichever side of the pane it is on. The tab is
+    /// `room` points long that way. Nothing moves while one pane fills the tab, nor when the pane has no other beside it
+    /// that way.
+    pub fn resize(&mut self, pane: &K::Id, side: Side, by: f32, room: f32) {
         let Some(way) = self.root.way(pane).filter(|_| !self.zoomed) else {
             return;
         };
@@ -454,21 +466,19 @@ impl SplitLayout {
         });
         let Some(divider) = nearest else { return };
         let (start, end) = divider.split.along(divider.axis);
+        let by = by / room;
         let to = start + divider.at * (end - start) + if side.after() { by } else { -by };
-        self.place_divider(&divider.path, divider.after, to, to);
+        self.place_divider(&divider.path, divider.after, to, room);
     }
 
-    /// Puts the divider after a part of the split at `path` to a point of the tab.
-    pub fn place_divider(&mut self, path: &[usize], after: usize, x: f32, y: f32) {
+    /// Puts the divider after a part of the split at `path` to a place in the tab, which is `room` points long that way.
+    /// `to` is a share of it.
+    pub fn place_divider(&mut self, path: &[usize], after: usize, to: f32, room: f32) {
         let dividers = self.dividers();
         let Some(divider) = dividers.iter().find(|d| d.path == path && d.after == after) else {
             return;
         };
         let (start, end) = divider.split.along(divider.axis);
-        let to = match divider.axis {
-            Axis::Row => x,
-            Axis::Column => y,
-        };
         let by = (to - start) / (end - start) - divider.at;
         let mut node = &mut self.root;
         for at in path {
@@ -477,172 +487,8 @@ impl SplitLayout {
         }
         let Node::Split { parts, .. } = node else { return };
         let both = parts[after].share + parts[after + 1].share;
-        let least = LEAST.min(both / 2.);
+        let least = (LEAST / ((end - start) * room)).min(both / 2.);
         parts[after].share = (parts[after].share + by).clamp(least, both - least);
         parts[after + 1].share = both - parts[after].share;
-    }
-}
-
-/// The address of the terminal in a pane; None for a session's.
-pub fn terminal_of(pane: &str) -> Option<&str> {
-    Some(pane.strip_prefix("terminal:")?.split_once('/')?.1)
-}
-
-/// The arrangement of every tab with more than one terminal. A tab has the name of its first pane.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Splits(BTreeMap<String, SplitLayout>);
-
-impl Splits {
-    /// How a tab is arranged: one pane until it is split.
-    pub fn of(&self, tab: &str) -> SplitLayout {
-        self.0.get(tab).cloned().unwrap_or_else(|| SplitLayout::new(tab))
-    }
-
-    pub fn change(&mut self, tab: &str, change: impl FnOnce(&mut SplitLayout)) {
-        let mut layout = self.of(tab);
-        change(&mut layout);
-        self.0.remove(tab);
-        if !layout.root.is(tab) {
-            self.0.insert(tab.into(), layout);
-        }
-    }
-
-    /// The tab a pane is in, when that is split.
-    pub fn tab_of(&self, pane: &str) -> Option<&str> {
-        let (tab, _) = self.0.iter().find(|(_, layout)| layout.root.holds(pane))?;
-        Some(tab)
-    }
-
-    /// Gives a pane the keyboard; another one that fills the tab gives way. The tab it is in, when that is split.
-    pub fn reveal(&mut self, pane: &str) -> Option<&str> {
-        let (tab, layout) = self.0.iter_mut().find(|(_, layout)| layout.root.holds(pane))?;
-        layout.zoomed &= layout.focused() == pane;
-        layout.focus(pane);
-        Some(tab)
-    }
-
-    /// Follows what runs. A pane goes with its terminal, and a tab whose first pane is gone goes on as the one used last.
-    /// The pane of a session that ended stays until the person closes it.
-    /// The other panes of a tab leave `live`, so that none gets a tab of its own.
-    pub fn settle(&mut self, tabs: &mut ProjectTabs, live: &mut LiveSessions) {
-        let Some(terminals) = live.terminals.take() else { return };
-        live.terminals = Some(self.follow_sessions(terminals, tabs, live));
-        for (tab, mut layout) in std::mem::take(&mut self.0) {
-            if !tabs.by_project.values().any(|list| list.entry(&tab).is_some()) {
-                continue;
-            }
-            for pane in layout.used.clone() {
-                if has_ended(&pane, live) {
-                    layout.close(&pane);
-                }
-            }
-            let mut name = tab;
-            if !layout.root.holds(&name) {
-                let Some(next) = layout.recent().find_map(|pane| entry_of(pane, live)) else {
-                    continue;
-                };
-                let gone = std::mem::replace(&mut name, next.key());
-                hand_over(tabs, &gone, next);
-            }
-            if layout.is_split() {
-                self.0.insert(name, layout);
-            }
-        }
-        let others = |(tab, layout): (&String, &SplitLayout)| {
-            let panes = layout.used.iter().filter(|pane| *pane != tab);
-            panes.cloned().collect::<Vec<_>>()
-        };
-        let beside: HashSet<String> = self.0.iter().flat_map(others).collect();
-        for list in tabs.by_project.values_mut() {
-            list.entries.retain(|entry| !beside.contains(&entry.key()));
-        }
-        live.sessions.retain(|session| !beside.contains(&session.key()));
-        if let Some(terminals) = &mut live.terminals {
-            terminals.retain(|terminal| !beside.contains(&terminal.key()));
-        }
-    }
-
-    /// Puts a session in the place of the terminal it was started in: in the row of tabs, the choice and the split. The
-    /// terminals that are left have none. herdr-core may name a session before vibestd lists it: its terminal stays then.
-    fn follow_sessions(
-        &mut self,
-        terminals: Vec<LiveTerminal>,
-        tabs: &mut ProjectTabs,
-        live: &LiveSessions,
-    ) -> Vec<LiveTerminal> {
-        let mut left = vec![];
-        for terminal in terminals {
-            let key = terminal.key();
-            let Some(session_id) = &terminal.session_id else {
-                left.push(terminal);
-                continue;
-            };
-            let shown = tabs.by_project.values().any(|list| list.entry(&key).is_some())
-                || self.0.values().any(|layout| layout.root.holds(&key));
-            if !shown {
-                continue;
-            }
-            let session = session_tab_key(&terminal.environment_id, session_id);
-            let Some(listed) = live
-                .sessions
-                .iter()
-                .find(|listed| listed.running && listed.key() == session)
-            else {
-                left.push(terminal);
-                continue;
-            };
-            for layout in self.0.values_mut() {
-                layout.rename(&key, &session);
-            }
-            if let Some(layout) = self.0.remove(&key) {
-                self.0.insert(session, layout);
-            }
-            hand_over(tabs, &key, listed.entry());
-        }
-        left
-    }
-}
-
-/// The machine a pane is on.
-pub fn environment_of(pane: &str) -> Option<&str> {
-    let (_, place) = pane.split_once(':')?;
-    Some(place.split_once([':', '/'])?.0)
-}
-
-/// Whether the terminal in a pane is gone. A machine that is away or still being read may have it.
-fn has_ended(pane: &str, live: &LiveSessions) -> bool {
-    let (Some(_), Some(environment_id)) = (terminal_of(pane), environment_of(pane)) else {
-        return false;
-    };
-    let mut listed = live.terminals.iter().flatten().map(LiveTerminal::key);
-    let unread = live.down_environments.contains(environment_id) || live.is_pending(environment_id);
-    !unread && !listed.any(|key| key == pane)
-}
-
-/// The tab that what runs in a pane would have if it were alone.
-fn entry_of(pane: &str, live: &LiveSessions) -> Option<TabEntry> {
-    let session = live.sessions.iter().find(|session| session.key() == pane);
-    let mut terminals = live.terminals.iter().flatten();
-    session
-        .map(LiveSession::entry)
-        .or_else(|| Some(terminals.find(|terminal| terminal.key() == pane)?.entry()))
-}
-
-/// Gives a tab, its place in the row and its name to another terminal or to a session.
-fn hand_over(tabs: &mut ProjectTabs, tab: &str, to: TabEntry) {
-    let new = to.key();
-    for list in tabs.by_project.values_mut().filter(|list| list.entry(tab).is_some()) {
-        // A session that was listed before herdr-core named it has a tab already.
-        list.entries.retain(|entry| entry.key() != new);
-        list.away.retain(|entry| entry.key() != new);
-        list.mru.retain(|key| *key != new);
-        let entries = list.entries.iter_mut().chain(&mut list.away);
-        for entry in entries.filter(|entry| entry.key() == tab) {
-            let mut to = to.clone();
-            *to.names().1 = entry.names().1.take();
-            *entry = to;
-        }
-        let keys = list.mru.iter_mut().chain(&mut list.active_key);
-        keys.filter(|key| *key == tab).for_each(|key| key.clone_from(&new));
     }
 }

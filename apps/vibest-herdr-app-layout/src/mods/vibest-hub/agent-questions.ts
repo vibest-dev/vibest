@@ -1,57 +1,110 @@
-import { type AgentQuestion, waiting } from "@vibest/state/asked"
-import { isAsking, type VibestAttention } from "@vibest/state/project-focus"
+import { type AgentQuestion, type OpenRequest, waiting } from "@vibest/state/asked"
+import { ago } from "@vibest/state/automations"
+import { isAsking, waitingAgents } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
-import { sessionKey, type VibestState } from "@vibest/state/vibest-model"
-import { h_flex, Scrollbar, TextView, v_flex } from "gpui-base"
-import { type AsyncContext, div, type Element } from "gpui-kit"
-import { checking, shared, window } from "herdr"
+import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
+import { h_flex, Scrollbar, v_flex } from "gpui-base"
+import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
+import { checking, window } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
-import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
+import { button } from "../../shared/controls.ts"
+import { harnessVisual } from "../../shared/harness-visual.ts"
+import { type HubView, readRequests } from "../../shared/hub-data.ts"
 import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
-import { REQUESTS_CHANGED } from "../../shared/vibest-feed.ts"
-import { sessionRequests } from "../../shared/vibest-source.ts"
+import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
+import { type SessionAnswer, sessionRequests } from "../../shared/vibest-source.ts"
+import { mark } from "./attention-card.ts"
+import { askKey } from "./attention-selection.ts"
+import type { Inputs } from "./inputs.ts"
+import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
+import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 
-interface QuestionRead {
-  request?: Awaited<ReturnType<typeof sessionRequests>>[number]
+export const NOTIFICATION_SPACE = 96
+
+export interface ProjectPlace {
+  readonly environmentId: string
+  readonly projectId: string
+}
+
+interface Read {
+  readonly environmentId: string
+  revision: number
+  status: "loading" | "failed" | "ready"
+  requests: readonly OpenRequest[]
 }
 
 export class AgentQuestions {
-  revision = ""
-  requests = new Map<string, QuestionRead>()
+  readonly drafts = new Map<string, QuestionAnswer>()
+  private readonly reads = new Map<string, Read>()
 
-  rows(state: VibestState, attention: readonly VibestAttention[], cx: AsyncContext) {
-    const revision = String(shared(REQUESTS_CHANGED) ?? "")
+  constructor(private readonly redraw: () => void) {}
 
-    if (revision !== this.revision || state.note) this.requests.clear()
-    this.revision = revision
-    const live = new Set<string>()
+  status(state: VibestState, session: SessionRef): Read["status"] {
+    if (state.note || isDisconnected(state, session.environmentId)) return "failed"
 
-    const rows = waiting(state, attention, (key, agent) => {
-      live.add(key)
-      const known = this.requests.get(key)
+    return this.reads.get(sessionKey(session))?.status ?? "ready"
+  }
 
-      if (known || checking() || !window()?.visible || state.note) return known?.request
-      const pending: QuestionRead = {}
-      this.requests.set(key, pending)
-      cx.spawn(async (task) => {
-        const requests = await sessionRequests(agent.session).catch((): null => null)
+  retry(session?: SessionRef): void {
+    for (const [key, read] of this.reads) {
+      if (read.status === "failed" && (!session || sessionKey(session) === key)) read.revision = -1
+    }
+  }
 
-        if (requests?.[0]) pending.request = requests[0]
-        task.notify()
-      })
+  rows(state: VibestState, data: HubView, cx: AsyncContext, shown: (at: ProjectPlace) => boolean) {
+    const asking = waitingAgents(state, []).filter(isAsking)
+    const live = new Set(asking.map(({ session }) => sessionKey(session)))
 
-      return undefined
-    })
-
-    for (const key of this.requests.keys()) {
-      if (!live.has(key)) this.requests.delete(key)
+    for (const [key, read] of this.reads) {
+      if (state.note || isDisconnected(state, read.environmentId)) read.revision = -1
+      else if (!live.has(key)) this.reads.delete(key)
     }
 
-    return rows
+    if (!checking() && window()?.visible && !state.note) {
+      for (const { session } of asking) {
+        if (!shown(session)) continue
+
+        const key = sessionKey(session)
+        const previous = this.reads.get(key)
+
+        if (previous?.revision === data.revision) continue
+
+        const read: Read = {
+          environmentId: session.environmentId,
+          revision: data.revision,
+          status: "loading",
+          requests: previous?.requests ?? [],
+        }
+
+        this.reads.set(key, read)
+
+        const reading = async () => {
+          const { status, requests, refs } = await readRequests(session, sessionRequests, read.requests)
+
+          if (this.reads.get(key) !== read) return
+          read.status = status
+          read.requests = refs
+
+          requests?.forEach((request, index) => {
+            const ref = refs[index]
+            const id = askKey(ref)
+
+            if (!this.drafts.has(id)) this.drafts.set(id, new QuestionAnswer(ref, request))
+          })
+
+          this.redraw()
+        }
+
+        cx.spawn(reading, { owner: null })
+      }
+    }
+
+    const requests = [...this.reads.values()].flatMap((read) => read.requests)
+
+    return waiting(state, data.attention, requests, (ref) => this.drafts.get(askKey(ref))?.request)
   }
 }
 
@@ -66,65 +119,198 @@ export const scrolledDetail = (id: string, content: Element): Element =>
 export const agentDetail = (
   t: Theme,
   group: ProjectGroup | null,
-  { agent, summary, facts, more }: AgentQuestion,
+  item: AgentQuestion,
+  draft: QuestionAnswer | undefined,
+  isClosed: boolean,
+  status: Read["status"],
+  bodies: ShownBodies,
+  inputs: Inputs,
+  answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
 ): Element => {
+  const { agent, summary, facts, updatedAt } = item
   const { session } = agent
-  const key = sessionKey(session)
+  const key = askKey(item)
+  const request = draft?.request
+  const form = request && "fields" in request ? request : null
+  const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
+  const more = form ? form.description : item.more
+  const closed = isClosed || draft?.status === "closed"
+  const disabled = closed || status !== "ready" || draft?.status !== "open"
+  const text = (value: string | Element) => div().text_size(BODY).text_color(t.foreground).child(value)
+  const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)
+
+  const who = [session.title, subagent, harnessVisual(session.harness, []).label, ago(updatedAt, Date.now())].filter(
+    Boolean,
+  )
+
+  const content = v_flex()
+    .flex_none()
+    .gap(SECTION_GAP * 2)
+    .child(small(who.join(" · ")))
+    .child(
+      div()
+        .text_size(SECTION)
+        .font_semibold()
+        .text_color(t.foreground)
+        .child(plain("attention-title-" + key, form?.title ?? summary)),
+    )
+    .when(!!more, (el) =>
+      el.child(
+        div()
+          .text_size(BODY)
+          .text_color(t.foreground)
+          .child(markdown(t, bodies, key, "attention-asked-" + key, more!)),
+      ),
+    )
+    .children(facts.map((fact, i) => text(plain(`attention-fact-${key}-${i}`, fact))))
+
+  const dock = v_flex().flex_none().gap(INLINE_GAP)
+  const actions = h_flex().flex_wrap().gap(INLINE_GAP).items_center()
+
+  if (draft) {
+    const send = (payload: SessionAnswer, cx: Context) => answer(draft, payload, cx)
+
+    const { answer: reply, fields, missing } = draft.form
+
+    for (const field of fields) {
+      const id = `${key}-${field.key}`
+      const section = v_flex().gap(INLINE_GAP)
+
+      if (field.title) section.child(small(plain(`${id}-title`, field.title)))
+
+      if (field.description) section.child(text(plain(`${id}-description`, field.description)))
+
+      for (const [i, option] of (field.options ?? []).entries()) {
+        const on = draft.choices.get(field.key)?.includes(option.value) ?? false
+        const single = field.type === "string"
+        section.child(
+          button(`${id}-${i}`, option.label)
+            .role(single ? "radio_button" : "check_box")
+            .checked(on)
+            .disabled(disabled)
+            .items_center()
+            .gap(INLINE_GAP)
+            .when(!disabled, (el) =>
+              el.cursor_pointer().on_click((_, cx) => {
+                draft.choose(field, option.value)
+                cx.notify()
+              }),
+            )
+            .child(mark(t, single, on))
+            .child(
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .child(text(option.label))
+                .when(!!option.description, (el) => el.child(small(option.description!))),
+            ),
+        )
+      }
+
+      if (takesWords(field)) {
+        const words = draft.words.get(field.key)
+
+        const frame = div()
+          .rounded(RADIUS)
+          .border(1)
+          .border_color(t.input)
+          .bg(t.background)
+          .p(CONTROL_INSET_X)
+          .text_size(BODY)
+          .text_color(t.foreground)
+
+        if (closed) {
+          if (words) section.child(frame.child(plain(`${id}-draft`, words)))
+        } else {
+          const input = inputs.element(key, {
+            id,
+            long: true,
+            words: words ?? "",
+            placeholder:
+              (field.type === "string" && field.placeholder) ||
+              (field.options ? "Other…" : field.key === "message" ? INSTEAD : "Your answer"),
+            write: (next) => draft.write(field, next),
+          })
+
+          section.child(frame.h(64).when(input !== null, (el) => el.child(input!.size_full().disabled(disabled))))
+        }
+      }
+
+      content.child(section)
+    }
+
+    if (closed) dock.child(small("Closed elsewhere. Your answer was not sent.").text_color(t.blocked))
+    else {
+      if (draft.error) dock.child(small(plain(`${key}-error`, draft.error)).text_color(t.blocked))
+
+      const plan = draft.planButtons
+
+      if (plan) {
+        for (const { value, label, answer } of plan)
+          actions.child(actionPill(t, `${key}-${value}`, label, label, false, disabled, (cx) => send({ answer }, cx)))
+      } else if (form) {
+        if (missing) dock.child(small("Complete the required fields to answer."))
+        actions.child(
+          actionPill(
+            t,
+            `${key}-answer`,
+            "Answer",
+            "Answer",
+            true,
+            disabled || missing || !Object.keys(reply).length,
+            (cx) => send({ answer: reply }, cx),
+          ),
+        )
+      } else {
+        for (const { decision, label } of offers(request!)) {
+          const decide = (cx: Context) => send(draft.decision(decision), cx)
+
+          if (decision === "always") {
+            actions.child(
+              button(`${key}-${decision}`, label)
+                .disabled(disabled)
+                .min_w(0)
+                .px(CONTROL_INSET_X)
+                .py(4)
+                .rounded(RADIUS)
+                .border(1)
+                .border_color(t.border)
+                .bg(t.background)
+                .text_size(META)
+                .text_color(disabled ? t.dim : t.foreground)
+                .when(!disabled, (el) =>
+                  el
+                    .cursor_pointer()
+                    .hover((s) => s.bg(t.hover))
+                    .on_click((_, cx) => decide(cx)),
+                )
+                .child(div().min_w(0).child(label)),
+            )
+          } else actions.child(actionPill(t, `${key}-${decision}`, label, label, decision === "once", disabled, decide))
+        }
+      }
+    }
+  } else if (status === "ready") dock.child(small(isAsking(agent) ? "Answer in the session." : "Go on in the session."))
+
+  if (status === "failed")
+    dock.child(
+      small(plain(`${key}-unread`, "Cannot read this request now. Reopen it to try again.")).text_color(t.blocked),
+    )
+  else if (status === "loading") dock.child(small("Reading the request…"))
+
+  actions.child(
+    actionPill(
+      t,
+      "attention-answer-open-" + key,
+      "Open session",
+      "Open session",
+      false,
+      !group || !agent.address,
+      (cx) => openSessionOrStart(group!, { session: agent, environmentId: session.environmentId, fresh: false }, cx),
+    ),
+  )
 
   return raisedSurface(t, v_flex().flex_1().min_w(0).h_full())
     .p(CARD_INSET_X * 2)
-    .gap(SECTION_GAP)
-    .child(
-      scrolledDetail(
-        "attention-detail-" + key,
-        v_flex()
-          .flex_none()
-          .gap(SECTION_GAP)
-          .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(summary))
-          .child(
-            div()
-              .text_size(META)
-              .text_color(t.muted)
-              .child(harnessTitle(session.title, harnessVisual(session.harness, []))),
-          )
-          .children(facts.map((fact) => div().text_size(BODY).text_color(t.foreground).child(fact)))
-          .when(more !== null, (el) =>
-            el.child(
-              div()
-                .text_size(BODY)
-                .text_color(t.foreground)
-                .child(
-                  TextView.markdown("attention-asked-" + key, more!)
-                    .raw_html(false)
-                    .selectable(true),
-                ),
-            ),
-          ),
-      ),
-    )
-    .child(
-      h_flex()
-        .flex_none()
-        .gap(INLINE_GAP)
-        .items_center()
-        .child(
-          div()
-            .flex_1()
-            .text_size(BODY)
-            .text_color(t.muted)
-            .child(isAsking(agent) ? "Answer in the session." : "Go on in the session."),
-        )
-        .child(
-          actionPill(
-            t,
-            "attention-answer-open-" + key,
-            "Open session",
-            "Open session",
-            false,
-            !group || !agent.address,
-            (cx) =>
-              openSessionOrStart(group!, { session: agent, environmentId: session.environmentId, fresh: false }, cx),
-          ),
-        ),
-    )
+    .child(scrolledDetail("attention-detail-" + key, content.child(dock.child(actions)).pb(NOTIFICATION_SPACE)))
 }

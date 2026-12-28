@@ -5,7 +5,7 @@ use vibest_state::handoff::{AtReset, usage_limit};
 use vibest_state::model::Session;
 
 use crate::parts::pill;
-use crate::style::{INLINE_GAP, INLINE_GAP_TIGHT, META};
+use crate::style::{INLINE_GAP, INLINE_GAP_TIGHT, TEXT_XS};
 use crate::theme::Palette;
 
 pub static HANDOFF: Slot<fn(&mut App, &Session)> = Slot::new();
@@ -22,7 +22,7 @@ pub fn recovery(session: &Session, at_reset: Option<AtReset>, k: &Kit) -> Option
         (None, Some(None)) => "Usage limit reached".into(),
         (None, None) => return None,
     };
-    let key = session.key();
+    let key = session.widget();
     let go_on = at_reset.map(|at_reset| {
         let wanted = at_reset.goes_on.is_none();
         let label = if wanted { "Go on at the reset" } else { "Don't go on" };
@@ -51,7 +51,13 @@ pub fn recovery(session: &Session, at_reset: Option<AtReset>, k: &Kit) -> Option
         col()
             .w_full()
             .gap(INLINE_GAP)
-            .child(text(words).font(META).color(k.ext::<Palette>().muted).wrap().w_full())
+            .child(
+                text(words)
+                    .font(TEXT_XS)
+                    .color(k.ext::<Palette>().muted_foreground)
+                    .wrap()
+                    .w_full(),
+            )
             .child(buttons),
     )
 }

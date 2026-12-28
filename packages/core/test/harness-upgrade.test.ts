@@ -67,7 +67,15 @@ describe("upgradePlan", () => {
         yield* plan(brewNode, { selfUpdate: CLAUDE_SELF, files: ["/opt/homebrew/bin/npm"] }),
         run(
           "npm",
-          ["/opt/homebrew/bin/npm", "install", "-g", "--prefix", "/opt/homebrew", "@anthropic-ai/claude-code@latest"],
+          [
+            "/opt/homebrew/bin/npm",
+            "install",
+            "-g",
+            "--prefix",
+            "/opt/homebrew",
+            "--engine-strict",
+            "@anthropic-ai/claude-code@latest",
+          ],
           brewNode,
         ),
       )
@@ -77,7 +85,15 @@ describe("upgradePlan", () => {
         yield* plan(miseNode),
         run(
           "npm",
-          ["npm", "install", "-g", "--prefix", "/u/.local/share/mise/installs/node/22.1.0", "tool@latest"],
+          [
+            "npm",
+            "install",
+            "-g",
+            "--prefix",
+            "/u/.local/share/mise/installs/node/22.1.0",
+            "--engine-strict",
+            "tool@latest",
+          ],
           miseNode,
         ),
       )
@@ -90,6 +106,28 @@ describe("upgradePlan", () => {
 
       const cask = "/opt/homebrew/Caskroom/claude-code/2.1.360/claude"
       assert.deepStrictEqual(yield* plan(cask), run("brew", ["brew", "upgrade", "--cask", "claude-code"], cask))
+    }),
+  )
+
+  it.effect("replaces the deprecated package of Pi by the present one", () =>
+    Effect.gen(function* () {
+      const npm = "/usr/local/lib/node_modules/@mariozechner/pi-coding-agent/dist/cli.js"
+      assert.deepStrictEqual(
+        yield* plan(npm),
+        run(
+          "npm",
+          ["npm", "install", "-g", "--prefix", "/usr/local", "--force", "@earendil-works/pi-coding-agent@latest"],
+          npm,
+        ),
+      )
+
+      const bun = "/u/.bun/install/global/node_modules/@mariozechner/pi-coding-agent/dist/cli.js"
+      assert.deepStrictEqual(
+        yield* plan(bun),
+        run("bun", ["bun", "add", "-g", "@earendil-works/pi-coding-agent@latest"], bun, [
+          { name: "BUN_INSTALL", value: "/u/.bun" },
+        ]),
+      )
     }),
   )
 
@@ -131,20 +169,26 @@ const plugged: HarnessPlugin.HarnessDefinition = {
   selfUpdate: { args: ["update"], paths: ["/.plugged/"] },
 }
 
-const world = () => {
-  const files = new Map<string, number>([["/shipped/plugged", 0]])
+const world = (definition: HarnessPlugin.HarnessDefinition = plugged) => {
+  const files = new Map<string, number>([
+    ["/shipped/plugged", 0],
+    ["/bin/node", 0],
+  ])
+
   const links = new Map<string, string>()
-  const shipped = { version: "1.0.0" }
+  const shipped = { version: "1.0.0", node: "22.19.0" }
 
   const spawner = FakeSpawner.make((call) => {
     if (call.command === "/bin/sh") return { stdout: files.has("/bin/plugged") ? "/bin/plugged\n" : "" }
+
+    if (call.command === "/bin/node") return { stdout: `v${shipped.node}\n` }
 
     return { stdout: `plugged ${shipped.version}\n` }
   })
 
   const layer = Harness.layer.pipe(
     Layer.provide(memoryBus),
-    Layer.provideMerge(harnessesLayer([plugged])),
+    Layer.provideMerge(harnessesLayer([definition])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files, links), Path.layer)),
@@ -157,6 +201,9 @@ const world = () => {
       files.set("/bin/plugged", (files.get("/bin/plugged") ?? 0) + 1)
       links.set("/bin/plugged", real)
       shipped.version = version
+    },
+    useNode: (version: string) => {
+      shipped.node = version
     },
     spawned: () => spawner.calls.map((call) => call.line),
   }
@@ -193,6 +240,32 @@ describe("harness upgrade plan", () => {
         fix: "/bin/plugged update",
       })
       assert.isFalse(w.spawned().some((line) => line.endsWith(" update") || line.includes(" install ")))
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("keeps an outdated harness while the Node.js that would run the new one is too old", () => {
+    const w = world({ ...plugged, version: { min: "1.5.0", node: "22.19.0", beforeUpdate: "Update Node.js first." } })
+    const npm = "/usr/local/lib/node_modules/plugged/cli.js"
+    const bun = "/home/.bun/install/global/node_modules/plugged/cli.js"
+
+    return Effect.gen(function* () {
+      w.useNode("20.20.2")
+
+      for (const real of [npm, bun]) {
+        w.install(real, "1.4.9")
+        assert.deepStrictEqual((yield* harnessGet("plugged")).upgrade, {
+          type: "unknown",
+          path: real,
+          fix: "plugged 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Run vibest harness upgrade plugged",
+        })
+      }
+
+      w.install("/home/.plugged/1.4.9/plugged", "1.4.9")
+      assert.strictEqual((yield* harnessGet("plugged")).upgrade?.type, "run")
+
+      w.useNode("22.19.0")
+      w.install(npm, "1.4.9")
+      assert.strictEqual((yield* harnessGet("plugged")).upgrade?.type, "run")
     }).pipe(Effect.provide(w.layer))
   })
 })

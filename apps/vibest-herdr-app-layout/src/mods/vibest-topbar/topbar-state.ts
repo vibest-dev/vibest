@@ -1,78 +1,75 @@
+import { entryTabKey, projectTabList, type ProjectTabsState } from "@vibest/state/project-tabs"
 import {
-  entryTabKey,
-  isClosableEntry,
-  projectTabList,
-  type ProjectTabsState,
-  type SessionTabEntry,
-  sessionTabKey,
-} from "@vibest/state/project-tabs"
-import {
-  environmentDown,
+  type EnvironmentPlace,
   environmentPlace,
-  type SessionRef,
-  shownStatus,
+  sameSession,
   type VibestSession,
   type VibestState,
 } from "@vibest/state/vibest-model"
 
-import { sessionName, withControlNames } from "../../shared/control-name.ts"
+import { otherComputer, sessionName } from "../../shared/control-name.ts"
 import { type HarnessVisual, harnessVisual, harnessTitle } from "../../shared/harness-visual.ts"
 import { findNode, type LayoutNode, panelMode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 
-export interface TopbarSessionTab extends SessionRef {
-  readonly kind: "session"
-  readonly key: string
-  readonly projectKey: string
-  readonly label: string | null
-  readonly title: string
+export interface TopbarTitle {
+  readonly text: string
+  readonly controlName: string
   readonly harness: HarnessVisual | null
-  readonly status: string
-  readonly active: boolean
   readonly closable: boolean
-  readonly down: string | null
-  readonly entry: SessionTabEntry
-}
-
-export interface TopbarStartTab {
-  readonly kind: "start"
-  readonly key: string
-  readonly projectKey: string
-  readonly title: string
-}
-
-export type TopbarTab = (TopbarSessionTab | TopbarStartTab) & { readonly controlName: string }
-
-export interface ActiveTopbarTab {
-  readonly index: number
-  readonly key: string | null
-}
-
-export const activeTopbarTab = (tabs: readonly TopbarTab[]): ActiveTopbarTab => {
-  const index = tabs.findIndex((tab) => tab.kind === "start" || tab.active)
-
-  return index >= 0 ? { index, key: tabs[index]?.key ?? null } : { index: -1, key: null }
+  readonly machine: string | null
 }
 
 export interface TopbarState {
-  readonly activeProjectKey: string | null
-  readonly tabs: readonly TopbarTab[]
-  readonly canAdd: boolean
+  readonly title: TopbarTitle | null
   readonly shownPanel: string | null
   readonly sidebarHidden: boolean
 }
 
-export interface StartTabTarget {
-  readonly key: string
-}
-
 export interface TopbarStateInput {
   readonly layout: LayoutNode | null | undefined
+  readonly page: "start" | "home" | "conversation"
   readonly projectTabs: ProjectTabsState
   readonly activeProjectKey: string | null
-  readonly hasActiveGroup: boolean
-  readonly sessions: readonly VibestSession[]
+  readonly focused: VibestSession | null
+  readonly terminal: {
+    readonly title: string
+    readonly member: Pick<EnvironmentPlace, "environmentId" | "label">
+  } | null
   readonly state: VibestState
-  readonly start: StartTabTarget | null
+}
+
+const NEW_SESSION = "New session"
+const SHELL: HarnessVisual = { icon: "icons/shell.svg", tint: true, label: "Terminal" }
+
+const topbarTitle = (input: TopbarStateInput): TopbarTitle | null => {
+  if (input.activeProjectKey === null || input.page === "home") return null
+
+  if (input.page === "start")
+    return { text: NEW_SESSION, controlName: NEW_SESSION, harness: null, closable: true, machine: null }
+
+  if (input.focused === null && input.terminal !== null) {
+    const { title, member } = input.terminal
+
+    return { text: title, controlName: title, harness: SHELL, closable: false, machine: otherComputer(member) }
+  }
+
+  const list = projectTabList(input.projectTabs, input.activeProjectKey)
+  const entry = list.entries.find((item) => entryTabKey(item) === list.activeKey)
+  const shown = input.focused?.session ?? entry
+
+  if (!shown) return null
+
+  const live = input.focused ?? input.state.sessions.find((s) => sameSession(s.session, shown))
+  const harness = live ? harnessVisual(live.session.harness, []) : null
+  const text = live?.session.title || shown.title || shown.sessionId
+  const { label } = environmentPlace(input.state, shown.environmentId)
+
+  const { environmentId, sessionId } = shown
+  const name = sessionName({ environmentId, sessionId, title: text }, label)
+
+  const machine = otherComputer({ environmentId, label })
+
+  return { text, controlName: harnessTitle(name, harness), harness, closable: false, machine }
 }
 
 export const topbarState = (input: TopbarStateInput): TopbarState => {
@@ -82,60 +79,9 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
   const shownPanel =
     panelMode(root) === "chat" ? "chat" : panel && !panel.hidden ? (findNode(panel, RIGHT_STACK)?.active ?? null) : null
 
-  const sidebarHidden = Boolean(findNode(root, "sidebar")?.hidden)
-
-  if (input.activeProjectKey !== null) {
-    const projectKey = input.activeProjectKey
-    const list = projectTabList(input.projectTabs, projectKey)
-    const liveByKey = new Map(input.sessions.map((s) => [sessionTabKey(s.session), s]))
-    const tabs: (TopbarSessionTab | TopbarStartTab)[] = []
-
-    for (const entry of list.entries) {
-      const key = entryTabKey(entry)
-      const active = input.start === null && list.activeKey === key
-
-      const live = liveByKey.get(key)
-
-      if (live ? live.parent !== null : !entry.topLevel) continue
-
-      const down = environmentDown(input.state, entry.environmentId)
-
-      tabs.push({
-        kind: "session",
-        key,
-        projectKey,
-        environmentId: entry.environmentId,
-        label: environmentPlace(input.state, entry.environmentId).label,
-        sessionId: entry.sessionId,
-        title: live?.session.title || entry.title || entry.sessionId,
-        harness: live ? harnessVisual(live.session.harness, []) : null,
-        status: live ? shownStatus(live) : "idle",
-        active,
-        closable: isClosableEntry(entry),
-        down,
-        entry,
-      })
-    }
-
-    if (input.start !== null) {
-      tabs.push({
-        kind: "start",
-        key: "start",
-        projectKey: input.start.key,
-        title: "New session",
-      })
-    }
-
-    return {
-      activeProjectKey: projectKey,
-      tabs: withControlNames(tabs, (tab) =>
-        tab.kind === "session" ? harnessTitle(sessionName(tab, tab.label), tab.harness) : tab.title,
-      ),
-      canAdd: input.hasActiveGroup,
-      shownPanel,
-      sidebarHidden,
-    }
+  return {
+    title: topbarTitle(input),
+    shownPanel,
+    sidebarHidden: Boolean(findNode(root, "sidebar")?.hidden),
   }
-
-  return { activeProjectKey: null, tabs: [], canAdd: false, shownPanel, sidebarHidden }
 }

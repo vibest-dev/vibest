@@ -65,6 +65,16 @@ export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
 
 export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCards => {
   const names = new Map(rows.map((row) => [sessionKey(row.session.session), row.session.session.title]))
+  const issuesOf = new Map<string, VibestIssue[]>()
+
+  for (const issue of issues) {
+    for (const key of new Set(issue.sessions.map(sessionKey))) {
+      const linked = issuesOf.get(key)
+
+      if (linked) linked.push(issue)
+      else issuesOf.set(key, [issue])
+    }
+  }
 
   const cards = rows.map(({ session }): AgentCard => {
     const starter = starterOf(session)
@@ -76,12 +86,12 @@ export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIss
         session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
           ? null
           : session.session.agent,
-      issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
+      issues: cardIssues(issuesOf.get(sessionKey(session.session)) ?? []),
     }
   })
 
   const active = cards.filter((card) => isBusy(shownStatus(card.session)))
-  const finished = cards.filter((card) => !active.includes(card))
+  const finished = cards.filter((card) => !isBusy(shownStatus(card.session)))
 
   return { active: active.sort(byUrgencyThenRecent), finished: finished.sort(byUrgencyThenRecent) }
 }
@@ -109,7 +119,11 @@ export const waitsForYou = (status: AgentStatus): boolean => status === "blocked
 export const isAsking = (agent: VibestSession): boolean =>
   agent.session.needs === "answer" || agent.status === "blocked"
 
-export const waitingAgents = (state: VibestState, attention: readonly VibestAttention[]): VibestSession[] => {
+export const waitingAgents = (
+  state: VibestState,
+  attention: readonly VibestAttention[],
+  requests?: ReadonlySet<string>,
+): VibestSession[] => {
   const listed = new Set<string>()
 
   for (const { environmentId, sessionId, resolvedAt } of attention) {
@@ -119,15 +133,19 @@ export const waitingAgents = (state: VibestState, attention: readonly VibestAtte
   return state.sessions.filter((agent) => {
     const { session } = agent
 
-    if (listed.has(sessionKey(session)) || isDisconnected(state, session.environmentId)) return false
+    if (isDisconnected(state, session.environmentId)) return false
 
-    if ((session.parentSessionId !== null || session.remoteParent) && !isAsking(agent)) return false
+    if (agent.status === "blocked" || requests?.has(sessionKey(session))) return true
+
+    if (listed.has(sessionKey(session))) return false
+
+    if (session.needs === "answer") return true
+
+    if (session.parentSessionId !== null || session.remoteParent) return false
 
     if (session.needs === undefined) return waitsForYou(shownStatus(agent))
 
-    if (session.needs === "look") return shownStatus(agent) === "error" || failureOf(session) !== null
-
-    return session.needs === "answer"
+    return session.needs === "look" && (shownStatus(agent) === "error" || failureOf(session) !== null)
   })
 }
 
@@ -171,6 +189,12 @@ const focusOfStatus: Record<AgentStatus, "working" | "stuck" | null> = {
   done: null,
   error: "stuck",
   unknown: null,
+}
+
+export const workingAmong = (focus: Focus, rows: readonly AgentRow[]): number => {
+  const listed = new Set(rows.map((row) => sessionKey(row.session.session)))
+
+  return focus.working.filter((item) => listed.has(item.id)).length
 }
 
 export const focusOf = (
@@ -267,6 +291,9 @@ const ISSUE_LABELS: Readonly<Record<VibestIssueStatus, string>> = {
 export const issueLabel = (status: VibestIssueStatus): string => ISSUE_LABELS[status]
 
 export const isClosedIssue = (status: VibestIssueStatus): boolean => status === "done" || status === "canceled"
+
+export const cardIssues = (issues: readonly VibestIssue[]): readonly VibestIssue[] =>
+  [...issues].sort((a, b) => Number(isClosedIssue(a.status)) - Number(isClosedIssue(b.status)) || b.number - a.number)
 
 export const openIssueCount = (issues: readonly VibestIssue[]): number =>
   issues.filter((issue) => !isClosedIssue(issue.status)).length

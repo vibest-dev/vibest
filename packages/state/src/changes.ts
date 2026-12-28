@@ -1,7 +1,7 @@
 import { Text } from "@vibest/schema/text"
 
 import type { ChangedFile } from "./changed-files.ts"
-import { type OwnerSession, ownsWorktree, type Place, trimmed, type Worktree } from "./worktrees.ts"
+import { type OwnerSession, ownsWorktree, type Place, soleTitle, trimmed, type Worktree } from "./worktrees.ts"
 
 export interface BranchOption {
   readonly key: string
@@ -39,9 +39,7 @@ export const branchOptions = (
       path: w.path,
       ref: null,
       name: repository === null ? branch : `${repository} · ${branch}`,
-      title:
-        owners.find((s) => ownsWorktree(s.directory, w.path))?.title ||
-        (w.branch === null ? detachedTitle || w.path : null),
+      title: soleTitle(owners, w.path) ?? (w.branch === null ? detachedTitle || w.path : null),
     }
   })
 

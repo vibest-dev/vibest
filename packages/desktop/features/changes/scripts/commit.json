@@ -124,6 +124,7 @@
     "any(.elements[]; .text == \"Committed\")",
     "first(.elements[] | select(.key == \"changes-foot\") | .rect[1]) as $foot | any(.elements[]; (.key // \"\" | startswith(\"message-\")) and .rect[1] + .rect[3] <= $foot)",
     "any(.elements[]; .key == \"commit\" and .disabled)",
+    "any(.elements[]; .key == \"commit-message\" and .rect[3] == 32)",
     "all(.elements[]; .text != \"Cut the film\")"
   ]
 }

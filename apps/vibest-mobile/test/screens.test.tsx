@@ -1,8 +1,8 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Api, LaunchRequest } from "@vibest/app-api/api"
+import type { Api, LaunchRequest, VibestAutomation } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
-import { demoAsks, demoHarnesses } from "@vibest/app-api/demo-data"
+import { demoAsks, demoAutomations, demoHarnesses } from "@vibest/app-api/demo-data"
 import type { LastSeen } from "@vibest/app-api/fleet"
 import { afterEach, describe, expect, it } from "vitest"
 
@@ -81,6 +81,36 @@ describe("phone app", () => {
 
     await userEvent.setup().click(screen.getByTestId("agent-Spec writer"))
     expect(app.pushed).toEqual([`/agent/${DEMO_MACHINE}/${DEMO.vibest}/${DEMO.specWriter}`])
+  })
+
+  it("offers a first task only when no question waits", async () => {
+    const app = open(undefined, DEMO_SERVER)
+
+    app.show(<HomeScreen />)
+    await screen.findByText("Nightly backups")
+
+    act(() => {
+      for (const { sessionId, projectId } of [
+        { sessionId: DEMO.bench, projectId: DEMO.vibestOnServer },
+        { sessionId: DEMO.flaky, projectId: DEMO.vibestOnServer },
+        { sessionId: DEMO.backups, projectId: DEMO.infra },
+      ])
+        app.push(DEMO_SERVER, { type: "session.removed", data: { sessionId, projectId } })
+    })
+
+    await waitFor(() => expect(screen.queryByText("Nightly backups")).toBeNull())
+    await screen.findByText("Where should the nightly backups go?")
+    expect(screen.queryByText("No agents yet")).toBeNull()
+
+    const ask = demoAsks(Date.now()).find(({ attentionId }) => attentionId === DEMO.backupAsk)
+
+    act(() =>
+      app.push(DEMO_SERVER, {
+        type: "attention.updated",
+        data: { attention: { ...ask!, resolvedAt: Date.now() } },
+      }),
+    )
+    expect(await screen.findByText("No agents yet")).toBeTruthy()
   })
 
   it("lists the projects of all computers and opens one with its agents, helpers under their agent", async () => {
@@ -649,5 +679,41 @@ describe("phone app", () => {
     await screen.findByText("Summarise yesterday's merged PRs")
     await user.click(await button("Run now"))
     expect(await screen.findByText(/^now · /)).toBeTruthy()
+  })
+
+  it("says once when an automation ran and to whom it sent, and keeps its output and errors", async () => {
+    const [gate] = demoAutomations(Date.now())
+
+    const show = async (change: Partial<VibestAutomation>, receiver = "Ship 1.4, the session that created it") => {
+      cleanup()
+
+      const item = { ...gate!, environmentId: DEMO_MACHINE, ...change }
+
+      open({ automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [item] : []) }).show(
+        <AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />,
+      )
+      await screen.findByText(receiver)
+      expect(screen.getByText("Last run")).toBeTruthy()
+    }
+
+    await show({ status: "done", lastOutput: `Sent prompt to ${DEMO.release}` })
+    expect(screen.queryByText("Now")).toBeNull()
+    expect(screen.queryByText("Last output")).toBeNull()
+
+    const target = { type: "send", sessionId: DEMO.reviewer } as const
+
+    await show({ target, lastOutput: `Sent prompt to ${DEMO.reviewer}` }, "Reviewer")
+    expect(screen.queryByText("Last output")).toBeNull()
+
+    await show({ target, lastOutput: `Sent prompt to ${DEMO.release}` }, "Reviewer")
+    expect(screen.getByText(`Sent prompt to ${DEMO.release}`)).toBeTruthy()
+
+    await show({ status: "active" })
+    expect(screen.getByText(/^Next run /)).toBeTruthy()
+    expect(screen.getByText("CI green on 431fcee")).toBeTruthy()
+
+    await show({ status: "paused", lastOutcome: "failed", lastOutput: "The session was archived" })
+    expect(screen.getByText("Last run failed")).toBeTruthy()
+    expect(screen.getByText("The session was archived")).toBeTruthy()
   })
 })

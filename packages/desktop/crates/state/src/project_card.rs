@@ -43,8 +43,16 @@ pub fn tail_folder(folder: &str) -> String {
     }
 }
 
-/// How many agents work, and how many need the person. An idle one runs nothing.
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// How many agents work and how many need the person, or how many stand idle when none does.
 fn agents_text(group: &ProjectGroup) -> String {
+    let open = group.sessions.len();
+    if open == 0 {
+        return "No agent running".into();
+    }
     let count = |statuses: &[AgentStatus]| {
         group
             .sessions
@@ -52,20 +60,22 @@ fn agents_text(group: &ProjectGroup) -> String {
             .filter(|s| statuses.contains(&shown_status(s)))
             .count()
     };
+    let running = count(&[AgentStatus::Working]);
     let waiting = count(&[AgentStatus::Blocked, AgentStatus::Error]);
-    let mut text = match count(&[AgentStatus::Working]) {
-        0 if waiting > 0 => String::new(),
-        0 => "No agent running".into(),
-        1 => "1 agent running".into(),
-        running => format!("{running} agents running"),
-    };
-    if waiting > 0 {
-        if !text.is_empty() {
-            text += " · ";
-        }
-        text += &format!("{waiting} {}", if waiting == 1 { "needs you" } else { "need you" });
+    if running == 0 && waiting == 0 {
+        return match group.sessions.iter().any(|s| s.away) {
+            true => plural(open, "agent", "agents"),
+            false => plural(open, "agent idle", "agents idle"),
+        };
     }
-    text
+    let mut parts = Vec::new();
+    if running > 0 {
+        parts.push(plural(running, "agent running", "agents running"));
+    }
+    if waiting > 0 {
+        parts.push(plural(waiting, "needs you", "need you"));
+    }
+    parts.join(" · ")
 }
 
 pub fn project_card(group: &ProjectGroup, home: &str) -> ProjectCard {

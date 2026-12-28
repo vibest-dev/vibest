@@ -6,10 +6,12 @@ import {
   detailQuery,
   keepAvailable,
   listQuery,
+  NO_PULLS,
   pullAgents,
   pullDetail,
   type PullFilter,
   pullGroups,
+  type PullList,
   pullRows,
   searchedNote,
   toggleFold,
@@ -25,7 +27,7 @@ HEAD 2222222
 branch refs/heads/fix/cart
 `
 
-const owners = [{ directory: "/sessions/42/", title: "Fix cart totals" }]
+const owners = [{ sessionId: "ses_cart", directory: "/sessions/42/", title: "Fix cart totals" }]
 
 const pull = {
   number: 12,
@@ -42,32 +44,24 @@ const pull = {
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "FAILURE" } } }] },
 }
 
-const noPulls: (typeof pull)[] = []
+const at = (number: number) => ({ number, url: `https://github.com/Shop/web/pull/${number}` })
 
-const listing = {
-  open: {
-    totalCount: 2,
-    nodes: [
-      pull,
-      {
-        ...pull,
-        number: 13,
-        isDraft: true,
-        headRefName: "draft",
-        mergeable: "MERGEABLE",
-        reviewDecision: null,
-        commits: { nodes: [] },
-      },
-    ],
-  },
-  merged: {
-    totalCount: 640,
-    nodes: [{ ...pull, number: 8, state: "MERGED", updatedAt: "2026-02-04T12:00:00Z", headRefName: "old" }],
-  },
-  closed: { totalCount: 0, nodes: noPulls },
+const replied = <T>(totalCount: number, nodes: readonly T[]) =>
+  JSON.stringify({ data: { r0: { pullRequests: { totalCount, nodes } } } })
+
+const draft = {
+  ...pull,
+  ...at(13),
+  isDraft: true,
+  headRefName: "draft",
+  mergeable: "MERGEABLE",
+  reviewDecision: null as null,
+  commits: { nodes: [] as const },
 }
 
-const json = JSON.stringify({ data: { r0: listing } })
+const old = { ...pull, ...at(8), state: "MERGED", updatedAt: "2026-02-04T12:00:00Z", headRefName: "old" }
+const openReply = replied(2, [pull, draft])
+const mergedReply = replied(640, [old])
 const repos = [{ name: "shop/web", worktrees: [] as const }]
 
 describe("pull request list", () => {
@@ -81,16 +75,33 @@ describe("pull request list", () => {
     ).toEqual([{ path: "/repo", name: "shop/web" }])
   })
 
-  it("asks GitHub for open, merged and closed pull requests of every repository in one query", () => {
-    const query = listQuery(["shop/web", "shop/api"])
+  it("asks GitHub for the pull requests of one state of every repository in one query", () => {
+    const query = listQuery(["shop/web", "shop/api"], "merged")
 
     expect(query).toContain('r0: repository(owner: "shop", name: "web")')
     expect(query).toContain('r1: repository(owner: "shop", name: "api")')
-    expect(query.match(/pullRequests\(/g)).toHaveLength(6)
+    expect(query.match(/pullRequests\(first: 100, states: MERGED,/g)).toHaveLength(2)
+    expect(query).not.toMatch(/mergeable|statusCheckRollup/)
+    expect(listQuery(["shop/web"], "open")).toMatch(/mergeable .*statusCheckRollup/)
+  })
+
+  it("names an agent on a branch only when one session works on it", () => {
+    const worktrees = parseWorktrees(trees)
+
+    const agent = (sessionId: string) => {
+      const known = [...owners, { sessionId, directory: "/sessions/42", title: "Fix cart totals" }]
+
+      return pullRows(openReply, [{ name: "shop/web", worktrees }], known, "open", NO_PULLS).rows[0]?.agent
+    }
+
+    expect(agent("ses_cart")).toBe("Fix cart totals")
+    expect(agent("ses_other")).toBeNull()
   })
 
   it("reads state, line counts, blockers and the agent working on the head branch", () => {
-    const { rows, totals } = pullRows(json, [{ name: "shop/web", worktrees: parseWorktrees(trees) }], owners)
+    const worked = [{ name: "shop/web", worktrees: parseWorktrees(trees) }]
+    const open = pullRows(openReply, worked, owners, "open", NO_PULLS)
+    const { rows, totals } = pullRows(mergedReply, worked, owners, "merged", open)
 
     expect(totals.merged).toEqual({ loaded: 1, total: 640 })
 
@@ -111,7 +122,7 @@ describe("pull request list", () => {
   })
 
   it("says how far the checks and the review of an open pull request are", () => {
-    const at = (state: string, checks: string, reviewDecision: string | null) => ({
+    const checked = (state: string, checks: string, reviewDecision: string | null) => ({
       ...pull,
       state,
       reviewDecision,
@@ -119,29 +130,42 @@ describe("pull request list", () => {
     })
 
     const open = [
-      at("OPEN", "SUCCESS", "APPROVED"),
-      at("OPEN", "PENDING", "REVIEW_REQUIRED"),
-      at("OPEN", "FAILURE", null),
+      checked("OPEN", "SUCCESS", "APPROVED"),
+      checked("OPEN", "PENDING", "REVIEW_REQUIRED"),
+      checked("OPEN", "FAILURE", null),
     ]
 
-    const merged = [at("MERGED", "SUCCESS", "APPROVED")]
-    const none = { totalCount: 0, nodes: noPulls }
-    const reply = { open: { totalCount: 3, nodes: open }, merged: { totalCount: 1, nodes: merged }, closed: none }
-    const { rows } = pullRows(JSON.stringify({ data: { r0: reply } }), repos, [])
+    const merged = [checked("MERGED", "SUCCESS", "APPROVED")]
+    const progress = (list: PullList) => list.rows.map((row) => row.progress)
 
-    expect(rows.map((row) => row.progress)).toEqual([
+    expect(progress(pullRows(replied(3, open), repos, [], "open", NO_PULLS))).toEqual([
       ["checksPassed", "approved"],
       ["checksRunning", "notReviewed"],
       [],
-      [],
     ])
+    expect(progress(pullRows(replied(1, merged), repos, [], "merged", NO_PULLS))).toEqual([[]])
   })
 
   it("surfaces a GitHub error instead of an empty list", () => {
-    expect(() => pullRows(JSON.stringify({ data: null, errors: [{ message: "Bad" }] }), repos, [])).toThrow("Bad")
+    const refused = JSON.stringify({ data: null, errors: [{ message: "Bad" }] })
+
+    expect(() => pullRows(refused, repos, [], "open", NO_PULLS)).toThrow("Bad")
   })
 
-  const list = pullRows(json, repos, [])
+  const open = pullRows(openReply, repos, [], "open", NO_PULLS)
+  const list = pullRows(mergedReply, repos, [], "merged", open)
+
+  it("replaces the pull requests of one state and shows one that was merged since only once", () => {
+    const now = pullRows(replied(641, [{ ...pull, state: "MERGED" }, old]), repos, [], "merged", list)
+
+    expect(now.rows.map((row) => [row.number, row.state])).toEqual([
+      [13, "draft"],
+      [12, "merged"],
+      [8, "merged"],
+    ])
+    expect(now.totals).toMatchObject({ open: { total: 2 }, merged: { loaded: 2, total: 641 } })
+  })
+
   const none: PullFilter = { query: "", states: new Set(), blockers: new Set(), agents: new Set() }
   const unfolded = { expanded: new Set<PullState>(), search: new Set<PullState>() }
 
@@ -167,7 +191,7 @@ describe("pull request list", () => {
     expect(numbers({ query: "#1" })).toEqual([12, 13])
     expect(numbers({ query: "DISCOUNTS" })).toEqual([12, 13, 8])
     expect(numbers({ states: new Set(["draft"]) })).toEqual([13])
-    expect(numbers({ blockers: new Set(["conflicts"]) })).toEqual([12, 8])
+    expect(numbers({ blockers: new Set(["conflicts"]) })).toEqual([12])
     expect(numbers({ agents: new Set(["Nobody"]) })).toEqual([])
   })
 

@@ -9,8 +9,8 @@ OpenCode's desktop app: MIT
   The workspace's layout and settings, and files of crates, features and apps. Each one names its source at its top.
 
 Rune: MIT
-  https://github.com/anomalyco/rune at 591bc516d500b169855c176a50eab40f38c11dec
-  The library the app is drawn with. vendor/rune.patch changes one of its crates, rune-text-raster, while the app is built.
+  https://github.com/anomalyco/rune at 541725757a3d99183848e7a4cbace0b1f8995b79
+  The library the app is drawn with.
 
 herdr-app: Apache License 2.0
   https://github.com/herdrdev/herdr-app at 3178841720b12451d9a09e21ec2a09a6b5279776
@@ -56,7 +56,7 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 Rune
-https://github.com/anomalyco/rune/tree/591bc516d500b169855c176a50eab40f38c11dec
+https://github.com/anomalyco/rune/tree/541725757a3d99183848e7a4cbace0b1f8995b79
 --------------------------------------------------------------------------------
 
 MIT License

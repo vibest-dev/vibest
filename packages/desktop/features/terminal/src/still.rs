@@ -4,26 +4,26 @@
 //! What a pane shows while its terminal is not live: the session's screen as vibestd read it last, why that is, and what
 //! helps.
 
-use rune::{Cx, El, ScrollSpec, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, col, icon, text};
 use rune_kit::KitCx as _;
 use vibest_api::Target;
 use vibest_client::cores::{Fix, Refusal};
 use vibest_client::store::{STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
+use vibest_state::identity::RowId;
 use vibest_state::model::{Session, environment_down, hidden_terminal_note, shown_status};
-use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::watch::pending_environments;
 use vibest_terminal::session::Status;
 use vibest_ui::icons;
-use vibest_ui::style::{BODY_MEDIUM, CARD_INSET_X, CARD_INSET_Y, INLINE_GAP, META, RADIUS};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SIZE_TILE_LG, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::herdr_core::help;
 use crate::panes::Pane;
+use crate::rows::line;
 use crate::{TERMINALS, panes};
 
-const ICON: f32 = 32.0;
 const WORDS: f32 = 360.0;
 
 /// The screen of a session, read again when the session's activity or status changes.
@@ -72,7 +72,7 @@ impl Last {
 }
 
 /// None while the terminal is live, and while it is there in a moment.
-pub(crate) fn view(app: &App, cx: &mut Cx<App>, key: &str, pane: &Pane, size: (f32, f32)) -> Option<El> {
+pub(crate) fn view(app: &App, cx: &mut Cx<App>, key: &RowId, pane: &Pane, size: (f32, f32)) -> Option<El> {
     let status = pane.status(app);
     if status.as_ref().is_some_and(panes::is_live) {
         return None;
@@ -83,7 +83,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>, key: &str, pane: &Pane, size: (f
     };
     let store = &app[&STORE];
     let Some(session) = store.session_at(key).filter(|_| !store.has_ended(key)) else {
-        let why = match terminal_of(key) {
+        let why = match key.address() {
             Some(_) => refusal?,
             None => without_session(key, store),
         };
@@ -108,9 +108,9 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>, key: &str, pane: &Pane, size: (f
 }
 
 /// Why there is no screen of a session that has ended or is not listed.
-fn without_session(key: &str, store: &Store) -> Refusal {
+fn without_session(key: &RowId, store: &Store) -> Refusal {
     let state = &store.snapshot().state;
-    let environment_id = environment_of(key).unwrap_or_default();
+    let environment_id = key.environment_id();
     let is_pending = pending_environments(state).is_none_or(|pending| pending.contains(environment_id));
     let why = match environment_down(state, environment_id) {
         Some(why) => why,
@@ -126,10 +126,6 @@ pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refus
     let metrics = terminals.metrics(cx.env().scale);
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let line = |line: &str| {
-        let words = text(line.to_owned()).font(metrics.style).color(p.terminal_foreground);
-        row().h(metrics.cell.1).child(words)
-    };
     let screen = col()
         .key("last-screen")
         .w_full()
@@ -139,16 +135,25 @@ pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refus
         .px(terminals.settings.padding.0)
         .py(terminals.settings.padding.1)
         .scroll(ScrollSpec::default())
-        .children(read.trim_end().lines().map(line));
+        .children(
+            read.trim_end()
+                .lines()
+                .map(|words| line(words, &metrics, p.terminal_foreground)),
+        );
     let why = why.map(|why| {
         col()
             .key("not-live")
             .w_full()
             .gap(INLINE_GAP)
-            .px(CARD_INSET_X)
-            .py(CARD_INSET_Y)
-            .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
-            .child(text(why.why.clone()).font(META).color(p.muted).wrap_anywhere().w_full())
+            .padding(EDGE)
+            .border_sides([BORDER_LINE, 0.0, 0.0, 0.0], p.border)
+            .child(
+                text(why.why.clone())
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
+                    .wrap_anywhere()
+                    .w_full(),
+            )
             .children(Fix::of(why).map(|fix| help(app, fix, &k)))
     });
     over(size).fill(p.background).child(screen).children(why)
@@ -159,25 +164,20 @@ pub(crate) fn placeholder(app: &App, cx: &mut Cx<App>, why: &Refusal, size: (f32
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let words = text(why.why.clone())
-        .font(META)
-        .color(p.muted)
+        .font(TEXT_SM)
+        .color(p.muted_foreground)
         .wrap_anywhere()
         .align(rune::Align::Center)
         .max_w(WORDS);
-    let card = col()
-        .w_full()
-        .h_full()
+    over(size)
         .center()
         .gap(INLINE_GAP)
-        .px(CARD_INSET_X)
-        .radius(RADIUS)
-        .border(1.0, p.border)
-        .fill(p.canvas)
-        .child(icon(&icons::TERMINAL, ICON).color(p.dim))
-        .child(text("Terminal").font(BODY_MEDIUM).color(p.foreground))
+        .px(SPACING_4)
+        .fill(p.background)
+        .child(icon(&icons::TERMINAL, SIZE_TILE_LG).color(p.muted_foreground))
+        .child(text("Terminal").font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .child(words)
-        .children(Fix::of(why).map(|fix| help(app, fix, &k)));
-    over(size).padding(CARD_INSET_X).fill(p.background).child(card)
+        .children(Fix::of(why).map(|fix| help(app, fix, &k)))
 }
 
 /// It lies over the terminal, which keeps its size and the keyboard.

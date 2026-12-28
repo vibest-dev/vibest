@@ -7,7 +7,10 @@
 use std::collections::HashMap;
 
 use rune::{El, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, TextArea, TextInput};
+use rune_kit::{
+    ButtonVariant, Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, SegmentedControl, TextArea,
+    TextAreaMetrics, TextInput,
+};
 use serde_json::Value;
 use vibest_api::types::AttentionUiMessages;
 use vibest_api::{Error, Target};
@@ -18,18 +21,20 @@ use vibest_client::a2ui::{
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_ui::parts::pill;
-use vibest_ui::style::{CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, META, RADIUS, reading_look};
+use vibest_ui::parts::{pill, segmented};
+use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::attention::{ATTENTION, floating, resolve, sending};
-use crate::{PART_GAP, written};
+use crate::{PART_GAP, prose};
 
 /// The lines a long field shows, and how many it grows to before it scrolls.
 const LINES: usize = 5;
 const MAX_LINES: usize = 12;
+/// Up to four choices with no more letters than this stand in one control.
+const SHORT_WORDS: usize = 32;
 
-const CLOSED: &str = "Closed elsewhere. Your answer was not sent.";
+pub(crate) const CLOSED: &str = "Closed elsewhere. Your answer was not sent.";
 
 pub(crate) enum Form {
     Reading(Job<Result<AttentionUiMessages, Error>>),
@@ -102,7 +107,7 @@ impl Form {
 impl Filled {
     fn new(surface: Surface) -> Option<Self> {
         let data = surface.data.clone();
-        let drawn = layout(&surface, &data)?;
+        let drawn = layout(&surface, &data);
         let written = |field: &TextField| {
             let (path, first) = (field.path.clone(), field.value.clone());
             let text = TextEdit::new(first.as_str());
@@ -118,7 +123,7 @@ impl Filled {
     }
 
     /// The form as it stands, with the text of its fields.
-    pub fn drawn(&self) -> Option<Drawn> {
+    pub fn drawn(&self) -> Drawn {
         let mut data = self.data.clone();
         for Written { path, text, .. } in self.fields.values() {
             if let Some(path) = path {
@@ -130,33 +135,56 @@ impl Filled {
 }
 
 /// The form of the item that is shown: its text, and the answer that floats over the end of it. None where the summary
-/// stands alone. One of an item that is open no more says so, and sends nothing.
-pub(crate) fn view(app: &App, ask: &AskKey, project_id: &str, is_kept: bool, k: &Kit) -> Option<(El, Option<El>)> {
+/// stands alone. One of an item that is open no more says so, and sends nothing. So does one whose machine is away, for
+/// which `away` says why; what is written in it stays, and can be gone on with.
+pub(crate) fn view(
+    app: &App,
+    ask: &AskKey,
+    project_id: &str,
+    is_kept: bool,
+    away: Option<&str>,
+    k: &Kit,
+) -> Option<(El, Option<El>)> {
     let p = k.ext::<Palette>();
     match app[&ATTENTION].forms.get(ask) {
-        None | Some(Form::Reading(_)) => Some((text("Loading the form…").font(META).color(p.dim), None)),
+        None | Some(Form::Failed(_)) if away.is_some() => None,
+        None | Some(Form::Reading(_)) => {
+            Some((text("Loading the form…").font(TEXT_XS).color(p.muted_foreground), None))
+        }
         Some(Form::Summary) => None,
         Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
         Some(Form::Filled(filled)) => {
             let is_sending = sending(app, ask);
             let ui = Ui {
+                app,
                 ask,
                 project_id,
                 fields: &filled.fields,
-                missed: filled.missed.as_deref().filter(|_| !is_kept),
+                missed: filled.missed.as_deref().filter(|_| !is_kept && away.is_none()),
                 is_sending,
                 is_closed: is_kept && !is_sending,
+                away,
                 k,
             };
-            let (form, dock) = split(filled.drawn()?);
+            let (form, dock) = split(filled.drawn());
+            // Without its buttons only the field of an answer is left.
+            let dock = dock.filter(|dock| away.is_none() || dock.field.is_some());
             let dock = dock.map(|dock| ui.dock(&dock));
-            let closed = ui.is_closed.then(|| {
-                let words = ui.reason(CLOSED).w_full().padding(CONTROL_INSET_X);
+            let stopped = ui.why_stopped().map(|why| {
+                let words = ui.reason(why).w_full().padding(INPUT_PADDING);
                 floating(Some(words), vec![], false, k)
             });
-            Some((ui.node(&form), dock.or(closed)))
+            Some((ui.node(&form), dock.or(stopped)))
         }
     }
+}
+
+/// The words that the answer to this one was not sent. Only once they were on screen it can be let go.
+pub(crate) fn tells_closed(words: El, ask: &AskKey) -> El {
+    let key = ask.clone();
+    words
+        .key(format!("attention-closed-{}", ask.1))
+        .on_mount(move |app: &mut App, _: &mut Tx| app[&ATTENTION].told(&key))
 }
 
 /// Why the form could not be read, with a button that reads it again.
@@ -167,12 +195,30 @@ fn failure(ask: &AskKey, why: &str, k: &Kit) -> El {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(small(&format!("Couldn't load the form: {why}"), k).shrink().min_w(0.0))
+        .child(
+            small(&format!("Couldn't load the form: {why}"), k)
+                .color(k.ext::<Palette>().destructive_foreground)
+                .shrink()
+                .min_w(0.0),
+        )
         .child(again.build(k).key(format!("att-again-{}", ask.1)))
 }
 
+/// The kit for a field of several lines, whose text starts where that of a field of one line does.
+fn writing(k: &Kit) -> Kit {
+    let mut k = k.clone();
+    k.metrics.text_area = Some(TextAreaMetrics {
+        style: TEXT_SM,
+        padding: INPUT_PADDING,
+    });
+    k
+}
+
 fn small(words: &str, k: &Kit) -> El {
-    text(words).font(META).color(k.ext::<Palette>().muted).wrap()
+    text(words)
+        .font(TEXT_XS)
+        .color(k.ext::<Palette>().muted_foreground)
+        .wrap()
 }
 
 /// Sets a value of the form's data.
@@ -209,6 +255,7 @@ fn name_of(field: &TextField) -> &str {
 }
 
 struct Ui<'a> {
+    app: &'a App,
     ask: &'a AskKey,
     project_id: &'a str,
     fields: &'a HashMap<String, Written>,
@@ -216,12 +263,19 @@ struct Ui<'a> {
     is_sending: bool,
     /// It was closed elsewhere: what is in it can be read and copied.
     is_closed: bool,
+    /// Why its machine takes no answer now. The buttons are gone until it does.
+    away: Option<&'a str>,
     k: &'a Kit,
 }
 
 impl Ui<'_> {
     fn name(&self, id: &str) -> String {
         format!("att-{}-{id}", self.ask.1)
+    }
+
+    /// Why nothing can be sent, whatever is written.
+    fn why_stopped(&self) -> Option<&str> {
+        self.is_closed.then_some(CLOSED).or(self.away)
     }
 
     /// What a press does that sets a value of the form's data.
@@ -234,12 +288,12 @@ impl Ui<'_> {
     fn dock(&self, Dock { field, buttons }: &Dock) -> El {
         let missed = buttons.iter().find_map(|button| self.missed(button));
         let wrong = field.as_ref().and_then(|field| field.error.as_deref());
-        let wrong = wrong.filter(|wrong| !wrong.is_empty() && !self.is_closed);
+        let wrong = wrong.filter(|wrong| !wrong.is_empty() && self.why_stopped().is_none());
         // The reason can be about a choice in the text; the field has no fault then.
         let about = missed.and_then(|blocked| blocked.about.as_ref());
         let is_wrong = wrong.is_some() || field.as_ref().is_some_and(|field| about == Some(&field.id));
         let why = missed.map(|blocked| blocked.why.as_str()).or(wrong);
-        let why = if self.is_closed { Some(CLOSED) } else { why };
+        let why = self.why_stopped().or(why);
         let field = field.as_ref().and_then(|field| {
             let words = [field.label.as_str(), field.placeholder.as_str()];
             let words = words.into_iter().filter(|words| !words.is_empty());
@@ -249,9 +303,10 @@ impl Ui<'_> {
                 .auto_grow(1, MAX_LINES)
                 .invalid(is_wrong)
                 .plain();
-            Some(area.build(self.k).key(self.name(&field.id)))
+            Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
-        let buttons = buttons.iter().map(|button| self.button(button, ControlSize::Regular));
+        let buttons = buttons.iter().filter(|_| self.away.is_none());
+        let buttons = buttons.map(|button| self.button(button, ControlSize::Regular));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
         floating(field, buttons.collect(), is_wrong, self.k)
     }
@@ -280,7 +335,18 @@ impl Ui<'_> {
     }
 
     fn reason(&self, why: &str) -> El {
-        text(why).font(META).color(self.k.ext::<Palette>().blocked).wrap()
+        let p = self.k.ext::<Palette>();
+        // One that was closed elsewhere, or whose machine is away, is no fault of what was written.
+        let tone = if self.why_stopped().is_some() {
+            p.blocked
+        } else {
+            p.destructive_foreground
+        };
+        let reason = text(why).font(TEXT_XS).color(tone).wrap();
+        match self.is_closed {
+            true => tells_closed(reason, self.ask),
+            false => reason,
+        }
     }
 
     /// A field with several lines.
@@ -327,12 +393,12 @@ impl Ui<'_> {
                 grown(stack, *grow).children(children)
             }
             Drawn::Card { grow, child } => grown(col(), *grow)
-                .padding(CARD_INSET_X)
-                .radius(RADIUS)
-                .border(1.0, p.border)
-                .fill(p.background)
+                .padding(SPACING_3)
+                .radius(CARD_ROUNDED)
+                .border(BORDER_LINE, p.border)
+                .fill(p.card)
                 .child(self.node(child)),
-            Drawn::Divider => el().w_full().h(1.0).fill(p.border),
+            Drawn::Divider => el().w_full().h(BORDER_LINE).fill(p.border),
             Drawn::Text {
                 id,
                 grow,
@@ -340,8 +406,9 @@ impl Ui<'_> {
                 text,
             } => match caption {
                 true => grown(small(text, k), *grow),
-                false => grown(written(self.name(id), text, &reading_look(k)), *grow),
+                false => grown(prose(self.app, &self.name(id), text, k), *grow),
             },
+            Drawn::Button(_) if self.away.is_some() => el(),
             Drawn::Button(button) => row()
                 .gap(INLINE_GAP)
                 .center_y()
@@ -353,7 +420,7 @@ impl Ui<'_> {
                 let control = match field.long {
                     true => self.area(field).map(|area| {
                         let area = area.placeholder(placeholder).auto_grow(LINES, MAX_LINES);
-                        area.invalid(error.is_some()).build(k)
+                        area.invalid(error.is_some()).build(&writing(k))
                     }),
                     false => self.fields.get(&field.id).map(|written| {
                         let (ask, of) = (self.ask.clone(), field.id.clone());
@@ -395,10 +462,28 @@ impl Ui<'_> {
                 let picks = |each: &Choice| self.puts(path.as_ref(), chosen(*many, options, &each.value));
                 let each = options.iter().enumerate();
                 let each = each.map(|(at, each)| (self.name(&format!("{id}-{at}")), each));
+                let letters: usize = options.iter().map(|each| each.label.chars().count()).sum();
+                let is_short = (2..=4).contains(&options.len()) && letters <= SHORT_WORDS;
                 let list = match (chips, many) {
+                    (true, false) if is_short => {
+                        let labels: Vec<&str> = options.iter().map(|each| each.label.as_str()).collect();
+                        let chosen = options.iter().position(|each| each.on);
+                        let control = SegmentedControl::new(&labels, chosen).key(self.name(id)).label(label);
+                        let picks: std::rc::Rc<Vec<_>> = std::rc::Rc::new(options.iter().map(picks).collect());
+                        let control = each
+                            .enumerate()
+                            .fold(control, |control, (at, (name, _))| control.segment_key(at, name));
+                        let control = control.fit().on_pick(move |app: &mut App, at, _: &mut Tx| {
+                            if let Some(pick) = picks.get(at) {
+                                pick(app);
+                            }
+                        });
+                        row().child(segmented(control, k))
+                    }
                     (true, _) => {
                         let chips = each.map(|(name, each)| {
-                            let chip = pill(&each.label, each.on).pressed(each.on);
+                            // Only the ghost kind keeps the ground of a pressed one when the pointer is gone.
+                            let chip = pill(&each.label, false).variant(ButtonVariant::Ghost).pressed(each.on);
                             chip.on_press(picks(each)).build(k).key(name)
                         });
                         let list = row().key(self.name(id)).flex_wrap().gap(INLINE_GAP);

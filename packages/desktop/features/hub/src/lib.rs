@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
 //! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
-//! itself.
+//! itself. The tab Attention of a project's panel is that page for one project.
 
 #![forbid(unsafe_code)]
 
@@ -10,32 +10,57 @@ mod automation;
 mod form;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Kit, KitCx as _, Markdown, MarkdownStyle};
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_data::LOADING;
+use vibest_state::panel_tabs::PanelTab;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::messages;
-use vibest_ui::parts::raised;
+use vibest_ui::parts::{empty_state, raised};
+use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
-use vibest_ui::style::{BODY, CARD_INSET_X, INLINE_GAP, META, META_MEDIUM, TITLE, markdown_look};
+use vibest_ui::style::{
+    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-pub use attention::show_ask;
+pub use attention::{show_ask, tab};
 
-const PAGE_X: f32 = 16.0;
-const LIST_WIDTH: f32 = 320.0;
-const SECTION_GAP: f32 = 8.0;
-const PART_GAP: f32 = 16.0;
-const TILE: f32 = 22.0;
+const PAGE_X: f32 = SPACING_4;
+const LIST_WIDTH: f32 = SIZE_LIST;
+const SECTION_GAP: f32 = SPACING_2;
+const PART_GAP: f32 = SPACING_4;
+const TILE: f32 = SIZE_TILE;
 
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
     ("attention", |app| app[&STORE].open(Page::Attention)),
+    ("attention-tab", |app| {
+        app[&STORE].open(Page::Project(ProjectKey::repository("h/focus")));
+        app[&STORE].show_tab(PanelTab::Attention);
+    }),
     ("automation", |app| app[&STORE].open(Page::Automation)),
 ];
+
+/// The card of a conversation on the page Attention, where an agent's question is answered. Another part of the app has
+/// it, and the app hands it over with [`join`].
+#[derive(Clone, Copy)]
+pub struct Asking {
+    /// The card and its field, of the agent in a pane; None until what it asks is read.
+    pub view: fn(&App, &Cx<App>, &RowId) -> Option<El>,
+    /// Keeps the card at what was read. The words that were not sent, once what they answer was answered elsewhere.
+    pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
+}
+
+/// Hands over that card, before the window opens.
+pub fn join(app: &mut App, asking: Asking) {
+    app[&attention::ATTENTION].asking = Some(asking);
+}
 
 pub fn register(app: &mut Builder) {
     app.slot(&attention::ATTENTION)
@@ -62,8 +87,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, body: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let unread = unread_lines(&store.snapshot().state, list);
-    let title = text(title).font(TITLE).color(p.foreground).truncate();
+    let title = text(title).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
     let bar = match store.sidebar_open() {
         true => bar.pl(PAGE_X),
         false => bar,
@@ -74,10 +98,16 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
         .shrink()
         .min_h(0.0)
         .px(PAGE_X)
-        .pt(2.0)
+        .pt(SPACING_0_5)
         .gap(PART_GAP)
-        .child(text(description).font(BODY).color(p.dim).wrap().w_full())
-        .children(unread.into_iter().map(|line| note(line, &p).wrap().w_full()))
+        .child(
+            text(description)
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .w_full(),
+        )
+        .children(unread(unread_lines(&store.snapshot().state, list), &p))
         .child(body);
     col()
         .w_full()
@@ -89,14 +119,14 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
 }
 
 /// What stands in place of a list without items. The page says which machines could not say theirs.
-fn empty(app: &App, list: &List, nothing: &str, p: &Palette) -> El {
+fn empty(app: &App, list: &List, (title, description): (&str, &str), p: &Palette) -> El {
     let state = &app[&STORE].snapshot().state;
     let words = match (is_reading(state, list), unread_lines(state, list).is_empty()) {
         (true, _) => LOADING,
-        (false, true) => nothing,
+        (false, true) => return empty_state(title, description, p),
         (false, false) => "",
     };
-    text(words).font(BODY).color(p.dim).wrap().w_full().py(24.0)
+    text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full()
 }
 
 /// A list beside the item chosen from it; the list has the whole page while none is.
@@ -109,14 +139,13 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
         column.h_full().min_w(0.0).child(bar)
     };
     let list = column("list", col().gap(SECTION_GAP).children(list));
-    let list = match detail {
-        None => list.grow(1.0).shrink(),
-        Some(_) => list.w(LIST_WIDTH),
+    // The words of the rows stand on the line of the page, their ground around them.
+    let (list, both) = match detail {
+        None => (list.grow(1.0).shrink(), row().mx(-LIST_ROW_PADDING)),
+        Some(_) => (list.w(LIST_WIDTH), row().ml(-LIST_ROW_PADDING)),
     };
-    let detail = detail.map(|detail| column("detail", col().child(detail)).grow(1.0).shrink());
-    row()
-        .w_full()
-        .grow(1.0)
+    let detail = detail.map(|detail| column("detail", readable(col().child(detail))).grow(1.0).shrink());
+    both.grow(1.0)
         .shrink()
         .min_h(0.0)
         .gap(PART_GAP)
@@ -126,13 +155,19 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
 
 /// The surface of the chosen item.
 fn sheet(p: &Palette) -> El {
-    raised(col(), p).w_full().padding(CARD_INSET_X * 2.0).gap(PART_GAP)
+    raised(col(), p)
+        .radius(CARD_ROUNDED)
+        .w_full()
+        .padding(SPACING_3)
+        .gap(PART_GAP)
 }
 
 /// The first line of a sheet: the project of the item, and what else places it.
 fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) -> El {
     let project = group.map_or("Unknown project", |group| &group.label);
-    let facts = text(format!("{project} · {facts}")).font(META).color(p.dim);
+    let facts = text(format!("{project} · {facts}"))
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
     row()
         .w_full()
         .gap(INLINE_GAP)
@@ -151,32 +186,36 @@ fn part(label: &str, body: El, p: &Palette) -> El {
         .key(label)
         .w_full()
         .gap(INLINE_GAP)
-        .child(text(label).font(META_MEDIUM).color(p.dim))
+        .child(
+            text(label)
+                .font(TEXT_XS_MEDIUM)
+                .color(p.muted_foreground)
+                .selection_enabled(false),
+        )
         .child(body)
 }
 
 fn line(words: impl Into<String>, p: &Palette) -> El {
-    text(words.into()).font(BODY).color(p.foreground)
+    text(words.into()).font(TEXT_SM).color(p.foreground)
+}
+
+/// The lines of the machines that could not say their part of a list.
+fn unread(lines: Vec<String>, p: &Palette) -> Vec<El> {
+    let line = |why: String| text(why).font(TEXT_XS).color(p.destructive_foreground).wrap().w_full();
+    lines.into_iter().map(line).map(selectable).collect()
 }
 
 fn note(words: impl Into<String>, p: &Palette) -> El {
-    text(words.into()).font(META).color(p.dim)
+    text(words.into()).font(TEXT_XS).color(p.muted_foreground)
 }
 
-fn prose(name: String, words: &str, k: &Kit) -> El {
-    written(name, words, &markdown_look(k))
-}
-
-fn written(name: String, words: &str, look: &MarkdownStyle) -> El {
-    Markdown::new(words)
-        .key(name)
-        .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
-        .render(look)
+fn prose(app: &App, name: &str, words: &str, k: &Kit) -> El {
+    markdown(app, name, words, k).build(k)
 }
 
 /// Markdown that scrolls past this height.
-fn scrolled(name: String, words: &str, height: f32, k: &Kit) -> El {
-    let words = prose(format!("{name}-text"), words, k);
+fn scrolled(app: &App, name: String, words: &str, height: f32, k: &Kit) -> El {
+    let words = prose(app, &format!("{name}-text"), words, k);
     let scrolls = col().key(name).w_full().max_h(height);
     scrolls.scroll(ScrollSpec::default()).child(words)
 }

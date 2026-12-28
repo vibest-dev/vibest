@@ -2,9 +2,11 @@
 //!
 //! What needs the person, over all projects: the list of the page Attention, and the command that goes to the next.
 
+use std::collections::{BTreeMap, HashSet};
+
+use vibest_state::Session;
 use vibest_state::focus::{Needed, Waiting, needed, waiting};
-use vibest_state::project_tabs::session_tab_key;
-use vibest_state::split_layout::SplitLayout;
+use vibest_state::identity::ProjectKey;
 
 use super::{AskKey, Page, Store, ask_key, open_asks};
 
@@ -24,7 +26,8 @@ impl Store {
     pub fn waiting(&self) -> Vec<Waiting<'_, '_>> {
         // An agent whose item was answered here waits no more, also before vibestd says so.
         let asks = open_asks(&self.snapshot, &self.groups);
-        let mut all = waiting(&self.snapshot.state, &self.groups, &asks);
+        let has_question = |session: &Session| !self.all_asked(&session.key()).is_empty();
+        let mut all = waiting(&self.snapshot.state, &self.groups, &asks, has_question);
         all.retain(|each| match each {
             Waiting::Item(ask) => !self.answered.contains(&ask_key(ask.ask.environment_id, ask.ask.info)),
             Waiting::Agent { .. } => true,
@@ -32,16 +35,37 @@ impl Store {
         all
     }
 
+    /// Works out how many stand there and which agents do, once for each change and not on every frame.
+    pub(super) fn follow_waiting(&mut self) {
+        let (mut count, mut agents) = (BTreeMap::new(), HashSet::new());
+        for each in self.waiting() {
+            *count.entry(each.group().key.clone()).or_default() += 1;
+            if let Waiting::Agent { session, .. } = each {
+                agents.insert(session.key());
+            }
+        }
+        (self.attention, self.waiting_agents) = (count, agents);
+    }
+
+    /// How many stand on the page Attention.
+    pub fn attention_count(&self) -> usize {
+        self.attention.values().sum()
+    }
+
+    /// How many of them are of one project.
+    pub fn attention_in(&self, project: &ProjectKey) -> usize {
+        self.attention.get(project).copied().unwrap_or_default()
+    }
+
     /// Goes on from the one with the keyboard to the one after it, so that a question can be left for later, and from the
     /// last one to the first. `selected` is what the page Attention has selected.
     pub fn go_to_next_needed(&mut self, selected: Option<&AskKey>) -> Next {
         let asks = self.open_asks();
         let all = needed(&self.snapshot.state, &self.groups, &asks);
-        let layout = self.shown_layout();
-        let pane = layout.as_ref().map(SplitLayout::focused);
+        let pane = self.shown_key();
         let ask = selected.filter(|_| self.page == Page::Attention);
         let shown = all.iter().position(|each| match each {
-            Needed::Session(each) => pane == Some(session_tab_key(each.environment_id(), each.id()).as_str()),
+            Needed::Session(each) => pane.as_ref() == Some(&each.key()),
             Needed::Ask(each) => ask == Some(&ask_key(each.environment_id, each.info)),
         });
         let next = match shown {

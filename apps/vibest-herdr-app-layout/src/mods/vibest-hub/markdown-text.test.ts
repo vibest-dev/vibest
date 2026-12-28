@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest"
+
+import { codeBlocks, plainSource } from "./markdown-text.ts"
+
+const F = "```"
+const lines = (...all: string[]): string => all.join("\n")
+
+describe("code blocks", () => {
+  it("takes the code of each top-level block, without its fences", () => {
+    const text = lines("Run", "", F + "sh", "  a", "", "b", F, "then", "~~~", F, "~~~")
+
+    expect(codeBlocks(text)).toEqual(["  a\n\nb", F])
+    expect(codeBlocks(text.replaceAll("\n", "\r\n"))).toEqual(["  a\n\nb", F])
+  })
+
+  it("does not end a block at a fence inside its code", () => {
+    const code = lines("    " + F, "    x", "    " + F, "> " + F)
+
+    expect(codeBlocks(lines(F, code, F))).toEqual([code])
+    expect(codeBlocks(lines(F + "`", F, "x", F, F + "`"))).toEqual([lines(F, "x", F)])
+  })
+
+  it("skips a block in a list and takes the one after it", () => {
+    expect(codeBlocks(lines("- a", "  " + F, "  x", "  " + F, "", F, "y", F))).toEqual(["y"])
+  })
+
+  it.each([
+    ["no block", "a `b` c"],
+    ["a block in a quote", lines("> " + F, "> x", "> " + F)],
+    ["a block that never closes", lines("a", F, "x")],
+    ["an empty block", lines(F, F)],
+    ["code within a line", F + "x" + F],
+  ])("finds none in %s", (_, text) => {
+    expect(codeBlocks(text)).toEqual([])
+  })
+})
+
+describe("plain text", () => {
+  it("escapes what Markdown would read as markup", () => {
+    expect(plainSource("Fix *_a_* in <b> #1\n- x\n")).toBe("Fix \\*\\_a\\_\\* in \\<b\\> \\#1\\\n\\- x")
+    expect(plainSource("1. C:\\a & 你好")).toBe("1\\. C\\:\\\\a \\& 你好")
+    expect(plainSource(F + "\n&#32;")).toBe("\\`\\`\\`\\\n\\&\\#32\\;")
+  })
+
+  it("keeps spaces, tabs and blank lines as text, without a code block", () => {
+    const source = plainSource("\nserver:\r\n  port:  1 \n\n\t- a\tb\n")
+
+    expect(source).toBe("server\\:\\\n&#32;&#32;port\\:  1&#32;\\\n\\\n&#9;\\- a\tb")
+    expect(codeBlocks(source)).toEqual([])
+  })
+})

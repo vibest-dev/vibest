@@ -1,0 +1,136 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
+      "data": [
+        {
+          "id": "req_1",
+          "action": "command",
+          "title": "Run the retry test",
+          "detail": "pnpm test retry",
+          "facts": [],
+          "always": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
+      "data": [],
+      "cursor": {}
+    },
+    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission/req_1/reply": "",
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {
+      "ses_2ab7c0315001Qm4RtY8uIoPaSd": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+        "status": "blocked",
+        "git": {
+          "type": "known",
+          "branch": "fix/retry",
+          "pushed": false,
+          "saved": true,
+          "why": ""
+        }
+      },
+      "ses_2ab7c01f4001Kq8ZtW3nXcVbLm": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+        "status": "idle",
+        "git": null
+      }
+    }
+  },
+  "after": {
+    "POST /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission/req_1/reply": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
+            "data": [],
+            "cursor": {}
+          },
+          "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
+            "data": [],
+            "cursor": {}
+          }
+        }
+      },
+      {
+        "type": "session.status",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "status": "working",
+            "git": null
+          }
+        },
+        "eventId": "evt_0000000000a1FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      {
+        "type": "permission.replied",
+        "data": {
+          "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "requestId": "req_1"
+        },
+        "eventId": "evt_0000000000a2FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "tab-attention"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "ask-ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "chat-field-attention:session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 3.1,
+      "type": "type",
+      "text": "Only the first"
+    },
+    {
+      "t": 4.1,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 4.6,
+      "type": "tap",
+      "key": "chat-option-once-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 5.6,
+      "type": "tap",
+      "key": "tab-attention"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
+    "[.elements[] | select(.text == \"Only the first\")] | length == 1",
+    "all(.elements[]; (.key // \"\") | startswith(\"chat-option-once-\") | not)"
+  ]
+}

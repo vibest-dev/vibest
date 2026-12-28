@@ -211,11 +211,142 @@
       "project": "h/cards"
     },
     "answer": [
-      "00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture",
       "00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture",
-      "00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
-      "00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture"
+      "00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
     ]
+  },
+  {
+    "rule": "a card names the open issues first, and the newest first",
+    "call": "cardIssues",
+    "input": {
+      "issues": [
+        {
+          "issueId": "iss_000000000001FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 1,
+          "title": "Issue 1",
+          "status": "todo",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 4,
+          "title": "Issue 4",
+          "status": "done",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000002FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 2,
+          "title": "Issue 2",
+          "status": "in_review",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        },
+        {
+          "issueId": "iss_000000000003FixtureFixture",
+          "projectId": "prj_000000000001FixtureFixture",
+          "number": 3,
+          "title": "Issue 3",
+          "status": "canceled",
+          "sessions": [],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1
+        }
+      ]
+    },
+    "answer": [
+      2,
+      1,
+      4,
+      3
+    ]
+  },
+  {
+    "rule": "an agent's line shows all its issues and its branch where there is room",
+    "call": "agentLine",
+    "input": {
+      "room": 300,
+      "gap": 8,
+      "issues": [
+        60,
+        60
+      ],
+      "more": 20,
+      "branch": 120
+    },
+    "answer": {
+      "issues": 2,
+      "branch": true
+    }
+  },
+  {
+    "rule": "as many issues as leave room for the number of the others, and no branch in what is left",
+    "call": "agentLine",
+    "input": {
+      "room": 250,
+      "gap": 8,
+      "issues": [
+        60,
+        60,
+        60,
+        60
+      ],
+      "more": 20,
+      "branch": 120
+    },
+    "answer": {
+      "issues": 3,
+      "branch": false
+    }
+  },
+  {
+    "rule": "a branch is cut where a piece of it can still be read",
+    "call": "agentLine",
+    "input": {
+      "room": 226,
+      "gap": 8,
+      "issues": [
+        60,
+        60
+      ],
+      "more": 20,
+      "branch": 120
+    },
+    "answer": {
+      "issues": 2,
+      "branch": true
+    }
+  },
+  {
+    "rule": "a short branch is there whole",
+    "call": "agentLine",
+    "input": {
+      "room": 100,
+      "gap": 8,
+      "issues": [
+        60
+      ],
+      "more": 20,
+      "branch": 30
+    },
+    "answer": {
+      "issues": 1,
+      "branch": true
+    }
   },
   {
     "rule": "a card of a running session opens its terminal",

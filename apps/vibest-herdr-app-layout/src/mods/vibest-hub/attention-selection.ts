@@ -1,4 +1,4 @@
-import type { AgentQuestion, Waiting } from "@vibest/state/asked"
+import type { AgentQuestion, OpenRequest, Waiting } from "@vibest/state/asked"
 import { attentionTarget } from "@vibest/state/attention"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import { mainSession, type ProjectGroup } from "@vibest/state/project-groups"
@@ -6,19 +6,27 @@ import { sameSession, sessionKey, type SessionRef, type VibestSession } from "@v
 
 import type { HubItem } from "../../shared/session-ui.ts"
 
-export const askKey = (item: HubItem | AgentQuestion): string =>
-  "agent" in item ? sessionKey(item.agent.session) : `${item.environmentId}:${item.attentionId}`
+export const askKey = (item: HubItem | AgentQuestion | OpenRequest): string => {
+  if ("attentionId" in item) return `${item.environmentId}:${item.attentionId}`
+  const session = "agent" in item ? item.agent.session : item
+
+  return `${sessionKey(session)}:${item.requestId ?? ""}`
+}
 
 export class AttentionSelection {
   selected: string | null = null
-  last: VibestAttention | null = null
+  last: Waiting | null = null
   closed = false
 
   leave(): void {
     if (this.closed) this.last = null
   }
 
-  follow(items: readonly Waiting[], filled: (key: string) => boolean): Waiting | undefined {
+  follow(
+    items: readonly Waiting[],
+    filled: (key: string) => boolean,
+    isClosed: (item: Waiting) => boolean,
+  ): Waiting | undefined {
     const selected = items.find((item) => askKey(item) === this.selected)
 
     const kept =
@@ -26,12 +34,24 @@ export class AttentionSelection {
 
     const chosen = kept ?? selected ?? items[0]
 
-    this.closed = kept !== null
-    this.last = chosen && !("agent" in chosen) ? chosen : null
+    this.closed = kept !== null && isClosed(kept)
+    this.last = chosen ?? null
     this.selected = chosen ? askKey(chosen) : null
 
     return chosen
   }
+}
+
+export const chosenOf = (items: readonly Waiting[], selected: string | null): Waiting | null => {
+  if (selected === null) return null
+
+  const wasUnread = selected.endsWith(":")
+
+  return (
+    items.find((item) => askKey(item) === selected) ??
+    items.find((item) => wasUnread && askKey(item).startsWith(selected)) ??
+    null
+  )
 }
 
 export const showAttentionIssue = (
@@ -67,5 +87,9 @@ export const answerFor = (group: ProjectGroup | null, item: VibestAttention, dis
 
   const target = group === null || item.sessionId === null ? null : attentionTarget(group, item)
 
-  return { context, canAnswer: !disconnected && item.sessionId !== null, target: target?.session ? target : null }
+  return {
+    context,
+    canAnswer: !disconnected && item.sessionId !== null,
+    target: !disconnected && target?.session ? target : null,
+  }
 }

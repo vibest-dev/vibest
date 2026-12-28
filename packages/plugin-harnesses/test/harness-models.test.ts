@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { PlatformNode } from "@vibest/core/effect/platform"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { memoryBus } from "@vibest/core/fakes/sqlite"
@@ -33,7 +34,13 @@ const lister = (delay: (spawn: number) => Duration.Input) => {
     Layer.provide(memoryBus),
     Layer.provide(harnessesLayer([definition])),
     Layer.provide(fake.layer),
-    Layer.provide(Layer.mergeAll(FileSystem.layerNoop({}), Path.layer)),
+    Layer.provide(
+      Layer.mergeAll(
+        FileSystem.layerNoop({}),
+        Layer.succeed(PlatformNode.FileExecutable, () => Effect.succeed(false)),
+        Path.layer,
+      ),
+    ),
     Layer.provide(Layer.succeed(VibestCommand, ["vibest"])),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/nowhere", PATH: "" }))),
   )

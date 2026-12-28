@@ -1,10 +1,28 @@
-import type { ExtensionAPI, ExtensionContext, SessionStartEvent } from "@earendil-works/pi-coding-agent"
+import type {
+  AgentSettledEvent,
+  ExtensionAPI,
+  ExtensionContext,
+  SessionStartEvent,
+} from "@earendil-works/pi-coding-agent"
 import { assert, describe, it } from "@effect/vitest"
 import { HttpConnector } from "@vibest/client/client"
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { buildStreamResponse } from "@vibest/client/unix-http"
 import { Layout } from "@vibest/schema/layout"
-import { Cause, ConfigProvider, Effect, Exit, FileSystem, Layer, Path, Ref, type Schema, Scope, Stream } from "effect"
+import {
+  Cause,
+  ConfigProvider,
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Path,
+  Predicate,
+  Ref,
+  type Schema,
+  Scope,
+  Stream,
+} from "effect"
 import { HttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
 
@@ -27,6 +45,8 @@ type FakeContext = Pick<ExtensionContext, "mode" | "isIdle" | "getContextUsage">
 }
 
 type SessionStartHandler = (event: SessionStartEvent, ctx: FakeContext) => Promise<void> | void
+
+type SettledHandler = (event: AgentSettledEvent, ctx: FakeContext) => Promise<void> | void
 
 type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
@@ -155,5 +175,114 @@ describe("@vibest/harness-pi extension", () => {
         assert.strictEqual(yield* Ref.get(takeAttempts), 1)
         assert.strictEqual(messages.length, 1)
       }),
+  )
+
+  it.effect("a steer Pi drops with an interrupted turn goes back to vibestd at once, before the next take", () =>
+    Effect.gen(function* () {
+      const starts: Array<SessionStartHandler> = []
+      const settles: Array<SettledHandler> = []
+      const sent: Array<Parameters<ExtensionAPI["sendMessage"]>[1]> = []
+      const calls: Array<string> = []
+      let idle = false
+
+      const on = (event: string, handler: SessionStartHandler & SettledHandler) => {
+        if (event === "session_start") starts.push(handler)
+
+        if (event === "agent_settled") settles.push(handler)
+
+        return () => {}
+      }
+
+      const api: PiApi = {
+        on: on as PiApi["on"],
+        sendMessage: (_message, options) => void sent.push(options),
+        sendUserMessage: () => {},
+        setModel: async () => true,
+        getThinkingLevel: () => "medium",
+        setThinkingLevel: () => {},
+        getCommands: () => [],
+      }
+
+      const httpClient = HttpClient.make((request, url) =>
+        Effect.sync(() => {
+          const body = Predicate.isTagged(request.body, "Uint8Array") ? new TextDecoder().decode(request.body.body) : ""
+
+          if (url.pathname === "/api/server/ping") return jsonResponse(request, 200, { version: "0.0.8" })
+
+          if (url.pathname === "/api/hook/pi/ready") return jsonResponse(request, 200, {})
+
+          if (url.pathname === "/api/inbox/subscribe")
+            return buildStreamResponse(
+              request,
+              200,
+              [["content-type", "text/event-stream"]],
+              Stream.make(encoder.encode('data: {"type":"wake"}\n\n')).pipe(Stream.concat(Stream.never)),
+            )
+
+          if (url.pathname === "/api/inbox/take") {
+            calls.push(`take ${body}`)
+
+            return idle
+              ? jsonResponse(request, 204)
+              : jsonResponse(request, 200, {
+                  messageIds: [7],
+                  content: "steer",
+                  detail: [{ sender: { type: "vibest" }, text: "steer" }],
+                })
+          }
+
+          if (url.pathname === "/api/hook/pi/prompt" || url.pathname === "/api/hook/pi/execution-end")
+            calls.push(`${url.pathname.slice("/api/hook/pi/".length)} ${body}`)
+
+          return jsonResponse(request, 204)
+        }),
+      )
+
+      const env = Layer.mergeAll(
+        Pi.layer(api),
+        Layout.layer,
+        Layer.succeed(HttpConnector.Service, () => httpClient),
+        Layer.succeed(SocketConnector.Service, () => Effect.die("unexpected socket connect")),
+        Layer.succeed(FileSystem.FileSystem, FileSystem.makeNoop({})),
+      ).pipe(
+        Layer.provideMerge(Path.layer),
+        Layer.provideMerge(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({
+              HOME: "/tmp/pi-test-home",
+              VIBEST_HOME: "/tmp/pi-test-home",
+              VIBEST_SESSION_ID: "ses_aaaaaaaaaaaa0000000000000A",
+            }),
+          ),
+        ),
+      )
+
+      yield* Layer.build(extension).pipe(Effect.provide(env))
+
+      const ctx: FakeContext = {
+        mode: "tui",
+        isIdle: () => idle,
+        sessionManager: { getSessionId: () => "pi-session" },
+        ui: { notify: () => {} },
+        getContextUsage: () => undefined,
+      }
+
+      for (const handler of starts)
+        yield* Effect.promise(() => Promise.resolve(handler({ type: "session_start", reason: "startup" }, ctx)))
+
+      yield* TestClock.adjust("500 millis")
+      assert.deepStrictEqual(sent, [{ deliverAs: "steer" }])
+      calls.length = 0
+      idle = true
+
+      for (const handler of settles)
+        yield* Effect.promise(() => Promise.resolve(handler({ type: "agent_settled", aborted: true }, ctx)))
+
+      assert.deepStrictEqual(calls, [
+        'execution-end {"type":"execution.end","reply":"","interrupted":true}',
+        'prompt {"type":"accepted","messageIds":[7],"refused":true,"draft":true}',
+        "take {}",
+      ])
+    }),
   )
 })

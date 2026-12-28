@@ -17,6 +17,13 @@ export const viewBelowHub = (
   return active !== undefined && isProjectSpace(active.id) ? "project" : "space"
 }
 
+export const viewShown = (
+  hub: boolean,
+  firstPage: string | null,
+  pageKey: string | null,
+  spaces: Parameters<typeof viewBelowHub>[1],
+) => (firstPage !== null ? "first" : hub ? "hub" : viewBelowHub(pageKey, spaces))
+
 export const moveCommand = (
   space: { readonly id: string; readonly folder: string; readonly tabs: readonly { readonly panes: number }[] },
   terminal: string,

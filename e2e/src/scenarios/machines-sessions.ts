@@ -7,7 +7,7 @@ import { Predicate } from "effect"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
 import { vibestdAs } from "../world-http.ts"
-import { alive, expect, row, until } from "../world.ts"
+import { alive, binary, expect, row, until } from "../world.ts"
 import { setup, stopVibestd, type Setup } from "./machines.ts"
 
 type Listed = { sessionId: string; state?: string }
@@ -24,6 +24,85 @@ const slowStart = (held: string) =>
   `ctx.session.hook("start.before", (e) => e.prompt.includes("done-slow") ? Effect.sync(() => fs.appendFileSync(${JSON.stringify(held)}, "held\\n")).pipe(Effect.andThen(Effect.sleep("4 seconds"))) : Effect.void)`
 
 const checks: ReadonlyArray<Check> = [
+  {
+    id: "M3",
+    title:
+      "two A's on one B: B records two peers; a person at the second A lists the agent the first A started on B, reads its reply, messages it and stops it; an agent's session at the second A gets SessionNotFound for it",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["environment", "add", "mb", "b-host"])
+        const id8 = await s.run("m3")
+        await until("the message on A", () => s!.notices(id8, "m3") === 1, 120_000)
+        const a2 = { ...s.aEnv, VIBEST_HOME: path.join(w.root, "a2") }
+        await fs.mkdir(a2.VIBEST_HOME, { recursive: true })
+        const added = await w.run(w.repository, [binary, "environment", "add", "mb", "b-host"], { env: a2 })
+        expect(added.code === 0, `second A environment add: ${added.stderr}`)
+        const remotes = s.bDb<{ n: number }>("SELECT count(*) AS n FROM remote")?.n
+        expect(remotes === 2, `B's remote rows: ${remotes}`)
+        const outside = await fs.mkdtemp(path.join(w.root, "m3-outside-"))
+        const onB = ["--environment", s.bId]
+
+        const asPerson = async (...args: ReadonlyArray<string>) => {
+          const r = await w.run(outside, [binary, ...args], { env: a2 })
+          expect(r.code === 0, `second A: vibest ${args.join(" ")} exited ${r.code}: ${r.stderr}${r.stdout}`)
+
+          return r.stdout
+        }
+
+        const replied = (marker: string) =>
+          until(
+            `the reply done-${marker} at the second A`,
+            async () =>
+              (
+                JSON.parse(await asPerson("result", id8, ...onB)) as { reply?: { text?: string | null } | null }
+              ).reply?.text?.includes(`done-${marker}`) === true,
+            120_000,
+          )
+
+        const lists = async (...args: ReadonlyArray<string>) =>
+          (
+            JSON.parse(await asPerson("ls", ...args)) as { data: Array<{ sessionId: string; environmentId: string }> }
+          ).data.some((each) => each.sessionId === id8 && each.environmentId === s!.bId)
+
+        expect(await lists(...onB), "a person's ls of B at the second A leaves the agent out")
+        expect(!(await lists()), "a person's ls of the second A itself lists the agent on B")
+        await replied("m3")
+        await asPerson("read", id8, ...onB)
+        await asPerson("send", id8, ...onB, "--", ask("m3again"))
+        await replied("m3again")
+
+        await w.startEntry({
+          harness: "pi",
+          runtime: "hc",
+          env: { PI_CODING_AGENT_DIR: a2.PI_CODING_AGENT_DIR, VIBEST_HOME: a2.VIBEST_HOME },
+          extra: ["--runtime", "hc"],
+          name: "a2-main",
+          hc: { run: s.hcA },
+        })
+
+        const asAgent = await w.viaEntry(["result", id8, ...onB], { env: a2, asIs: true })
+        expect(
+          asAgent.code !== 0 && asAgent.stdout.includes("SessionNotFound"),
+          `an agent's result at the second A: ${asAgent.code} ${asAgent.stdout}`,
+        )
+
+        await asPerson("stop", id8, ...onB)
+
+        const running = s.bDb<{ n: number }>(
+          "SELECT count(*) AS n FROM process WHERE session_id = ? AND ended_at IS NULL",
+          id8,
+        )?.n
+
+        expect(running === 0, `${running} processes of ${id8} run on B after the stop at the second A`)
+        await stopVibestd(a2.VIBEST_HOME)
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
   {
     id: "M16-link",
     title:

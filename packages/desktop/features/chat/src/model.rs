@@ -4,40 +4,45 @@ use rune::{Cx, El, Side, Tx, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState, ProgressCircle};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::identity::{Field, RowId};
 use vibest_state::runs::{Offer, Runs};
 use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::parts::menu_note;
-use vibest_ui::style::{BODY, CONTROL_INSET_X, INLINE_GAP_TIGHT, INLINE_ICON};
+use vibest_ui::style::{
+    BUTTON_SM_HEIGHT, CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::{choose, icons};
 
-use crate::field::{self, BUTTON, name};
+use crate::field::{self, name};
+use crate::line::keeps_first;
 
+/// In a narrower field the button is its arrow alone: a letter or two of the model say nothing.
+const WORDS_FROM: f32 = 160.0;
 /// More models than these are chosen from a list that is searched by typing.
 const FEW: usize = 8;
 const WIDTH: f32 = 220.0;
-const RING: f32 = 16.0;
 
 /// The menu of one pane, by its key.
-static MENU: Slot<Option<(String, MenuState)>> = Slot::new();
+static MENU: Slot<(Option<Field>, MenuState)> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&MENU).layer(Layer::Menu, menu);
 }
 
-fn key(pane: &str) -> String {
+fn key(pane: &Field) -> String {
     name("model", pane)
 }
 
 /// Says the model and the effort, and opens the menu where they can be changed.
-pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
+pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Option<El> {
     let runs = app[&STORE].runs(pane)?;
     if runs.model.is_none() && !runs.can_change {
         return None;
     }
     let model = runs.model.as_deref().unwrap_or("Model");
     let model = text(model)
-        .font(BODY)
+        .font(TEXT_SM)
         .color(p.foreground)
         .truncate()
         .shrink()
@@ -45,40 +50,32 @@ pub fn button(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
     let effort = runs
         .effort
         .as_deref()
-        .map(|effort| text(effort).font(BODY).color(p.muted));
-    // Where both have no room, the effort goes out of sight before the model is cut. It stays beside the arrow.
-    let says = row()
-        .h(BODY.line_height)
-        .flex_wrap()
-        .justify_end()
-        .gap(INLINE_GAP_TIGHT)
-        .clip_y()
-        .shrink()
-        .min_w(0.0)
-        .child(model)
-        .children(effort);
+        .map(|effort| text(effort).font(TEXT_SM).color(p.muted_foreground));
+    // The effort stays beside the arrow.
+    let says = keeps_first(model, effort).justify_end().gap(INLINE_GAP_TIGHT);
     let words = row()
-        .h(BUTTON)
+        .h(BUTTON_SM_HEIGHT)
         .shrink()
         .min_w(0.0)
         .px(CONTROL_INSET_X)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(BUTTON / 2.0)
-        .child(says);
+        .radius(RADIUS_MD);
     if !runs.can_change {
-        return Some(words);
+        return Some(words.child(says));
     }
+    let is_arrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < WORDS_FROM);
     let trigger = words
+        .children((is_arrow != Some(true)).then_some(says))
         .key(name("runs", pane))
         .label(format!("Model and effort: {}", said(&runs)))
         .focusable(true)
-        .hover_fill(p.hover)
-        .child(icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(p.dim));
-    let of = pane.to_string();
+        .hover_fill(p.accent)
+        .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
+    let of = pane.clone();
     let toggle = move |app: &mut App| {
         let is_open = is_open(app, &of);
-        app[&MENU] = (!is_open).then(|| (of.clone(), MenuState::with_open(true)));
+        app[&MENU] = (Some(of.clone()), MenuState::with_open(!is_open));
     };
     let menu = Menu::new(key(pane)).trigger(trigger).open(is_open(app, pane));
     Some(menu.on_toggle(toggle).build_trigger(k).shrink().min_w(0.0))
@@ -90,14 +87,13 @@ fn said(runs: &Runs) -> String {
     parts.join(", ")
 }
 
-fn is_open(app: &App, pane: &str) -> bool {
-    app[&MENU]
-        .as_ref()
-        .is_some_and(|(of, menu)| of == pane && menu.is_open())
+fn is_open(app: &App, pane: &Field) -> bool {
+    let (of, menu) = &app[&MENU];
+    of.as_ref() == Some(pane) && menu.is_open()
 }
 
 fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
-    let Some((pane, state)) = &app[&MENU] else { return };
+    let (Some(pane), state) = &app[&MENU] else { return };
     if !state.is_open() {
         return;
     }
@@ -133,11 +129,11 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 }
 
 fn state_of(app: &mut App) -> &mut MenuState {
-    &mut app[&MENU].get_or_insert_default().1
+    &mut app[&MENU].1
 }
 
-fn item(pane: &str, offer: &Offer) -> MenuItem {
-    let (pane, to) = (pane.to_string(), offer.to.clone());
+fn item(pane: &Field, offer: &Offer) -> MenuItem {
+    let (pane, to) = (pane.clone(), offer.to.clone());
     MenuItem::new(&offer.name)
         .key(format!("chat-run-{}", offer.id()))
         .radio(offer.is_now)
@@ -148,7 +144,7 @@ fn item(pane: &str, offer: &Offer) -> MenuItem {
 }
 
 /// Lets the person choose a model by typing, under the names of the providers, over the button that says it.
-fn choose_model(app: &mut App, pane: &str) {
+fn choose_model(app: &mut App, pane: &Field) {
     let Some(offers) = app[&STORE].run_offers(pane) else {
         return;
     };
@@ -156,7 +152,7 @@ fn choose_model(app: &mut App, pane: &str) {
     for offer in offers.models {
         let id = offer.id();
         let provider = offer.provider.unwrap_or_else(|| "Models".into());
-        let of = pane.to_string();
+        let of = pane.clone();
         let choice = Choice::new(id, offer.name, move |app, tx| {
             app[&STORE].switch_model(&of, offer.to);
             field::choose(&of, tx);
@@ -175,17 +171,20 @@ fn choose_model(app: &mut App, pane: &str) {
     choose::choose_over(app, name("runs", pane), name("frame", pane), choices);
 }
 
-/// How full the context of the agent is, as a ring that says it in words under the pointer.
-pub fn context(app: &App, pane: &str, k: &Kit, p: &Palette) -> Option<El> {
-    let used = app[&STORE].used(pane)?;
+/// How full the context of the agent is, as a ring that says it in words under the pointer. Its line is there before the
+/// ring, so that the field over it does not move when the ring comes.
+pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
+    let line = row().w_full().h(SIZE_ICON).px(CONTROL_INSET_X).justify_end();
+    let Some(used) = app[&STORE].used(pane) else {
+        return line;
+    };
     let ring = ProgressCircle::new(used.share)
-        .size(RING)
-        .color(p.muted)
+        .size(SIZE_ICON)
+        .color(p.muted_foreground)
         .label("Context")
         .value_text(&used.words)
         .build(k);
     // Beside it nothing is covered: over it are the model and the button that stops the agent.
     let ring = ring.key(format!("chat-context-{pane}")).help(used.words);
-    let ring = ring.help_side(Side::Left);
-    Some(row().w_full().px(CONTROL_INSET_X).justify_end().child(ring))
+    line.child(ring.help_side(Side::Left))
 }

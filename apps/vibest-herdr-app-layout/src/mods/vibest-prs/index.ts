@@ -5,6 +5,7 @@ import { visibleDoc, withPullStates } from "@vibest/state/panel-state"
 import {
   filtering,
   keepAvailable,
+  NO_PULLS,
   pullAgents,
   type PullDetail,
   pullGroups,
@@ -34,17 +35,13 @@ const CHILD = "prs"
 const REFRESH = 60_000
 const SOON = 3000
 
-const NONE = { loaded: 0, total: 0 }
-
-const EMPTY = { open: NONE, merged: NONE, closed: NONE }
-
 class Feed<T> {
   value: T | null = null
   loading = false
   next = 0
   notice = ""
 
-  load(cx: AsyncContext, read: () => Promise<T>, loaded: (value: T | null) => void): void {
+  load(cx: AsyncContext, read: (show: (value: T) => void) => Promise<T>, loaded: (value: T | null) => void): void {
     if (this.loading || Date.now() < this.next || !panelShows(CHILD)) return
     this.loading = true
     this.next = Date.now() + REFRESH
@@ -52,7 +49,10 @@ class Feed<T> {
       let fresh: T | null = null
 
       try {
-        fresh = await read()
+        fresh = await read((value) => {
+          this.value = value
+          task.notify()
+        })
         this.value = fresh
         this.notice = ""
       } catch (error) {
@@ -67,6 +67,7 @@ class Feed<T> {
 
   refresh(cx: Context): void {
     this.next = 0
+    this.notice = ""
     cx.notify()
   }
 }
@@ -163,6 +164,7 @@ export default class PullRequests extends View {
       return pullListView(t, {
         ...this.listUi(new ProjectPulls(), null, now),
         notice: "Select a GitHub project to see pull requests",
+        refresh: null,
       })
 
     if (this.errands.someEnded(this.feed.state)) for (const page of this.pages.values()) page.feed.next = 0
@@ -228,12 +230,13 @@ export default class PullRequests extends View {
     this.projects.set(place.project, project)
     project.list.load(
       this.cx,
-      () => this.github.list(github),
+      (show) =>
+        this.github.list(github, project.list.value ?? NO_PULLS, (list, answered) => {
+          updatePanel(withPullStates(readPanel(), new Map(answered.map((row) => [row.url, row.state]))))
+          show(list)
+        }),
       (list) => {
-        if (list) {
-          keepAvailable(project.agents, pullAgents(list.rows))
-          updatePanel(withPullStates(readPanel(), new Map(list.rows.map((row) => [row.url, row.state]))))
-        }
+        if (list) keepAvailable(project.agents, pullAgents(list.rows))
 
         this.schedule()
       },
@@ -242,6 +245,7 @@ export default class PullRequests extends View {
     return pullListView(t, {
       ...this.listUi(project, project.list.value, now),
       manyRepositories: place.github.length > 1,
+      refresh: (cx) => project.list.refresh(cx),
       open: (row, keep) =>
         showPanelFile({ path: row.url, on: place.on, pull: { number: row.number, state: row.state } }, keep),
     })
@@ -369,7 +373,7 @@ export default class PullRequests extends View {
   }
 
   listUi(project: ProjectPulls, list: PullList | null, now: number) {
-    const loaded = list ?? { rows: [], totals: EMPTY }
+    const loaded = list ?? NO_PULLS
 
     const filter = {
       query: this.search.value(),

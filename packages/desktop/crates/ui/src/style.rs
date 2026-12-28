@@ -1,73 +1,41 @@
-//! From the present client, apps/vibest-desktop/crates/app/src/style.rs and the numbers its build.rs took from the
-//! layout for herdr-app at 1761c6f50; changed: Rune's text styles.
-//!
-//! The sizes and text styles of the interface, in points. The zoom changes all of them.
+//! The names that some values of DESIGN.md have at their places in this client. All values, in points, are in `tokens`,
+//! which is generated from DESIGN.md at the root of the repository. The zoom changes all of them.
 
 use rune::TextStyle;
 use rune_kit::{Kit, MarkdownStyle};
 
-/// Around the window's panes, and between two of them.
-pub const GAP: f32 = 6.0;
-pub const EDGE: f32 = 6.0;
+pub use crate::tokens::*;
 
-/// Panes, cards, buttons, fields and everything that floats.
-pub const RADIUS: f32 = 8.0;
-/// Tags and key caps.
-pub const RADIUS_SMALL: f32 = 4.0;
+/// Inside a pane. Its frame is separate.
+pub const GAP: f32 = SPACING_2;
+pub const EDGE: f32 = SPACING_2;
 
-pub const CARD_INSET_X: f32 = 12.0;
-pub const CARD_INSET_Y: f32 = 6.0;
-pub const CONTROL_INSET_X: f32 = 8.0;
-pub const INLINE_GAP: f32 = 8.0;
-pub const INLINE_GAP_TIGHT: f32 = 4.0;
+pub const CONTROL_INSET_X: f32 = SPACING_2;
+pub const INLINE_GAP: f32 = SPACING_2;
+pub const INLINE_GAP_TIGHT: f32 = SPACING_1;
 
-/// The row at the top of a pane, and how far its buttons are from the pane's edge.
-pub const BAR_HEIGHT: f32 = 34.0;
-pub const BAR_PAD: f32 = 6.0;
-pub const SIDEBAR_FOOTER: f32 = 32.0;
+/// How far the buttons of the row at the top of a pane are from the pane's edge.
+pub const BAR_PAD: f32 = SPACING_1_5;
 
-pub const ROW_HEIGHT: f32 = 24.0;
-pub const TAB_HEIGHT: f32 = 28.0;
-pub const MENU_ROW: f32 = 30.0;
-/// An icon that is pressed, with the room around it.
-pub const HIT_BOX: f32 = 24.0;
-pub const CHROME_ICON: f32 = 16.0;
-pub const INLINE_ICON: f32 = 14.0;
+pub const TEXT_XS_SEMIBOLD: TextStyle = TextStyle {
+    weight: TEXT_BASE_SEMIBOLD.weight,
+    ..TEXT_XS
+};
 
-const REGULAR: f32 = 400.0;
-const MEDIUM: f32 = 500.0;
-const SEMIBOLD: f32 = 600.0;
-
-/// The heading of a page.
-pub const TITLE: TextStyle = TextStyle::new(18.0, SEMIBOLD).lh(24.0);
-/// The heading of a part of a page.
-pub const SECTION: TextStyle = TextStyle::new(13.0, SEMIBOLD).lh(18.0);
-pub const SECTION_MEDIUM: TextStyle = TextStyle::new(13.0, MEDIUM).lh(18.0);
-/// The heading of a dialog.
-pub const HEADING: TextStyle = TextStyle::new(16.0, SEMIBOLD).lh(24.0);
-pub const BODY: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0);
-pub const BODY_MEDIUM: TextStyle = TextStyle::new(14.0, MEDIUM).lh(20.0);
-/// What an agent asks the person, which a page is about, and the text under it.
-pub const QUESTION: TextStyle = TextStyle::new(25.0, SEMIBOLD).lh(34.0);
-pub const READING: TextStyle = TextStyle::new(15.0, REGULAR).lh(26.0);
-/// What stands beside or under something: a time, a count, a path.
-pub const META: TextStyle = TextStyle::new(12.0, REGULAR).lh(16.0);
-pub const META_MEDIUM: TextStyle = TextStyle::new(12.0, MEDIUM).lh(16.0);
-/// Code within a text.
-pub const CODE: TextStyle = TextStyle::new(13.0, REGULAR).lh(18.0).mono();
-/// The text of a file and of its changes, as large as a terminal's usual text.
-pub const TERMINAL: TextStyle = TextStyle::new(14.0, REGULAR).lh(20.0).mono();
-
-/// How Markdown looks. Its bold is as bold as a heading. Rune's own goes to 670, which is heavy to read, Chinese most
-/// of all.
+/// How Markdown looks, wherever it stands. What is bold in it is as bold as a heading: Rune's own goes to 670, which is
+/// heavy to read, Chinese most of all.
 pub fn markdown_look(k: &Kit) -> MarkdownStyle {
-    MarkdownStyle::from_kit(k).strong_weight(SEMIBOLD)
-}
-
-/// Markdown that a page is about, a size larger than elsewhere.
-pub fn reading_look(k: &Kit) -> MarkdownStyle {
-    let heading = |size| TextStyle::new(size, SEMIBOLD).lh(26.0);
-    let look = markdown_look(k).body_font(READING);
-    let look = look.heading_font(1, heading(18.0)).heading_font(2, heading(16.0));
-    (3..=6).fold(look, |look, level| look.heading_font(level, heading(15.0)))
+    let weight = TEXT_BASE_SEMIBOLD.weight;
+    let look = MarkdownStyle::from_kit(k)
+        .strong_weight(weight)
+        .body_font(TEXT_SM_PROSE)
+        .code_block_font(TEXT_SM_MONO)
+        .inline_code_font(TEXT_SM_MONO.size / TEXT_SM_PROSE.size, TEXT_SM_MONO.weight)
+        .heading_font(1, TEXT_LG_SEMIBOLD)
+        .heading_font(2, TEXT_BASE_SEMIBOLD);
+    let small = TextStyle {
+        weight,
+        ..TEXT_SM_PROSE
+    };
+    (3..=6).fold(look, |look, level| look.heading_font(level, small))
 }

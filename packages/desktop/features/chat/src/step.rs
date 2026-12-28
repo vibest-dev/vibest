@@ -8,48 +8,40 @@ use std::sync::Arc;
 
 use rune::{El, Icon, col, row, text};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
-use serde_json::Value;
 use vibest_api::types::{SessionMessagePart as Part, SessionStepKind as Kind};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::duration;
-use vibest_state::model::{ThemeColor, shown_status, status_label_of};
+use vibest_state::model::{shown_status, status_label_of};
 use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
-use vibest_ui::parts::{status_word, themed, tone};
-use vibest_ui::style::{BODY, BODY_MEDIUM, CARD_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, META, RADIUS};
+use vibest_ui::parts::{status_word, tone};
+use vibest_ui::prose::selectable;
+use vibest_ui::style::{
+    CARD_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TILE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
+    TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
+use crate::cards::{Card, Question, Todo, text_of};
 use crate::conversation::head_key;
-use crate::line::{self, Drawing, SOURCE, Strip, markdown};
-use crate::turns::{PLAN, Step, StepState};
+use crate::line::{self, Drawing, Strip, framed, markdown};
+use crate::turns::{Step, StepState};
 
 /// The most room a text and a diff take before they scroll.
 const OUTPUT_MAX: f32 = 320.0;
 pub const DIFF_MAX: f32 = 360.0;
-const AGENT_TILE: f32 = 22.0;
 /// A step that took less does not say so.
 const WORTH_SAYING: i64 = 1000;
 
-/// What an opened line shows.
+/// What an opened step says that only the whole message has.
 #[derive(Default)]
 pub struct Shown {
-    /// The part it was made of.
+    /// The part it was made of; None while that is read for the first time.
     from: Option<Arc<Part>>,
-    /// None while that is read for the first time.
-    said: Option<Said>,
-    /// What the person chose, where it asked them.
-    pub answer: Option<String>,
-}
-
-#[derive(Debug, PartialEq)]
-enum Said {
-    /// Each question, and below it what the person chose. Its choices, where the harness does not say what that was.
-    Asked(Vec<(String, String)>),
-    Plan(String),
-    Words(String),
+    text: Option<String>,
 }
 
 impl Shown {
@@ -57,97 +49,14 @@ impl Shown {
     pub fn take(&mut self, part: &Arc<Part>) -> bool {
         let is_new = self.from.as_ref().is_none_or(|from| !Arc::ptr_eq(from, part));
         if is_new {
-            self.read(&serde_json::to_value(&**part).unwrap_or_default());
+            self.text = text_of(part);
             self.from = Some(part.clone());
         }
         is_new
     }
 
-    fn read(&mut self, part: &Value) {
-        let questions = questions(part);
-        let answers: Vec<&str> = questions.iter().filter_map(|asked| asked.answer.as_deref()).collect();
-        self.answer = (!answers.is_empty()).then(|| answers.join(", "));
-        self.said = Some(said(part, questions));
-    }
-
     pub fn is_read(&self) -> bool {
-        self.said.is_some()
-    }
-}
-
-struct Question {
-    words: String,
-    choices: String,
-    answer: Option<String>,
-}
-
-/// What a step says to the person, and not what its harness wrote for the model about it.
-fn said(part: &Value, questions: Vec<Question>) -> Said {
-    let output = match &part["errorText"] {
-        Value::Null => words_of(&part["output"]),
-        why => words_of(why),
-    };
-    let title = part["callProviderMetadata"]["vibest"]["title"].as_str();
-    if !questions.is_empty() {
-        let asked = questions.into_iter().map(|asked| {
-            let below = match asked.answer {
-                Some(answer) => answer,
-                None if output.is_empty() => asked.choices,
-                None => "Not answered".into(),
-            };
-            (asked.words, below)
-        });
-        return Said::Asked(asked.collect());
-    }
-    match part["input"]["plan"].as_str() {
-        Some(plan) => Said::Plan(plan.into()),
-        None if title.is_some_and(|title| title.starts_with(PLAN)) => Said::Plan(output),
-        None => Said::Words(output),
-    }
-}
-
-/// The questions a harness was given to ask, each with its choices and what the person chose.
-fn questions(part: &Value) -> Vec<Question> {
-    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
-    let said = |value: &Value| {
-        let words = ["question", "prompt", "label"]
-            .iter()
-            .find_map(|key| value[*key].as_str());
-        words.or(value.as_str()).unwrap_or_default().to_owned()
-    };
-    let output = part["output"].as_str().unwrap_or_default();
-    let questions = list(&part["input"]["questions"]).into_iter().enumerate();
-    let questions = questions.map(|(at, question)| {
-        let words = said(&question);
-        let choices = list(&question["options"]);
-        let choices: Vec<String> = choices.iter().map(|choice| format!("• {}", said(choice))).collect();
-        Question {
-            answer: answer_of(output, at, &words),
-            choices: choices.join("\n"),
-            words,
-        }
-    });
-    questions.collect()
-}
-
-/// What the person chose, where the output has it as `"Where?"="Here"` (Claude Code, OpenCode, Grok Build) or in a line
-/// `A1: Here` (Antigravity).
-fn answer_of(output: &str, at: usize, question: &str) -> Option<String> {
-    let line = format!("A{}: ", at + 1);
-    let answer = match output.split_once(&format!("\"{question}\"=\"")) {
-        Some((_, rest)) => rest.split('"').next(),
-        None => output.lines().find_map(|text| text.trim_start().strip_prefix(&line)),
-    };
-    let answer = answer?.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!matches!(answer.as_str(), "" | "Unanswered" | "User Skipped")).then_some(answer)
-}
-
-/// A text as it is, and anything else as its JSON.
-fn words_of(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(text) => text.clone(),
-        value => serde_json::to_string_pretty(value).unwrap_or_default(),
+        self.from.is_some()
     }
 }
 
@@ -192,38 +101,40 @@ impl Drawing<'_> {
         }
         let p = self.p;
         let words = words(step);
-        let part = |words: &str, tone| text(words).font(BODY).color(tone).truncate();
-        let object = part(words.object, p.foreground).font(if words.is_code { SOURCE } else { BODY });
+        let part = |words: &str, tone| text(words).font(TEXT_SM).color(tone).truncate();
+        let object = part(words.object, p.foreground).font(if words.is_code { TEXT_SM_MONO } else { TEXT_SM });
         // Where there is no room for all of it, the folder goes before the name is cut.
-        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted).shrink_by(0.0));
-        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.dim).shrink_by(1000.0));
+        let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted_foreground).shrink_by(0.0));
+        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.muted_foreground).shrink_by(1000.0));
         let strip = Strip {
             key,
             glyph: words.glyph,
             is_running: step.state == StepState::Running,
             name: [words.verb, words.object].join(" ").trim().into(),
+            // In the narrowest pane the time leaves less than the verb and the gaps take.
             words: row()
+                .clip_x()
                 .gap(INLINE_GAP)
                 .center_y()
                 .children(verb)
                 .child(object.shrink().min_w(0.0))
                 .children(folder),
             end: self.end(step),
-            opens: step.opens(),
+            opens: step.card.is_some(),
         };
         let files = self.files(&step.files);
         let files = files.map(|files| self.below(files.pt(INLINE_GAP_TIGHT)));
-        self.opening(strip, || self.shown(&step.part)).children(files)
+        self.opening(strip, || self.shown(step)).children(files)
     }
 
     /// What came of a step and how long it took, at the right end of its line.
     fn end(&self, step: &Step) -> Option<El> {
         let p = self.p;
-        let say = |words: String, tone| text(words).font(META).color(tone);
+        let say = |words: String, tone| text(words).font(TEXT_XS).color(tone);
         let came = match (step.state, step.exit_code) {
-            (StepState::Failed, Some(code)) => Some(say(format!("exit {code}"), themed(ThemeColor::Ansi1, p))),
-            (StepState::Failed, None) => Some(say("failed".into(), themed(ThemeColor::Ansi1, p))),
-            (StepState::Stopped, _) => Some(say("stopped".into(), p.muted)),
+            (StepState::Failed, Some(code)) => Some(say(format!("exit {code}"), p.destructive_foreground)),
+            (StepState::Failed, None) => Some(say("failed".into(), p.destructive_foreground)),
+            (StepState::Stopped, _) => Some(say("stopped".into(), p.muted_foreground)),
             _ => None,
         };
         let came: Vec<El> = came
@@ -231,37 +142,50 @@ impl Drawing<'_> {
             .chain(line_counts(step.lines.0, step.lines.1, p))
             .collect();
         let ended_at = match step.state {
-            StepState::Running => Some(now()),
+            StepState::Running => (!self.page.is_cut_off).then(now),
             _ => step.ended_at,
         };
         let took = step.started_at.zip(ended_at).map(|(from, to)| to - from);
         let took = took.filter(|took| *took >= WORTH_SAYING).map(|took| {
             let dot = if came.is_empty() { "" } else { "· " };
-            say(format!("{dot}{}", duration(took)), p.muted)
+            say(format!("{dot}{}", duration(took)), p.muted_foreground)
         });
         let has_words = !came.is_empty() || took.is_some();
         has_words.then(|| row().gap(INLINE_GAP_TIGHT).center_y().children(came).children(took))
     }
 
-    /// What an opened line shows, once it is read.
-    fn shown(&self, part: &str) -> Option<El> {
+    /// What an opened line shows; None while that is read.
+    fn shown(&self, step: &Step) -> Option<El> {
         let p = self.p;
-        let said = self.page.shown.get(part)?.said.as_ref()?;
-        Some(match said {
-            Said::Asked(questions) => {
-                let questions = questions.iter().map(|(question, below)| {
-                    let below = (!below.is_empty()).then(|| line::words(below).color(p.foreground));
-                    let question = line::words(question).color(p.muted);
+        let nothing = || text("No output").font(TEXT_XS).color(p.muted_foreground);
+        let read = self.page.shown.get(&step.part).filter(|shown| shown.is_read());
+        Some(match step.card.as_ref()? {
+            Card::Questions { asked, response } => {
+                let is_over = matches!(step.state, StepState::Failed | StepState::Stopped);
+                let asked = asked.iter().map(|asked| {
+                    let below = below(asked, is_over);
+                    let below = (!below.is_empty()).then(|| line::words(&below).color(p.foreground));
+                    let question = line::words(&asked.words).color(p.muted_foreground);
                     col().w_full().child(question).children(below)
                 });
-                col().w_full().gap(INLINE_GAP).children(questions)
+                let response = response.as_ref().or(read.and_then(|read| read.text.as_ref()));
+                let response = response.map(|words| line::words(words).color(p.foreground));
+                col().w_full().gap(INLINE_GAP).children(asked).children(response)
             }
-            Said::Plan(plan) => {
-                let key = format!("opened-{part}");
-                markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k).build(self.k)
+            Card::Plan(text) => {
+                let plan = match text {
+                    Some(plan) => Some(plan),
+                    None => read?.text.as_ref(),
+                };
+                let Some(plan) = plan else { return Some(nothing()) };
+                let key = format!("opened-{}", step.part);
+                selectable(markdown(self.app, self.pane, &key, plan, p.foreground, false, self.k).build(self.k))
             }
-            Said::Words(words) if words.is_empty() => text("No output").font(META).color(p.muted),
-            Said::Words(words) => line::words(words).color(p.foreground),
+            Card::Todos(todos) if todos.is_empty() => nothing(),
+            Card::Todos(todos) => {
+                let lines: Vec<String> = todos.iter().map(Todo::line).collect();
+                line::words(&lines.join("\n")).color(p.foreground)
+            }
         })
     }
 
@@ -278,17 +202,13 @@ impl Drawing<'_> {
             ring: p.background,
             waits: false,
         });
-        let title = text(title).font(BODY_MEDIUM).color(p.foreground).truncate();
-        let card = row()
+        let title = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
+        let card = framed(row(), p)
             .key(head_key(key))
             .w_full()
-            .px(CARD_INSET_X)
-            .py(INLINE_GAP)
             .gap(INLINE_GAP)
             .center_y()
-            .radius(RADIUS)
-            .border(1.0, p.border)
-            .child(tile(row_of(harness), AGENT_TILE, badge, self.k))
+            .child(tile(row_of(harness), SIZE_TILE, badge, self.k))
             .child(title.grow(1.0).shrink().min_w(0.0))
             .children(status.and_then(|status| status_word(status, p)));
         let card = match session {
@@ -296,12 +216,26 @@ impl Drawing<'_> {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
                 card.label(format!("Open {}", session.session.title))
                     .focusable(true)
-                    .hover_fill(p.hover)
+                    .hover(p.accent)
                     .on_press(move |app: &mut App| app[&STORE].open_session(&machine, &id))
             }
             None => card,
         };
-        col().w_full().py(INLINE_GAP_TIGHT).child(card)
+        col().w_full().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).child(card)
+    }
+}
+
+/// What stands under a question: the answer, or its choices, and that there is no answer once none can come.
+fn below(asked: &Question, is_over: bool) -> String {
+    const NOT_ANSWERED: &str = "Not answered";
+    match &asked.chosen {
+        Some(chosen) if chosen.is_empty() => NOT_ANSWERED.into(),
+        Some(chosen) => chosen.join(", "),
+        None => {
+            let choices = asked.choices.iter().map(|choice| format!("• {choice}"));
+            let lines: Vec<String> = choices.chain(is_over.then(|| NOT_ANSWERED.into())).collect();
+            lines.join("\n")
+        }
     }
 }
 
@@ -309,7 +243,7 @@ impl Drawing<'_> {
 pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let said = AnsiLogView::new(said)
-        .style(SOURCE)
+        .style(TEXT_SM_MONO)
         .wrap_anywhere(true)
         .plain()
         .pad_x(0.0)
@@ -318,83 +252,34 @@ pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
         .stick_bottom(true)
         .scroll_bar()
         .label("Output");
-    let frame = col()
+    let frame = framed(col(), &p)
         .w_full()
-        .px(CARD_INSET_X)
-        .py(INLINE_GAP)
-        .radius(RADIUS)
-        .border(1.0, p.border)
         .fill(p.canvas)
-        .clip_rounded(RADIUS)
+        .clip_rounded(CARD_ROUNDED)
         .child(said.build(k).key(format!("chat-output-{name}")));
     col().w_full().pt(INLINE_GAP_TIGHT).pb(INLINE_GAP).child(frame)
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
-
-    fn shown(part: &Value) -> Shown {
-        let mut shown = Shown::default();
-        shown.read(part);
-        shown
-    }
 
     #[test]
     fn a_question_without_an_answer_shows_what_is_asked() {
-        let asked = |options: Value, output: &str| {
-            let asked = json!({ "question": "Where should it show?", "options": options });
-            shown(&json!({ "input": { "questions": [asked] }, "output": output })).said
+        let asked = |chosen: Option<&[&str]>| Question {
+            words: "Where should it show?".into(),
+            choices: ["In the cart", "At the checkout"].map(String::from).to_vec(),
+            chosen: chosen.map(|chosen| chosen.iter().map(|words| words.to_string()).collect()),
         };
-        let below = |words: &str| Some(Said::Asked(vec![("Where should it show?".into(), words.into())]));
-        let choices = below("• In the cart\n• At the checkout");
-        assert_eq!(asked(json!(["In the cart", "At the checkout"]), ""), choices);
-        let labels = json!([{ "label": "In the cart" }, { "label": "At the checkout" }]);
-        assert_eq!(asked(labels, ""), choices);
-        assert_eq!(asked(json!(["In the cart"]), "A1: User Skipped"), below("Not answered"));
-    }
-
-    #[test]
-    fn a_plan_shows_itself_and_other_words_stay_as_they_are() {
-        let plan = |title: &str, input: Value| {
-            let facts = json!({ "vibest": { "title": title } });
-            shown(&json!({ "input": input, "output": "1. Wait", "callProviderMetadata": facts })).said
-        };
+        assert_eq!(below(&asked(None), false), "• In the cart\n• At the checkout");
         assert_eq!(
-            plan("Plan", json!({ "plan": "# Wait" })),
-            Some(Said::Plan("# Wait".into()))
+            below(&asked(None), true),
+            "• In the cart\n• At the checkout\nNot answered"
         );
-        assert_eq!(plan("Plan", json!({})), Some(Said::Plan("1. Wait".into())));
-        assert_eq!(plan("To-dos · 2 of 3", json!({})), Some(Said::Words("1. Wait".into())));
-    }
-
-    #[test]
-    fn an_answer_is_what_the_person_chose() {
-        let answer = |output: &str| {
-            let questions = [json!({ "question": "Where?" }), json!({ "question": "Which day?" })];
-            shown(&json!({ "input": { "questions": questions }, "output": output })).answer
-        };
-        let said = |answers: &str| format!("User has answered your questions: {answers}. You can now continue.");
-        let both = Some("At the checkout, Friday, Monday".to_owned());
+        assert_eq!(below(&asked(Some(&[])), false), "Not answered");
         assert_eq!(
-            answer(&said(r#""Where?"="At the checkout", "Which day?"="Friday, Monday""#)),
-            both
-        );
-        assert_eq!(
-            answer("Q1: Where?\nA1: At the checkout\nQ2: Which day?\nA2: Friday, Monday"),
-            both
-        );
-        let one = Some("At the checkout".to_owned());
-        assert_eq!(
-            answer(&said(r#""Where?"="At the checkout", "Which day?"="Unanswered""#)),
-            one
-        );
-        assert_eq!(answer(""), None, "a harness that does not say it");
-        assert_eq!(
-            shown(&json!({ "input": { "command": "ls" }, "output": "A1: no" })).answer,
-            None
+            below(&asked(Some(&["In the cart", "Or nowhere"])), false),
+            "In the cart, Or nowhere"
         );
     }
 }

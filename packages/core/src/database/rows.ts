@@ -285,5 +285,6 @@ export const toInbox = (row: InboxSql) => {
 export const decodeRoutingJson = Schema.decodeSync(Schema.fromJsonString(Routing))
 
 export type SessionBrief = {
+  readonly directory: string
   readonly task: string | null
 }

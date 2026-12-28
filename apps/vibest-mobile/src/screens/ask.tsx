@@ -7,6 +7,7 @@ import {
   useResolve,
 } from "@vibest/app-api/project-data"
 import type { OpenAsk } from "@vibest/state/project-focus"
+import { fullName } from "@vibest/state/project-groups"
 import { useRouter } from "expo-router"
 import { StyleSheet, View } from "react-native"
 
@@ -53,7 +54,7 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
         <View style={styles.from}>
           <ProjectMark name={item.group.label} size={30} />
           <Txt color={theme.mutedForeground} kind="subhead">
-            {item.group.label}
+            {fullName(item.group)}
           </Txt>
         </View>
         {about === null ? null : <Section>{about}</Section>}

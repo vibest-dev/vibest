@@ -1,0 +1,18 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "settings": {
+    "colorMode": "light"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "focus_key": "add-project"
+    },
+    {
+      "t": 0.6,
+      "type": "key",
+      "name": "Tab"
+    }
+  ],
+  "expect": ["any(.elements[]; .key == \"project-h/cards\" and .focused)"]
+}

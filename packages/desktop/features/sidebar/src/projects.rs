@@ -4,52 +4,56 @@
 //! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
 //! done with a project here: opening it, adding it, starting a session in it, archiving it.
 
-use rune::{Cx, El, FileDialogOptions, PointerPress, Tx, col, el, icon, row, text};
-use rune_kit::{HoverCard, Kit, KitCx as _, MenuEntry, MenuItem, Placement, context_menu};
+use rune::{Cx, El, FileDialogOptions, PointerPress, ScrollSpec, Tx, col, el, row, text};
+use rune_kit::{HoverCard, Kit, KitCx as _, Menu, MenuEntry, MenuItem, Placement, context_menu};
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
-use vibest_client::settings::Marks;
-use vibest_client::settings::files::FILES;
-use vibest_client::store::{Page, STORE, Store};
+use vibest_client::store::sidebar::{Row, project_key};
+use vibest_client::store::{Page, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::automations::ago;
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
-use vibest_state::mark::{COLORS, project_mark};
-use vibest_state::model::project_status;
+use vibest_state::identity::ProjectKey;
+use vibest_state::mark::COLORS;
+use vibest_state::model::{HERE, project_status};
 use vibest_state::project_card::{self, archive_asks, archive_failure};
 use vibest_state::project_tabs::TabEntry;
+use vibest_state::split_layout::Side;
+use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
-use vibest_ui::parts::{icon_button, machine_icon, status_word};
-use vibest_ui::style::{INLINE_GAP, INLINE_ICON, META};
+use vibest_ui::parts::{machine_icon, sidebar_row, status_word};
+use vibest_ui::style::{
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM,
+    SIZE_TILE_SM, SPACING_1_5, SPACING_3, TEXT_SM_MEDIUM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{hover, icons, messages};
 
-use super::{SIDEBAR, line, name};
+use super::{SIDEBAR, name, pins, placed, rows};
 
-const TILE: f32 = 22.0;
-/// The dot that marks a project by its colour, and its room.
-const DOT: f32 = 9.0;
-const DOT_ROOM: f32 = 14.0;
-const CARD_WIDTH: f32 = 280.0;
-const CARD_PAD: f32 = 6.0;
+const CARD_WIDTH: f32 = 280.;
+const ROW_WIDTH: f32 = 240.;
+const CARD_LIMIT: f32 = 424.;
+/// From a row to its card, which leaves the edge free that sets the sidebar's width. That ends up to 12 points past a row.
+const CARD_GAP: f32 = SPACING_3;
 
 /// The id of the project that a folder has become, or why it did not.
 pub type Added = Result<String, String>;
 
 /// A project's menu.
 pub struct Open {
-    project: String,
+    pub(super) project: ProjectKey,
     at: PointerPress,
     shows_colors: bool,
 }
 
 /// A project that is being archived. The job ends with the first machine that refuses, and why.
 pub struct Archiving {
-    project: String,
+    project: ProjectKey,
     name: String,
     force: bool,
     job: Job<Option<(Option<String>, Error)>>,
@@ -75,8 +79,8 @@ pub fn register(app: &mut Builder) {
 fn step(app: &mut App, by: isize) {
     let store = &app[&STORE];
     let groups = store.groups();
-    let shown = store.group().map(|group| group.key.as_str());
-    let next = match groups.iter().position(|group| Some(group.key.as_str()) == shown) {
+    let shown = store.group().map(|group| &group.key);
+    let next = match groups.iter().position(|group| Some(&group.key) == shown) {
         // After the last one comes the first.
         Some(at) => (at as isize + by).rem_euclid(groups.len() as isize) as usize,
         None => 0,
@@ -103,11 +107,14 @@ pub fn tick(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         has_changed = true;
     }
     has_changed |= open_added(app);
-    let shown = app[&STORE].group().map(|group| group.key.as_str());
-    if app[&SIDEBAR].shown.as_deref() != shown {
-        let shown = shown.map(String::from);
-        if let Some(project) = &shown {
-            tx.scroll_into_view(row_key(project));
+    let store = &app[&STORE];
+    let shown = match store.sidebar_item() {
+        Some(item) => store.sidebar_line(&item),
+        None => store.group().map(|group| project_key(&group.key)),
+    };
+    if app[&SIDEBAR].shown != shown {
+        if let Some(key) = &shown {
+            tx.scroll_into_view(format!("line-{key}"));
         }
         app[&SIDEBAR].shown = shown;
     }
@@ -164,10 +171,10 @@ fn open_added(app: &mut App) -> bool {
 }
 
 /// Archives a project on each of its machines. Its live sessions, on any of them, are asked about before the first one.
-fn archive(app: &mut App, project: &str, force: bool) {
+fn archive(app: &mut App, project: &ProjectKey, force: bool) {
     let store = &app[&STORE];
     let Some(group) = store.group_of(project) else { return };
-    let (project, name) = (project.to_string(), group.full_name());
+    let (project, name) = (project.clone(), group.full_name());
     if !force && !group.sessions.is_empty() {
         return ask_archive(app, project, &name);
     }
@@ -195,9 +202,7 @@ fn archive(app: &mut App, project: &str, force: bool) {
 
 fn archived(app: &mut App, mut archiving: Archiving, tx: &mut Tx) {
     let Some((machine, error)) = archiving.job.take().flatten() else {
-        if *app[&STORE].page() == Page::Project(archiving.project) {
-            app[&STORE].open(Page::Home);
-        }
+        app[&STORE].project_archived(&archiving.project);
         return;
     };
     let asks = matches!(
@@ -211,7 +216,7 @@ fn archived(app: &mut App, mut archiving: Archiving, tx: &mut Tx) {
     }
 }
 
-fn ask_archive(app: &mut App, project: String, name: &str) {
+fn ask_archive(app: &mut App, project: ProjectKey, name: &str) {
     confirm(
         app,
         confirm_title("Archive", name),
@@ -222,12 +227,31 @@ fn ask_archive(app: &mut App, project: String, name: &str) {
 }
 
 /// An item of a project's menu, which closes the menu and then does this with the project.
-fn item(name: &str, label: &str, act: impl Fn(&mut App, &str, &mut Tx) + 'static) -> MenuItem {
+fn item(name: &str, label: &str, act: impl Fn(&mut App, &ProjectKey, &mut Tx) + 'static) -> MenuItem {
     let item = MenuItem::new(label).key(format!("project-menu-{name}"));
     item.on_select_tx(move |app: &mut App, tx: &mut Tx| {
         if let Some(menu) = app[&SIDEBAR].menu.take() {
             act(app, &menu.project, tx);
         }
+    })
+}
+
+pub(super) fn open_menu(app: &mut App, project: &ProjectKey, at: PointerPress, tx: &mut Tx) {
+    hover::press(app, tx);
+    app[&SIDEBAR].menu = Some(Open {
+        project: project.clone(),
+        at,
+        shows_colors: false,
+    });
+}
+
+/// The entries of a project's only row, in the menu of the project.
+fn of_row(menu: Menu, entries: Vec<MenuEntry>) -> Menu {
+    entries.into_iter().fold(menu, |menu, entry| match entry {
+        MenuEntry::Item(item) => menu.item(item.on_select(|app: &mut App| app[&SIDEBAR].menu = None)),
+        MenuEntry::Separator => menu.separator(),
+        MenuEntry::Label(label) => menu.group_label(label),
+        MenuEntry::Custom(content) => menu.custom(content),
     })
 }
 
@@ -238,12 +262,38 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(group) = store.group_of(&open.project) else {
         return;
     };
-    let mut menu = context_menu("project-menu", el(), Some(open.at))
+    let mut menu = context_menu("project-menu", el(), None)
+        .open(true)
+        .placement(Placement::RightStart)
+        .gutter(0.)
         .on_close(|app: &mut App| app[&SIDEBAR].menu = None)
         .item(item("new", "New session…", |app, project, _| {
             app[&STORE].open_start(project, None);
-        }))
-        .separator();
+        }));
+    let mut ends = vec![];
+    if let ([tab], Some(rows)) = (store.group_rows(&open.project).as_slice(), app[&SIDEBAR].rows)
+        && store.split_of(&tab.row).is_none()
+    {
+        let (does, last) = (rows.menu)(app, &open.project, &Item::Row(tab.key()), cx.window_size());
+        menu = of_row(menu.separator(), does);
+        ends = last;
+    } else if let Some(used) = store.focused_row()
+        && let Some(row) = store.free_row(&group.key)
+    {
+        let source = store.item_of(&row);
+        for (name, label, side) in [
+            ("right", "Open to the right", Side::Right),
+            ("below", "Open below", Side::Down),
+        ] {
+            if store.offers_side(&source, used, side, cx.window_size()) {
+                let used = used.clone();
+                menu = menu.item(item(name, label, move |app, project, _| {
+                    app[&STORE].put_project(project, &used, Some(side))
+                }));
+            }
+        }
+    }
+    menu = menu.separator();
     let folder = |member: &ProjectMember| member.project.project.directory.clone();
     if let Some(folder) = group.members.first().map(folder) {
         menu = menu.item(item("copy", "Copy path", move |_, _, tx| tx.copy(folder.as_str())));
@@ -255,11 +305,6 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
-    if store.tabs(&open.project).iter().any(TabEntry::closable) {
-        menu = menu.item(item("close-extra", "Close extra tabs", |app, project, _| {
-            close_extra(app, project)
-        }));
-    }
     let colors = MenuItem::new("Color")
         .key("project-menu-color")
         .submenu(color_items(store.project_color(group)), open.shows_colors)
@@ -268,21 +313,12 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 menu.shows_colors = shows;
             }
         });
-    menu.item(colors)
-        .separator()
+    let anchor = of_row(menu.item(colors).separator(), ends)
         .item(item("archive", "Archive project", |app, project, _| {
             archive(app, project, false)
         }))
-        .build_overlay(&cx.kit(), over);
-}
-
-fn close_extra(app: &mut App, project: &str) {
-    let extra = app[&STORE].tabs(project).iter().filter(|tab| tab.closable());
-    let extra: Vec<String> = extra.map(TabEntry::key).collect();
-    if let Some(closing) = app[&STORE].close_tabs(project, &extra) {
-        let (title, words) = (closing.title.clone(), closing.text.clone());
-        confirm(app, title, words, "Close", move |app, _| app[&STORE].close(closing));
-    }
+        .build(&cx.kit(), over);
+    over.push(anchor.absolute(open.at.x, open.at.y).size(0., 0.).a11y_hidden());
 }
 
 /// The colours a project can have.
@@ -307,15 +343,124 @@ fn color_items(chosen: Option<&str>) -> Vec<MenuEntry> {
     colors.chain([MenuEntry::Separator, usual]).collect()
 }
 
-/// What the card beside a project says: its machines and folders, its agents, and when one was last active.
+/// What the card beside a project says: its machines and folders, its agents, and when one was last active. Below them
+/// stands what starts a session.
 pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let sidebar = &app[&SIDEBAR];
     let store = &app[&STORE];
-    let project = hover::open(app).filter(|_| sidebar.menu.is_none());
-    let Some(group) = project.and_then(|project| store.group_of(project)) else {
+    let Some(anchor) = hover::open(app).filter(|anchor| !super::is_held(app) && cx.layout_size(anchor).is_some())
+    else {
         return;
     };
     let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let rows = store.sidebar_rows();
+    let heading = rows
+        .projects
+        .iter()
+        .find(|section| project_key(&section.project) == anchor);
+    let pointed = rows.all().find(|row| row.key() == anchor);
+    let room = (cx.window_size().1 - SPACING_1_5 * 2.).min(CARD_LIMIT);
+    // Drawn like a row, with its icon under those above it.
+    let add = |project: &ProjectKey, inset: f32| {
+        let line = sidebar_row(&p)
+            .w_full()
+            .px(inset)
+            .key(format!("new-session-{project}"))
+            .label("New session")
+            .child(placed(&icons::PLUS, SIZE_ICON, p.muted_foreground))
+            .child(name("New session", &p).color(p.muted_foreground).grow(1.));
+        let line = (sidebar.rows?.add)(app, project, line, &k);
+        Some(
+            col()
+                .w_full()
+                .px(INLINE_GAP_TIGHT)
+                .pb(INLINE_GAP_TIGHT)
+                .child(line.w_full()),
+        )
+    };
+    let (width, body, add) = if let Some(pointed) = pointed {
+        let item = pointed.item();
+        let Some((project, tab)) = store.item_entry(item) else {
+            return;
+        };
+        let Some((group, rows)) = store.group_of(project).zip(sidebar.rows) else {
+            return;
+        };
+        let names_project = matches!(pointed, Row::Item(_)) && store.is_pinned(item);
+        let owner = names_project.then(|| pins::owner(app, group, &p));
+        if let Item::Row(row) = item {
+            let program = (rows.program)(store, group, row);
+            let machine = group
+                .members
+                .iter()
+                .find(|member| member.place.environment_id == tab.environment_id())
+                .and_then(|member| member.place.label.as_deref())
+                .unwrap_or(HERE);
+            let mut about = format!("{} · {machine}", program.name);
+            if let Some(why) = store.why_still(row) {
+                about.push('\n');
+                about.push_str(&why);
+            }
+            let body = col()
+                .w_full()
+                .padding(SPACING_1_5)
+                .gap(INLINE_GAP_TIGHT)
+                .child(text(tab.label()).font(TEXT_SM_MEDIUM).color(p.foreground).wrap())
+                .children(owner)
+                .child(text(about).font(TEXT_XS).color(p.muted_foreground).wrap());
+            let add = matches!(pointed, Row::Project(..)).then(|| add(project, SPACING_1_5 - INLINE_GAP_TIGHT));
+            (ROW_WIDTH, body, add.flatten())
+        } else {
+            let body = col()
+                .key("split-preview")
+                .w_full()
+                .max_h(room)
+                .padding(INLINE_GAP_TIGHT)
+                .scroll(ScrollSpec::default())
+                .children(owner.map(|owner| owner.px(SIDEBAR_MENU_BUTTON_PADDING).py(INLINE_GAP_TIGHT)))
+                .child(rows::panes(store, item, &k));
+            (CARD_WIDTH, body, None)
+        }
+    } else if let Some(section) = heading {
+        let Some(group) = store.group_of(&section.project) else {
+            return;
+        };
+        let (body, inset) = if store.expanded(&section.project) || section.local.is_empty() {
+            (summary(app, group, &k), SPACING_1_5 - INLINE_GAP_TIGHT)
+        } else {
+            let mixed = rows.all().filter(|row| matches!(row, Row::Mixed(_)));
+            let mixed: Vec<_> = mixed.map(Row::item).collect();
+            let beside = store.all_tabs(&section.project).map(TabEntry::key);
+            let beside = beside.filter(|row| mixed.contains(&&store.item_of(row))).collect();
+            let list = col()
+                .key("project-preview")
+                .w_full()
+                .shrink()
+                .min_h(0.)
+                .px(INLINE_GAP_TIGHT)
+                .pt(INLINE_GAP_TIGHT)
+                .scroll(ScrollSpec::default())
+                .child(rows::preview(section, beside, &k));
+            (list, SIDEBAR_MENU_BUTTON_PADDING)
+        };
+        (CARD_WIDTH, body, add(&section.project, inset))
+    } else {
+        return;
+    };
+    HoverCard::new("project-card")
+        .anchor_key(anchor.to_owned())
+        .placement(Placement::Right)
+        .gutter(CARD_GAP)
+        .width(width)
+        .open(true)
+        .on_hover_tx(hover::content)
+        .child(col().w_full().max_h(room).child(body).children(add))
+        .build_overlay(&k, over);
+}
+
+fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {
+    let store = &app[&STORE];
     let p = k.ext::<Palette>();
     let home = store.cores().home().unwrap_or_default();
     let card = project_card::project_card(group, &home.to_string_lossy());
@@ -326,12 +471,12 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
-            .child(icon(machine_icon(kind), INLINE_ICON).color(p.dim))
-            .child(text(place.machine).font(META).color(p.foreground))
+            .child(placed(machine_icon(kind), SIZE_ICON_SM, p.muted_foreground))
+            .child(text(place.machine).font(TEXT_XS).color(p.foreground))
             .child(
                 text(place.folder)
-                    .font(META)
-                    .color(p.dim)
+                    .font(TEXT_XS)
+                    .color(p.muted_foreground)
                     .truncate()
                     .shrink()
                     .min_w(0.0),
@@ -341,26 +486,19 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(tile(app, group, TILE))
+        .child(tile(app, group, SIZE_TILE_SM))
         .child(name(&group.label, &p).grow(1.0))
         .children(status_word(project_status(&group.sessions, 0), &p));
     let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
-    let agents = text(agents.join(" · ")).font(META).color(p.dim).wrap();
-    let body = col()
+    let agents = text(agents.join(" · ")).font(TEXT_XS).color(p.muted_foreground).wrap();
+    col()
         .w_full()
-        .padding(CARD_PAD)
+        .padding(SPACING_1_5)
         .gap(INLINE_GAP)
         .child(title)
         .children(places)
-        .child(el().w_full().h(1.0).fill(p.border))
-        .child(agents);
-    HoverCard::new("project-card")
-        .anchor_key(row_key(&group.key))
-        .placement(Placement::Right)
-        .width(CARD_WIDTH)
-        .open(true)
-        .child(body)
-        .build_overlay(&k, over);
+        .child(el().w_full().h(BORDER_LINE).fill(p.border))
+        .child(agents)
 }
 
 /// A colour that is written as in a theme's file. Ours all are.
@@ -369,75 +507,19 @@ fn hex(color: &str) -> rune::Color {
 }
 
 fn dot(color: &str) -> El {
-    el().size(DOT, DOT).radius(DOT / 2.0).fill(hex(color))
-}
-
-fn color_of<'s>(store: &'s Store, group: &ProjectGroup) -> &'s str {
-    store
-        .project_color(group)
-        .unwrap_or_else(|| project_mark(&group.name).color)
+    el().size(SIZE_DOT, SIZE_DOT).radius(SIZE_DOT / 2.0).fill(hex(color))
 }
 
 /// A project's app icon.
-fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
+pub(super) fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
     let store = &app[&STORE];
     let (chose, favicon) = (store.project_color(group), store.favicon(group));
     project_tile(app, &group.name, chose, favicon, size)
 }
 
-/// What marks a project in the list, as the settings say: a dot in its colour, or its favicon or letters.
-fn mark(app: &App, group: &ProjectGroup) -> El {
-    match app[&FILES].settings().project_marks {
-        Marks::Letter => tile(app, group, TILE),
-        Marks::Color => row()
-            .size(DOT_ROOM, DOT_ROOM)
-            .center()
-            .child(dot(color_of(&app[&STORE], group))),
-    }
-}
-
-fn row_key(project: &str) -> String {
-    format!("project-{project}")
-}
-
-/// A project of the list. Its right end says its status, and starts a session under the pointer.
-pub fn project_row(app: &App, group: &ProjectGroup, k: &Kit) -> El {
-    let p = k.ext::<Palette>();
-    let on = app[&STORE].group().is_some_and(|shown| shown.key == group.key);
-    let end = if hover::current(app) == Some(&group.key) {
-        let label = format!("New session in {}", group.full_name());
-        let project = group.key.clone();
-        let start = icon_button(&icons::PLUS, &label, false)
-            .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open_start(&project, None));
-        Some(start.build(k).key("project-new").chain_on_press(hover::press))
-    } else {
-        status_word(project_status(&group.sessions, 0), &p)
-    };
-    // The machine stands after the name while another machine has a project of that name.
-    let machine = group.machine.as_ref();
-    let machine = machine.map(|machine| text(machine).font(META).color(p.dim).truncate().shrink().min_w(0.0));
-    let words = row()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .gap(INLINE_GAP)
-        .center_y()
-        .child(name(&group.label, &p))
-        .children(machine);
-    let (opened, asked) = (group.key.clone(), group.key.clone());
-    let row = line(on, &p)
-        .key(row_key(&group.key))
-        .child(mark(app, group))
-        .child(words)
-        .children(end)
-        .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(Page::Project(opened.clone())))
-        .on_secondary_press(move |app: &mut App, at, tx| {
-            hover::press(app, tx);
-            app[&SIDEBAR].menu = Some(Open {
-                project: asked.clone(),
-                at,
-                shows_colors: false,
-            });
-        });
-    hover::trigger(row, group.key.clone(), 0.5, 0.0)
+/// Unfolds or folds the rows of a project. What the window shows stays.
+pub(super) fn toggle(app: &mut App, project: &ProjectKey) {
+    let store = &mut app[&STORE];
+    let open = !store.expanded(project);
+    store.set_expanded(project, open);
 }

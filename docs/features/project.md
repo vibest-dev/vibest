@@ -31,8 +31,8 @@ Remove stale entries; Vibest only builds the index when it is missing.
 In the herdr-app layout, Library shows recent files and a Name, Size and Modified table for this Project folder.
 Files browses the workspace. A click previews a file, a double-click on its tab keeps it, and the viewer offers
 sibling menus and Markdown preview or source. Switching Projects restores the open tabs, selection, issue view and
-folds. Panel and file tabs have the same width and scroll sideways to keep the selection visible. Long names end
-in an ellipsis. Hovering shows the full tab name or file path. In full screen, the first tab shows the chat without leaving full screen.
+folds. A panel or file tab is as wide as its name, up to a limit where the name ends in an ellipsis, and the tabs scroll
+sideways to keep the selection visible. A preview's name is in italics. Hovering shows the full tab name or file path. In full screen, the first tab shows the chat without leaving full screen.
 
 ## P9. Creating a Project
 
@@ -73,9 +73,9 @@ A session's activity does not change the issue status.
 ## P16. Project pull requests in herdr-app
 
 A project whose repository is on GitHub has a **PRs** tab under **+**; other projects never show it. The list groups
-pull requests into Open, Draft, Merged and Closed, skipping empty groups, each folded until opened, with its count
-beside it. Per repository, GitHub returns the newest 100 open pull requests (Open and Draft share that page), 100 merged
-and 100 closed. A cut-off Merged or Closed group shows a count such as "100 of 640", a cut-off Open or Draft group
+pull requests into Open, Draft, Merged and Closed, skipping empty groups, each with its count
+beside it. Open starts expanded, the others folded. Per repository, GitHub returns the newest 100 open pull requests
+(Open and Draft share that page), 100 merged and 100 closed. A cut-off Merged or Closed group shows a count such as "100 of 640", a cut-off Open or Draft group
 shows "n+", and a search or filter says only the newest were searched. A row shows the pull request icon in its state colour, the title (struck through once merged or closed), the
 number, `+added -deleted` and its age. Search matches the title or number; **Filter** narrows by status, blockers
 (failing checks, merge conflicts, changes requested) and agent (the session whose worktree has the head branch).
@@ -84,9 +84,11 @@ Click a row to open the pull request in a preview panel tab; double-click the ta
 state, number, Copy link, Open on GitHub and Refresh; the title; the author and head → base branches, each copyable; and
 Description, Changes (hover for the changed files with per-file counts), Commits, Checks and Reviews.
 
-The tab runs read-only GitHub CLI commands on the project's machine, refreshing on open, on demand and every minute
-while visible. A missing CLI, missing login and being offline each have their own message. There are no GitHub write
-actions.
+The tab reads with GitHub CLI commands on the project's machine, refreshing on open, on demand and every minute
+while visible. A missing CLI, missing login, being offline and GitHub not answering
+("GitHub did not answer") each have their own message. It writes to GitHub in two cases only, each when you press it:
+"Ready for review" ends a draft that has no conflicts and no failing checks, and "Merge" asks once, and merges as the
+repository allows.
 
 ## P11. Attention queue
 
@@ -109,9 +111,18 @@ The event stream sends an `attention.updated` row with the whole item each time 
 resolved item carries `resolvedAt`), so a client reads `attention.list` once after `server.connected` and applies the rows.
 
 In herdr-app, Attention lists open items and agents waiting in their terminals, newest first within each project.
-An agent with an open item is not counted again. A failed helper stays out of the list unless it asks for an answer.
-Select an agent to read its question, plan or permission request, including what else approval allows, and open its
-session to answer. An item in Overview opens that exact item in Attention. An Agents card shows only its agent's own status.
+Each question, plan or permission request counts separately from an agent's own open items. A failed agent that another agent started stays out of the list unless it asks for an answer.
+Select a request to see who asked, what would run and what else approval allows. Send a question with **Answer**. For a plan, press the button that names your decision. No approval is preselected.
+For a permission, **Yes** allows this call. **No** tells the agent what to do instead. Without words Claude stops its turn, but a Claude subagent goes on.
+An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
+if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
+is the only action when the program or server cannot show the request. An item in Overview opens that exact item in the project's own Attention tab.
+An Agents card shows only its agent's own status. It names as many of the agent's issues as fit, the open ones first and the
+newest first, with a "+3" for the rest, and always its computer when that is another.
+
+In herdr-app, a bell beside Overview shows how much waits in the open project, on all its machines. Its tab lists only those items
+and requests, with the same forms and answers. An unsent draft is there in both places. When its item closes elsewhere, the
+tab lists it as **Closed elsewhere** with your words until you have opened it and left.
 
 Select an item on the left to see who asked and answer its form on the right. The final answer field and buttons stay in view. A blocked
 button explains what is missing, and **Try again** reloads a form that failed to load. An answer resumes a stopped
@@ -124,7 +135,8 @@ An item can also be resolved without an answer. A disconnected environment's ite
 
 Each repository is its own Project, and the same one wherever you stand in it: a subdirectory or a linked worktree of a
 repository is that repository's Project, while a nested repository and another clone of the same origin are other
-Projects. Folders outside Git are in [P17](#p17-a-folder-that-is-not-a-git-repository). Agents started in two repositories at once each work in a worktree of their own repository (a nested
+Projects. A new root session started with bare `vibest` in a linked worktree made by hand works in that worktree, at its top folder, and Vibest
+never removes it; in a worktree Vibest made, the session works in the project's directory. Folders outside Git are in [P17](#p17-a-folder-that-is-not-a-git-repository). Agents started in two repositories at once each work in a worktree of their own repository (a nested
 repository is not copied into it), each result belongs to its own run, and neither run is listed in the other
 repository.
 
@@ -181,7 +193,8 @@ The CLI sends the folder it runs in, and vibestd finds that folder’s Project w
 takes no Project from the folder, which is on this machine. Some operations identify the Project directly, such as
 `project.archive` by id in the path and `project.move` by location. A read about no Project answers across every Project, the global view: `vibest ls`,
 `vibest issue ls`, `vibest attention ls` and `vibest automation ls` outside any repository and any Project, and `issue.get` by issue
-id. A call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an
+id. An id of an attention item names its Project too: without a Project the user answers and dismisses the item by that id, also with
+`--environment`; an agent does so only in its own Project, and a Project that the call names must be the item's. Any other call that acts on a Project (creating an issue, opening an attention item, launching a session, creating an
 automation, …) is refused without one. Every list (sessions, issues, attention items, projects, automations) answers a
 page at a time, `{data, cursor}`, with `--limit` (default 50, at most 500) and `--cursor` set to the previous page's
 `cursor.next`, so a global read never loads everything. It counts as working when `vibest issue ls` in each of two

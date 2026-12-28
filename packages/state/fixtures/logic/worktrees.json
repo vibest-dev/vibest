@@ -118,12 +118,14 @@
       "wanted": "/work",
       "owners": [
         {
+          "sessionId": "ses_000000000005FixtureFixture",
           "directory": "/work",
           "title": "Loopback WebSocket for Watch"
         },
         {
+          "sessionId": "ses_000000000004FixtureFixture",
           "directory": "/work",
-          "title": "entry"
+          "title": "Plan the release"
         }
       ]
     }
@@ -161,14 +163,17 @@
       "wanted": "/work",
       "owners": [
         {
+          "sessionId": "ses_000000000001FixtureFixture",
           "directory": "/work",
-          "title": "entry"
+          "title": "Plan the release"
         },
         {
+          "sessionId": "ses_000000000002FixtureFixture",
           "directory": "/work",
           "title": "Fix slow session list"
         },
         {
+          "sessionId": "ses_000000000003FixtureFixture",
           "directory": "/work",
           "title": "Review web hub PR"
         }
@@ -214,14 +219,17 @@
       "wanted": "/Users/me/code/vibest",
       "owners": [
         {
+          "sessionId": "ses_000000000001FixtureFixture",
           "directory": "/work",
-          "title": "entry"
+          "title": "Plan the release"
         },
         {
+          "sessionId": "ses_000000000002FixtureFixture",
           "directory": "/work",
           "title": "Fix slow session list"
         },
         {
+          "sessionId": "ses_000000000003FixtureFixture",
           "directory": "/work",
           "title": "Review web hub PR"
         }

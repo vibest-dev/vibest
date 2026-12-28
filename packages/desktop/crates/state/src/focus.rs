@@ -1,5 +1,7 @@
 //! project-focus.ts: agent cards and the Overview focus of one project.
 
+use std::cmp::Reverse;
+
 use vibest_api::types::{AttentionInfo, AttentionInfoResolvedAt, IssueInfo, IssueStatus, SessionNeeds};
 
 use crate::groups::{ProjectGroup, ProjectMember};
@@ -74,16 +76,12 @@ pub fn agent_cards(sessions: &[Session], issues: &[IssueInfo]) -> AgentCards {
                     .and_then(|(environment, id)| title_of(environment, id)),
                 role: (!agent.is_empty() && agent.to_lowercase() != session.session.title.to_lowercase())
                     .then(|| agent.clone()),
-                issues: issues
-                    .iter()
-                    .filter(|issue| {
-                        issue
-                            .sessions
-                            .iter()
-                            .any(|r| session.is(&r.environment_id, &r.session_id))
-                    })
-                    .cloned()
-                    .collect(),
+                issues: card_issues(issues.iter().filter(|issue| {
+                    issue
+                        .sessions
+                        .iter()
+                        .any(|r| session.is(&r.environment_id, &r.session_id))
+                })),
             }
         })
         .partition(|card| is_busy(shown_status(&card.session)));
@@ -152,7 +150,7 @@ fn agent_item(card: &AgentCard, title: String) -> FocusItem {
         Some(why) => format!("{why} · {issues}"),
     };
     FocusItem {
-        id: card.session.key(),
+        id: card.session.widget(),
         kind: FocusKind::Session,
         title,
         detail,
@@ -182,6 +180,11 @@ pub struct Attention<'a> {
 }
 
 /// What the Overview says first: what waits for the person, what is in review, who is working.
+pub fn working_among(focus: &Focus, agents: &[AgentCard]) -> usize {
+    let listed = |item: &&FocusItem| agents.iter().any(|agent| agent.session.widget() == item.id);
+    focus.working.iter().filter(listed).count()
+}
+
 pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention]) -> Focus {
     let all: Vec<&AgentCard> = cards.active.iter().chain(&cards.finished).collect();
     let open: Vec<&Attention> = attention
@@ -359,9 +362,15 @@ impl<'g> Waiting<'g, '_> {
 }
 
 /// Everything that waits for the person's answer, over all projects, the newest first. An agent with an open item is
-/// there with that alone. A helper is there only while it asks something: that it failed, it tells the agent that started
-/// it. One on a machine that is away takes no answer, so it is left out.
-pub fn waiting<'g, 'a>(state: &Watched, groups: &'g [ProjectGroup], asks: &[OpenAsk<'g, 'a>]) -> Vec<Waiting<'g, 'a>> {
+/// there with that alone, unless it stands at a question in its terminal or one of its own has come: a helper of it can
+/// ask while it works on. An agent that another one started is there only while it asks something: that it failed, it
+/// tells the one that started it. One on a machine that is away takes no answer, so it is left out.
+pub fn waiting<'g, 'a>(
+    state: &Watched,
+    groups: &'g [ProjectGroup],
+    asks: &[OpenAsk<'g, 'a>],
+    has_question: impl Fn(&Session) -> bool,
+) -> Vec<Waiting<'g, 'a>> {
     let has_item = |session: &Session| {
         asks.iter().any(|OpenAsk { ask, .. }| {
             let id = ask.info.session_id.as_ref();
@@ -374,7 +383,10 @@ pub fn waiting<'g, 'a>(state: &Watched, groups: &'g [ProjectGroup], asks: &[Open
     let agents = agents
         .filter(|(session, _)| needs(session) == Some(SessionNeeds::Answer))
         .filter(|(session, _)| !session.is_helper() || is_asking(session))
-        .filter(|(session, _)| !has_item(session) && !is_disconnected(state, session.environment_id()))
+        .filter(|(session, _)| {
+            !has_item(session) || live_status(session) == AgentStatus::Blocked || has_question(session)
+        })
+        .filter(|(session, _)| !is_disconnected(state, session.environment_id()))
         .map(|(session, group)| Waiting::Agent { session, group });
     let mut all: Vec<Waiting> = asks.iter().copied().map(Waiting::Item).chain(agents).collect();
     all.sort_by(|a, b| b.at().total_cmp(&a.at()));
@@ -405,6 +417,13 @@ pub fn issue_label(status: IssueStatus) -> &'static str {
 
 pub fn is_closed_issue(status: IssueStatus) -> bool {
     matches!(status, IssueStatus::Done | IssueStatus::Canceled)
+}
+
+/// As a card names them: the open ones first, and the newest first.
+pub fn card_issues<'a>(issues: impl IntoIterator<Item = &'a IssueInfo>) -> Vec<IssueInfo> {
+    let mut issues: Vec<IssueInfo> = issues.into_iter().cloned().collect();
+    issues.sort_by_key(|issue| (is_closed_issue(issue.status), Reverse(issue.number)));
+    issues
 }
 
 pub fn open_issue_count(issues: &[IssueInfo]) -> usize {

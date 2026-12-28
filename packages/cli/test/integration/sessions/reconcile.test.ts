@@ -82,7 +82,7 @@ describe("reconcile: a terminal whose agent has not started", () => {
         projectId,
         "pi",
         { runtime: TEST_HERDR, target: { id: pane } },
-        { agent: "coordinator", pid: 77_001, projectDirectory: repo },
+        { agent: "coordinator", pid: 77_001, directory: repo },
       )
 
       yield* processes.set(77_001, "alive")
@@ -114,7 +114,7 @@ describe("reconcile: a terminal whose agent has not started", () => {
         projectId,
         "pi",
         { runtime: TEST_HERDR, target: { id: pane } },
-        { agent: "coordinator", pid: 77_002, projectDirectory: repo },
+        { agent: "coordinator", pid: 77_002, directory: repo },
       )
 
       yield* processes.set(77_002, "alive")

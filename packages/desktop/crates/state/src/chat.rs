@@ -2,6 +2,7 @@
 //! it goes into what is there. What a message, a step and the end of a turn are, vibestd says. What is decided here: where
 //! a message shows that was sent just now, what the line of work says, and which sessions show their conversation.
 
+use crate::identity::RowId;
 use std::hash::{BuildHasher as _, Hasher as _, RandomState};
 use std::ops::Range;
 use std::sync::Arc;
@@ -28,17 +29,17 @@ pub const SENT: &str = "sent:";
 /// terminal.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Views(Vec<String>);
+pub struct Views(Vec<RowId>);
 
 impl Views {
-    pub fn is_chat(&self, pane: &str) -> bool {
+    pub fn is_chat(&self, pane: &RowId) -> bool {
         self.0.iter().any(|each| each == pane)
     }
 
-    pub fn show(&mut self, pane: &str, is_chat: bool) {
+    pub fn show(&mut self, pane: &RowId, is_chat: bool) {
         self.0.retain(|each| each != pane);
         if is_chat {
-            self.0.push(pane.into());
+            self.0.push(pane.clone());
         }
         self.0.drain(..self.0.len().saturating_sub(VIEWS));
     }
@@ -102,8 +103,6 @@ pub struct Chat {
     pub messages: Vec<VibestUiMessage>,
     /// What the agent has not taken yet, the next one first.
     pub waiting: Vec<SessionInboxItem>,
-    /// What the agent asks now, the oldest first.
-    pub asks: Vec<Ask>,
     /// Why the conversation cannot be read.
     pub unread: Option<String>,
     /// Goes up when the messages are other ones.
@@ -121,8 +120,6 @@ pub struct Chat {
     again: Option<(Letter, String)>,
     /// The messages that vibestd has and that go back into the field.
     taken_back: Vec<i64>,
-    /// Whether vibestd was heard on what the agent asks.
-    knows_asks: bool,
 }
 
 impl Chat {
@@ -174,43 +171,27 @@ impl Chat {
         })
     }
 
-    /// What the agent does, for the line at the end.
-    pub fn doing(&self, status: AgentStatus) -> Option<Doing> {
-        match status {
-            AgentStatus::Working => Some(Doing::Works { since: self.began() }),
-            AgentStatus::Blocked if !self.asks.is_empty() => Some(Doing::Asks),
-            AgentStatus::Blocked if self.knows_asks => Some(Doing::WaitsInTerminal),
+    /// What the agent does, for the line at the end. `asks` is what it asks; None as long as vibestd was not heard on it.
+    pub fn doing(&self, status: AgentStatus, asks: Option<&[Ask]>) -> Option<Doing> {
+        match (status, asks) {
+            (AgentStatus::Working, _) => Some(Doing::Works { since: self.began() }),
+            (AgentStatus::Blocked, Some([])) => Some(Doing::WaitsInTerminal),
+            (AgentStatus::Blocked, Some(_)) => Some(Doing::Asks),
             _ => None,
         }
     }
 
-    /// When the turn began that goes on: with its first message, else with the last one of the person.
+    /// When the turn began that goes on: with its first message, or with the last one of the person where Vibest did not
+    /// see it begin. None as long as no page has it: a message that was sent from here may still wait.
     fn began(&self) -> Option<i64> {
-        let last = self.messages.last().filter(|last| ended(last).is_none());
-        let turn = last.and_then(|last| last.metadata.execution_id);
-        let time = |message: &VibestUiMessage| message.metadata.time.as_ref().map(|time| millis(time) as i64);
-        let first = || {
-            self.messages
-                .iter()
-                .find(|each| each.metadata.execution_id == turn)
-                .and_then(time)
+        let (told, sent) = self.messages.split_at(self.told());
+        let last = told.last().filter(|last| ended(last).is_none())?;
+        let first = match last.metadata.execution_id {
+            Some(turn) => told.iter().find(|each| each.metadata.execution_id == Some(turn)),
+            None if sent.is_empty() => told.iter().rfind(|each| each.role == Role::User),
+            None => None,
         };
-        let asked = || {
-            self.messages
-                .iter()
-                .rev()
-                .find(|each| each.role == Role::User)
-                .and_then(time)
-        };
-        turn.and_then(|_| first()).or_else(asked)
-    }
-
-    /// Keeps what the agent asks; None when that could not be read, which leaves what is there.
-    pub fn take_asks(&mut self, asks: Option<Vec<Ask>>) {
-        self.knows_asks = true;
-        if let Some(asks) = asks {
-            self.asks = asks;
-        }
+        first?.metadata.time.as_ref().map(|time| millis(time) as i64)
     }
 
     /// Whether a message waits, or was sent from here and no page has it yet.
@@ -726,44 +707,58 @@ mod tests {
     #[test]
     fn the_line_of_work_says_how_long_and_where_to_answer() {
         let mut chat = shown();
-        let words = |chat: &Chat, status| Some(chat.doing(status)?.words("Claude", 1_800_000_000_000));
-        assert_eq!(words(&chat, AgentStatus::Working).as_deref(), Some("Working · 1m 12s"));
-        assert_eq!(words(&chat, AgentStatus::Idle), None);
-        assert_eq!(
-            words(&chat, AgentStatus::Blocked),
-            None,
-            "what it asks is still to be read"
-        );
-        chat.take_asks(None);
-        let there = words(&chat, AgentStatus::Blocked);
+        let words = |chat: &Chat, status, asks: Option<&[Ask]>| {
+            let doing = chat.doing(status, asks)?;
+            Some(doing.words("Claude", 1_800_000_000_000))
+        };
+        let works = words(&chat, AgentStatus::Working, None);
+        assert_eq!(works.as_deref(), Some("Working · 1m 12s"));
+        assert_eq!(words(&chat, AgentStatus::Idle, None), None);
+        let unread = words(&chat, AgentStatus::Blocked, None);
+        assert_eq!(unread, None, "what it asks is still to be read");
+        let there = words(&chat, AgentStatus::Blocked, Some(&[]));
         assert_eq!(there.as_deref(), Some("Claude waits for you in its terminal"));
         let form = json!({ "id": "req_2ab7c0315001Zx3CvB6nMqWeRt", "title": "Questions",
             "metadata": { "kind": "question" }, "facts": [], "fields": [] });
-        chat.take_asks(Some(vec![Ask::Form(serde_json::from_value(form).unwrap())]));
-        chat.take_asks(None);
-        assert_eq!(
-            words(&chat, AgentStatus::Blocked).as_deref(),
-            Some("Waits for your answer"),
-            "what it asks now could not be read"
-        );
-        let works = words(&chat, AgentStatus::Working);
+        let asks = [Ask::Form(serde_json::from_value(form).unwrap())];
+        let here = words(&chat, AgentStatus::Blocked, Some(&asks));
+        assert_eq!(here.as_deref(), Some("Waits for your answer"));
+        let works = words(&chat, AgentStatus::Working, Some(&asks));
         assert_eq!(works.as_deref(), Some("Working · 1m 12s"), "a helper asks");
         // A turn that Vibest did not see has no number: the message that began it says when.
         for message in &mut chat.messages {
             message.metadata.execution_id = None;
         }
-        assert_eq!(words(&chat, AgentStatus::Working).as_deref(), Some("Working · 1m 12s"));
+        let works = words(&chat, AgentStatus::Working, None);
+        assert_eq!(works.as_deref(), Some("Working · 1m 12s"));
         assert_eq!(duration(3_780_000), "1h 3m");
+    }
+
+    #[test]
+    fn the_time_counts_from_the_turn_that_runs_and_not_from_a_message_on_its_way() {
+        let says = |page: SessionMessagePage| {
+            let mut chat = Chat::default();
+            chat.take(&Which::Newest, page);
+            chat.send(letter("Go on"), 1_799_999_998_000, true);
+            chat.doing(AgentStatus::Working, None)
+                .map(|doing| doing.words("Antigravity", 1_800_000_000_000))
+        };
+        let mut page: SessionMessagePage = example("message");
+        assert_eq!(says(page.clone()).as_deref(), Some("Working · 1m 12s"));
+        // The newest are first: without them the last turn is over.
+        page.data.drain(..2);
+        assert_eq!(says(page).as_deref(), Some("Working"));
     }
 
     #[test]
     fn a_session_shows_its_terminal_until_the_person_switches() {
         let mut views = Views::default();
-        assert!(!views.is_chat("session:e:a"));
-        views.show("session:e:a", true);
+        let a = RowId::session("e", "a");
+        assert!(!views.is_chat(&a));
+        views.show(&a, true);
         let kept: Views = serde_json::from_str(&serde_json::to_string(&views).unwrap()).unwrap();
-        assert!(kept.is_chat("session:e:a") && !kept.is_chat("session:e:b"));
-        views.show("session:e:a", false);
+        assert!(kept.is_chat(&a) && !kept.is_chat(&RowId::session("e", "b")));
+        views.show(&a, false);
         assert_eq!(views, Views::default());
     }
 }

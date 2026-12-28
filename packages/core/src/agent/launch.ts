@@ -160,16 +160,23 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   }
 })
 
+export const terminalEnv = (sessionId: string, home: string) => ({
+  [SESSION_ID_ENV]: sessionId,
+  VIBEST_HOME: home,
+  [SECRETS_KEY_ENV]: "",
+  DISABLE_AUTO_UPDATE: "true",
+})
+
 export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(function* (
   h: Runtime,
   target: string | undefined,
   input: {
     readonly projectId: string
+    readonly sessionId: string
     readonly root: string
     readonly cwd?: string | undefined
     readonly label: string
     readonly home: string
-    readonly env?: Readonly<Record<string, string>> | undefined
     readonly focus?: boolean | undefined
     readonly near?: Terminal | undefined
   },
@@ -181,7 +188,7 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
       cwd: input.cwd ?? input.root,
       launch: {
         argv: SHELL_HANDOFF,
-        env: { ...input.env, VIBEST_HOME: input.home },
+        env: terminalEnv(input.sessionId, input.home),
       },
       label: input.label,
       ...(input.focus === true && { focus: true }),

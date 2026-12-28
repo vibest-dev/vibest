@@ -1,0 +1,71 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/experimental/workflow": {
+      "data": [
+        {
+          "workflowRunId": "wfr_2",
+          "creatorSessionId": "ses_000000000016FixtureFixture",
+          "title": "Summarise the reviews",
+          "status": "completed",
+          "createdAt": 1000,
+          "updatedAt": 289000,
+          "steps": [
+            {
+              "workflowStepId": "wfs_2",
+              "sessionId": "ses_000000000017FixtureFixture",
+              "title": "Review #1730",
+              "task": "Review pull request #1730 of vibest-dev/vibest.",
+              "status": "completed",
+              "createdAt": 1000,
+              "updatedAt": 289000
+            }
+          ]
+        },
+        {
+          "workflowRunId": "wfr_1",
+          "creatorSessionId": "ses_000000000016FixtureFixture",
+          "title": "Review two pull requests",
+          "status": "running",
+          "createdAt": 1000,
+          "updatedAt": 289000,
+          "steps": [
+            {
+              "workflowStepId": "wfs_1",
+              "sessionId": "ses_000000000015FixtureFixture",
+              "title": "Review #1728",
+              "task": "Review pull request #1728 of vibest-dev/vibest.",
+              "status": "running",
+              "createdAt": 1000,
+              "updatedAt": 289000
+            },
+            {
+              "workflowStepId": "wfs_2",
+              "sessionId": "ses_000000000017FixtureFixture",
+              "title": "Review #1730",
+              "task": "Review pull request #1730 of vibest-dev/vibest.",
+              "status": "completed",
+              "createdAt": 1000,
+              "updatedAt": 289000
+            }
+          ]
+        }
+      ],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Workflows\")",
+    "any(.elements[]; .text == \"Review two pull requests\")",
+    "any(.elements[]; .text == \"Working\")",
+    "any(.elements[]; .text == \"Done\")",
+    "first(.elements[] | select(.key == \"overview-workflow-wfr_1\") | .rect[1]) < first(.elements[] | select(.key == \"overview-workflow-wfr_2\") | .rect[1])"
+  ]
+}

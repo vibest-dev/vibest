@@ -99,6 +99,7 @@
       },
       "owners": [
         {
+          "sessionId": "ses_cli",
           "directory": "/trees/ab12",
           "title": "Write the CLI"
         }
@@ -167,6 +168,7 @@
       },
       "owners": [
         {
+          "sessionId": "ses_cli",
           "directory": "/trees/ab12",
           "title": "Write the CLI"
         }

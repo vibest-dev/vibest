@@ -9,6 +9,7 @@ use vibest_client::store::PanelMode;
 use vibest_kernel::App;
 use vibest_terminal::session::Terminal;
 use vibest_ui::stories::{Story, show};
+use vibest_ui::style::SPACING_6;
 use vibest_ui::theme::{DARK, Palette};
 
 use crate::input::Preedit;
@@ -51,7 +52,7 @@ fn play(app: &mut App, output: &str) {
 fn page(app: &App, cx: &mut Cx<App>, size: (f32, f32)) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let page = el().w_full().h_full().padding(24.0).fill(p.canvas);
+    let page = el().w_full().h_full().padding(SPACING_6).fill(p.canvas);
     page.child(view(app, cx, "story", size, (true, PanelMode::Split)))
 }
 
@@ -71,7 +72,13 @@ fn not_live(app: &mut App) {
     show(app, |app, cx, _| {
         let size = (520.0, 220.0);
         let away = Refusal::from("mini is offline.".to_owned());
-        let last = still::screen(app, cx, "$ git status\nnothing to commit", Some(&away), size);
+        let last = still::screen(
+            app,
+            cx,
+            "$ git log --oneline\n6c6d50f 修好终端里的字距 Narrow the gaps",
+            Some(&away),
+            size,
+        );
         let none = Refusal {
             why: "Live terminal needs herdr-core, and none answers at /tmp/fresh/.local/state/herdr-core/default/default.sock.".into(),
             fix: Some(Fix::Install.line()),
@@ -80,7 +87,7 @@ fn not_live(app: &mut App) {
         let none = still::placeholder(app, cx, &none, narrow);
         let k = cx.kit();
         let p = k.ext::<Palette>();
-        let page = col().w_full().h_full().padding(24.0).gap(24.0).fill(p.canvas);
+        let page = col().w_full().h_full().padding(SPACING_6).gap(SPACING_6).fill(p.canvas);
         page.children([(last, size), (none, narrow)].map(|(pane, size)| el().size(size.0, size.1).child(pane)))
     });
 }
@@ -101,8 +108,8 @@ pub const STORIES: &[Story] = &[
     ("terminal-composing", |app| {
         play(app, SHELL);
         app[&TERMINALS].preedit = Some(Preedit {
-            text: "ni hao".into(),
-            cursor: Some((6, 6)),
+            text: "你好 shi jie".into(),
+            cursor: Some((14, 14)),
         });
     }),
 ];

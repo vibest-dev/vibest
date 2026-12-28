@@ -35,7 +35,7 @@ func upgradeCommand() *Command {
 	return &Command{
 		Name:      "upgrade",
 		About:     "Upgrade vibest the way it was installed",
-		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; the package manager that installed it (npm, pnpm or bun) installs that exact version from the registry it is configured to use. Then replaces the running vibestd, unless it already runs that version, and asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message. Run by an agent session, only the agents of its project. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
+		LongAbout: "Upgrade vibest the way it was installed. install.sh takes a GitHub release; the package manager that installed it (npm, pnpm or bun) installs that exact version from the registry it is configured to use. Then replaces the running vibestd, unless it already runs that version, and asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one reopens. Run by an agent session, only the agents of its project. A stable install upgrades to the newest stable release; a beta install upgrades to the newest release of either channel",
 		Args: []*Arg{
 			{ID: "beta", Long: "beta", Help: "Upgrade to the newest release, beta or stable", Action: SetTrue, Conflicts: []string{"stable"}},
 			{ID: "stable", Long: "stable", Help: "Upgrade to the newest stable release only", Action: SetTrue},
@@ -204,9 +204,12 @@ func runUpgrade(request upgradeRequest) error {
 		return nil
 	case planReplace:
 		progress.clear()
+		replacing := lockReplacement(home)
+		defer replacing.Close()
 		if failed := replaceServer(target, selfCmd, false); failed != nil {
 			return replaceFailedError(target, failed, back, running, home)
 		}
+		_ = replacing.Close()
 		WriteStdoutLine("Replaced vibestd.")
 	}
 	serving, servingErr := client.Ping()
@@ -664,6 +667,33 @@ func runCaptured(install update.PackageInstall, args []string) (string, error) {
 		return "", errors.New(program + ": " + childSpawnFailure(err))
 	}
 	return sock.LossyUTF8([]byte(stdout.String())), nil
+}
+
+func replaceLockPath(home string) string {
+	return joinPath(home, "replace.lock")
+}
+
+func lockReplacement(home string) *os.File {
+	file, err := os.Create(replaceLockPath(home))
+	if err != nil {
+		return nil
+	}
+	_ = flockRetry(file, syscall.LOCK_EX)
+	return file
+}
+
+func awaitReplacement(home string, client *api.Client) {
+	file, err := os.Open(replaceLockPath(home))
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	for flockRetry(file, syscall.LOCK_SH|syscall.LOCK_NB) == syscall.EWOULDBLOCK {
+		if _, err := client.Ping(); err == nil {
+			return
+		}
+		time.Sleep(api.ServerPollInterval)
+	}
 }
 
 func takeUpgradeLock(home string, progress *progressLine) (*os.File, bool, error) {

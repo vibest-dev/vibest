@@ -62,7 +62,7 @@ func serverCommand() *Command {
 			},
 			{
 				Name:  "restart",
-				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one resumes on its next message. Run by an agent session, only the agents of its project",
+				About: "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart the running agents, keeping their conversations: a working agent is interrupted and told to continue, an idle one reopens. Run by an agent session, only the agents of its project",
 				Args: []*Arg{
 					{ID: "agents", Long: "agents", Help: "Restart the running agents without asking", Action: SetTrue},
 					{ID: "yes", Long: "yes", Help: "Skip every question: replace vibestd and restart the running agents. For a shell with no terminal", Action: SetTrue},
@@ -109,14 +109,11 @@ func exitText(line string) int {
 }
 
 func serverStart(m *Matches) int {
-	options, err := api.ServerOptionsFor(homes.Vibest)
-	if err == nil {
-		_, err = api.EnsureServer(options)
-	}
-	if err != nil {
+	socket := socketPath()
+	if _, err := ensureServer(socket); err != nil {
 		return exitWith(err)
 	}
-	WriteStdoutLine("Running vibestd on " + options.SocketPath)
+	WriteStdoutLine("Running vibestd on " + socket)
 	return 0
 }
 
@@ -170,11 +167,14 @@ func serverRestart(m *Matches) int {
 
 func restartServer(target serverTarget, yes, agents bool) error {
 	home := homes.Vibest
+	replacing := lockReplacement(home)
 	var oldCommand []string
 	if ping, err := api.Unix(sock.SocketPathIn(home)).Ping(); err == nil {
 		oldCommand = ping.Command
 	}
-	if failed := replaceServer(target, target.command, !yes); failed != nil {
+	failed := replaceServer(target, target.command, !yes)
+	_ = replacing.Close()
+	if failed != nil {
 		if failed.outcome == outcomeDeclined {
 			WriteStdoutLine(leftMessage(outcomeDeclined) + ".")
 			return nil
@@ -584,9 +584,9 @@ func restartQuestion(working, idle int) string {
 		clauses = append(clauses, strconv.Itoa(working)+" working are interrupted and continue")
 	}
 	if idle == 1 {
-		clauses = append(clauses, "1 idle resumes on its next message")
+		clauses = append(clauses, "1 idle reopens")
 	} else if idle > 1 {
-		clauses = append(clauses, strconv.Itoa(idle)+" idle resume on their next message")
+		clauses = append(clauses, strconv.Itoa(idle)+" idle reopen")
 	}
 	return "Restart " + agentCount(working+idle) + "? " + strings.Join(clauses, "; ") + "."
 }

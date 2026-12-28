@@ -23,6 +23,17 @@ The tokens came from `@coss/style`. Our changes to the files the CLI wrote:
 
 - `src/styles.css`: the system font stack instead of Inter and Geist (no font files), and `@source "./"` so an app's Tailwind build sees the classes in this package.
 
+## The design tokens
+
+`DESIGN.md` at the root of the repository holds the values of Vibest's look, by the names of coss ui. `script/design.ts` writes from it the constants, the colours and the two theme files of the desktop client, and `script/coss.ts` compares it with a revision of coss ui:
+
+```sh
+pnpm --filter @vibest/ui design
+pnpm --filter @vibest/ui coss <clone of cosscom/ui> [--at <revision>] [--write]
+```
+
+`src/styles.css` does not take its values from there yet.
+
 ## Rule for views
 
 Views compose this package and hold no styles. `vibest/no-view-style` refuses `className` and `style` in `apps/vibest-web/src`, and imports of `@base-ui/react`, `tailwind-merge`, `class-variance-authority` and `@vibest/ui/` subpaths; only `src/main.tsx` imports `@vibest/ui/styles.css`. A view that needs a new look gets a component or a variant here.

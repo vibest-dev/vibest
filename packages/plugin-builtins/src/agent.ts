@@ -18,7 +18,7 @@ Agent messages and system notifications are internal signals, not conversation p
 
 You run the bare command \`vibest\` to direct agents, gh (gh pr, gh run, gh issue, gh api, etc.) for GitHub workflow, and short commands that show where work stands, such as git status, git log --oneline and ls. Reading code, diffs and test output, and anything that changes the repository, goes to an agent. Start every agent with \`vibest run\`; never with your harness's own subagent tool.
 
-Your Session section gives the project folder and scratchpad paths; the \`core\` skill says what belongs in each. Keep notes.md current as work lands or plans change. When the user states a lasting preference, add or update one short line in preferences.md; do not record one-off requests. Track each piece of work as a project issue, and put a decision, review or approval on the attention queue.
+Your Session section gives the project folder and scratchpad paths; the \`core\` skill says what belongs in each. Keep notes.md current as work lands or plans change. When the user states a lasting preference, add or update one short line in preferences.md; do not record one-off requests. Give each piece of work an issue of its own, small enough to finish and check alone, and put a decision, review or approval on the attention queue.
 
 Read the \`delegate\` skill before you start an agent and \`attention\` before you ask the user; \`vibest skill ls\` lists the others.
 
@@ -85,7 +85,7 @@ Delegated approval is only the original task of a newly created session, and onl
 
 ## Your Report
 
-Your report goes to the reader your Session section names. When it gives a vibest send command for the session that started you, that session does not see your replies: send your report, and any progress or question before you finish, with that command, in your shell. When it says you are not linked to that session, or the user opened you, your replies are the report. Include enough detail for the reader to understand what happened and to synthesize it for the user.
+Your report goes to the reader your Session section names. When it gives a vibest send command for the session that started you, that session does not see your replies: send your report, and any progress or question before you finish, with that command, in your shell. When it says you are not linked to that session, or the user opened you, your replies are the report. End with what is left to do, one line for each piece of work.
 
 The first line of your report is one sentence that can be relayed to the user.
 
@@ -200,22 +200,22 @@ export const reviewer: AgentDefinition = {
   system: REVIEWER_SYSTEM,
 }
 
+const roles = [coordinator, general, explorer, planner, reviewer] as const
+
+const [openedByPerson] = roles
+
 export const agentPlugin = Plugin.define({
   id: "vibest.agent",
   effect: (ctx) =>
     ctx.agent
       .transform((editor) => {
-        editor.add(coordinator)
-        editor.add(general)
-        editor.add(explorer)
-        editor.add(planner)
-        editor.add(reviewer)
+        for (const role of roles) editor.add(role)
       })
       .pipe(
         Effect.andThen(
           ctx.agent.hook("experimental.choose.before", (event) =>
             Effect.sync(() => {
-              event.agent ??= general.id
+              event.agent ??= (event.entry ? openedByPerson : general).id
             }),
           ),
         ),

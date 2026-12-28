@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest"
 
 import { LOCAL, MINI, mockState } from "../fakes/vibest-mock.ts"
 import { projectGroups } from "../src/project-groups.ts"
-import { firstPick, releaseAction, spaceCard, stepPick, switcherCards, switchOrder } from "../src/switcher.ts"
+import {
+  firstPick,
+  releaseAction,
+  spaceCard,
+  stepPick,
+  switcherCard,
+  switcherCards,
+  switchOrder,
+} from "../src/switcher.ts"
 
 const NOW = 1_800_000_000_000
 const groups = projectGroups(mockState(NOW))
@@ -95,7 +103,40 @@ describe("switcherCards", () => {
       reply: null,
     })
     expect(spaceCard({ ...space, machine: null }).machine).toBe("This computer")
+    expect(switcherCards(groups, [space], [], []).map((c) => c.key)).toEqual([...keys, "ant6/s2"])
     expect(switcherCards(groups, [space], ["ant6/s2"], []).map((c) => c.key)).toEqual(["ant6/s2", ...keys])
+  })
+
+  it("lists every machine of a multi-machine project and counts working sessions across them", () => {
+    const vibest = groups.find((g) => g.key === "github.com/acme/vibest")!
+
+    expect(switcherCard(vibest, [])).toEqual({
+      kind: "Project",
+      key: "github.com/acme/vibest",
+      label: "acme/vibest",
+      machine: "This computer, mac-mini",
+      working: 3,
+      blocked: 0,
+      idle: 2,
+      latest: "Plan the release",
+      reply: null,
+    })
+  })
+
+  it("shows zero counts and no latest session or reply for a project without sessions", () => {
+    const vibest = groups.find((g) => g.key === "github.com/acme/vibest")!
+
+    expect(switcherCard({ ...vibest, members: vibest.members.slice(1), sessions: [] }, [])).toEqual({
+      kind: "Project",
+      key: "github.com/acme/vibest",
+      label: "acme/vibest",
+      machine: "mac-mini",
+      working: 0,
+      blocked: 0,
+      idle: 0,
+      latest: null,
+      reply: null,
+    })
   })
 })
 

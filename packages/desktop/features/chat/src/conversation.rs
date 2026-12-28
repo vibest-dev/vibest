@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
+use vibest_state::identity::{Field, RowId};
 
 use rune::{
     Align, Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row,
@@ -21,7 +22,10 @@ use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
-use vibest_ui::style::{BODY, INLINE_GAP, INLINE_ICON, META, RADIUS_SMALL, TITLE};
+use vibest_ui::style::{
+    BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_LG,
+    SPACING_6, TEXT_SM,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
@@ -32,13 +36,12 @@ use crate::named::{name_of, named, picture_in};
 use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
-use crate::turns::{Item, Sender, Turn, turns};
+use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
 
-/// The widest a line of text gets.
-const COLUMN: f32 = 760.0;
-/// Between the column and the pane's edges.
-const SIDE: f32 = 24.0;
+/// Between the column and the pane's edges. On each side of a narrow pane it is at most this part of the width.
+const SIDE: f32 = SPACING_6;
+const SIDE_MOST: f32 = 1.0 / 12.0;
 /// About the height of most lines.
 const LINE: f32 = 32.0;
 /// How far from the first line the older messages are asked for.
@@ -49,8 +52,6 @@ const AWAY: f32 = 60.0;
 const FEATHER: f32 = 10.0;
 /// So many lines past those in sight keep their pictures.
 const AHEAD: usize = 20;
-const EMPTY_TILE: f32 = 36.0;
-const TO_END: f32 = 28.0;
 
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_6368_6174);
 
@@ -59,7 +60,7 @@ pub static CHATS: Slot<Chats> = Slot::new();
 /// The conversations as they are laid out, by the pane of their session.
 #[derive(Default)]
 pub struct Chats {
-    pub pages: HashMap<String, Page>,
+    pub pages: HashMap<RowId, Page>,
     /// The version of the store they were laid out of; None once a line was opened or folded since.
     seen: Option<u64>,
     /// When the seconds of what goes on are said again.
@@ -73,12 +74,13 @@ pub struct Page {
     /// So many of them are what the conversation has.
     told: usize,
     /// The version of the conversation those were laid out of, and whether the agent worked; None once a line was
-    /// opened or folded, or a step was read since.
+    /// opened or folded since.
     laid: Option<(u64, bool)>,
     /// Goes up when the lines are other ones, for the list.
     version: u64,
     /// It follows the store. A story has pages of its own.
     is_read: bool,
+    pub is_cut_off: bool,
     sight: Range<usize>,
     /// The width of its column.
     column: f32,
@@ -86,10 +88,8 @@ pub struct Page {
     pub open: HashSet<String>,
     /// The one they opened last, until what it opened to was brought into sight.
     opened: Option<String>,
-    /// What the opened steps show, by the part it is read from.
+    /// What the opened steps say that the list has not, by the part it is read from.
     pub shown: HashMap<String, Shown>,
-    /// The parts of the steps that asked the person something: they are read for the answer.
-    questions: Vec<String>,
     /// The pictures of the lines, by the part each is read from, or as `name_of` has those that the words name; None as
     /// long as it is being read.
     pub pictures: HashMap<String, Option<Image>>,
@@ -114,8 +114,8 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll);
 }
 
-pub fn page_of<'a>(app: &'a mut App, pane: &str) -> &'a mut Page {
-    app[&CHATS].pages.entry(pane.into()).or_default()
+pub fn page_of<'a>(app: &'a mut App, pane: &RowId) -> &'a mut Page {
+    app[&CHATS].pages.entry(pane.clone()).or_default()
 }
 
 /// Lays out the conversations that were read, and says the seconds of a turn that goes on.
@@ -124,14 +124,16 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let version = app.version(&STORE);
     if app[&CHATS].seen != Some(version) {
         app[&CHATS].seen = Some(version);
-        let shown: Vec<String> = app[&STORE].shown_chats().map(String::from).collect();
+        let shown: Vec<_> = app[&STORE].shown_chats().cloned().collect();
         for pane in &shown {
-            is_new |= follow(app, pane) | show_opened(app, pane, tx) | request::follow(app, pane, tx);
+            is_new |= follow(app, pane)
+                | show_opened(app, pane, tx)
+                | request::follow(app, &Field::Message { row: pane.clone() }, tx).0;
         }
         let_go(app, &shown);
     }
     let pages = &app[&CHATS].pages;
-    let goes_on = |pane: &str| pages.get(pane).is_some_and(|page| page.running.is_some());
+    let goes_on = |pane: &RowId| pages.get(pane).is_some_and(|page| page.running.is_some());
     if app[&STORE].visible() && app[&STORE].shown_chats().any(goes_on) {
         if app[&CHATS].tick <= now {
             app[&CHATS].tick = now + 1.0;
@@ -143,7 +145,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
 }
 
 /// Lets go of the pictures of what is off the screen, and of the pages of conversations that the store let go of.
-fn let_go(app: &mut App, shown: &[String]) {
+fn let_go(app: &mut App, shown: &[RowId]) {
     let mut pages = std::mem::take(&mut app[&CHATS].pages);
     for (_, page) in pages
         .iter_mut()
@@ -151,16 +153,16 @@ fn let_go(app: &mut App, shown: &[String]) {
     {
         page.pictures.clear();
     }
-    let is_gone = |pane: &str, page: &Page| page.is_read && app[&STORE].chat(pane).is_none();
+    let is_gone = |pane: &RowId, page: &Page| page.is_read && app[&STORE].chat(pane).is_none();
     let gone: Vec<_> = pages.extract_if(|pane, page| is_gone(pane, page)).collect();
     app[&CHATS].pages = pages;
     for (pane, _) in gone {
-        request::let_go(app, &pane);
+        request::let_go(app, &Field::Message { row: pane });
     }
 }
 
 /// Lays out the conversation of a pane as it is now; false when it looks as before.
-fn follow(app: &mut App, pane: &str) -> bool {
+fn follow(app: &mut App, pane: &RowId) -> bool {
     if app[&STORE].chat(pane).is_none() {
         return false;
     }
@@ -168,15 +170,14 @@ fn follow(app: &mut App, pane: &str) -> bool {
     let store = &app[&STORE];
     let Some(chat) = store.chat(pane) else { return false };
     page.is_read = true;
+    page.is_cut_off = store.is_cut_off(pane);
     let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane));
     let wants_older = page.wants_older(chat);
-    let unread = page.unread_parts();
+    // What was read before is still there when a step is opened again; the store reads it again itself when it changes.
+    let mut unread = page.unread_parts();
+    unread.retain(|part| store.chat_part(pane, part).is_none());
     let has_part = page.take_parts(|part| store.chat_part(pane, part));
-    if has_part {
-        // An answer stands in the line that its turn folds into.
-        page.lay(chat, store.chat_live(pane), store.doing(pane));
-    }
-    app[&CHATS].pages.insert(pane.into(), page);
+    app[&CHATS].pages.insert(pane.clone(), page);
     if wants_older {
         app[&STORE].read_older_chat(pane);
     }
@@ -187,7 +188,7 @@ fn follow(app: &mut App, pane: &str) -> bool {
 }
 
 /// Brings what the person just opened into sight, once it is there: at the lower end only the line's head would be.
-fn show_opened(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
+fn show_opened(app: &mut App, pane: &RowId, tx: &mut Tx) -> bool {
     let opened = app[&CHATS].pages.get_mut(pane).and_then(Page::take_opened);
     let is_new = opened.is_some();
     if let Some(line) = opened {
@@ -197,7 +198,7 @@ fn show_opened(app: &mut App, pane: &str, tx: &mut Tx) -> bool {
 }
 
 /// Reads the pictures in sight; true when one is there now.
-fn show_pictures(app: &mut App, pane: &str) -> bool {
+fn show_pictures(app: &mut App, pane: &RowId) -> bool {
     let Some(mut page) = app[&CHATS].pages.remove(pane) else {
         return false;
     };
@@ -206,7 +207,7 @@ fn show_pictures(app: &mut App, pane: &str) -> bool {
     let unread = page.unread_pictures(folder.as_deref(), |part| store.chat_file(pane, part).is_some());
     let is_new = page.take_pictures(|part| picture(app, store.chat_file(pane, part)?.clone()));
     let has_read = store.has_chat_files(pane);
-    app[&CHATS].pages.insert(pane.into(), page);
+    app[&CHATS].pages.insert(pane.clone(), page);
     if has_read {
         app[&STORE].drop_chat_files(pane);
     }
@@ -227,10 +228,10 @@ impl Page {
         let was_last = last(&self.rows);
         let was = self.rows.split_off(self.told);
         let mut is_new = false;
-        let laid = Some((chat.version(), doing.is_some()));
+        let laid = Some((chat.version(), doing.is_some() || self.is_cut_off));
         if self.laid != laid {
             let todo = self.todo.take();
-            let rows = self.told_rows(chat, doing.is_some(), &was);
+            let rows = self.told_rows(chat, laid.is_some_and(|laid| laid.1), &was);
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
@@ -255,23 +256,25 @@ impl Page {
         let opened = self.opened.as_ref()?;
         let row = self.rows.iter().find(|row| row.key == *opened)?;
         let is_there = match &row.line {
-            Line::Item(Item::Step(step)) => self.shown.get(&step.part).is_some_and(Shown::is_read),
+            Line::Item(Item::Step(step)) if step.is_unread() => self.shown.get(&step.part).is_some_and(Shown::is_read),
+            Line::Item(Item::Step(_)) => true,
             Line::Item(Item::Message(message)) => matches!(message.from, Sender::System(_)),
             _ => false,
         };
         self.opened.take_if(|_| is_there)
     }
 
-    /// Whether the agent works and nothing came after this line: what it thinks there goes on.
+    /// Whether the agent works and nothing of its turn came after this line: what it thinks there goes on. What was
+    /// just sent to it is not of its turn yet.
     fn is_last(&self, at: usize) -> bool {
-        let next = self.rows.get(at + 1).map(|row| &row.line);
+        let mut after = self.rows.iter().skip(at + 1).map(|row| &row.line);
+        let next = after.find(|line| !matches!(line, Line::Item(Item::Message(sent)) if sent.is_on_its_way));
         matches!(next, Some(Line::Now(Doing::Works { .. })))
     }
 
     /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
     fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row]) -> Vec<Row> {
-        let mut turns = turns(&chat.messages, works);
-        self.take_answers(&mut turns);
+        let turns = turns(&chat.messages, works);
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         let running = running.map(|turn| turn.id.clone());
         // A turn that ends while the person reads further up does not fold under their eyes.
@@ -286,20 +289,6 @@ impl Page {
         let mut rows: Vec<Row> = turns.iter().flat_map(|turn| turn_rows(turn, is_open)).collect();
         self.keep_keys(&mut rows, was);
         rows
-    }
-
-    /// Puts what the person chose into the steps that asked them.
-    fn take_answers(&mut self, turns: &mut [Turn]) {
-        let steps = turns.iter_mut().flat_map(|turn| &mut turn.items);
-        let steps = steps.filter_map(|item| match item {
-            Item::Step(step) if step.has_asked() => Some(step),
-            _ => None,
-        });
-        let questions = steps.map(|step| {
-            step.answer = self.shown.get(&step.part).and_then(|shown| shown.answer.clone());
-            step.part.clone()
-        });
-        self.questions = questions.collect();
     }
 
     /// A line whose words were being written goes on as the same line when the conversation has them: nothing moves.
@@ -340,15 +329,14 @@ impl Page {
         wants
     }
 
-    /// The parts of the opened lines and of the questions that were not asked for yet. The store reads them again when
-    /// they change.
+    /// The parts of the opened steps that are still to be read.
     pub fn unread_parts(&mut self) -> Vec<String> {
         let open = self.rows.iter().filter(|row| self.open.contains(&row.key));
         let parts = open.filter_map(|row| match &row.line {
-            Line::Item(Item::Step(step)) => Some(step.part.clone()),
+            Line::Item(Item::Step(step)) if step.is_unread() => Some(step.part.clone()),
             _ => None,
         });
-        let parts: HashSet<String> = parts.chain(self.questions.iter().cloned()).collect();
+        let parts: HashSet<String> = parts.collect();
         self.shown.retain(|part, _| parts.contains(part));
         let unread = parts.into_iter().filter(|part| !self.shown.contains_key(part));
         let unread: Vec<String> = unread.collect();
@@ -412,9 +400,6 @@ impl Page {
         for (part, shown) in &mut self.shown {
             is_new |= read(part).is_some_and(|read| shown.take(read));
         }
-        if is_new {
-            self.laid = None;
-        }
         is_new
     }
 }
@@ -438,7 +423,7 @@ fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row]) -
 }
 
 /// Opens or folds a line, whose head stays where it is.
-pub fn toggle(app: &mut App, pane: &str, key: &str, tx: &mut Tx) {
+pub fn toggle(app: &mut App, pane: &RowId, key: &str, tx: &mut Tx) {
     let page = page_of(app, pane);
     page.opened = (!page.open.remove(key)).then(|| key.into());
     page.open.extend(page.opened.clone());
@@ -448,13 +433,13 @@ pub fn toggle(app: &mut App, pane: &str, key: &str, tx: &mut Tx) {
 }
 
 /// Opens a line, and the groups in it.
-pub fn open_all(app: &mut App, pane: &str, key: &str, groups: &[String], tx: &mut Tx) {
+pub fn open_all(app: &mut App, pane: &RowId, key: &str, groups: &[String], tx: &mut Tx) {
     toggle(app, pane, key, tx);
     page_of(app, pane).open.extend(groups.iter().cloned());
 }
 
 /// Shows a step, opened, also out of the line it is `folded` into. The page stays there while the agent goes on.
-pub fn show_step(app: &mut App, pane: &str, step: &str, folded: Option<&str>, tx: &mut Tx) {
+pub fn show_step(app: &mut App, pane: &RowId, step: &str, folded: Option<&str>, tx: &mut Tx) {
     let page = page_of(app, pane);
     page.open.extend([step].into_iter().chain(folded).map(String::from));
     page.laid = None;
@@ -468,7 +453,7 @@ pub fn head_key(line: &str) -> String {
     format!("chat-{line}")
 }
 
-fn dock_key(pane: &str) -> String {
+fn dock_key(pane: &RowId) -> String {
     format!("chat-dock-{pane}")
 }
 
@@ -476,20 +461,22 @@ fn docks(app: &App) -> Vec<String> {
     app[&STORE].shown_chats().map(dock_key).collect()
 }
 
-pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)) -> El {
+pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f32)) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     if let Some(needs) = app[&STORE].chat_needs(pane) {
         let needs = text(needs)
-            .font(BODY)
+            .font(TEXT_SM)
             .color(p.foreground)
             .wrap()
             .w_full()
             .align(Align::Center);
         let page = col().size(width, height).center().gap(INLINE_GAP).px(SIDE);
-        return page.child(needs).child(to_terminal(pane, &k));
+        return page
+            .child(vibest_ui::prose::selectable(needs))
+            .child(to_terminal(pane, &k));
     }
-    let column = COLUMN.min(width - 2.0 * SIDE);
+    let column = SIZE_READ.min(width - 2.0 * SIDE.min(width * SIDE_MOST));
     let dock_key = dock_key(pane);
     // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.
     let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;
@@ -499,7 +486,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
         .w(column)
         .max_h(highest)
         .gap(INLINE_GAP)
-        .children(progress::view(app, pane, &k))
+        .children(progress::view(app, pane, column, &k))
         .child(field::dock(app, cx, pane, highest));
     let along_the_end = |bottom: f32, part: El| {
         let along = row().pin(Some(0.0), None, Some(0.0), Some(bottom));
@@ -523,16 +510,16 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &str, (width, height): (f32, f32)
         .size(width, height)
         .child(body)
         .child(along_the_end(SIDE / 2.0, dock));
-    crate::attach::drops(page, pane)
+    crate::attach::drops(page, &Field::Message { row: pane.clone() })
 }
 
 /// The key of what scrolls.
-pub fn list_key(pane: &str) -> String {
+pub fn list_key(pane: &RowId) -> String {
     format!("chat-{pane}")
 }
 
 /// The lines of the conversation, of which only those in sight are built.
-fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
+fn lines(pane: &RowId, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
     let [keys, draws, sees, fits, near_top, away] = std::array::from_fn(|_| pane.to_owned());
     let kit = k.clone();
     let lines = col()
@@ -568,7 +555,7 @@ fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
                     .hold_landing_width()
                     .fold_glide(Spring::new(SLOW, 0.0))
                     .fold_feather(FEATHER)
-                    .child(drawing.line(line, page.is_last(at)).w(column))
+                    .child(drawing.line(line, page.is_last(at)).w(column + 2.0 * CONTROL_INSET_X))
             },
         )
         .virtual_rows_version(page.version)
@@ -606,10 +593,10 @@ fn lines(pane: &str, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
 }
 
 /// The way back to the end. It says when something arrived there.
-fn to_end(pane: &str, has_new: bool, k: &Kit) -> El {
+fn to_end(pane: &RowId, has_new: bool, k: &Kit) -> El {
     let list = list_key(pane);
     let press = move |_: &mut App, tx: &mut Tx| tx.scroll_to_bottom(list.as_str());
-    let down = |ink| icon(&icons::ARROW_DOWN, INLINE_ICON).color(ink);
+    let down = |ink| icon(&icons::ARROW_DOWN, SIZE_ICON_SM).color(ink);
     let button = match has_new {
         true => Button::new("New")
             .variant(ButtonVariant::Ghost)
@@ -624,13 +611,14 @@ fn to_end(pane: &str, has_new: bool, k: &Kit) -> El {
             .on_press(press)
             .build(k),
     };
-    popover::raised(k, button.h(TO_END).min_w(TO_END).radius(TO_END / 2.0), TO_END / 2.0)
+    let button = button.h(BUTTON_SM_HEIGHT).min_w(BUTTON_SM_HEIGHT);
+    popover::raised(k, button.radius(BUTTON_SM_ROUNDED), BUTTON_SM_ROUNDED)
         .key(format!("chat-to-end-{pane}"))
         .transition(fade())
 }
 
 /// What a session without a message shows.
-fn empty(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
+fn empty(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
     let page = col().w_full().h_full().center().gap(INLINE_GAP);
     let Some(session) = app[&STORE].session_at(pane) else {
         return page;
@@ -638,14 +626,8 @@ fn empty(app: &App, pane: &str, k: &Kit, p: &Palette) -> El {
     let place = environment_place(&app[&STORE].snapshot().state, session.environment_id());
     let machine = place.label.unwrap_or_else(|| HERE.into());
     let place = format!("{} · {machine}", session.session.directory.as_str());
-    page.child(tile(row_of(&session.session.harness), EMPTY_TILE, None, k))
-        .child(
-            text(session.session.title.as_str())
-                .font(TITLE)
-                .color(p.foreground)
-                .truncate(),
-        )
-        .child(text(place).font(META).color(p.muted))
+    page.child(tile(row_of(&session.session.harness), SIZE_TILE_LG, None, k))
+        .child(empty_state(&session.session.title, &place, p).h_fit())
 }
 
 /// What stands in place of a conversation that is read for longer than a moment.
@@ -655,7 +637,7 @@ fn opening(column: f32, p: &Palette) -> El {
         Beat::new(0.2).opacity(0.0),
         Beat::new(0.32),
     ];
-    let line = |share: f32| el().w(column * share).h(INLINE_ICON).radius(RADIUS_SMALL).fill(p.hover);
+    let line = |share: f32| el().w(column * share).h(SIZE_ICON_SM).radius(RADIUS_XS).fill(p.accent);
     let lines = col().w(column).gap(INLINE_GAP).children([0.9, 0.7, 0.8].map(line));
     row()
         .key("chat-opening")
@@ -673,7 +655,7 @@ mod tests {
     use vibest_state::chat::Which;
 
     use super::*;
-    use crate::turns::File;
+    use crate::turns::{File, Message};
 
     #[test]
     fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
@@ -718,6 +700,29 @@ mod tests {
         assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }) if text.ends_with("seconds.")));
         page.lay(&chat, &[writing(3, false, "Next")], works);
         assert_eq!(keys(&page), ["a/0", "live-1", "live-2", "live-3", NOW]);
+    }
+
+    #[test]
+    fn a_thought_goes_on_above_what_was_just_sent() {
+        let sent = Item::Message(Message {
+            id: "sent:1".into(),
+            from: Sender::Person,
+            text: "And?".into(),
+            files: vec![],
+            sent_at: None,
+            is_on_its_way: true,
+        });
+        let now = Line::Now(Doing::Works { since: None });
+        let rows = [Line::Thinks, Line::Item(sent), now].map(|line| Row {
+            key: String::new(),
+            is_inside: false,
+            line,
+        });
+        let page = Page {
+            rows: rows.into(),
+            ..Page::default()
+        };
+        assert!(page.is_last(0), "it thinks");
     }
 
     fn file(at: usize) -> File {

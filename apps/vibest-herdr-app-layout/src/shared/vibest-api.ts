@@ -18,6 +18,7 @@ type Route<Id> = readonly [Operation<Id>["method"], Operation<Id>["path"]]
 const routes = <const R extends { readonly [Id in keyof R]: Route<Id> }>(table: R): R => table
 
 const ROUTES = routes({
+  "agent.list": ["GET", "/api/agent"],
   "attention.list": ["GET", "/api/attention"],
   "attention.resolve": ["POST", "/api/attention/resolve"],
   "experimental.attention.ui": ["GET", "/api/experimental/attention/:attentionId/ui"],
@@ -29,7 +30,9 @@ const ROUTES = routes({
   "automation.runNow": ["POST", "/api/automation/:automationId/run-now"],
   "event.subscribe": ["GET", "/api/event"],
   "experimental.session.form.list": ["GET", "/api/experimental/session/:sessionId/form"],
+  "experimental.session.form.reply": ["POST", "/api/experimental/session/:sessionId/form/:formId/reply"],
   "experimental.session.permission.list": ["GET", "/api/experimental/session/:sessionId/permission"],
+  "experimental.session.permission.reply": ["POST", "/api/experimental/session/:sessionId/permission/:requestId/reply"],
   "experimental.usage.list": ["GET", "/api/experimental/usage"],
   "harness.list": ["GET", "/api/harness"],
   "harness.models": ["GET", "/api/harness/:harness/model"],

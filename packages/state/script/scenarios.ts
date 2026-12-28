@@ -102,7 +102,7 @@ export const projections = (fixture: Fixture, state: WatchedState) => {
     sidebar: groups.map((group) => ({
       key: group.key,
       label: group.label,
-      mark: { text: projectMark(group.label).text, color: projectMark(group.label).color },
+      mark: { text: projectMark(group.name).text, color: projectMark(group.name).color },
       members: group.members.map((member) => {
         const status = projectStatus(
           group.sessions.filter((s) => s.session.environmentId === member.environmentId),
@@ -199,6 +199,9 @@ export const DEVBOX = "00000000-0000-4000-8000-000000000003"
 
 const NOW = 1_800_000_000_000
 const MIN = 60_000
+const DAY = 1440 * MIN
+
+const beganInOrder = (n: number) => NOW - DAY + n * MIN
 
 const environment = (
   environmentId: string,
@@ -249,7 +252,7 @@ const session = (spec: SessionSpec): WireSession =>
     task: null,
     execution: null,
     state: spec.state ?? "running",
-    createdAt: spec.activeAt,
+    createdAt: beganInOrder(spec.n),
     activeAt: spec.activeAt,
   })
 
@@ -341,8 +344,16 @@ const ago = (minutes: number) => NOW - minutes * MIN
 const machines = (): Fixture => {
   const event = eventsOf()
 
-  const entry = (n: number, p: number, minutes: number, environmentId = LOCAL) =>
-    session({ n, project: p, environmentId, title: "entry", agent: "coordinator", activeAt: ago(minutes), hc: true })
+  const main = (n: number, p: number, minutes: number, environmentId = LOCAL) =>
+    session({
+      n,
+      project: p,
+      environmentId,
+      title: "Plan the release",
+      agent: "coordinator",
+      activeAt: ago(minutes),
+      hc: true,
+    })
 
   const helper = (n: number, p: number, parent: number, title: string, minutes: number, environmentId = LOCAL) =>
     session({ n, project: p, environmentId, title, parent, activeAt: ago(minutes) })
@@ -371,13 +382,13 @@ const machines = (): Fixture => {
           project(5, "/Users/me/notes", [null]),
         ],
         sessions: [
-          entry(1, 1, 1),
+          main(1, 1, 1),
           helper(2, 1, 1, "Fix slow session list", 3),
           helper(3, 1, 1, "Review web hub PR", 12),
-          entry(6, 3, 300),
-          entry(7, 4, 30),
+          main(6, 3, 300),
+          main(7, 4, 30),
           helper(8, 4, 7, "Checkout page copy", 5),
-          entry(9, 5, 600),
+          main(9, 5, 600),
         ],
         statuses: [
           status(1, "working", "main"),
@@ -394,7 +405,7 @@ const machines = (): Fixture => {
       connected(event, MINI),
       lists(MINI, {
         projects: [project(2, "/Volumes/SSD/vibest", ["github.com/acme/vibest"]), project(6, "/srv/tool", ["h/tool"])],
-        sessions: [entry(4, 2, 40, MINI), helper(5, 2, 4, "Loopback WebSocket for Watch", 2, MINI)],
+        sessions: [main(4, 2, 40, MINI), helper(5, 2, 4, "Loopback WebSocket for Watch", 2, MINI)],
         statuses: [status(4, "idle", "main", MINI), status(5, "working", "feat/loopback", MINI)],
         harnesses: [
           harness("pi", {

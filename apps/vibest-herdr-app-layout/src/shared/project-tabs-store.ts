@@ -21,6 +21,7 @@ import {
   type FocusInfo,
   resolveActiveFocus,
   resolveFocusedVibestSession,
+  resolveSessionInFront,
 } from "./focus-target.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -29,12 +30,11 @@ const SYNC_KEY = SIGNAL.projectTabsSync
 const PENDING_MS = 1000
 
 interface SyncState {
-  readonly pendingFullKey: string | null
   readonly pendingUntil: number
   readonly observedFullKey: string | null
 }
 
-const EMPTY_SYNC: SyncState = { pendingFullKey: null, pendingUntil: 0, observedFullKey: null }
+const EMPTY_SYNC: SyncState = { pendingUntil: 0, observedFullKey: null }
 
 const fullKeyOf = (projectKey: string, tabKey: string): string => `${projectKey}\0${tabKey}`
 
@@ -46,7 +46,6 @@ const readSyncState = (): SyncState => {
   const parsed: Partial<SyncState> = JSON.parse(raw)
 
   return {
-    pendingFullKey: parsed.pendingFullKey ? String(parsed.pendingFullKey) : null,
     pendingUntil: Number(parsed.pendingUntil ?? 0),
     observedFullKey: parsed.observedFullKey ? String(parsed.observedFullKey) : null,
   }
@@ -78,11 +77,10 @@ export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabE
 
   const before = readProjectTabs()
   const next = activateProjectTab(before, projectKey, entry)
-  const fullKey = fullKeyOf(projectKey, entryTabKey(entry))
 
   if (!projectTabsEqual(before, next)) writeProjectTabs(next)
 
-  writeSyncState({ pendingFullKey: fullKey, pendingUntil: Date.now() + PENDING_MS, observedFullKey: fullKey })
+  writeSyncState({ pendingUntil: Date.now() + PENDING_MS, observedFullKey: fullKeyOf(projectKey, entryTabKey(entry)) })
 
   return next
 }
@@ -95,15 +93,12 @@ export const removeProjectTab = (projectKey: string, key: string): CloseProjectT
   if (!projectTabsEqual(before, result.next)) writeProjectTabs(result.next)
 
   if (result.focus !== null) {
-    const focusFullKey = fullKeyOf(projectKey, entryTabKey(result.focus))
-
     writeSyncState({
-      pendingFullKey: focusFullKey,
       pendingUntil: Date.now() + PENDING_MS,
-      observedFullKey: focusFullKey,
+      observedFullKey: fullKeyOf(projectKey, entryTabKey(result.focus)),
     })
   } else if (beforeList.activeKey === key) {
-    writeSyncState({ pendingFullKey: null, pendingUntil: 0, observedFullKey: fullKeyOf(projectKey, key) })
+    writeSyncState({ pendingUntil: 0, observedFullKey: fullKeyOf(projectKey, key) })
   }
 
   return result
@@ -144,11 +139,21 @@ export const focusedVibestSession = (
 ): FocusedVibestSession | null =>
   heldSession(groups) ?? resolveFocusedVibestSession(groups, sessions, allPanes, activeFocus())
 
-export interface SyncProjectTabsInput {
+export const sessionInFront = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  allPanes: readonly PaneInfo[],
+): FocusedVibestSession | null =>
+  heldSession(groups) ?? resolveSessionInFront(groups, sessions, allPanes, activeFocus())
+
+export interface LiveProjectTabsInput {
   readonly groups: readonly ProjectGroup[]
-  readonly sessions: readonly VibestSession[]
   readonly pendingEnvironments: ReadonlySet<string> | null
   readonly downEnvironments: ReadonlySet<string>
+}
+
+export interface SyncProjectTabsInput extends LiveProjectTabsInput {
+  readonly sessions: readonly VibestSession[]
   readonly panes: readonly PaneInfo[]
   readonly pageActive: boolean
 }
@@ -159,9 +164,9 @@ export interface SyncedProjectTabs {
 }
 
 const sameSync = (a: SyncState, b: SyncState): boolean =>
-  a.pendingFullKey === b.pendingFullKey && a.pendingUntil === b.pendingUntil && a.observedFullKey === b.observedFullKey
+  a.pendingUntil === b.pendingUntil && a.observedFullKey === b.observedFullKey
 
-export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs => {
+export const liveProjectTabs = (input: LiveProjectTabsInput): ProjectTabsState => {
   const liveSessions: LiveProjectSession[] = []
 
   for (const group of input.groups) {
@@ -180,10 +185,14 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   }
 
   const { pendingEnvironments, downEnvironments } = input
-  const now = Date.now()
+
+  return pruneProjectTabs(readProjectTabs(), { sessions: liveSessions, pendingEnvironments, downEnvironments })
+}
+
+export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs => {
   const before = readProjectTabs()
 
-  let next = pruneProjectTabs(before, { sessions: liveSessions, pendingEnvironments, downEnvironments })
+  let next = liveProjectTabs(input)
 
   const syncBefore = readSyncState()
   let syncNext = syncBefore
@@ -199,21 +208,11 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
     const liveFullKey = fullKeyOf(projectKey, tabKey)
     const currentList = projectTabList(next, projectKey)
 
-    if (syncBefore.pendingFullKey !== null) {
-      if (liveFullKey === syncBefore.pendingFullKey) {
+    if (liveFullKey !== syncBefore.observedFullKey) {
+      if (Date.now() >= syncBefore.pendingUntil) {
         next = activateProjectTab(next, projectKey, entry)
-        syncNext = { pendingFullKey: null, pendingUntil: 0, observedFullKey: liveFullKey }
-      } else if (now >= syncBefore.pendingUntil) {
-        if (liveFullKey !== syncBefore.observedFullKey) {
-          next = activateProjectTab(next, projectKey, entry)
-          syncNext = { pendingFullKey: null, pendingUntil: 0, observedFullKey: liveFullKey }
-        } else {
-          syncNext = { pendingFullKey: null, pendingUntil: 0, observedFullKey: syncBefore.observedFullKey }
-        }
+        syncNext = { pendingUntil: 0, observedFullKey: liveFullKey }
       }
-    } else if (liveFullKey !== syncBefore.observedFullKey) {
-      next = activateProjectTab(next, projectKey, entry)
-      syncNext = { pendingFullKey: null, pendingUntil: 0, observedFullKey: liveFullKey }
     } else if (currentList.activeKey !== tabKey && currentList.entries.some((item) => entryTabKey(item) === tabKey)) {
       next = activateProjectTab(next, projectKey, entry)
     }

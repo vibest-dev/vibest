@@ -9,7 +9,7 @@ use serde_json::Value;
 use vibest_api::types::ProjectRepository;
 
 use crate::model::{HERE_WITHIN, ThemeColor};
-use crate::worktrees::{OwnerSession, Worktree, owns_worktree};
+use crate::worktrees::{OwnerSession, Worktree, sole_title};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -140,10 +140,9 @@ impl Progress {
     }
 }
 
-const ROW: &str = "fragment Row on PullRequest {
-  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-}";
+const ROW: &str = "number title url state isDraft additions deletions updatedAt headRefName";
+/// Only an open one has steps before it. They are what GitHub takes long for.
+const STEPS: &str = " mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }";
 
 pub(crate) fn repository_query(name: &str, index: usize, fields: &str) -> String {
     let (owner, name) = name.split_once('/').unwrap_or((name, ""));
@@ -151,21 +150,42 @@ pub(crate) fn repository_query(name: &str, index: usize, fields: &str) -> String
     format!("r{index}: repository(owner: {owner}, name: {name}) {{ {fields} }}")
 }
 
-/// Asks for the newest pull requests of each repository.
-pub fn list_query(names: &[String]) -> String {
-    let states = ["OPEN", "MERGED", "CLOSED"].map(|state| {
-        format!(
-            "{}: pullRequests(first: 100, states: {state}, orderBy: {{field: UPDATED_AT, direction: DESC}}) \
-             {{ totalCount nodes {{ ...Row }} }}",
-            state.to_lowercase()
-        )
-    });
-    let states = states.join(" ");
+/// What GitHub is asked for on its own: it gives up on a question for all of them in a large repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Connection {
+    /// With the drafts.
+    Open,
+    Merged,
+    Closed,
+}
+
+pub const CONNECTIONS: [Connection; 3] = [Connection::Open, Connection::Merged, Connection::Closed];
+
+fn connection_of(state: PullState) -> Connection {
+    match state {
+        PullState::Open | PullState::Draft => Connection::Open,
+        PullState::Merged => Connection::Merged,
+        PullState::Closed => Connection::Closed,
+    }
+}
+
+/// Asks for the newest pull requests of each repository in one connection.
+pub fn list_query(names: &[String], of: Connection) -> String {
+    let (state, steps) = match of {
+        Connection::Open => ("OPEN", STEPS),
+        Connection::Merged => ("MERGED", ""),
+        Connection::Closed => ("CLOSED", ""),
+    };
+    let newest = format!(
+        "pullRequests(first: 100, states: {state}, orderBy: {{field: UPDATED_AT, direction: DESC}}) \
+         {{ totalCount nodes {{ {ROW}{steps} }} }}"
+    );
     let repositories: Vec<String> = (0..)
         .zip(names)
-        .map(|(index, name)| repository_query(name, index, &states))
+        .map(|(index, name)| repository_query(name, index, &newest))
         .collect();
-    format!("query {{ {} }} {ROW}", repositories.join(" "))
+    format!("query {{ {} }}", repositories.join(" "))
 }
 
 /// Asks for the page of one pull request.
@@ -251,15 +271,15 @@ struct ListedPull {
     deletions: u64,
     updated_at: String,
     head_ref_name: String,
-    mergeable: String,
+    mergeable: Option<String>,
     review_decision: Option<String>,
-    commits: Nodes<CommitNode<Checked<RollupState>>>,
+    commits: Option<Nodes<CommitNode<Checked<RollupState>>>>,
 }
 
 /// What the checks of the last commit say together; None without any.
 fn checks(pull: &ListedPull) -> Option<&str> {
-    let checks = pull.commits.nodes.first()?.commit.status_check_rollup.as_ref()?;
-    Some(&checks.state)
+    let last = pull.commits.as_ref()?.nodes.first()?;
+    Some(&last.commit.status_check_rollup.as_ref()?.state)
 }
 
 fn progress(pull: &ListedPull) -> Vec<Progress> {
@@ -280,12 +300,15 @@ fn progress(pull: &ListedPull) -> Vec<Progress> {
 }
 
 fn blockers(pull: &ListedPull) -> Vec<Blocker> {
+    if !matches!(pull.state, GitHubState::Open) {
+        return vec![];
+    }
     [
         (
             Blocker::Checks,
             checks(pull).is_some_and(|state| ["FAILURE", "ERROR"].contains(&state)),
         ),
-        (Blocker::Conflicts, pull.mergeable == "CONFLICTING"),
+        (Blocker::Conflicts, pull.mergeable.as_deref() == Some("CONFLICTING")),
         (
             Blocker::Changes,
             pull.review_decision.as_deref() == Some("CHANGES_REQUESTED"),
@@ -348,55 +371,64 @@ pub struct PullList {
     pub totals: PullTotals,
 }
 
+impl PullList {
+    /// Takes what GitHub has now in one connection. A pull request that was just merged is there once.
+    pub fn renew(&mut self, of: Connection, rows: Vec<PullRow>, total: Loaded) {
+        let urls: HashSet<&str> = rows.iter().map(|row| row.url.as_str()).collect();
+        self.rows
+            .retain(|row| connection_of(row.state) != of && !urls.contains(row.url.as_str()));
+        self.rows.extend(rows);
+        match of {
+            Connection::Open => self.totals.open = total,
+            Connection::Merged => self.totals.merged = total,
+            Connection::Closed => self.totals.closed = total,
+        }
+    }
+}
+
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RepositoryPulls {
-    open: Nodes<ListedPull>,
-    merged: Nodes<ListedPull>,
-    closed: Nodes<ListedPull>,
+    pull_requests: Nodes<ListedPull>,
 }
 
 /// The reply to `list_query` for the same repositories in the same order.
-pub fn pull_rows(json: &str, repositories: &[GitHubRepository], owners: &[OwnerSession]) -> Result<PullList, String> {
+pub fn pull_rows(
+    json: &str,
+    repositories: &[GitHubRepository],
+    owners: &[OwnerSession],
+) -> Result<(Vec<PullRow>, Loaded), String> {
     let mut data: BTreeMap<String, RepositoryPulls> = reply(json)?;
-    let mut list = PullList::default();
+    let (mut rows, mut total) = (vec![], Loaded::default());
     for (index, repository) in repositories.iter().enumerate() {
         let agent = |branch: &str| {
             let tree = repository
                 .worktrees
                 .iter()
                 .find(|worktree| worktree.branch.as_deref() == Some(branch))?;
-            let owner = owners
-                .iter()
-                .find(|owner| owns_worktree(&owner.directory, &tree.path))?;
-            Some(owner.title.clone()).filter(|title| !title.is_empty())
+            sole_title(owners, &tree.path).map(String::from)
         };
         let Some(pulls) = data.remove(&format!("r{index}")) else {
             return Err(format!("GitHub did not answer for {}", repository.name));
         };
-        let totals = &mut list.totals;
-        for (page, total) in [
-            (pulls.open, &mut totals.open),
-            (pulls.merged, &mut totals.merged),
-            (pulls.closed, &mut totals.closed),
-        ] {
-            total.loaded += page.nodes.len();
-            total.total += page.total_count;
-            list.rows.extend(page.nodes.into_iter().map(|pull| PullRow {
-                repository: repository.name.clone(),
-                state: pull_state(pull.state, pull.is_draft),
-                updated_at: time(&pull.updated_at),
-                blockers: blockers(&pull),
-                progress: progress(&pull),
-                agent: agent(&pull.head_ref_name),
-                url: pull.url,
-                number: pull.number,
-                title: pull.title,
-                additions: pull.additions,
-                deletions: pull.deletions,
-            }));
-        }
+        let page = pulls.pull_requests;
+        total.loaded += page.nodes.len();
+        total.total += page.total_count;
+        rows.extend(page.nodes.into_iter().map(|pull| PullRow {
+            repository: repository.name.clone(),
+            state: pull_state(pull.state, pull.is_draft),
+            updated_at: time(&pull.updated_at),
+            blockers: blockers(&pull),
+            progress: progress(&pull),
+            agent: agent(&pull.head_ref_name),
+            url: pull.url,
+            number: pull.number,
+            title: pull.title,
+            additions: pull.additions,
+            deletions: pull.deletions,
+        }));
     }
-    Ok(list)
+    Ok((rows, total))
 }
 
 /// An empty set filters nothing.
@@ -715,23 +747,41 @@ pub fn pull_detail(json: &str) -> Result<PullDetail, String> {
     })
 }
 
-pub(crate) const OFFLINE: &str = "Offline";
+/// What is said when there is no line to GitHub.
+const OFFLINE: &str = "Offline";
+/// What is said when GitHub took too long, or gave up.
+pub(crate) const NO_ANSWER: &str = "GitHub did not answer";
+
+/// What herdr-core says of a machine it cannot reach, and what is said when the core of this computer went away.
+const AWAY: &str = "is unreachable|still connecting to|lost the line to|didn't answer within|needs a login";
+const CORE_GONE: &str = "lost the core|no reply from core|the core stopped|the core restarted";
 
 fn install(machine: Option<&str>) -> String {
     format!("Install the GitHub CLI on {}", machine.unwrap_or(HERE_WITHIN))
 }
 
-fn says(text: &str, any: &[&str]) -> bool {
+fn sign_in(machine: Option<&str>) -> String {
+    format!("Run gh auth login on {}", machine.unwrap_or(HERE_WITHIN))
+}
+
+/// The notice says what to do first, or that GitHub cannot be reached or did not answer: nothing has failed here.
+pub fn is_no_failure(notice: &str, machine: Option<&str>) -> bool {
+    [install(machine), sign_in(machine), OFFLINE.into(), NO_ANSWER.into()].contains(&notice.into())
+}
+
+fn says(text: &str, any: &str) -> bool {
     let text = text.to_lowercase();
-    any.iter().any(|each| text.contains(each))
+    any.split('|').any(|each| text.contains(each))
 }
 
 /// What to do about `gh` that could not be started. `machine` is None for this one.
 pub fn gh_not_started(error: &str, machine: Option<&str>) -> String {
-    if says(error, &["no such file", "not found", "not installed", "enoent"]) {
+    if says(error, AWAY) || says(error, CORE_GONE) {
+        OFFLINE.into()
+    } else if says(error, "no such file|not found|not installed|enoent") {
         install(machine)
     } else {
-        OFFLINE.into()
+        NO_ANSWER.into()
     }
 }
 
@@ -739,9 +789,11 @@ pub fn gh_not_started(error: &str, machine: Option<&str>) -> String {
 pub fn gh_failed(code: i32, stderr: &str, machine: Option<&str>) -> String {
     if code == 127 {
         install(machine)
-    } else if code == 4 || says(stderr, &["gh auth login", "http 401", "bad credentials"]) {
-        format!("Run gh auth login on {}", machine.unwrap_or(HERE_WITHIN))
-    } else {
+    } else if code == 4 || says(stderr, "gh auth login|http 401|bad credentials") {
+        sign_in(machine)
+    } else if says(stderr, "error connecting|dial tcp|no such host|network is unreachable") {
         OFFLINE.into()
+    } else {
+        NO_ANSWER.into()
     }
 }

@@ -4,18 +4,20 @@ A session keeps its identity across harness runs. By default a child starts in a
 
 vibest sets these variables in the agent's environment. A runtime may set its own caller variables beside them.
 
-| Variable             | Value                                                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------- |
-| `VIBEST_SESSION_ID`  | This session's id                                                                        |
-| `VIBEST_HOME`        | The vibest home                                                                          |
-| `VIBEST_PROCESS_ID`  | The process id vibestd recorded for this launch, once it has one                         |
-| `VIBEST_CLI_PATH`    | The vibest binary that started the session, so the harness and its hooks run that binary |
-| `VIBEST_SECRETS_KEY` | Set empty, so a secrets key in the parent environment is not inherited                   |
+| Variable              | Value                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `VIBEST_SESSION_ID`   | This session's id                                                                                                                                |
+| `VIBEST_HOME`         | The vibest home                                                                                                                                  |
+| `VIBEST_PROCESS_ID`   | The process id vibestd recorded for this launch, once it has one                                                                                 |
+| `VIBEST_CLI_PATH`     | The vibest binary that started the session, so the harness and its hooks run that binary                                                         |
+| `VIBEST_SECRETS_KEY`  | Set empty, so a secrets key in the parent environment is not inherited                                                                           |
+| `DISABLE_AUTO_UPDATE` | `true`, so oh-my-zsh by default does not ask to update itself before the agent starts; `zstyle ':omz:update' mode prompt` in `.zshrc` still asks |
 
 ## S1. Running a session
 
 `vibest run`, run by an agent in a session (a root session or another one), starts a session in a new worktree: a linked worktree of the
-repository, detached, at the commit the project's checkout is on, or at the one `--worktree-base` names (S94). A setup command runs in it before the agent starts ([CFG4](config.md#cfg4-a-setup-command-for-new-worktrees)). Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
+repository, detached, at the commit the project's checkout is on, or at the one `--worktree-base` names (S94). Run from a root session in a
+worktree made by hand ([S14](project.md#s14-several-repositories)), it starts at the commit that worktree is on. A setup command runs in it before the agent starts ([CFG4](config.md#cfg4-a-setup-command-for-new-worktrees)). Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
 never stored (so a run with `--env` that would have to wait for a slot is refused: `no free slot; --env cannot be kept
 for a later start`); `--env` applies to the session's first harness run only, and a later run (a resume, a
 restart after `vibest upgrade`) starts with what vibest resolves itself (the provider and model the session records,
@@ -44,8 +46,9 @@ a project of several repositories. A refused run leaves no worktree and no sessi
 
 Neither `--worktree` nor `--split`: the session gets its own worktree, and its pane opens the usual way (a new terminal on hc, a new window on Rex).
 When the worktree is made on this machine and the repository has no commit, the run is refused: `<repository> has no commit yet`, `Next: Make one, then run vibest again.`
-In the herdr-app Changes picker, a detached worktree is identified by its session title (including stopped and archived
-sessions) or, when it has no session, its folder. The short commit remains visible.
+In the Changes picker, a worktree carries a session's title only when exactly one session works in it. A detached worktree
+counts stopped and archived sessions too and, without that one title, is identified by its folder. The short commit
+remains visible.
 
 ## S77. `--split` alone
 
@@ -78,7 +81,7 @@ A prompt the user types in a subagent’s terminal starts one execution of that 
 shows its reply. By default, the session that started the subagent hears about a completed execution only when the
 subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
-A turn Claude Code starts by itself, such as after a background helper has ended, is an execution too: `vibest ls`,
+A turn Claude Code starts by itself, such as after a background subagent has ended, is an execution too: `vibest ls`,
 `vibest result` and the clients show its reply. Its end sends nothing, also when it fails.
 
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
@@ -95,11 +98,16 @@ ended `session.status` says `idle`, until its next turn starts. After a failed t
 request or an attention item is open. The session's `needs` follows it: it is not `answer` then.
 On the event stream a change's stored facts, its `session.updated` row and its `session.status` row go out at once: the agent's
 status with the git state vibestd read last (`{ type: "unknown", error: "git has not answered yet" }` before the first answer). vibestd
-then asks git, and sends `session.status` again only when the answer differs, so a slow repository holds back only its own git state.
-It asks git again at each accepted hook report (a prompt, a tool call, a turn end), so a branch an agent makes in the middle of a turn
-arrives with its next tool call.
+then asks git, and sends `session.status` again only when the answer differs, so a slow repository does not hold back anything else
+of the session. It asks git when it has no answer yet, and again at each accepted hook report of a prompt, of a request for the
+user and of a turn end. A tool call does not ask git, so a branch an agent makes shows when its turn ends. The git commands of
+these reads run two at a time over all sessions, so other git work does not wait for them; with many agents a new branch shows later.
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 `session.list` with `stopped=true` includes archived sessions by default. With `archived=false` it lists stopped sessions without archived ones.
+
+A stream sends a session's `session.updated` or `session.status` again only when it says something else than the last one it sent.
+A client that connects again gets each of them from the start. From another computer an equal `session.updated` still comes, because this
+computer may see the terminal by then.
 
 ## S92. What a session needs from you
 
@@ -215,8 +223,10 @@ Every session runs as an agent definition: an id, a description and a system pro
 guard rules come from plugins, not from the definition. The builtins are `general`, `coordinator`, `explorer` (finds where things are in the code),
 `planner` (returns a plan for someone else to implement) and `reviewer` (reports problems in a change). The last three
 are told to change nothing. `--agent` names the agent. Otherwise `agent.hook("experimental.choose.before")` hooks
-choose it once. A child defaults to `general`. A new root starts with `defaultVibestAgent` if set; see
-[S69](entry.md#s69-the-first-run-asks-only-what-it-needs) for the interactive choice and non-interactive default.
+choose it once. `vibest run` without `--agent` defaults to `general`. A session a person opens starts with
+`defaultVibestAgent` if set, else as `coordinator`; see [S69](entry.md#s69-the-first-run-asks-only-what-it-needs) for the
+interactive choice. `agent.list` (`vibest agent ls`) names that default first: the definition in `defaultVibestAgent`, else
+`coordinator`. It does not ask the hooks, so a plugin's own choice does not show there.
 A remote run sends the chosen id for lookup in the destination environment. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
@@ -322,7 +332,7 @@ A session’s opening instructions list whom it can message directly with `vibes
 When `vibest session link` or `vibest run` adds outgoing links to a running session, Vibest sends it one notice per
 command. For example, linking a, b and c tells a `You can now message: ses_b (agent Write part 2), ses_c (agent Review)`.
 A one-way link tells only the sender. Each environment tells its own sessions, naming a remote partner as
-`ses_b (on <environment-id>)`. The session that made the link gets no notice, including when it starts a helper.
+`ses_b (on <environment-id>)`. The session that made the link gets no notice, including when it starts an agent.
 Existing links and unlinks send nothing. Waiting and stopped sessions read the list at launch; a notice never starts them.
 
 A busy Claude Code, Pi or OpenCode session gets the notice as a [steer](inbox.md#s85-a-steer-reaches-a-working-session-between-tool-calls).
@@ -463,8 +473,14 @@ A message has these parts:
   `To-dos · <current to-do> · 2 of 5`: the first one at it, else the first to do, and its place in the list; else `To-dos`.
   A command the person ran themselves (`!git status`) is their message, with the command as a step; a background task that
   ended is a step of its own. A step carries no input, output or error text (`null`; a failed one says only `failed`),
-  except a to-do list, a plan and a question, whose content the message alone has (below): the list one line each (`✓`
-  done, `→` at it, `○` to do, `✕` cancelled), and what the person answered.
+  except a question, a plan and a to-do list. These have the harness's own data: its tool name, what the tool was given as
+  `input`, and as `output` what the harness recorded, not the sentence it wrote for the model. Each harness has its own
+  types, in [harness-tools.ts](../../packages/schema/src/harness-tools.ts) and as schemas of the contract
+  (`ClaudeAskUserQuestionOutput`); `metadata.harness` and `toolName` say which one it is. vibest does not make one form of
+  them, and a tool without a type is a step like any other. A field the type does not name is left out. vibest splits agy's answer, a text, into one for
+  each question. An answer of agy or Grok that it cannot read is `null` in a list and the recorded text in the message read
+  alone. `output` is also `null` where the harness recorded nothing, as for a plan of Grok or the list of agy,
+  which is in the `input`. A question the person declined is a failed step.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started. `added` and `removed` are absent when the record does not say what the file held before,
   as when Pi writes a whole file, or agy one that may have been there.
@@ -478,7 +494,8 @@ why it failed, the files its steps edited with their lines, and how many command
 whose lines are not known has none here, and a client shows no sum over the files then. A turn that runs has
 none. A turn without a message, such as a command the harness refused (S98), has its end after the last message before it.
 The error of the provider that a turn failed on stands there alone, and one the harness tried again with success nowhere.
-Claude's end says only that it was an error of the API, or a usage limit; the error itself is the last text of the turn.
+Claude's end says the first line of that error, or that it was a usage limit, and only that it was an error of the API when
+Claude Code gives no line; the error itself is the last text of the turn.
 A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
 belongs to the turn it was read in; a command the person ran (`!git status`) belongs to none.
 
@@ -492,7 +509,8 @@ The line vibest gives first to an agent that was started without a task, when it
 first prompt, is left out; the answer to it stays.
 
 `experimental.session.message.get` answers one message of the list with what a list leaves out: the content of its
-pictures and documents, of the files the person sent with it, and of its to-do lists, plans and questions. With `part`,
+pictures and documents, of the files the person sent with it, and of its plans, and why a question or a plan failed.
+Questions and to-do lists are whole in the list already. With `part`,
 the `ref` that the list gives one of these, it reads and answers that one alone, as the only part of the message, without
 `delivered`. A `size` of 0 says that there is nothing to read. The end of a turn has nothing more than the list says and
 is not read alone.
@@ -538,7 +556,10 @@ its `attachment` reads a picture that the record keeps elsewhere, which only the
 ## S96. Answering what an agent asks
 
 What an agent asks the person in its terminal, a client of vibest can answer too, where the harness lets vibest see the
-question and answer it. The terminal and a client show the same request, and the first answer counts.
+question and answer it. The terminal and a client show the same request, and the first answer counts. In
+Claude's auto mode the terminal shows only that a hook runs while the session's own question waits.
+One exception: while an agent works on an execution that an automation started, nobody is there, so Vibest refuses the
+question at once, as a person's No with words (AUTO14).
 Only the user may read and answer it. The event stream says when a request opens and when it is over, with the answer when a
 client gave it.
 
@@ -565,13 +586,21 @@ each field, by its key, the value of an option or the person's own words. `metad
 without one the agent stops, as in its terminal. For Pi's extension the dialog is dismissed, with or without words. agy's
 plan closes only with an answer: without a `message` it stays open and the call answers `InvalidFormAnswer`.
 
-| Harness  | Answered by a client too                                                       | Only in the terminal                                                       |
-| -------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| Claude   | permissions, questions, plans, also of its own subagents                       | sign-in, menus and notices, network requests of a command in its sandbox   |
-| OpenCode | its question tool, the consent to search the web, also of its own subagents    | what an MCP server asks, forms with a page to open or a number to fill in  |
-| Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`) | an extension's editor or own screen, Pi's trust question and menus         |
-| Grok     | nothing: its hooks see a question or a plan, and none can answer it            | questions, plans, what an MCP server asks                                  |
-| agy      | a plan that waits after its turn, in the person's own words                    | questions: its hooks see one, and none can answer it; its panel for a plan |
+| Harness  | Answered by a client too                                                         | Only in the terminal                                                      |
+| -------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Claude   | permissions, questions, plans, also of its own subagents                         | sign-in, menus and notices, network requests of a command in its sandbox  |
+| OpenCode | its question tool, the consent to search the web, also of its own subagents      | what an MCP server asks, forms with a page to open or a number to fill in |
+| Pi       | the choices, yes-or-no questions and inputs that an extension opens (`ctx.ui`)   | an extension's editor or own screen, Pi's trust question and menus        |
+| Grok     | choice questions                                                                 | plans, what an MCP server asks                                            |
+| agy      | choice questions and a plan that waits after its turn, in the person's own words | its panel for a plan                                                      |
+
+Grok Build and Antigravity (agy) show their choice questions in the terminal and in Attention and chat. A terminal answer
+closes the form. If Grok refuses to show a question, the form goes away too. Answering in a client dismisses the dialog,
+stops the turn so the agent cannot guess, then sends the chosen labels as the person's next message. For one question
+that is just the answer, for example `Large`. For several, each question goes with its answer, in order, for example
+`What size? Large. Which toppings? Cheese, Peppers.` The answer comes before waiting messages. Dismissing the form stops the turn
+without sending a message. If the program does not confirm the stop, the person sees why and can retry with the same
+choices. An unfinished form goes away when the turn or the program ends.
 
 OpenCode, Grok and agy run without permission prompts, and Pi has none. Grok still asks, in its terminal only, before a
 shell command that an `ask` rule of the person's Grok or Claude Code settings fits.
@@ -582,9 +611,13 @@ terminal is not listed; the session needs an `answer` then when its terminal run
 to Claude takes the person's words with it, and Claude goes on with them; without words it stops, as in its terminal,
 while a subagent goes on. After a client's yes to a subagent of Claude, the terminal's dialog stays until the call has
 ended, and an answer there changes nothing. An answer for a request that is closed, or `always` where it is not offered,
-answers `PermissionNotFound` or `FormNotFound`, and one that does not fit the form's fields `InvalidFormAnswer`. vibest stores no request and answers none itself: a request is open only while the harness
-waits. After a restart of vibestd the harness's integration asks again, and the request is back. What may run without
-asking stays the harness's own setting.
+answers `PermissionNotFound` or `FormNotFound`, and one that does not fit the form's fields `InvalidFormAnswer`. vibest stores no request and answers none itself, except as AUTO14 says: a request is open only while the harness
+waits. After a restart of vibestd a waiting integration asks again; the choice questions of Grok and agy stay in the
+terminal alone. What may run without asking stays the harness's own setting. In Claude's auto mode that is what its
+classifier allows; what the classifier blocks, and what Claude Code itself calls a possible dangerous removal, is asked
+instead of refused. Such a question waits for up to three weeks, in bypass mode too, and a yes holds for that call alone.
+For this Vibest sets a variable when it starts Claude, also where its module then does not load: there Claude's classifier
+decides about a dangerous removal, and the session is reported as one that did not start ([S5](#s5-reading-sessions)).
 
 agy ends its turn when it leaves a plan to review. The plan is then listed as a question without choices, and its answer is
 sent as the person's message ([H10](harnesses.md#h10-an-agy-session-runs-on-its-reports)). It leaves the list when the

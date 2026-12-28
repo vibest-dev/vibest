@@ -6,6 +6,8 @@ import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { On, PermissionRequestDecision, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
+import { type Asked, isDecision, judged, type SubagentCall } from "./asks.ts"
+import { errorFailure, refusalFailure } from "./failure.ts"
 import { errorOf, type Json, member, parse } from "./json.ts"
 import { type Host, nativeHost } from "./native-host.ts"
 import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
@@ -60,24 +62,6 @@ const timeout = <T>(promise: Promise<T>, ms: number, after: Host["after"]) =>
     )
   })
 
-const refusalFailure = (refusal: { readonly category: string | null; readonly explanation: string | null }) => {
-  const why = [refusal.category, refusal.explanation].filter((x) => x !== null && x !== "").join(": ")
-
-  return `refusal: ${why || "the model refused to answer"}`
-}
-
-const isDecision = (value: Json | undefined): value is PermissionRequestDecision & { readonly [key: string]: Json } =>
-  member(value, "behavior") === "allow" || member(value, "behavior") === "deny"
-
-type Asked = { readonly tool_name: string; readonly tool_input: unknown }
-
-type SubagentCall = {
-  readonly agentId: string
-  readonly answer: (decision: PermissionRequestDecision) => void
-  decision?: PermissionRequestDecision
-  ran?: true
-}
-
 type Queued = { readonly text: string; readonly origin: string; readonly over: string; readonly taken?: Taken }
 
 const LAUNCH_TURN = "launch"
@@ -111,6 +95,7 @@ export function register(on: On) {
   let states: Promise<void> = Promise.resolve()
   let printed: string | undefined
   let notCompacted: string | undefined
+  let writtenError: string | undefined
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -524,7 +509,8 @@ export function register(on: On) {
     asked.delete(tool_use_id)
     void report(host, hookRoute("claude", "request"), {
       type: "settled",
-      ...call,
+      tool_name: call.tool_name,
+      tool_input: call.tool_input,
       ...(agentId !== undefined && { agent_id: agentId }),
     })
   }
@@ -700,6 +686,7 @@ export function register(on: On) {
     const host = nativeHost($)
     turnSeen = true
     running = e.turnId
+    writtenError = undefined
     void abortInterrupted(host)
 
     if (woke) {
@@ -768,9 +755,17 @@ export function register(on: On) {
     return next(e)
   })
 
+  on("classic.StopFailure", (_$, event, next) => {
+    if (event.agent_id === undefined) writtenError = event.last_assistant_message
+
+    return next(event)
+  })
+
   on("turn.complete", async ($, event, next) => {
     if (event.agentId === undefined) {
       const host = nativeHost($)
+      const written = writtenError
+      writtenError = undefined
       const who = await identity(host).catch(() => undefined)
       running = undefined
       live?.clear()
@@ -795,11 +790,7 @@ export function register(on: On) {
             reply: event.answer,
             ...(event.reason === "aborted" && { interrupted: true }),
             ...(event.reason === "refusal" && { failure: refusalFailure(event.refusal) }),
-            ...(event.reason === "error" && {
-              failure: rateLimits?.some((limit) => limit.percentUsed >= 100)
-                ? "usage limit reached"
-                : "error: the execution ended on an API error",
-            }),
+            ...(event.reason === "error" && { failure: errorFailure(written, rateLimits) }),
             ...(executionId !== undefined && { executionId }),
             ...(own && { own }),
             ...(rateLimits !== undefined && { rateLimits }),
@@ -907,9 +898,17 @@ export function register(on: On) {
     const verdict = await next(event)
 
     if (verdict.decision === "ask" && event.tool_use_id !== undefined && (await nativeHost($).env("VIBEST_SESSION_ID")))
-      asked.set(event.tool_use_id, { tool_name: event.tool, tool_input: event.input })
+      asked.set(event.tool_use_id, { tool_name: event.tool, tool_input: event.input, reason: verdict.reason })
 
     return verdict
+  })
+
+  on("tool.judge", async ($, event, next) => {
+    if (!(await nativeHost($).env("VIBEST_SESSION_ID"))) return next(event)
+
+    if (subagentCalls.get(event.tool_use_id)?.decision !== undefined) return { decision: "ask", reason: ANSWERED }
+
+    return judged(asked.get(event.tool_use_id)?.reason, nativeHost($).reasonFor, () => next(event))
   })
 
   on("classic.PermissionRequest", async ($, event, next) => {

@@ -20,7 +20,10 @@ use vibest_ui::apps::{row_of, tile};
 use vibest_ui::changed::code_font;
 use vibest_ui::icons;
 use vibest_ui::parts::{card, icon_button, pill};
-use vibest_ui::style::{BODY, CHROME_ICON, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, INLINE_ICON, META};
+use vibest_ui::prose::readable;
+use vibest_ui::style::{
+    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use crate::diff::Shown;
@@ -32,7 +35,6 @@ const ROWS: (usize, usize) = (2, 12);
 const MAX_LIST: f32 = 240.0;
 const AGENTS: &str = "comments-agents";
 const MAX_AGENT: f32 = 240.0;
-const AGENTS_WIDTH: f32 = 320.0;
 
 #[derive(Default)]
 pub struct Comments {
@@ -50,6 +52,11 @@ impl Comments {
     /// What the page does not know yet of the comment in the editor.
     pub fn words(&self) -> &str {
         &self.words.text
+    }
+
+    /// Leaves one line of the list, which a click opens again.
+    pub fn fold(&mut self) {
+        self.unfolded = false;
     }
 
     /// Goes on with the comment that is in the editor now.
@@ -83,7 +90,14 @@ fn write_on(app: &mut App, range: LineRange, tx: &mut Tx) {
         end: line_of(range.end),
     };
     with_page(app, |page, _| page.write_on(lines));
-    tx.scroll_into_view(EDITOR);
+    let changes = &mut app[&CHANGES];
+    let writing = changes.page.writing();
+    let end = writing.and_then(|comment| position(&changes.page, &changes.diff, comment));
+    // The editor stands below the last line, and is drawn only while that is in sight.
+    match end.filter(|end| !changes.diff.is_in_sight(*end)) {
+        Some(end) => changes.diff.diff.scroll_to_line(0, end, tx),
+        None => tx.scroll_into_view(EDITOR),
+    }
     tx.focus_when_shown(WORDS, false);
 }
 
@@ -123,7 +137,7 @@ pub fn reveal(app: &mut App, tx: &mut Tx) -> bool {
 
 /// The line of the shown diff that a comment stands below. None when it is about another file, or its lines changed.
 fn position(page: &ChangesPage, shown: &Shown, comment: &Comment) -> Option<LineRef> {
-    let (open, place) = (page.open()?, page.place(comment)?);
+    let (open, place) = (page.shown()?, page.place(comment)?);
     let end = place.lines.end;
     if (open.group, &open.path) != (place.group, &comment.file.path) || !shown.lines.contains(&end) {
         return None;
@@ -180,7 +194,7 @@ fn old_lines(app: &App, comment: &Comment, p: &Palette) -> Option<El> {
     Some(
         col()
             .w_full()
-            .children(lines.map(|line| text(line).font(font).color(p.muted).truncate())),
+            .children(lines.map(|line| text(line).font(font).color(p.muted_foreground).truncate())),
     )
 }
 
@@ -210,7 +224,7 @@ fn editor(app: &App, comment: &Comment, k: &Kit) -> El {
         .key(EDITOR)
         .w_full()
         .gap(INLINE_GAP_TIGHT)
-        .child(text(about).font(META).color(p.dim).truncate())
+        .child(text(about).font(TEXT_XS).color(p.muted_foreground).truncate())
         .children(old_lines(app, comment, &p))
         .child(words.key(WORDS).w_full())
         .child(
@@ -234,12 +248,15 @@ fn drawn(app: &App, comment: &Comment, listed: bool, k: &Kit) -> El {
         true => format!("{}, {lines}", comment.file.path),
         false => lines,
     };
-    let sent = (!comment.is_unsent()).then(|| text("Sent").font(META).color(p.dim).key(name("sent")));
+    let sent = (!comment.is_unsent()).then(|| text("Sent").font(TEXT_XS).color(p.muted_foreground).key(name("sent")));
     let edits = icon_button(&icons::SQUARE_PEN, "Edit", false)
         .on_press(move |app: &mut App, tx: &mut Tx| edit(app, number, tx));
     let removes = icon_button(&icons::X, "Remove", false)
         .on_press(move |app: &mut App| with_page(app, |page, _| page.remove_comment(number)));
-    let about = text(lines.as_str()).font(META).color(p.dim).key(name("lines"));
+    let about = text(lines.as_str())
+        .font(TEXT_XS)
+        .color(p.muted_foreground)
+        .key(name("lines"));
     let head = row()
         .w_full()
         .gap(INLINE_GAP_TIGHT)
@@ -255,18 +272,18 @@ fn drawn(app: &App, comment: &Comment, listed: bool, k: &Kit) -> El {
         .children(old_lines(app, comment, &p))
         .child(
             text(comment.text.as_str())
-                .font(BODY)
+                .font(TEXT_SM)
                 .color(p.foreground)
                 .wrap()
                 .w_full(),
         );
     if !listed {
-        return drawn;
+        return readable(drawn);
     }
     drawn
         .label(format!("{lines}: {}", comment.text))
         .focusable(true)
-        .hover_fill(p.hover)
+        .hover_fill(p.accent)
         .on_press(move |app: &mut App, tx: &mut Tx| open(app, number, tx))
 }
 
@@ -293,15 +310,15 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
             .children(comments.iter().map(|comment| drawn(app, comment, true, k)))
     });
     let foot = (!comments.is_empty()).then(|| {
-        // How many the next message takes along.
+        // How many the next message takes along, or went with the last ones.
         let folds = match unsent {
-            0 => "Comments".into(),
+            0 => format!("{} sent", plural(comments.len())),
             count => plural(count),
         };
         let folds = Button::new(folds)
             .variant(ButtonVariant::GhostMuted)
             .control_size(ControlSize::Small)
-            .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(ink))
+            .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
             .on_press(|app: &mut App| {
                 let comments = &mut app[&CHANGES].comments;
                 comments.unfolded = !comments.unfolded;
@@ -324,7 +341,7 @@ pub fn bar(app: &App, k: &Kit, p: &Palette) -> Option<El> {
         .gap(INLINE_GAP_TIGHT)
         .px(EDGE)
         .py(INLINE_GAP_TIGHT)
-        .border_sides([1.0, 0.0, 0.0, 0.0], p.border)
+        .border_sides([BORDER_LINE, 0.0, 0.0, 0.0], p.border)
         .children(writing.map(|comment| editor(app, comment, k)))
         .children(list)
         .children(foot);
@@ -359,8 +376,8 @@ fn agent_button(app: &App, k: &Kit) -> El {
     let button = Button::new(words.clone())
         .variant(ButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)
-        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, INLINE_ICON).color(ink))
-        .label_with(move |_, ink| text(words).font(META).color(ink).truncate().shrink().min_w(0.0))
+        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+        .label_with(move |_, ink| text(words).font(TEXT_XS).color(ink).truncate().shrink().min_w(0.0))
         .build(k)
         .key("comments-agent")
         .label(format!("Send to: {}", said.join(", ")))
@@ -375,6 +392,8 @@ fn agent_button(app: &App, k: &Kit) -> El {
             *agents = MenuState::with_open(!agents.is_open());
         })
         .build_trigger(k)
+        .shrink()
+        .min_w(0.0)
 }
 
 /// The sessions of the project.
@@ -386,7 +405,7 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let chosen = changes.page.agent(store).map(Session::key);
     let open = store.session().map(Session::key);
-    let mut menu = Menu::new(AGENTS).min_width(AGENTS_WIDTH).max_width(AGENTS_WIDTH);
+    let mut menu = Menu::new(AGENTS).min_width(SIZE_POPOVER).max_width(SIZE_POPOVER);
     for session in &group.sessions {
         let key = session.key();
         // What tells it from the others of its name.
@@ -397,8 +416,8 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             format!("{machine} · Active {active}{open}")
         });
         let item = MenuItem::new(name)
-            .key(format!("agent-{key}"))
-            .lead(tile(row_of(&session.session.harness), CHROME_ICON, None, &k))
+            .key(format!("agent-{}", session.widget()))
+            .lead(tile(row_of(&session.session.harness), SIZE_ICON, None, &k))
             .checked(chosen.as_ref() == Some(&key))
             .on_select(move |app: &mut App| with_page(app, |page, _| page.choose_agent(key.clone())));
         menu = menu.item(match hint {
