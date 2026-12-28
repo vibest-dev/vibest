@@ -51,6 +51,7 @@ resource_args=()
 
 if [ -n "$archive" ]; then
   mkdir -p "$stage/vibest"
+  bundled_version=$version
   if [ -n "$vibest_dir" ]; then
     cp "$vibest_dir/$archive" "$stage/vibest/$archive"
     actual=$(sha256_of "$stage/vibest/$archive")
@@ -61,11 +62,18 @@ if [ -n "$archive" ]; then
     fi
     printf '%s  %s\n' "$actual" "$archive" > "$stage/vibest/SHA256SUMS"
     if [ -f "$vibest_dir/version" ]; then
-      version=$(tr -d '[:space:]' < "$vibest_dir/version")
+      bundled_version=$(tr -d '[:space:]' < "$vibest_dir/version")
+      version=$bundled_version
     fi
   else
     release_url="https://github.com/vibest-dev/vibest/releases/download/v$version"
-    curl -fsSL "$release_url/SHA256SUMS" -o "$stage/SHA256SUMS.all"
+    if ! curl -fsSL "$release_url/SHA256SUMS" -o "$stage/SHA256SUMS.all" 2>/dev/null; then
+      bundled_version=$(curl -fsSL "https://github.com/vibest-dev/vibest/releases/latest/download/version" | tr -d '[:space:]')
+      [ -n "$bundled_version" ] || { echo "bundle.sh: neither v$version nor releases/latest has a published CLI release" >&2; exit 1; }
+      echo "bundle.sh: v$version is not published yet; bundling latest CLI release v$bundled_version" >&2
+      release_url="https://github.com/vibest-dev/vibest/releases/download/v$bundled_version"
+      curl -fsSL "$release_url/SHA256SUMS" -o "$stage/SHA256SUMS.all"
+    fi
     expected=$(awk -v f="$archive" '$2 == f || $2 == "*" f { print tolower($1); exit }' "$stage/SHA256SUMS.all")
     [ -n "$expected" ] || { echo "bundle.sh: $release_url/SHA256SUMS lists no SHA-256 for $archive" >&2; exit 1; }
     curl -fsSL "$release_url/$archive" -o "$stage/vibest/$archive"
@@ -74,7 +82,7 @@ if [ -n "$archive" ]; then
     printf '%s  %s\n' "$actual" "$archive" > "$stage/vibest/SHA256SUMS"
   fi
   cp ../cli/install.sh "$stage/vibest/install.sh"
-  printf '%s\n' "$version" > "$stage/vibest/version"
+  printf '%s\n' "$bundled_version" > "$stage/vibest/version"
   resource_args=(--resource "$stage/vibest:vibest")
 fi
 
