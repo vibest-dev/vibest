@@ -22,8 +22,8 @@ export const layer = Layer.effectDiscard(
 
     yield* bus.project(
       EnvironmentEvent.GuestAdded,
-      ({ data, created }) => sql`INSERT INTO guest (id, kind, environment_id, public_key, name, created_at)
-        VALUES (${data.environmentId}, 'environment', ${data.environmentId}, ${data.publicKey}, ${data.name}, ${created})
+      ({ data, created }) => sql`INSERT INTO guest (id, kind, public_key, name, created_at)
+        VALUES (${data.environmentId}, 'environment', ${data.publicKey}, ${data.name}, ${created})
         ON CONFLICT (id) DO UPDATE SET name = excluded.name`,
     )
     yield* bus.project(

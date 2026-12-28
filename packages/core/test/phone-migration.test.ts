@@ -18,7 +18,6 @@ describe("phone migration", () => {
         {
           id: P,
           kind: "environment",
-          environmentId: P,
           publicKey: "key",
           name: "laptop",
           createdAt: 1,
