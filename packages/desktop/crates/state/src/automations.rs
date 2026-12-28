@@ -216,27 +216,56 @@ pub fn creator_of<'a>(
         return None;
     };
     let session_id = actor.session_id.as_str();
-    let known = group.and_then(|group| group.sessions.iter().find(|s| s.is(environment_id, session_id)));
+    let known = group.and_then(|group| session_name(group, environment_id, session_id));
     Some(Creator {
-        name: match known {
-            Some(s) if s.session.title == s.id() => "Untitled session".into(),
-            Some(s) => s.session.title.clone(),
-            None => session_id.into(),
-        },
+        name: known.unwrap_or_else(|| session_id.into()),
         opens: group.and_then(|group| {
             attention_target(group, environment_id, &automation.project_id, Some(session_id)).session
         }),
     })
 }
 
-/// Where an automation sends its prompt; None when nothing is known of it. `creator` is the name of its session.
-pub fn target_text(automation: &AutomationInfo, creator: Option<&str>) -> Option<String> {
+fn session_name(group: &ProjectGroup, environment_id: &str, session_id: &str) -> Option<String> {
+    let known = group.sessions.iter().find(|s| s.is(environment_id, session_id))?;
+    Some(match known.session.title == known.id() {
+        true => "Untitled session".into(),
+        false => known.session.title.clone(),
+    })
+}
+
+/// The name of the session that an automation is set to send to; None when it is set to none or that one is not known.
+pub fn recipient_of(automation: &AutomationInfo, environment_id: &str, group: Option<&ProjectGroup>) -> Option<String> {
+    let Some(AutomationTarget::Send(send)) = &automation.target else {
+        return None;
+    };
+    session_name(group?, environment_id, send.session_id.as_str())
+}
+
+/// What the last run said; None when that only repeats which session the prompt went to.
+pub fn output_of(automation: &AutomationInfo) -> Option<&str> {
+    let output = automation.last_output.as_deref().filter(|words| !words.is_empty())?;
+    let sent_to = match (&automation.action, &automation.target, &automation.actor) {
+        (AutomationStoredAction::StoredActionCode(_), _, _) => None,
+        (_, Some(AutomationTarget::Send(send)), _) => Some(send.session_id.as_str()),
+        (_, None, AutomationActor::Session(actor)) => Some(actor.session_id.as_str()),
+        _ => None,
+    };
+    let receipt = output.strip_prefix("Sent prompt to ");
+    (receipt.is_none() || receipt != sent_to).then_some(output)
+}
+
+/// Where an automation sends its prompt; None when nothing is known of it. `recipient` is the name of the session it is
+/// set to send to, `creator` that of the session that made it.
+pub fn target_text(automation: &AutomationInfo, recipient: Option<&str>, creator: Option<&str>) -> Option<String> {
     if let Some(why) = &automation.invalid_target {
         return Some(format!("Can't send: {why}"));
     }
     let target = match &automation.target {
         Some(AutomationTarget::Run(run)) => Some(format!("starts a new {} session each time", run.agent)),
-        Some(AutomationTarget::Send(send)) => Some(format!("sends to session {}", send.session_id)),
+        Some(AutomationTarget::Send(send)) => Some(match recipient {
+            Some(name) => format!("sends to {name}"),
+            None => format!("sends to session {}", send.session_id),
+        }),
         None => creator.map(|name| format!("sends to {name}, the session that created it")),
     };
     if matches!(automation.action, AutomationStoredAction::StoredActionCode(_)) {
