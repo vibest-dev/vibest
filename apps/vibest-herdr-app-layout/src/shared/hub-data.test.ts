@@ -38,6 +38,18 @@ it("counts the open items and the agents that wait, each once", () => {
   expect(hubCounts(listed, state).attention).toBe(2)
 })
 
+it("counts what waits in each project on each machine", () => {
+  const there = { ...ask(2, 6), projectId: "prj_000000000002FixtureFixture" }
+  const here = hubListed(NO_HUB, LOCAL, { attention: [ask(1, 5), ask(3, 7), there], automations: [] })
+  const both = hubListed(here, MINI, { attention: [ask(4, 8)], automations: [] })
+
+  expect(hubCounts(both, emptyState("")).projects).toEqual({
+    [`${LOCAL}:prj_000000000001FixtureFixture`]: 2,
+    [`${LOCAL}:prj_000000000002FixtureFixture`]: 1,
+    [`${MINI}:prj_000000000001FixtureFixture`]: 1,
+  })
+})
+
 it("counts each request beside the same session's open item, not the item itself twice", async () => {
   const agent = sessionOf({ needs: "answer", status: "working", activeAt: 2 })
   const { sessionId } = agent.session

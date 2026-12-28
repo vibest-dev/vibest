@@ -8,6 +8,7 @@ import {
   moveTab,
   PANEL_LABELS,
   PANEL_TAB_GAP as GAP,
+  isPinnedTab,
   type PanelTab,
   PINNED_TAB,
   tabClosable,
@@ -38,11 +39,12 @@ import {
   showPanelTab,
   updatePanel,
 } from "../../shared/panel-tabs.ts"
-import { panelProject } from "../../shared/project-selection.ts"
+import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
-import { cardTab, MENU_PAD, MENU_ROW_H, TAB_HEIGHT } from "../../shared/tokens.ts"
+import { cardTab, INLINE_GAP_TIGHT, MENU_PAD, MENU_ROW_H, TAB_HEIGHT } from "../../shared/tokens.ts"
+import { viewState } from "../../shared/view-state.ts"
 
 const TAB_MAX_WIDTH = 200
 
@@ -238,6 +240,36 @@ export default class PanelTabs extends View {
       .map((tab) => this.hint(t, id, tab, tooltip))
   }
 
+  pinnedTab(t: Theme, tab: PanelTab, on: boolean, badge: number): Element {
+    const title = PANEL_LABELS[tab]
+    const label = badge > 0 ? `${title} ${badge}` : title
+
+    return tabItem(`panel-tab-${tab}`, label, on)
+      .flex_none()
+      .on_click(() => showPanelTab(tab))
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation()
+        openPanelTabContextMenu({ kind: "tab", tab })
+      })
+      .child(
+        h_flex()
+          .h(TAB_HEIGHT)
+          .min_w(TAB_HEIGHT)
+          .justify_center()
+          .items_center()
+          .map((el) => cardTab(t, el, on))
+          .cursor_pointer()
+          .child(svg(icon(PANEL_ICONS[tab])).size(INLINE_ICON).flex_none())
+          .when(badge > 0, (el) =>
+            el
+              .px(INLINE_GAP_TIGHT)
+              .gap(3)
+              .child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.foreground)),
+          ),
+      )
+      .tooltip(label)
+  }
+
   strip(tabs: readonly Element[]): Element {
     return h_flex()
       .id("panel-tab-space")
@@ -287,9 +319,10 @@ export default class PanelTabs extends View {
     const github = githubRepositories(member?.project.project.repositories ?? []).length > 0
     const git = hasRepositories(member)
     const offered = (tab: PanelTab) => (tab === "prs" ? github : tab !== "changes" || git)
-    const open = state.open.filter((tab) => tab !== PINNED_TAB && offered(tab))
-    const pinned = !chat && state.active === PINNED_TAB
-    const closed = ALL_TABS.filter((tab) => !state.open.includes(tab) && offered(tab))
+    const open = state.open.filter((tab) => !isPinnedTab(tab) && offered(tab))
+    const closed = ALL_TABS.filter((tab) => !isPinnedTab(tab) && !state.open.includes(tab) && offered(tab))
+    const { projects } = viewState.hubCounts.get()
+    const waiting = (chosen?.group.members ?? []).reduce((sum, each) => sum + (projects[memberKeyOf(each)] ?? 0), 0)
     const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleDoc(state))
     const selectedIndex = chat ? 0 : Math.max(0, active.index + Number(full))
     const selectedKey = chat ? "chat" : active.key
@@ -382,25 +415,8 @@ export default class PanelTabs extends View {
           ),
         ),
       )
-      .child(
-        tabItem(`panel-tab-${PINNED_TAB}`, PANEL_LABELS[PINNED_TAB], pinned)
-          .flex_none()
-          .on_click(() => showPanelTab(PINNED_TAB))
-          .on_mouse_down("right", (_e, cx) => {
-            cx.stop_propagation()
-            openPanelTabContextMenu({ kind: "tab", tab: PINNED_TAB })
-          })
-          .child(
-            h_flex()
-              .size(TAB_HEIGHT)
-              .justify_center()
-              .items_center()
-              .map((el) => cardTab(t, el, pinned))
-              .cursor_pointer()
-              .child(svg(icon(PANEL_ICONS[PINNED_TAB])).size(INLINE_ICON).flex_none()),
-          )
-          .tooltip(PANEL_LABELS[PINNED_TAB]),
-      )
+      .child(this.pinnedTab(t, PINNED_TAB, !chat && state.active === PINNED_TAB, 0))
+      .child(this.pinnedTab(t, "attention", !chat && state.active === "attention", waiting))
       .child(this.strip(tabs))
       .when(closed.length > 0, (el) =>
         el.child(

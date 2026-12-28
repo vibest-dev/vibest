@@ -77,6 +77,15 @@ test("the next preview replaces only the preview; double-click keeps it", () => 
   expect(keepOnly(several, b)).toMatchObject({ active: b, open: ["overview"], preview: null, files: [b] })
 })
 
+test("Attention stands beside Overview whatever is open, and is not among the tabs that open and close", () => {
+  const panel = openItem(initial, "attention")
+
+  expect(panel).toMatchObject({ active: "attention", open: initial.open })
+  expect(panelChild(panel.active)).toBe("attention")
+  expect(closeItem(panel, "attention")).toEqual(panel)
+  expect(keepOnly(panel, "attention")).toMatchObject({ active: "attention", open: ["overview"] })
+})
+
 test("opening files leaves Files in place and selecting it keeps the documents", () => {
   const explorer = openItem(openItem(initial, "changes"), "files")
   const kept = openItem(explorer, a, true)

@@ -1,9 +1,9 @@
-import { type AgentQuestion, type OpenRequest, type Request, waiting } from "@vibest/state/asked"
+import { type AgentQuestion, type OpenRequest, waiting } from "@vibest/state/asked"
 import { ago, fenced } from "@vibest/state/automations"
 import { isAsking, waitingAgents } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
-import { h_flex, Scrollbar, Textarea, TextareaState, TextView, v_flex } from "gpui-base"
+import { h_flex, Scrollbar, TextView, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { checking, window } from "herdr"
 
@@ -15,40 +15,19 @@ import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
-import { answerSession, type SessionAnswer, sessionRequests } from "../../shared/vibest-source.ts"
+import { type SessionAnswer, sessionRequests } from "../../shared/vibest-source.ts"
 import { mark } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
-import { fieldsOfRequest, INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
+import type { Inputs } from "./inputs.ts"
+import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 
-class Draft extends QuestionAnswer {
-  readonly inputs = new Map<string, TextareaState>()
-
-  constructor(ref: OpenRequest, request: Request) {
-    super(ref, request)
-
-    for (const field of fieldsOfRequest(request)) {
-      if (field.hidden || !takesWords(field)) continue
-
-      const placeholder =
-        (field.type === "string" && field.placeholder) ||
-        (field.options ? "Other…" : field.key === "message" ? INSTEAD : "Your answer")
-
-      const input = TextareaState.new({ value: this.words.get(field.key) ?? "", placeholder })
-      input.on("change", (_, cx) => {
-        this.write(field, input.value())
-        cx.notify()
-      })
-      this.inputs.set(field.key, input)
-    }
-  }
-
-  release(): void {
-    for (const input of this.inputs.values()) input.release()
-  }
-}
-
 export const NOTIFICATION_SPACE = 96
+
+export interface ProjectPlace {
+  readonly environmentId: string
+  readonly projectId: string
+}
 
 interface Read {
   readonly environmentId: string
@@ -58,8 +37,10 @@ interface Read {
 }
 
 export class AgentQuestions {
-  drafts = new Map<string, Draft>()
-  reads = new Map<string, Read>()
+  readonly drafts = new Map<string, QuestionAnswer>()
+  private readonly reads = new Map<string, Read>()
+
+  constructor(private readonly redraw: () => void) {}
 
   status(state: VibestState, session: SessionRef): Read["status"] {
     if (state.note || isDisconnected(state, session.environmentId)) return "failed"
@@ -73,7 +54,7 @@ export class AgentQuestions {
     }
   }
 
-  rows(state: VibestState, data: HubView, cx: AsyncContext) {
+  rows(state: VibestState, data: HubView, cx: AsyncContext, shown: (at: ProjectPlace) => boolean) {
     const asking = waitingAgents(state, []).filter(isAsking)
     const live = new Set(asking.map(({ session }) => sessionKey(session)))
 
@@ -84,6 +65,8 @@ export class AgentQuestions {
 
     if (!checking() && window()?.visible && !state.note) {
       for (const { session } of asking) {
+        if (!shown(session)) continue
+
         const key = sessionKey(session)
         const previous = this.reads.get(key)
 
@@ -97,7 +80,8 @@ export class AgentQuestions {
         }
 
         this.reads.set(key, read)
-        cx.spawn(async (task) => {
+
+        const reading = async () => {
           const { status, requests, refs } = await readRequests(session, sessionRequests, read.requests)
 
           if (this.reads.get(key) !== read) return
@@ -108,25 +92,19 @@ export class AgentQuestions {
             const ref = refs[index]
             const id = askKey(ref)
 
-            if (!this.drafts.has(id)) this.drafts.set(id, new Draft(ref, request))
+            if (!this.drafts.has(id)) this.drafts.set(id, new QuestionAnswer(ref, request))
           })
 
-          task.notify()
-        })
+          this.redraw()
+        }
+
+        cx.spawn(reading, { owner: null })
       }
     }
 
     const requests = [...this.reads.values()].flatMap((read) => read.requests)
 
     return waiting(state, data.attention, requests, (ref) => this.drafts.get(askKey(ref))?.request)
-  }
-
-  forget(keep: ReadonlySet<string>): void {
-    for (const [key, draft] of this.drafts) {
-      if (keep.has(key)) continue
-      draft?.release()
-      this.drafts.delete(key)
-    }
   }
 }
 
@@ -142,11 +120,12 @@ export const agentDetail = (
   t: Theme,
   group: ProjectGroup | null,
   item: AgentQuestion,
-  draft: Draft | undefined,
-  kept: boolean,
+  draft: QuestionAnswer | undefined,
+  isClosed: boolean,
   status: Read["status"],
-  tasks: AsyncContext,
   bodies: ShownBodies,
+  inputs: Inputs,
+  answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
 ): Element => {
   const { agent, summary, facts, updatedAt } = item
   const { session } = agent
@@ -155,7 +134,7 @@ export const agentDetail = (
   const form = request && "fields" in request ? request : null
   const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
   const more = form ? form.description : item.more
-  const closed = draft?.status === "closed" || (kept && status === "ready" && draft?.status !== "sending")
+  const closed = isClosed || draft?.status === "closed"
   const disabled = closed || status !== "ready" || draft?.status !== "open"
   const text = (value: string | Element) => div().text_size(BODY).text_color(t.foreground).child(value)
   const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)
@@ -189,19 +168,12 @@ export const agentDetail = (
   const actions = h_flex().flex_wrap().gap(INLINE_GAP).items_center()
 
   if (draft) {
-    const send = (payload: SessionAnswer, cx: Context) => {
-      tasks.spawn(async (task) => {
-        await draft.send(payload, answerSession)
-        task.notify()
-      })
-      cx.notify()
-    }
+    const send = (payload: SessionAnswer, cx: Context) => answer(draft, payload, cx)
 
-    const { answer, fields, missing } = draft.form
+    const { answer: reply, fields, missing } = draft.form
 
     for (const field of fields) {
       const id = `${key}-${field.key}`
-      const input = draft.inputs.get(field.key)
       const section = v_flex().gap(INLINE_GAP)
 
       if (field.title) section.child(small(plain(`${id}-title`, field.title)))
@@ -221,8 +193,6 @@ export const agentDetail = (
             .when(!disabled, (el) =>
               el.cursor_pointer().on_click((_, cx) => {
                 draft.choose(field, option.value)
-
-                if (single) input?.set_value("")
                 cx.notify()
               }),
             )
@@ -237,12 +207,22 @@ export const agentDetail = (
         )
       }
 
-      if (input) {
+      if (takesWords(field)) {
         const words = draft.words.get(field.key)
 
         if (closed) {
           if (words) section.child(TextView.markdown(`${id}-draft`, fenced(words)).raw_html(false).selectable(true))
-        } else
+        } else {
+          const input = inputs.element(key, {
+            id,
+            long: true,
+            words: words ?? "",
+            placeholder:
+              (field.type === "string" && field.placeholder) ||
+              (field.options ? "Other…" : field.key === "message" ? INSTEAD : "Your answer"),
+            write: (next) => draft.write(field, next),
+          })
+
           section.child(
             div()
               .rounded(RADIUS)
@@ -253,8 +233,9 @@ export const agentDetail = (
               .h(64)
               .text_size(BODY)
               .text_color(t.foreground)
-              .child(Textarea.new(input).size_full().disabled(disabled)),
+              .when(input !== null, (el) => el.child(input!.size_full().disabled(disabled))),
           )
+        }
       }
 
       content.child(section)
@@ -278,13 +259,13 @@ export const agentDetail = (
             "Answer",
             "Answer",
             true,
-            disabled || missing || !Object.keys(answer).length,
-            (cx) => send({ answer }, cx),
+            disabled || missing || !Object.keys(reply).length,
+            (cx) => send({ answer: reply }, cx),
           ),
         )
       } else {
         for (const { decision, label } of offers(request!)) {
-          const reply = (cx: Context) => send(draft.decision(decision), cx)
+          const decide = (cx: Context) => send(draft.decision(decision), cx)
 
           if (decision === "always") {
             actions.child(
@@ -303,11 +284,11 @@ export const agentDetail = (
                   el
                     .cursor_pointer()
                     .hover((s) => s.bg(t.hover))
-                    .on_click((_, cx) => reply(cx)),
+                    .on_click((_, cx) => decide(cx)),
                 )
                 .child(div().min_w(0).child(label)),
             )
-          } else actions.child(actionPill(t, `${key}-${decision}`, label, label, decision === "once", disabled, reply))
+          } else actions.child(actionPill(t, `${key}-${decision}`, label, label, decision === "once", disabled, decide))
         }
       }
     }

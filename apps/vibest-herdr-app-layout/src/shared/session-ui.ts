@@ -52,7 +52,7 @@ import { findNode, layoutSteps, MAIN, panelMode, PROJECT_HOME, RIGHT_PANEL, RIGH
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
-import { closeActivePanelTab, readPanel, setPanelMode, updatePanel } from "./panel-tabs.ts"
+import { closeActivePanelTab, readPanel, setPanelMode, showPanelTab, updatePanel } from "./panel-tabs.ts"
 import { afterHeld, afterStart, type ProjectPage, shownAfter } from "./project-page.ts"
 import {
   feed,
@@ -198,7 +198,7 @@ export interface HubItem {
 
 export const showAttention = (item: HubItem): void => {
   setShared(SIGNAL.hubItem, JSON.stringify(item))
-  showHub("attention")
+  showPanelTab("attention")
 }
 
 export const takeHubItem = (): HubItem | null => {
