@@ -1,3 +1,4 @@
+import { Text } from "@vibest/schema/text"
 import {
   type Diff,
   diffOf,
@@ -600,7 +601,11 @@ export default class Changes extends View {
         commenting.went(key, comments)
         showSession(worker, chosen.group)
       } catch (error) {
-        notify({ title: "Couldn't send the comments", body: String(error), level: "error" })
+        notify({
+          title: "Couldn't send the comments",
+          body: Text.firstLine(error instanceof Error ? error.message : String(error)),
+          level: "error",
+        })
       } finally {
         commenting.sending = false
         task.notify()
