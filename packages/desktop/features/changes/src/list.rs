@@ -68,7 +68,7 @@ pub fn rows(changes: &Changes) -> Vec<Row> {
     rows
 }
 
-pub fn view(app: &App, rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
+pub fn view(changes: &Changes, rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
     let (count, k) = (rows.len(), k.clone());
     let rows = Rc::new(rows);
     let keys = rows.clone();
@@ -95,8 +95,8 @@ pub fn view(app: &App, rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    let project = app[&STORE].group().map(|group| group.key.clone());
-    bars.scroll_bar(remember(list, project, LIST))
+    let read = changes.page.read().map(|read| read.key()).unwrap_or_default();
+    bars.scroll_bar(remember(list, read.as_str(), LIST))
 }
 
 fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {

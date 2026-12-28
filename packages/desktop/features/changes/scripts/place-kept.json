@@ -1,5 +1,28 @@
 {
   "fixture": "../state/fixtures/focus.json",
+  "core": [
+    {
+      "address": "t90",
+      "state": "live",
+      "created_ms": 1,
+      "cwd": "/work/film",
+      "title": "film",
+      "pid": 101,
+      "foreground": {
+        "pid": 201,
+        "name": "zsh",
+        "argv": ["zsh"],
+        "cwd": "/work/film"
+      },
+      "labels": {
+        "vibest.runtime": "hc",
+        "vibest.project": "prj_00000000000bFixtureFixture"
+      }
+    }
+  ],
+  "terminals": {
+    "t90": "film % "
+  },
   "programs": [
     {
       "words": ["worktree", "list"],
@@ -134,6 +157,19 @@
     },
     {
       "t": 5.4,
+      "type": "tap",
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90",
+      "wait_s": 2
+    },
+    {
+      "t": 6.4,
+      "type": "wheel",
+      "key": "diff-lines",
+      "dy": -200,
+      "wait_s": 2
+    },
+    {
+      "t": 7.2,
       "type": "tap",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
       "wait_s": 2

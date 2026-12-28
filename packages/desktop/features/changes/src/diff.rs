@@ -12,7 +12,6 @@ use rune_kit::diff::{Annotation, DiffState, parse};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
-use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
@@ -69,7 +68,10 @@ impl Shown {
 pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let (page, shown) = (&app[&CHANGES].page, &app[&CHANGES].diff);
     let open = page.open();
-    let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
+    let Some((open, read, file)) = open.and_then(|open| {
+        let read = page.read()?;
+        Some((open, read, read.file(open)?))
+    }) else {
         let hint = text("Select a file to see its changes")
             .font(TEXT_XS)
             .color(p.muted_foreground);
@@ -137,7 +139,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
             },
         ),
     };
-    let lines = remember_lines(lines, app[&STORE].group().map(|group| group.key.clone()));
+    let lines = remember_lines(lines, read.key().as_str());
     let words = words.map(|(words, tone)| note(text(words).font(TEXT_XS).color(tone).wrap().w_full()).key("diff-note"));
     // It ends the lines, or stands in their place.
     let (instead, after) = match shown.diff.files().is_empty() {
