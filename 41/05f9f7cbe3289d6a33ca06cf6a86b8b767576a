@@ -1,0 +1,47 @@
+walk/model_r31.mjs
+  s_496e594eadb9dd::t_9e799aeac427d6 1-254
+  s_496e594eadb9dd::t_bbcfdff173a1c2 255-303
+walk/ax.py
+  s_496e594eadb9dd::t_9e799aeac427d6 1-43
+.github/workflows/walk-marks.yml
+  s_496e594eadb9dd::t_62add2b08089d8 1-118
+walk/marks.py
+  s_496e594eadb9dd::t_5622a2539cb831 1-198
+walk/pt.py
+  s_496e594eadb9dd::t_9e799aeac427d6 1-53
+walk/setup_r31.sh
+  s_496e594eadb9dd::t_9e799aeac427d6 1-46,65-77
+  s_496e594eadb9dd::t_cf5fe2ba9ac8f9 47-64
+walk/herdr_install.sh
+  s_496e594eadb9dd::t_23499cc4179987 9
+  s_496e594eadb9dd::t_9e799aeac427d6 1-8,10-42
+walk/r31_common.py
+  s_496e594eadb9dd::t_9e799aeac427d6 1-199
+walk/screen_timer.py
+  s_496e594eadb9dd::t_9e799aeac427d6 1-186
+walk/ui.py
+  s_496e594eadb9dd::t_9e799aeac427d6 1-276
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "4105f9f7cbe3289d6a33ca06cf6a86b8b767576a",
+  "prompts": {},
+  "sessions": {
+    "s_496e594eadb9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103a5f9e-9f16-4f69-9112-51e9ff87469e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_23499cc4179987": 42,
+    "t_5622a2539cb831": 42,
+    "t_62add2b08089d8": 42,
+    "t_9e799aeac427d6": 42,
+    "t_cf5fe2ba9ac8f9": 42
+  }
+}
