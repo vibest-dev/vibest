@@ -6,6 +6,8 @@ const SHOWN = 5
 
 type Listed = VibestSession["session"]
 
+export const lastSpoke = (session: Listed): number => session.execution?.endedAt ?? session.activeAt
+
 export const earlierConversations = (
   listed: readonly Listed[],
   running: readonly Listed[],
@@ -19,7 +21,7 @@ export const earlierConversations = (
   )
 
   return Text.cap(
-    ended.sort((a, b) => b.activeAt - a.activeAt),
+    ended.sort((a, b) => lastSpoke(b) - lastSpoke(a)),
     SHOWN,
   ).shown
 }

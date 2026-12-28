@@ -1,3 +1,4 @@
+import { lastSpoke } from "@vibest/state/earlier"
 import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harness-list"
 import { fullName } from "@vibest/state/project-groups"
 import type { StartTask } from "@vibest/state/project-page"
@@ -304,7 +305,7 @@ export default class Start extends View {
           .flex_none()
           .text_size(META)
           .text_color(t.dim)
-          .child(`${harnessVisual(session.harness, this.known).label} · ${relativeTime(session.activeAt, now)}`),
+          .child(`${harnessVisual(session.harness, this.known).label} · ${relativeTime(lastSpoke(session), now)}`),
       )
   }
 
