@@ -16,7 +16,7 @@
     {
       "t": 1.65,
       "type": "tap",
-      "key": "project-menu-right"
+      "key": "tab-menu-open-right"
     },
     {
       "t": 2.35,
@@ -26,8 +26,11 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"project-pane-github.com/acme/vibest\")",
-    "any(.elements[]; .key == \"project-pane-github.com/acme/notebook\")",
-    "any(.elements[]; .key == \"pane-close-github.com/acme/notebook-0\")"
+    "any(.elements[]; .key == \"terminal-panel-github.com/acme/vibest-0\")",
+    "any(.elements[]; .key == \"terminal-panel-github.com/acme/notebook-0\")",
+    "any(.elements[]; .key == \"pane-close-github.com/acme/notebook-0\")",
+    "any(.elements[]; .key == \"split-row-1\" and .itemSelected)",
+    "all(.elements[]; .key != \"project-github.com/acme/notebook\")",
+    "any(.elements[]; .text == \"vibest + notebook\")"
   ]
 }

@@ -138,7 +138,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(message)
         .children(cards)
         .children(list);
-    let project = app[&STORE].group().map_or("", |group| group.key.as_str());
+    let project = app[&STORE].group().map(|group| group.key.clone());
     // Another page of the panel is there at once.
     k.scroll_bar(vibest_ui::reading::remember(at_once(page), project, "library"))
 }

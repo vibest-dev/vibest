@@ -5,11 +5,10 @@ use rune::{Cx, El, Tx, col, text};
 use rune_kit::{ControlSize, Kit};
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
-use vibest_state::agents::pane_of;
 use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
+use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::style::{INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD};
 use vibest_ui::theme::Palette;
 
@@ -26,7 +25,7 @@ pub(super) fn follow_card(app: &mut App, tx: &mut Tx) {
         return;
     };
     if let What::Agent(_) = shown.what {
-        let pane = session_tab_key(&shown.key.0, &shown.key.1);
+        let pane = RowId::session(&shown.key.0, &shown.key.1);
         let lost = (asking.follow)(app, &pane, tx);
         if let Some(shown) = app[&ATTENTION].shown.as_mut().filter(|_| lost.is_some()) {
             shown.lost = lost;
@@ -40,14 +39,14 @@ pub(super) fn asked_by_agent(app: &App, session: &Session) -> Asked {
 }
 
 pub(super) fn asked_by_agent_in(store: &Store, session: &Session) -> Asked {
-    asked(session, store.asked(&pane_of(session)))
+    asked(session, store.asked(&session.key()))
 }
 
 /// The chosen agent: what it asks, the card to answer it with, and the way to it.
 pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, shown: &Shown, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let id = session.id();
-    let pane = pane_of(session);
+    let pane = session.key();
     let asked = asked_by_agent(app, session);
     // The card says what would run or what is asked, and what a yes allows: each stands once.
     let asking = app[&ATTENTION].asking;

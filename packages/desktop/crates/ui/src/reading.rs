@@ -4,12 +4,32 @@ use std::collections::VecDeque;
 
 use rune::{El, ScrollPos};
 use vibest_kernel::{App, Slot};
+use vibest_state::identity::ProjectKey;
 
 const RECENT: usize = 256;
-pub(crate) static POSITIONS: Slot<VecDeque<(String, [f32; 2])>> = Slot::new();
+type Position = ((Owner, String), [f32; 2]);
+pub(crate) static POSITIONS: Slot<VecDeque<Position>> = Slot::new();
 
-pub fn remember(viewport: El, owner: &str, key: &str) -> El {
-    let name = format!("{owner}/{key}");
+#[derive(Clone, PartialEq)]
+pub enum Owner {
+    Project(Option<ProjectKey>),
+    Page(String),
+}
+
+impl From<Option<ProjectKey>> for Owner {
+    fn from(project: Option<ProjectKey>) -> Self {
+        Self::Project(project)
+    }
+}
+
+impl From<&str> for Owner {
+    fn from(page: &str) -> Self {
+        Self::Page(page.into())
+    }
+}
+
+pub fn remember(viewport: El, owner: impl Into<Owner>, key: &str) -> El {
+    let name = (owner.into(), key.to_owned());
     let (lookup, target) = (name.clone(), key.to_owned());
     viewport
         .key(key)

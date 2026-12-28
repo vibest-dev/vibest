@@ -3,7 +3,6 @@
 //! What needs the person, over all projects: the list of the page Attention, and the command that goes to the next.
 
 use vibest_state::focus::{Needed, Waiting, needed, waiting};
-use vibest_state::project_tabs::session_tab_key;
 
 use super::{AskKey, Page, Store, ask_key, open_asks};
 
@@ -39,9 +38,7 @@ impl Store {
         let pane = self.shown_key();
         let ask = selected.filter(|_| self.page == Page::Attention);
         let shown = all.iter().position(|each| match each {
-            Needed::Session(each) => {
-                pane.as_deref() == Some(session_tab_key(each.environment_id(), each.id()).as_str())
-            }
+            Needed::Session(each) => pane.as_ref() == Some(&each.key()),
             Needed::Ask(each) => ask == Some(&ask_key(each.environment_id, each.info)),
         });
         let next = match shown {

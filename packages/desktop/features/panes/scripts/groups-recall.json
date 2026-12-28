@@ -1,0 +1,34 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.2,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.4,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 1.9,
+      "type": "tap",
+      "key": "tab-menu-open-right"
+    },
+    {
+      "t": 2.5,
+      "type": "tap",
+      "key": "session-row-terminal:00000000-0000-4000-8000-000000000001/t90"
+    },
+    {
+      "t": 3,
+      "type": "tap",
+      "key": "split-row-1"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"split-row-1\" and .itemSelected)",
+    "any(.elements[]; .key == \"pane-edge-0\")",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")"
+  ]
+}

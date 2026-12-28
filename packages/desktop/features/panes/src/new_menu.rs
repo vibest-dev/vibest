@@ -8,8 +8,9 @@ use rune_kit::{Kit, MenuEntry, MenuItem};
 use vibest_client::store::{Beside, STORE};
 use vibest_kernel::App;
 use vibest_state::harness::{Availability, harness_view};
+use vibest_state::identity::ProjectKey;
 use vibest_state::model::{EnvironmentPlace, HERE};
-use vibest_state::split_layout::{Side, environment_of};
+use vibest_state::split_layout::Side;
 use vibest_state::start::harness_rows;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
@@ -78,9 +79,9 @@ pub fn harnesses(
 
 /// What a project can open: a terminal or an agent on the machine it starts them on, the same on each other machine it is
 /// on, and the start page. With `to` they open beside a pane, whose machine comes first.
-pub fn entries(app: &App, project: &str, to: Option<&Beside>, k: &Kit) -> Vec<MenuEntry> {
+pub fn entries(app: &App, project: &ProjectKey, to: Option<&Beside>, k: &Kit) -> Vec<MenuEntry> {
     let store = &app[&STORE];
-    let on = to.and_then(|to| environment_of(&to.pane));
+    let on = to.map(|to| to.pane.environment_id());
     let Some((group, at)) = store.group_of(project).zip(store.start_place(project, on)) else {
         return vec![];
     };
@@ -104,7 +105,7 @@ pub fn entries(app: &App, project: &str, to: Option<&Beside>, k: &Kit) -> Vec<Me
         .key("start-with-task")
         .icon(&icons::SQUARE_PEN)
         .on_select({
-            let project = project.to_string();
+            let project = project.clone();
             move |app: &mut App| app[&STORE].open_start(&project, None)
         });
     entries.extend([MenuEntry::Separator, MenuEntry::item(task)]);
@@ -112,8 +113,14 @@ pub fn entries(app: &App, project: &str, to: Option<&Beside>, k: &Kit) -> Vec<Me
 }
 
 /// What the project can open on one machine.
-fn on_machine(app: &App, project: &str, place: &EnvironmentPlace, to: Option<&Beside>, k: &Kit) -> Vec<MenuEntry> {
-    let (project, on) = (project.to_string(), place.environment_id.clone());
+fn on_machine(
+    app: &App,
+    project: &ProjectKey,
+    place: &EnvironmentPlace,
+    to: Option<&Beside>,
+    k: &Kit,
+) -> Vec<MenuEntry> {
+    let (project, on) = (project.clone(), place.environment_id.clone());
     let terminal = MenuItem::new("Terminal")
         .key("new-terminal")
         .icon(&icons::TERMINAL)
@@ -138,7 +145,7 @@ fn on_machine(app: &App, project: &str, place: &EnvironmentPlace, to: Option<&Be
 }
 
 /// Starts an agent in a tab of its own, or beside a pane.
-fn launch(app: &mut App, project: &str, environment_id: &str, harness: &str, to: Option<Beside>) {
+fn launch(app: &mut App, project: &ProjectKey, environment_id: &str, harness: &str, to: Option<Beside>) {
     let failed = format!("Couldn't start {}", harness_label(harness));
     app[&STORE].launch_from_menu(project, environment_id, harness, to, failed);
 }
@@ -150,9 +157,9 @@ pub fn split_with(app: &mut App, side: Side) {
     let Some((group, to)) = store.group().zip(store.beside(side)) else {
         return;
     };
-    let own = environment_of(&to.pane);
+    let own = to.pane.environment_id();
     let mut places: Vec<&EnvironmentPlace> = group.members.iter().map(|member| &member.place).collect();
-    places.sort_by_key(|place| own != Some(place.environment_id.as_str()));
+    places.sort_by_key(|place| own != place.environment_id);
     let is_on_others = places.len() > 1;
     let sections = places.into_iter().map(|place| {
         let machine = machine_label(place);

@@ -100,6 +100,12 @@ pub(crate) fn card(fill: Color, size: f32) -> El {
         .border(0.5, Color::BLACK.alpha(0.15))
 }
 
+/// The part of a project tile visible behind the front one, with no lettering or picture.
+pub fn project_back(name: &str, chose: Option<&str>, size: f32) -> El {
+    let color = chose.unwrap_or_else(|| project_mark(name).color);
+    card(rune::hex(color).unwrap_or(Color::BLACK), size)
+}
+
 /// A project's app icon: its favicon on white when its folder has one on this machine, else its letters on its colour, as
 /// also once the person `chose` a colour.
 pub fn project_tile(app: &App, name: &str, chose: Option<&str>, favicon: Option<&Path>, size: f32) -> El {

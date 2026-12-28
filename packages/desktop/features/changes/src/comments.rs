@@ -409,7 +409,7 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             format!("{machine} · Active {active}{open}")
         });
         let item = MenuItem::new(name)
-            .key(format!("agent-{key}"))
+            .key(format!("agent-{}", session.widget()))
             .lead(tile(row_of(&session.session.harness), SIZE_ICON, None, &k))
             .checked(chosen.as_ref() == Some(&key))
             .on_select(move |app: &mut App| with_page(app, |page, _| page.choose_agent(key.clone())));

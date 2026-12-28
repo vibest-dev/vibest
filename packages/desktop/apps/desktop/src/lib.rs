@@ -21,10 +21,10 @@ use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
 use vibest_ui::parts::LIGHTS_GAP;
 use vibest_ui::prose::copy_selected;
-use vibest_ui::style::{BAR_PAD, EDGE, SIZE_BAR};
+use vibest_ui::style::{BAR_PAD, EDGE, PANE_FRAME, SIZE_BAR};
 use vibest_ui::{look, stories, tile};
 
-const TITLEBAR: f32 = EDGE * 2. + BAR_PAD + SIZE_BAR;
+const TITLEBAR: f32 = PANE_FRAME * 2. + BAR_PAD + SIZE_BAR;
 const TRAFFIC_LIGHTS: (f32, f32) = (EDGE + LIGHTS_GAP, (TITLEBAR - Chrome::TRAFFIC_LIGHT) / 2.);
 
 /// Every part of the app, in the order in which a list shows their commands.
@@ -101,6 +101,18 @@ pub fn run() {
             terminal::panes::ready(app) && tile::ready(app)
         })
         .keep_running();
+    #[cfg(target_os = "macos")]
+    let window = window.on_window(|handle| {
+        use rune_objc::app_kit::NSWindowButton;
+
+        if let Some(window) = handle.native_window()
+            && let Some(native) = rune_host::platform::macos::ns_window(&window)
+            && let Some(close) = native.standard_window_button(NSWindowButton::CloseButton)
+        {
+            let y = (TITLEBAR - close.frame().size.height as f32) / 2.;
+            LIGHTS.set(Some(Titlebar::new(TITLEBAR).traffic_lights(TRAFFIC_LIGHTS.0, y)));
+        }
+    });
     menu_bar::attach(window.handle());
     window.run();
 }
@@ -114,7 +126,17 @@ fn fixture(args: &[String]) -> Result<Option<&Path>, String> {
     Ok(Some(Path::new(file)))
 }
 
+// AppKit's actual button height depends on the SDK the app was linked against.
+#[cfg(target_os = "macos")]
+thread_local! {
+    static LIGHTS: std::cell::Cell<Option<Titlebar>> = const { std::cell::Cell::new(None) };
+}
+
 fn view(app: &App, cx: &mut Cx<App>) -> El {
+    #[cfg(target_os = "macos")]
+    if let Some(titlebar) = LIGHTS.get() {
+        cx.set_titlebar(titlebar);
+    }
     look::wear(app, cx, |cx| {
         let mut over = vec![];
         let page = match stories::shown(app) {

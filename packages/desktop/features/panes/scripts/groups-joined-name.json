@@ -1,0 +1,34 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.25,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.9,
+      "type": "drag",
+      "key": "sidebar-edge",
+      "dx": 100
+    },
+    {
+      "t": 1.5,
+      "type": "secondary-click",
+      "key": "project-github.com/acme/notebook"
+    },
+    {
+      "t": 2.1,
+      "type": "tap",
+      "key": "tab-menu-open-right"
+    },
+    {
+      "t": 2.7,
+      "type": "move",
+      "x": 790,
+      "y": 670
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"split-row-1\") | .rect) as $row | any(.elements[]; .text == \"Draft release notes\" and .rect[1] >= $row[1] and .rect[1] + .rect[3] <= $row[1] + $row[3] and .rect[2] >= 56)"
+  ]
+}

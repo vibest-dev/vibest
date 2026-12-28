@@ -100,7 +100,7 @@ fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
                 with_page(app, list, PullsPage::regroup);
             }
             if !update.states.is_empty() {
-                let project = app[&PULLS].project(id).to_string();
+                let project = app[&PULLS].project(id).clone();
                 app[&STORE].update_panel(&project, |panel| panel.set_pull_states(&update.states));
             }
             changed = true;

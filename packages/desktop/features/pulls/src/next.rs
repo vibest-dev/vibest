@@ -3,7 +3,7 @@
 use rune::{El, Tx, col, row, text};
 use rune_kit::Kit;
 use vibest_client::pulls_page::PullPage;
-use vibest_client::store::{STORE, pane_of};
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::finish::{Errand, PullNext, is_followed};
 use vibest_ui::dialog::ask_first;
@@ -32,8 +32,11 @@ fn go_on(app: &mut App, id: PageId) {
 }
 
 fn ask(app: &mut App, id: PageId, errand: Errand) {
-    let agent = app[&PULLS][id].page.worker(&app[&STORE], &errand).map(pane_of);
-    app[&STORE].send_errand(agent.as_deref(), errand);
+    let agent = app[&PULLS][id]
+        .page
+        .worker(&app[&STORE], &errand)
+        .map(|session| session.key());
+    app[&STORE].send_errand(agent.as_ref(), errand);
 }
 
 /// Has an agent follow the pull request, or says that one does.

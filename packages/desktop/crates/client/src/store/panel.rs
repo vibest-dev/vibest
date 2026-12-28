@@ -5,13 +5,13 @@
 use serde_json::json;
 use vibest_state::changes::{Target, target_of};
 use vibest_state::groups::{ProjectGroup, ProjectMember, active_project_member};
+use vibest_state::identity::ProjectKey;
 use vibest_state::machine_links::is_away;
 use vibest_state::model::Session;
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
 use vibest_state::panel_tabs::{FileMark, FilePull, IssueRef, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
 use vibest_state::pulls::{PullState, github_pull};
-use vibest_state::split_layout::{environment_of, terminal_of};
 use vibest_state::worktrees::{Place, ProjectPlace, holding, place_in};
 
 use super::{Page, PanelMode, Store, launch};
@@ -82,8 +82,8 @@ impl Store {
     fn terminal_place(&self) -> Option<Place> {
         let group = self.group()?;
         let pane = self.tab()?.key();
-        let folder = self.terminals.as_ref()?.folder(terminal_of(&pane)?)?;
-        let there = |member: &&ProjectMember| environment_of(&pane) == Some(member.place.environment_id.as_str());
+        let folder = self.terminals.as_ref()?.folder(pane.address()?)?;
+        let there = |member: &&ProjectMember| pane.environment_id() == member.place.environment_id;
         folder_in(group, &launch::place_of(group.members.iter().find(there)?), folder)
     }
 
@@ -110,7 +110,7 @@ impl Store {
 
     /// The panel of the project on screen.
     pub fn panel(&self) -> &PanelState {
-        let project = self.group().map_or("", |group| group.key.as_str());
+        let project = self.group().map(|group| &group.key);
         project_panel(&self.panels, project, self.has_repositories())
     }
 
@@ -140,16 +140,18 @@ impl Store {
     /// The conversation's share of the room that it and the panel have beside the open sidebar, and how wide it is at least
     /// while the panel keeps its own. Projects beside each other have an edge of the panel of their own.
     pub fn main_share(&self) -> (f32, f32) {
-        let edge = self.group().and_then(|group| self.arrangements.edge(&group.key));
-        edge.unwrap_or((self.main_share, 0.))
+        let Some(split) = self.active_split() else {
+            return (self.main_share, 0.);
+        };
+        (split.share, self.least(split))
     }
 
     pub fn sidebar_open(&self) -> bool {
-        self.sidebar_open
+        self.sidebar.open
     }
 
     pub fn sidebar_width(&self) -> f32 {
-        self.sidebar_width
+        self.sidebar.width
     }
 
     /// Shows a page or a file in the panel of the project on screen. A file that is not kept gives way to the next one.
@@ -163,7 +165,6 @@ impl Store {
             PanelMode::Hidden => PanelMode::Split,
             mode => mode,
         };
-        self.page = Page::Project(project);
     }
 
     /// Opens a file at these lines.
@@ -243,7 +244,7 @@ impl Store {
     }
 
     /// The project of a session, its part of it, and the folder it works in, where there is a repository.
-    fn works_in(&self, session: &Session) -> Option<(String, StartPlace, Place)> {
+    fn works_in(&self, session: &Session) -> Option<(ProjectKey, StartPlace, Place)> {
         let mut groups = self.groups.iter();
         let group = groups.find(|group| group.sessions.iter().any(|each| each.key() == session.key()))?;
         let member = active_project_member(group, Some(session)).filter(|member| member.has_repositories())?;
@@ -267,12 +268,12 @@ impl Store {
     }
 
     /// Changes the panel of a project; the views hear of it only when something is different.
-    pub fn update_panel(&mut self, project: &str, change: impl FnOnce(&mut PanelState)) {
-        let before = project_panel(&self.panels, project, self.has_repositories());
+    pub fn update_panel(&mut self, project: &ProjectKey, change: impl FnOnce(&mut PanelState)) {
+        let before = project_panel(&self.panels, Some(project), self.has_repositories());
         let mut panel = before.clone();
         change(&mut panel);
         if panel != *before {
-            self.panels.insert(project.into(), panel);
+            self.panels.insert(project.clone(), panel);
         }
     }
 
@@ -308,17 +309,21 @@ impl Store {
     }
 
     pub fn set_main_share(&mut self, share: f32) {
-        let project = self.group().map(|group| group.key.clone());
-        if !project.is_some_and(|project| self.arrangements.set_share(&project, share)) {
+        if let Some(row) = self.focused_row().cloned()
+            && let Some(split) = self.splits.at(&row)
+        {
+            split.share = share;
+            split.makes_room = false;
+        } else {
             self.main_share = share;
         }
     }
 
     pub fn toggle_sidebar(&mut self) {
-        self.sidebar_open = !self.sidebar_open;
+        self.sidebar.open = !self.sidebar.open;
     }
 
     pub fn set_sidebar_width(&mut self, width: f32) {
-        self.sidebar_width = width.round().clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+        self.sidebar.width = width.round().clamp(SIDEBAR_MIN, SIDEBAR_MAX);
     }
 }

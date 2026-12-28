@@ -23,6 +23,6 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000018FixtureFixture\" and .label == \"Pi · Docs\")",
-    "all(.elements[]; .key != \"question-name\")"
+    "all(.elements[]; .key != \"edit-sidebar-name\")"
   ]
 }

@@ -61,10 +61,18 @@ fn a_step_whose_agent_is_queued_waits() {
         address: None,
         status: AgentStatus::Unknown,
         branch: String::new(),
+        away: false,
     };
     let mut step = run("a", "running", 1).steps.remove(0);
     step.status = Status::Running;
     assert_eq!(StepState::of(&step, Some(&agent)), StepState::Waiting);
+    let mut away = agent.clone();
+    away.session.state = vibest_api::types::SessionState::Running;
+    away.status = AgentStatus::Blocked;
+    away.away = true;
+    let stands = StepState::of(&step, Some(&away));
+    assert_eq!(stands, StepState::Away);
+    assert_eq!(counts(&[stands]), []);
 }
 
 #[test]

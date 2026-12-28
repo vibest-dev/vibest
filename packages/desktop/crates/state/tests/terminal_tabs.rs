@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 use vibest_state::groups::{ProjectGroup, ProjectMember};
+use vibest_state::identity::ProjectKey;
 use vibest_state::model::{AgentStatus, EnvironmentPlace, Project};
 use vibest_state::project_tabs::LiveTerminal;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers, labels};
@@ -26,7 +27,7 @@ fn member(environment_id: &str, machine: Option<&str>, project_id: &str) -> Proj
 /// One project, here and on the studio.
 fn shop() -> [ProjectGroup; 1] {
     [ProjectGroup {
-        key: "shop".into(),
+        key: ProjectKey::repository("shop"),
         label: "shop".into(),
         name: "shop".into(),
         machine: None,
@@ -56,7 +57,7 @@ fn notice(terminals: &mut CoreTerminals, kind: &str, terminal: &str, data: Value
 fn listed(environment_id: &str, address: &str, title: &str) -> LiveTerminal {
     LiveTerminal {
         environment_id: environment_id.into(),
-        project_key: "shop".into(),
+        project_key: ProjectKey::repository("shop"),
         terminal_id: address.into(),
         title: title.into(),
         session_id: None,
@@ -161,10 +162,10 @@ fn an_agent_is_pinned_by_a_label_of_its_terminal() {
     let mut of_session = labels(SHOP);
     of_session["vibest.session"] = "ses_1".into();
     terminals.put(&record("t1", 1, of_session.clone()));
-    assert!(!terminals.pinned("ses_1"));
+    assert_eq!(terminals.terminal_pinned("t1"), Some(false));
     of_session["herdr.pinned"] = "1".into();
     assert!(notice(&mut terminals, "labels", "t1", json!({ "labels": of_session })));
-    assert!(terminals.pinned("ses_1"));
+    assert_eq!(terminals.terminal_pinned("t1"), Some(true));
 }
 
 #[test]
@@ -220,7 +221,7 @@ fn a_terminal_keeps_its_number_and_a_new_one_takes_the_lowest_that_is_free() {
     );
 
     let gone = listed("here", "t1", "").key();
-    numbers.retain(|pane| pane != gone);
+    numbers.retain(|pane| *pane != gone);
     terminals.put(&record("t4", 4, labels(SHOP)));
     assert_eq!(
         titles(&terminals, &mut numbers),

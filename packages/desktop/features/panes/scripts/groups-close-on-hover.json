@@ -11,7 +11,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"close-session-row-terminal:00000000-0000-4000-8000-000000000001/t90\")",
+    "all(.elements[]; .key != \"close-session-row-terminal:00000000-0000-4000-8000-000000000001/t90\")",
     "all(.elements[]; .key != \"close-session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\")"
   ]
 }

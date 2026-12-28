@@ -5,6 +5,7 @@
 
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Command};
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::split_layout::Side;
 
 use crate::{close, is_awaited, new_menu, split, tabs, typed_into};
@@ -75,21 +76,25 @@ pub fn register(app: &mut Builder) {
 
 /// The commands of the panes of the tab on screen.
 fn panes(app: &mut Builder) {
-    let has_pane = |app: &App| !is_awaited(app) && app[&STORE].shown_layout().is_some();
+    let right = |app: &App| !is_awaited(app) && app[&STORE].can_split(Side::Right, app[&crate::PANES].room);
+    let down = |app: &App| !is_awaited(app) && app[&STORE].can_split(Side::Down, app[&crate::PANES].room);
     let commands = [
         Command::new("pane.split-right", "Split right", |app, _| {
             app[&STORE].split(Side::Right)
-        }),
-        Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)),
+        })
+        .when(right),
+        Command::new("pane.split-down", "Split down", |app, _| app[&STORE].split(Side::Down)).when(down),
         Command::new(new_menu::RIGHT_WITH, "Split right with…", |app, _| {
             new_menu::split_with(app, Side::Right);
-        }),
+        })
+        .when(right),
         Command::new(new_menu::DOWN_WITH, "Split down with…", |app, _| {
             new_menu::split_with(app, Side::Down);
-        }),
+        })
+        .when(down),
     ];
     for command in commands {
-        app.command(command.when(has_pane));
+        app.command(command);
     }
     let chat = Command::new("pane.toggle-chat", "Switch between terminal and chat", |app, _| {
         if let Some(pane) = session_pane(app) {
@@ -135,12 +140,12 @@ fn panes(app: &mut Builder) {
 }
 
 /// The pane with the keyboard, when it shows a session.
-fn session_pane(app: &App) -> Option<String> {
+fn session_pane(app: &App) -> Option<RowId> {
     typed_into(app).filter(|pane| !is_awaited(app) && app[&STORE].has_chat(pane))
 }
 
 /// The pane with the keyboard, when it shows an agent that a listed session started.
-fn shown_helper(app: &App) -> Option<String> {
+fn shown_helper(app: &App) -> Option<RowId> {
     let pane = app[&STORE].shown_key().filter(|_| !is_awaited(app))?;
     app[&STORE].parent_of(&pane).map(|_| pane)
 }
@@ -159,10 +164,10 @@ fn move_by(name: &str, label: &str, by: isize) -> Command {
     })
 }
 
-fn shown_project(app: &App) -> Option<String> {
+fn shown_project(app: &App) -> Option<ProjectKey> {
     Some(app[&STORE].group()?.key.clone())
 }
 
-fn shown_tab(app: &App) -> Option<String> {
+fn shown_tab(app: &App) -> Option<RowId> {
     Some(app[&STORE].tab()?.key())
 }

@@ -5,11 +5,11 @@ use vibest_api::{Client, Target};
 use vibest_state::asked::{Ask, asks};
 use vibest_state::focus::Waiting;
 use vibest_state::fresh::Fresh;
+use vibest_state::identity::RowId;
 use vibest_state::model::is_disconnected;
-use vibest_state::split_layout::environment_of;
 use vibest_state::watch::News;
 
-use super::{Change, Store, pane_of};
+use super::{Change, Store};
 
 /// What an agent asks, as it was read last.
 #[derive(Default)]
@@ -20,18 +20,18 @@ pub(super) struct Asked {
 
 impl Store {
     /// What the agent in a pane asks; None until it was read, and when its harness does not tell it.
-    pub fn asked(&self, pane: &str) -> Option<&Ask> {
+    pub fn asked(&self, pane: &RowId) -> Option<&Ask> {
         self.all_asked(pane).first()
     }
 
     /// All of it, the oldest first.
-    pub fn all_asked(&self, pane: &str) -> &[Ask] {
+    pub fn all_asked(&self, pane: &RowId) -> &[Ask] {
         self.asked.get(pane).map_or(&[], |asked| &asked.asks)
     }
 
     /// Whether `read_asked` has something to do.
     pub fn has_unread_asked(&self) -> bool {
-        let is_unread = |pane: &String| self.asked.get(pane).is_none_or(|asked| asked.fresh.is_wanted());
+        let is_unread = |pane: &RowId| self.asked.get(pane).is_none_or(|asked| asked.fresh.is_wanted());
         let panes = self.waiting_panes();
         // What an agent that waits no more has asked is to be forgotten.
         panes.iter().any(is_unread) || self.asked.keys().any(|pane| !self.keeps_asked(&panes, pane))
@@ -72,15 +72,15 @@ impl Store {
     }
 
     /// A machine that is away says nothing: what its agents asked stays as it was, not closed.
-    fn keeps_asked(&self, panes: &[String], pane: &str) -> bool {
-        let is_away = environment_of(pane).is_some_and(|on| is_disconnected(&self.snapshot.state, on));
+    fn keeps_asked(&self, panes: &[RowId], pane: &RowId) -> bool {
+        let is_away = is_disconnected(&self.snapshot.state, pane.environment_id());
         is_away || panes.iter().any(|waiting| waiting == pane)
     }
 
-    fn waiting_panes(&self) -> Vec<String> {
+    fn waiting_panes(&self) -> Vec<RowId> {
         let waiting = self.waiting().into_iter();
         let agents = waiting.filter_map(|each| match each {
-            Waiting::Agent { session, .. } => Some(pane_of(session)),
+            Waiting::Agent { session, .. } => Some(session.key()),
             Waiting::Item(_) => None,
         });
         agents.collect()
@@ -92,9 +92,9 @@ impl Store {
         self.work.follow(|wake| {
             Box::pin(async move {
                 loop {
-                    let has_changed: Box<dyn Fn(&str) -> bool + Send> = match news.recv().await {
-                        Ok(News::Asked(of)) => Box::new(move |pane| pane == of),
-                        Ok(News::Connected(on)) => Box::new(move |pane| environment_of(pane) == Some(on.as_str())),
+                    let has_changed: Box<dyn Fn(&RowId) -> bool + Send> = match news.recv().await {
+                        Ok(News::Asked(of)) => Box::new(move |pane| *pane == of),
+                        Ok(News::Connected(on)) => Box::new(move |pane| pane.environment_id() == on),
                         Ok(_) => continue,
                         Err(RecvError::Lagged(_)) => Box::new(|_| true),
                         Err(RecvError::Closed) => return,

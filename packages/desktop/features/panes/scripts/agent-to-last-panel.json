@@ -32,6 +32,6 @@
     "all(.elements[]; .key != \"peek-open\")",
     "all(.elements[]; .key != \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\")",
     "first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000017FixtureFixture\") | .rect[1]) > first(.elements[] | select(.key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[1])",
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\" and .itemSelected)"
+    "any(.elements[]; .key == \"split-row-1\" and .itemSelected)"
   ]
 }

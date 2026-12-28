@@ -2,6 +2,7 @@
 //! the person wrote. Projects beside each other have one each; what the person chose is the same for all.
 
 use std::collections::BTreeSet;
+use vibest_state::identity::{Field, ProjectKey};
 
 use vibest_api::types::{
     AgentPageDataItem as Role, EntryLaunchInput, EntryLaunchInputFilesItem, EntryLaunched, HarnessModel, SessionModel,
@@ -10,7 +11,7 @@ use vibest_api::{Error, Target};
 use vibest_state::composer::Letter;
 use vibest_state::harness::harness_view;
 use vibest_state::runs::starts;
-use vibest_state::start::{chosen_harness, names, start_key, start_project, with_task};
+use vibest_state::start::{chosen_harness, names, with_task};
 
 use super::Store;
 use super::chat::files;
@@ -18,17 +19,14 @@ use super::launch::Task;
 
 impl Store {
     /// What the field of the start page in use is kept under.
-    pub fn start_key(&self) -> Option<String> {
-        Some(start_key(&self.start().and(self.group())?.key))
-    }
-
-    /// The project whose start page has its field under this key; None for a pane, and once the page is closed.
-    pub(super) fn started_in<'a>(&self, key: &'a str) -> Option<&'a str> {
-        start_project(key).filter(|project| self.start_page(project).is_some())
+    pub fn start_field(&self) -> Option<Field> {
+        Some(Field::Start {
+            project: self.start().and(self.group())?.key.clone(),
+        })
     }
 
     /// The harness that starts: the one the person chose last, when it can on the page's machine.
-    pub fn start_harness(&self, project: &str) -> Option<String> {
+    pub fn start_harness(&self, project: &ProjectKey) -> Option<String> {
         let view = harness_view(&self.snapshot.state, &self.start_page(project)?.place.environment_id);
         let harness = chosen_harness(&view.harnesses, self.chosen.harness.as_deref())?;
         Some(harness.id.clone())
@@ -39,32 +37,32 @@ impl Store {
     }
 
     /// The roles that an agent can have on the page's machine.
-    pub fn roles(&self, project: &str) -> &[Role] {
+    pub fn roles(&self, project: &ProjectKey) -> &[Role] {
         let page = self.start_page(project);
         let roles = page.and_then(|start| self.roles.get(&start.place.environment_id));
         roles.map_or(&[], Vec::as_slice)
     }
 
     /// The role the person chose last, when that machine has it.
-    pub fn start_role(&self, project: &str) -> Option<&Role> {
+    pub fn start_role(&self, project: &ProjectKey) -> Option<&Role> {
         let chosen = self.chosen.role.as_deref()?;
         self.roles(project).iter().find(|role| role.agent_id == chosen)
     }
 
-    pub fn choose_role(&mut self, project: &str, role: Option<&str>) {
+    pub fn choose_role(&mut self, project: &ProjectKey, role: Option<&str>) {
         let mut roles = self.roles(project).iter();
         let role = roles.find(|each| Some(each.agent_id.as_str()) == role).cloned();
         self.chosen.take_role(role.as_ref());
     }
 
-    pub(super) fn choose_start_model(&mut self, project: &str, provider: Option<String>, model: String) {
+    pub(super) fn choose_start_model(&mut self, project: &ProjectKey, provider: Option<String>, model: String) {
         if let Some(harness) = self.start_harness(project) {
             self.chosen.take_model(&harness, provider, model);
         }
     }
 
     /// What the agent of a start page will run with, and the models of its harness.
-    pub(super) fn start_runs(&self, project: &str) -> Option<(Option<SessionModel>, &[HarnessModel])> {
+    pub(super) fn start_runs(&self, project: &ProjectKey) -> Option<(Option<SessionModel>, &[HarnessModel])> {
         let on = self.start_page(project)?.place.environment_id.clone();
         let harness = self.start_harness(project)?;
         let (provider, model) = self.chosen.runs(&harness);
@@ -124,14 +122,14 @@ impl Store {
     }
 
     /// Why the harness that was started last from the start page of a project did not.
-    pub fn start_refusal(&self, project: &str) -> Option<(&str, &str)> {
+    pub fn start_refusal(&self, project: &ProjectKey) -> Option<(&str, &str)> {
         let (harness, why) = self.start_page(project)?.refused.as_ref()?;
         Some((harness.as_str(), why.as_str()))
     }
 
     /// Starts an agent with what is in the field of a start page, linked to the issue that it was begun for. It comes
     /// back into the field when the agent does not start.
-    pub(super) fn start_agent(&mut self, project: &str, letter: Letter) -> Result<(), Letter> {
+    pub(super) fn start_agent(&mut self, project: &ProjectKey, letter: Letter) -> Result<(), Letter> {
         let page = self.start_page(project).filter(|_| self.starting_in(project).is_none());
         let on = page.map(|start| start.place.environment_id.clone());
         let Some((on, harness)) = on.zip(self.start_harness(project)) else {
@@ -158,7 +156,7 @@ impl Store {
         };
         let written = letter.clone();
         let then = {
-            let (project, on) = (project.to_string(), on.clone());
+            let (project, on) = (project.clone(), on.clone());
             move |store: &mut Self, answer: Result<EntryLaunched, Error>| match answer {
                 Ok(launched) => {
                     store.begun.remove(&project);
@@ -170,7 +168,7 @@ impl Store {
                     if let Some(start) = store.start_mut(&project) {
                         start.refused = Some((harness, error.message()));
                     }
-                    store.give_back(&start_key(&project), letter);
+                    store.returned.push((Field::Start { project }, letter));
                 }
             }
         };

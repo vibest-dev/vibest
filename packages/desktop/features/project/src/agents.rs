@@ -9,7 +9,7 @@ use vibest_client::live::now;
 use vibest_client::model::label_of;
 use vibest_client::settings::Helpers;
 use vibest_client::settings::files::FILES;
-use vibest_client::store::{STORE, Store, pane_of};
+use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::agent_tree::{AgentFolds, AgentRow, Earlier, agent_tree, need_you};
 use vibest_state::focus::first_branch;
@@ -41,7 +41,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let folds: AgentFolds = store.kept(FOLDS).unwrap_or_default();
     let start_folded = app[&FILES].settings().helpers == Helpers::Folded;
     let is_folded = |s: &Session| folds.is_folded(s, start_folded);
-    let is_pinned = |s: &Session| store.terminals().is_some_and(|core| core.pinned(s.id()));
+    let is_pinned = |s: &Session| store.pinned(&s.key()) == Some(true);
     let mut list = col().label("Agents").padding(EDGE).gap(SPACING_1);
     if let Some((group, data)) = store.group().zip(store.project()) {
         let rows = agent_tree(&data.agents, is_pinned, is_folded);
@@ -61,7 +61,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         list = list.children(empty).children(rows.iter().map(|row| {
             let indent = row.depth as f32 * SPACING_4;
             let place = col()
-                .key(format!("under-{}", row.card.session.key()))
+                .key(format!("under-{}", row.card.session.widget()))
                 .w_full()
                 .pl(indent);
             place
@@ -78,11 +78,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             row().px(LIST_ROW_PADDING).child(note)
         }));
     }
-    let note = (!state.note.is_empty()).then(|| {
-        let note = text(state.note.as_str())
-            .font(TEXT_XS)
-            .color(p.muted_foreground)
-            .truncate();
+    let note = store.snapshot().note();
+    let note = (!note.is_empty()).then(|| {
+        let note = text(note).font(TEXT_XS).color(p.muted_foreground).truncate();
         row()
             .h(LIST_ROW_HEIGHT)
             .px(EDGE + LIST_ROW_PADDING)
@@ -142,7 +140,7 @@ fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
 fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
     let item = &row_of.card;
     let s = &item.session;
-    let key = s.key();
+    let key = s.widget();
     let status = if s.is_live() {
         shown_status(s)
     } else {
@@ -159,7 +157,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         None if !s.is_live() => "Ended",
         word => word.unwrap_or("Idle"),
     };
-    let word = text(word).font(TEXT_XS).color(tone(status, p));
+    let word = (!s.away).then(|| text(word).font(TEXT_XS).color(tone(status, p)));
     let pin = icon(&icons::PIN, SIZE_ICON_XS).color(p.muted_foreground);
     let since = relative_time(Some(s.active_at() as i64), now());
     let first = row()
@@ -172,7 +170,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         .children(row_of.pinned.then_some(pin))
         .children(item.role.as_deref().map(|role| attribute(role, p)))
         .child(spacer())
-        .child(row().center_y().gap(INLINE_GAP_TIGHT).children(mark).child(word))
+        .child(row().center_y().gap(INLINE_GAP_TIGHT).children(mark).children(word))
         .child(text(since).font(TEXT_XS).color(p.muted_foreground));
     let branch = first_branch(&s.branch);
     let machine = (!s.local).then(|| {
@@ -198,6 +196,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
             let second = row().w_full().center_y().gap(INLINE_GAP).children(second);
             second.key("agent-about")
         }));
+    let card = card.opacity(if s.away { 0.6 } else { 1.0 });
     let session = s.clone();
     let card = card.on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
         open_menu(app, &session, press.x, press.y);
@@ -220,7 +219,7 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
 
 /// Whether a click has a conversation to show: one that is starting has no terminal yet.
 pub(crate) fn can_open(store: &Store, s: &Session) -> bool {
-    !s.is_live() || s.address.is_some() || store.has_place(&pane_of(s))
+    !s.is_live() || s.address.is_some() || store.has_place(&s.key())
 }
 
 fn attribute(words: &str, p: &Palette) -> El {
@@ -246,7 +245,7 @@ fn fold_button(row: &AgentRow, k: &Kit, p: &Palette) -> El {
         true => "Show the agents under it",
         false => "Hide the agents under it",
     };
-    let name = format!("agent-fold-{key}");
+    let name = format!("agent-fold-{}", row.card.session.widget());
     let fold = move |app: &mut App| {
         let store = &mut app[&STORE];
         let mut folds: AgentFolds = store.kept(FOLDS).unwrap_or_default();
