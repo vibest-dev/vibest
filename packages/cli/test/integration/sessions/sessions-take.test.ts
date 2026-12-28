@@ -676,6 +676,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.lengthOf(user.messageIds, 1)
       const personal = (yield* sessionStore.acceptClaim(entryId, user.messageIds))!
       yield* sessionStore.closeExecution(entryId, personal, "completed", {})
+      yield* TestClock.adjust("5 minutes")
 
       for (const start of [0, 3, 6, 9]) {
         assert.strictEqual(yield* inbox.wait(entryId, undefined), "ready")
@@ -731,6 +732,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.strictEqual(first.content, "from the user\n\n2 more messages wait.")
       const execution = (yield* sessionStore.acceptClaim(entryId, first.messageIds))!
       yield* sessionStore.closeExecution(entryId, execution, "completed", {})
+      yield* TestClock.adjust("5 minutes")
       const second = (yield* inbox.take(entryId, undefined))!
       assert.lengthOf(second.messageIds, 2)
       assert.include(second.content, "a question")

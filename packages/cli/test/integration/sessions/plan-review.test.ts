@@ -16,6 +16,7 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Clock, Effect } from "effect"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 
 const PLAN = "1 artifact · /artifact to review"
 
@@ -62,7 +63,7 @@ const planWaits = (terminal: string) =>
 
 describe.concurrent("a plan that waits after its turn", () => {
   test(
-    "what the person writes is typed as the answer; another agent's message waits for the end of the answered turn",
+    "what the person writes is typed as the answer; another agent's message waits until the person has been quiet",
     Effect.gen(function* () {
       const terminal = "test/plan-answer"
       const { id, herdr, sessions, typed } = yield* planWaits(terminal)
@@ -86,6 +87,8 @@ describe.concurrent("a plan that waits after its turn", () => {
       yield* herdr.updateAgent(terminal, (agent) => ({ ...agent, status: "idle", screen: "" }))
       yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
       yield* sessions.check(id)
+      assert.lengthOf(yield* typed, 1)
+      yield* TestClock.adjust("5 minutes")
       const [, mail] = yield* until(typed, (all) => all.length > 1)
       assert.include(mail!.text, "mail of an agent")
       assert.isUndefined(mail!.force)

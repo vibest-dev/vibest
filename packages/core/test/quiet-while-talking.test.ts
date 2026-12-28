@@ -125,6 +125,7 @@ describe("while the person talks with a main agent", () => {
         assert.deepStrictEqual(yield* takes(LEAD), ["half done", "built", 2])
         yield* inbox.sendOnce(LEAD, "stop that", from(OTHER), undefined, "steer")
         assert.deepStrictEqual(yield* takes(LEAD), ["stop that", 2])
+        yield* TestClock.adjust("1 second")
         yield* send({ type: "user" }, "thanks")
         assert.deepStrictEqual(yield* takes(LEAD), ["thanks", 2])
         yield* send(from(ASKED), "one more word")
