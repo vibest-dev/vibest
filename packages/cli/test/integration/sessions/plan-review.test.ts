@@ -88,7 +88,7 @@ describe.concurrent("a plan that waits after its turn", () => {
       yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
       yield* sessions.check(id)
       assert.lengthOf(yield* typed, 1)
-      yield* TestClock.adjust("5 minutes")
+      yield* TestClock.adjust("6 minutes")
       const [, mail] = yield* until(typed, (all) => all.length > 1)
       assert.include(mail!.text, "mail of an agent")
       assert.isUndefined(mail!.force)

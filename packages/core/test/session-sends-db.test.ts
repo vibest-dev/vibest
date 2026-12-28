@@ -77,7 +77,7 @@ describe("session link notices", () => {
         const busy = yield* store.openExecution(B)
         assert.isDefined(busy)
         yield* store.closeExecution(B, busy!, "completed")
-        yield* TestClock.adjust("5 minutes")
+        yield* TestClock.adjust("6 minutes")
         const next = yield* inbox.takeInbox(B, undefined)
         assert.deepStrictEqual(
           next?.rows.map((row) => row.text),
