@@ -17,11 +17,8 @@ npx wrangler@4.177.0 dev                # in apps/website, after a build: the si
 
 ## Cloudflare
 
-`wrangler.jsonc` describes one Worker with static files, at `vibest.dev` and `www.vibest.dev`. Cloudflare sends the files
-of `dist/client` itself, and `404.html` for an address that does not exist.
-
-`worker.ts` runs only for `/media/*`. Static files answer a request for a part of a file with the whole file, and Safari
-asks for parts when it plays a film, so the Worker cuts the part out. One file may have at most 25 MB.
+`wrangler.jsonc` describes one Worker with static files only, at `vibest.dev` and `www.vibest.dev`. Cloudflare sends the
+files of `dist/client`, and `404.html` for an address that does not exist.
 
 Workers Builds deploys every change of `main`. Its settings are in the Cloudflare dashboard:
 
