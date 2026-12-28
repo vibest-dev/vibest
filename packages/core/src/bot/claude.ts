@@ -158,7 +158,16 @@ export const make = Effect.gen(function* () {
       return lastText
     }
 
-    return messages.findLast((row) => whoseWords(row) === "bot")?.text ?? ""
+    const sent = messages.filter((row) => whoseWords(row) === "bot")
+
+    if (lastText !== "")
+      yield* Effect.logInfo("the last text of a bot stayed hidden", {
+        "session.id": id,
+        "execution.id": execution,
+        sent: sent.length,
+      })
+
+    return sent.at(-1)?.text ?? ""
   })
 
   const converse = Effect.fn("BotClaude.converse")(function* ({ id, process, pid, first, write }: Talk) {
