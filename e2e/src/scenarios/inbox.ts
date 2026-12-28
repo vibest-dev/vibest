@@ -566,19 +566,9 @@ const checks: ReadonlyArray<Check> = [
             throw e
           })
           report.push(`=== fake model answered ${status}; the starting agent received:`, notice()!)
+          const reason = status === "500" ? "API Error: 500 Internal server error" : "API Error: Request rejected (429)"
+          expect(notice()!.includes(`ended its execution with an error: ${reason}`), `no reason in: ${notice()}`)
         }
-
-        const dir = path.join(w.root, "claude-inbox", "projects")
-
-        for (const name of await fs.readdir(dir, { recursive: true }))
-          if (name.endsWith(".jsonl"))
-            report.push(
-              `=== transcript ${name}`,
-              ...(await fs.readFile(path.join(dir, name), "utf8"))
-                .split("\n")
-                .filter((line) => line.includes("API Error") || line.includes("isApiErrorMessage"))
-                .map((line) => line.slice(0, 1_500)),
-            )
       } finally {
         report.push(`requests answered: ${seen.join(",")}`)
         await fs.writeFile("/tmp/proof.txt", report.join("\n"))

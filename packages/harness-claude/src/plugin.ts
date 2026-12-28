@@ -7,6 +7,7 @@ import type { On, PermissionRequestDecision, Register, ToolCallInput } from "cla
 import * as Predicate from "effect/Predicate"
 
 import { type Asked, isDecision, judged, type SubagentCall } from "./asks.ts"
+import { errorFailure, refusalFailure } from "./failure.ts"
 import { errorOf, type Json, member, parse } from "./json.ts"
 import { type Host, nativeHost } from "./native-host.ts"
 import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
@@ -61,12 +62,6 @@ const timeout = <T>(promise: Promise<T>, ms: number, after: Host["after"]) =>
     )
   })
 
-const refusalFailure = (refusal: { readonly category: string | null; readonly explanation: string | null }) => {
-  const why = [refusal.category, refusal.explanation].filter((x) => x !== null && x !== "").join(": ")
-
-  return `refusal: ${why || "the model refused to answer"}`
-}
-
 type Queued = { readonly text: string; readonly origin: string; readonly over: string; readonly taken?: Taken }
 
 const LAUNCH_TURN = "launch"
@@ -100,6 +95,7 @@ export function register(on: On) {
   let states: Promise<void> = Promise.resolve()
   let printed: string | undefined
   let notCompacted: string | undefined
+  let writtenError: string | undefined
   let initialPending: number | undefined
   let launchOpen = true
   let turnSeen = false
@@ -664,11 +660,33 @@ export function register(on: On) {
     return result
   })
 
+  on("session.compact", async ($, e, next) => {
+    if (e.agentId !== undefined || e.trigger === "precompute") return next(e)
+    const host = nativeHost($)
+
+    if (!(await identity(host).catch(() => undefined))) return next(e)
+
+    const say = (running: boolean) =>
+      void inOrder(() => report(host, hookRoute("claude", "prompt"), { type: "compaction", running }))
+
+    say(true)
+
+    try {
+      return await next(e)
+    } catch (cause) {
+      notCompacted = messageOf(cause)
+      throw cause
+    } finally {
+      say(false)
+    }
+  })
+
   on("turn.start", async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
     const host = nativeHost($)
     turnSeen = true
     running = e.turnId
+    writtenError = undefined
     void abortInterrupted(host)
 
     if (woke) {
@@ -737,10 +755,8 @@ export function register(on: On) {
     return next(e)
   })
 
-  let stopFailure: unknown
-
-  on("classic.StopFailure", async (_$, event, next) => {
-    stopFailure = event
+  on("classic.StopFailure", (_$, event, next) => {
+    if (event.agent_id === undefined) writtenError = event.last_assistant_message
 
     return next(event)
   })
@@ -748,6 +764,8 @@ export function register(on: On) {
   on("turn.complete", async ($, event, next) => {
     if (event.agentId === undefined) {
       const host = nativeHost($)
+      const written = writtenError
+      writtenError = undefined
       const who = await identity(host).catch(() => undefined)
       running = undefined
       live?.clear()
@@ -772,11 +790,7 @@ export function register(on: On) {
             reply: event.answer,
             ...(event.reason === "aborted" && { interrupted: true }),
             ...(event.reason === "refusal" && { failure: refusalFailure(event.refusal) }),
-            ...(event.reason === "error" && {
-              failure: rateLimits?.some((limit) => limit.percentUsed >= 100)
-                ? "usage limit reached"
-                : `DEBUG ${JSON.stringify(stopFailure ?? "no StopFailure before the report")}`,
-            }),
+            ...(event.reason === "error" && { failure: errorFailure(written, rateLimits) }),
             ...(executionId !== undefined && { executionId }),
             ...(own && { own }),
             ...(rateLimits !== undefined && { rateLimits }),
