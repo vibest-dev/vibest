@@ -3,7 +3,7 @@
 //!
 //! How the interface looks: the person's colours, fonts and zoom on every control of Rune's kit.
 
-use rune::{Color, ColorScheme, Cx, El, Shadow, Spring, Tx};
+use rune::{Color, ColorScheme, Cx, El, Icon, Shadow, Spring, Tx};
 use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, CheckboxMetrics, FieldMetrics, FocusRingMetrics,
     IconButtonLook, IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus,
@@ -146,6 +146,19 @@ fn line(color: Color) -> Shadow {
     }
 }
 
+/// Our icon for one that the kit does not let us choose: on a number field, under an enlarged picture and in a diff. By
+/// name, since the kit keeps those of a diff to itself.
+pub(crate) fn instead_of(icon: &Icon) -> Option<&'static Icon> {
+    match icon.name {
+        "kit-minus" => Some(&icons::MINUS),
+        "kit-plus" | "kit-diff-plus" => Some(&icons::PLUS),
+        "kit-diff-expand-up" => Some(&icons::CHEVRON_UP),
+        "kit-diff-expand-down" => Some(&icons::CHEVRON_DOWN),
+        "kit-diff-expand-all" => Some(&icons::UNFOLD),
+        _ => None,
+    }
+}
+
 /// Rune's kit in the colours, sizes and times of the client.
 fn kit(p: &Palette) -> Kit {
     let seed = PaletteSeed {
@@ -174,10 +187,11 @@ fn kit(p: &Palette) -> Kit {
     k.motion.control = Spring::new(motion::BASE, 0.0);
     k.motion.overlay = Spring::new(motion::BASE, 0.0);
     k.motion.disclosure = Spring::new(motion::SLOW, 0.0);
-    // What the kit draws where our icons stand: in a menu, on a select, on a folder of a tree and beside a refusal.
+    // What the kit draws where our icons stand: in a menu, on a select, on a folder of a tree, beside a refusal and under
+    // an enlarged picture.
     (k.glyph.check_small, k.glyph.caret_right) = (&icons::CHECK, &icons::CHEVRON_RIGHT);
     (k.glyph.chevron_down, k.glyph.chevron_up) = (&icons::CHEVRON_DOWN, &icons::CHEVRON_UP);
-    k.glyph.circle_x = &icons::CIRCLE_X;
+    (k.glyph.circle_x, k.glyph.close, k.glyph.dash) = (&icons::CIRCLE_X, &icons::X, &icons::MINUS);
 
     let button = |height, padding_x, radius, icon| ButtonMetrics {
         height,
