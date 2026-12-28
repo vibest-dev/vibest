@@ -10,7 +10,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { Integration } from "../harness/integration.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
-import { whoseWords } from "../inbox/sql.ts"
+import { isInTurn, whoseWords } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
@@ -138,7 +138,7 @@ export const make = Effect.gen(function* () {
   const replyOf = Effect.fn("BotClaude.replyOf")(function* (id: SessionId, execution: number, lastText: string) {
     const rows = new Map(
       (yield* inboxStore.handedIn(id, execution))
-        .filter((row) => row.status === "delivered" && whoseWords(row) !== "nobody")
+        .filter((row) => isInTurn(row) && whoseWords(row) !== "nobody")
         .map((row) => [row.id, row]),
     )
 
