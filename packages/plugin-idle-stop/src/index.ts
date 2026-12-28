@@ -4,6 +4,7 @@ import { Clock, Duration, Effect, Predicate, Schedule } from "effect"
 const ID = "vibest.idle-stop"
 const DEFAULT_IDLE_MINUTES = 30
 const LONGEST_CHECK_GAP_MINUTES = 5
+const BOT_RUNTIME = "none"
 
 const positive = (value: PluginOptions[string] | undefined) =>
   Predicate.isNumber(value) && value > 0 ? value : undefined
@@ -22,7 +23,7 @@ export default Plugin.define({
 
       const candidates = sessions.filter(
         (s) =>
-          (s.parentSessionId !== null || s.remoteParent !== undefined) &&
+          (s.parentSessionId !== null || s.remoteParent !== undefined || s.runtime === BOT_RUNTIME) &&
           (s.state === "open" || s.state === "stopped") &&
           s.execution?.outcome !== null,
       )
@@ -38,6 +39,7 @@ export default Plugin.define({
 
             const due =
               archive !== undefined &&
+              session.runtime !== BOT_RUNTIME &&
               session.remoteParent === undefined &&
               now - activeAt >= archive &&
               session.needs !== "answer" &&
