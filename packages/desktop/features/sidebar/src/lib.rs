@@ -101,7 +101,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         hub(app, Page::Attention, "Attention", store.attention_count(), &k),
         hub(app, Page::Automation, "Automation", store.automation_count(), &k),
     ];
-    let unread: Vec<String> = [List::Projects, List::Sessions]
+    let unread: Vec<String> = [List::Projects, List::Sessions, List::Statuses]
         .iter()
         .filter(|_| is_connected)
         .flat_map(|list| unread_lines(state, list))

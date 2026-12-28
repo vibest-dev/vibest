@@ -421,7 +421,8 @@ fn scrolls(row: El, key: &str, places: Places, chosen: Option<(String, usize)>) 
     let mark = mark.a11y_hidden().on_mount(move |app: &mut App, tx| {
         let row = app[&ROWS].entry(placed.clone()).or_default();
         if row.places == places {
-            return tx.live_only();
+            // The row itself is drawn anew, and begins with its first tab.
+            row.passed = None;
         }
         row.moved_to(places.clone());
         row.stays(&placed, moved.as_ref(), tx);

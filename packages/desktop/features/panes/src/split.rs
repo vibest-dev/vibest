@@ -1,5 +1,5 @@
 //! Moving a pane or a whole item in the middle.
-use crate::{PANES, contents, focus, peek};
+use crate::{PANES, around, contents, focus, peek};
 use rune::{Cx, El, PointerEvent, Tx, el};
 use vibest_client::store::STORE;
 use vibest_client::store::drops::{Landing, Spot};
@@ -54,15 +54,16 @@ pub fn zoom(app: &mut App, pane: &RowId, tx: &mut Tx) {
 }
 
 pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> El {
-    let body = (peek::pane(app).as_ref() != Some(pane)).then(|| contents(app, cx, pane, size));
+    let is_here = peek::pane(app).as_ref() != Some(pane);
+    let around = is_here.then(|| around(app, pane)).flatten();
+    let body = is_here.then(|| contents(app, cx, pane, size));
     let selected = pane.clone();
-    el().key(format!("pane-{pane}")).children(body).on_focus_within_change(
-        move |app: &mut App, within: bool, _: &mut Tx| {
-            if within && app[&STORE].shown_key().as_ref() != Some(&selected) {
-                app[&STORE].focus_terminal(&selected);
-            }
-        },
-    )
+    let shown = el().key(format!("pane-{pane}")).children(around).children(body);
+    shown.on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+        if within && app[&STORE].shown_key().as_ref() != Some(&selected) {
+            app[&STORE].focus_terminal(&selected);
+        }
+    })
 }
 
 fn words(app: &App, moved: &Moved, landing: &Landing) -> String {

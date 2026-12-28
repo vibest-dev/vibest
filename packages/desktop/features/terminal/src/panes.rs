@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::PathBuf;
 
-use rune::{Cx, El, Family, OptionAsAlt, RetainedRegion, Tx, Waker, el};
+use rune::{Cx, Drag, El, Family, OptionAsAlt, RetainedRegion, Tx, Waker, el};
 use rune_kit::KitCx as _;
 use serde_json::{Value, json};
 use vibest_api::Target;
@@ -128,6 +128,15 @@ pub fn pane(app: &App, cx: &mut Cx<App>, key: &RowId, size: (f32, f32)) -> El {
     };
     let mark = el().key("drawn").retained(&pane.drawn, |_: &App, _: &mut Cx<App>| el());
     room.children(terminal).children(still).child(mark)
+}
+
+/// A press or a drag on the room around the terminal of this pane, `inset` wide at each side, as one on the terminal.
+pub fn press_around(app: &mut App, key: &RowId, inset: f32, drag: &mut Drag, tx: &mut Tx) {
+    let Some(id) = app[&PANES].open.get(key).and_then(|pane| pane.id.clone()) else {
+        return;
+    };
+    let (x, y) = app[&TERMINALS].settings.padding;
+    crate::pressed(app, &id, (inset + x, inset + y), drag, tx);
 }
 
 /// The person chose the pane with this key: its terminal takes the keyboard.

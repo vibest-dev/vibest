@@ -41,6 +41,7 @@ fn agent(number: u8, started_by: Option<u8>, status: AgentStatus) -> AgentCard {
             status,
             branch: String::new(),
             away: false,
+            is_starting: false,
         },
         role: None,
         started_by: None,
