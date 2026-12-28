@@ -1,0 +1,25 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-start/index.ts
+  s_fb409922849ace::t_397a1ff67c0d7b 1
+  s_fb409922849ace::t_d5d711f3fab961 306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "c401247862c4092113725f744dda581a65b47adf",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_397a1ff67c0d7b": 76,
+    "t_5d0465fd1dfaa5": 76,
+    "t_d5d711f3fab961": 76
+  }
+}
