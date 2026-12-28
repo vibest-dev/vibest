@@ -7,6 +7,8 @@
     reason = "a test reads its fixture, and ends where something is not as it should be"
 )]
 
+#[path = "window/pages.rs"]
+mod pages;
 mod playing;
 #[path = "window/sidebar.rs"]
 mod sidebar;
@@ -26,7 +28,7 @@ use vibest_client::panel_pages::Pages;
 use vibest_client::pulls_page::{Patch, PullsPage, Section};
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::{App, Slot};
-use vibest_state::changes::Target;
+use vibest_state::changes::{Selection, Target};
 use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
@@ -145,46 +147,6 @@ async fn changes_are_those_of_the_repository_a_terminal_is_in() {
     assert_eq!(beside.branch.path, "/beside");
     assert_eq!(beside.groups[0].files[0].path, "beside.rs");
     assert_eq!(read(&exec, &target("/nowhere")).await.unwrap_err(), NO_REPOSITORY);
-}
-
-#[tokio::test]
-async fn two_open_files_keep_their_own_views_across_projects() {
-    static FILES: Slot<Pages<String>> = Slot::new();
-    let mut app = App::new(&[|builder| {
-        builder.slot(&FILES);
-    }]);
-    app.put(&STORE, store().await);
-    let projects = app[&STORE].groups();
-    let (one, two) = (projects[0].key.clone(), projects[1].key.clone());
-    let file = |path: &str| {
-        PanelItem::File(PanelFile {
-            path: path.into(),
-            ..PanelFile::default()
-        })
-    };
-    let (a, b) = (file("/work/a.rs"), file("/work/b.rs"));
-    app[&STORE].open(Page::Project(one.clone()));
-    app[&STORE].open_item(a.clone(), true);
-    app[&STORE].change_panel(|panel| {
-        panel
-            .layout
-            .move_tab(&a, FIRST, TabDrop::Edge(vibest_state::split_layout::Side::Right))
-    });
-    app[&STORE].show_tab(PanelTab::Overview);
-    app[&STORE].open_item(b.clone(), true);
-    Pages::sync(&mut app, &FILES, PanelTab::Files);
-    let first = app[&FILES].id(&a).unwrap();
-    let second = app[&FILES].id(&b).unwrap();
-    app[&FILES][first] = "find type".into();
-    app[&FILES][second] = "find enum".into();
-    app[&STORE].open(Page::Project(two));
-    app[&STORE].open_item(a.clone(), true);
-    Pages::sync(&mut app, &FILES, PanelTab::Files);
-    assert!(app[&FILES][app[&FILES].id(&a).unwrap()].is_empty());
-    app[&STORE].open(Page::Project(one));
-    Pages::sync(&mut app, &FILES, PanelTab::Files);
-    assert_eq!(app[&FILES][app[&FILES].id(&a).unwrap()], "find type");
-    assert_eq!(app[&FILES][app[&FILES].id(&b).unwrap()], "find enum");
 }
 
 #[tokio::test]
@@ -509,6 +471,42 @@ fn comment(changes: &mut ChangesPage, text: &str) {
     changes.write_on(Lines { start: line, end: line });
     changes.keep_words(text);
     changes.keep_writing();
+}
+
+#[tokio::test]
+async fn the_diff_on_screen_stays_until_the_next_one_is_read() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let exec = Exec::fake(|command| {
+        let is = |word: &str| command.argv.iter().any(|arg| arg == word);
+        let both = |line: &str| [line, &line.replace("a.rs", "b.rs")].concat();
+        let repo = Repo {
+            branch: "feature",
+            patch: PATCH.replace("a.rs", if is("src/b.rs") { "b.rs" } else { "a.rs" }),
+        };
+        let said = git(&repo, command);
+        let stdout = match is("--numstat") || is("--name-status") {
+            true => both(&said),
+            false => said,
+        };
+        Output {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    let mut changes = changes_of(&mut store, &woken).await;
+    let a = changes.shown().unwrap().clone();
+    let b = Selection {
+        path: "src/b.rs".into(),
+        ..a.clone()
+    };
+    changes.toggle(&store, b.clone());
+    changes.poll(&store);
+    assert!(changes.open() == Some(&b) && changes.shown() == Some(&a));
+    assert_eq!(changes.patch(), PATCH);
+    follow(&mut changes, &store, &woken, |changes| changes.shown() == Some(&b)).await;
+    assert_eq!(changes.patch(), PATCH.replace("a.rs", "b.rs"));
 }
 
 #[tokio::test]

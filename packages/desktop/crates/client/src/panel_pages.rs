@@ -1,4 +1,7 @@
 //! Each open list or document keeps its own jobs and view state, even when its tab moves.
+//!
+//! The files of one place of the panel stand in one page, as sheets in a frame: another file takes the place of the one on
+//! screen, and what is around it stays.
 
 use std::collections::BTreeMap;
 use std::ops::{Index, IndexMut};
@@ -19,14 +22,26 @@ impl PageId {
     }
 }
 
+/// What a page of files is made of: the open file, and the frame around it.
+pub trait Frame: Default {
+    /// Exchanges the open file, with all that is kept of it, for the one of another page.
+    fn trade(&mut self, other: &mut Self);
+
+    /// Another page with the file on screen.
+    fn copy_file(&self) -> Self;
+}
+
 struct Entry<T> {
     project: ProjectKey,
     item: PanelItem,
+    /// Where it was shown last.
+    place: Option<String>,
     visible: bool,
     view: T,
 }
 
 type Draws = fn(&Store, &PanelItem) -> bool;
+type Turn<T> = fn(&mut Pages<T>, &Store, &ProjectKey, &PanelItem);
 
 #[derive(Default)]
 pub struct Pages<T> {
@@ -52,60 +67,114 @@ impl<T> IndexMut<PageId> for Pages<T> {
     }
 }
 
-impl<T: Default + 'static> Pages<T> {
+impl<T: Frame + 'static> Pages<T> {
     /// Only a visible tab starts work. A hidden one can finish what it started.
     pub fn sync(app: &mut App, slot: &'static Slot<Self>, tab: PanelTab) -> Vec<PageId> {
-        Self::sync_for(app, slot, tab, |_, _| false)
+        Self::sync_with(app, slot, tab, |_, _| false, Self::turn)
     }
 
+    /// Lets the page that is in the place of this item go on with it. The file it had goes to the page of the item, or to
+    /// a new one while it has a tab.
+    fn turn(&mut self, store: &Store, project: &ProjectKey, item: &PanelItem) {
+        let layout = &store.panel().layout;
+        let place = layout.place_of(item);
+        let in_place = |page: &Entry<T>| page.project == *project && page.place.as_deref() == place;
+        let frame = self.entries.iter().find(|(_, page)| in_place(page)).map(|(id, _)| *id);
+        let own = self.find(project, item);
+        let Some(frame) = frame.filter(|id| place.is_some() && own != Some(*id)) else {
+            return;
+        };
+        let Some(mut page) = self.entries.remove(&frame) else {
+            return;
+        };
+        if let Some(other) = own.and_then(|id| self.entries.get_mut(&id)) {
+            page.view.trade(&mut other.view);
+            std::mem::swap(&mut page.item, &mut other.item);
+        } else {
+            let left = std::mem::replace(&mut page.item, item.clone());
+            if layout.place_of(&left).is_some() {
+                self.insert(Entry {
+                    project: project.clone(),
+                    item: left,
+                    place: None,
+                    visible: false,
+                    view: page.view.copy_file(),
+                });
+            }
+        }
+        self.entries.insert(frame, page);
+    }
+}
+
+impl<T: Default + 'static> Pages<T> {
     /// `draws` says of the item of another tab that it shows what the tab itself knows, which then works for both.
     pub fn sync_for(app: &mut App, slot: &'static Slot<Self>, tab: PanelTab, draws: Draws) -> Vec<PageId> {
+        Self::sync_with(app, slot, tab, draws, |_, _, _, _| {})
+    }
+
+    fn sync_with(app: &mut App, slot: &'static Slot<Self>, tab: PanelTab, draws: Draws, turn: Turn<T>) -> Vec<PageId> {
         let version = app.version(&STORE);
         if app[slot].version != Some(version) {
             let mut pages = std::mem::take(&mut app[slot]);
             pages.version = Some(version);
-            pages.follow(&app[&STORE], tab, draws);
+            pages.follow(&app[&STORE], tab, draws, turn);
             app[slot] = pages;
         }
         app[slot].entries.keys().copied().collect()
     }
 
-    fn follow(&mut self, store: &Store, tab: PanelTab, draws: Draws) {
+    fn follow(&mut self, store: &Store, tab: PanelTab, draws: Draws, turn: Turn<T>) {
+        for page in self.entries.values_mut() {
+            page.visible = false;
+        }
+        self.show(store, tab, draws, turn);
         let group = store.group().map(|group| &group.key);
         let panel = store.panel();
         let own = PanelItem::Tab(tab);
         let mut open = panel.layout.places.values().flat_map(|place| &place.tabs);
         let is_drawn = open.any(|item| draws(store, item));
         self.entries.retain(|_, page| {
-            page.visible = false;
             if group != Some(&page.project) {
                 return store.group_of(&page.project).is_some();
             }
             panel.layout.place_of(&page.item).is_some() || (is_drawn && page.item == own)
         });
+    }
+
+    fn show(&mut self, store: &Store, tab: PanelTab, draws: Draws, turn: Turn<T>) {
+        let group = store.group().map(|group| &group.key);
         let Some(project) = group.filter(|_| store.panel_visible()) else {
             return;
         };
+        let panel = store.panel();
+        let own = PanelItem::Tab(tab);
         let drawn = panel.layout.visible().any(|item| draws(store, item)).then_some(&own);
         for item in panel.layout.visible().filter(|item| item.page() == tab).chain(drawn) {
+            turn(self, store, project, item);
+            let place = panel.layout.place_of(item).map(String::from);
             if let Some(page) = self
                 .entries
                 .values_mut()
                 .find(|page| &page.project == project && page.item.same(item))
             {
                 page.visible = true;
+                page.place = place;
                 page.item.clone_from(item);
             } else {
-                let page = Entry {
+                self.insert(Entry {
                     project: project.clone(),
                     item: item.clone(),
+                    place,
                     visible: true,
                     view: T::default(),
-                };
-                self.entries.insert(PageId(self.next), page);
-                self.next += 1;
+                });
             }
         }
+    }
+
+    fn insert(&mut self, page: Entry<T>) {
+        self.entries.insert(PageId(self.next), page);
+        self.next += 1;
     }
 
     pub fn id(&self, item: &PanelItem) -> Option<PageId> {

@@ -38,6 +38,11 @@ pub fn at_once(el: El) -> El {
     el.mount_whole().transition(Transition::none())
 }
 
+/// What is on screen while something else is on its way to its place: it stays, and pales when that takes long.
+pub fn until_turned(el: El, is_late: bool) -> El {
+    el.layer_opacity(if is_late { 0.5 } else { 1.0 })
+}
+
 /// How a row, a menu or a dialog comes and goes.
 pub fn fade() -> Transition {
     Transition::opacity().springs(SpringPair::new(Spring::new(BASE, 0.0), Spring::new(FAST, 0.0)))

@@ -19,6 +19,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
 use vibest_ui::prose::{markdown, selectable};
@@ -30,20 +31,17 @@ use crate::find::{self, Find};
 use crate::{PAGE, PageId};
 
 const CODE: &str = "file-code";
-/// The code scrolls inside what has the scroll bar.
-fn code_scroll(id: PageId) -> String {
-    format!("{}/{CODE}/scroll-scroll-area/scroll", id.key(ROOM))
-}
+/// Where every file of the page is drawn, whatever it holds.
 const ROOM: &str = "file-room";
 /// How far from the top a line stands that the page goes to: the lines before it say where it is.
 const ABOVE: f32 = 120.0;
 
 /// The open file as it is drawn.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Shown {
     /// The content that was taken over from the page.
     version: u64,
-    file: Option<PanelFile>,
+    pub(crate) file: Option<PanelFile>,
     pub(crate) code: TextEdit,
     folds: Vec<FoldRange>,
     layout: CodeLayoutHandle,
@@ -56,6 +54,19 @@ pub struct Shown {
 }
 
 impl Shown {
+    /// The name of the open file among the elements, for which it has no slash.
+    fn sheet(&self) -> String {
+        let (on, path) = self.file.as_ref().map_or(("", ""), |file| {
+            (file.on.as_deref().unwrap_or_default(), file.path.as_str())
+        });
+        format!("file-sheet-{on}{}", path.replace('/', "-"))
+    }
+
+    /// The code scrolls inside what has the scroll bar.
+    fn code_scroll(&self) -> String {
+        format!("{}/{CODE}/scroll-scroll-area/scroll", self.sheet())
+    }
+
     pub fn is_behind(&self, page: &FilesPage) -> bool {
         self.version != page.preview().version()
     }
@@ -181,7 +192,7 @@ pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
         fold.collapsed = false;
     }
     let place = SourceAnchor::at_line_col(line, 0, ABOVE);
-    if shown.layout.scroll_to_anchor(tx, code_scroll(id), place).is_some() {
+    if shown.layout.scroll_to_anchor(tx, shown.code_scroll(), place).is_some() {
         shown.code.set_caret(line_col_to_byte(&shown.code.text, line, 0));
         shown.place = None;
     }
@@ -211,7 +222,23 @@ fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
     app[&STORE].open_link(file.on.clone(), folder, link);
 }
 
+/// What is around the file stays when another one takes its place: only the sheet is another.
 pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
+    let files = &app[&PAGE][id];
+    let part = || col().w_full().grow(1.0).shrink().min_h(0.0);
+    let sheet = part().key(files.preview.sheet()).child(content(app, id, cx, k, p));
+    let sheet = until_turned(at_once(sheet), files.page.preview().is_late());
+    let find = &files.preview.find;
+    let bar = (find.is_open && is_code(app, id)).then(|| find::view(id, find, k, p));
+    col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .children(bar)
+        .child(part().key(id.key(ROOM)).child(sheet))
+}
+
+fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
     let message = |words: &str, tone| {
         let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
@@ -240,7 +267,7 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
             k.scroll_bar(vibest_ui::reading::remember(
                 page,
                 "files",
-                &id.key("file-document-scroll"),
+                &format!("{}-scroll", files.preview.sheet()),
             ))
             .key("file-document")
         }
@@ -252,10 +279,9 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let shown = &app[&PAGE][id].preview;
     let settings = app[&FILES].settings();
     let path = shown.file.as_ref().map_or("", |file| file.path.as_str());
-    let room = col().key(id.key(ROOM)).w_full().grow(1.0).shrink().min_h(0.0);
     // The code scrolls by itself, for which it has to know how high it is.
-    let room = match cx.layout_size(&id.key(ROOM)) {
-        None => room,
+    match cx.layout_size(&id.key(ROOM)) {
+        None => col(),
         Some([_, high]) => {
             let name = file_name(path);
             let label = match &shown.marked {
@@ -289,17 +315,15 @@ fn code(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
                     toggle_fold(&mut app[&PAGE][id].preview.folds, line);
                 })
                 .on_edit(move |app: &mut App| &mut app[&PAGE][id].preview.code);
-            let layout = shown.layout.clone();
-            room.child(code.build(k).on_mount(move |_: &mut App, tx| {
+            let (layout, scroll) = (shown.layout.clone(), shown.code_scroll());
+            code.build(k).on_mount(move |_: &mut App, tx| {
                 let [x, y] = layout.scroll_offset();
                 if x != 0. || y != 0. {
-                    tx.scroll_to_instant(code_scroll(id), x, y);
+                    tx.scroll_to_instant(scroll.as_str(), x, y);
                 }
-            }))
+            })
         }
-    };
-    let bar = shown.find.is_open.then(|| find::view(id, &shown.find, k, p));
-    col().w_full().h_full().min_h(0.0).children(bar).child(room)
+    }
 }
 
 fn matches(find: &Find, p: &Palette) -> impl Iterator<Item = TextHighlight> {

@@ -17,7 +17,7 @@ use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
 use vibest_ui::changed::{code_font, diff_view, status_color};
 use vibest_ui::icons;
-use vibest_ui::motion::at_once;
+use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::icon_button;
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
@@ -66,11 +66,13 @@ impl Shown {
 
 pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let (page, shown) = (&app[&CHANGES].page, &app[&CHANGES].diff);
-    let open = page.open();
+    let open = page.shown();
     let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
-        let hint = text("Select a file to see its changes")
-            .font(TEXT_XS)
-            .color(p.muted_foreground);
+        let hint = match page.is_late() {
+            true => "Loading this diff…",
+            false => "Select a file to see its changes",
+        };
+        let hint = text(hint).font(TEXT_XS).color(p.muted_foreground);
         return part().child(at_once(note(hint).key("diff-hint")));
     };
     let state = match file.status {
@@ -88,8 +90,6 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
             Content::Unread(why) => Some((why.clone(), unread)),
             _ => None,
         }
-    } else if page.is_loading() {
-        said("Loading this diff…")
     } else if let Some(problem) = page.unread() {
         Some((unreadable("this diff", problem), unread))
     } else if shown.diff.files().is_empty() && !shown.patch.is_empty() {
@@ -144,7 +144,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     part()
         .child(header)
         .children(instead)
-        .child(part().key(LINES).child(at_once(lines)))
+        .child(until_turned(part().key(LINES).child(at_once(lines)), page.is_late()))
         .children(after)
 }
 

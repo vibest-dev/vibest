@@ -172,9 +172,9 @@ impl ChangesPage {
             .is_some_and(|review| review.seen.iter().any(|seen| seen.file == *file))
     }
 
-    /// Marks the open file as seen, as it is on screen, or takes the mark away.
+    /// Marks the file on screen as seen, as it is there, or takes the mark away.
     pub fn toggle_seen(&mut self) {
-        let Some(file) = self.open.clone().filter(|_| !self.patch.is_empty()) else {
+        let Some(file) = self.shown.clone().filter(|_| !self.patch.is_empty()) else {
             return;
         };
         let (seen, version) = (self.is_seen(&file), version(&self.patch));
@@ -184,9 +184,12 @@ impl ChangesPage {
         });
     }
 
-    /// Opens the editor at these lines of the open file.
+    /// Opens the editor at these lines of the file on screen.
     pub fn write_on(&mut self, lines: Lines) {
-        let comment = self.open.clone().and_then(|file| Comment::on(file, lines, &self.patch));
+        let comment = self
+            .shown
+            .clone()
+            .and_then(|file| Comment::on(file, lines, &self.patch));
         let Some(comment) = comment else { return };
         let place = Place {
             group: comment.file.group,
@@ -243,7 +246,6 @@ impl ChangesPage {
         if found.is_some() && found != self.open {
             self.closed = false;
             self.open = found;
-            self.leave_patch();
             self.load(store);
         }
     }

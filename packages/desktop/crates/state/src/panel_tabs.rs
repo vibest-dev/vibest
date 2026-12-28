@@ -139,7 +139,7 @@ impl IssueRef {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileMark {
     Lines(RangeInclusive<usize>),
     Hit(Hit),

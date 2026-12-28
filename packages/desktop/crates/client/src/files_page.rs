@@ -50,6 +50,7 @@ pub struct FilesPage {
     asked: Option<Asked>,
     /// None until the page was shown once.
     folder: Option<Folder>,
+    /// The file that was opened last. The preview says which one is on screen.
     file: Option<PanelFile>,
     preview: Preview,
     listed: Option<Listed>,
@@ -116,6 +117,7 @@ impl FilesPage {
         }
         self.editors.poll();
         self.preview.poll();
+        self.turn();
         if let Some(listed) = &mut self.listed
             && let Some(entries) = listed.reading.take()
         {
@@ -130,9 +132,14 @@ impl FilesPage {
             }
             return;
         };
+        let is_first = self.folder.is_none();
         let new_folder = || Folder::new(store.exec().clone(), store.work().clone());
         self.folder.get_or_insert_with(new_folder).follow(root);
         self.preview.show(store, file.as_ref());
+        if is_first {
+            // Nothing is on screen that could stay.
+            self.preview.turn();
+        }
         if self.file != file {
             self.file = file;
             self.listed = None;
@@ -141,6 +148,31 @@ impl FilesPage {
             {
                 folder.reveal(&path);
             }
+        }
+    }
+
+    fn turn(&mut self) {
+        if self.preview.is_ready() {
+            self.preview.turn();
+        }
+    }
+
+    /// The picture that was read can be drawn now.
+    pub fn decoded(&mut self) {
+        self.preview.decoded();
+        self.turn();
+    }
+
+    /// Exchanges the open file for the one of another page. Each keeps its folder.
+    pub fn trade(&mut self, other: &mut FilesPage) {
+        std::mem::swap(&mut self.preview, &mut other.preview);
+    }
+
+    /// Another page with the file on screen.
+    pub fn copy_file(&self) -> FilesPage {
+        FilesPage {
+            preview: self.preview.copy(),
+            ..FilesPage::default()
         }
     }
 
@@ -171,16 +203,16 @@ impl FilesPage {
         }
     }
 
-    /// The open file.
+    /// The file on screen.
     pub fn file(&self) -> Option<&PanelFile> {
-        self.file.as_ref()
+        self.preview.file()
     }
 
     pub fn preview(&self) -> &Preview {
         &self.preview
     }
 
-    /// The path of the open file in the folder.
+    /// The path of the file that was opened last in the folder.
     pub fn open_path(&self) -> Option<&str> {
         let root = self.folder.as_ref()?.root();
         let file = self.file.as_ref().filter(|file| file.on == root.on)?;
@@ -188,11 +220,10 @@ impl FilesPage {
         inside.strip_prefix('/')
     }
 
-    /// The parts of the open file's path.
+    /// The parts of the path of the file on screen.
     pub fn crumbs(&self) -> Vec<Breadcrumb> {
         let cwd = self.folder.as_ref().and_then(|folder| folder.root().cwd.as_deref());
-        let file = self.file.as_ref();
-        file.map(|file| breadcrumb_menus(file, cwd)).unwrap_or_default()
+        self.file().map(|file| breadcrumb_menus(file, cwd)).unwrap_or_default()
     }
 
     pub fn listed(&self) -> Option<&Listed> {
@@ -201,7 +232,7 @@ impl FilesPage {
 
     /// Lists a folder for this part of the path.
     pub fn list(&mut self, store: &Store, part: String, folder: String) {
-        let Some(file) = self.file.clone() else { return };
+        let Some(file) = self.file().cloned() else { return };
         let (exec, path) = (store.exec().clone(), folder.clone());
         let reading = store.work().start(async move {
             let mut entries = list_folder(&exec, file.on.as_deref(), &path).await?;
