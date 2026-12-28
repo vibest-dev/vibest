@@ -144,6 +144,8 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
     let copied = words.to_string();
     row()
         .key(format!("pull-{}", label.replace(' ', "-")))
+        .h(TEXT_SM.line_height)
+        .center_y()
         .shrink()
         .min_w(0.0)
         .px(INLINE_GAP_TIGHT)
