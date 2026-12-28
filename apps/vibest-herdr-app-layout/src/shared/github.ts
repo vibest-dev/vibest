@@ -15,6 +15,7 @@ import {
   pullDetail,
   type PullDetail,
   type PullList,
+  type PullRow,
   pullRows,
   ghFailed,
   ghNotStarted,
@@ -67,7 +68,11 @@ export class GitHub {
     return trees?.code === 0 ? parseWorktrees(trees.stdout) : []
   }
 
-  async list(place: GitHubPlace, known: PullList, show: (list: PullList) => void): Promise<PullList> {
+  async list(
+    place: GitHubPlace,
+    known: PullList,
+    show: (list: PullList, answered: readonly PullRow[]) => void,
+  ): Promise<PullList> {
     const repos: GitHubRepository[] = await Promise.all(
       place.repositories.map(async ({ path, name }) => ({ name, worktrees: await this.worktrees(place, path) })),
     )
@@ -79,8 +84,13 @@ export class GitHub {
       CONNECTIONS.map(async (of) => {
         const reply = await this.graphql(place, listQuery(names, of))
 
+        const before = new Set(list.rows)
+
         list = pullRows(reply, repos, place.owners, of, list)
-        show(list)
+        show(
+          list,
+          list.rows.filter((row) => !before.has(row)),
+        )
       }),
     )
 

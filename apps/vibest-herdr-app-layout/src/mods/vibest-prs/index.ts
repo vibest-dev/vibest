@@ -230,12 +230,13 @@ export default class PullRequests extends View {
     this.projects.set(place.project, project)
     project.list.load(
       this.cx,
-      (show) => this.github.list(github, project.list.value ?? NO_PULLS, show),
+      (show) =>
+        this.github.list(github, project.list.value ?? NO_PULLS, (list, answered) => {
+          updatePanel(withPullStates(readPanel(), new Map(answered.map((row) => [row.url, row.state]))))
+          show(list)
+        }),
       (list) => {
-        if (list) {
-          keepAvailable(project.agents, pullAgents(list.rows))
-          updatePanel(withPullStates(readPanel(), new Map(list.rows.map((row) => [row.url, row.state]))))
-        }
+        if (list) keepAvailable(project.agents, pullAgents(list.rows))
 
         this.schedule()
       },
