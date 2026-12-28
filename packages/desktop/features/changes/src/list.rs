@@ -168,7 +168,13 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
                 app[&STORE].change_panel(|panel| panel.changes_list_hidden = true);
             }
             if !alone || !is_open {
-                with_page(app, |page, store| page.toggle(store, selection.clone()));
+                with_page(app, |page, store| {
+                    if alone {
+                        // The list stands until the file can be drawn: there is no diff beside it.
+                        page.leave_patch();
+                    }
+                    page.toggle(store, selection.clone());
+                });
             }
         }
     };

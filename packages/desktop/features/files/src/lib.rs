@@ -18,8 +18,8 @@ use rune::{Color, Cx, El, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
-use vibest_client::panel_pages::{PageId, Pages};
-use vibest_client::preview::Content;
+use vibest_client::panel_pages::{Frame, PageId, Pages};
+use vibest_client::preview::{Content, Preview};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::panel_state::PanelItem;
@@ -30,7 +30,7 @@ use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
 use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TOOLBAR, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
-use vibest_ui::tile::picture;
+use vibest_ui::tile::Arriving;
 
 pub use self::contents::STORIES;
 use self::menu::MenuOf;
@@ -42,13 +42,33 @@ pub(crate) struct Files {
     page: FilesPage,
     tree: tree::FileTree,
     preview: preview::Shown,
+    arriving: Option<Arriving>,
     menu: MenuState,
     menu_of: Option<MenuOf>,
     tree_width: ListWidth,
     tree_alone: bool,
 }
 
-pub(crate) static PAGE: Slot<Pages<Files>> = Slot::new();
+/// The open file, and how it is drawn.
+type Sheet = (Preview, preview::Shown);
+
+impl Frame<Sheet> for Files {
+    fn file(&self) -> Option<&PanelFile> {
+        self.page.file_read()
+    }
+
+    fn sheet(&self) -> Sheet {
+        (self.page.sheet(), self.preview.clone())
+    }
+
+    fn put(&mut self, (page, shown): Sheet) {
+        self.page.put(page);
+        self.preview = shown;
+        self.tree_alone = false;
+    }
+}
+
+pub(crate) static PAGE: Slot<Pages<Files, Sheet>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)
@@ -64,15 +84,37 @@ pub fn register(app: &mut Builder) {
 fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut FilesPage, &Store) -> T) -> T {
     let mut page = std::mem::take(&mut app[&PAGE][id].page);
     let said = change(&mut page, &app[&STORE]);
-    let image = match page.preview().content() {
-        Content::Image(bytes) if app[&PAGE][id].preview.is_behind(&page) => picture(app, bytes.clone()),
+    let files = &mut app[&PAGE][id];
+    let is_behind = files.preview.is_behind(&page);
+    if is_behind && files.preview.file.as_ref() != page.file() {
+        files.tree_alone = false;
+    }
+    let arrived = match page.preview().content() {
+        Content::Image(_) if is_behind => files.arriving.take(),
         _ => None,
     };
-    let files = &mut app[&PAGE][id];
-    files.preview.follow(&page, image);
+    files.preview.follow(&page, arrived.and_then(|arrived| arrived.image));
     files.tree.follow(&page);
     files.page = page;
     said
+}
+
+/// Lets a picture that was read on screen once it is decoded.
+fn decode(app: &mut App, id: PageId) -> bool {
+    let files = &app[&PAGE][id];
+    let Some(bytes) = files.page.preview().undecoded().cloned() else {
+        return false;
+    };
+    let started = files.arriving.clone().filter(|arriving| arriving.is_of(&bytes));
+    let arriving = started.unwrap_or_else(|| {
+        let arriving = Arriving::new(app, bytes);
+        app[&PAGE][id].arriving = Some(arriving.clone());
+        arriving
+    });
+    if arriving.is_ready() {
+        with_page(app, id, |page, _| page.decoded());
+    }
+    arriving.is_ready()
 }
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
@@ -83,10 +125,11 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             let item = item.cloned();
             with_page(app, id, |page, store| page.poll(store, item.as_ref()));
             if item.is_some() {
-                app[&PAGE][id].tree.reveal(id, tx);
+                app[&PAGE][id].tree.reveal(tx);
             }
             changed = true;
         }
+        changed |= decode(app, id);
         if app[&PAGE].shown(id).is_none() {
             continue;
         }
@@ -131,7 +174,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             .child(tree::view(app, id, &k, &p))
     } else {
         let shown = match is_open {
-            true => at_once(preview::view(app, id, cx, &k, &p)),
+            true => preview::view(app, id, cx, &k, &p),
             false => empty::view(files, &k, &p),
         };
         let tree = has_tree.then(|| tree::view(app, id, &k, &p));

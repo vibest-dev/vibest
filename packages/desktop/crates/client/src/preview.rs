@@ -10,7 +10,7 @@ use vibest_state::panel_tabs::{PanelFile, file_name};
 
 use crate::exec::{Command, Exec, Output};
 use crate::store::Store;
-use crate::work::Job;
+use crate::work::{Job, Patience};
 
 /// The characters of a file that are shown.
 const MAX_CHARS: usize = 400_000;
@@ -20,7 +20,7 @@ const READ: &str = r#"[ -e "$1" ] || exit 3; cat "$1""#;
 const READ_START: &str = r#"[ -e "$1" ] || exit 3; head -c 1600004 "$1""#;
 
 /// What a file holds.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Content {
     /// What is said instead of it.
     Message(String),
@@ -40,12 +40,27 @@ impl Default for Content {
     }
 }
 
+/// What was read of a file on its way to the screen.
+enum Next {
+    Reading(Job<Content>),
+    /// A picture, which cannot be drawn before it is decoded.
+    Undecoded(Arc<[u8]>),
+    Ready(Content),
+}
+
+/// The file on screen stays until the one that was opened after it can be drawn, which then takes its place in one step.
 #[derive(Default)]
 pub struct Preview {
+    /// The file on screen, and what it holds.
     file: Option<PanelFile>,
     content: Content,
+    /// Whether that was read, and does not say that it is on its way.
+    is_read: bool,
     version: u64,
-    reading: Option<Job<Content>>,
+    /// The file that was opened last.
+    wanted: Option<PanelFile>,
+    next: Option<Next>,
+    patience: Patience,
 }
 
 impl Preview {
@@ -53,55 +68,130 @@ impl Preview {
         &self.content
     }
 
+    /// The file that holds it.
+    pub fn file(&self) -> Option<&PanelFile> {
+        self.file.as_ref()
+    }
+
+    /// The file on screen; None while nothing was read.
+    pub(crate) fn file_read(&self) -> Option<&PanelFile> {
+        self.file.as_ref().filter(|_| self.is_read)
+    }
+
     /// Another one each time there is something else to show.
     pub fn version(&self) -> u64 {
         self.version
     }
 
-    pub(crate) fn has_news(&self) -> bool {
-        self.reading.as_ref().is_some_and(Job::is_ready)
+    /// Whether another file is on its way to the screen.
+    pub fn is_turning(&self) -> bool {
+        self.file != self.wanted
     }
 
-    pub(crate) fn poll(&mut self) {
-        if let Some(content) = self.reading.as_mut().and_then(Job::take) {
-            self.reading = None;
-            self.fill(content);
+    /// Whether that takes long.
+    pub fn is_late(&self) -> bool {
+        self.is_turning() && self.patience.is_over()
+    }
+
+    /// The picture that waits to be decoded.
+    pub fn undecoded(&self) -> Option<&Arc<[u8]>> {
+        match &self.next {
+            Some(Next::Undecoded(bytes)) => Some(bytes),
+            _ => None,
         }
     }
 
-    /// Reads the file, unless it is the one shown.
+    pub(crate) fn decoded(&mut self) {
+        self.next = match self.next.take() {
+            Some(Next::Undecoded(bytes)) => Some(Next::Ready(Content::Image(bytes))),
+            next => next,
+        };
+    }
+
+    pub(crate) fn has_news(&self) -> bool {
+        matches!(&self.next, Some(Next::Reading(job)) if job.is_ready()) || self.patience.has_news()
+    }
+
+    /// Takes what was read. It is on screen after `turn`.
+    pub(crate) fn poll(&mut self) {
+        self.patience.poll();
+        let Some(Next::Reading(job)) = &mut self.next else {
+            return;
+        };
+        if let Some(content) = job.take() {
+            self.next = match content {
+                content if !self.is_turning() && content == self.content => None,
+                Content::Image(bytes) => Some(Next::Undecoded(bytes)),
+                content => Some(Next::Ready(content)),
+            };
+        }
+    }
+
+    /// Reads the file, unless it is the one asked for last.
     pub(crate) fn show(&mut self, store: &Store, file: Option<&PanelFile>) {
-        if self.file.as_ref() == file {
+        if self.wanted.as_ref() == file {
             return;
         }
-        self.file = file.cloned();
-        self.reading = None;
-        let loading = match file {
-            None => "",
-            Some(file) if !file.as_text && is_image(&file.path) => "Loading image…",
-            Some(_) => "Loading file…",
-        };
-        self.fill(Content::Message(loading.into()));
-        self.read(store);
+        self.wanted = file.cloned();
+        if file.is_some() {
+            self.patience = Patience::new(store.work());
+            self.read(store);
+        } else {
+            self.next = Some(Next::Ready(Content::default()));
+        }
     }
 
     /// Reads the file again, which may have changed.
     pub(crate) fn refresh(&mut self, store: &Store) {
-        if self.reading.is_none() {
+        if self.next.is_none() {
             self.read(store);
         }
     }
 
     fn read(&mut self, store: &Store) {
-        let file = self.file.as_ref();
-        self.reading = file.map(|file| store.work().start(read_file(store.exec(), file)));
+        let file = self.wanted.as_ref();
+        let reading = file.map(|file| store.work().start(read_file(store.exec(), file)));
+        self.next = reading.map(Next::Reading);
     }
 
-    fn fill(&mut self, content: Content) {
-        if self.content != content {
+    pub(crate) fn is_ready(&self) -> bool {
+        matches!(self.next, Some(Next::Ready(_)))
+    }
+
+    /// Puts what was read on screen. Before it is there, the page says that it is on its way.
+    pub(crate) fn turn(&mut self) {
+        self.is_read = self.is_ready();
+        let content = match self.next.take() {
+            Some(Next::Ready(content)) => content,
+            next => {
+                self.next = next;
+                Content::Message(loading(self.wanted.as_ref()).into())
+            }
+        };
+        if self.is_turning() || self.content != content {
+            self.file.clone_from(&self.wanted);
             self.content = content;
             self.version += 1;
         }
+    }
+
+    /// What is on screen, for the next time the file is opened: `show` then reads it again.
+    pub(crate) fn sheet(&self) -> Preview {
+        Preview {
+            file: self.file.clone(),
+            content: self.content.clone(),
+            is_read: self.is_read,
+            version: self.version,
+            ..Preview::default()
+        }
+    }
+}
+
+fn loading(file: Option<&PanelFile>) -> &'static str {
+    match file {
+        None => "",
+        Some(file) if !file.as_text && is_image(&file.path) => "Loading image…",
+        Some(_) => "Loading file…",
     }
 }
 

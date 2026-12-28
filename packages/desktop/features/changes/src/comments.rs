@@ -137,7 +137,7 @@ pub fn reveal(app: &mut App, tx: &mut Tx) -> bool {
 
 /// The line of the shown diff that a comment stands below. None when it is about another file, or its lines changed.
 fn position(page: &ChangesPage, shown: &Shown, comment: &Comment) -> Option<LineRef> {
-    let (open, place) = (page.open()?, page.place(comment)?);
+    let (open, place) = (page.shown()?, page.place(comment)?);
     let end = place.lines.end;
     if (open.group, &open.path) != (place.group, &comment.file.path) || !shown.lines.contains(&end) {
         return None;

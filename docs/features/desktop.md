@@ -245,14 +245,16 @@ and both start an agent. Notes shows the project's `notes.md`.
 
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
-pictures. One that is not kept closes when you go on in another folder, such as that of an agent with a worktree. Files
-follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
-repository, groups matching lines by file, and asks for a narrower search after the first 100 lines. A new query replaces
-the old one. A click opens the matching line, showing Markdown as source. When the file changes, the mark follows the
-matching text without scrolling the page and disappears if the match is gone. On this Mac the file menu opens a file in
-its default app, reveals it in the Finder or opens it in an installed editor at the line in view. The last editor chosen in
-this window comes first. A drag puts a file into a terminal or the Finder. Library shows the files that agents and people
-keep in the project's folder of vibest, the newest five on top.
+pictures. Opening another file, here or in Changes, turns like a page: the one on screen stays, and pales when the next
+one takes long, until that one can be drawn. A file in a tab comes back as you left it, and is read again. One that is
+not kept closes when you go on in another folder, such as that of an agent with a worktree. Files follows the disk and
+finds files by name or by the words in them. Content search skips ignored files in a repository, groups matching lines
+by file, and asks for a narrower search after the first 100 lines. A new query replaces the old one. A click opens the
+matching line, showing Markdown as source. When the file changes, the mark follows the matching text without scrolling
+the page and disappears if the match is gone. On this Mac the file menu opens a file in its default app, reveals it in
+the Finder or opens it in an installed editor at the line in view. The last editor chosen in this window comes first. A
+drag puts a file into a terminal or the Finder. Library shows the files that agents and people keep in the project's
+folder of vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
 keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides

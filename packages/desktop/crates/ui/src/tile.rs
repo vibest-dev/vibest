@@ -56,6 +56,29 @@ pub fn picture(app: &App, bytes: Arc<[u8]>) -> Option<Image> {
     Some(image)
 }
 
+/// The picture of a file on its way to the screen, where it goes when it can be drawn.
+#[derive(Clone)]
+pub struct Arriving {
+    bytes: Arc<[u8]>,
+    pub image: Option<Image>,
+}
+
+impl Arriving {
+    pub fn new(app: &App, bytes: Arc<[u8]>) -> Self {
+        let image = picture(app, bytes.clone());
+        Self { bytes, image }
+    }
+
+    pub fn is_of(&self, bytes: &Arc<[u8]>) -> bool {
+        Arc::ptr_eq(&self.bytes, bytes)
+    }
+
+    /// Whether it is decoded, or cannot be.
+    pub fn is_ready(&self) -> bool {
+        self.image.as_ref().is_none_or(Image::is_ready)
+    }
+}
+
 /// Whether a picture is there now that was not: it has a size only from then on, so the window lays it out anew.
 pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
     let mut decoding = app[&PICTURES].decoding.borrow_mut();

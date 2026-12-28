@@ -2,6 +2,7 @@
 //! the job found on its next tick.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::runtime::Handle;
 use tokio::sync::oneshot;
@@ -105,6 +106,39 @@ impl<T> Drop for Job<T> {
         if let Some(task) = &self.task {
             task.abort();
         }
+    }
+}
+
+/// How long an answer may take before the window says that it is still waiting.
+const PATIENCE: Duration = Duration::from_millis(200);
+
+/// Tells when something that was asked for takes long.
+#[derive(Default)]
+pub(crate) enum Patience {
+    #[default]
+    Unasked,
+    Counting(Job<()>),
+    Over,
+}
+
+impl Patience {
+    pub(crate) fn new(work: &Work) -> Self {
+        Self::Counting(work.start(async { tokio::time::sleep(PATIENCE).await }))
+    }
+
+    /// Whether `poll` has something to do.
+    pub(crate) fn has_news(&self) -> bool {
+        matches!(self, Self::Counting(job) if job.is_ready())
+    }
+
+    pub(crate) fn poll(&mut self) {
+        if self.has_news() {
+            *self = Self::Over;
+        }
+    }
+
+    pub(crate) fn is_over(&self) -> bool {
+        matches!(self, Self::Over)
     }
 }
 
