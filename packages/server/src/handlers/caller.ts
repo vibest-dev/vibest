@@ -5,7 +5,9 @@ import {
   sessionMcpScope,
 } from "@vibest/core/agent/mcp-scope"
 import { Agents } from "@vibest/core/agent/registry"
+import { BotText } from "@vibest/core/bot/text"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
+import { isBot } from "@vibest/core/database/rows"
 import {
   type Located,
   folderToWorkIn,
@@ -144,6 +146,19 @@ export const make = Effect.gen(function* () {
     return { id: Project.Id.make(id), directory }
   })
 
+  const isBotCalling = Effect.flatMap(Caller, (c) =>
+    Predicate.isTagged(c, "Session")
+      ? Effect.map(sessionStore.getSession(c.sessionId), (session) => session !== undefined && isBot(session))
+      : Effect.succeed(false),
+  )
+
+  const projectToRead = Effect.flatMap(isBotCalling, (bot) => (bot ? Effect.undefined : readProject))
+
+  const mayStartAgents = (method: "session.run" | "session.launch") =>
+    Effect.flatMap(isBotCalling, (bot) =>
+      bot ? Effect.fail(new Forbidden({ method, message: BotText.NO_AGENTS })) : Effect.void,
+    )
+
   const project = (method: MethodOf<"agent" | "owner" | "cli">) =>
     Effect.flatMap(readProject, (found) =>
       found === undefined
@@ -263,6 +278,9 @@ export const make = Effect.gen(function* () {
     folderForNewSession,
     projectOfItem,
     readProject,
+    isBotCalling,
+    projectToRead,
+    mayStartAgents,
     runtimeFromCaller,
     ownProject,
     inOwnProject,
