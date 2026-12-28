@@ -11,7 +11,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "BOT9",
     title:
-      "a bot (Claude Code, fake model) runs a vibest command without asking; it asks before another command and before a line that joins one to a vibest command, and what the person refuses does not run",
+      "a bot (Claude Code, fake model) runs the everyday vibest commands without asking; it asks before every other vibest command, before another command and before a line that joins one to a vibest command, and what the person refuses does not run",
     run: async (w) => {
       needs("claude")
       const model = fakeAnthropic(() => "ok")
@@ -53,9 +53,23 @@ const checks: ReadonlyArray<Check> = [
           return true
         }
 
-        expect(!(await asksFor("vibest ls > listed.json")), "a vibest command asked")
-        expect(await asksFor("touch other"), "another command did not ask")
-        expect(await asksFor("vibest ls && touch joined"), "a command joined to vibest did not ask")
+        for (const command of [
+          "vibest ls > listed.json",
+          `vibest send ${id} -- 'Two things wait for you.\n\nBoth are in the shop.'`,
+          "vibest attention open 'Which one first?'",
+          "vibest project ls && vibest issue ls && vibest attention ls && vibest automation ls && vibest agent ls",
+          `vibest skill get core; vibest result ${id}; vibest read ${id}`,
+        ])
+          expect(!(await asksFor(command)), `"${command}" asked`)
+
+        for (const command of [
+          "vibest mcp call notion create-page '{}'",
+          "vibest api server.ping",
+          "vibest send ses_another -- 'Please look at the shop.'",
+          "touch other",
+          "vibest ls && touch joined",
+        ])
+          expect(await asksFor(command), `"${command}" did not ask`)
         const files = await fs.readdir(folder)
         expect(files.includes("listed.json"), `the vibest command did not run: ${files.join()}`)
         expect(!files.includes("other") && !files.includes("joined"), `a refused command ran: ${files.join()}`)

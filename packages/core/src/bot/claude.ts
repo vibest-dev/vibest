@@ -20,17 +20,19 @@ import { CONTINUE, NOBODY_ANSWERED, REFUSED, SIGNED_OUT } from "./text.ts"
 
 export * as BotClaude from "./claude.ts"
 
-const allowed = (rules: string, sentFiles: string) =>
+const EVERYDAY = ["ls", "result", "read", "project ls", "agent ls", "skill", "issue", "attention", "automation"]
+
+const allowed = (rules: string, id: SessionId, sentFiles: string) =>
   [
-    "Bash(vibest:*)",
+    ...[...EVERYDAY, `send ${id}`].map((command) => `Bash(vibest ${command}:*)`),
     ...rules.split(",").filter((rule) => rule !== "Bash"),
     "WebSearch",
     "WebFetch",
     `Read(/${sentFiles}/**)`,
   ].join(",")
 
-export const argsOf = (args: ReadonlyArray<string>, sentFiles: string) => [
-  ...args.map((arg, n) => (args[n - 1] === "--allowedTools" ? allowed(arg, sentFiles) : arg)),
+export const argsOf = (args: ReadonlyArray<string>, id: SessionId, sentFiles: string) => [
+  ...args.map((arg, n) => (args[n - 1] === "--allowedTools" ? allowed(arg, id, sentFiles) : arg)),
   "--strict-mcp-config",
   "--setting-sources",
   "project,local",

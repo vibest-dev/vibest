@@ -65,7 +65,7 @@ export const make = Effect.gen(function* () {
     const lines = yield* Queue.unbounded<string>()
 
     const program = yield* spawner.spawn(
-      ChildProcess.make(command, argsOf(args, path.join(layout.sessionFolder(projectId!, id), FILES)), {
+      ChildProcess.make(command, argsOf(args, id, path.join(layout.sessionFolder(projectId!, id), FILES)), {
         cwd,
         env: { ...launch.env, ...ENV },
         extendEnv: true,

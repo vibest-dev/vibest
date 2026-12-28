@@ -53,7 +53,7 @@ nothing outside its own project. `vibest run`, a launch, and an automation that 
 
 ## BOT8. A bot and a project's conversation write to each other
 
-A bot may `vibest send` to the main conversation of any project of this computer, not to the agents below it. Its first
+A bot may `vibest send` to the main conversation of any project of this computer, not to the agents below it; the person is asked before (BOT9). Its first
 message links the two, so that the conversation can write back; one that no bot has written to cannot write to a bot. The
 message says that it comes from one:
 
@@ -65,12 +65,14 @@ message says that it comes from one:
 
 It starts with `--strict-mcp-config --setting-sources project,local`, so nothing of `~/.claude` counts for it: settings with
 the permission mode, deny rules and hooks, `CLAUDE.md`, skills, agents and plugins. Neither do MCP servers and the connectors
-of claude.ai. Vibest's plugin with its guard and skills stays, and so does `vibest mcp`.
+of claude.ai. Vibest's plugin with its guard and skills stays, and `vibest mcp` works after a question.
 
-Without asking, it runs `vibest` commands, searches the web, fetches pages, reads and changes files in its folder and its
-scratchpad, and reads the files the person sent it. It asks before any other command, also one that is joined to a
-`vibest` command, and before it touches any other file; in a turn of an automation it goes without (BOT4). Commands that Claude Code knows to only read, such as `cat`,
-`jq` and `date`, need no question inside these folders. What the person allows for good is kept in
+Without asking, it searches the web, fetches pages, reads and changes files in its folder and its scratchpad, reads the files
+the person sent it, and runs these commands: `vibest ls`, `result`, `read`, `project ls`, `agent ls`, `skill`, `issue`,
+`attention`, `automation` and `vibest send` to its own session. It asks before every other `vibest` command, such as
+`vibest mcp`, `vibest api`, `vibest secret` and a message to a project's conversation, before any other command, also one that
+is joined to a free one, and before it touches any other file. In a turn of an automation it goes without (BOT4). Commands
+that Claude Code knows to only read, such as `cat`, `jq` and `date`, need no question inside these folders. What the person allows for good is kept in
 `.claude/settings.local.json` in its folder.
 
 A sign-in with `claude auth login` counts for a bot too, one through `env` or `apiKeyHelper` in `~/.claude/settings.json`
