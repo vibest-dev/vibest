@@ -40,24 +40,29 @@
     },
     {
       "t": 0.6,
-      "menu": "session.new"
+      "menu": "panel.toggle"
     },
     {
       "t": 1.1,
       "type": "secondary-click",
-      "key": "project-h/tool"
+      "key": "project-github.com/me/vibest"
     },
     {
       "t": 1.6,
       "type": "tap",
-      "key": "project-menu-right"
+      "key": "tab-menu-open-right"
     },
     {
       "t": 2.1,
-      "menu": "panel.toggle"
+      "type": "tap",
+      "key": "pane-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
     },
     {
       "t": 2.6,
+      "menu": "session.new"
+    },
+    {
+      "t": 3.1,
       "type": "drag",
       "key": "pane-edge-0",
       "dx": -144,
