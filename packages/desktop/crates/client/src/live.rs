@@ -38,7 +38,11 @@ const NEWS: usize = 256;
 pub enum Problem {
     /// The socket is missing or refuses: offer to start vibest.
     NotRunning,
-    /// vibestd refused the call, for example `ProtocolRejected` after an upgrade.
+    /// `ProtocolRejected` with the app's protocol lower than vibestd's.
+    AppTooOld,
+    /// `ProtocolRejected` with vibestd's protocol lower than the app's.
+    VibestTooOld,
+    /// vibestd refused the call for another reason.
     Refused { message: String, action: Option<String> },
 }
 
@@ -85,6 +89,15 @@ pub fn now() -> i64 {
 fn problem_of(error: &Error) -> Option<Problem> {
     match error {
         Error::Connect(_) => Some(Problem::NotRunning),
+        Error::Api {
+            tag,
+            protocol: Some(server),
+            caller_protocol: Some(caller),
+            ..
+        } if tag == "ProtocolRejected" && caller != server => match caller < server {
+            true => Some(Problem::AppTooOld),
+            false => Some(Problem::VibestTooOld),
+        },
         Error::Api { message, action, .. } => Some(Problem::Refused {
             message: message.clone(),
             action: action.clone(),

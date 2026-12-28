@@ -118,7 +118,10 @@ impl FakeData {
                     Ok(response(200, body))
                 }
                 Some(Stream::Refused(error)) => Ok(answer(&error)),
-                None => Err(Error::Connect(std::io::ErrorKind::NotFound.into())),
+                None => match self.answers.get(&route) {
+                    Some(known) => Ok(answer(known)),
+                    None => Err(Error::Connect(std::io::ErrorKind::NotFound.into())),
+                },
             };
         }
         let calls = [&asked, &project, &environment, &route];
@@ -404,5 +407,29 @@ mod tests {
         assert_eq!(step["updatedAt"], json!(now - 178 * MINUTE));
         assert_eq!(step["resolvedAt"], json!(null));
         assert_eq!(step["number"], json!(7));
+    }
+
+    #[tokio::test]
+    async fn an_event_stream_answer_refuses_when_no_stream_is_queued() {
+        let vibestd = FakeVibestd::from_state_fixture(&json!({
+            "answers": {
+                "GET /api/event": {
+                    "_tag": "ProtocolRejected",
+                    "protocol": 76,
+                    "callerProtocol": "75",
+                    "message": "too old",
+                }
+            }
+        }));
+        let error = vibestd.client().event_subscribe().await.expect_err("refused");
+        assert!(matches!(
+            &error,
+            Error::Api {
+                tag,
+                protocol: Some(76),
+                caller_protocol: Some(75),
+                ..
+            } if tag == "ProtocolRejected"
+        ));
     }
 }

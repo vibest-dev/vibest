@@ -36,7 +36,9 @@ The client asks each computer for Earlier without downloading its archived agent
 The sessions of a computer are there as soon as it has listed them. “Needs you” for a question in a terminal and the
 branch of each come a moment later, when git has answered for every worktree.
 
-Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
+Without a vibestd the window says so and offers to start it. When the app and vibest on this Mac do not match, the
+banner compares their protocol numbers and says which one is too old: to update the app, or to run `vibest upgrade`
+beside a copy button, after which the app connects by itself. When the connection drops, what was read stays, and the
 window catches up by itself: it asks again at once, then every three seconds.
 
 ## Sidebar

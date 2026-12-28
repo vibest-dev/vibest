@@ -61,13 +61,15 @@ pub enum Error {
     Connect(std::io::Error),
     Http(hyper::Error),
     /// vibestd refused the call: its error tag (`ProtocolRejected`, `SessionNotFound`, ...), the kind of its reason
-    /// when it names one, message and action.
+    /// when it names one, message, action, and the local protocol numbers on `ProtocolRejected`.
     Api {
         status: u16,
         tag: String,
         reason: Option<String>,
         message: String,
         action: Option<String>,
+        protocol: Option<u64>,
+        caller_protocol: Option<u64>,
     },
     Decode(serde_json::Error),
     /// The event stream ended with a failure frame (its encoded cause).
@@ -204,6 +206,13 @@ fn api_error(status: u16, body: &[u8]) -> Error {
     let value: Value = serde_json::from_slice(body).unwrap_or_default();
     let text = |key: &str| value[key].as_str().map(String::from);
     let said = text("message").unwrap_or_else(|| String::from_utf8_lossy(body).into_owned());
+    let (protocol, caller_protocol) = match value["generation"].is_null() {
+        true => (
+            value["protocol"].as_u64(),
+            value["callerProtocol"].as_str().and_then(|s| s.parse().ok()),
+        ),
+        false => (None, None),
+    };
     Error::Api {
         status,
         tag: text("_tag").unwrap_or_else(|| "Unknown".into()),
@@ -213,6 +222,8 @@ fn api_error(status: u16, body: &[u8]) -> Error {
             _ => said,
         },
         action: text("action"),
+        protocol,
+        caller_protocol,
     }
 }
 
@@ -274,5 +285,45 @@ mod tests {
         assert!(
             matches!(api_error(502, b"Bad Gateway"), Error::Api { ref tag, ref message, .. } if tag == "Unknown" && message == "Bad Gateway")
         );
+    }
+
+    #[test]
+    fn reads_protocol_numbers_from_local_protocol_rejected() {
+        let local = api_error(
+            409,
+            br#"{"_tag":"ProtocolRejected","protocol":76,"callerProtocol":"75","message":"old"}"#,
+        );
+        assert!(matches!(
+            local,
+            Error::Api {
+                protocol: Some(76),
+                caller_protocol: Some(75),
+                ..
+            }
+        ));
+        let missing = api_error(
+            409,
+            br#"{"_tag":"ProtocolRejected","protocol":75,"callerProtocol":null,"message":"old"}"#,
+        );
+        assert!(matches!(
+            missing,
+            Error::Api {
+                protocol: Some(75),
+                caller_protocol: None,
+                ..
+            }
+        ));
+        let generation = api_error(
+            409,
+            br#"{"_tag":"ProtocolRejected","protocol":75,"callerProtocol":"74","generation":44,"message":"gen"}"#,
+        );
+        assert!(matches!(
+            generation,
+            Error::Api {
+                protocol: None,
+                caller_protocol: None,
+                ..
+            }
+        ));
     }
 }
