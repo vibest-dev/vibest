@@ -1,0 +1,23 @@
+e2e/src/scenarios/inbox.ts
+  s_a287289ca89f90::t_35ef738e800877 510,515,545
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "15d38c13776f55496cacdce59a0c18d6e0613db5",
+  "prompts": {},
+  "sessions": {
+    "s_a287289ca89f90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5428909-3cf1-400f-88de-e7dc4f536059",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_17f8f4b66e7339": 2,
+    "t_1d93504c9347be": 2
+  }
+}
