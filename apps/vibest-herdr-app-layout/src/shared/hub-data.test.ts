@@ -39,7 +39,7 @@ it("counts the open items and the agents that wait, each once", () => {
 })
 
 it("counts each request beside the same session's open item, not the item itself twice", async () => {
-  const agent = sessionOf({ needs: "answer", status: "working", activeAt: 2, address: "t1" })
+  const agent = sessionOf({ needs: "answer", status: "working", activeAt: 2 })
   const { sessionId } = agent.session
   const state = { ...emptyState(""), sessions: [agent] }
   const requests = await openRequests(LOCAL, [agent.session], [], async () => [form])
@@ -60,10 +60,10 @@ it("counts each request beside the same session's open item, not the item itself
 })
 
 it("keeps known requests on a failed reconnect and drops them only after a successful empty list", async () => {
-  const agent = sessionOf({ needs: "answer", address: "t1" })
+  const agent = sessionOf({ needs: "answer" })
   const sessions = [agent.session]
   const known = await openRequests(LOCAL, sessions, [], async () => [form])
-  const reconnecting = [sessionOf({ needs: null, address: "t1" }).session]
+  const reconnecting = [sessionOf({ needs: null }).session]
 
   const failed = await openRequests(
     LOCAL,
@@ -80,7 +80,7 @@ it("keeps known requests on a failed reconnect and drops them only after a succe
 })
 
 it("leaves a terminal-only row when an older server cannot list requests", async () => {
-  const agent = sessionOf({ status: "blocked", needs: "answer", address: "t1" })
+  const agent = sessionOf({ status: "blocked", needs: "answer" })
 
   const requests = await openRequests(LOCAL, [agent.session], [], async () => {
     throw new Error("not supported")

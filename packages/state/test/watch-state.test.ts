@@ -252,26 +252,60 @@ describe("events after the lists", () => {
     }
   })
 
-  it("drops an agent that exited from the lists and from live updates, and keeps one that waits or starts", () => {
-    const ended = { executionId: 1, outcome: "completed" as const, summary: "", endedAt: 1 }
+  describe("an agent without a terminal", () => {
+    const turn = (executionId: number, outcome: "completed" | "failed" | null) => ({
+      executionId,
+      outcome,
+      summary: "",
+      endedAt: outcome === null ? null : 1,
+    })
+
     const agent = { ...SESSION("Reviewer"), terminal: null, parentSessionId: "s0" }
-    const exited = { ...agent, execution: ended }
+    const atRest = { ...agent, execution: turn(1, "completed") }
+    const waiting = { ...atRest, state: "queued" as const }
+    const working = { ...agent, state: "running" as const, terminal: SESSION().terminal, execution: turn(2, null) }
 
     const updated = (session: WatchedState["sessions"][number]["session"]) =>
       event("session.updated", JSON.stringify({ session }))
 
-    expect(ready().deliver(updated(exited)).state.sessions).toEqual([])
+    const shown = (client: Client) => client.state.sessions.map((s) => s.session.state)
 
-    const listed = new Client().deliver(connected())
+    it("leaves when it exits, and an update after that does not bring it back", () => {
+      const client = ready().deliver(updated(working), updated({ ...atRest, execution: turn(2, "completed") }))
 
-    expect(listed.answer(listed.reads[0]!, { ...LISTS, sessions: [exited] }).state.sessions).toEqual([])
+      expect(shown(client)).toEqual([])
+      expect(shown(client.deliver(updated({ ...atRest, title: "Renamed" })))).toEqual([])
+    })
 
-    for (const kept of [
-      { ...agent, state: "queued" as const },
-      { ...agent, execution: { ...ended, outcome: null, endedAt: null } },
-      { ...agent, task: "Review it" },
-    ])
-      expect(ready().deliver(updated(kept)).state.sessions).toHaveLength(1)
+    it("stays while it waits for its first start", () => {
+      for (const first of [
+        { ...agent, task: "Review it", state: "queued" as const },
+        { ...agent, task: "Review it" },
+        { ...agent, execution: turn(1, null) },
+      ])
+        expect(shown(ready().deliver(updated(first)))).toHaveLength(1)
+    })
+
+    it("stays all the time while a message starts it again, from the queue to its new turn", () => {
+      const client = ready()
+      const seen = [waiting, atRest, atRest, working].map((s) => shown(client.deliver(updated(s))))
+
+      expect(seen).toEqual([["queued"], ["open"], ["open"], ["running"]])
+    })
+
+    it("stays when the list was read between the queue and its new turn", () => {
+      const client = new Client().deliver(connected())
+
+      expect(client.answer(client.reads[0]!, { ...LISTS, sessions: [atRest] }).state.sessions).toHaveLength(1)
+      expect(shown(client.deliver(updated(atRest)))).toEqual(["open"])
+      expect(shown(client.deliver(updated(working)))).toEqual(["running"])
+    })
+
+    it("leaves when the turn it was started for has failed", () => {
+      const client = ready().deliver(updated(waiting), updated(atRest))
+
+      expect(shown(client.deliver(updated({ ...atRest, execution: turn(2, "failed") })))).toEqual([])
+    })
   })
 
   it("publishes the affected session key for updates no longer in the live list", () => {

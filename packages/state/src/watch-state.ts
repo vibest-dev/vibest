@@ -220,7 +220,15 @@ export const withMachines = (state: WatchedState, listed: readonly VibestEnviron
   }),
 })
 
-const gone = (s: WireSession): boolean => !isLive({ session: s })
+const ended = (s: WireSession): boolean => s.state === "stopped" || s.state === "archived"
+
+const startsAgain = (before: WireSession | undefined, now: WireSession): boolean =>
+  before !== undefined &&
+  (before.state === "queued" || !isLive({ session: before })) &&
+  before.execution?.executionId === now.execution?.executionId
+
+const leaves = (before: WireSession | undefined, now: WireSession): boolean =>
+  ended(now) || (!isLive({ session: now }) && !startsAgain(before, now))
 
 const applyRows = (state: WatchedState, where: string, rows: Rows, now: number): WatchedState => {
   const kept = withoutEnvironment(state, where)
@@ -230,7 +238,7 @@ const applyRows = (state: WatchedState, where: string, rows: Rows, now: number):
     ...kept,
     projects: rows.projects.reduce((all, p) => upsertProject(all, project(p, where, now)), kept.projects),
     sessions: rows.sessions
-      .filter((s) => !gone(s))
+      .filter((s) => !ended(s))
       .reduce((all, s) => upsertSession(all, session(s, state.localEnvironmentId, before(s))), kept.sessions),
     ...(where === state.localEnvironmentId && { note: "" }),
   }
@@ -252,13 +260,15 @@ const apply: Handlers = {
   }),
   "session.updated": (state, event) => {
     const s = event.data.session
+    const before = state.sessions.find(matching(s))
+    const gone = leaves(before?.session, s)
 
     return {
       ...state,
-      ...(gone(s) && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
-      sessions: gone(s)
+      ...(gone && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
+      sessions: gone
         ? state.sessions.filter((each) => !matching(s)(each))
-        : upsertSession(state.sessions, session(s, state.localEnvironmentId, state.sessions.find(matching(s)))),
+        : upsertSession(state.sessions, session(s, state.localEnvironmentId, before)),
     }
   },
   "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.data.status) }),
