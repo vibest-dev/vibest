@@ -3,6 +3,7 @@ import agents from "./scenarios/agents.ts"
 import agy from "./scenarios/agy.ts"
 import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
+import bot from "./scenarios/bot.ts"
 import chat from "./scenarios/chat.ts"
 import codemode from "./scenarios/codemode.ts"
 import gaps from "./scenarios/coverage.ts"
@@ -64,7 +65,7 @@ export const areas = {
   hc: area(hc, hcTerminals, hcPi),
   rex: area(rex),
   opencode: area(opencode),
-  questions: area(questions),
+  questions: area(questions, bot),
   sessions: area(sessions),
   delivery: area(delivery, steer, links, gaps("delivery")),
   routing: area(routing),

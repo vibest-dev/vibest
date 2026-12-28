@@ -20,10 +20,17 @@ import { CONTINUE, REFUSED, SIGNED_OUT } from "./text.ts"
 
 export * as BotClaude from "./claude.ts"
 
+const allowed = (rules: string, sentFiles: string) =>
+  [
+    "Bash(vibest:*)",
+    ...rules.split(",").filter((rule) => rule !== "Bash"),
+    "WebSearch",
+    "WebFetch",
+    `Read(/${sentFiles}/**)`,
+  ].join(",")
+
 export const argsOf = (args: ReadonlyArray<string>, sentFiles: string) => [
-  ...args.map((arg, n) =>
-    args[n - 1] === "--allowedTools" ? `${arg},WebSearch,WebFetch,Read(/${sentFiles}/**)` : arg,
-  ),
+  ...args.map((arg, n) => (args[n - 1] === "--allowedTools" ? allowed(arg, sentFiles) : arg)),
   "--strict-mcp-config",
   "--setting-sources",
   "project,local",
