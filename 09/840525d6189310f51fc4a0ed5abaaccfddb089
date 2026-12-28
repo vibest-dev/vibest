@@ -1,0 +1,19 @@
+walk/walk_earlier.py
+  s_fb409922849ace::t_f0b2c605a1fed3 25,81,83-84,122-130,132-135,138-139,144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "09840525d6189310f51fc4a0ed5abaaccfddb089",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
