@@ -7,7 +7,7 @@ import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { lastActiveProjectTab } from "@vibest/state/project-tabs"
 import { environmentPlace, cannotWatch, isDisconnected, sessionKey, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { checking, notify, props, run, window } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
@@ -112,6 +112,7 @@ export default class Hub extends View {
   busy: Set<string>
   tiles: ProjectTiles
   cx: AsyncContext
+  card: FocusHandle
   selection: AttentionSelection
   bodies: ShownBodies
   selectedAutomation: string | null
@@ -122,6 +123,7 @@ export default class Hub extends View {
     this.feed = new SharedVibestState()
     this.busy = new Set()
     this.cx = cx
+    this.card = cx.focus_handle()
     this.panel = props()?.panel === true
     this.on = false
     this.seen = null
@@ -622,19 +624,22 @@ export default class Hub extends View {
   }
 
   detail(t: Theme, state: VibestState, group: ProjectGroup | null, item: Waiting, closed: boolean): Element {
-    return "agent" in item
-      ? agentDetail(
-          t,
-          group,
-          item,
-          asks.questions.drafts.get(askKey(item)),
-          closed,
-          asks.questions.status(state, item.agent.session),
-          this.bodies,
-          this.inputs,
-          (draft, payload, cx) => this.answer(draft, payload, cx),
-        )
-      : this.askDetail(t, state, group, item, closed)
+    const card =
+      "agent" in item
+        ? agentDetail(
+            t,
+            group,
+            item,
+            asks.questions.drafts.get(askKey(item)),
+            closed,
+            asks.questions.status(state, item.agent.session),
+            this.bodies,
+            this.inputs,
+            (draft, payload, cx) => this.answer(draft, payload, cx),
+          )
+        : this.askDetail(t, state, group, item, closed)
+
+    return card.track_focus(this.card)
   }
 
   attention(t: Theme, data: HubView, state: VibestState, groups: readonly ProjectGroup[]): Element[] {
@@ -852,7 +857,7 @@ export default class Hub extends View {
                     this.selectedAutomation = null
                     cx.notify()
                   },
-                }),
+                }).track_focus(this.card),
               ),
           ),
         ),
