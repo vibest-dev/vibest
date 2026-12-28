@@ -27,6 +27,7 @@ use vibest_ui::style::{
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
+use crate::list::AGE;
 use crate::{PULLS, PageId, next, notice_tone, with_page};
 
 pub fn scope(url: &str) -> String {
@@ -157,7 +158,7 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
 
 /// How much there is in a part, as texts with their font and colour.
 fn counts(section: Section, detail: &PullDetail, p: &Palette) -> Vec<(String, TextStyle, Color)> {
-    let count = |words: String| vec![(words, TEXT_SM, p.muted_foreground)];
+    let count = |words: String| vec![(words, TEXT_XS, p.muted_foreground)];
     match section {
         Section::Description => vec![],
         Section::Changes => {
@@ -349,10 +350,16 @@ fn commit(commit: &PullCommit, p: &Palette) -> El {
     let author = commit.author.as_deref();
     list_line()
         .key(format!("pull-commit-{}", commit.oid))
-        .child(small(&commit.oid, p.muted_foreground))
+        // Of one width each, so that what they are of begins on one line.
+        .child(text(commit.oid.as_str()).font(TEXT_XS.mono()).color(p.muted_foreground))
         .child(main_words(&commit.headline, p))
         .children(author.map(|author| small(author, p.muted_foreground)))
-        .child(small(&relative_time(Some(commit.at), now()), p.muted_foreground))
+        .child(
+            row()
+                .min_w(AGE)
+                .justify_end()
+                .child(small(&relative_time(Some(commit.at), now()), p.muted_foreground)),
+        )
 }
 
 fn check(at: usize, check: &PullCheck, p: &Palette) -> El {

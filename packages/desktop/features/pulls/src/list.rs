@@ -29,7 +29,7 @@ use vibest_ui::theme::Palette;
 use crate::{PULLS, PageId, filter, note, notice_tone, page, with_page};
 
 /// The room of the age, so that the counts stand in one line.
-const AGE: f32 = 36.0;
+pub(crate) const AGE: f32 = 36.0;
 
 enum Row {
     Group {
@@ -267,7 +267,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         .children(last);
     let words = col().grow(1.0).shrink().min_w(0.0).child(title).child(facts);
     let age = text(relative_time(Some(pull.updated_at), now()))
-        .font(TEXT_SM)
+        .font(TEXT_XS)
         .color(p.muted_foreground);
     let opens = |keep: bool| {
         let pull = pull.clone();

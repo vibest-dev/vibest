@@ -340,7 +340,8 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts beside it. Two weights in a line at most.
+Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts beside it: counts, ages, the state in a word.
+Two weights in a line at most.
 
 - `lg_semibold` once on a page; `base_semibold` for a dialog, a page section with a body, and an empty page; `xl_semibold` for the
   question an agent asks.
@@ -348,7 +349,8 @@ Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts
   width.
 - `xs_medium` in `muted_foreground` is the heading of every group in a list. One that says a state and names no group has the
   colour of that state: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
-- `sm_mono` in the chat, the diff and the terminal alike.
+- `sm_mono` in the chat, the diff and the terminal alike. The short name of a commit is `xs` in Geist Mono, so that what stands
+  after it begins on one line.
 - Markdown looks the same wherever it stands: its first heading `lg_semibold`, its second `base_semibold`, any other as large as
   the text and as bold as a heading.
 

@@ -280,13 +280,13 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
                 .as_ref()
                 .map(|file| note(file.to_string(), &p).truncate());
             let args = action.code_args.as_ref();
-            let args = args.map(|args| [note("Arguments", &p), block("args", &json(args), "json")]);
+            let args = args.map(|args| part("Arguments", block("args", &json(args), "json"), &p));
             let code = col()
                 .w_full()
                 .gap(INLINE_GAP)
                 .children(file)
                 .child(block("code", &action.code, "js"))
-                .children(args.into_iter().flatten());
+                .children(args);
             part("Code", code, &p)
         }
     };
