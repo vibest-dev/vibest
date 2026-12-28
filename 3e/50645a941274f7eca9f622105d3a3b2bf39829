@@ -1,0 +1,37 @@
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/commenting.ts
+  s_a59b7ce4168991::t_9044ff5f9885ff 37
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/index.ts
+  s_a59b7ce4168991::t_b9596eff40eae5 563-569
+  s_a59b7ce4168991::t_03460c68facebd 547
+apps/vibest-herdr-app-layout/README.md
+  s_a59b7ce4168991::t_275045a61b3f70 54-55
+apps/vibest-herdr-app-layout/src/mods/vibest-changes/comments-view.ts
+  s_a59b7ce4168991::t_76c451e39ab861 24
+  s_a59b7ce4168991::t_b3f15ee97dc929 17
+  s_a59b7ce4168991::t_83c8804a85e6eb 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "3e50645a941274f7eca9f622105d3a3b2bf39829",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_03460c68facebd": 54,
+    "t_275045a61b3f70": 54,
+    "t_76c451e39ab861": 54,
+    "t_83c8804a85e6eb": 54,
+    "t_9044ff5f9885ff": 54,
+    "t_b3f15ee97dc929": 54,
+    "t_b9596eff40eae5": 54
+  }
+}
