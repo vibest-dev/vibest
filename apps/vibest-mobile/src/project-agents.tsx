@@ -1,5 +1,5 @@
 import { useLive } from "@vibest/app-api/context"
-import { agentTree, type ProjectGroup } from "@vibest/state/project-groups"
+import { agentsByStarter, agentsUnder, type ProjectGroup } from "@vibest/state/project-groups"
 import { inboxRank } from "@vibest/state/project-status"
 import { environmentPlace, sessionKey, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
 import { type ReactNode, useMemo } from "react"
@@ -14,11 +14,11 @@ const byUrgency = (a: VibestSession, b: VibestSession): number =>
   inboxRank(inboxOfAgent(a)) - inboxRank(inboxOfAgent(b)) || (b.session.activeAt ?? 0) - (a.session.activeAt ?? 0)
 
 const treeOf = ({ sessions, tops }: ProjectGroup) => {
-  const sorted = [...sessions].sort(byUrgency)
+  const started = agentsByStarter([...sessions].sort(byUrgency))
 
   return [...tops]
     .sort(byUrgency)
-    .flatMap((session) => [{ session, depth: 0 }, ...agentTree(sorted, session.session, 1)])
+    .flatMap((session) => [{ session, depth: 0 }, ...agentsUnder(started, session.session, 1)])
 }
 
 export const whereOf = (state: VibestState, { session }: VibestSession): string | null =>
