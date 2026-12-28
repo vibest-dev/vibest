@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc, watch};
 use vibest_api::{Client, Request, Sending, Target, Transport};
 use vibest_client::fake::{FakeVibestd, Stream, page};
-use vibest_client::live::{Live, Problem, Snapshot};
+use vibest_client::live::{Live, Problem, RETRY, Snapshot};
 use vibest_state::harness::harness_view;
 use vibest_state::model::{AgentStatus, environment_place};
 use vibest_state::watch::{List, RECONNECTING, unread_lines, why_unread};
@@ -374,6 +374,37 @@ async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() 
     wake.notify_one();
     let again = until(&mut snapshots, |s| s.state.projects.len() == 2).await;
     assert_eq!(again.state.local_environment_id.as_deref(), Some(LOCAL));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lost_connection_is_tried_at_once_and_then_every_three_seconds() {
+    let stream = |open| Stream::Events {
+        events: vec![connected("s1")],
+        open,
+    };
+    let vibestd = one_machine(json!({}), stream(true));
+    let (mut snapshots, _) = follow(&vibestd, RETRY);
+    let tries = || vibestd.asked("GET /api/event").len();
+    let short = Duration::from_millis(100);
+    until(&mut snapshots, |s| s.state.note.is_empty()).await;
+    tokio::time::sleep(RETRY).await;
+
+    vibestd.hang_up();
+    tokio::time::sleep(short).await;
+    assert_eq!(tries(), 2);
+    // It may be back in a moment: that it is not running is said after the next try.
+    let lost = snapshots.borrow().clone();
+    assert_eq!((lost.state.note.as_str(), &lost.problem), (RECONNECTING, &None));
+    tokio::time::sleep(RETRY - short * 2).await;
+    assert_eq!(tries(), 2);
+
+    // One that is there and goes again is not asked at once.
+    vibestd.data().streams.push_back(stream(false));
+    tokio::time::sleep(short * 2).await;
+    assert_eq!(tries(), 3);
+    tokio::time::sleep(RETRY).await;
+    assert_eq!(tries(), 4);
+    until(&mut snapshots, |s| s.problem == Some(Problem::NotRunning)).await;
 }
 
 /// The loop on one machine with one project, whose lists are read: what it is asked through, and its snapshots.

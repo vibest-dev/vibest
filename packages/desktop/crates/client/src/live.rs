@@ -1,10 +1,10 @@
 //! From apps/vibest-desktop/crates/app/src/live.rs.
 //!
 //! The connection to vibestd: subscribe to the event stream, read the inventory, read a machine's lists on its
-//! `server.connected`, apply the events, and on stream end show "Reconnecting to vibest…", wait and start again. Each list
-//! is read in a task of its own ([`Reads`]) and shows as soon as it is there. One that fails says why in
-//! `Watched::lists` and is read again by itself, while the others and the events go on. Each change is published as a
-//! shared [`Snapshot`]; an event that changes nothing publishes nothing.
+//! `server.connected`, apply the events, and on stream end show "Reconnecting to vibest…" and start again. Each list is
+//! read in a task of its own ([`Reads`]) and shows as soon as it is there. One that fails says why in `Watched::lists`
+//! and is read again by itself, while the others and the events go on. Each change is published as a shared
+//! [`Snapshot`]; an event that changes nothing publishes nothing.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio::task::JoinSet;
+use tokio::time::Instant;
 use vibest_api::types::{
     AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
 };
@@ -270,14 +271,28 @@ impl Live {
 
     /// Runs until every receiver is gone.
     pub async fn run(mut self) {
+        let mut is_lost = false;
         while !self.publish.is_closed() {
-            match self.client.event_subscribe().await {
-                Ok(events) => self.follow(events).await,
-                Err(error) => self.snapshot.problem = problem_of(&error),
-            }
+            let lasted = match self.client.event_subscribe().await {
+                Ok(events) => {
+                    let since = Instant::now();
+                    self.follow(events).await;
+                    since.elapsed()
+                }
+                // It is not said to be down yet: after an upgrade it is back in a moment.
+                Err(Error::Connect(_)) if is_lost => Duration::ZERO,
+                Err(error) => {
+                    self.snapshot.problem = problem_of(&error);
+                    Duration::ZERO
+                }
+            };
             self.snapshot.state.note = RECONNECTING.into();
             self.send();
-            tokio::time::timeout(self.retry, self.wake.notified()).await.ok();
+            // The first try after a connection was lost is made at once, unless vibestd ended it as soon as it was there.
+            is_lost = lasted >= self.retry;
+            if !is_lost {
+                tokio::time::timeout(self.retry, self.wake.notified()).await.ok();
+            }
         }
     }
 

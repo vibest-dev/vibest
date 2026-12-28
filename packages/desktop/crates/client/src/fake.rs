@@ -199,6 +199,11 @@ impl FakeVibestd {
         }
     }
 
+    /// The stream that is open ends.
+    pub fn hang_up(&self) {
+        self.data().stream = None;
+    }
+
     /// The requests of one method and path, such as `GET /api/issue`.
     pub fn asked(&self, of: &str) -> Vec<Request> {
         self.data()

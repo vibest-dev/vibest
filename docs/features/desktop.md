@@ -37,7 +37,7 @@ The sessions of a computer are there as soon as it has listed them. “Needs you
 branch of each come a moment later, when git has answered for every worktree.
 
 Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
-window catches up by itself.
+window catches up by itself: it asks again at once, then every three seconds.
 
 ## Sidebar
 
