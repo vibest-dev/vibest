@@ -421,7 +421,7 @@ mod tests {
                 }
             }
         }));
-        let error = vibestd.client().event_subscribe().await.expect_err("refused");
+        let error = vibestd.client().event_subscribe().await.err().expect("refused");
         assert!(matches!(
             &error,
             Error::Api {
