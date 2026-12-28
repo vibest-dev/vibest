@@ -37,6 +37,7 @@ release. Each release lists what broke, who is affected and how to migrate under
 - Overview and the bell show their names in the Herdr layout, and words you did not send stay as plain text in their field (#1918)
 - Copy text in Attention also when you began to mark it beside the words, in the Herdr layout (#1919)
 - Run `vibest` in a Git worktree you made yourself and the conversation opens there (#1922)
+- When a coding agent or curl is missing, Vibest names the command that installs it (#1931)
 
 **Fixed**
 
@@ -82,6 +83,7 @@ release. Each release lists what broke, who is affected and how to migrate under
 - A Pi that is too old is refused before a terminal opens, and `vibest harness upgrade` says "upgraded" only when it is (#1925)
 - Archive or stop a session with a long title in the Herdr layout (#1927)
 - The card of an agent with many issues still shows its branch and computer in the Herdr layout (#1929)
+- A coding agent that does not start is refused before a terminal opens, and Vibest says what helps (#1930)
 
 Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.10...v0.0.11
 
