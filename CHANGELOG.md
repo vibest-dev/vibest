@@ -35,6 +35,8 @@ release. Each release lists what broke, who is affected and how to migrate under
 - The panel beside a project in the Herdr layout shows what needs you in that project (#1915)
 - Agents give each piece of work an issue of its own (#1916)
 - Overview and the bell show their names in the Herdr layout, and words you did not send stay as plain text in their field (#1918)
+- Copy text in Attention also when you began to mark it beside the words, in the Herdr layout (#1919)
+- Run `vibest` in a Git worktree you made yourself and the conversation opens there (#1922)
 
 **Fixed**
 
@@ -77,6 +79,7 @@ release. Each release lists what broke, who is affected and how to migrate under
 - Small grey labels can be read in both themes of the Herdr layout (#1899)
 - Move through the results of a Files search with the keyboard in the Herdr layout (#1900)
 - The help of the `vibest` commands says what they print (#1902)
+- Archive or stop a session with a long title in the Herdr layout (#1927)
 
 Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.10...v0.0.11
 
