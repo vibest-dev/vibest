@@ -26,6 +26,7 @@ export type Caller = PluginRuntime.RuntimeCaller & { readonly id: string; readon
 export interface RuntimesDomain extends PluginRuntime.RuntimeDomain {
   readonly all: Effect.Effect<ReadonlyArray<RuntimeDefinition>>
   readonly route: (id: string) => Effect.Effect<RuntimeDefinition, NoRuntime>
+  readonly choose: (id: string) => Effect.Effect<RuntimeDefinition, NoRuntime>
   readonly find: (id: string | null | undefined) => RuntimeDefinition | undefined
   readonly statuses: Effect.Effect<
     ReadonlyArray<{ readonly runtime: RuntimeDefinition; readonly status: PluginRuntime.RuntimeStatus }>

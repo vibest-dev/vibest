@@ -9,6 +9,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Duration, Effect, FiberMap, Layer, Match, PubSub, type Scope, Stream } from "effect"
 
 import { type BoundProcess, Bus, RuntimeChanged, TerminalExited, TerminalState } from "../bus.ts"
+import { BOT_RUNTIME } from "../database/rows.ts"
 import { Identity } from "../identity.ts"
 import type { HostEnv as PluginHostEnv, RuntimesDomain } from "../plugin/domains.ts"
 import * as Registry from "../plugin/registry.ts"
@@ -192,28 +193,30 @@ export const make: Effect.Effect<
 
       env.drop(list.flatMap((runtime) => runtime.caller?.env ?? []))
 
-      if (fresh.length > 0) yield* PubSub.publish(added, fresh)
+      const terminals = fresh.filter((id) => id !== BOT_RUNTIME)
+
+      if (terminals.length > 0) yield* PubSub.publish(added, terminals)
     })
 
   const registry = Registry.definitions<Runtime>("runtime", reconcile)
-  const all = Effect.sync(() => registry.get())
+  const terminals = () => registry.get().filter((runtime) => runtime.id !== BOT_RUNTIME)
+  const find = (id: string | null | undefined) => (id ? registry.get().find((runtime) => runtime.id === id) : undefined)
+
+  const loaded = (id: string, found: Runtime | undefined) =>
+    found === undefined ? Effect.fail(notLoaded(id, terminals())) : Effect.succeed(found)
 
   return {
     transform: registry.transform,
-    all,
-    find: (id) => (id ? registry.get().find((runtime) => runtime.id === id) : undefined),
-    route: Effect.fn("Runtimes.route")((id) =>
-      Effect.suspend(() => {
-        const loaded = registry.get()
-        const found = loaded.find((runtime) => runtime.id === id)
-
-        return found === undefined ? Effect.fail(notLoaded(id, loaded)) : Effect.succeed(found)
-      }),
+    all: Effect.sync(terminals),
+    find,
+    route: Effect.fn("Runtimes.route")((id) => Effect.suspend(() => loaded(id, find(id)))),
+    choose: Effect.fn("Runtimes.choose")((id) =>
+      Effect.suspend(() => loaded(id, id === BOT_RUNTIME ? undefined : find(id))),
     ),
-    statuses: Effect.sync(() => registry.get().map((runtime) => ({ runtime, status: statusOf(rowOf(runtime)) }))),
+    statuses: Effect.sync(() => terminals().map((runtime) => ({ runtime, status: statusOf(rowOf(runtime)) }))),
     here: Effect.suspend(() =>
       Effect.forEach(
-        registry.get(),
+        terminals(),
         (runtime) => {
           const row = rowOf(runtime) ?? { runtime: runtime.id, ...statusOf(undefined) }
 
