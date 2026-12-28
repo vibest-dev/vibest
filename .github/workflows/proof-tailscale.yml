@@ -1,0 +1,97 @@
+# The phone app over Tailscale alone (trial/tailnet.sh, trial/tailnet.mjs). Starts on a push to trial/phone-tailscale;
+# never merged into main.
+name: Proof phone Tailscale
+on:
+  push:
+    branches: ["trial/phone-tailscale"]
+permissions:
+  contents: read
+concurrency:
+  group: proof-tailscale
+  cancel-in-progress: true
+env:
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  REQUEST: /dev/null
+jobs:
+  cli:
+    name: vibest linux-x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run pack:npm --filter=@vibest/cli -- --target linux-x64 --no-wrapper --archives dist/github
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vibest-linux-x64
+          path: packages/cli/dist/github
+          if-no-files-found: error
+          retention-days: 7
+  app:
+    name: Phone app (Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bash trial/app.sh android
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android
+          path: app
+          if-no-files-found: error
+          retention-days: 7
+  walk:
+    name: Walk
+    needs: [cli, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: trial/pictures
+          path: .kit
+          persist-credentials: false
+      - run: bash .kit/prepare.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - run: bash trial/programs.sh
+      - run: bash trial/tailnet.sh
+      - run: |
+          echo "OUT=$PWD/walk-out" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          sudo ip netns exec pc sudo -u "$(id -un)" env CI=true WHO=pi OUT="$PWD/walk-out" HOME="$HOME" PATH="$HOME/.local/bin:$PATH" \
+            bash trial/world.sh vibest-linux-x64/vibest-linux-x64.tar.gz
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          APK: android/vibest.apk
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: node trial/tailnet.mjs
+      # Not the pictures Maestro takes when a step fails: a code may stand on one.
+      - if: always()
+        run: |
+          find walk-out/maestro . -maxdepth 6 -name '*.png' -path '*maestro*' ! -name 'screenshot*' -exec cp -n {} walk-out/pictures/ \; || true
+          grep -E 'iroh|phone|ERROR|WARN' "$HOME/.vibest/vibestd.log" | sed -E 's/[0-9a-f]{32}/…/g; s/(link|code|token)=[^ "]+/\1=…/g; s/vbi1_[A-Za-z0-9_-]+/…/g' | tail -300 > walk-out/vibestd.txt || true
+          mv walk-out/maestro "$RUNNER_TEMP/" || true
+          cat walk-out/proof.jsonl
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,43 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/open.yaml
+- runFlow:
+    file: common/say.yaml
+    env:
+      TEXT: Ask me a question
+- extendedWaitUntil:
+    visible: "Where should the delivery day show.*|.*is waiting in its terminal.*|This program has no way.*"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: ${WHO}-question
+- runFlow:
+    when:
+      visible: "At the checkout.*"
+    commands:
+      - tapOn: "At the checkout.*"
+      - waitForAnimationToEnd
+      - takeScreenshot: ${WHO}-question-chosen
+      - tapOn: Answer
+      - extendedWaitUntil:
+          visible: "Thank you, I go on.*"
+          timeout: 60000
+      - waitForAnimationToEnd
+      - takeScreenshot: ${WHO}-question-answered
+      - startRecording: ${WHO}-question-film
+      - tapOn:
+          text: ".* · (At the checkout|1 step)"
+          below: ".*Ask me a question.*"
+      - waitForAnimationToEnd
+      - takeScreenshot: ${WHO}-question-group
+      # The question of Pi is a tool of an extension: its line does not open.
+      - runFlow:
+          when:
+            true: ${WHO != 'pi'}
+          commands:
+            - tapOn: "Question.*"
+            - extendedWaitUntil:
+                visible: "Where should the delivery day show.*"
+                timeout: 15000
+            - waitForAnimationToEnd
+            - takeScreenshot: ${WHO}-question-opened
+      - stopRecording

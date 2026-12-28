@@ -1,0 +1,12 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    visible: "Connect to this environment.*"
+    timeout: 60000
+- tapOn:
+    id: connect-go
+- extendedWaitUntil:
+    visible: ".*does not answer.*"
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: no-answer

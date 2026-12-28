@@ -1,0 +1,5 @@
+appId: dev.vibest.mobile
+---
+- extendedWaitUntil:
+    notVisible: ${SEEN}
+    timeout: 30000
