@@ -22,6 +22,7 @@ import {
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
 import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
+import { ROOT_FIRST_INPUT } from "../session/system-prompt.ts"
 import { newestStep, taskMessages } from "../workflow/sql.ts"
 import { holds, SPILLED } from "./spill.ts"
 
@@ -332,7 +333,7 @@ export const lastTalk = (sql: SqlClient.SqlClient, sessionId: string, silentProm
       AND running.placed_at IS NOT NULL AND running.ended_at IS NULL
     WHERE e.session_id = ${sessionId} AND (
       EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = e.session_id AND m.recipient_execution_id = e.id
-        AND m.sender_type = 'user' AND m.text NOT GLOB ${ANSWER})
+        AND m.sender_type = 'user' AND m.text NOT GLOB ${ANSWER} AND m.text != ${ROOT_FIRST_INPUT})
       OR (${typedByPerson(sql)} AND instr(e.typed, ${SPILLED}) = 0)
       OR (e.typed IS NULL AND e.started_at IS NOT NULL
         AND EXISTS (SELECT 1 FROM process p WHERE p.session_id = e.session_id AND p.id = e.process_id
@@ -354,6 +355,17 @@ export const repliesTo = (sql: SqlClient.SqlClient, sessionId: string, talk: Tal
     Effect.map((rows) => new Set(rows.map(({ id }) => id))),
   )
 }
+
+export const linkedDuring = (bus: Bus.Interface, sessionId: string, talk: Talk) =>
+  Effect.map(
+    bus.storedOf(sessionId, [SessionEvent.Linked]),
+    (links) =>
+      new Set(
+        links
+          .filter(({ created }) => created >= talk.startedAt && created <= (talk.endedAt ?? created))
+          .map(({ data }) => sendingSession({ type: "session", ...data.to })),
+      ),
+  )
 
 export const queueSend = (
   sql: SqlClient.SqlClient,

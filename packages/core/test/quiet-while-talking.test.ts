@@ -9,7 +9,9 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
+import { ROOT_FIRST_INPUT } from "@vibest/core/session/system-prompt"
 import { Attention } from "@vibest/schema/attention"
+import { Environment } from "@vibest/schema/environment"
 import { Session } from "@vibest/schema/session"
 import { Clock, Effect, PubSub } from "effect"
 import { TestClock } from "effect/testing"
@@ -19,7 +21,11 @@ const ASKED = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
 const OTHER = Session.Id.make("ses_cccccccccccc0000000000000C")
 const NEW = Session.Id.make("ses_dddddddddddd0000000000000D")
 
-const from = (sessionId: Session.Id) => ({ type: "session", sessionId, environmentId: testIdentity.id }) as const
+const AWAY = Environment.Id.make("11111111-1111-4111-8111-111111111111")
+
+const from = (sessionId: Session.Id, environmentId = testIdentity.id) =>
+  ({ type: "session", sessionId, environmentId }) as const
+
 const VIBEST = { type: "vibest" } as const
 const PLUGIN = { type: "plugin", plugin: "watcher" } as const
 
@@ -134,6 +140,33 @@ describe("while the person talks with a main agent", () => {
     ),
   )
 
+  it.effect("an agent started on another computer in that turn answers at once, an older one waits", () =>
+    run(
+      Effect.gen(function* () {
+        const { sessions, types, takes, send } = yield* setup()
+
+        const links = (id: Session.Id) =>
+          sessions.linkSessions(
+            [
+              {
+                from: { environmentId: testIdentity.id, sessionId: LEAD },
+                to: { environmentId: AWAY, sessionId: id },
+              },
+            ],
+            from(LEAD),
+          )
+
+        yield* types(LEAD, "start one over there", links(OTHER))
+        yield* TestClock.adjust("1 second")
+        yield* types(LEAD, "and another one", links(NEW))
+        yield* send(from(OTHER, AWAY), "a report")
+        yield* send(from(NEW, AWAY), "built")
+        assert.deepStrictEqual(yield* takes(LEAD), ["built", 1])
+        assert.strictEqual(yield* takes(LEAD), "nothing")
+      }),
+    ),
+  )
+
   it.effect("an answer in Attention does not wait, and nothing waits because of it", () =>
     run(
       Effect.gen(function* () {
@@ -200,6 +233,18 @@ describe("a program Vibest types into", () => {
         yield* types(LEAD, undefined)
         yield* send(from(OTHER), "a report")
         assert.lengthOf((yield* inbox.nextPending(LEAD)).rows, 0)
+      }),
+    ),
+  )
+
+  it.effect("Antigravity's built-in opening is not the person's word", () =>
+    run(
+      Effect.gen(function* () {
+        const { takes, send } = yield* setup({ harnessId: AGY.id })
+        yield* send({ type: "user" }, ROOT_FIRST_INPUT)
+        assert.deepStrictEqual(yield* takes(LEAD), [ROOT_FIRST_INPUT, 0])
+        yield* send(from(OTHER), "a report")
+        assert.deepStrictEqual(yield* takes(LEAD), ["a report", 0])
       }),
     ),
   )

@@ -8,7 +8,7 @@ import { SecureRandom } from "effect/crypto"
 import { Bus, InboxDue } from "../bus.ts"
 import { Config } from "../config.ts"
 import { Database } from "../database/database.ts"
-import { type NewInboxRow, pinnedOwner } from "../database/rows.ts"
+import { type NewInboxRow, pinnedOwner, sameEnvironment, sendingSession } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
@@ -25,6 +25,7 @@ import {
   inboxWhere,
   insertInboxRow,
   lastTalk,
+  linkedDuring,
   linkTask,
   moveInbox,
   pendingBefore,
@@ -103,6 +104,14 @@ export const make = Effect.gen(function* () {
 
     if (talk === undefined) return pending
     const replies = yield* repliesTo(sql, sessionId, talk)
+    const away = pending.filter(({ sender }) => sender.type === "session" && !sameEnvironment(sender, local))
+
+    if (away.length > 0) {
+      const linked = yield* linkedDuring(bus, sessionId, talk)
+
+      for (const { id, sender } of away) if (linked.has(sendingSession(sender))) replies.add(id)
+    }
+
     const waits = (row: Pending) => counted(row) && !replies.has(row.id)
     const oldest = pending.find(waits)
 
