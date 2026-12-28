@@ -208,6 +208,12 @@ export const host = (env: Record<string, string> = SESSION, launch?: number, unk
     },
     prompt: (text: string, origin: HookEvent) => hooks["prompt.submit"]!($, { text, origin }, pass),
     executionComplete: (event: HookEvent) => hooks["turn.complete"]!($, event, pass),
+    stopFailure: (written: string, agent?: string) =>
+      hooks["classic.StopFailure"]!(
+        $,
+        { error: "server_error", last_assistant_message: written, ...(agent !== undefined && { agent_id: agent }) },
+        pass,
+      ),
     preTool: (event: HookEvent) => hooks["tool.call"]!($, event, pass),
     fire: async (ms: number) => {
       for (const t of after.filter((t) => t.ms === ms && !t.cancelled)) {
