@@ -3,12 +3,26 @@ import { isLimited } from "@vibest/plugin/host"
 import type { Id as HarnessId } from "@vibest/schema/harness"
 import { type Subscription, type SubscriptionLimit } from "@vibest/schema/subscription"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Config, Context, Duration, Effect, Fiber, Layer, Option, Predicate, Ref, Semaphore } from "effect"
+import {
+  Clock,
+  Config,
+  Context,
+  DateTime,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Predicate,
+  Ref,
+  Semaphore,
+} from "effect"
 
 import { Harness } from "../harness.ts"
 import type { LoadedHarness, SubscriptionsDomain } from "../plugin/domains.ts"
 import { logFailure } from "../reactor.ts"
 import { Harnesses } from "./registry.ts"
+import { resetTimeIn } from "./reset-time.ts"
 
 export * as Subscriptions from "./subscriptions.ts"
 
@@ -51,17 +65,19 @@ const wrote = (
 
 const representable = (time: number | null): time is number => time !== null && !Number.isNaN(new Date(time).getTime())
 
-export const limitSeen = (rows: ReadonlyArray<Row>, harness: string, provider: string, now: number) => {
+export const limitSeen = (rows: ReadonlyArray<Row>, harness: string, provider: string, now: number, error: string) => {
   const exhausted = (rows.find((row) => row.harness === harness && row.provider === provider)?.limits ?? []).filter(
     (limit) => isLimited({ limits: [limit] }, now),
   )
 
   const resets = exhausted.map((limit) => limit.resetAt).filter(representable)
 
+  const resetAt = resets.length > 0 ? Math.max(...resets) : resetTimeIn(error, now, DateTime.zoneMakeLocal())
+
   return {
     windows: exhausted.map((limit) => limit.window),
     ...(provider !== "" && { provider }),
-    ...(resets.length > 0 && { resetAt: Math.max(...resets) }),
+    ...(resetAt !== undefined && { resetAt }),
   }
 }
 

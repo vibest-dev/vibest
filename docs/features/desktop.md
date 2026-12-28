@@ -123,8 +123,9 @@ with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
-Beside it, "Go on at the reset" makes a one-time automation that sends the agent one message a minute after that time.
-The line then says when the agent goes on, and "Don't go on" removes the automation.
+Beside it, the line says when the agent goes on by itself ([U5](update.md#u5-a-usage-limit-fails-the-execution)), and
+"Don't go on" removes that automation. When there is none, as for a reset more than a day away, "Go on at the reset"
+makes it: it sends the agent one message a minute after that time.
 
 ### Dragging rows
 
