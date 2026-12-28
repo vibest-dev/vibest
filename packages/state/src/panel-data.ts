@@ -77,6 +77,30 @@ export const steadyAgents = (rows: readonly AgentRow[], issues: readonly VibestI
   )
 }
 
+const BRANCH_MIN = 80
+
+export interface AgentLine {
+  readonly issues: number
+  readonly branch: boolean
+}
+
+export const agentLine = (
+  room: number,
+  gap: number,
+  issues: readonly number[],
+  more: number,
+  branch: number,
+): AgentLine => {
+  const taken = (shown: number): number =>
+    issues.slice(0, shown).reduce((sum, width) => sum + width + gap, shown < issues.length ? more + gap : 0)
+
+  let shown = issues.length
+
+  while (shown > 0 && taken(shown) - gap > room) shown--
+
+  return { issues: shown, branch: branch > 0 && taken(shown) + Math.min(branch, BRANCH_MIN) <= room }
+}
+
 export interface PanelAgent extends AgentCard {
   readonly depth: number
   readonly under: number

@@ -21,6 +21,33 @@ pub fn steady_agents(sessions: &[Session], issues: &[IssueInfo]) -> Vec<AgentCar
     active
 }
 
+/// A shorter piece of a branch's name cannot be read.
+const BRANCH_MIN: f32 = 80.0;
+
+/// What of an agent's issues and its branch stands in the line under its name.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AgentLine {
+    /// How many of the issues.
+    pub issues: usize,
+    /// Whether the branch does, cut where it has to be.
+    pub branch: bool,
+}
+
+/// As many issues as fit into the room, with place for the number of the others, and then the branch. `issues`, `more`
+/// and `branch` are how wide each is.
+pub fn agent_line(room: f32, gap: f32, issues: &[f32], more: f32, branch: f32) -> AgentLine {
+    let taken = |shown: usize| {
+        let more = if shown < issues.len() { more + gap } else { 0.0 };
+        issues[..shown].iter().map(|width| width + gap).sum::<f32>() + more
+    };
+    let shown = (1..=issues.len()).rev().find(|shown| taken(*shown) - gap <= room);
+    let shown = shown.unwrap_or(0);
+    AgentLine {
+        issues: shown,
+        branch: branch > 0.0 && taken(shown) + branch.min(BRANCH_MIN) <= room,
+    }
+}
+
 /// An artifact as a file of the panel: on the machine of its project, named after the project.
 pub fn artifact_file(folder: &ProjectFolder, path: &str, machine: Option<&str>, label: &str) -> PanelFile {
     PanelFile {
