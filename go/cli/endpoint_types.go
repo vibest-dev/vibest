@@ -64,7 +64,6 @@ type Operation struct {
 	Example     string
 	Fields      []Field
 	Returns     string
-	Paged       bool
 	Errors      []string
 }
 

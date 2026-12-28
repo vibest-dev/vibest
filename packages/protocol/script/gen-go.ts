@@ -914,7 +914,6 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
     `Example: ${JSON.stringify(commandExample(root, id, shown, bodySchema))}`,
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
     ...(returned === undefined ? [] : [`Returns: ${JSON.stringify(SchemaType.text(returned))}`]),
-    ...(stated.paged ? ["Paged: true"] : []),
     ...(stated.errors.length > 0 ? [`Errors: ${goStrings(stated.errors)}`] : []),
   ]
 

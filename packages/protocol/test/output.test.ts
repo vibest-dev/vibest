@@ -11,4 +11,11 @@ describe("Output", () => {
       "type SessionStatuses = {\n  [key: string]: SessionStatus;\n}",
     )
   })
+
+  it("states null once for an optional field that may be null", () => {
+    const root = Output.document()
+    const declared = SchemaType.declareAt(Output.all(root).get("session.get")?.schema, root, Output.COMPONENTS)
+
+    expect(declared === undefined ? undefined : SchemaType.text(declared)).toContain("variant?: string | null;")
+  })
 })

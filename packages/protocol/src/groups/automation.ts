@@ -42,7 +42,7 @@ export const AutomationGroup = callerGroup(
         output: "page",
         about: "This project's automations, or every project's outside a project, oldest first, a page at a time",
         fields: {
-          status: "Filter by status: active, paused, or done",
+          status: "Filter by status",
           actorSessionId: { name: "session", help: "Only the automations this session created (ses_…)" },
           ...PAGE_FIELDS,
         },

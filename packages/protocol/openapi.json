@@ -2697,7 +2697,7 @@
             "archived"
           ],
           "brief": "List this project's sessions that have not exited (every project's with --all), as JSON",
-          "about": "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
+          "about": "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time, with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
           "fields": {
             "stopped": {
               "help": "Include sessions that are not running, archived ones too",
@@ -2709,7 +2709,7 @@
             "allProjects": {
               "name": "all",
               "short": "a",
-              "help": "Every project's sessions, not only this one"
+              "help": "Every project's sessions; an agent session sees only its own project"
             },
             "limit": {
               "help": "At most this many items (default 50, at most 500)",
@@ -18161,7 +18161,7 @@
           "output": "page",
           "about": "This project's automations, or every project's outside a project, oldest first, a page at a time",
           "fields": {
-            "status": "Filter by status: active, paused, or done",
+            "status": "Filter by status",
             "actorSessionId": {
               "name": "session",
               "help": "Only the automations this session created (ses_…)"
@@ -24288,7 +24288,7 @@
             "title"
           ],
           "fields": {
-            "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
+            "status": "Initial status",
             "sessions": {
               "name": "session",
               "help": "A session working on it. Its full id (ses_…), here or on a connected computer: vibest finds which. Repeat for each",
