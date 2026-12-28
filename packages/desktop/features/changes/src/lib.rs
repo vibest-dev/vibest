@@ -164,10 +164,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let narrow = narrow(cx, "changes", true);
     let shown = if narrow && has_list(app) {
-        list::view(rows, true, &k)
+        list::view(changes, rows, true, &k)
     } else {
         let diff = diff::view(app, &k, &p).key("changes-diff");
-        let list = has_list(app).then(|| list::view(rows, false, &k));
+        let list = has_list(app).then(|| list::view(changes, rows, false, &k));
         beside(diff, list, "changes-list-edge", changes.list_width, |app| {
             &mut app[&CHANGES].list_width
         })
