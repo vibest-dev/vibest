@@ -1,7 +1,7 @@
 //! The order includes every item; only the viewport builds icons, text, handlers and animation.
 
 use super::{
-    ROW, ROW_GAP, SIDE, SIDEBAR, drag, name,
+    ROW, ROW_GAP, SIDEBAR, drag, name,
     projects::{open_menu, tile, toggle},
 };
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
@@ -171,7 +171,7 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
             );
         }
     };
-    let mut frame = col().mx(SIDE);
+    let mut frame = col();
     if grouped {
         let top = if first { RADIUS_LG } else { 0. };
         let bottom = if last { RADIUS_LG } else { 0. };
