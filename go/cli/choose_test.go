@@ -200,6 +200,19 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	}
 }
 
+func TestWithoutCurlNothingIsAskedOrInstalled(t *testing.T) {
+	dir := testkit.TempDir(t)
+	t.Setenv("PATH", dir)
+	ui := newScriptedUI(true, "\n")
+	_, err := chooseRuntime(userClient(startScriptedServer(t, dir, hcOffline)), ui, hostEnvIn(dir, "http://127.0.0.1:1"))
+	if err == nil || !strings.Contains(err.Error(), "installing it needs curl") {
+		t.Fatalf("%v", err)
+	}
+	if ui.asked.String() != "" || len(ui.stdout) != 0 {
+		t.Fatalf("asked %q, printed %q", ui.asked.String(), ui.stdout)
+	}
+}
+
 func TestFailedHCStartShowsAllItPrinted(t *testing.T) {
 	dir := testkit.TempDir(t)
 	env := hostEnvIn(dir, "")
