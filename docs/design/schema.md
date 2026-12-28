@@ -54,7 +54,7 @@ appending facts.
 - Times are epoch milliseconds.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
-  (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, issues `iss_`, attention items `att_`, workflow runs `wfr_`, workflow steps `wfs_` (ascending). People and JSON see the
+  (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, issues `iss_`, attention items `att_`, workflow runs `wfr_` and workflow steps `wfs_` (ascending). People and JSON see the
   full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. A project is still found by its directory,
   not by OpenCode's grouping by git remote.
 
