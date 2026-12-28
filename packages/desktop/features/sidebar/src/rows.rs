@@ -269,7 +269,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     };
     let without_row = empty && store.sidebar_item().is_none();
     if active && (alone.is_some() || without_row || (!framed && store.start().is_some())) {
-        line = sidebar_selected(line, &p).a11y_selected(true).focus_selected(true);
+        line = sidebar_selected(line, k).a11y_selected(true).focus_selected(true);
     }
     let line = movable(hover::trigger(line, id.clone(), 0.4, 0.3), source, &group.label);
     Some(mark(app, line, &id, &p))
@@ -319,14 +319,19 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         used.as_ref() == Some(item)
     };
     let why = store.why_still(row);
-    // `dim` is too faint on the fill of the row in use.
-    let ink = match (why.is_some(), selected) {
-        (true, false) => p.dim,
-        (false, true) => p.foreground,
-        _ => p.muted_foreground,
+    // On this fill `dim` is too faint, and a ring in the colour of a card is a white line.
+    let on_grey = selected && !k.dark;
+    let ink = if why.is_some() && !on_grey {
+        p.dim
+    } else if selected && why.is_none() {
+        p.foreground
+    } else {
+        p.muted_foreground
     };
-    let ring = if selected {
+    let ring = if on_grey {
         over(p.selected, p.sidebar)
+    } else if selected {
+        p.card
     } else {
         p.sidebar
     };
@@ -461,7 +466,11 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         })
         .on_secondary_press(move |app: &mut App, at, tx| (rows.open)(app, &owner, &asked, at, tx));
     if selected {
-        line = sidebar_selected(line, &p);
+        line = if member {
+            line.fill(p.selected).hover_fill(p.selected)
+        } else {
+            sidebar_selected(line, k)
+        };
     }
     if member || preview {
         return Some(line);

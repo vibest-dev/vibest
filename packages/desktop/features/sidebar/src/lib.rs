@@ -207,7 +207,7 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
             .color(tone)
     });
     let line = sidebar_row(&p).focus_selected(on).a11y_selected(on);
-    let line = if on { sidebar_selected(line, &p) } else { line };
+    let line = if on { sidebar_selected(line, k) } else { line };
     line.key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
         .child(placed(

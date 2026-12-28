@@ -26,9 +26,10 @@ use crate::prose::selectable;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
     BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, PANE_GAP, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
-    SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON,
-    SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_GAP, PANE_ROUNDED,
+    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
+    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -43,9 +44,15 @@ pub fn sidebar_row(p: &Palette) -> El {
         .press_fill(p.selected)
 }
 
-/// It looks the same with the pointer on it.
-pub fn sidebar_selected(line: El, p: &Palette) -> El {
-    line.fill(p.selected).hover_fill(p.selected)
+/// Filled as in other lists, but stronger in the dark. It looks the same with the pointer on it.
+pub fn sidebar_selected(line: El, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let fill = if k.dark {
+        p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK)
+    } else {
+        p.selected
+    };
+    line.fill(fill).hover_fill(fill)
 }
 
 /// Between two traffic lights.
