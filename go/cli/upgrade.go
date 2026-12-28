@@ -120,29 +120,21 @@ func runUpgrade(request upgradeRequest) error {
 	home := homes.Vibest
 	progress := newProgressLine()
 	defer progress.clear()
-	lock, waited, err := takeUpgradeLock(home, progress)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
 	selfCmd, err := selfCommand()
 	if err != nil {
 		return err
 	}
+	lock, err := takeReplaceLock(home, selfCmd, progress)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	handedOver := request.installed != ""
 	if handedOver && request.installed != Version {
 		return errors.New("UpgradeFailed: Installed vibest " + request.installed + ", but the vibest it links (" + strings.Join(selfCmd, " ") + ") is " + Version + ", so it went somewhere else. Nothing else was changed: vibestd was not touched")
 	}
 	selfExe := selfCmd[0]
 	method := update.DetectInstallMethod(selfCmd, selfExe)
-	if waited {
-		if entry, ok := installedVibest(method, selfExe); ok {
-			_ = lock.Close()
-			progress.clear()
-			err := execProgram(entry, append([]string{entry}, os.Args[1:]...), os.Environ())
-			return errors.New("UpgradeFailed: The other vibest upgrade ended, but " + entry + " could not be started (" + sock.OSErrorText(err) + "); run vibest upgrade again")
-		}
-	}
 	socket := sock.SocketPathIn(home)
 	client := api.Unix(socket)
 	target := serverTarget{version: Version, command: selfCmd}
@@ -666,8 +658,41 @@ func runCaptured(install update.PackageInstall, args []string) (string, error) {
 	return sock.LossyUTF8([]byte(stdout.String())), nil
 }
 
+func takeReplaceLock(home string, selfCmd []string, progress *progressLine) (*os.File, error) {
+	lock, waited, err := takeUpgradeLock(home, progress)
+	if err != nil || !waited {
+		return lock, err
+	}
+	progress.clear()
+	entry, ok := installedVibest(update.DetectInstallMethod(selfCmd, selfCmd[0]), selfCmd[0])
+	if !ok {
+		return lock, nil
+	}
+	_ = lock.Close()
+	err = execProgram(entry, append([]string{entry}, os.Args[1:]...), os.Environ())
+	return nil, errors.New("UpgradeFailed: The other vibest upgrade ended, but " + entry + " could not be started (" + sock.OSErrorText(err) + "); run vibest upgrade again")
+}
+
+func upgradeLockPath(home string) string {
+	return joinPath(home, "update.lock")
+}
+
+func awaitReplacement(home string, client *api.Client) {
+	file, err := os.Open(upgradeLockPath(home))
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	for flockRetry(file, syscall.LOCK_SH|syscall.LOCK_NB) == syscall.EWOULDBLOCK {
+		if _, err := client.Ping(); err == nil {
+			return
+		}
+		time.Sleep(api.ServerPollInterval)
+	}
+}
+
 func takeUpgradeLock(home string, progress *progressLine) (*os.File, bool, error) {
-	path := joinPath(home, "update.lock")
+	path := upgradeLockPath(home)
 	failed := func(err error) error {
 		return errors.New("UpgradeFailed: Could not lock " + path + ": " + sock.OSErrorText(err))
 	}

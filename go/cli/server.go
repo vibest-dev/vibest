@@ -109,14 +109,11 @@ func exitText(line string) int {
 }
 
 func serverStart(m *Matches) int {
-	options, err := api.ServerOptionsFor(homes.Vibest)
-	if err == nil {
-		_, err = api.EnsureServer(options)
-	}
-	if err != nil {
+	socket := socketPath()
+	if _, err := ensureServer(socket); err != nil {
 		return exitWith(err)
 	}
-	WriteStdoutLine("Running vibestd on " + options.SocketPath)
+	WriteStdoutLine("Running vibestd on " + socket)
 	return 0
 }
 
@@ -170,11 +167,17 @@ func serverRestart(m *Matches) int {
 
 func restartServer(target serverTarget, yes, agents bool) error {
 	home := homes.Vibest
+	lock, err := takeReplaceLock(home, target.command, newProgressLine())
+	if err != nil {
+		return err
+	}
 	var oldCommand []string
 	if ping, err := api.Unix(sock.SocketPathIn(home)).Ping(); err == nil {
 		oldCommand = ping.Command
 	}
-	if failed := replaceServer(target, target.command, !yes); failed != nil {
+	failed := replaceServer(target, target.command, !yes)
+	_ = lock.Close()
+	if failed != nil {
 		if failed.outcome == outcomeDeclined {
 			WriteStdoutLine(leftMessage(outcomeDeclined) + ".")
 			return nil

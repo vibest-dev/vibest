@@ -196,11 +196,7 @@ func (r *doctorReport) checkServer(home string, client *api.Client) *api.PingRes
 	if info, err := client.Ping(); err == nil {
 		ping = &info
 	} else {
-		options, err := api.ServerOptionsFor(homes.Vibest)
-		var info api.PingResult
-		if err == nil {
-			info, err = api.EnsureServer(options)
-		}
+		info, err := ensureServer(socketPath())
 		if err != nil {
 			message := "not running and did not start: " + startErrorMessage(err)
 			fix := "see " + home + "/vibestd.log"
