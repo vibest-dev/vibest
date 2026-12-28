@@ -20,7 +20,13 @@ import { CONTINUE, SIGNED_OUT } from "./text.ts"
 
 export * as BotClaude from "./claude.ts"
 
-export const ARGS = [
+export const argsOf = (args: ReadonlyArray<string>, sentFiles: string) => [
+  ...args.map((arg, n) =>
+    args[n - 1] === "--allowedTools" ? `${arg},WebSearch,WebFetch,Read(/${sentFiles}/**)` : arg,
+  ),
+  "--strict-mcp-config",
+  "--setting-sources",
+  "project,local",
   "-p",
   "--input-format",
   "stream-json",

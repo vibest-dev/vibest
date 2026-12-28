@@ -3,7 +3,7 @@ import { asCli, asSession, client, test } from "@vibest/cli/fakes/rpc-helpers"
 import { restartWithRuntimePlugin } from "@vibest/cli/fakes/session"
 import { latestSend, runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { BotHome } from "@vibest/core/bot/home"
-import { CONTINUE } from "@vibest/core/bot/text"
+import { CONTINUE, SIGNED_OUT } from "@vibest/core/bot/text"
 import { isBot } from "@vibest/core/database/rows"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
@@ -186,7 +186,7 @@ const oneTurn = withBot()
 test(
   "a message during a turn joins it, and the last text answers both",
   Effect.gen(function* () {
-    const { run, told, finish, page, write } = yield* oneTurn.takenUp
+    const { id, run, told, finish, page, write } = yield* oneTurn.takenUp
     yield* write("What is going on?")
     assert.deepStrictEqual(yield* told(1, 1), ["What is going on?"])
     yield* write("In the shop, I mean.")
@@ -204,11 +204,18 @@ test(
     ])
 
     const { call } = yield* run(1)
-    const prompt = call.args[call.args.indexOf("--append-system-prompt") + 1]!
+    const valueOf = (flag: string) => call.args[call.args.indexOf(flag) + 1]!
+    const prompt = valueOf("--append-system-prompt")
     assert.match(prompt, /^You are Juno\. The user texts with you\./)
     assert.match(prompt, /You are dry and kind\.$/)
     assert.include(call.args, "-p")
-    assert.strictEqual(call.args[call.args.indexOf("--model") + 1], "opus")
+    assert.strictEqual(valueOf("--model"), "opus")
+    assert.include(call.args, "--strict-mcp-config")
+    assert.strictEqual(valueOf("--setting-sources"), "project,local")
+    const rules = valueOf("--allowedTools").split(",")
+    assert.strictEqual(rules[0], "Bash")
+    assert.deepStrictEqual(rules.slice(-3, -1), ["WebSearch", "WebFetch"])
+    assert.match(rules.at(-1)!, new RegExp(`^Read\\(//.*/sessions/${id}/\\*\\*\\)$`))
     assert.strictEqual(call.env?.VIBEST_BOT, "1")
   }),
   oneTurn.options,
@@ -245,6 +252,40 @@ test(
     assert.isNull((yield* info).needs)
   }),
   quiet.options,
+)
+
+const signedOut = withBot()
+
+test(
+  "a bot that cannot sign in says so in its page",
+  Effect.gen(function* () {
+    const { session, params, run, told, page, write } = yield* signedOut.takenUp
+    yield* write("What is going on?")
+    yield* told(1, 1)
+    const { heard, say } = yield* run(1)
+    const result = "Not logged in · Please run /login"
+    yield* say({
+      type: "assistant",
+      parent_tool_use_id: null,
+      error: "authentication_failed",
+      message: { content: [{ type: "text", text: result }] },
+    })
+    yield* say({
+      type: "result",
+      subtype: "success",
+      is_error: true,
+      result,
+      user_message_uuids: heard.flatMap(({ uuid }) => uuid ?? []),
+    })
+    assert.deepStrictEqual(yield* untilVirtual(page, ({ length }) => length === 2), [
+      "failed",
+      "user: What is going on?",
+    ])
+    const { data } = yield* session["experimental.session.message.list"]({ params, query: {} })
+    const [end] = data[0]!.parts
+    assert.strictEqual(end?.type === "data-vibest-idle" && end.data.error?.message, SIGNED_OUT)
+  }),
+  signedOut.options,
 )
 
 const asking = withBot()

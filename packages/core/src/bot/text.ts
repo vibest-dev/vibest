@@ -4,7 +4,8 @@ export const CONTINUE = "Continue where you left off."
 
 export const NO_AGENTS = "a bot starts no agents"
 
-export const SIGNED_OUT = "Claude Code is signed out on this computer. Run `claude auth login`, then try again."
+export const SIGNED_OUT =
+  "Claude Code is signed out on this computer, or it signs in through `env` or `apiKeyHelper` in ~/.claude/settings.json, which a bot does not read. Run `claude auth login`, then try again."
 
 export const toldOf = (name: string, id: string) =>
   `${name}. It does not see your replies; report with \`vibest send ${id} -- '…'\`.`

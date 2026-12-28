@@ -1,5 +1,6 @@
 import { Runtime } from "@vibest/plugin/builtin"
 import { PROCESS_ID_ENV, SESSION_ID_ENV } from "@vibest/schema/caller-env"
+import { Layout } from "@vibest/schema/layout"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -14,7 +15,7 @@ import { Harness } from "../harness.ts"
 import * as Reactor from "../reactor.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { SessionStore } from "../session/store.ts"
-import { ARGS, BotClaude, ENV, PROGRAM } from "./claude.ts"
+import { argsOf, BotClaude, ENV, PROGRAM } from "./claude.ts"
 
 export * as BotRuntime from "./runtime.ts"
 
@@ -35,6 +36,7 @@ export const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const harness = yield* Harness.Service
   const claude = yield* BotClaude.Service
+  const layout = yield* Layout
   const { events, publish } = yield* Runtime.makeEvents<Terminal>({ status: "online" })
   const children = new Map<string, Child>()
 
@@ -55,14 +57,15 @@ export const make = Effect.gen(function* () {
   })
 
   const start = Effect.fnUntraced(function* (
-    { cwd, launch }: Runtime.OpenInput<Terminal>,
+    { projectId, cwd, launch }: Runtime.OpenInput<Terminal>,
     childScope: Scope.Closeable,
   ) {
     const [command = "", ...args] = launch.argv
+    const id = Session.Id.make(launch.env[SESSION_ID_ENV]!)
     const lines = yield* Queue.unbounded<string>()
 
     const program = yield* spawner.spawn(
-      ChildProcess.make(command, [...args, ...ARGS], {
+      ChildProcess.make(command, argsOf(args, layout.sessionFolder(projectId!, id)), {
         cwd,
         env: { ...launch.env, ...ENV, PATH: yield* harness.path },
         extendEnv: true,
@@ -79,7 +82,7 @@ export const make = Effect.gen(function* () {
     children.set(terminal.pid, child)
 
     const hear = yield* claude.converse({
-      id: Session.Id.make(launch.env[SESSION_ID_ENV]!),
+      id,
       process: Number(launch.env[PROCESS_ID_ENV]),
       pid: Number(program.pid),
       first: launch.prompt,
@@ -181,6 +184,7 @@ export const node = LayerNode.make({
     Runtimes.node,
     Harness.node,
     BotClaude.node,
+    PlatformNode.layout,
     PlatformNode.childProcessSpawner,
   ],
 })

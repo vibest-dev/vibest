@@ -54,3 +54,17 @@ message says that it comes from one:
 ```
 <bot>Juno. It does not see your replies; report with `vibest send ses_… -- '…'`.</bot>
 ```
+
+## BOT9. A bot does not read the person's own Claude Code setup
+
+It starts with `--strict-mcp-config --setting-sources project,local`, so nothing of `~/.claude` counts for it: settings with
+the permission mode, deny rules and hooks, `CLAUDE.md`, skills, agents and plugins. Neither do MCP servers and the connectors
+of claude.ai. Vibest's plugin with its guard and skills stays, and so does `vibest mcp`.
+
+Without asking, it runs commands, searches the web, fetches pages, reads and changes files in its folder and its
+scratchpad, and reads the files the person sent it. For any other file it asks (BOT4). What the person allows for good is
+kept in `.claude/settings.local.json` in its folder.
+
+A sign-in with `claude auth login` counts for a bot too, one through `env` or `apiKeyHelper` in `~/.claude/settings.json`
+does not. The turn then fails, and the page says: `Claude Code is signed out on this computer, or it signs in through env or
+apiKeyHelper in ~/.claude/settings.json, which a bot does not read. Run claude auth login, then try again.`
