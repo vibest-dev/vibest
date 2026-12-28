@@ -112,7 +112,10 @@ export const claude: Harness.HarnessDefinition = {
       "--append-system-prompt",
       i.systemPrompt,
       "--settings",
-      JSON.stringify({ permissions: { additionalDirectories: dirs } }),
+      JSON.stringify({
+        permissions: { additionalDirectories: dirs },
+        ...(i.memoryDir !== undefined && { autoMemoryDirectory: i.memoryDir }),
+      }),
       "--allowedTools",
       ["Bash", ...dirs.flatMap(projectDirRules)].join(","),
       "--plugin-dir",

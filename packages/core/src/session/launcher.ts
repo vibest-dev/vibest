@@ -12,6 +12,8 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { definitionIn, terminalEnv, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
+import { readSoul } from "../bot/home.ts"
+import { botText } from "../bot/text.ts"
 import { Bus } from "../bus.ts"
 import {
   type SessionRow,
@@ -19,6 +21,7 @@ import {
   runtimeOf,
   terminalOf,
   exitedAt,
+  isBot,
   limitFailure,
   type ExecutionFailure,
   type LimitAbout,
@@ -234,6 +237,27 @@ export const make = Effect.gen(function* () {
     )
   })
 
+  const botOf = Effect.fnUntraced(function* (session: SessionRow) {
+    const folder = layout.bot(session.agent)
+    const { name, model, character } = yield* readSoul(folder)
+    const memoryDir = path.join(folder, "memory")
+    yield* fs.makeDirectory(memoryDir, { recursive: true })
+
+    return {
+      projectDir: folder,
+      memoryDir,
+      model,
+      systemPrompt: secrets.redact(`${botText(name, session.id)}\n\n${character}`),
+    }
+  }, provided)
+
+  const agentOf = (session: SessionRow) =>
+    Effect.map(systemPromptOf(session), (systemPrompt) => ({
+      projectDir: layout.project(session.projectId),
+      model: session.process?.model ?? null,
+      systemPrompt,
+    }))
+
   const launchOf = Effect.fn("Launcher.launchOf")(function* (
     session: SessionRow,
     first?: string,
@@ -243,8 +267,7 @@ export const make = Effect.gen(function* () {
       Effect.provideService(Harness.Service, harness),
       Effect.provideService(Harnesses.Service, harnesses),
     )
-    const input = yield* promptInputOf(session)
-    const system = secrets.redact(systemPrompt(input))
+    const told = yield* isBot(session) ? botOf(session) : agentOf(session)
     const adapter = yield* harnesses.get(harnessIdOf(session))
     const pluginDir = yield* harness.plugin(adapter.id)
     const known = session.process?.harnessSessionId ?? null
@@ -256,21 +279,21 @@ export const make = Effect.gen(function* () {
     const scratchpadDir = layout.scratchpadDir(session.projectId)
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
-    yield* fs.makeDirectory(input.codemodeDir, { recursive: true }).pipe(Effect.ignore)
+    yield* fs
+      .makeDirectory(layout.codemodeFolder(session.projectId, session.id), { recursive: true })
+      .pipe(Effect.ignore)
 
     const launchInput = {
-      projectDir: layout.project(session.projectId),
+      ...told,
       scratchpadDir,
-      systemPrompt: system,
       provider: session.process?.provider ?? null,
-      model: session.process?.model ?? null,
       harnessSessionId: id,
       resume: resumeThis,
       pluginDir,
       env,
     }
 
-    const inArgv = adapter.takesFirstMessage === undefined ? first : undefined
+    const prompt = adapter.takesFirstMessage === undefined ? first : undefined
 
     const launch = (process: number | undefined): Launch => {
       const logFile = launchLog(layout.scratchRoot, session.id, process)
@@ -278,8 +301,8 @@ export const make = Effect.gen(function* () {
       return withProcess(
         {
           harness: adapter.id,
-          argv: PluginHarness.harnessArgv(adapter, { ...launchInput, logFile }, inArgv),
-          ...(inArgv !== undefined && { prompt: inArgv }),
+          argv: PluginHarness.harnessArgv(adapter, { ...launchInput, logFile }, isBot(session) ? undefined : prompt),
+          ...(prompt !== undefined && { prompt }),
           ...PluginHarness.harnessEnv(adapter, launchInput, caller),
         },
         process,
