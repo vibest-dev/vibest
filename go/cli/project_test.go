@@ -116,6 +116,13 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 	if req.Method != "POST" || req.Route != "/api/project/prj_12345678/archive" || req.Body != `{"force":true}` {
 		t.Fatalf("archive request %+v", req)
 	}
+
+	out, located := h.mockScript(t, []string{"project", "archive", "."}, reply("403 Forbidden",
+		`{"_tag":"Forbidden","method":"project.locate","message":"/home/sam/notes is in no project","action":"Run vibest project add . to make it one.","actionBy":"caller"}`))
+	configWant(t, out, 1, "", "Forbidden: /home/sam/notes is in no project\nNext: Run vibest project add . to make it one.\n")
+	if len(located) != 1 || located[0].Headers[sock.HeaderDirectory] != canonical {
+		t.Fatalf("locate request %+v", located)
+	}
 	if h.sentinelRan() {
 		t.Fatal("the CLI stub ran")
 	}

@@ -23,7 +23,16 @@ import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, folderAt, openAt, knownAt, ownProject, inOwnProject } = yield* CallerChecks.Service
+    const {
+      project: scope,
+      folderAt,
+      openAt,
+      knownAt,
+      inNoProject,
+      ownProject,
+      inOwnProject,
+    } = yield* CallerChecks.Service
+
     const projectStore = yield* ProjectStore.Service
     const project = yield* Project.Service
     const remote = yield* Remote.Service
@@ -112,7 +121,9 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
         }),
       )
       .handle("project.locate", ({ query: { directory } }) =>
-        Effect.flatMap(knownAt(directory), (found) => infoOf(found.id, found.inspected)),
+        Effect.flatMap(knownAt(directory), (found) =>
+          found === undefined ? inNoProject("project.locate", directory) : infoOf(found.id, found.inspected),
+        ),
       )
       .handle("project.list", ({ query }) =>
         Effect.gen(function* () {

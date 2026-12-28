@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"net/url"
 	"strconv"
 	"strings"
@@ -213,30 +212,10 @@ func projectMove(m *Matches) int {
 }
 
 func locateProject(directory string) (string, error) {
-	socket := socketPath()
+	cwd, _ := currentDirectory()
 	route := api.EndpointProjectLocate.Path + "?directory=" + url.QueryEscape(directory)
-	response, err := sendSocketRequest(socket, CallerContext{}, "GET", route, nil)
-	if isUnreachable(err) {
-		if _, startErr := ensureServer(socket); startErr != nil {
-			return "", startErr
-		}
-		response, err = sendSocketRequest(socket, CallerContext{}, "GET", route, nil)
-	}
-	if err != nil {
-		return "", errors.New(requestErrorLine(err, socket))
-	}
-	if !response.IsSuccess() {
-		apiErr := api.ApiErrorFromResponse(response.Status, response.Body)
-		if apiErr.Tagged != nil && apiErr.Tagged.Tag == "NotInRepository" {
-			return "", nil
-		}
-		return "", errors.New(rawErrorLine(apiErr))
-	}
-	var found api.ProjectLocateResponse
-	if err := api.Decode(response.Body, &found); err != nil {
-		return "", errors.New(malformedResponse)
-	}
-	return found.ProjectId, nil
+	_, found, err := answerAs[api.ProjectLocateResponse](answerAutostart(CallerContext{Cwd: cwd}, "GET", route, nil))
+	return found.ProjectId, err
 }
 
 func projectArchive(m *Matches) int {
@@ -247,9 +226,6 @@ func projectArchive(m *Matches) int {
 			return exitText(noCurrentDir)
 		}
 		found, err := locateProject(resolved)
-		if err == nil && found == "" {
-			err = errors.New("ProjectNotFound: " + resolved + " is in no project")
-		}
 		if err != nil {
 			return exitWith(err)
 		}

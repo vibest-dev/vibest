@@ -447,7 +447,7 @@ const checks: ReadonlyArray<Check> = [
 
       const refused = await w.vibest(["issue", "create", "nowhere"], { cwd: outside })
       expect(
-        refused.code !== 0 && refused.stderr.includes("acts on a project"),
+        refused.code !== 0 && refused.stderr.includes("is in no project"),
         `issue create outside any repository: ${refused.code} ${refused.stderr}${refused.stdout}`,
       )
     },
