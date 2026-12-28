@@ -162,10 +162,10 @@ func environmentCommand() *Command {
 			},
 			{
 				Name:      "invite",
-				About:     "Let a phone or another environment connect to this one, with no ssh between them",
-				LongAbout: "Prints the vibest environment add command to run in the other environment, which can then run agents here, and in a terminal also a QR code for the Vibest app on a phone. It works once, within 10 minutes, and gives control of this environment: give it only to one you trust. Both sides need internet access. Only the user may run it",
+				About:     "Let a phone or another environment connect to this one",
+				LongAbout: "Prints a QR code for the Vibest app, and the command to run in another environment. It works once, within 10 minutes, and gives control of this one. Only the user may run it",
 				Run:       environmentInvite,
-				Prints:    "one line: the command to run in the other environment; in a terminal, the QR code and its link before it",
+				Prints:    "one line: the command to run in the other environment; in a terminal, the QR code before it",
 			},
 			{
 				Name:  "revoke",
@@ -245,17 +245,17 @@ func environmentInvite(m *Matches) int {
 		if err != nil {
 			return 1, err
 		}
+		how := "Run it in the other environment"
 		if invited.Url != nil && isTerminal(os.Stdout.Fd()) {
 			drawn, err := qrText(*invited.Url)
 			if err != nil {
 				return 1, err
 			}
 			WriteStdout(drawn)
-			WriteStdoutLine(*invited.Url)
-			notice("Phone: scan the code with the Vibest app, or paste the link")
+			how = "Scan the code with the Vibest app, or run the command in the other environment"
 		}
 		WriteStdoutLine("vibest environment add " + invited.Name + " --" + inviteFlag + " " + invited.Code)
-		notice("Run it in the other environment. Whoever uses it controls this one; it works once, within 10 minutes")
+		notice(how + ". It works once, within 10 minutes, and gives control of this one")
 		return 0, nil
 	})
 }

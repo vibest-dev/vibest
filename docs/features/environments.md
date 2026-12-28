@@ -22,9 +22,9 @@ GitLab and Bitbucket. A checkout with no network remote cannot be used for a rem
 ## M25. Letting in an environment or a phone with a code
 
 For a phone, and for two environments with no SSH between them. The user runs `vibest environment invite` on B. In a
-terminal it prints a QR code with its link for a phone, then one command for another environment,
-`vibest environment add <B's name> --invite <code>`, and a line saying that whoever uses it controls B. A script reading the
-output gets the command alone.
+terminal it prints a QR code for a phone, then one command for another environment,
+`vibest environment add <B's name> --invite <code>`, and a line saying that it gives control of B. A script reading the
+output gets the command alone. The link in the QR code is `url` in the answer of `vibest api environment.invite`.
 
 For an environment, the user runs that command on
 A and B is added as in M1, connected, over an encrypted peer-to-peer connection ([iroh](https://www.iroh.computer/)):

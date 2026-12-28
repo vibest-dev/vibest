@@ -50,7 +50,7 @@ The phone and the computer must be on the same network for Metro.
 
 ## Connect to an environment
 
-Run `vibest environment invite` in a terminal and scan the code on the Connect screen, or paste its link. The phone then reaches that environment from anywhere ([M25](../../docs/features/environments.md#m25-letting-in-an-environment-or-a-phone-with-a-code)).
+Run `vibest environment invite` in a terminal and scan the code on the Connect screen. Without a camera, paste the link: `url` in the answer of `vibest api environment.invite`. The phone then reaches that environment from anywhere ([M25](../../docs/features/environments.md#m25-letting-in-an-environment-or-a-phone-with-a-code)).
 
 The connection is made by `modules/vibest-iroh`, a native module of this app around [iroh-ffi](https://github.com/n0-computer/iroh-ffi) 2.0.0: on Android its Maven package, on iOS the prebuilt library and Swift file of the same release, which the podspec downloads and checks. It needs iOS 17.5 or Android 7.
 
