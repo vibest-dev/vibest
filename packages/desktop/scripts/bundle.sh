@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Makes Vibest.app and a zip of it in target/bundle: bash scripts/bundle.sh [--published] [--vibest <dir>] [target], for
 # example aarch64-apple-darwin for Apple silicon from an Intel Mac. With --published the developer tools (--scene,
-# --playground, --fixture, --script, --inspect-socket and stories) are left out. Bundles the matching CLI release
+# --playground, --fixture, --script, --inspect-socket and stories) are left out, and the bundled CLI must match this
+# commit's version in packages/cli/package.json (no fallback to releases/latest). Bundles the matching CLI release
 # (vibest-darwin-arm64.tar.gz, SHA256SUMS, install.sh of this commit and version) inside Contents/Resources/vibest:
-# taken from --vibest <dir> when given, else downloaded from GitHub release v<version> (falling back to releases/latest
-# while v<version> is not yet published). "About Vibest" shows the version of vibest and the commit. The app has no
-# developer's signature: macOS opens one that came with a browser only after xattr -dr com.apple.quarantine.
+# taken from --vibest <dir> when given, else downloaded from GitHub release v<version> (trial builds without --published
+# fall back to releases/latest while v<version> is not yet published). "About Vibest" shows the version of vibest and
+# the commit. The app has no developer's signature: macOS opens one that came with a browser only after
+# xattr -dr com.apple.quarantine.
 set -euo pipefail
 
 published=
@@ -67,11 +69,19 @@ if [ -n "$archive" ]; then
     printf '%s  %s\n' "$actual" "$archive" > "$stage/vibest/SHA256SUMS"
     if [ -f "$vibest_dir/version" ]; then
       bundled_version=$(tr -d '[:space:]' < "$vibest_dir/version")
+      if [ -n "$published" ] && [ "$bundled_version" != "$version" ]; then
+        echo "bundle.sh: --published requires bundled CLI version $version (commit version), got $bundled_version" >&2
+        exit 1
+      fi
       version=$bundled_version
     fi
   else
     release_url="https://github.com/vibest-dev/vibest/releases/download/v$version"
     if ! curl -fsSL "$release_url/SHA256SUMS" -o "$stage/SHA256SUMS.all" 2>/dev/null; then
+      if [ -n "$published" ]; then
+        echo "bundle.sh: --published requires published CLI release v$version ($release_url/SHA256SUMS was not found)" >&2
+        exit 1
+      fi
       bundled_version=$(curl -fsSL "https://github.com/vibest-dev/vibest/releases/latest/download/version" | tr -d '[:space:]')
       [ -n "$bundled_version" ] || { echo "bundle.sh: neither v$version nor releases/latest has a published CLI release" >&2; exit 1; }
       echo "bundle.sh: v$version is not published yet; bundling latest CLI release v$bundled_version" >&2
