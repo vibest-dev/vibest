@@ -70,9 +70,9 @@ colour, or archives it on every machine it is on. With live sessions it asks fir
 
 The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
 row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by
-a drag, renamed, put away and brought back from the plus in the card of its project. Closing a terminal asks first while
-a program runs in it. A session is stopped from the menu of its row, which names the agents that stop with it; the row
-of one that ended stays until it is closed. One that had ended before it came to the sidebar is put away until it is
+a drag, renamed, put away and brought back from New session in the card of its project. Closing a terminal asks first
+while a program runs in it. A session is stopped from the menu of its row, which names the agents that stop with it; the
+row of one that ended stays until it is closed. One that had ended before it came to the sidebar is put away until it is
 opened or an agent below it runs, on whichever computer. An agent that another one started has a row only while it runs
 and the chain above it has neither one that runs nor the one the person started; the chain ends at an archived one.
 Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good while its
@@ -80,8 +80,8 @@ messages stay readable, its branch is kept and unsaved files are saved in Git fo
 started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its path, and
 the archived session leaves the lists.
 
-The plus at the end of the card of a project offers a terminal and the harnesses that are installed, on each machine of
-the project, and shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the
+New session at the end of the card of a project offers a terminal and the harnesses that are installed, on each machine
+of the project, and shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the
 start page instead: it takes a task, with files and pictures as in a conversation, and starts a session with the
 harness, the role, the model, on the machine and in the project chosen there. A role that names a harness and a model
 brings them along. The page stays in the panel it was opened in, also while another one is in use. Its session opens

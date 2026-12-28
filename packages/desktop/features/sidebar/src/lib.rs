@@ -43,7 +43,7 @@ type RowMenu = (Vec<MenuEntry>, Vec<MenuEntry>);
 
 #[derive(Clone, Copy)]
 pub struct Rows {
-    pub add: fn(&App, &ProjectKey, &Kit) -> El,
+    pub add: fn(&App, &ProjectKey, El, &Kit) -> El,
     pub program: fn(&Store, &ProjectGroup, &RowId) -> &'static vibest_ui::apps::Row,
     pub edit: fn(&mut App, &ProjectKey, &RowId, &mut Tx),
     pub editing: fn(&App) -> bool,

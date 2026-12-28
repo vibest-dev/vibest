@@ -171,11 +171,9 @@ fn about(store: &Store, group: &ProjectGroup, tab: &TabEntry) -> String {
     }
 }
 
-/// The button in the card of a project that offers what can start there.
-pub fn add_session(app: &App, project: &ProjectKey, k: &Kit) -> El {
-    let add = icon_button(&icons::PLUS, "New session", false).build(k);
-    let add = add.key(format!("new-session-{project}"));
-    opens(app, project, MenuOf::New(project.clone()), add, k)
+/// Makes a line in the card of a project offer what can start there.
+pub fn add_session(app: &App, project: &ProjectKey, line: El, k: &Kit) -> El {
+    opens(app, project, MenuOf::New(project.clone()), line, k)
 }
 
 pub fn open_row_menu(app: &mut App, project: &ProjectKey, item: &Item, at: PointerPress, tx: &mut Tx) {
