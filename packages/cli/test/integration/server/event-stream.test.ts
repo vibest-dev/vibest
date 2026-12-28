@@ -44,7 +44,7 @@ const entryAt = (pane: string) =>
       project,
       "pi",
       { runtime: "herdr", target: { id: pane } },
-      { agent: "coordinator", projectDirectory: repo },
+      { agent: "coordinator", directory: repo },
     )
 
     const entryClient = authed(yield* client, sessionHeaders({ sessionId: started.sessionId, projectId: project }))
