@@ -1,7 +1,7 @@
-name: Round 18 station phone
+name: Round 21 · phone startup
 on:
   push:
-    branches: ["walk/round-18-train"]
+    branches: ["walk/round-21-speed-phone"]
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   walk:
-    name: Android · ses_d477c6397ffeJVh337OitRaC4O
+    name: Android · ses_d44262437ffe3V7LYVrsmxmAkT
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
