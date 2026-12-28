@@ -15,7 +15,7 @@ import {
   type SessionReply,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import { harnessListsOf, issuesOf, placed, repliesOf, viewOf } from "@vibest/state/watch-state"
+import { harnessListsOf, issuesOf, placed, repliesOf, type Rows, viewOf } from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
@@ -289,12 +289,20 @@ export const stepAutomation = async (step: AutomationStep, { automationId, envir
   else await call("automation.runNow", request)
 }
 
-const lists = async (environmentId: string, local: boolean, known: readonly OpenRequest[]): Promise<FeedLists> => {
-  const [projects, sessions, statuses, harnesses, ping, attention, automations] = await Promise.all([
+const rows = async (environmentId: string): Promise<Rows> => {
+  const [projects, sessions] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
     everyPage((cursor) =>
       call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, environmentId }),
     ),
+  ])
+
+  return { projects, sessions }
+}
+
+const lists: FeedHost["lists"] = async (environmentId, local, known, listed): Promise<FeedLists> => {
+  const [{ sessions }, statuses, harnesses, ping, attention, automations] = await Promise.all([
+    listed,
     call("session.status", { environmentId }),
     call("harness.list", { environmentId }),
     local ? call("server.ping") : undefined,
@@ -303,8 +311,6 @@ const lists = async (environmentId: string, local: boolean, known: readonly Open
   ])
 
   return {
-    projects,
-    sessions,
     statuses: Object.values(statuses ?? {}),
     requests: await openRequests(environmentId, sessions, Object.values(statuses ?? {}), sessionRequests, known),
     harnesses: harnesses?.data ?? [],
@@ -329,6 +335,7 @@ const host: FeedHost = {
 
     return inventory
   },
+  rows,
   lists,
 }
 
