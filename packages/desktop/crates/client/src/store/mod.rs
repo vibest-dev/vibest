@@ -161,6 +161,8 @@ pub struct Store {
     /// The last conversation shown in each project, for Agents beside a plain terminal.
     last_agent: BTreeMap<ProjectKey, RowId>,
     attention: usize,
+    /// The agents among them.
+    waiting_agents: HashSet<RowId>,
     automations: usize,
     /// Answered here, hidden until vibestd's list no longer has them.
     answered: HashSet<AskKey>,
@@ -274,6 +276,7 @@ impl Store {
             project: None,
             last_agent: BTreeMap::new(),
             attention: 0,
+            waiting_agents: HashSet::new(),
             automations: 0,
             answered: HashSet::new(),
             favicons: HashMap::new(),
@@ -498,7 +501,7 @@ impl Store {
         let asks = open_asks(&self.snapshot, &self.groups);
         self.answered
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
-        self.attention = self.waiting().len();
+        self.follow_waiting();
         self.automations = self
             .snapshot
             .automations

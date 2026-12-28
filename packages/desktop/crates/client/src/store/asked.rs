@@ -3,7 +3,6 @@
 
 use tokio::sync::broadcast::error::RecvError;
 use vibest_state::asked::{Ask, asks};
-use vibest_state::focus::Waiting;
 use vibest_state::fresh::Fresh;
 use vibest_state::identity::RowId;
 use vibest_state::model::is_disconnected;
@@ -70,7 +69,7 @@ impl Store {
     /// nothing: what its agents asked stays as it was, not closed.
     pub fn still_asked(&self, pane: &RowId) -> &[Ask] {
         let is_away = is_disconnected(&self.snapshot.state, pane.environment_id());
-        match is_away || self.waiting_panes().contains(pane) {
+        match is_away || self.waiting_agents.contains(pane) {
             true => self.all_asked(pane),
             false => &[],
         }
@@ -79,12 +78,12 @@ impl Store {
     /// Whether `read_asked` has something to do.
     pub fn has_unread_asked(&self) -> bool {
         let is_unread = |pane: &RowId| self.asked.get(pane).is_none_or(|asked| asked.fresh.is_wanted());
-        self.waiting_panes().iter().any(is_unread)
+        self.waiting_agents.iter().any(is_unread)
     }
 
     /// Reads what the agents ask that wait now, where it was not read yet.
     pub fn read_asked(&mut self) {
-        for pane in self.waiting_panes() {
+        for pane in self.waiting_agents.clone() {
             self.read_asks(&pane);
         }
     }
@@ -115,18 +114,16 @@ impl Store {
             // One that did not come leaves what is there.
             if let Some(asks) = asks {
                 asked.asks = asks;
+                store.follow_waiting();
             }
         };
         self.after(answer, take).detach();
     }
 
-    fn waiting_panes(&self) -> Vec<RowId> {
-        let waiting = self.waiting().into_iter();
-        let agents = waiting.filter_map(|each| match each {
-            Waiting::Agent { session, .. } => Some(session.key()),
-            Waiting::Item(_) => None,
-        });
-        agents.collect()
+    /// Takes what vibestd told of an agent. One that has an item in Attention stands there with its question too.
+    fn hear(&mut self, pane: RowId, heard: impl FnOnce(&mut Asked)) {
+        heard(self.asked.entry(pane).or_default());
+        self.follow_waiting();
     }
 
     /// Has the lists of these agents read again: now in the conversations on screen, else when they are shown.
@@ -147,11 +144,9 @@ impl Store {
             Box::pin(async move {
                 loop {
                     let hear: Change = match news.recv().await {
-                        Ok(News::Asked(pane, ask)) => {
-                            Box::new(move |store| store.asked.entry(pane).or_default().ask(ask))
-                        }
+                        Ok(News::Asked(pane, ask)) => Box::new(move |store| store.hear(pane, |asked| asked.ask(ask))),
                         Ok(News::Answered(pane, ask)) => {
-                            Box::new(move |store| store.asked.entry(pane).or_default().answered(&ask))
+                            Box::new(move |store| store.hear(pane, |asked| asked.answered(&ask)))
                         }
                         Ok(News::Connected(on)) => {
                             Box::new(move |store| store.ask_again(|pane| pane.environment_id() == on))

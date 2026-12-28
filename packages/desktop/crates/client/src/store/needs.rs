@@ -2,6 +2,7 @@
 //!
 //! What needs the person, over all projects: the list of the page Attention, and the command that goes to the next.
 
+use vibest_state::Session;
 use vibest_state::focus::{Needed, Waiting, needed, waiting};
 
 use super::{AskKey, Page, Store, ask_key, open_asks};
@@ -22,12 +23,23 @@ impl Store {
     pub fn waiting(&self) -> Vec<Waiting<'_, '_>> {
         // An agent whose item was answered here waits no more, also before vibestd says so.
         let asks = open_asks(&self.snapshot, &self.groups);
-        let mut all = waiting(&self.snapshot.state, &self.groups, &asks);
+        let has_question = |session: &Session| !self.all_asked(&session.key()).is_empty();
+        let mut all = waiting(&self.snapshot.state, &self.groups, &asks, has_question);
         all.retain(|each| match each {
             Waiting::Item(ask) => !self.answered.contains(&ask_key(ask.ask.environment_id, ask.ask.info)),
             Waiting::Agent { .. } => true,
         });
         all
+    }
+
+    /// Works out how many stand there and which agents do, once for each change and not on every frame.
+    pub(super) fn follow_waiting(&mut self) {
+        let all = self.waiting();
+        let agents = all.iter().filter_map(|each| match each {
+            Waiting::Agent { session, .. } => Some(session.key()),
+            Waiting::Item(_) => None,
+        });
+        (self.waiting_agents, self.attention) = (agents.collect(), all.len());
     }
 
     /// Goes on from the one with the keyboard to the one after it, so that a question can be left for later, and from the

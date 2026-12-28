@@ -280,9 +280,10 @@ refuses, the page says what GitHub said.
 
 Attention lists every open item of every project and every agent that waits for you in its terminal, the newest first,
 and beside the list the chosen one. An agent you started waits when it asks you something and when it failed, one
-that an agent started only while it asks. The number beside Attention in the sidebar stands on the icon in the Dock too. For an agent
-the chosen one says what it asks and has a button that opens it, and it goes as soon as it is answered. For an item it is
-its issue, which a click opens, the session that asks and its form. The field and the buttons that a form ends with stay
+that an agent started only while it asks. One that has an open item and asks a question too stands there with both. The
+number beside Attention in the sidebar stands on the icon in the Dock too. For an agent the chosen one says what it asks
+and has a button that opens it, and it goes as soon as it is answered. For an item it is its issue, which a click opens,
+the session that asks and its form. The field and the buttons that a form ends with stay
 in sight while its text scrolls. A button that still lacks something says what when it is pressed. An answer sent there
 resolves the item, also when the session that asks has stopped. One that is closed elsewhere while you fill it in says
 so, and stays with what you wrote until you go to another or leave the page. An item of a disconnected machine stays,
