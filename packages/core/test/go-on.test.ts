@@ -68,9 +68,16 @@ describe("go on after a usage limit", () => {
         const sessions = yield* SessionStore.Service
         yield* sessions.insertSession(session(ID), yield* projectOf("/r"))
 
+        const start = Effect.gen(function* () {
+          const { execution } = yield* sessions.startExecution(ID, 0)
+          yield* sessions.acceptExecution(ID, execution)
+
+          return execution
+        })
+
         const hitLimit = (resetAt: number | undefined) =>
           Effect.gen(function* () {
-            const { execution } = yield* sessions.startExecution(ID, 0)
+            const execution = yield* start
             yield* sessions.closeExecution(ID, execution, "failed", {
               failure: limitFailure("rate_limit", resetAt),
             })
@@ -85,7 +92,7 @@ describe("go on after a usage limit", () => {
           { type: "at", at: new Date(2 * HOUR + 60_000).toISOString() },
         ])
 
-        yield* sessions.startExecution(ID, 1)
+        yield* start
         assert.deepStrictEqual(yield* Queue.take(calls), { removed: "aut_1" })
       }).pipe(Effect.provide(layer(calls)))
     }),
