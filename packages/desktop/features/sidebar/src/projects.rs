@@ -4,7 +4,7 @@
 //! The projects in the sidebar, each an app-icon tile with its status word and a card with more beside it; and what is
 //! done with a project here: opening it, adding it, starting a session in it, archiving it.
 
-use rune::{Cx, El, FileDialogOptions, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Cx, El, FileDialogOptions, PointerPress, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{HoverCard, Kit, KitCx as _, Menu, MenuEntry, MenuItem, Placement, context_menu};
 use vibest_api::types::{ProjectAddInput, ProjectArchiveInput};
 use vibest_api::{Error, Target};
@@ -33,7 +33,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{hover, icons, messages};
 
-use super::{SIDEBAR, name, pins, rows};
+use super::{SIDEBAR, name, pins, placed, rows};
 
 const CARD_WIDTH: f32 = 280.;
 const ROW_WIDTH: f32 = 240.;
@@ -363,13 +363,12 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let room = (cx.window_size().1 - SPACING_1_5 * 2.).min(CARD_LIMIT);
     // Drawn like a row, with its icon under those above it.
     let add = |project: &ProjectKey, inset: f32| {
-        let plus = icon(&icons::PLUS, SIZE_ICON).color(p.muted_foreground);
         let line = sidebar_row(&p)
             .w_full()
             .px(inset)
             .key(format!("new-session-{project}"))
             .label("New session")
-            .child(row().size(SIZE_TILE_SM, SIZE_TILE_SM).center().child(plus))
+            .child(placed(&icons::PLUS, SIZE_ICON, p.muted_foreground))
             .child(name("New session", &p).color(p.muted_foreground).grow(1.));
         let line = (sidebar.rows?.add)(app, project, line, &k);
         Some(
@@ -472,7 +471,7 @@ fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
-            .child(icon(machine_icon(kind), SIZE_ICON_SM).color(p.muted_foreground))
+            .child(placed(machine_icon(kind), SIZE_ICON_SM, p.muted_foreground))
             .child(text(place.machine).font(TEXT_XS).color(p.foreground))
             .child(
                 text(place.folder)

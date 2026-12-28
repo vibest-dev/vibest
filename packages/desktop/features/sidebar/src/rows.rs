@@ -372,6 +372,10 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     }
     .key(kind.id())
     .child(icons);
+    if matches!(kind, Line::Member(..)) {
+        // The frame around it ends before those of the other rows; what ends the rows is on one line.
+        line = line.pr(SIDEBAR_MENU_BUTTON_PADDING - INSET);
+    }
     if !preview
         && !member
         && let Some(field) = (rows.field)(app, row, k)

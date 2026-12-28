@@ -14,7 +14,7 @@ mod rows;
 
 use std::ops::Range;
 
-use rune::{Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Color, Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, MenuEntry, MenuItem, context_menu};
 use vibest_client::store::sidebar::SidebarRows;
 use vibest_client::store::{Page, STORE, Store};
@@ -29,8 +29,8 @@ use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected};
 use vibest_ui::style::{
     BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
-    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SPACING_1 as ROW_GAP, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM,
+    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_1_5, SPACING_4, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -175,6 +175,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(footer(&k))
 }
 
+/// An icon in the place of a tile, so that the words beside it begin where those beside a tile do.
+fn placed(glyph: &'static Icon, size: f32, tone: Color) -> El {
+    let place = row().size(SIZE_TILE_SM, SIZE_TILE_SM).center();
+    place.child(icon(glyph, size).color(tone))
+}
+
 fn name(words: &str, p: &Palette) -> El {
     text(words).font(TEXT_SM).color(p.foreground).truncate_fade()
 }
@@ -202,7 +208,11 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
     let line = if on { sidebar_selected(line, k) } else { line };
     line.key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
-        .child(icon(glyph, SIZE_ICON).color(if on { p.foreground } else { p.muted_foreground }))
+        .child(placed(
+            glyph,
+            SIZE_ICON,
+            if on { p.foreground } else { p.muted_foreground },
+        ))
         .child(name(label, &p).grow(1.0))
         .children(count)
 }
@@ -235,7 +245,7 @@ fn footer(k: &Kit) -> El {
     list_line()
         .h(ROW - ROW_GAP)
         // The glyph stands under those of the rows.
-        .px(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.0)
+        .px(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0)
         .child(settings.build(k).key("settings"))
 }
 
