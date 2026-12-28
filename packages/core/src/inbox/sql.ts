@@ -20,7 +20,7 @@ import {
 } from "../database/rows.ts"
 import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
-import { isBotSession, isLiveSession, markSeen, nearestAlive, nextExecutionId, openExecution } from "../session/sql.ts"
+import { botName, isLiveSession, markSeen, nearestAlive, nextExecutionId, openExecution } from "../session/sql.ts"
 import { newestStep, taskMessages } from "../workflow/sql.ts"
 import { holds } from "./spill.ts"
 
@@ -352,12 +352,13 @@ export const queueSend = (
   Effect.gen(function* () {
     const local = yield* pinnedOwner(sql)
     const session = localSessionOf(sender, local)
+    const bot = session === undefined || session === recipient ? undefined : yield* botName(sql, session)
 
     const id = yield* queueInbox(sql, publish, {
       senderExecution: session === undefined ? undefined : yield* openExecution(sql, session),
       recipient,
       sender: session === undefined ? sender : yield* sessionActorOf(sql, session, local),
-      text: envelopeOf(sender, answers === undefined ? text : answer(answers, text), local),
+      text: envelopeOf(sender, answers === undefined ? text : answer(answers, text), local, bot),
       request,
       delivery,
     })
@@ -365,7 +366,7 @@ export const queueSend = (
     if (answers !== undefined)
       yield* resolveOpenAttention(sql, publish, sql`id = ${answers.attentionId}`, "replied", sender)
 
-    const byItself = request?.startsWith(AUTOMATION_REQUEST) === true && (yield* isBotSession(sql, recipient))
+    const byItself = request?.startsWith(AUTOMATION_REQUEST) === true && (yield* botName(sql, recipient)) !== undefined
 
     if (sender.type === "user" && !byItself) yield* markSeen(sql, publish, recipient)
 

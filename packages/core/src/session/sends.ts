@@ -105,24 +105,31 @@ export const make = Effect.gen(function* () {
     }
 
     const target = yield* sessionStore.sessionIdentity(id)
+    const session = yield* sessionStore.getSession(id)
+    const linked = yield* inboxStore.maySend(sender.sessionId, id)
+    const toBot = session !== undefined && isBot(session)
 
-    if (target?.projectId !== sender.projectId)
+    const fromBot =
+      !toBot && isBot(yield* requireSession(sessionStore, sender.sessionId)) && (yield* sessionStore.isRoot(id))
+
+    if (target?.projectId !== sender.projectId && !fromBot && !(toBot && linked))
       return yield* new SendRefused({
         message: `${id} belongs to another project; a message goes only to an agent of your own project`,
       })
     const creator = (yield* sessionStore.creatorOf(sender.sessionId)) ?? undefined
     const mine = creator !== undefined && "local" in creator ? creator.local : undefined
 
-    if (!(yield* inboxStore.maySend(sender.sessionId, id)))
+    if (!fromBot && !linked)
       return yield* new SendRefused({
         message: `${id} is not linked from this session; link them with vibest session link${mine === undefined || mine === id ? "" : ` (you may send to ${mine})`}`,
       })
-    const session = yield* sessionStore.getSession(id)
     const stopped = !session || archived(session)
     const from = { type: "session" as const, sessionId: sender.sessionId, environmentId: sessionStore.environmentId }
 
     if (!(stopped && mine === id)) {
       if (stopped) return yield* new SessionNotFound({ sessionId: id, message: `${id} was archived` })
+
+      if (fromBot) yield* sessionStore.linkBot(sender.sessionId, id)
 
       return { sessionId: id, queued: yield* send(id, text, from, request, delivery) }
     }

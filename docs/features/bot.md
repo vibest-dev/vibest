@@ -44,3 +44,13 @@ Run by a bot, `vibest project ls`, `vibest issue ls` and `vibest attention ls` s
 `vibest ls` the main conversations of all of them, resting ones too, each with `projectId` and `activeAt`. It changes
 nothing outside its own project. `vibest run`, a launch, and an automation that starts an agent are refused:
 `a bot starts no agents`.
+
+## BOT8. A bot and a project's conversation write to each other
+
+A bot may `vibest send` to the main conversation of any project of this computer, not to the agents below it. Its first
+message links the two, so that the conversation can write back; one that no bot has written to cannot write to a bot. The
+message says that it comes from one:
+
+```
+<bot>Juno. It does not see your replies; report with `vibest send ses_… -- '…'`.</bot>
+```

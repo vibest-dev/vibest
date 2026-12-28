@@ -158,7 +158,8 @@ from the sender to that session (S67). Nothing is queued.
 ## S47. A send stays inside its project
 
 `vibest send` from a session to a session of another project is refused, and to a session that is not linked from the
-sender (or an archived session) is refused too; neither queues anything.
+sender (or an archived session) is refused too; neither queues anything. The one exception is a
+[bot](bot.md#bot8-a-bot-and-a-projects-conversation-write-to-each-other).
 
 ## S48. An undeliverable send goes back to its sender
 

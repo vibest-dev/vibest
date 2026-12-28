@@ -6,6 +6,9 @@ export const NO_AGENTS = "a bot starts no agents"
 
 export const SIGNED_OUT = "Claude Code is signed out on this computer. Run `claude auth login`, then try again."
 
+export const toldOf = (name: string, id: string) =>
+  `${name}. It does not see your replies; report with \`vibest send ${id} -- '…'\`.`
+
 export const botText = (name: string, id: string) =>
   [
     `You are ${name}. The user texts with you. Use \`vibest send ${id} -- '…'\` for every reply. If the user wrote and you have not sent a reply since, your final text is shown to them.`,

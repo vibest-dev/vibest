@@ -173,7 +173,7 @@ export const sessionEdges = (
       })
     })
 
-  const mutateEdges = (edges: ReadonlyArray<Session.Edge>, add: boolean, actor?: Actor) =>
+  const mutateEdges = (edges: ReadonlyArray<Session.Edge>, add: boolean, actor?: Actor, tell = true) =>
     tx(
       Effect.gen(function* () {
         const out: Session.Edge[] = []
@@ -200,7 +200,7 @@ export const sessionEdges = (
               ...(actor !== undefined && { actor }),
             })
 
-            if (add && from.environmentId === local && from.sessionId !== own) added.push(edge)
+            if (add && tell && from.environmentId === local && from.sessionId !== own) added.push(edge)
           }
 
           out.push(edge)
@@ -256,6 +256,21 @@ export const sessionEdges = (
     linkSessions: Effect.fn("SessionStore.linkSessions")((edges: ReadonlyArray<Session.Edge>, actor?: Actor) =>
       mutateEdges(edges, true, actor),
     ),
+
+    linkBot: Effect.fn("SessionStore.linkBot")((bot: Session.Id, id: Session.Id) => {
+      const here = { environmentId: local, sessionId: bot }
+      const there = { environmentId: local, sessionId: id }
+
+      return mutateEdges(
+        [
+          { from: here, to: there },
+          { from: there, to: here },
+        ],
+        true,
+        { type: "session", ...here },
+        false,
+      )
+    }),
 
     unlinkSessions: Effect.fn("SessionStore.unlinkSessions")((edges: ReadonlyArray<Session.Edge>, actor?: Actor) =>
       mutateEdges(edges, false, actor),

@@ -1,7 +1,7 @@
 import { assert } from "@effect/vitest"
 import { asCli, asSession, client, test } from "@vibest/cli/fakes/rpc-helpers"
 import { restartWithRuntimePlugin } from "@vibest/cli/fakes/session"
-import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
+import { latestSend, runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { BotHome } from "@vibest/core/bot/home"
 import { CONTINUE } from "@vibest/core/bot/text"
 import { isBot } from "@vibest/core/database/rows"
@@ -11,6 +11,7 @@ import { HARNESSES } from "@vibest/core/fakes/harnesses"
 import { until } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
+import { AUTOMATION_REQUEST } from "@vibest/core/inbox/sql"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
@@ -225,7 +226,14 @@ test(
     yield* until(info, ({ needs }) => needs === "look")
     yield* api["server.session"]["session.markSeen"]({ params })
 
-    yield* inboxStore.sendOnce(id, "The build finished", { type: "plugin", plugin: "reminder" })
+    const { environmentId } = yield* SessionStore.Service
+
+    yield* inboxStore.sendOnce(
+      id,
+      "Tell the user what happened over night.",
+      { type: "session", sessionId: id, environmentId },
+      `${AUTOMATION_REQUEST}aut_1:1`,
+    )
     yield* told(1, 2)
     yield* finish(1, "Nothing to tell.")
     assert.deepStrictEqual(yield* until(page, ({ length }) => length > 3), ["completed", ...answered])
@@ -364,4 +372,42 @@ test(
     assert.include(place.message, 'the runtime "none" is not loaded')
   }),
   reading.options,
+)
+
+const writing = withBot()
+
+test(
+  "a bot writes to the main conversation of another project, and it writes back",
+  Effect.gen(function* () {
+    const { id, api, params, told } = yield* writing.takenUp
+    const { id: agent, entryId } = yield* runWorking(yield* makeRepository)
+    const bot = (yield* asSession(api, id))["server.session"]
+    const entry = (yield* asSession(api, entryId))["server.session"]
+    const send = (to: string, text: string) => ({ headers: {}, params: { sessionId: to }, payload: { text } })
+
+    const early = yield* Effect.flip(entry["session.send"](send(id, "Hello?")))
+    assert.include(early.message, "belongs to another project")
+    const inside = yield* Effect.flip(bot["session.send"](send(agent, "Stop that.")))
+    assert.include(inside.message, "belongs to another project")
+
+    yield* bot["session.send"](send(entryId, "The product pages load slowly."))
+    assert.strictEqual(
+      (yield* latestSend(entryId))?.text,
+      [
+        "<vibest-agent-message>",
+        `<session-id>${id}</session-id>`,
+        `<bot>Juno. It does not see your replies; report with \`vibest send ${id} -- '…'\`.</bot>`,
+        "<message>",
+        "The product pages load slowly.",
+        "</message>",
+        "</vibest-agent-message>",
+      ].join("\n"),
+    )
+
+    yield* entry["session.send"]({ headers: {}, params, payload: { text: "Fixed: #218." } })
+    const [report] = yield* told(1, 1)
+    assert.include(report, `<session-id>${entryId}</session-id>`)
+    assert.include(report, "Fixed: #218.")
+  }),
+  writing.options,
 )
