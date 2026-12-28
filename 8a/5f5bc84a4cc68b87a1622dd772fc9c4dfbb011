@@ -1,0 +1,22 @@
+go/cli/doctor_test.go
+  s_b5480e48a8d3bb::t_12362fb3acff2b 109-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "8a5f5bc84a4cc68b87a1622dd772fc9c4dfbb011",
+  "prompts": {},
+  "sessions": {
+    "s_b5480e48a8d3bb": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "97d9058a-4706-4807-a780-e4a550d2cc9e",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_12362fb3acff2b": 2
+  }
+}
