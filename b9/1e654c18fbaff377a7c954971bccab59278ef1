@@ -1,0 +1,28 @@
+walk/setup_r32.sh
+  s_a4ea080cabfcf0::t_83c80394e512d1 77-78
+walk/walk_desktop.py
+  s_a4ea080cabfcf0::t_5cf8836b419b66 205-209,343,422,427-441,444-449,451,488-489,566,570-573,575-588,590-601
+walk/walk_herdr.py
+  s_a4ea080cabfcf0::t_65e3c22b57f6b7 406,413-415,488-489,495
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "b91e654c18fbaff377a7c954971bccab59278ef1",
+  "prompts": {},
+  "sessions": {
+    "s_a4ea080cabfcf0": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "11d73ad2-343e-4f1d-afd0-b326ad32b8a6",
+        "model": "gemini-4-neon-high"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_5cf8836b419b66": 5,
+    "t_65e3c22b57f6b7": 5,
+    "t_83c80394e512d1": 5
+  }
+}
