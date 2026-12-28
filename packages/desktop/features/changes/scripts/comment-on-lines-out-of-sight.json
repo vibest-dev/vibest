@@ -116,6 +116,12 @@
       "dy": -3000
     },
     {
+      "t": 2.4,
+      "type": "wheel",
+      "key": "diff-lines",
+      "dy": -3000
+    },
+    {
       "t": 2.8,
       "hold": "shift"
     },
