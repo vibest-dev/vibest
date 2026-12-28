@@ -8,7 +8,7 @@ import { isBot } from "@vibest/core/database/rows"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
 import { HARNESSES } from "@vibest/core/fakes/harnesses"
-import { until } from "@vibest/core/fakes/observe"
+import { joinVirtual, untilVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { AUTOMATION_REQUEST } from "@vibest/core/inbox/sql"
@@ -105,15 +105,17 @@ const withBot = () => {
     for (let n = 1; n < 4; n++) yield* processes.trackRunning(FIRST_PID + n)
 
     const start = Layer.build(
-      LayerNode.compile(BotHome.node, {
-        replacements: [
-          ProjectStore.node.replace(Layer.succeed(ProjectStore.Service, projectStore)),
-          SessionStore.node.replace(Layer.succeed(SessionStore.Service, sessionStore)),
-          PlatformNode.layout.replace(Layer.succeed(Layout, layout)),
-          PlatformNode.fileSystem.replace(Layer.succeed(FileSystem.FileSystem, fs)),
-          PlatformNode.path.replace(Layer.succeed(Path.Path, path)),
-        ],
-      }),
+      Layer.fresh(
+        LayerNode.compile(BotHome.node, {
+          replacements: [
+            ProjectStore.node.replace(Layer.succeed(ProjectStore.Service, projectStore)),
+            SessionStore.node.replace(Layer.succeed(SessionStore.Service, sessionStore)),
+            PlatformNode.layout.replace(Layer.succeed(Layout, layout)),
+            PlatformNode.fileSystem.replace(Layer.succeed(FileSystem.FileSystem, fs)),
+            PlatformNode.path.replace(Layer.succeed(Path.Path, path)),
+          ],
+        }),
+      ),
     )
 
     yield* start
@@ -128,7 +130,7 @@ const withBot = () => {
 
     const run = (n: number) =>
       Effect.map(
-        until(
+        untilVirtual(
           Effect.sync(() => runs.length),
           (count) => count >= n,
         ),
@@ -139,7 +141,7 @@ const withBot = () => {
       Effect.gen(function* () {
         const { heard } = yield* run(n)
 
-        return yield* until(
+        return yield* untilVirtual(
           Effect.sync(() => heard.flatMap(({ message }) => message?.content ?? [])),
           (texts) => texts.length >= count,
         )
@@ -171,7 +173,7 @@ const withBot = () => {
       told,
       finish,
       page,
-      write: (text: string) => session["session.send"]({ headers: {}, params, payload: { text } }),
+      write: (text: string) => session["session.send"]({ headers: {}, params, payload: { text, delivery: "steer" } }),
       info: Effect.map(session["session.get"]({ params }), (got) => got.session),
     }
   })
@@ -188,10 +190,13 @@ test(
     yield* write("What is going on?")
     assert.deepStrictEqual(yield* told(1, 1), ["What is going on?"])
     yield* write("In the shop, I mean.")
-    assert.deepStrictEqual(yield* told(1, 2), ["What is going on?", "In the shop, I mean."])
+    assert.deepStrictEqual(yield* told(1, 2), [
+      "What is going on?",
+      "Steer: arrived while you worked.\n\nIn the shop, I mean.",
+    ])
     yield* finish(1, "Nothing waits for you.")
 
-    assert.deepStrictEqual(yield* until(page, ([newest]) => newest === "completed"), [
+    assert.deepStrictEqual(yield* untilVirtual(page, ([newest]) => newest === "completed"), [
       "completed",
       "assistant: Nothing waits for you.",
       "user: In the shop, I mean.",
@@ -214,7 +219,7 @@ const quiet = withBot()
 test(
   "what it sends is what the person sees, and a turn nobody asked for stays silent",
   Effect.gen(function* () {
-    const { id, api, params, told, finish, page, write, info } = yield* quiet.takenUp
+    const { id, api, session, params, told, finish, page, write, info } = yield* quiet.takenUp
     const inboxStore = yield* InboxStore.Service
     yield* write("What is going on?")
     yield* told(1, 1)
@@ -222,9 +227,9 @@ test(
     yield* bot["session.send"]({ headers: {}, params, payload: { text: "One thing waits for you." } })
     yield* finish(1, "I have answered.")
     const answered = ["completed", "assistant: One thing waits for you.", "user: What is going on?"]
-    assert.deepStrictEqual(yield* until(page, ([newest]) => newest === "completed"), answered)
-    yield* until(info, ({ needs }) => needs === "look")
-    yield* api["server.session"]["session.markSeen"]({ params })
+    assert.deepStrictEqual(yield* untilVirtual(page, ([newest]) => newest === "completed"), answered)
+    yield* untilVirtual(info, ({ needs }) => needs === "look")
+    yield* session["session.markSeen"]({ params })
 
     const { environmentId } = yield* SessionStore.Service
 
@@ -236,7 +241,7 @@ test(
     )
     yield* told(1, 2)
     yield* finish(1, "Nothing to tell.")
-    assert.deepStrictEqual(yield* until(page, ({ length }) => length > 3), ["completed", ...answered])
+    assert.deepStrictEqual(yield* untilVirtual(page, ({ length }) => length > 3), ["completed", ...answered])
     assert.isNull((yield* info).needs)
   }),
   quiet.options,
@@ -267,23 +272,23 @@ test(
     )
 
     yield* ask("one")
-    const [first] = yield* until(open, ({ length }) => length === 1)
+    const [first] = yield* untilVirtual(open, ({ length }) => length === 1)
     assert.strictEqual((yield* info).needs, "answer")
     yield* session["experimental.session.permission.reply"]({
       params: { ...params, requestId: first!.id },
       payload: { decision: "once" },
     })
-    assert.deepStrictEqual(yield* until(answers, ({ length }) => length === 1), [
+    assert.deepStrictEqual(yield* untilVirtual(answers, ({ length }) => length === 1), [
       { subtype: "success", request_id: "one", response: { behavior: "allow", updatedInput: input } },
     ])
 
     yield* ask("two")
-    const [second] = yield* until(open, ({ length }) => length === 1)
+    const [second] = yield* untilVirtual(open, ({ length }) => length === 1)
     yield* session["experimental.session.permission.reply"]({
       params: { ...params, requestId: second!.id },
       payload: { decision: "reject", message: "Not now" },
     })
-    assert.deepStrictEqual((yield* until(answers, ({ length }) => length === 2))[1], {
+    assert.deepStrictEqual((yield* untilVirtual(answers, ({ length }) => length === 2))[1], {
       subtype: "success",
       request_id: "two",
       response: { behavior: "deny", message: "Not now" },
@@ -301,9 +306,9 @@ test(
     yield* write("Remember the milk.")
     yield* told(1, 1)
     yield* finish(1, "Noted.")
-    yield* until(page, ([newest]) => newest === "completed")
-    yield* session["session.stop"]({ params })
-    yield* until(info, ({ state }) => state === "stopped")
+    yield* untilVirtual(page, ([newest]) => newest === "completed")
+    yield* joinVirtual(session["session.stop"]({ params }))
+    yield* untilVirtual(info, ({ state }) => state === "stopped")
 
     yield* write("What was it?")
     assert.deepStrictEqual(yield* told(2, 1), ["What was it?"])
@@ -311,7 +316,7 @@ test(
     const { args } = (yield* run(2)).call
     assert.strictEqual(args[args.indexOf("--resume") + 1], own[own.indexOf("--session-id") + 1])
     yield* finish(2, "The milk.")
-    assert.deepStrictEqual((yield* until(page, ({ length }) => length === 6)).slice(0, 3), [
+    assert.deepStrictEqual((yield* untilVirtual(page, ({ length }) => length === 6)).slice(0, 3), [
       "completed",
       "assistant: The milk.",
       "user: What was it?",
@@ -328,10 +333,11 @@ test(
     const { told, finish, page, write } = yield* cutOff.takenUp
     yield* write("What is going on?")
     yield* told(1, 1)
+    yield* (yield* FakeProcesses).set(FIRST_PID + 1, "exited")
     yield* restartWithRuntimePlugin(Effect.void)
     assert.deepStrictEqual(yield* told(2, 1), [CONTINUE])
     yield* finish(2, "Nothing waits for you.")
-    assert.deepStrictEqual(yield* until(page, ([newest]) => newest === "completed"), [
+    assert.deepStrictEqual(yield* untilVirtual(page, ([newest]) => newest === "completed"), [
       "completed",
       "assistant: Nothing waits for you.",
       "user: What is going on?",
