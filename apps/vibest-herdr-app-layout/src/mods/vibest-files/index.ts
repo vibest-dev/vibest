@@ -94,7 +94,7 @@ export default class Files extends View {
   searching = false
   contents = false
   search: ContentSearch
-  goTo: ContentHit | null = null
+  goTo: (ContentHit & { readonly keepsField: boolean }) | null = null
   path = ""
   crumbs = new Breadcrumbs()
   mdSource = false
@@ -157,7 +157,7 @@ export default class Files extends View {
     input.on("submit", (_e, submitted) => {
       const { row } = this.results
 
-      if (row && this.filter.trim() !== "") this.openRow(row, submitted)
+      if (row && this.filter.trim() !== "") this.openRow(row, submitted, false, readPanel().filesTreeOpen)
     })
 
     return input
@@ -317,10 +317,10 @@ export default class Files extends View {
     })
   }
 
-  openHit(hit: ContentHit, cx: Context, keep = false): void {
+  openHit(hit: ContentHit, cx: Context, keep: boolean, keepsField: boolean): void {
     const file = this.folder.standing(this.fullPath(hit.path))
 
-    this.goTo = { ...hit, path: file.path }
+    this.goTo = { ...hit, path: file.path, keepsField }
 
     if (isMarkdown(file.path) && !this.mdSource) this.toggleMarkdownMode(file, cx)
 
@@ -329,8 +329,8 @@ export default class Files extends View {
     cx.notify()
   }
 
-  openRow(row: SearchRow, cx: Context, keep = false): void {
-    if (row.kind === "hit") this.openHit(row.hit, cx, keep)
+  openRow(row: SearchRow, cx: Context, keep = false, keepsField = false): void {
+    if (row.kind === "hit") this.openHit(row.hit, cx, keep, keepsField)
     else showPanelFile(this.folder.file(this.fullPath(row.path)), keep)
   }
 
@@ -352,7 +352,9 @@ export default class Files extends View {
     if (!this.goTo || this.path !== this.goTo.path || state === null || rawText === null) return
 
     state.set_selected_range(hitRange(rawText, this.goTo))
-    state.focus()
+
+    if (!this.goTo.keepsField) state.focus()
+
     this.goTo = null
   }
 
@@ -616,6 +618,8 @@ export default class Files extends View {
 
   found(t: Theme, shown: PanelFile | null): Element {
     const { above, rows, below = [] } = this.contents ? hitRows(this.search) : this.foundNames()
+
+    if (rows.length === 0) this.results.restart()
 
     const note = (text: string) =>
       readable(`files-search-note-${text}`, text).px(ROW_X).py(ROW_Y).text_size(META).text_color(t.dim)

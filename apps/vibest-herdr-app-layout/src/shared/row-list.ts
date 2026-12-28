@@ -63,8 +63,12 @@ export class RowList<Row> {
 
   view(t: Theme, { id, label, rows, height, draw, isOpen, activate, menu, marked }: Rows<Row>): Element {
     const { selection } = this
+    const fresh = selection.rows.length === 0 && rows.length > 0
 
     selection.follow(rows)
+
+    if (fresh) this.scroll.scroll_to_item(0)
+
     const selected = marked || this.focused ? selection.row : undefined
 
     return div()
