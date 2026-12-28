@@ -20,7 +20,7 @@ pub fn register(app: &mut Builder) {
     }
     let has_agents = |app: &App| app[&STORE].groups().iter().any(|group| !group.tops.is_empty());
     let commands = [
-        Command::new("session.new", "New session", |app, _| {
+        Command::new("session.new", "Start with a task…", |app, _| {
             if let Some(project) = shown_project(app) {
                 app[&STORE].open_start(&project, None);
             }

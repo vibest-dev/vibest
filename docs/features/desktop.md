@@ -88,9 +88,9 @@ the archived session leaves the lists.
 
 The card of a project ends with three buttons. Agent lists the harnesses that are installed on the machine where the
 project starts them, and below them each other machine of the project, with a terminal and its own harnesses. Terminal
-opens a terminal at once, where Agent starts its harnesses. What is chosen shows alone. Task, and "New session" in the
-menu File, open the start page instead: it takes a task, with files and pictures as in a conversation, and starts a
-session with the harness, the role, the model, on the machine and in the project chosen there. A role that names a
+opens a terminal at once, where Agent starts its harnesses. What is chosen shows alone. Task, and "Start with a task…" in
+the menu File, open the start page instead: it takes a task, with files and pictures as in a conversation, and starts
+a session with the harness, the role, the model, on the machine and in the project chosen there. A role that names a
 harness and a model brings them along. The page stays in the panel it was opened in, also while another one is in use.
 Its session opens alone, and takes neither the window nor the keyboard when you are elsewhere by then. A draft stays
 with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the
