@@ -489,7 +489,8 @@ why it failed, the files its steps edited with their lines, and how many command
 whose lines are not known has none here, and a client shows no sum over the files then. A turn that runs has
 none. A turn without a message, such as a command the harness refused (S98), has its end after the last message before it.
 The error of the provider that a turn failed on stands there alone, and one the harness tried again with success nowhere.
-Claude's end says the first line of that error, or that it was a usage limit; the error itself is the last text of the turn.
+Claude's end says the first line of that error, or that it was a usage limit, and only that it was an error of the API when
+Claude Code gives no line; the error itself is the last text of the turn.
 A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
 belongs to the turn it was read in; a command the person ran (`!git status`) belongs to none.
 
