@@ -1,4 +1,4 @@
-import { NO_PULLS, type PullList } from "@vibest/state/pulls"
+import { NO_PULLS, type PullList, type PullRow } from "@vibest/state/pulls"
 import type { exec } from "herdr"
 import { describe, expect, it } from "vitest"
 
@@ -59,6 +59,7 @@ describe("GitHub CLI", () => {
 
   it("shows what GitHub gave at once, also when it does not answer for the others", async () => {
     const shown: number[][] = []
+    const states: string[][] = []
 
     const run: typeof exec = async (command, args) => {
       const query = args.join(" ")
@@ -72,10 +73,14 @@ describe("GitHub CLI", () => {
       return { code: 1, stdout: "", stderr: "gh: HTTP 502" }
     }
 
-    const show = (list: PullList) => shown.push(list.rows.map((row) => row.number))
+    const show = (list: PullList, answered: readonly PullRow[]) => {
+      shown.push(list.rows.map((row) => row.number))
+      states.push(answered.map((row) => row.state))
+    }
 
     await expect(new GitHub(run).list(place, NO_PULLS, show)).rejects.toThrow("GitHub did not answer")
     expect(shown).toEqual([[12], [12, 11]])
+    expect(states).toEqual([["open"], ["merged"]])
   })
 
   it("shows a pull request also when GitHub does not say what is next, and changes nothing that it refuses", async () => {

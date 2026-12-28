@@ -251,8 +251,28 @@ export const pulls = () => [
   agents("the agent filter offers the agents that have a pull request", { list }),
   detail("the page of a pull request: checks as passed, failed or running, reviews in words", { reply: page }),
   notStarted("gh is not there", { error: "No such file or directory (os error 2)", machine: null }),
-  notStarted("the machine does not answer", { error: "connection closed", machine: "mini" }),
-  notStarted("gh waited too long for GitHub", { error: "The program took more than 60 seconds", machine: null }),
+  notStarted("the machine is away", {
+    error: "mini is unreachable: ssh: connect to host mini port 22: Operation timed out",
+    machine: "mini",
+  }),
+  notStarted("the line to the machine is lost while gh runs", {
+    error: "lost the line to mini during the call",
+    machine: "mini",
+  }),
+  notStarted("the core of this computer goes away", { error: "machine.exec: lost the core", machine: null }),
+  notStarted("gh waited too long for GitHub, as the desktop says it", {
+    error: "The program took more than 60 seconds",
+    machine: null,
+  }),
+  notStarted("gh waited too long for GitHub, as Herdr says it", {
+    error: "Error: gh took longer than 15 s and was stopped",
+    machine: null,
+  }),
+  notStarted("gh waited too long for GitHub on a machine, as Herdr says it", {
+    error: "Error: gh took longer than 15 s on mini and was stopped",
+    machine: "mini",
+  }),
+  notStarted("only words of a lost connection mean offline", { error: "The program did not run", machine: null }),
   failed("the shell of the machine does not know gh", { code: 127, stderr: "", machine: "mini" }),
   failed("gh is not signed in", { code: 4, stderr: "To get started, please run: gh auth login", machine: null }),
   failed("GitHub cannot be reached", { code: 1, stderr: "error connecting to api.github.com", machine: "mini" }),
