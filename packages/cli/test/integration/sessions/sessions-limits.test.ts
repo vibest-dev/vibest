@@ -8,6 +8,7 @@ import {
   test,
   limited,
 } from "@vibest/cli/fakes/sessions-helpers"
+import { AutomationService } from "@vibest/core/automation/service"
 import { harnessIdOf, exitedAt, executionStateOf, terminalOf } from "@vibest/core/database/rows"
 import { CLAUDE, PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { processEnds, settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
@@ -239,6 +240,29 @@ describe.concurrent("Session", () => {
         ]),
         [["claude", ["5h", "7d"]]],
       )
+    }),
+    { harnesses: [{ ...CLAUDE, executionEnd: claude.executionEnd! }] },
+  )
+
+  test(
+    "Claude's sentence alone, with no usage report, has the agent go on at the reset it names",
+    Effect.gen(function* () {
+      const { id, row: started } = yield* runWorking(yield* makeRepository, "claude")
+      yield* (yield* Integration.Service).executionEnd(
+        { id, harness: "claude", process: started.process?.id },
+        JSON.stringify({
+          type: "execution.end",
+          reply: "",
+          failure: "You've hit your limit · resets 5am (Asia/Shanghai)",
+        }),
+      )
+      const automations = yield* AutomationService.Service
+      yield* until(automations.list(), (all) => all.length > 0)
+      assert.deepStrictEqual(
+        (yield* automations.list()).map((each) => [each.status, each.nextDueAt]),
+        [["active", Date.parse("1970-01-01T21:01:00Z")]],
+      )
+      assert.include((yield* sqlNotices(id)).at(-1), "It goes on by itself then.")
     }),
     { harnesses: [{ ...CLAUDE, executionEnd: claude.executionEnd! }] },
   )

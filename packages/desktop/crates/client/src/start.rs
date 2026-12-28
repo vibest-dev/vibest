@@ -48,107 +48,55 @@ pub struct Started {
 /// `wake` is called from other threads when `Store::poll` or a job has something new. The text of an error is for the
 /// person who started the app.
 pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
-    let fixture = fixture.map(read).transpose()?;
-    // A fixture names terminals and folders that are not on this machine.
-    let played = fixture.is_some();
-    let cores = match &fixture {
-        Some(fixture) => Cores::new(|_| None).played(fixture["answers"].clone()),
-        None => Cores::new(|name| std::env::var(name).ok()).with_shell(shell),
-    };
-    let exec = match &fixture {
-        Some(fixture) => Exec::played(&fixture["programs"]),
-        None => Exec::core(cores.clone()),
-    };
-    let recorded = fixture
-        .as_ref()
-        .map(|fixture| serde_json::from_value(fixture["terminals"].clone()).unwrap_or_default());
-    let listed = fixture.as_ref().and_then(|fixture| fixture.get("core"));
-    let listed = listed.filter(|listed| listed.is_array()).cloned();
-    let settings = fixture.as_ref().and_then(|fixture| fixture.get("settings"));
-    let settings = settings.map(|settings| Settings::parse(&settings.to_string()));
-    let settings = settings.transpose()?;
-    let kept = fixture.as_ref().and_then(|fixture| fixture["kept"].as_str());
-    let kept = kept.map(PathBuf::from);
-    let left = fixture
-        .as_ref()
-        .and_then(|fixture| fixture["state"].as_object().cloned());
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
-    let runtime = runtime.map_err(|error| error.to_string())?;
-    let client = match fixture {
-        Some(fixture) => {
-            let vibestd = FakeVibestd::from_state_fixture(&fixture);
-            vibestd.data().otherwise = Some(json!({
-                "_tag": "NoAnswer",
-                "message": "The fixture has no answer to this.",
-            }));
-            vibestd.client()
-        }
-        None => {
-            let path = Socket::default_path().ok_or("Neither HOME nor VIBEST_HOME is set.")?;
-            Client::new(Socket::new(path, runtime.handle().clone()))
-        }
-    };
+    match fixture {
+        Some(fixture) => played(fixture, wake),
+        None => live(wake),
+    }
+}
+
+/// Starts the client against vibestd on this computer, without referencing fixture playback.
+pub fn live(wake: Wake) -> Result<Started, String> {
+    let cores = Cores::new(|name| std::env::var(name).ok()).with_shell(shell);
+    let exec = Exec::core(cores.clone());
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| error.to_string())?;
+    let path = Socket::default_path().ok_or("Neither HOME nor VIBEST_HOME is set.")?;
+    let client = Client::new(Socket::new(path, runtime.handle().clone()));
+    let folder = saved::folder();
+    let state = folder.as_ref().map(|folder| folder.join("state.json"));
+    let saved = state
+        .as_deref()
+        .map(saved::read)
+        .filter(|saved| !saved.is_empty())
+        .unwrap_or_default();
     let again = Arc::new(Notify::new());
-    let host: Option<Arc<dyn VibestHost>> =
-        (!played).then(|| Arc::new(SystemHost::new(BundledVibest::discover(), shell)) as Arc<dyn VibestHost>);
-    let (mut live, snapshots) = Live::new(client.clone(), RETRY, again.clone());
-    if let Some(host) = host.clone() {
-        live = live.with_host(host);
-    }
-    let check_harnesses = live.check_harnesses();
-    let check_harnesses: Arc<dyn Fn() + Send + Sync> = Arc::new(move || check_harnesses.notify_one());
-    let (news, asks) = (live.news(), live.asks());
-    let work = Work::new(runtime.handle().clone(), wake);
-    std::thread::spawn(move || runtime.block_on(live.run()));
-    let folder = saved::folder().filter(|_| !played);
-    let state = kept.or_else(|| folder.as_ref().map(|folder| folder.join("state.json")));
-    let saved = state.as_deref().map(saved::read).filter(|saved| !saved.is_empty());
-    let mut saved = saved.or(left).unwrap_or_default();
-    let back_up = !saved.is_empty() && !saved.contains_key("sidebar");
-    let place = saved::take_place(&mut saved);
-    let mut files = Files::new(folder, &work);
-    if let Some(settings) = settings {
-        files.change(|usual| *usual = settings);
-    }
-    let mut store = Store::new(snapshots, client, cores, exec, work);
-    store.follow_news(news);
-    store.asks = asks;
-    store.recorded = recorded;
-    if let Some(listed) = listed {
-        store.play_terminals(&listed);
-    }
-    store.restore(saved);
-    Ok(Started {
-        store,
-        place,
-        keeper: state.map(|file| saved::Keeper::new(file, back_up)),
-        files,
-        start_vibest: Arc::new({
+    let host: Arc<dyn VibestHost> = Arc::new(SystemHost::new(BundledVibest::discover(), shell));
+    let start_vibest: Arc<dyn Fn(&Store) + Send + Sync> = {
+        let again = again.clone();
+        Arc::new(move |store: &Store| {
             let again = again.clone();
-            move |store: &Store| {
-                if played {
-                    return;
+            let start = blocking(move || {
+                let is_installed = shell("command -v vibest").is_ok();
+                let started = is_installed.then(|| shell("vibest server start"));
+                again.notify_one();
+                started
+            });
+            let said = store.after(start, |store, started| {
+                store.is_installed = started.is_some();
+                if let Some(Err(why)) = started {
+                    store.fail("Couldn't start vibest", why);
                 }
-                let again = again.clone();
-                let start = blocking(move || {
-                    let is_installed = shell("command -v vibest").is_ok();
-                    let started = is_installed.then(|| shell("vibest server start"));
-                    again.notify_one();
-                    started
-                });
-                let said = store.after(start, |store, started| {
-                    store.is_installed = started.is_some();
-                    if let Some(Err(why)) = started {
-                        store.fail("Couldn't start vibest", why);
-                    }
-                });
-                said.detach();
-            }
-        }),
-        update_vibest: Arc::new(move |store: &Store| {
-            let Some(host) = host.clone() else {
-                return;
-            };
+            });
+            said.detach();
+        })
+    };
+    let update_vibest: Arc<dyn Fn(&Store) + Send + Sync> = {
+        let host = host.clone();
+        let again = again.clone();
+        Arc::new(move |store: &Store| {
+            let host = host.clone();
             let again = again.clone();
             let update = blocking(move || {
                 let result = host.update_and_restart();
@@ -162,9 +110,141 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
                 }
             });
             said.detach();
-        }),
+        })
+    };
+    Ok(open(
+        Parts {
+            client,
+            cores,
+            exec,
+            runtime,
+            again,
+            host: Some(host),
+            folder,
+            state,
+            saved,
+            wake,
+            start_vibest,
+            update_vibest,
+        },
+        |_, _| {},
+    ))
+}
+
+fn played(fixture: &Path, wake: Wake) -> Result<Started, String> {
+    let fixture = read(fixture)?;
+    let cores = Cores::new(|_| None).played(fixture["answers"].clone());
+    let exec = Exec::played(&fixture["programs"]);
+    let recorded = Some(serde_json::from_value(fixture["terminals"].clone()).unwrap_or_default());
+    let listed = fixture.get("core").filter(|listed| listed.is_array()).cloned();
+    let settings = fixture
+        .get("settings")
+        .map(|settings| Settings::parse(&settings.to_string()))
+        .transpose()?;
+    let state = fixture["kept"].as_str().map(PathBuf::from);
+    let left = fixture["state"].as_object().cloned();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| error.to_string())?;
+    let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    vibestd.data().otherwise = Some(json!({
+        "_tag": "NoAnswer",
+        "message": "The fixture has no answer to this.",
+    }));
+    let client = vibestd.client();
+    let saved = state
+        .as_deref()
+        .map(saved::read)
+        .filter(|saved| !saved.is_empty())
+        .or(left)
+        .unwrap_or_default();
+    let again = Arc::new(Notify::new());
+    let start_vibest: Arc<dyn Fn(&Store) + Send + Sync> = Arc::new(|_| {});
+    let update_vibest: Arc<dyn Fn(&Store) + Send + Sync> = Arc::new(|_| {});
+    Ok(open(
+        Parts {
+            client,
+            cores,
+            exec,
+            runtime,
+            again,
+            host: None,
+            folder: None,
+            state,
+            saved,
+            wake,
+            start_vibest,
+            update_vibest,
+        },
+        |store, files| {
+            if let Some(settings) = settings {
+                files.change(|usual| *usual = settings);
+            }
+            store.recorded = recorded;
+            if let Some(listed) = listed {
+                store.play_terminals(&listed);
+            }
+        },
+    ))
+}
+
+struct Parts {
+    client: Client,
+    cores: Cores,
+    exec: Exec,
+    runtime: tokio::runtime::Runtime,
+    again: Arc<Notify>,
+    host: Option<Arc<dyn VibestHost>>,
+    folder: Option<PathBuf>,
+    state: Option<PathBuf>,
+    saved: saved::Saved,
+    wake: Wake,
+    start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    update_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+}
+
+fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started {
+    let Parts {
+        client,
+        cores,
+        exec,
+        runtime,
+        again,
+        host,
+        folder,
+        state,
+        mut saved,
+        wake,
+        start_vibest,
+        update_vibest,
+    } = parts;
+    let (mut live, snapshots) = Live::new(client.clone(), RETRY, again);
+    if let Some(host) = host {
+        live = live.with_host(host);
+    }
+    let check_harnesses = live.check_harnesses();
+    let check_harnesses: Arc<dyn Fn() + Send + Sync> = Arc::new(move || check_harnesses.notify_one());
+    let (news, asks) = (live.news(), live.asks());
+    let work = Work::new(runtime.handle().clone(), wake);
+    std::thread::spawn(move || runtime.block_on(live.run()));
+    let back_up = !saved.is_empty() && !saved.contains_key("sidebar");
+    let place = saved::take_place(&mut saved);
+    let mut files = Files::new(folder, &work);
+    let mut store = Store::new(snapshots, client, cores, exec, work);
+    store.follow_news(news);
+    store.asks = asks;
+    configure(&mut store, &mut files);
+    store.restore(saved);
+    Started {
+        store,
+        place,
+        keeper: state.map(|file| saved::Keeper::new(file, back_up)),
+        files,
+        start_vibest,
+        update_vibest,
         check_harnesses,
-    })
+    }
 }
 
 fn read(fixture: &Path) -> Result<Value, String> {

@@ -184,6 +184,8 @@ jobs:
       - id: clippy
         run: cargo clippy --locked --all-targets --keep-going -- -D warnings
       - run: cargo test --locked --no-fail-fast
+      - run: cargo clippy --locked -p vibest-desktop --no-default-features --all-targets -- -D warnings
+      - run: cargo test --locked -p vibest-desktop --no-default-features
       # Also when a test failed: one run tells everything that is wrong.
       - if: ${{ !cancelled() && steps.clippy.outcome == 'success' }}
         run: bash scripts/play.sh

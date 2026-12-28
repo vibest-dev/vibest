@@ -307,7 +307,14 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (!isUsageLimitError(error)) return undefined
       const now = yield* Clock.currentTimeMillis
-      const seen = limitSeen(yield* subscriptions.list, harnessIdOf(session), session.process?.provider ?? "", now)
+
+      const seen = limitSeen(
+        yield* subscriptions.list,
+        harnessIdOf(session),
+        session.process?.provider ?? "",
+        now,
+        error,
+      )
 
       return { failure: limitFailure(error, seen.resetAt), about: seen }
     })

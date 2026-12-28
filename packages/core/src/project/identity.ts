@@ -39,6 +39,15 @@ export const locateProject = Effect.fn("Project.locateProject")(function* (
   const git = yield* Git.Service
 
   return yield* inspectProject(directory).pipe(
+    Effect.flatMap((located) =>
+      Effect.gen(function* () {
+        if (located.repositories.some((repository) => repository.path === located.root)) return located
+
+        if (!(yield* holdsEveryFolder(located.root))) return located
+
+        return (yield* projectStore.projectAt(located.root)) === undefined ? undefined : located
+      }),
+    ),
     Effect.catchTag("NotInRepository", (outside) =>
       Effect.gen(function* () {
         const real = yield* fs.realPath(directory).pipe(Effect.mapError(() => outside))

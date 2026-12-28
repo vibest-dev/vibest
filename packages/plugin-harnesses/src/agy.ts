@@ -2,6 +2,7 @@ import type { Harness } from "@vibest/plugin/builtin"
 import { Clock, Duration, Effect, type FileSystem, Predicate, type Schema, Stream } from "effect"
 
 import { agyReader } from "./agy-transcript.ts"
+import { agyLimit } from "./limit.ts"
 import { noProvider, opt } from "./models.ts"
 import { parseJson, record } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
@@ -94,10 +95,13 @@ const agyExecutionEnd = (event: Schema.JsonObject) => {
   const error = Predicate.isString(event.error) ? event.error : ""
   const conversation = agyConversation(event)
 
+  const limit = agyLimit(error)
+
   return {
     reply: "",
     ...(conversation !== undefined && { harnessSessionId: conversation }),
     ...(error !== "" && { failure: error }),
+    ...(limit !== undefined && { limit }),
   }
 }
 
