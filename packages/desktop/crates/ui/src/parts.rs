@@ -24,11 +24,12 @@ use crate::look::tint;
 use crate::motion;
 use crate::prose::selectable;
 use crate::style::{
-    BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, CARD_PADDING,
-    CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_FRAME, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
-    SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON,
-    SIZE_ICON_SM, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_control, shadow_pane,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
+    BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
+    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_FRAME, PANE_ROUNDED,
+    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
+    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM, shadow_control, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -57,7 +58,7 @@ pub fn sidebar_selected(line: El, k: &Kit) -> El {
     }
 }
 
-/// Between the last traffic light and what stands beside it, as between two of them.
+/// Between two traffic lights.
 pub const LIGHTS_GAP: f32 = Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT;
 
 /// A rounded pane on the chrome.
@@ -109,11 +110,19 @@ pub fn divider(key: &'static str) -> El {
     el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
 }
 
+/// On both sides of the button that hides the sidebar: to the last traffic light, and to what stands after it.
+const TOGGLE_GAP: f32 = SPACING_3;
+
 /// How far from its pane's edge the button that hides the sidebar stands, clear of the traffic lights.
 pub fn beside_lights(cx: &Cx<App>) -> f32 {
     // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
     // screen.
-    (cx.titlebar_inset() + LIGHTS_GAP - PANE_FRAME).max(EDGE)
+    (cx.titlebar_inset() + TOGGLE_GAP - PANE_FRAME).max(EDGE)
+}
+
+/// How far from its pane's edge what stands after that button begins.
+pub fn beside_toggle(cx: &Cx<App>) -> f32 {
+    beside_lights(cx) + BUTTON_ICON_XS_SIZE + TOGGLE_GAP
 }
 
 /// The skin of a button of Rune's kit, which fades each kind that is off in its own way, with the one that ours have. A

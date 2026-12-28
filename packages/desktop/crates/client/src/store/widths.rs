@@ -7,7 +7,7 @@ use super::{PanelMode, SIDEBAR_MAX, SIDEBAR_MIN, Store};
 use vibest_state::identity::RowId;
 use vibest_state::split_layout::Side;
 use vibest_state::splits::{Item, Split};
-use vibest_ui::style::PANE_FRAME;
+use vibest_ui::style::{PANE_FRAME, PANE_GAP};
 
 const MAIN_MIN: f32 = 320.;
 const PANEL_MIN: f32 = 364.;
@@ -32,6 +32,12 @@ impl Widths {
     }
 }
 
+/// What an open sidebar takes from the page. It stands as far from the window as from the page, which is less than a pane
+/// stands from the window.
+pub fn sidebar_room(sidebar: f32) -> f32 {
+    2. * PANE_GAP + sidebar - PANE_FRAME
+}
+
 /// Of the sidebar comes the width that the person chose for it, and whether it is open; `share` is the conversation's part
 /// of the room that it and the panel have beside the open sidebar and how wide it is at least while the panel keeps its
 /// own, None for a page of one pane. The conversation alone takes the sidebar's room when that is hidden, so that the
@@ -41,13 +47,13 @@ impl Widths {
 /// their own least widths, in the ratio of these.
 pub fn share_out(window: f32, (chosen, is_open): (f32, bool), share: Option<(f32, f32)>) -> Widths {
     let (least, gap) = match share {
-        Some(_) => (MAIN_MIN + PANEL_MIN, PANE_FRAME),
+        Some(_) => (MAIN_MIN + PANEL_MIN, PANE_GAP),
         None => (MAIN_MIN, 0.),
     };
     let inside = window - 2. * PANE_FRAME - gap;
-    let most = (inside - PANE_FRAME - least).min(SIDEBAR_MAX);
+    let most = (inside - sidebar_room(0.) - least).min(SIDEBAR_MAX);
     let sidebar = chosen.min(most).max(SIDEBAR_MIN);
-    let beside = (inside - sidebar - PANE_FRAME).max(0.);
+    let beside = (inside - sidebar_room(sidebar)).max(0.);
     let room = if is_open { beside } else { inside };
     let panel = share.map_or(0., |(share, main)| {
         let shrunk = (beside / least).min(1.);
@@ -100,7 +106,7 @@ impl Store {
         let panel = (self.panel_mode != PanelMode::Hidden).then_some(share);
         let room = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel);
         let sidebar = if self.sidebar_open() {
-            room.sidebar + PANE_FRAME
+            sidebar_room(room.sidebar)
         } else {
             0.
         };
@@ -154,35 +160,35 @@ mod tests {
     fn a_window_that_gets_narrow_takes_from_the_sidebar_first() {
         let share = Some((0.5, 0.));
         let wide = share_out(1200., (300., true), share);
-        assert_eq!((wide.sidebar, wide.main, wide.panel), (300., 442., 442.));
+        assert_eq!((wide.sidebar, wide.main, wide.panel), (300., 441., 441.));
         let narrow = share_out(960., (300., true), share);
-        assert_eq!((narrow.sidebar, narrow.main, narrow.panel), (260., 320., 364.));
+        assert_eq!((narrow.sidebar, narrow.main, narrow.panel), (258., 320., 364.));
         let alone = share_out(1200., (300., false), None);
-        assert_eq!((alone.main, alone.panel), (1192., 0.));
+        assert_eq!((alone.main, alone.panel), (1188., 0.));
     }
 
     #[test]
     fn the_panel_is_as_wide_without_the_sidebar_as_with_it() {
         let hidden = share_out(1200., (300., false), Some((0.5, 0.)));
-        assert_eq!((hidden.main, hidden.panel), (746., 442.));
+        assert_eq!((hidden.main, hidden.panel), (743., 441.));
         // Dragged while the sidebar is hidden, it stays there when the sidebar comes back.
         let share = Some((hidden.share(hidden.main + 40.), 0.));
         let dragged = share_out(1200., (300., false), share);
-        assert_eq!((dragged.main.round(), dragged.panel.round()), (786., 402.));
-        assert_eq!(share_out(1200., (300., true), share).panel.round(), 402.);
+        assert_eq!((dragged.main.round(), dragged.panel.round()), (783., 401.));
+        assert_eq!(share_out(1200., (300., true), share).panel.round(), 401.);
     }
 
     #[test]
     fn projects_beside_each_other_take_room_from_the_panel_until_that_has_only_its_own() {
         let two = Some((0.5, 800.));
         let wide = share_out(1600., (300., true), two);
-        assert_eq!((wide.main, wide.panel), (800., 484.));
+        assert_eq!((wide.main, wide.panel), (800., 482.));
         let narrow = share_out(1400., (300., true), two);
-        assert_eq!((narrow.main, narrow.panel), (684., 400.));
+        assert_eq!((narrow.main, narrow.panel), (682., 400.));
         let hidden = share_out(1400., (300., false), two);
         assert_eq!(
             (hidden.main, hidden.panel),
-            (988., 400.),
+            (984., 400.),
             "the panel is as wide without the sidebar"
         );
     }

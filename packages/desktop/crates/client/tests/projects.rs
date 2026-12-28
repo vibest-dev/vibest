@@ -411,7 +411,7 @@ async fn dragging_the_current_project_uses_a_free_row_and_a_move_previews_the_wh
         store
             .landing(&Item::Row(a), &b, Some(Side::Up), (1280., 800.), 100.)
             .map(|(_, area)| area),
-        Some([264., 4., 1012., 394.])
+        Some([264., 6., 1010., 392.])
     );
 }
 
@@ -425,7 +425,7 @@ async fn automatic_placement_needs_two_hundred_points_but_an_explicit_edge_accep
     let (a, b, c) = (rows[0].key(), rows[1].key(), rows[2].key());
     store.select_tab(&project, &a);
     let incoming = Item::Row(b.clone());
-    let window = |width: f32| (width * 2. + 4. + 256. + 12., 800.);
+    let window = |width: f32| (width * 2. + 4. + 256. + 14., 800.);
     assert!(store.offers_side(&incoming, &a, Side::Right, window(200.)));
     assert!(!store.offers_side(&incoming, &a, Side::Right, window(199.)));
     assert!(store.offers_side(&incoming, &a, Side::Down, window(199.)));
