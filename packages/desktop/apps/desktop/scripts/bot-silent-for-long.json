@@ -1,0 +1,638 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message": {
+      "data": [
+        {
+          "id": "idle:115",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 115,
+            "time": 1799999760000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999751000,
+                "endedAt": 1799999760000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:114",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 114,
+            "time": 1799999700000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999691000,
+                "endedAt": 1799999700000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:113",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 113,
+            "time": 1799999640000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999631000,
+                "endedAt": 1799999640000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:112",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 112,
+            "time": 1799999580000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999571000,
+                "endedAt": 1799999580000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:111",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 111,
+            "time": 1799999520000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999511000,
+                "endedAt": 1799999520000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:110",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 110,
+            "time": 1799999460000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999451000,
+                "endedAt": 1799999460000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:109",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 109,
+            "time": 1799999400000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999391000,
+                "endedAt": 1799999400000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:108",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 108,
+            "time": 1799999340000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999331000,
+                "endedAt": 1799999340000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": "newer:b1",
+        "next": "older:s1"
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=older%3As1": {
+      "data": [
+        {
+          "id": "idle:107",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 107,
+            "time": 1799999280000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999271000,
+                "endedAt": 1799999280000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:106",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 106,
+            "time": 1799999220000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999211000,
+                "endedAt": 1799999220000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:105",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 105,
+            "time": 1799999160000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999151000,
+                "endedAt": 1799999160000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:104",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 104,
+            "time": 1799999100000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999091000,
+                "endedAt": 1799999100000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:103",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 103,
+            "time": 1799999040000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999031000,
+                "endedAt": 1799999040000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:102",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 102,
+            "time": 1799998980000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799998971000,
+                "endedAt": 1799998980000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:101",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 101,
+            "time": 1799998920000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799998911000,
+                "endedAt": 1799998920000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "idle:100",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 100,
+            "time": 1799998860000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799998851000,
+                "endedAt": 1799998860000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "next": "older:s2"
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu/message?cursor=older%3As2": {
+      "data": [
+        {
+          "id": "idle:43",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 43,
+            "time": 1799998801000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799998793000,
+                "endedAt": 1799998801000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:91",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799998800000,
+            "executionId": 43
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Gift cards are ready to read: #218."
+            }
+          ]
+        },
+        {
+          "id": "idle:42",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 42,
+            "time": 1799992951000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799992920000,
+                "endedAt": 1799992951000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:89",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992950000,
+            "executionId": 42
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I asked [Fix the retry test](vibest:ses_2ab7c0315001Qm4RtY8uIoPaSd) in **shop**. I will write when there is something to see."
+            }
+          ]
+        },
+        {
+          "id": "inbox:88",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992924000,
+            "executionId": 42
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "One moment."
+            }
+          ]
+        },
+        {
+          "id": "inbox:87",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992920000,
+            "executionId": 42,
+            "delivered": [
+              {
+                "messageId": 87,
+                "text": "Nice. Please start with the gift cards."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Nice. Please start with the gift cards."
+            }
+          ]
+        },
+        {
+          "id": "idle:41",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 41,
+            "time": 1799992801000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799992791000,
+                "endedAt": 1799992801000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:86",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799992800000,
+            "executionId": 41
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Good morning. [Fix the retry test](vibest:ses_2ab7c0315001Qm4RtY8uIoPaSd) is done, and the change is ready for you to read. Nothing else waits for you."
+            }
+          ]
+        },
+        {
+          "id": "idle:40",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "executionId": 40,
+            "time": 1799906409000
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799906400000,
+                "endedAt": 1799906409000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "inbox:85",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799906408000,
+            "executionId": 40
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I will, from tomorrow on. When nothing happened, I stay quiet."
+            }
+          ]
+        },
+        {
+          "id": "inbox:84",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799906400000,
+            "executionId": 40,
+            "delivered": [
+              {
+                "messageId": 84,
+                "text": "Hi Juno. Tell me every weekday at nine what happened over night."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Hi Juno. Tell me every weekday at nine what happened over night."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "next": null
+      }
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Gift cards are ready to read: #218.\")",
+    "all(.elements[]; .text != \"Knows all your projects\")"
+  ],
+  "frames": {
+    "1.6": ["any(.elements[]; .text == \"Gift cards are ready to read: #218.\")"]
+  }
+}

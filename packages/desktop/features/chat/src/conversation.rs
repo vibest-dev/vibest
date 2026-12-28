@@ -350,10 +350,12 @@ impl Page {
         !self.rows.is_empty() && !self.is_away
     }
 
-    /// Whether to ask for the messages before the first one, once for each first one.
+    /// Whether to ask for the messages before the first one, once for each first one: near the top, and as long as
+    /// nothing was read that has a line.
     fn wants_older(&mut self, chat: &Chat) -> bool {
         let first = chat.messages.first().map(|message| message.id.clone());
-        let wants = self.is_near_top && chat.has_older() && self.asked != first;
+        let is_near = self.is_near_top || self.rows.is_empty();
+        let wants = is_near && chat.has_older() && self.asked != first;
         if wants {
             self.asked = first;
         }
@@ -543,7 +545,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
             let lines = el().size(width, above).child(lines(pane, page, column, &k));
             el().size(width, height).child(lines).children(to_end)
         }
-        (None, None) if app[&STORE].chat(pane).is_none() => opening(column, is_bot, &p),
+        (None, None) if app[&STORE].chat(pane).is_none_or(Chat::has_older) => opening(column, is_bot, &p),
         (None, None) => empty(app, pane, &k, &p).pb(room),
     };
     let page = el()
