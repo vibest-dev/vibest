@@ -10,7 +10,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, picture};
 
 use crate::conversation::open_all;
-use crate::line::{Drawing, INSIDE};
+use crate::line::{Drawing, INSIDE, single_line};
 use crate::turns::File;
 
 /// The room of a picture.
@@ -74,7 +74,7 @@ impl Drawing<'_> {
         let button = pill(format!("Open {name}"), false)
             .control_size(ControlSize::Regular)
             .icon(&icons::FILE_TEXT)
-            .label_with(move |font, ink| text(label).font(font).color(ink).truncate().shrink().min_w(0.0))
+            .label_with(move |font, ink| single_line(&label).font(font).color(ink).shrink().min_w(0.0))
             .on_press(move |app: &mut App| app[&STORE].open_chat_file(&pane, &part, &name));
         button
             .build(self.k)

@@ -15,7 +15,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{choose, icons};
 
 use crate::field::{self, name};
-use crate::line::keeps_first;
+use crate::line::{keeps_first, single_line};
 
 /// In a narrower field the button is its arrow alone: a letter or two of the model say nothing.
 const WORDS_FROM: f32 = 160.0;
@@ -41,12 +41,7 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
         return None;
     }
     let model = runs.model.as_deref().unwrap_or("Model");
-    let model = text(model)
-        .font(TEXT_SM)
-        .color(p.foreground)
-        .truncate()
-        .shrink()
-        .min_w(0.0);
+    let model = single_line(model).font(TEXT_SM).color(p.foreground).shrink().min_w(0.0);
     let effort = runs
         .effort
         .as_deref()

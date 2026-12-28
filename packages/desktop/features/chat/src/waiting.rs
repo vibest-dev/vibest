@@ -15,7 +15,7 @@ use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, page_of};
 use crate::field::choose;
-use crate::line::{framed, side_by_side};
+use crate::line::{framed, side_by_side, single_line};
 use crate::progress::part;
 use crate::rows::{count, notice_title};
 use crate::turns::Sender;
@@ -100,7 +100,7 @@ fn message(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El
     let line = match Sender::from(&message.sender) {
         Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, k, p))),
         Sender::Session { title, .. } | Sender::System(title) => {
-            let from = text(title).font(TEXT_SM).color(p.foreground).truncate();
+            let from = single_line(&title).font(TEXT_SM).color(p.foreground);
             row().center_y().child(from.max_w_frac(FROM_MAX)).child(words)
         }
     };
