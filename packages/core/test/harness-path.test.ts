@@ -255,6 +255,29 @@ describe("harness lookup", () => {
     }).pipe(Effect.provide(w.layer))
   })
 
+  it.effect("follows a changed Node.js though a harness that stays too old asked the login shell first", () => {
+    const w = world([late, other], "/node22/bin:/usr/bin:/bin")
+    w.loginPath("/node22/bin:/usr/bin:/bin")
+    w.installNode("/node22/bin")
+    w.install("/node22/bin")
+    w.install("/usr/bin", "0.9.0", "other")
+
+    return Effect.gen(function* () {
+      yield* startedOn
+
+      w.loginPath("/node24/bin:/usr/bin:/bin")
+      w.installNode("/node24/bin")
+      w.install("/node24/bin", "0.9.0")
+      assert.strictEqual((yield* harnessGet("other")).status.type, "outdated")
+      yield* startedOn
+      assert.strictEqual(yield* startedOn, "/node22/bin:/usr/bin:/bin")
+
+      w.install("/node24/bin")
+      yield* startedOn
+      assert.strictEqual(yield* startedOn, "/node24/bin:/usr/bin:/bin:/node22/bin")
+    }).pipe(Effect.provide(w.layer))
+  })
+
   it.effect("keeps the Node.js vibestd was started with while the login shell's own stays the same", () => {
     const w = world([late], "/node24/bin:/usr/bin:/bin")
     w.loginPath("/node22/bin:/usr/bin:/bin")

@@ -70,7 +70,7 @@ its login shell's `PATH` is unavailable but does not block startup. vibestd star
 too old ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)) or does not start, so a new install or a changed Node.js works without restarting vibestd. So do every start for its own harness, `vibest harness upgrade`, `vibest doctor` for one that is too old, and bare `vibest` before it says that no coding agent can start (S69).
 Vibest asks a login shell without vibestd's own `PATH`, because nvm keeps a Node.js it finds there; a Node.js chosen for one shell only (`nvm use` without `nvm alias default`) is not seen. The shell's `PATH` goes first only when the harness asked for is good there and every other one in use stays good; a missing harness is otherwise
 found behind the present `PATH`; a later answer replaces the earlier one.
-When the Node.js changed while the old one was still good enough, the second start of an agent after the change has the new one: each start asks the login shell in the background, never twice at once, and Vibest looks at its `PATH` when `node` or the harness there is another file (by its real path) than in the answer before.
+When the Node.js changed while the old one was still good enough, each start of an agent asks the login shell in the background, never twice at once; no start waits for it, so the new one is used from the next start after that question has ended and its answer was checked. Vibest looks at the answer when `node` or the harness there is another file (by its real path) than on the login `PATH` it last followed; a question asked for another harness does not count as followed.
 Every terminal Vibest opens starts with the `PATH` the harness was checked on, so what is checked is what opens; the person's shell files run on top of it, and `vibest run --env PATH=…` goes before it. Remove a definition with `-vibest.harness-<id>` in `plugins`.
 
 ## H9. Antigravity (agy)
@@ -231,8 +231,8 @@ bun, pnpm, npm, Homebrew formula or cask, then the harness’s own updater. For 
 executable beside the install and otherwise looks on `PATH`. npm runs with `--engine-strict`: it refuses a version that does not
 run on the Node.js in use. An install of Pi's deprecated package `@mariozechner/pi-coding-agent` gets
 `@earendil-works/pi-coding-agent` instead, for npm with `--force`, which it needs to replace another package's command. bun, and npm with `--force`, do not look at the
-Node.js in use, so vibestd does it first: when a harness below its minimum version lies in a `node_modules` folder and the `node` on vibestd's
-`PATH` and the one of the login shell are older than `version.node` (22.19.0 for Pi), its plan is `unknown` with the message of [H15](#h15-a-harness-older-than-its-minimum-version-cannot-start) as the fix. `vibest harness upgrade` then
+Node.js in use, so vibestd does it first: when the `node` on vibestd's `PATH` is older than `version.node` (22.19.0 for Pi), the plan of a harness below its minimum version is for the one
+that the login shell's `PATH` finds. When that one lies in a `node_modules` folder and the login shell's `node` is too old as well, or its `PATH` would make another harness in use worse, the plan is `unknown` with the message of [H15](#h15-a-harness-older-than-its-minimum-version-cannot-start) as the fix. `vibest harness upgrade` then
 prints `<id>: not upgraded: <message>`, runs nothing, and the installed one stays.
 
 Anything else is `unknown`: vibest runs nothing and its fix is the harness's own update command, or "Update <path> with

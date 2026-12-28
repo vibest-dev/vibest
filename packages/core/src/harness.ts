@@ -330,6 +330,7 @@ export const make = Effect.gen(function* () {
   })
 
   let answered: string | undefined
+  let followed: string | undefined
   let asking: Deferred.Deferred<string> | undefined
 
   const askLoginShell = Effect.suspend(() => {
@@ -338,7 +339,12 @@ export const make = Effect.gen(function* () {
     asking = deferred
 
     return LoginShell.environment(loginShell, { PATH: undefined }).pipe(
-      Effect.map((env) => (answered = env || answered || "")),
+      Effect.map((env) => {
+        answered = env || answered || ""
+        followed ??= loginPath()
+
+        return answered
+      }),
       Effect.provide(pinned),
       Effect.onExit((exit) =>
         Effect.sync(() => {
@@ -366,16 +372,12 @@ export const make = Effect.gen(function* () {
   const takeLoginPath = Effect.fn("Harness.takeLoginPath")(function* (definition: HarnessDefinition) {
     const login = loginPath()
 
-    if (login === undefined) return
-
-    if (yield* isBetterOn(joined(login), definition)) first = login
-    else if (
-      (yield* located(definition.binary)) === undefined &&
-      (yield* locateOn(login, definition.binary)) !== undefined
-    )
-      last = login
-    else return
+    if (login === undefined || !(yield* isBetterOn(joined(login), definition))) return false
+    first = login
+    followed = login
     runPath = joined(first)
+
+    return true
   })
 
   const located = (binary: string) => Effect.suspend(() => locateOn(runPath, binary))
@@ -388,9 +390,18 @@ export const make = Effect.gen(function* () {
     if ((yield* located(definition.binary)) !== undefined) return true
 
     if (ask) yield* askLoginShell
-    yield* takeLoginPath(definition)
+    const login = loginPath() ?? ""
+    const known = new Set(runPath.split(":"))
+    const added = login.split(":").filter((dir) => !known.has(dir))
 
-    return (yield* located(definition.binary)) !== undefined
+    if ((yield* locateOn(added.join(":"), definition.binary)) === undefined) return false
+
+    if (!(yield* takeLoginPath(definition))) {
+      last = login
+      runPath = joined(first)
+    }
+
+    return true
   })
 
   const stampOf = (binary: string) =>
@@ -427,17 +438,25 @@ export const make = Effect.gen(function* () {
   const isGood = ({ version }: HarnessDefinition, found: string | undefined): found is string =>
     found !== undefined && !isOutdated(found, version?.min)
 
-  const isBetterOn = Effect.fn("Harness.isBetterOn")(function* (dirs: string, definition: HarnessDefinition) {
-    if (!(yield* movedBetween(runPath, dirs, definition.binary))) return false
-    const othersInUse = harnesses.all.filter(({ id }) => id !== definition.id && current.has(id))
+  const isGoodOn = Effect.fn("Harness.isGoodOn")(function* (dirs: string, definition: HarnessDefinition) {
+    const found = yield* locateOn(dirs, definition.binary)
 
-    for (const one of [definition, ...othersInUse]) {
-      const found = yield* locateOn(dirs, one.binary)
+    return found !== undefined && isGood(definition, yield* versionOn(dirs, found))
+  })
 
-      if (found === undefined || !isGood(one, yield* versionOn(dirs, found))) return false
-    }
+  const othersStayGoodOn = Effect.fn("Harness.othersStayGoodOn")(function* (dirs: string, { id }: HarnessDefinition) {
+    for (const other of harnesses.all)
+      if (other.id !== id && current.has(other.id) && !(yield* isGoodOn(dirs, other))) return false
 
     return true
+  })
+
+  const isBetterOn = Effect.fn("Harness.isBetterOn")(function* (dirs: string, definition: HarnessDefinition) {
+    return (
+      (yield* movedBetween(runPath, dirs, definition.binary)) &&
+      (yield* isGoodOn(dirs, definition)) &&
+      (yield* othersStayGoodOn(dirs, definition))
+    )
   })
 
   const installed = Effect.fn("Harness.installed")(function* (definition: HarnessDefinition) {
@@ -463,46 +482,44 @@ export const make = Effect.gen(function* () {
     const found = yield* installed(definition)
 
     if (!ask || isGood(definition, found)) return found
-    const before = runPath
     yield* askLoginShell
-    yield* takeLoginPath(definition)
 
-    return runPath === before ? found : yield* installed(definition)
+    return (yield* takeLoginPath(definition)) ? yield* installed(definition) : found
   })
 
   const followLoginShell = Effect.fn("Harness.followLoginShell")(function* (id: string) {
     const definition = harnesses.find(id)
-    const before = loginPath()
     yield* askLoginShell
     const now = loginPath()
 
-    if (definition === undefined || before === undefined || now === undefined) return
+    if (definition === undefined || followed === undefined || now === undefined) return
 
-    if (yield* movedBetween(before, now, definition.binary)) yield* takeLoginPath(definition)
+    if (yield* movedBetween(followed, now, definition.binary)) yield* takeLoginPath(definition)
   })
 
-  const nodeIsTooOldFor = Effect.fn("Harness.nodeIsTooOldFor")(function* ({ version }: HarnessDefinition) {
+  const nodeIsTooOldOn = Effect.fn("Harness.nodeIsTooOldOn")(function* (dirs: string, { version }: HarnessDefinition) {
     if (version?.node === undefined) return false
+    const node = yield* locateOn(dirs, "node")
 
-    for (const dirs of [runPath, joined(loginPath() ?? first)]) {
-      const node = yield* locateOn(dirs, "node")
-
-      if (node === undefined || !isOutdated(yield* Cache.get(versions, node), version.node)) return false
-    }
-
-    return true
+    return node !== undefined && isOutdated(yield* Cache.get(versions, node), version.node)
   })
 
   const upgrade = Effect.fn("Harness.upgrade")(function* (id: string, status: HarnessStatus) {
     const definition = harnesses.find(id)
 
     if (definition === undefined) return undefined
-    const found = yield* located(definition.binary)
+    const needsNode = status.type === "outdated" && (yield* nodeIsTooOldOn(runPath, definition))
+    const dirs = needsNode ? joined(loginPath() ?? first) : runPath
+    const found = yield* locateOn(dirs, definition.binary)
 
     if (found === undefined) return undefined
     const real = yield* fs.realPath(found).pipe(Effect.orElseSucceed(() => found))
 
-    if (status.type === "outdated" && real.includes("/node_modules/") && (yield* nodeIsTooOldFor(definition))) {
+    if (
+      needsNode &&
+      real.includes("/node_modules/") &&
+      ((yield* nodeIsTooOldOn(dirs, definition)) || !(yield* othersStayGoodOn(dirs, definition)))
+    ) {
       const kept: HarnessUpgradePlan = { type: "unknown", path: real, fix: status.message }
 
       return kept
@@ -513,7 +530,7 @@ export const make = Effect.gen(function* () {
       real,
       selfUpdate: definition.selfUpdate,
       home: layout?.home ?? userHome,
-      path: runPath,
+      path: dirs,
       exists: (file) => fs.exists(file).pipe(Effect.orElseSucceed(() => false)),
     })
   })
