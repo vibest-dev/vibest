@@ -74,7 +74,9 @@ const checked = ({ stdout, stderr, exitCode }: Host.Captured) => {
   return { version, fails: version === undefined && exitCode !== 0 }
 }
 
-const UNKNOWN_VERSION: ReturnType<typeof checked> = { version: undefined, fails: false }
+type Checked = ReturnType<typeof checked>
+
+const UNKNOWN_VERSION: Checked = { version: undefined, fails: false }
 
 const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
 
@@ -118,8 +120,7 @@ export interface Interface {
   readonly lookUp: (id: string) => Effect.Effect<boolean>
   readonly path: Effect.Effect<string>
   readonly loginEnv: (name: string) => Effect.Effect<string | undefined>
-  readonly version: (id: string) => Effect.Effect<string | undefined>
-  readonly fails: (id: string) => Effect.Effect<boolean>
+  readonly check: (id: string) => Effect.Effect<Checked>
   readonly upgrade: (id: string, status: HarnessStatus) => Effect.Effect<HarnessUpgradePlan | undefined>
   readonly seen: (id: string, status: HarnessStatus) => Effect.Effect<void>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
@@ -428,9 +429,6 @@ export const make = Effect.gen(function* () {
     return found
   })
 
-  const version = (id: string) => Effect.map(check(id), (found) => found.version)
-  const fails = (id: string) => Effect.map(check(id), (found) => found.fails)
-
   const nodeIsTooOldFor = Effect.fn("Harness.nodeIsTooOldFor")(function* ({ version }: HarnessDefinition) {
     if (version?.node === undefined) return false
     const node = yield* located("node")
@@ -523,8 +521,7 @@ export const make = Effect.gen(function* () {
     ),
     path: Effect.sync(() => runPath),
     loginEnv,
-    version,
-    fails,
+    check,
     upgrade,
     seen,
     plugin,
@@ -608,7 +605,7 @@ export const layer = Layer.effect(Service, make)
 const currentStatus = Effect.fn("Harness.currentStatus")(function* (
   definition: HarnessDefinition,
   onPath: boolean,
-  installed: string | undefined,
+  { version: installed, fails }: Checked,
 ) {
   const harness = yield* Service
   const { id, binary } = definition
@@ -631,7 +628,7 @@ const currentStatus = Effect.fn("Harness.currentStatus")(function* (
     return outdated
   }
 
-  if (installed === undefined && (yield* harness.fails(id))) {
+  if (fails) {
     const broken: HarnessStatus = { type: "outdated", message: doesNotStart(definition), update: upgradeArgv(id) }
 
     return broken
@@ -660,8 +657,8 @@ const currentStatus = Effect.fn("Harness.currentStatus")(function* (
   return status
 })
 
-const statusOf = (definition: HarnessDefinition, onPath: boolean, installed: string | undefined) =>
-  Effect.tap(currentStatus(definition, onPath, installed), (status) =>
+const statusOf = (definition: HarnessDefinition, onPath: boolean, found: Checked) =>
+  Effect.tap(currentStatus(definition, onPath, found), (status) =>
     Effect.flatMap(Service, (harness) => harness.seen(definition.id, status)),
   )
 
@@ -674,8 +671,7 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
   if (providerError) return yield* new HarnessUnavailable({ harness: id, message: providerError })
   const harness = yield* Service
   const onPath = yield* harness.lookUp(id)
-  const installed = onPath ? yield* harness.version(id) : undefined
-  const status = yield* statusOf(definition, onPath, installed)
+  const status = yield* statusOf(definition, onPath, onPath ? yield* harness.check(id) : UNKNOWN_VERSION)
 
   if (status.type !== "available")
     return yield* new HarnessUnavailable({ harness: id, message: status.message, status })
@@ -684,14 +680,14 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
 const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinition, knownOnPath?: boolean) {
   const harness = yield* Service
   const onPath = knownOnPath ?? (yield* harness.available(definition.id))
-  const installed = onPath ? yield* harness.version(definition.id) : undefined
+  const installed = onPath ? yield* harness.check(definition.id) : UNKNOWN_VERSION
   const status = yield* statusOf(definition, onPath, installed)
   const upgrade = onPath ? yield* harness.upgrade(definition.id, status) : undefined
 
   const info: HarnessInfo = {
     harnessId: definition.id,
     binary: definition.binary,
-    ...(installed !== undefined && { version: installed }),
+    ...(installed.version !== undefined && { version: installed.version }),
     ...(definition.version !== undefined && { minVersion: definition.version.min }),
     status,
     listing: yield* harness.listing(definition.id),

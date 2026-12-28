@@ -88,7 +88,7 @@ describe("harness lookup", () => {
 
     return Effect.gen(function* () {
       const harness = yield* Harness.Service
-      assert.strictEqual(yield* harness.version("late"), "1.2.0")
+      assert.strictEqual((yield* harness.check("late")).version, "1.2.0")
       assert.strictEqual(w.pathOf("/login/bin/late"), "/login/bin:/bin:/usr/bin")
 
       const listed = yield* harness.models("late", null)
