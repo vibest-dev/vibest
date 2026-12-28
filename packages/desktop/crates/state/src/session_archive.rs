@@ -311,7 +311,7 @@ mod tests {
             Value::Null,
         )
         .session;
-        sessions_read(&mut state, ENV, std::slice::from_ref(&live), &[]);
+        sessions_read(&mut state, ENV, std::slice::from_ref(&live));
         read_ended(&mut state, ENV, List::Sessions, Ok(()));
         assert!(!is_archived(&state, ENV, "ses_000000000099FixtureFixture"));
 

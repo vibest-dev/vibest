@@ -18,7 +18,7 @@ use vibest_api::{Client, Request, Sending, Target, Transport};
 use vibest_client::fake::{FakeVibestd, Stream, page};
 use vibest_client::live::{Live, Problem, Snapshot};
 use vibest_state::harness::harness_view;
-use vibest_state::model::environment_place;
+use vibest_state::model::{AgentStatus, environment_place};
 use vibest_state::watch::{List, RECONNECTING, unread_lines, why_unread};
 
 const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
@@ -85,16 +85,17 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
         },
         Stream::Events { events, open: true },
     ]);
-    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let (mut snapshots, wake) = follow(&vibestd, NEVER);
     until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
     vibestd.data().requests.clear();
-    // Six lists of each of the two machines, and the issues of the four projects.
+    wake.notify_one();
+    // Eight lists of each of the two machines.
     let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.state.lists.len() == 16).await;
     assert_eq!(snapshot.state.projects.len(), 4);
     assert_eq!(snapshot.attention.len(), 2);
     assert_eq!(snapshot.problem, None);
     assert_eq!(vibestd.asked("GET /api/event").len(), 1);
-    for listing in ["project", "attention", "automation"] {
+    for listing in ["project", "session/status", "attention", "automation", "issue"] {
         let asked = vibestd.asked(&format!("GET /api/{listing}")).len();
         assert_eq!(asked, 2, "one {listing} listing per machine");
     }
@@ -110,29 +111,66 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
     }
 }
 
+/// A vibestd that holds the answers to one question back until it is released.
+struct Slow {
+    server: FakeVibestd,
+    /// In the path of the question.
+    question: &'static str,
+    started: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+impl Transport for Slow {
+    fn send(&self, request: Request) -> Sending<'_> {
+        let is_slow = request.path.contains(self.question);
+        let answer = self.server.send(request);
+        if !is_slow {
+            return answer;
+        }
+        Box::pin(async move {
+            self.started.notify_one();
+            self.release.notified().await;
+            answer.await
+        })
+    }
+}
+
+#[tokio::test]
+async fn sessions_show_before_their_statuses_and_a_newer_status_wins_over_the_old_answer() {
+    let fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
+    let server = FakeVibestd::from_state_fixture(&fixture);
+    let release = Arc::new(Notify::new());
+    let client = Client::new(Slow {
+        server: server.clone(),
+        question: "/session/status",
+        started: Arc::default(),
+        release: release.clone(),
+    });
+    let (live, mut snapshots) = Live::new(client, NEVER, Arc::default());
+    tokio::spawn(live.run());
+    let status_of = |snapshot: &Snapshot, at: usize| {
+        let session = &snapshot.state.sessions[at];
+        (session.status, session.branch.clone())
+    };
+    let listed = until(&mut snapshots, |s| s.state.note.is_empty()).await;
+    assert_eq!(status_of(&listed, 0), (AgentStatus::Unknown, String::new()));
+    assert_eq!(status_of(&listed, 1), (AgentStatus::Unknown, String::new()));
+
+    let mut newer = fixture["steps"][2]["lists"]["statuses"][1].clone();
+    newer["status"] = json!("blocked");
+    server.say(&[event("session.status", LOCAL, json!({ "status": newer }))]);
+    until(&mut snapshots, |s| s.state.sessions[1].status == AgentStatus::Blocked).await;
+    release.notify_one();
+    let all = until(&mut snapshots, |s| {
+        s.state.lists.contains_key(&(LOCAL.into(), List::Statuses))
+    })
+    .await;
+    assert_eq!(status_of(&all, 0), (AgentStatus::Working, "fix/retry".into()));
+    assert_eq!(status_of(&all, 1), (AgentStatus::Blocked, String::new()));
+}
+
 #[tokio::test]
 async fn running_agents_show_before_history_and_a_stop_wins_over_its_old_answer() {
-    struct SlowHistory {
-        server: FakeVibestd,
-        started: Arc<Notify>,
-        release: Arc<Notify>,
-    }
-
-    impl Transport for SlowHistory {
-        fn send(&self, request: Request) -> Sending<'_> {
-            let history = request.path.contains("stopped=true");
-            let answer = self.server.send(request);
-            if !history {
-                return answer;
-            }
-            Box::pin(async move {
-                self.started.notify_one();
-                self.release.notified().await;
-                answer.await
-            })
-        }
-    }
-
     let fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
     let server = FakeVibestd::from_state_fixture(&fixture);
     let mut stopped = fixture["steps"][2]["lists"]["sessions"][0].clone();
@@ -145,8 +183,9 @@ async fn running_agents_show_before_history_and_a_stop_wins_over_its_old_answer(
     server.data().answers.insert(stop, json!({ "sessionId": id }));
     let started = Arc::new(Notify::new());
     let release = Arc::new(Notify::new());
-    let client = Client::new(SlowHistory {
+    let client = Client::new(Slow {
         server,
+        question: "stopped=true",
         started: started.clone(),
         release: release.clone(),
     });

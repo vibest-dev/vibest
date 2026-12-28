@@ -21,7 +21,7 @@ use vibest_state::harness::harnesses_connected;
 use vibest_state::model::mark_away;
 use vibest_state::watch::{
     List, News, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, news_of, projects_read,
-    read_ended, runs_news_of, sessions_read, with_inventory,
+    read_ended, runs_news_of, sessions_read, statuses_read, with_inventory,
 };
 
 pub const CONNECTING: &str = "Connecting…";
@@ -168,10 +168,8 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
                     _ => None,
                 }
             };
-            let sessions = async { tokio::try_join!(client.session_list(to), client.session_status(to)) };
-            let (sessions, kind, machine) = tokio::join!(sessions, kind, place);
-            let (sessions, statuses) = sessions?;
-            let statuses: Vec<_> = statuses.0.into_values().collect();
+            let (sessions, kind, machine) = tokio::join!(client.session_list(to), kind, place);
+            let sessions = sessions?;
             let kind = kind.and_then(|kind| serde_json::from_value(serde_json::to_value(kind).ok()?).ok());
             Box::new(move |s: &mut Snapshot| {
                 let state = &mut s.state;
@@ -179,8 +177,12 @@ async fn read_list(client: &Client, environment_id: &str, list: &List, beside: B
                 if let Some(machine) = machine {
                     placed(state, *machine);
                 }
-                sessions_read(state, &at, &sessions, &statuses);
+                sessions_read(state, &at, &sessions);
             })
+        }
+        List::Statuses => {
+            let statuses: Vec<_> = client.session_status(to).await?.0.into_values().collect();
+            Box::new(move |s: &mut Snapshot| statuses_read(&mut s.state, &statuses))
         }
         List::Earlier => {
             let sessions = client.session_history(to).await?;
@@ -413,6 +415,7 @@ impl Live {
                 read_ended(&mut self.snapshot.state, &environment_id, list.clone(), Ok(()));
                 if list == List::Sessions {
                     self.read_joining(&environment_id, 0, tasks);
+                    self.start(&environment_id, List::Statuses, tasks);
                     self.start(&environment_id, List::Earlier, tasks);
                 }
                 true

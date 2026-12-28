@@ -7,7 +7,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, mark_away, running_agents, shown_status};
 use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions, LiveTerminal, TabEntry};
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
-use vibest_state::watch::{empty_state, projects_read, sessions_read};
+use vibest_state::watch::{empty_state, projects_read, sessions_read, statuses_read};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -179,7 +179,7 @@ fn an_agent_started_from_another_machine_is_a_helper_of_the_one_that_started_it(
         state.local_environment_id = Some(HERE.into());
         for (machine, info) in [(HERE, main.clone()), (THERE, there)] {
             projects_read(&mut state, machine, &projects, 0);
-            sessions_read(&mut state, machine, &[info], &[]);
+            sessions_read(&mut state, machine, &[info]);
         }
         project_groups(&state).remove(0)
     };
@@ -198,6 +198,28 @@ fn an_agent_started_from_another_machine_is_a_helper_of_the_one_that_started_it(
     assert!(running_agents(&shop.sessions, &shop.tops[0]).is_empty());
     let handoff = Handoff::new(&helpers[0], SessionHandoffInput::default());
     assert!(matches!(handoff, Handoff::Helper(..)));
+}
+
+#[test]
+fn what_a_session_that_changed_does_is_not_known_before_its_status_comes() {
+    let mut state = empty_state("");
+    let listed = |n| session(n, None).session;
+    sessions_read(&mut state, HERE, &[listed(1), listed(2)]);
+    let status = |n, branch: &str| {
+        let git = json!({ "type": "known", "branch": branch, "pushed": true, "saved": true, "why": "" });
+        let status = json!({ "environmentId": HERE, "sessionId": id(n), "status": "blocked", "git": git });
+        serde_json::from_value(status).unwrap()
+    };
+    statuses_read(&mut state, &[status(1, "one"), status(2, "two")]);
+
+    // Read again after a lost connection.
+    let mut went_on = listed(2);
+    went_on.title = "It went on".into();
+    sessions_read(&mut state, HERE, &[listed(1), went_on]);
+    let shown = |s: &Session| (shown_status(s), s.branch.clone());
+    let shown: Vec<_> = state.sessions.iter().map(shown).collect();
+    let as_before = (AgentStatus::Blocked, "one".to_string());
+    assert_eq!(shown, [as_before, (AgentStatus::Working, "two".to_string())]);
 }
 
 #[test]
