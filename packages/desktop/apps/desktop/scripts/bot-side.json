@@ -46,7 +46,7 @@
           "updatedAt": 1799856000000,
           "trigger": {
             "type": "every",
-            "every": "12 hours"
+            "every": "12h"
           },
           "action": {
             "type": "prompt",
@@ -54,7 +54,6 @@
           },
           "target": { "type": "send", "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu" },
           "status": "paused",
-          "nextDueAt": null,
           "runCount": 2,
           "lastRunAt": 1799974800000,
           "lastOutcome": "fired"
