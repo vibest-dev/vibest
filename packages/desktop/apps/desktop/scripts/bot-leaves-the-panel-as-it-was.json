@@ -1,0 +1,40 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 2.1,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"panel\" and .rect[2] == 0)",
+    "any(.elements[]; .key == \"toggle-panel\")",
+    "any(.elements[]; .key == \"pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")"
+  ],
+  "frames": {
+    "1.9": [
+      "all(.elements[]; .key != \"toggle-panel\")",
+      "all(.elements[]; .key != \"panel\")",
+      "any(.elements[]; .key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")"
+    ]
+  }
+}

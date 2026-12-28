@@ -387,6 +387,11 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         app[&PANES].followed = Some(now);
     }
     mark_seen(app, has_news);
+    if app[&TERMINALS].in_front
+        && let Some(bot) = app[&STORE].unread_bot().cloned()
+    {
+        app[&STORE].read_bot(&bot);
+    }
     give_keyboard(app, tx);
     has_news
 }

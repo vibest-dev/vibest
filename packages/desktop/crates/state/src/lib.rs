@@ -16,6 +16,7 @@ pub mod agents;
 pub mod asked;
 pub mod attention;
 pub mod automations;
+pub mod bot;
 pub mod branch;
 pub mod changes;
 pub mod chat;

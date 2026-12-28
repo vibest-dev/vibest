@@ -5,9 +5,11 @@
 
 mod asking;
 mod attach;
+mod bot;
 mod cards;
 mod commands;
 mod conversation;
+mod empty;
 mod field;
 mod file;
 mod line;

@@ -70,6 +70,21 @@ The button beside the heading asks for a folder and makes it a project on this c
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
 colour, or archives it on every machine it is on. With live sessions it asks first, and archives them too after a yes.
 
+## Bots
+
+A bot is one conversation above all projects. Bots stand above Pinned and Projects in the sidebar, each with its
+face and name; without one there is no such heading. The row says "Needs you" while the bot waits for an answer, and has a dot
+while something it wrote was not read. A press opens the conversation. It has no terminal, no panel beside it and no
+button for one, and going back to a project shows that one as it was left.
+
+Only messages show there, the bot's on the left and yours on the right, with their time after a pause. What the bot does
+meanwhile is not told: three dots stand there while it works on a message of yours, and none while an agent or an
+automation woke it. A message goes into the turn that runs. When no answer comes, one line says why, "Juno cannot answer:
+Claude's limit is used up until 14:00.", with "Try again" under it until something else is said. A permission is asked for
+above the field, as an agent asks, and in Attention. The name of a conversation in what it writes is a link to it.
+
+A bot is no project: the pages that list projects, sessions and agents leave it out, and so does the Herdr layout.
+
 ## Sessions and panels
 
 The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
@@ -303,9 +318,10 @@ Automation lists every automation with its next run, and one can be paused, resu
 finished it lists the last three, and the rest after a click.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
-a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a
-conversation, the buttons under the changes. An agent that another one started is announced only when it asks you
-something: that it finished or failed goes to the agent that started it.
+a click goes there. A turn that went well and ended without a word has no sound, and of a bot no message either. It never
+lies over what you answer or write with: the answer on Attention, the field of a conversation, the buttons under the
+changes. An agent that another one started is announced only when it asks you something: that it finished or failed goes
+to the agent that started it.
 
 ## Settings
 

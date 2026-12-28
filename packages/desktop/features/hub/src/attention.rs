@@ -25,7 +25,6 @@ use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disc
 use vibest_state::panel_data::LOADING;
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::watch::{List, reading, unread_lines, unread_lines_of};
-use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{self, issue_badge, pane_text, pill};
 use vibest_ui::prose::readable;
 use vibest_ui::reading::remember;
@@ -41,7 +40,7 @@ use vibest_ui::{icons, messages, motion};
 use self::choice::{Choice, Known, Place, chosen, find, key_of, waiting_key};
 use self::list::{asks, list_row, section_of};
 use crate::form::{self, Form};
-use crate::{Asking, LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, part, prose, unread};
+use crate::{Asking, LIST_WIDTH, PAGE_X, PART_GAP, SECTION_GAP, TILE, empty, mark_of, part, prose, unread};
 
 mod agent;
 mod choice;
@@ -614,7 +613,7 @@ fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, is_named: boo
         .flex_wrap()
         .gap(INLINE_GAP)
         .center_y()
-        .children(asker.map(|session| tile(row_of(&session.session.harness), TILE, None, k)))
+        .children(asker.map(|session| mark_of(session, TILE, k)))
         .children(asker.filter(|_| !is_named).map(title))
         .child(fact(ago(at as i64, now())))
         .child(fact(format!("on {machine}")))

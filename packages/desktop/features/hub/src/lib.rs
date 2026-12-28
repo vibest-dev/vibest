@@ -15,9 +15,11 @@ use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::model::Session;
 use vibest_state::panel_data::LOADING;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::watch::{List, is_reading, unread_lines};
+use vibest_ui::apps::{self, row_of};
 use vibest_ui::messages;
 use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
@@ -27,7 +29,7 @@ use vibest_ui::style::{
     TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::tile::project_tile;
+use vibest_ui::tile::{bot_face, project_tile};
 
 pub use attention::{show_ask, tab};
 
@@ -177,8 +179,19 @@ fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) ->
 }
 
 fn tile(app: &App, group: &ProjectGroup) -> El {
+    if group.is_bot() {
+        return bot_face(&group.name, TILE);
+    }
     let store = &app[&STORE];
     project_tile(app, &group.name, store.project_color(group), store.favicon(group), TILE)
+}
+
+/// The mark of who asks: the program of an agent, or the face of a bot.
+fn mark_of(session: &Session, size: f32, k: &Kit) -> El {
+    match session.is_bot() {
+        true => bot_face(&session.session.title, size),
+        false => apps::tile(row_of(&session.session.harness), size, None, k),
+    }
 }
 
 fn part(label: &str, body: El, p: &Palette) -> El {

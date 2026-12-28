@@ -23,6 +23,7 @@ import {
 } from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 
+import { withoutBots } from "./bots.ts"
 import { httpClient } from "./http-client.ts"
 import { hubCounts, type HubData, hubEvent, hubInventory, type HubLists, hubListed } from "./hub-data.ts"
 import { SseResponse } from "./sse.ts"
@@ -142,7 +143,8 @@ export class VibestFeed {
       ),
     )
 
-    const next = { ...published({ ...state, sessions }), hub, counts: JSON.stringify(hubCounts(hub, state)) }
+    const shown = withoutBots({ ...state, sessions }, hub)
+    const next = { ...published(shown.state), hub, counts: JSON.stringify(hubCounts(shown.hub, shown.state)) }
 
     if (next.view !== before?.view) this.host.write(STATE, next.view)
 
@@ -154,12 +156,13 @@ export class VibestFeed {
 
     if (next.replies !== before?.replies) this.host.write(REPLIES, JSON.stringify(next.replies))
 
-    if (hub.attention !== before?.hub.attention) this.host.write(VIEW.attention.key, JSON.stringify(hub.attention))
+    if (hub.attention !== before?.hub.attention)
+      this.host.write(VIEW.attention.key, JSON.stringify(shown.hub.attention))
 
     if (hub.requests !== before?.hub.requests) this.revision += 1
 
     if (hub.automations !== before?.hub.automations || hub.requests !== before?.hub.requests)
-      this.host.write(VIEW.hub.key, JSON.stringify({ automations: hub.automations, revision: this.revision }))
+      this.host.write(VIEW.hub.key, JSON.stringify({ automations: shown.hub.automations, revision: this.revision }))
 
     if (next.counts !== before?.counts) this.host.write(VIEW.hubCounts.key, next.counts)
 

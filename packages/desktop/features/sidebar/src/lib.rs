@@ -1,11 +1,12 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/sidebar/mod.rs at 281337fb5; changed: Rune's elements,
 //! and the project on screen is scrolled to by a tick.
 //!
-//! The sidebar: Attention and Automation with their counts, the projects, the machines that need something, and the
-//! settings button.
+//! The sidebar: Attention and Automation with their counts, the bots, the projects, the machines that need something, and
+//! the settings button.
 
 #![forbid(unsafe_code)]
 
+mod bots;
 mod drag;
 mod machines;
 mod pins;
@@ -106,7 +107,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .filter(|_| is_connected)
         .flat_map(|list| unread_lines(state, list))
         .collect();
-    let none = matches!(store.page(), Page::Attention | Page::Automation | Page::Settings)
+    let is_beside = !matches!(store.page(), Page::Home | Page::Project(_) | Page::Item(_));
+    let none = is_beside
         && is_connected
         && store.groups().is_empty()
         && unread.is_empty()
@@ -170,6 +172,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .gap(ROW_GAP)
                 .children(hubs),
         )
+        .children(bots::view(app, &k))
         .children(pins::view(pinned, window, &k))
         .child(rule(0))
         .child(list)

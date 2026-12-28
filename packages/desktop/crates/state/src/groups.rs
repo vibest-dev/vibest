@@ -60,6 +60,11 @@ impl ProjectGroup {
         }
     }
 
+    /// Whether it is a bot with its folder, and no project.
+    pub fn is_bot(&self) -> bool {
+        self.tops.first().is_some_and(Session::is_bot)
+    }
+
     fn shares_machine(&self, other: &ProjectGroup) -> bool {
         let has = |place: &EnvironmentPlace| other.members.iter().any(|member| member.place == *place);
         self.members.iter().any(|member| has(&member.place))
@@ -173,10 +178,46 @@ pub fn active_project_member<'a>(group: &'a ProjectGroup, selected: Option<&Sess
         .or(group.members.first())
 }
 
+/// Whether this project is the folder of a bot. Its place tells that too, until the history is read with a bot that rests.
+fn is_of_bot(state: &Watched, project: &Project) -> bool {
+    let mut above = project.project.directory.rsplit('/').skip(1);
+    let is_home = above.next() == Some("bots") && above.next() == Some(".vibest");
+    is_home || state.bots().any(|bot| is_in(bot, project))
+}
+
+fn is_in(s: &Session, project: &Project) -> bool {
+    project.environment_id == s.environment_id() && project.id() == s.session.project_id.as_str()
+}
+
+/// The bots, the oldest first, each as a group of its own: its folder, and its one session whether it runs or not.
+pub fn bot_groups(state: &Watched) -> Vec<ProjectGroup> {
+    let mut bots: Vec<&Session> = state.bots().collect();
+    bots.sort_by(|a, b| by_creation(a, b));
+    let group = |bot: &Session| {
+        let project = state.projects.iter().find(|project| is_in(bot, project))?;
+        let name = bot.session.title.clone();
+        Some(ProjectGroup {
+            key: group_key(project),
+            label: name.clone(),
+            name,
+            machine: None,
+            members: vec![ProjectMember {
+                place: environment_place(state, &project.environment_id),
+                project: project.clone(),
+            }],
+            tops: vec![bot.clone()],
+            sessions: vec![bot.clone()],
+            earlier: vec![],
+        })
+    };
+    bots.into_iter().filter_map(group).collect()
+}
+
+/// The projects, without the bots.
 pub fn project_groups(state: &Watched) -> Vec<ProjectGroup> {
     let local = state.local_environment_id.as_deref();
     let mut gathered: Vec<(ProjectKey, Vec<ProjectMember>, Vec<Session>)> = vec![];
-    for project in &state.projects {
+    for project in state.projects.iter().filter(|project| !is_of_bot(state, project)) {
         let key = group_key(project);
         let index = gathered.iter().position(|(k, ..)| *k == key).unwrap_or_else(|| {
             gathered.push((key, vec![], vec![]));

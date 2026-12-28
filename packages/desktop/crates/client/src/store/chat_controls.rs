@@ -57,7 +57,8 @@ impl Store {
             let (has, models) = self.start_runs(project)?;
             return Some((has, models, Some(HarnessSwitchModel::Session)));
         }
-        let pane = pane.row()?;
+        // What a bot runs with stands in its folder.
+        let pane = pane.row().filter(|pane| self.bot(pane).is_none())?;
         let session = self.session_at(pane)?;
         let now = in_use(&session.session);
         let chosen = self.reading(pane)?.running.chosen.as_ref();
@@ -127,7 +128,7 @@ impl Store {
     /// words it opens a menu in the terminal, which nobody sees and which takes the next message.
     pub fn only_in_terminal<'t>(&self, pane: &RowId, text: &'t str) -> Option<&'t str> {
         // Any other program has no commands either until it has said them, but its model can be changed from here.
-        let is_silent = self.harness_in(pane)?.switch_model.is_none();
+        let is_silent = self.bot(pane).is_none() && self.harness_in(pane)?.switch_model.is_none();
         let has_none = self.reading(pane)?.running.commands.is_empty();
         named(text).filter(|_| is_silent && has_none)
     }
@@ -152,6 +153,9 @@ impl Store {
     }
 
     pub(super) fn read_runs(&mut self, pane: &RowId) {
+        if self.bot(pane).is_some() {
+            return;
+        }
         if let Some(key) = self.models_key(pane) {
             self.read_models(key);
             if let Some(reading) = self.reading_mut(pane) {

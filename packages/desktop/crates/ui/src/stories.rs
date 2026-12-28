@@ -18,15 +18,16 @@ use crate::look::for_list;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
     card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, issue_badge, machine_icon, menu_note,
-    pane, pill, section_label, segmented, solid, status_icon, status_word,
+    pane, pill, section_label, segmented, solid, status_icon, status_word, writing_mark,
 };
 use crate::split::shade;
 use crate::style::{
-    INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON, SIZE_ICON_SM, SPACING_6,
-    TEXT_BASE_SEMIBOLD, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XL_SEMIBOLD,
-    TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_LG, SIZE_TILE_SM,
+    SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE,
+    TEXT_XL_SEMIBOLD, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use crate::theme::Palette;
+use crate::tile::bot_face;
 use crate::{dialog, icons};
 
 /// A page of a story. What it opens over the page, such as a menu, goes to the list.
@@ -384,6 +385,8 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let glyphs = files.map(|path| file_glyph(path, &p));
     let glyphs = row().px(LIST_ROW_PADDING).gap(INLINE_GAP).center_y().children(glyphs);
     let machine = |kind| icon(machine_icon(kind), SIZE_ICON).color(p.muted_foreground);
+    let bots = [SIZE_TILE_SM, SIZE_TILE_LG].map(|size| ["Juno", "Nora", "Max"].map(|name| bot_face(name, size)));
+    let bots = bots.into_iter().flatten();
     let statuses = statuses.into_iter().filter_map(|status| status_word(status, &p));
     page(vec![
         group("Agents", &k, statuses.collect()),
@@ -398,6 +401,7 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         group("Changed files", &k, files.map(|path| file_badge(path, &k)).into()),
         group("Folds", &k, vec![chevron(false, &p), chevron(true, &p)]),
         group("Waiting", &k, vec![Loader::new().build(&k)]),
+        group("Bots", &k, bots.chain([writing_mark(&p)]).collect()),
     ])
 }
 

@@ -181,6 +181,16 @@ impl Chat {
         }
     }
 
+    /// Whether a message of the person has no end yet: its turn goes on, or is still to begin.
+    pub fn is_owed(&self) -> bool {
+        let mut since = self
+            .messages
+            .iter()
+            .rev()
+            .take_while(|message| ended(message).is_none());
+        since.any(|message| message.role == Role::User)
+    }
+
     /// When the turn began that goes on: with its first message, or with the last one of the person where Vibest did not
     /// see it begin. None as long as no page has it: a message that was sent from here may still wait.
     fn began(&self) -> Option<i64> {

@@ -8,28 +8,24 @@ use std::ops::Range;
 use std::sync::Arc;
 use vibest_state::identity::{Field, RowId};
 
-use rune::{
-    Align, Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row,
-    text,
-};
+use rune::{Align, Cx, El, GrowthSpec, Image, ScrollSpec, Spring, Tx, WakeKey, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
 use vibest_api::types::SessionMessagePart;
+use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::chat::{Chat, Doing};
 use vibest_state::live::Writing;
-use vibest_state::model::{HERE, environment_place};
-use vibest_ui::apps::{row_of, tile};
 use vibest_ui::motion::{SLOW, fade};
 use vibest_ui::parts::empty_state;
 use vibest_ui::style::{
-    BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, RADIUS_XS, SIZE_ICON_SM, SIZE_READ, SIZE_TILE_LG,
-    SPACING_6, TEXT_SM,
+    BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, CONTROL_INSET_X, INLINE_GAP, SIZE_ICON_SM, SIZE_READ, SPACING_6, TEXT_SM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 use vibest_ui::{icons, messages};
 
+use crate::empty::{empty, opening};
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::named::{name_of, named, picture_in};
@@ -37,10 +33,10 @@ use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, turn_rows, worked_key};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
-use crate::{field, request};
+use crate::{bot, field, request};
 
 /// Between the column and the pane's edges. On each side of a narrow pane it is at most this part of the width.
-const SIDE: f32 = SPACING_6;
+pub const SIDE: f32 = SPACING_6;
 const SIDE_MOST: f32 = 1.0 / 12.0;
 /// About the height of most lines.
 const LINE: f32 = 32.0;
@@ -171,7 +167,10 @@ fn follow(app: &mut App, pane: &RowId) -> bool {
     let Some(chat) = store.chat(pane) else { return false };
     page.is_read = true;
     page.is_cut_off = store.is_cut_off(pane);
-    let is_new = page.lay(chat, store.chat_live(pane), store.doing(pane));
+    let is_new = match store.bot(pane) {
+        Some(bot) => page.lay_bot(bot::rows(chat, &bot.name, store.writes_back(pane), now())),
+        None => page.lay(chat, store.chat_live(pane), store.doing(pane)),
+    };
     let wants_older = page.wants_older(chat);
     // What was read before is still there when a step is opened again; the store reads it again itself when it changes.
     let mut unread = page.unread_parts();
@@ -248,6 +247,18 @@ impl Page {
         is_new |= now != was;
         self.rows.extend(now);
         self.has_new |= self.is_away && last(&self.rows) != was_last;
+        is_new
+    }
+
+    /// The same for a bot, whose lines have no turns.
+    pub fn lay_bot(&mut self, rows: Vec<Row>) -> bool {
+        let is_new = rows != self.rows;
+        if is_new {
+            let last = |rows: &[Row]| rows.last().map(|row| row.key.clone());
+            self.has_new |= self.is_away && last(&rows) != last(&self.rows);
+            (self.told, self.rows) = (rows.len(), rows);
+            self.version += 1;
+        }
         is_new
     }
 
@@ -366,12 +377,16 @@ impl Page {
     fn pictures_of(&self, lines: Range<usize>, folder: Option<&str>) -> HashMap<String, Option<String>> {
         let mut pictures = HashMap::new();
         for row in self.rows.iter().skip(lines.start).take(lines.len()) {
-            let files = match &row.line {
-                Line::Item(Item::Message(message)) => message.files.as_slice(),
-                Line::Item(Item::Files { files, .. }) => files,
-                Line::Item(Item::Step(step)) => &step.files,
-                Line::Pictures { files, .. } => &files[..shown_in(self.column, files.len())],
-                Line::Item(Item::Text { id, text }) => {
+            let item = match &row.line {
+                Line::Item(item) | Line::Bot(bot::Line::Says { item, .. }) => Some(item),
+                _ => None,
+            };
+            let files = match (item, &row.line) {
+                (Some(Item::Message(message)), _) => message.files.as_slice(),
+                (Some(Item::Files { files, .. }), _) => files,
+                (Some(Item::Step(step)), _) => &step.files,
+                (_, Line::Pictures { files, .. }) => &files[..shown_in(self.column, files.len())],
+                (Some(Item::Text { id, text }), _) => {
                     let path = |address: String| Some((name_of(id, &address), Some(picture_in(folder, &address)?)));
                     pictures.extend(named(text).into_iter().filter_map(path));
                     continue;
@@ -474,7 +489,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
         let page = col().size(width, height).center().gap(INLINE_GAP).px(SIDE);
         return page
             .child(vibest_ui::prose::selectable(needs))
-            .child(to_terminal(pane, &k));
+            .children(app[&STORE].has_chat(pane).then(|| to_terminal(pane, &k)));
     }
     let column = SIZE_READ.min(width - 2.0 * SIDE.min(width * SIDE_MOST));
     let dock_key = dock_key(pane);
@@ -565,6 +580,11 @@ fn lines(pane: &RowId, page: &Page, column: f32, k: &std::rc::Rc<Kit>) -> El {
             show_pictures(app, &sees)
         })
         .whole_rows();
+    // The first messages with a bot stand over the field, and not at the top of an empty page.
+    let lines = match page.rows.first() {
+        Some(Row { line: Line::Bot(_), .. }) => lines.grow(1.0).justify_end(),
+        _ => lines,
+    };
     let list = col()
         .key(list_key(pane))
         .w_full()
@@ -615,38 +635,6 @@ fn to_end(pane: &RowId, has_new: bool, k: &Kit) -> El {
     popover::raised(k, button.radius(BUTTON_SM_ROUNDED), BUTTON_SM_ROUNDED)
         .key(format!("chat-to-end-{pane}"))
         .transition(fade())
-}
-
-/// What a session without a message shows.
-fn empty(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
-    let page = col().w_full().h_full().center().gap(INLINE_GAP);
-    let Some(session) = app[&STORE].session_at(pane) else {
-        return page;
-    };
-    let place = environment_place(&app[&STORE].snapshot().state, session.environment_id());
-    let machine = place.label.unwrap_or_else(|| HERE.into());
-    let place = format!("{} · {machine}", session.session.directory.as_str());
-    page.child(tile(row_of(&session.session.harness), SIZE_TILE_LG, None, k))
-        .child(empty_state(&session.session.title, &place, p).h_fit())
-}
-
-/// What stands in place of a conversation that is read for longer than a moment.
-fn opening(column: f32, p: &Palette) -> El {
-    const COMES: &[Beat] = &[
-        Beat::new(0.0).opacity(0.0),
-        Beat::new(0.2).opacity(0.0),
-        Beat::new(0.32),
-    ];
-    let line = |share: f32| el().w(column * share).h(SIZE_ICON_SM).radius(RADIUS_XS).fill(p.accent);
-    let lines = col().w(column).gap(INLINE_GAP).children([0.9, 0.7, 0.8].map(line));
-    row()
-        .key("chat-opening")
-        .label("Opening the conversation")
-        .w_full()
-        .pt(SIDE)
-        .justify_center()
-        .looping(LoopSpec::sequence(Sequence::new(COMES)))
-        .child(lines)
 }
 
 #[cfg(test)]

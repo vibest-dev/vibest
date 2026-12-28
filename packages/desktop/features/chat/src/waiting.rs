@@ -34,7 +34,12 @@ const OTHERS: &str = "waiting";
 pub fn view(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
     let page = app[&CHATS].pages.get(pane);
     let is_open = page.is_some_and(|page| page.open.contains(OTHERS));
-    list(pane, &app[&STORE].chat(pane)?.waiting, is_open, k, p)
+    let mut waiting = app[&STORE].chat(pane)?.waiting.clone();
+    if app[&STORE].bot(pane).is_some() {
+        // What a bot takes next stands in the conversation.
+        waiting.retain(|each| each.failed.is_some());
+    }
+    list(pane, &waiting, is_open, k, p)
 }
 
 pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, p: &Palette) -> Option<El> {

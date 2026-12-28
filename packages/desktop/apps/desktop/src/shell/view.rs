@@ -189,6 +189,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let main = |contents| pane(&k, contents).key("main").grow(1.0).shrink();
     let main = match (store.page(), store.project().and(Some(mode))) {
         (Page::Attention | Page::Automation, _) => main(vibest_feature_hub::view(app, cx, first)),
+        (Page::Bot { .. }, _) => main(vibest_feature_panes::bot(app, cx, first)),
         (Page::Settings, _) => main(vibest_feature_settings::view(app, cx, first)),
         (_, Some(PanelMode::Panel)) => hears_clicks(
             vibest_feature_project::places(app, cx, first, panel_page)

@@ -263,8 +263,11 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .row()
         .and_then(|row| store.chat(row))
         .is_some_and(|chat| chat.messages.is_empty() && chat.unread.is_none());
+    let to_bot = pane.row().and_then(|row| store.bot(row));
+    let to_bot = to_bot.map(|bot| format!("Message {}", bot.name)).unwrap_or_default();
     let (label, asks, rows) = match request::takes_words(app, pane) {
         Some(asks) => (asks, asks, 1),
+        None if !to_bot.is_empty() => ("Message", to_bot.as_str(), 1),
         None if pane.project().is_some() => ("Task", "What should the agent do?", TASK_ROWS),
         None if is_new => ("Message", "Ask, or describe a task", 1),
         None => ("Message", "Send a follow-up", 1),

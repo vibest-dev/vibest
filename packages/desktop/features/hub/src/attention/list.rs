@@ -9,13 +9,13 @@ use vibest_kernel::App;
 use vibest_state::attention::one_line;
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::{environment_place, is_disconnected, relative_time};
-use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::{icon_button, section_label};
 use vibest_ui::style::{INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SIZE_ICON, SPACING_2, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use super::{ATTENTION, HEAD_PAD, Known, ROW_GAP, TITLE, agent, is_closed, resolve, sending, waiting_key};
+use crate::mark_of;
 
 const ROW_PAD: f32 = SPACING_2;
 
@@ -78,7 +78,7 @@ pub(super) fn list_row(app: &App, waiting: &Waiting, selected: Option<&AskKey>, 
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .children(asker.map(|session| tile(row_of(&session.session.harness), SIZE_ICON, None, k)))
+        .children(asker.map(|session| mark_of(session, SIZE_ICON, k)))
         .children(
             asker
                 .filter(|_| !is_named)

@@ -190,7 +190,7 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let state = &store.snapshot().state;
-    let group = project_of(store.groups(), environment_id, &info.project_id);
+    let group = project_of(store.everyone(), environment_id, &info.project_id);
     let is_away = is_disconnected(state, environment_id);
     let key: Key = (environment_id.into(), info.automation_id.to_string());
     let is_on = app[&AUTOMATION].selected.as_ref() == Some(&key);
@@ -240,7 +240,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let state = &store.snapshot().state;
-    let group = project_of(store.groups(), environment_id, &info.project_id);
+    let group = project_of(store.everyone(), environment_id, &info.project_id);
     let machine = environment_place(state, environment_id)
         .label
         .unwrap_or_else(|| HERE.into());
@@ -359,7 +359,7 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
         AutomationStatus::Done => None,
     };
     let is_done = info.status == AutomationStatus::Done;
-    let group = project_of(app[&STORE].groups(), environment_id, &info.project_id);
+    let group = project_of(app[&STORE].everyone(), environment_id, &info.project_id);
     let creator = group.and_then(|group| creator_of(info, environment_id, Some(group))?.opens);
     let open = creator.map(|session| {
         let (on, session) = (session.environment_id().to_owned(), session.id().to_owned());

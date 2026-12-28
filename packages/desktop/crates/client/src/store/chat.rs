@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use tokio::sync::broadcast::{self, error::RecvError};
 use vibest_api::types::{
     SessionCommandInput, SessionCommandInputFilesItem, SessionInboxItem, SessionInboxItemSender, SessionMessagePage,
-    SessionMessagePart, SessionSendInput, SessionSendInputFilesItem,
+    SessionMessagePart, SessionSendInput, SessionSendInputDelivery, SessionSendInputFilesItem,
 };
 use vibest_api::{Client, Error, Older, Target};
 use vibest_state::agents::agent_status;
@@ -78,14 +78,15 @@ impl Store {
         self.hear_asked();
     }
 
-    /// Whether the session in a pane shows its conversation; it shows its terminal until the person switches.
+    /// Whether the session in a pane shows its conversation; it shows its terminal until the person switches. A bot has
+    /// nothing else.
     pub fn is_chat(&self, pane: &RowId) -> bool {
-        self.views.is_chat(pane)
+        self.views.is_chat(pane) || self.bot(pane).is_some()
     }
 
     /// Whether what runs in a pane has a conversation to switch to.
     pub fn has_chat(&self, pane: &RowId) -> bool {
-        pane.session_ids().is_some()
+        pane.session_ids().is_some() && self.bot(pane).is_none()
     }
 
     /// Shows the conversation of the session in a pane, or its terminal, and gives it the keyboard. It is shown again
@@ -151,17 +152,19 @@ impl Store {
         }
     }
 
-    /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop.
+    /// Whether the agent in a pane is in a turn, so that a message waits and there is something to stop. A bot is only in
+    /// one that the person began.
     pub fn is_busy(&self, pane: &RowId) -> bool {
+        let is_own = || self.bot(pane).is_none() || self.chat(pane).is_some_and(Chat::is_owed);
         matches!(
-            agent_status(&self.groups, pane),
+            agent_status(self.everyone(), pane),
             Some(AgentStatus::Working | AgentStatus::Blocked)
-        )
+        ) && is_own()
     }
 
     /// What the agent in a pane does, for the line at the end of its conversation.
     pub fn doing(&self, pane: &RowId) -> Option<Doing> {
-        let status = agent_status(&self.groups, pane)?;
+        let status = agent_status(self.everyone(), pane)?;
         self.chat(pane)?.doing(status, self.known_asked(pane))
     }
 
@@ -251,7 +254,9 @@ impl Store {
         let Some((client, target, session_id)) = self.session_call(pane) else {
             return Err(letter);
         };
-        let rests = !self.is_busy(pane);
+        // What the person writes to a bot goes into its turn: it never waits for the end of one.
+        let is_bot = self.bot(pane).is_some();
+        let rests = is_bot || !self.is_busy(pane);
         let Some(reading) = self.reading_mut(pane) else {
             return Err(letter);
         };
@@ -278,7 +283,7 @@ impl Store {
                     let input = SessionSendInput {
                         text: letter.text.clone(),
                         actor: None,
-                        delivery: None,
+                        delivery: is_bot.then_some(SessionSendInputDelivery::Steer),
                         files: files(letter, |name, content| SessionSendInputFilesItem { name, content }),
                         request_id: request.and_then(|request| request.parse().ok()),
                     };
@@ -546,7 +551,7 @@ impl Store {
         if self.is_cut_off(pane) {
             return;
         }
-        let works = agent_status(&self.groups, pane) == Some(AgentStatus::Working);
+        let works = agent_status(self.everyone(), pane) == Some(AgentStatus::Working);
         let has_more = |reading: &mut Reading| {
             let was_working = std::mem::replace(&mut reading.was_working, works);
             was_working && !works && reading.live.end_all()

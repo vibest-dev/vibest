@@ -129,6 +129,30 @@ pub fn project_back(name: &str, chose: Option<&str>, size: f32) -> El {
     card(rune::hex(color).unwrap_or(Color::BLACK), size)
 }
 
+/// The eyes a bot may have: where the left and the right one begin, their top, their width and their height.
+const EYES: [[f32; 5]; 3] = [
+    [7.4, 13.8, 8.0, 2.8, 6.4],
+    [6.4, 13.4, 9.3, 4.2, 4.2],
+    [5.8, 13.4, 10.2, 4.8, 2.6],
+];
+/// The size of the face that they are measured in.
+const FACE: f32 = 24.0;
+
+/// The face of a bot: round and in the colour of its name, where a project has letters on a card.
+pub fn bot_face(name: &str, size: f32) -> El {
+    let seed: usize = name.to_lowercase().chars().map(|letter| letter as usize).sum();
+    let [left, right, top, wide, high] = EYES[seed % EYES.len()].map(|part| part * size / FACE);
+    let eye = |x: f32| {
+        el().absolute(x, top)
+            .size(wide, high)
+            .radius(wide.min(high) / 2.0)
+            .fill(Color::WHITE)
+    };
+    let fill = rune::hex(project_mark(name).color).unwrap_or(Color::BLACK);
+    let face = card(fill, size).radius(size / 2.0).a11y_hidden();
+    face.children([left, right].map(eye))
+}
+
 /// A project's app icon: its favicon on white when its folder has one on this machine, else its letters on its colour, as
 /// also once the person `chose` a colour.
 pub fn project_tile(app: &App, name: &str, chose: Option<&str>, favicon: Option<&Path>, size: f32) -> El {

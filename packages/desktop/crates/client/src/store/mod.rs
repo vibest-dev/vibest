@@ -9,6 +9,7 @@
 
 mod agents;
 mod asked;
+mod bots;
 mod chat;
 mod chat_controls;
 mod chat_live;
@@ -16,6 +17,7 @@ pub mod drops;
 mod errands;
 mod go_on;
 mod issues;
+mod keeping;
 mod launch;
 mod links;
 mod machine_kinds;
@@ -38,9 +40,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use vibest_state::identity::{Field, ProjectKey, RowId};
 
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
 use vibest_api::types::{AgentPageDataItem, HarnessModel};
@@ -54,7 +55,7 @@ use vibest_state::groups::{
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::news::News;
-use vibest_state::panel_state::{PanelState, Panels};
+use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions};
@@ -88,6 +89,10 @@ pub enum Page {
     /// The project with this key.
     #[serde(rename = "start")]
     Project(ProjectKey),
+    /// The conversation with a bot.
+    Bot {
+        row: RowId,
+    },
     #[serde(untagged)]
     Item(Item),
 }
@@ -151,6 +156,10 @@ pub struct Store {
     exec: Exec,
     page: Page,
     groups: Vec<ProjectGroup>,
+    /// The bots, which stand above the projects.
+    bots: Vec<ProjectGroup>,
+    /// The bot whose last words vibestd was told of that they were read, until it says so.
+    bot_read: Option<RowId>,
     /// Where to return from a hub.
     last_work: Option<Page>,
     splits: Splits,
@@ -271,6 +280,8 @@ impl Store {
             exec,
             page: Page::Home,
             groups: vec![],
+            bots: vec![],
+            bot_read: None,
             last_work: None,
             splits: Splits::default(),
             presenting: vec![],
@@ -399,83 +410,6 @@ impl Store {
         });
     }
 
-    /// Shows the window as it was when `saved` was written.
-    pub fn restore(&mut self, mut saved: Saved) {
-        fn read<T: DeserializeOwned>(saved: &mut Saved, name: &str, into: &mut T) {
-            if let Some(value) = saved::take(saved, name) {
-                *into = value;
-            }
-        }
-        self.recovery = saved::Recovery::take(&mut saved);
-        read(&mut saved, "page", &mut self.page);
-        self.last_work = saved::take(&mut saved, "lastWork");
-        read(&mut saved, "splits", &mut self.splits);
-        read(&mut saved, "presenting", &mut self.presenting);
-        self.panels = saved::by_project(&mut saved, "panels");
-        self.panels.values_mut().for_each(PanelState::add_attention);
-        self.colors = saved::by_project(&mut saved, "projectColors");
-        read(&mut saved, "panelMode", &mut self.panel_mode);
-        read(&mut saved, "mainShare", &mut self.main_share);
-        // Where the edge stood at first in earlier versions, which wrote it down also when nobody had dragged it.
-        if (self.main_share - 1. / 2.4).abs() < 1e-6 {
-            self.main_share = MAIN_SHARE;
-        }
-        read(&mut saved, "sidebar", &mut self.sidebar);
-        self.set_sidebar_width(self.sidebar.width);
-        read(&mut saved, "terminalNumbers", &mut self.numbers);
-        read(&mut saved, "chats", &mut self.views);
-        read(&mut saved, "start", &mut self.chosen);
-        read(&mut saved, "inventory", &mut self.inventory);
-        saved.retain(|name, _| {
-            !matches!(
-                name.as_str(),
-                "sidebarOpen" | "sidebarWidth" | "projectOrder" | "openProjectGroups" | "tabs" | "arrangements"
-            ) && !name.starts_with("groupOrder-")
-        });
-        self.kept = saved;
-        self.starts.clear();
-        self.derive();
-    }
-
-    /// What `restore` needs to show the window as it is now.
-    pub fn saved(&self) -> Saved {
-        let mut saved = self.kept.clone();
-        let own = json!({
-            "page": self.page,
-            "splits":self.splits,
-            "presenting":self.presenting,
-            "inventory": self.inventory,
-            "terminalNumbers": self.numbers,
-            "chats": self.views,
-            "start": self.chosen,
-            "panels": saved::records(&self.panels),
-            "projectColors": saved::records(&self.colors),
-            "panelMode": self.panel_mode,
-            "mainShare": self.main_share,
-            "sidebar": self.sidebar,
-        });
-        if let Some(page) = &self.last_work {
-            saved.insert("lastWork".into(), json!(page));
-        }
-        if let Value::Object(own) = own {
-            saved.extend(own);
-        }
-        saved
-    }
-
-    /// What a view kept under this name, also before the last restart.
-    pub fn kept<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
-        T::deserialize(self.kept.get(name)?).ok()
-    }
-
-    /// Keeps a value of a view over a restart, under a name of its own.
-    pub fn keep(&mut self, name: &str, value: impl Serialize) {
-        let value = json!(value);
-        if self.kept.get(name) != Some(&value) {
-            self.kept.insert(name.into(), value);
-        }
-    }
-
     fn set(&mut self, snapshot: Arc<Snapshot>) {
         self.snapshot = snapshot;
         self.derive();
@@ -489,6 +423,7 @@ impl Store {
     /// Works out what follows from the snapshot, once for each and not on every frame.
     fn derive(&mut self) {
         self.groups = project_groups(&self.snapshot.state);
+        self.follow_bots();
         self.doing = Doing::of(&self.snapshot.state);
         self.follow_remotes();
         self.sort_groups();
@@ -500,7 +435,7 @@ impl Store {
                 self.favicons.insert(group.key.clone(), project::favicon_of(group));
             }
         }
-        let asks = open_asks(&self.snapshot, &self.groups);
+        let asks = open_asks(&self.snapshot, self.groups.iter().chain(&self.bots));
         self.answered
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
         self.follow_waiting();
@@ -684,7 +619,7 @@ impl Store {
     }
 
     pub fn group_of(&self, project: &ProjectKey) -> Option<&ProjectGroup> {
-        self.groups.iter().find(|group| &group.key == project)
+        self.everyone().find(|group| &group.key == project)
     }
 
     /// The project on screen.
@@ -693,7 +628,7 @@ impl Store {
             Page::Home => self.groups.first(),
             Page::Project(key) => self.group_of(key),
             Page::Item(item) => self.group_of(self.inventory.find(self.splits.focused(item)?)?.0),
-            Page::Attention | Page::Automation | Page::Settings => None,
+            Page::Attention | Page::Automation | Page::Settings | Page::Bot { .. } => None,
         }
     }
 
@@ -706,9 +641,9 @@ impl Store {
         self.favicons.get(&group.key)?.as_deref()
     }
 
-    /// Open attention in every project, without what was answered here.
+    /// Open attention in every project and of the bots, without what was answered here.
     pub fn open_asks(&self) -> Vec<OpenAsk<'_, '_>> {
-        let mut asks = open_asks(&self.snapshot, &self.groups);
+        let mut asks = open_asks(&self.snapshot, self.everyone());
         asks.retain(|a| !self.answered.contains(&ask_key(a.ask.environment_id, a.ask.info)));
         asks
     }
@@ -750,7 +685,7 @@ impl Store {
 
     fn show(&mut self, page: Page) {
         if matches!(page, Page::Attention | Page::Settings | Page::Automation) {
-            if self.group().is_some() {
+            if self.group().is_some() || self.bot_pane().is_some() {
                 self.last_work = Some(self.page.clone());
             }
         } else {
@@ -762,7 +697,7 @@ impl Store {
         self.opening = false;
         self.in_panel = false;
         self.refresh_project();
-        if self.group().is_some() {
+        if self.group().is_some() || self.bot_pane().is_some() {
             self.events.push(Event::TerminalChosen);
         }
     }
@@ -770,7 +705,7 @@ impl Store {
     /// Goes from Attention, Automation or Settings back to the project that was opened last, and answers whether one of
     /// them was open.
     pub fn leave_page(&mut self) -> bool {
-        if matches!(self.page, Page::Home | Page::Project(_) | Page::Item(_)) {
+        if !matches!(self.page, Page::Attention | Page::Automation | Page::Settings) {
             return false;
         }
         // It can be archived by now.

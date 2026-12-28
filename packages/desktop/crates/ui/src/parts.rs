@@ -239,6 +239,24 @@ pub fn working_mark(p: &Palette) -> El {
     el().size(8.0, 8.0).children((0..9).map(|n| dot(n / 3, n % 3)))
 }
 
+/// Of what someone writes to the person: three dots that grow pale one after another.
+pub fn writing_mark(p: &Palette) -> El {
+    let dot = |at: u8| {
+        el().size(SIZE_DOT, SIZE_DOT)
+            .radius(SIZE_DOT / 2.0)
+            .fill(p.muted_foreground)
+            .cycle(Cycle {
+                period: TURN,
+                phase: f32::from(at) / 6.0,
+                stops: WAVE,
+                still: 0.6,
+                fps: STEPS_A_SECOND,
+            })
+            .a11y_hidden()
+    };
+    row().gap(INLINE_GAP_TIGHT).center_y().children((0..3).map(dot))
+}
+
 /// The colour a status is drawn in.
 pub fn tone(status: AgentStatus, p: &Palette) -> Color {
     match status {

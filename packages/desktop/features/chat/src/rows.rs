@@ -6,6 +6,7 @@
 use vibest_api::types::SessionStepKind as Kind;
 use vibest_state::chat::{Doing, duration};
 
+use crate::bot;
 use crate::cards::Card;
 use crate::turns::{File, Item, Outcome, Step, StepState, Turn, TurnResult};
 
@@ -53,6 +54,8 @@ pub enum Line {
     },
     /// What the agent does now.
     Now(Doing),
+    /// A line of the conversation with a bot, which has no others.
+    Bot(bot::Line),
 }
 
 /// The key of the line a turn that is over folds into.

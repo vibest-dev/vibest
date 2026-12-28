@@ -24,6 +24,7 @@ use vibest_ui::style::{
     TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS, markdown_look,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::bot_face;
 use vibest_ui::{icons, messages};
 
 use crate::commands::REFUSED;
@@ -106,6 +107,7 @@ impl Drawing<'_> {
             }
             Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_ref()),
             Line::Now(now) => self.now(*now),
+            Line::Bot(line) => self.bot(key, line),
         };
         match line.is_inside {
             true => col().w_full().pl(INSIDE).child(drawn),
@@ -269,9 +271,22 @@ impl Drawing<'_> {
     /// A message of another agent: who sent it leads to that session.
     fn agents_message(&self, key: &str, message: &Message, (machine, id): (&str, &str), title: &str) -> El {
         let p = self.p;
-        let mut sessions = self.app[&STORE].snapshot().state.sessions.iter();
-        let session = sessions.find(|session| session.is(machine, id));
-        let harness = session.map_or("", |session| session.session.harness.as_str());
+        let store = &self.app[&STORE];
+        let bot = store.bot(&RowId::session(machine, id));
+        let session = store
+            .snapshot()
+            .state
+            .sessions
+            .iter()
+            .find(|session| session.is(machine, id));
+        let session = session.or(bot.and_then(|bot| bot.sessions.first()));
+        let mark = match bot {
+            Some(bot) => bot_face(&bot.name, SIZE_TILE_SM),
+            None => {
+                let harness = session.map_or("", |session| session.session.harness.as_str());
+                tile(row_of(harness), SIZE_TILE_SM, None, self.k)
+            }
+        };
         let name = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
         let name = match session {
             Some(session) => {
@@ -292,7 +307,7 @@ impl Drawing<'_> {
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
-            .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
+            .child(mark)
             .child(keeps_first(name, [to_whom]).gap(INLINE_GAP).grow(1.0))
             .children(self.time(message));
         let card = framed(col(), p)
@@ -489,8 +504,14 @@ fn is_long(message: &str, lines: usize) -> bool {
     taken.sum::<usize>() > lines
 }
 
-/// A page opens in the browser, and a path is a file of the session's folder.
+/// How a bot names a conversation: `[Slow start](vibest:ses_…)`.
+const TO_SESSION: &str = "vibest:";
+
+/// A page opens in the browser, a conversation in its place, and a path is a file of the session's folder.
 fn open_link(app: &mut App, pane: &RowId, link: &str, tx: &mut Tx) {
+    if let Some(session) = link.strip_prefix(TO_SESSION) {
+        return app[&STORE].open_session(pane.environment_id(), session);
+    }
     if link.contains("://") || link.starts_with("mailto:") {
         return drop(tx.open_url(link));
     }
