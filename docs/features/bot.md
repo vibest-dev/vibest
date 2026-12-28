@@ -25,7 +25,8 @@ stays silent: no message, no mark.
 ## BOT4. A permission waits for the person
 
 What Claude Code asks before a tool call waits in the clients like the request of any session, and the answer goes back
-to the program. A No without words reaches it as `The user refused it.` The guard of tool calls applies as in a terminal.
+to the program. A No with words lets the turn go on, one without words ends it as in a terminal. The guard of tool calls
+applies as in a terminal.
 
 ## BOT5. A bot rests and is never archived by itself
 

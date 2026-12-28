@@ -3,7 +3,7 @@ import { asCli, asSession, client, test } from "@vibest/cli/fakes/rpc-helpers"
 import { restartWithRuntimePlugin } from "@vibest/cli/fakes/session"
 import { latestSend, runWorking } from "@vibest/cli/fakes/sessions-helpers"
 import { BotHome } from "@vibest/core/bot/home"
-import { CONTINUE, SIGNED_OUT } from "@vibest/core/bot/text"
+import { CONTINUE, REFUSED, SIGNED_OUT } from "@vibest/core/bot/text"
 import { isBot } from "@vibest/core/database/rows"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
@@ -34,11 +34,12 @@ const Heard = Schema.Struct({
 
 const decodeHeard = Schema.decodeUnknownSync(Schema.fromJsonString(Heard))
 
-const scriptedClaude = () => {
+const scriptedClaude = (unconfirmed: number | undefined) => {
   const runs: Array<{
     readonly call: FakeSpawner.Call
     readonly heard: Array<typeof Heard.Type>
     readonly say: (line: Schema.Json) => Effect.Effect<unknown>
+    readonly confirm: (uuid: string) => Effect.Effect<unknown>
   }> = []
 
   const { spawner } = FakeSpawner.make((call) =>
@@ -48,6 +49,12 @@ const scriptedClaude = () => {
       const heard: Array<typeof Heard.Type> = []
       const say = (line: Schema.Json) => Queue.offer(lines, `${JSON.stringify(line)}\n`)
 
+      const confirm = (uuid: string) =>
+        Effect.andThen(
+          say({ type: "system", subtype: "init", user_message_uuids: [uuid] }),
+          say({ type: "user", uuid, isReplay: true }),
+        )
+
       const hear = Effect.fnUntraced(function* (text: string) {
         const line = decodeHeard(text)
         heard.push(line)
@@ -55,13 +62,11 @@ const scriptedClaude = () => {
         if (line.type === "control_request" && line.request_id !== undefined)
           yield* say({ type: "control_response", response: { subtype: "success", request_id: line.request_id } })
 
-        if (line.type === "user" && line.uuid !== undefined) {
-          yield* say({ type: "system", subtype: "init", user_message_uuids: [line.uuid] })
-          yield* say({ type: "user", uuid: line.uuid, isReplay: true })
-        }
+        if (line.uuid !== undefined && heard.filter(({ uuid }) => uuid !== undefined).length !== unconfirmed)
+          yield* confirm(line.uuid)
       })
 
-      runs.push({ call, heard, say })
+      runs.push({ call, heard, say, confirm })
 
       return {
         pid: FIRST_PID + runs.length,
@@ -77,8 +82,8 @@ const scriptedClaude = () => {
   return { runs, spawner }
 }
 
-const withBot = () => {
-  const { runs, spawner } = scriptedClaude()
+const withBot = (unconfirmed?: number) => {
+  const { runs, spawner } = scriptedClaude(unconfirmed)
 
   const options = {
     spawner,
@@ -221,6 +226,51 @@ test(
   oneTurn.options,
 )
 
+const inARow = withBot(1)
+
+test(
+  "a second message sent before the program has confirmed the first joins the same turn",
+  Effect.gen(function* () {
+    const { run, told, finish, page, write } = yield* inARow.takenUp
+    yield* write("What is going on?")
+    yield* told(1, 1)
+    yield* write("In the shop, I mean.")
+    const { heard, confirm } = yield* run(1)
+    yield* confirm(heard.findLast(({ uuid }) => uuid !== undefined)!.uuid!)
+    yield* told(1, 2)
+    yield* finish(1, "Nothing waits for you.")
+    assert.deepStrictEqual(yield* untilVirtual(page, ([newest]) => newest === "completed"), [
+      "completed",
+      "assistant: Nothing waits for you.",
+      "user: In the shop, I mean.",
+      "user: What is going on?",
+    ])
+  }),
+  inARow.options,
+)
+
+const crossing = withBot(2)
+
+test(
+  "an answer sent before the program read a second message does not stand for the answer to it",
+  Effect.gen(function* () {
+    const { id, api, params, run, told, finish, page, write } = yield* crossing.takenUp
+    yield* write("What is going on?")
+    yield* told(1, 1)
+    yield* write("And in the shop?")
+    yield* told(1, 2)
+    const bot = (yield* asSession(api, id))["server.session"]
+    yield* bot["session.send"]({ headers: {}, params, payload: { text: "One thing waits for you." } })
+    const { heard, confirm } = yield* run(1)
+    yield* confirm(heard.findLast(({ uuid }) => uuid !== undefined)!.uuid!)
+    yield* finish(1, "The shop is fine.")
+    const shown = yield* untilVirtual(page, ([newest]) => newest === "completed")
+    assert.strictEqual(shown[1], "assistant: The shop is fine.")
+    assert.include(shown, "assistant: One thing waits for you.")
+  }),
+  crossing.options,
+)
+
 const quiet = withBot()
 
 test(
@@ -293,7 +343,7 @@ const asking = withBot()
 test(
   "a permission waits for the person, and the program gets the answer",
   Effect.gen(function* () {
-    const { session, params, run, told, write, info } = yield* asking.takenUp
+    const { session, params, run, told, page, write, info } = yield* asking.takenUp
     yield* write("Look at the disk.")
     yield* told(1, 1)
     const { heard, say } = yield* run(1)
@@ -334,6 +384,28 @@ test(
       request_id: "two",
       response: { behavior: "deny", message: "Not now" },
     })
+
+    yield* ask("three")
+    const [third] = yield* untilVirtual(open, ({ length }) => length === 1)
+    yield* session["experimental.session.permission.reply"]({
+      params: { ...params, requestId: third!.id },
+      payload: { decision: "reject" },
+    })
+    assert.deepStrictEqual((yield* untilVirtual(answers, ({ length }) => length === 3))[2], {
+      subtype: "success",
+      request_id: "three",
+      response: { behavior: "deny", message: REFUSED, interrupt: true },
+    })
+    yield* say({
+      type: "result",
+      subtype: "error_during_execution",
+      is_error: true,
+      user_message_uuids: heard.flatMap(({ uuid }) => uuid ?? []),
+    })
+    assert.deepStrictEqual(yield* untilVirtual(page, ({ length }) => length === 2), [
+      "interrupted",
+      "user: Look at the disk.",
+    ])
   }),
   asking.options,
 )

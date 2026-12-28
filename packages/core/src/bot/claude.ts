@@ -16,7 +16,7 @@ import * as Reactor from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { SessionStore } from "../session/store.ts"
 import { EXECUTION_ENDED } from "../session/transition.ts"
-import { CONTINUE, SIGNED_OUT } from "./text.ts"
+import { CONTINUE, REFUSED, SIGNED_OUT } from "./text.ts"
 
 export * as BotClaude from "./claude.ts"
 
@@ -101,7 +101,11 @@ const decodeAnswer = Schema.decodeUnknownOption(
           updatedInput: Schema.optional(Schema.Json),
           updatedPermissions: Schema.optional(Schema.Json),
         }),
-        Schema.Struct({ behavior: Schema.Literal("deny"), message: Schema.optional(Schema.String) }),
+        Schema.Struct({
+          behavior: Schema.Literal("deny"),
+          message: Schema.optional(Schema.String),
+          interrupt: Schema.optional(Schema.Boolean),
+        }),
       ]),
     }),
   }),
@@ -114,10 +118,10 @@ const limitsOf = ({ rate_limit_info: { unifiedWindows } }: Said<"rate_limit_even
     resetsAt: DateTime.formatIso(DateTime.makeUnsafe(resetsAt * 1000)),
   }))
 
-const failureOf = (error: string | undefined, { result, errors }: Said<"result">) =>
+const failureOf = (error: string | undefined, { result, errors, subtype }: Said<"result">) =>
   error === "authentication_failed"
     ? SIGNED_OUT
-    : [error, result || errors?.join("; ") || "it stopped with an error"].filter(Boolean).join(": ")
+    : [error, result || errors?.join("; ") || subtype].filter(Boolean).join(": ")
 
 export interface Talk {
   readonly id: SessionId
@@ -152,9 +156,9 @@ export const make = Effect.gen(function* () {
 
     const moves = yield* bus.storedOf(id, [SessionEvent.InboxDeliveryStarted, SessionEvent.InboxDelivered], turnBefore)
 
-    const messages = [...new Set(moves.map(({ data }) => data.messageId))].flatMap(
-      (messageId) => rows.get(messageId) ?? [],
-    )
+    const messages = [...new Set(moves.map(({ data }) => data.messageId).toReversed())]
+      .toReversed()
+      .flatMap((messageId) => rows.get(messageId) ?? [])
 
     const last = messages.at(-1)
 
@@ -239,7 +243,14 @@ export const make = Effect.gen(function* () {
       yield* integration.ready(id, pid, undefined, process)
       const open = yield* sessionStore.openExecution(id)
 
-      if (open !== undefined) yield* say(first ?? CONTINUE, Effect.as(sessionStore.acceptExecution(id, open), open))
+      if (open !== undefined)
+        yield* say(
+          first ?? CONTINUE,
+          sessionStore.acceptExecution(id, open).pipe(
+            Effect.as(open),
+            Effect.tap(() => sayNext),
+          ),
+        )
       yield* inbox
         .stream(id, process)
         .pipe(Stream.runForEach(onSignal), Reactor.logFailure(`messages of the bot ${id}`), Effect.forkScoped)
@@ -263,10 +274,12 @@ export const make = Effect.gen(function* () {
 
       const decision = Option.getOrUndefined(decodeAnswer(answer))?.hookSpecificOutput.decision
 
+      if (decision?.behavior === "deny" && decision.interrupt === true) interrupted = running
+
       const response =
         decision?.behavior === "allow"
           ? { ...decision, updatedInput: decision.updatedInput ?? request.input }
-          : { behavior: "deny", message: decision?.message ?? "The user refused it." }
+          : { behavior: "deny", message: REFUSED, ...decision }
 
       yield* write(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id, response } }))
     })
