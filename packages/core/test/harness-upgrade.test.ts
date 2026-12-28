@@ -176,12 +176,14 @@ const world = (definition: HarnessPlugin.HarnessDefinition = plugged) => {
   ])
 
   const links = new Map<string, string>()
-  const shipped = { version: "1.0.0", node: "22.19.0" }
+  const shipped = { version: "1.0.0", node: "22.19.0", login: "/bin" }
 
   const spawner = FakeSpawner.make((call) => {
-    if (call.command === "/bin/sh") return { stdout: files.has("/bin/plugged") ? "/bin/plugged\n" : "" }
+    if (call.command === "/bin/sh") return { stdout: `PATH=${shipped.login}\n` }
 
     if (call.command === "/bin/node") return { stdout: `v${shipped.node}\n` }
+
+    if (call.command === "/node24/bin/node") return { stdout: "v24.24.0\n" }
 
     return { stdout: `plugged ${shipped.version}\n` }
   })
@@ -204,6 +206,10 @@ const world = (definition: HarnessPlugin.HarnessDefinition = plugged) => {
     },
     useNode: (version: string) => {
       shipped.node = version
+    },
+    addNode24: () => {
+      files.set("/node24/bin/node", 0)
+      shipped.login = "/node24/bin:/bin"
     },
     spawned: () => spawner.calls.map((call) => call.line),
   }
@@ -265,6 +271,19 @@ describe("harness upgrade plan", () => {
 
       w.useNode("22.19.0")
       w.install(npm, "1.4.9")
+      assert.strictEqual((yield* harnessGet("plugged")).upgrade?.type, "run")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("upgrades an outdated harness once the login shell has a Node.js that is new enough", () => {
+    const w = world({ ...plugged, version: { min: "1.5.0", node: "22.19.0" } })
+
+    return Effect.gen(function* () {
+      w.useNode("20.20.2")
+      w.install("/usr/local/lib/node_modules/plugged/cli.js", "1.4.9")
+      assert.strictEqual((yield* harnessGet("plugged")).upgrade?.type, "unknown")
+
+      w.addNode24()
       assert.strictEqual((yield* harnessGet("plugged")).upgrade?.type, "run")
     }).pipe(Effect.provide(w.layer))
   })

@@ -312,7 +312,7 @@ export const make = Effect.gen(function* () {
     })
 
   const [loginShellEnv, forgetLoginShellEnv] = yield* Effect.cachedInvalidateWithTTL(
-    LoginShell.environment(loginShell).pipe(Effect.provide(pinned)),
+    LoginShell.environment(loginShell, { PATH: undefined }).pipe(Effect.provide(pinned)),
     Duration.infinity,
   )
 
@@ -399,11 +399,8 @@ export const make = Effect.gen(function* () {
     { capacity: CACHE_CAPACITY, timeToLive: () => Duration.zero },
   )
 
-  const version = Effect.fn("Harness.version")(function* (id: string) {
-    const definition = harnesses.find(id)
-
-    if (definition === undefined) return undefined
-    const stamp = yield* stampOf(definition.binary)
+  const installed = Effect.fn("Harness.installed")(function* ({ id, binary: name, version }: HarnessDefinition) {
+    const stamp = yield* stampOf(name)
 
     if (stamp === "") return undefined
     const binary = stamp.slice(0, stamp.lastIndexOf(":"))
@@ -413,9 +410,24 @@ export const make = Effect.gen(function* () {
     current.delete(id)
     const found = yield* Cache.get(versions, binary)
 
-    if (found !== undefined && !isOutdated(found, definition.version?.min)) current.set(id, { stamp, version: found })
+    if (found !== undefined && !isOutdated(found, version?.min)) current.set(id, { stamp, version: found })
 
     return found
+  })
+
+  const version = Effect.fn("Harness.version")(function* (id: string) {
+    const definition = harnesses.find(id)
+
+    if (definition === undefined) return undefined
+    const found = yield* installed(definition)
+
+    if (found !== undefined && !isOutdated(found, definition.version?.min)) return found
+    const before = runPath
+    const login = LoginShell.valueIn(yield* refreshLoginShellEnv, "PATH")
+
+    if (login !== undefined) widenTo(login)
+
+    return runPath === before ? found : yield* installed(definition)
   })
 
   const nodeIsTooOldFor = Effect.fn("Harness.nodeIsTooOldFor")(function* ({ version }: HarnessDefinition) {
