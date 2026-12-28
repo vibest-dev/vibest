@@ -27,7 +27,7 @@ use vibest_state::watch::{
     sessions_read, statuses_read, with_inventory,
 };
 
-use crate::bundled::{InstallKind, VibestHost, is_older};
+use crate::bundled::{InstallKind, Probe, VibestHost, can_update_vibest, is_older};
 
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
@@ -378,10 +378,9 @@ impl Live {
         let probe_host = host.clone();
         let installed = tokio::task::spawn_blocking(move || probe_host.probe_installed())
             .await
-            .ok()
-            .flatten();
+            .unwrap_or(Probe::Unknown);
         match (installed, bundled) {
-            (None, Some(_)) => {
+            (Probe::Missing, Some(_)) => {
                 self.snapshot.problem = Some(Problem::SettingUp);
                 self.snapshot.state.note.clear();
                 self.send();
@@ -399,7 +398,7 @@ impl Live {
                     }
                 }
             }
-            (Some(local), Some(bundled))
+            (Probe::Installed(local), Some(bundled))
                 if local.kind == InstallKind::InstallSh
                     && local.version.as_deref().is_some_and(|v| is_older(v, &bundled)) =>
             {
@@ -433,9 +432,12 @@ impl Live {
             Some(ping) => ping.command.clone(),
             None => self.client.server_ping().await.ok().and_then(|ping| ping.command),
         };
-        tokio::task::spawn_blocking(move || host.classify_running(command.as_deref()) == InstallKind::InstallSh)
-            .await
-            .unwrap_or(false)
+        tokio::task::spawn_blocking(move || {
+            let installed = host.probe_installed();
+            can_update_vibest(host.bundled_version(), command.as_deref(), &installed)
+        })
+        .await
+        .unwrap_or(false)
     }
 
     async fn outdated_connected_problem(&self) -> Option<Problem> {
