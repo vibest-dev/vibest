@@ -16,9 +16,10 @@ on:
 permissions:
   contents: read
 
-# One build at a time for each branch. Of the pushes that come meanwhile only the newest is built after it.
+# One build at a time for each branch. Of the pushes that come meanwhile only the newest is built after it. A retry has a
+# group of its own: in the branch's it would take the place of the newest that waits.
 concurrency:
-  group: desktop-app-${{ github.ref }}
+  group: desktop-app-${{ github.run_attempt == '1' && github.ref || github.run_id }}
 
 env:
   ZIG_VERSION: 0.16.0
