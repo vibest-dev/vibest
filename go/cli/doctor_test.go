@@ -425,20 +425,31 @@ func TestDoctorCountsMissingHarnessesAsOneIssueUntilOneIsInstalled(t *testing.T)
 	}
 	const missing = `{"type":"missing","message":"not on PATH"}`
 	const outdated = `{"type":"outdated","message":"pi 0.1.0 is too old","update":["vibest","harness","upgrade","pi"]}`
-	for _, c := range []struct{ pi, lines, verdict string }{
-		{missing, "- pi: not installed. Fix: curl -fsSL https://pi.dev/install.sh | sh\n- mine: not installed. Fix: install mine so that mine is on PATH", "✘ 1 issue: no coding agent is installed (one is enough). Run the Fix lines above."},
-		{outdated, "- pi: pi 0.1.0 is too old. Fix: vibest harness upgrade pi\n- mine: not installed (optional)", "✘ 1 issue: pi is outdated. Run the Fix lines above."},
+	const install = "curl -fsSL https://pi.dev/install.sh | sh"
+	for _, c := range []struct {
+		pi             string
+		saved          *string
+		lines, verdict string
+		issue          doctorIssue
+	}{
+		{missing, nil, "- pi: not installed. Fix: " + install + "\n- mine: not installed. Fix: install mine so that mine is on PATH", "✘ 1 issue: no coding agent is installed (one is enough). Run the Fix lines above.", doctorIssue{Subject: "harnesses", Message: "no coding agent is installed", Fix: "install one of them"}},
+		{missing, new("pi"), "- pi: not installed. Fix: " + install + "\n- mine: not installed (optional)", "✘ 1 issue: pi is not installed. Run the Fix lines above.", doctorIssue{Subject: "pi", Message: "not installed", Fix: install}},
+		{outdated, nil, "- pi: pi 0.1.0 is too old. Fix: vibest harness upgrade pi\n- mine: not installed (optional)", "✘ 1 issue: pi is outdated. Run the Fix lines above.", doctorIssue{Subject: "pi", Message: "pi 0.1.0 is too old", Fix: "vibest harness upgrade pi"}},
 	} {
 		client := userClient(startScriptedServer(t, testkit.TempDir(t), func(_, _, _ string) (int, string) {
 			return 200, `{"data":[` + row("pi", c.pi) + "," + row("mine", missing) + `],"cursor":{}}`
 		}))
 		report := newDoctorReport(unitHome)
+		report.Defaults.Harness = c.saved
 		report.checkHarnesses(client, nil, true)
 		if got := strings.Join(report.harnessLines, "\n"); got != c.lines {
 			t.Fatal(got)
 		}
 		if got := report.verdict(); got != c.verdict {
 			t.Fatal(got)
+		}
+		if len(report.Issues) != 1 || report.Issues[0] != c.issue {
+			t.Fatalf("%+v", report.Issues)
 		}
 	}
 }

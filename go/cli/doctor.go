@@ -350,21 +350,23 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 	}
 	group.Wait()
 	anyReady := slices.ContainsFunc(checked, func(harness harnessCheck) bool { return harness.info.State == "ready" })
-	anyInstalled := slices.ContainsFunc(checked, func(harness harnessCheck) bool { return harness.info.State != "missing" })
+	isDefault := func(harness harnessCheck) bool {
+		return r.Defaults.Harness != nil && *r.Defaults.Harness == harness.info.ID
+	}
+	anyChosen := slices.ContainsFunc(checked, func(harness harnessCheck) bool { return harness.info.State != "missing" || isDefault(harness) })
 	for _, harness := range checked {
 		r.Harnesses = append(r.Harnesses, harness.info)
-		isDefault := r.Defaults.Harness != nil && *r.Defaults.Harness == harness.info.ID
-		enough := anyReady || anyInstalled && harness.info.State == "missing"
-		if enough && !isDefault && harness.optional != "" {
+		enough := anyReady || anyChosen && harness.info.State == "missing"
+		if enough && !isDefault(harness) && harness.optional != "" {
 			r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": "+harness.optional)
 			continue
 		}
 		r.harnessLines = append(r.harnessLines, "- "+harness.info.ID+": "+withFix(harness.text, harness.info.Fix))
-		if anyInstalled && harness.problem != "" {
+		if anyChosen && harness.problem != "" {
 			r.problem(harness.info.ID+" "+harness.problem, doctorIssue{Subject: harness.info.ID, Message: harness.text, Fix: harness.info.Fix})
 		}
 	}
-	if len(checked) > 0 && !anyInstalled {
+	if len(checked) > 0 && !anyChosen {
 		r.problem("no coding agent is installed (one is enough)", doctorIssue{Subject: "harnesses", Message: "no coding agent is installed", Fix: "install one of them"})
 	}
 	return usable
