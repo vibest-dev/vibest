@@ -461,6 +461,7 @@ pub fn unread_tone(is_away: bool, p: &Palette) -> Color {
 /// What a page of the panel says when it has nothing to show.
 pub fn pane_text(words: &str, tone: Color) -> El {
     col()
-        .padding(EDGE)
+        .px(SPACING_4)
+        .py(EDGE)
         .child(selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()))
 }

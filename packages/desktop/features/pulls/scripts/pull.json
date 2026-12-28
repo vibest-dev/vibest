@@ -90,6 +90,7 @@
     "any(.elements[]; .key == \"pull-section-Description\")",
     "any(.elements[]; (.text // \"\") | contains(\"it counts them now\"))",
     "any(.elements[]; .key == \"tab-file-:https://github.com/acme/vibest/pull/31\")",
-    "any(.elements[]; (.text // \"\") | contains(\"fix/cart\"))"
+    "any(.elements[]; (.text // \"\") | contains(\"fix/cart\"))",
+    "[.elements[] | select(.key == \"pull-state\" or .key == \"pull-section-Description\" or (.text == \"Include discounts in the cart total\" and .textStyle.size == 18)) | .rect[0] | round] | length == 3 and (unique | length == 1)"
   ]
 }

@@ -36,7 +36,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
             Some(problem) => pane_text(&problem, unread_tone(app, &at.environment_id, &p)),
             None => pane_text("Loading issue…", p.muted_foreground),
         };
-        return col().w_full().px(EDGE).child(bar(&k)).child(words);
+        return col().w_full().child(bar(&k).px(EDGE)).child(words);
     };
     let edited = issues.rename.as_ref();
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {

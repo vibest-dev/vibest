@@ -26,6 +26,7 @@ pub fn view(id: PageId, page: &FilesPage, k: &Kit, p: &Palette) -> El {
     let parts = page.crumbs().into_iter().enumerate();
     row()
         .key("file-path")
+        .ml(-INLINE_GAP_TIGHT)
         .grow(1.0)
         .shrink()
         .min_w(0.0)

@@ -22,8 +22,8 @@ use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4, TEXT_LG_SEMIBOLD,
-    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -134,9 +134,10 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
         column.h_full().min_w(0.0).child(bar)
     };
     let list = column("list", col().gap(SECTION_GAP).children(list));
+    // The words of the rows stand on the line of the page, their ground around them.
     let list = match detail {
-        None => list.grow(1.0).shrink(),
-        Some(_) => list.w(LIST_WIDTH),
+        None => list.grow(1.0).shrink().mx(-LIST_ROW_PADDING),
+        Some(_) => list.w(LIST_WIDTH).ml(-LIST_ROW_PADDING),
     };
     let detail = detail.map(|detail| column("detail", readable(col().child(detail))).grow(1.0).shrink());
     row()

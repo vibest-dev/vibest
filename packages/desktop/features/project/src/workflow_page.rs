@@ -59,7 +59,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
             Some(why) => pane_text(why, unread_tone(app, &at.environment_id, &p)),
             None => pane_text("Loading workflow…", p.muted_foreground),
         };
-        return col().w_full().px(EDGE).child(bar(&k)).child(words);
+        return col().w_full().child(bar(&k).px(EDGE)).child(words);
     };
     let page = Page {
         app,

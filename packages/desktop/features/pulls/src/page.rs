@@ -116,6 +116,7 @@ fn header(
     row()
         .w_full()
         .h(SIZE_TOOLBAR)
+        .pl(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
         .child(badge.key("pull-state"))
@@ -214,7 +215,7 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
             false => tab,
         }
     });
-    row()
+    let row = row()
         .key(id.key(SECTION_ROW))
         .role("tablist")
         .label("Pull request")
@@ -222,7 +223,8 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
         .w_full()
         .gap(INLINE_GAP_TIGHT)
         .scroll_x()
-        .children(tabs)
+        .children(tabs);
+    col().w_full().pl(CONTROL_INSET_X).child(row)
 }
 
 fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p: &Palette) -> El {

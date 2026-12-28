@@ -83,6 +83,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_press(|app: &mut App| with_page(app, LibraryPage::refresh));
     let title = row()
         .w_full()
+        .pl(LIST_ROW_PADDING)
         .center_y()
         .justify_between()
         .child(text("Recent files").font(TEXT_SM_MEDIUM).color(p.foreground))
@@ -94,7 +95,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let message = (!message.is_empty()).then(|| {
         let words = text(message).font(TEXT_SM).color(tone).wrap().w_full();
-        vibest_ui::prose::selectable(words).key("library-message")
+        let words = vibest_ui::prose::selectable(words).key("library-message");
+        col().w_full().px(LIST_ROW_PADDING).child(words)
     });
     let cards: Vec<El> = recent_files(entries)
         .into_iter()

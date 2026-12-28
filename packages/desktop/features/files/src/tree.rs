@@ -263,8 +263,9 @@ pub fn view(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
         }
         return page.child(found(id, &files.tree, folder, k, p));
     }
+    let alone = |note: El| col().w_full().px(EDGE).child(note);
     if let Some(why) = folder.problem().filter(|_| folder.root().cwd.is_some()) {
-        return page.child(unread(app, folder, why, p).key("files-message"));
+        return page.child(alone(unread(app, folder, why, p).key("files-message")));
     }
     let message = match folder.entries("") {
         _ if folder.root().cwd.is_none() => no_folder(&app[&STORE]).unwrap_or_else(|| "No folder".into()),
@@ -273,11 +274,11 @@ pub fn view(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
         Some(_) => {
             let cut = folder
                 .is_cut()
-                .then(|| note("File list limited to 500 entries per folder", p));
+                .then(|| alone(note("File list limited to 500 entries per folder", p)));
             return page.child(all(app, id, k, p)).children(cut);
         }
     };
-    page.child(note(&message, p).key("files-message"))
+    page.child(alone(note(&message, p).key("files-message")))
 }
 
 fn modes(id: PageId, tree: &FileTree, k: &Kit) -> El {
@@ -302,13 +303,12 @@ fn modes(id: PageId, tree: &FileTree, k: &Kit) -> El {
 
 fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -> El {
     let title = match tree.searching {
-        false => text("workspace")
-            .font(TEXT_XS)
-            .color(p.muted_foreground)
-            .truncate()
+        false => row()
             .grow(1.0)
             .shrink()
-            .min_w(0.0),
+            .min_w(0.0)
+            .pl(LIST_ROW_PADDING)
+            .child(text("workspace").font(TEXT_XS).color(p.muted_foreground).truncate()),
         true => {
             let close =
                 icon_button(&icons::X, "Close search", false).on_press(move |app: &mut App| end_search(app, id));

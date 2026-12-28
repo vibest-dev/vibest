@@ -17,7 +17,8 @@ use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
 use vibest_ui::style::{
-    INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_XS,
+    BUTTON_XS_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE, SPACING_4,
+    TEXT_LG_SEMIBOLD, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -90,6 +91,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         says.key("start-says")
     });
     let choices = row()
+        .ml(-BUTTON_XS_PADDING)
         .gap(INLINE_GAP_TIGHT)
         .children((!view.harnesses.is_empty()).then(|| harness_picker(app, group, chosen.as_deref(), &k)))
         .children(role_picker(app, group, &k))

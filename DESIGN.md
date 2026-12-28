@@ -357,12 +357,15 @@ Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts
 The steps of `spacing`, and nothing between them.
 
 - The pane frame (`pane.frame`) is `1` between panes and around the window. Its resize handle spans `2` across the gap.
-  Sidebar rows and cards leave `1.5` on both sides. What stands in a pane begins `2` from its edge; a page to read begins `4`.
+  Sidebar rows and cards leave `1.5` on both sides. What stands in a pane begins `2` from its edge; words, and all of a page to
+  read, begin `4`.
 - `1` between controls of one group and between rows with a fill, `2` between icon and word and between cards, `4` between
   parts, `6` between groups of a page.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
 - Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text.
-- What stands under each other shares its left edge: in the chat the icon of a step begins where the answer begins.
+- What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
+  chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
+  under the pointer hangs out by its padding, so that its word or icon is on the edge.
 
 ## Elevation & Depth
 
