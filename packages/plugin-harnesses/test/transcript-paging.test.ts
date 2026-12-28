@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { BotMessages } from "@vibest/core/bot/messages"
 import { Bus } from "@vibest/core/bus"
 import { type ReadRange, textFiles } from "@vibest/core/fakes/files"
 import { harnessLayer, PI } from "@vibest/core/fakes/harnesses"
@@ -121,6 +122,7 @@ const transcriptOf = (harness: LoadedHarness) =>
           environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
           executionsSince: (_, since) =>
             Effect.sync(() => turns.filter(({ endedAt }) => endedAt === null || endedAt >= since)),
+          getSession: () => Effect.succeed(undefined),
           sessionIdentity: () =>
             Effect.succeed({
               id: S,
@@ -132,6 +134,7 @@ const transcriptOf = (harness: LoadedHarness) =>
               parentSessionId: null,
             }) as never,
         }),
+        Layer.mock(BotMessages.Service, {}),
         Layer.mock(InboxStore.Service, { handedIn: () => Effect.succeed([]) }),
         Layer.mock(Attachments.Service, {}),
         Layer.mock(Harnesses.Service, { all: [harness], find: () => harness }),

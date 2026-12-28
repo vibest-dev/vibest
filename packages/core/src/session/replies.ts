@@ -4,6 +4,7 @@ import type { Detail, HarnessId } from "@vibest/schema/session"
 import type { SubscriptionLimit } from "@vibest/schema/subscription"
 import { Effect, Option, Schema } from "effect"
 
+import { BotText } from "../bot/text.ts"
 import { sameEnvironment } from "../database/rows.ts"
 import { pulls } from "../harness/registry.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -61,14 +62,20 @@ export const sessionEnvelope = (
   message: string,
   {
     environmentId,
+    bot,
     attachments = [],
-  }: { readonly environmentId?: string | undefined; readonly attachments?: ReadonlyArray<string> } = {},
+  }: {
+    readonly environmentId?: string | undefined
+    readonly bot?: string | undefined
+    readonly attachments?: ReadonlyArray<string>
+  } = {},
 ) =>
   envelope(
     "vibest-agent-message",
     [
       ["session-id", id],
       ...(environmentId === undefined ? [] : ([["environment-id", environmentId]] as const)),
+      ...(bot === undefined ? [] : ([["bot", BotText.toldOf(bot, id)]] as const)),
       ...attachments.map((file) => ["attachment", file] as const),
     ],
     ["message", message],
@@ -97,7 +104,7 @@ export const linkedList = (targets: ReadonlyArray<{ readonly id: string; readonl
 
 export const noticeEnvelope = (message: string) => envelope("vibest-message", [], ["message", message])
 
-export const envelopeOf = (sender: Actor, message: string, local: Environment.Id) => {
+export const envelopeOf = (sender: Actor, message: string, local: Environment.Id, bot?: string) => {
   switch (sender.type) {
     case "user":
       return message
@@ -108,6 +115,7 @@ export const envelopeOf = (sender: Actor, message: string, local: Environment.Id
     case "session":
       return sessionEnvelope(sender.sessionId, message, {
         environmentId: sameEnvironment(sender, local) ? undefined : sender.environmentId,
+        bot,
       })
   }
 }

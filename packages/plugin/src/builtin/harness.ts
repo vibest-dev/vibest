@@ -10,6 +10,7 @@ import type { Transform } from "./registration.ts"
 export interface LaunchInput {
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
+  readonly memoryDir?: string | undefined
   readonly systemPrompt: string
   readonly provider: string | null
   readonly model: string | null

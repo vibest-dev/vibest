@@ -11,6 +11,7 @@ import type { SqlClient, Statement } from "effect/sql"
 import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
 import {
+  BOT_RUNTIME,
   type InboxSql as InboxColumns,
   localSessionOf,
   type NewInboxRow,
@@ -18,15 +19,17 @@ import {
   sendingSession,
   toInbox,
 } from "../database/rows.ts"
-import { queueForRemote, sessionActorOf } from "../remote/sql.ts"
+import { actorOf, queueForRemote, sessionActorOf, sessionNamed } from "../remote/sql.ts"
 import { envelopeOf, noticeEnvelope } from "../session/replies.ts"
-import { isLiveSession, markSeen, nearestAlive, openExecution } from "../session/sql.ts"
+import { isLiveSession, markSeen, nearestAlive, nextExecutionId, openExecution } from "../session/sql.ts"
 import { newestStep, taskMessages } from "../workflow/sql.ts"
 import { holds } from "./spill.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
 export const HANDOFF_REQUEST = "handoff:"
+
+export const AUTOMATION_REQUEST = "aut:"
 
 export const handoffNotice = (sql: SqlClient.SqlClient) => sql`coalesce(
   m.sender_type = 'vibest' AND m.request_id = ${HANDOFF_REQUEST} || m.enqueued_at
@@ -40,8 +43,13 @@ export const inboxWhere = (
   order: Statement.Fragment = sql`m.id`,
 ) =>
   sql<
-    InboxColumns & { readonly handoff: number; readonly enqueuedAt: number }
-  >`SELECT m.id, m.recipient_session_id AS session_id,
+    InboxColumns & {
+      readonly handoff: number
+      readonly enqueuedAt: number
+      readonly requestId: string | null
+      readonly executionId: number | null
+    }
+  >`SELECT m.id, m.recipient_session_id AS session_id, m.request_id, m.recipient_execution_id AS execution_id,
       m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title, m.source_environment_id,m.sender_environment_name, m.sender_plugin, m.text,
       m.status, m.delivery, m.enqueued_at, ${handoffNotice(sql)} AS handoff
     FROM inbox m WHERE ${where} ORDER BY ${order}`.pipe(
@@ -52,11 +60,28 @@ export const inboxWhere = (
             ...row,
             handoff: rows[index]?.handoff === 1,
             enqueuedAt: rows[index]!.enqueuedAt,
+            requestId: rows[index]!.requestId,
+            executionId: rows[index]!.executionId,
           })),
         ),
       ),
     ),
   )
+
+export const whoseWords = ({
+  sender,
+  recipient,
+  requestId,
+}: Pick<InboxRow, "sender" | "recipient"> & { readonly requestId: string | null }) => {
+  if (requestId?.startsWith(AUTOMATION_REQUEST)) return "nobody"
+
+  if (sender.type === "user") return "user"
+
+  return sender.type === "session" && sender.sessionId === recipient ? "bot" : "nobody"
+}
+
+export const isInTurn = ({ status, executionId }: Pick<InboxRow, "status"> & { readonly executionId: number | null }) =>
+  executionId !== null && (status === "delivered" || status === "delivering")
 
 export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
   inboxWhere(sql, sql`m.recipient_session_id = ${recipient} AND ${sql.in("m.id", ids)}`)
@@ -328,12 +353,14 @@ export const queueSend = (
   Effect.gen(function* () {
     const local = yield* pinnedOwner(sql)
     const session = localSessionOf(sender, local)
+    const named = session === undefined ? undefined : yield* sessionNamed(sql, session)
+    const bot = session !== recipient && named?.runtime === BOT_RUNTIME ? named.title : undefined
 
     const id = yield* queueInbox(sql, publish, {
       senderExecution: session === undefined ? undefined : yield* openExecution(sql, session),
       recipient,
-      sender: session === undefined ? sender : yield* sessionActorOf(sql, session, local),
-      text: envelopeOf(sender, answers === undefined ? text : answer(answers, text), local),
+      sender: session === undefined ? sender : actorOf(session, local, named),
+      text: envelopeOf(sender, answers === undefined ? text : answer(answers, text), local, bot),
       request,
       delivery,
     })
@@ -341,9 +368,37 @@ export const queueSend = (
     if (answers !== undefined)
       yield* resolveOpenAttention(sql, publish, sql`id = ${answers.attentionId}`, "replied", sender)
 
-    if (sender.type === "user") yield* markSeen(sql, publish, recipient)
+    const byItself =
+      request?.startsWith(AUTOMATION_REQUEST) === true && (yield* sessionNamed(sql, recipient))?.runtime === BOT_RUNTIME
+
+    if (sender.type === "user" && !byItself) yield* markSeen(sql, publish, recipient)
 
     return (yield* inboxIn(sql, recipient, [id]))[0]!
+  })
+
+export const sayToUser = (
+  sql: SqlClient.SqlClient,
+  publish: Bus.Interface["publish"],
+  bot: string,
+  text: string,
+  request?: string,
+) =>
+  Effect.gen(function* () {
+    const sender = yield* sessionActorOf(sql, bot, yield* pinnedOwner(sql))
+    const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
+
+    if (before !== undefined) return
+    const execution = (yield* nextExecutionId(sql, bot)) - 1
+
+    const messageId = yield* queueInbox(sql, publish, {
+      recipient: bot,
+      sender,
+      senderExecution: execution,
+      text,
+      request,
+    })
+
+    yield* publish(SessionEvent.InboxDelivered, { sessionId: bot, messageId, recipientExecutionId: execution })
   })
 
 const noticeTo = (sql: SqlClient.SqlClient, publish: Bus.Interface["publish"], recipient: string, content: string) =>

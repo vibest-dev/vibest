@@ -14,6 +14,8 @@ const (
 	shortHereRow = `{"sessionId":"ses_1","parentSessionId":null,"title":"Main","harness":"claude","execution":{"outcome":null,"summary":""},"state":"running"}`
 	shortPeerRow = `{"environmentId":"` + peerEnvironmentID + `","sessionId":"ses_2","parentSessionId":"ses_1","title":"Tests","harness":"pi","execution":{"outcome":"completed","summary":"Tests pass"},"state":"open"}`
 
+	botHereRow = `{"sessionId":"ses_1","projectId":"prj_1","activeAt":0,"title":"Main","harness":"claude","execution":{"outcome":null,"summary":""},"state":"running"}`
+
 	pageEnd   = `],"cursor":{"next":"c2"},"environments":[]}`
 	issueHead = `{"issue":{"issueId":"iss_1","projectId":"prj_1","number":1,"title":"Ship","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":2},"sessions":[`
 )
@@ -36,6 +38,7 @@ func TestAnAgentReadsShortSessionsAndAPersonOrFullReadsThemWhole(t *testing.T) {
 			{c.args, []string{"VIBEST_SESSION_ID=ses_1"}, []*mockStep{ok200(c.whole), ok200(localEnvironments)}, c.short},
 			{append(c.args[:len(c.args):len(c.args)], "--full"), []string{"VIBEST_SESSION_ID=ses_1"}, []*mockStep{ok200(c.whole)}, c.whole},
 			{c.args, nil, []*mockStep{ok200(c.whole)}, c.whole},
+			{[]string{"ls"}, []string{"VIBEST_SESSION_ID=ses_1", "VIBEST_BOT=1"}, []*mockStep{ok200(`{"data":[` + hereRow + pageEnd), ok200(localEnvironments)}, `{"data":[` + botHereRow + pageEnd},
 		} {
 			h := newHarness(t, false)
 			server := spawnScriptedServer(t, h.sock, run.steps...)

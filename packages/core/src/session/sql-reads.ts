@@ -58,6 +58,7 @@ const Identity = Schema.Struct({
   harness: Schema.String,
   harnessSessionId: Schema.NullOr(Schema.String),
   parentSessionId: SessionRow.fields.parentSessionId,
+  runtime: Schema.String,
 })
 
 const decodeIdentity = Schema.decodeSync(Schema.UndefinedOr(Identity))
@@ -214,6 +215,19 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
         ORDER BY id`.pipe(Effect.orDie),
   ),
 
+  latestExecutions: Effect.fn("SessionStore.latestExecutions")(
+    (id: string, limit: number, before = Number.MAX_SAFE_INTEGER) =>
+      sql<{
+        executionId: number
+        allocatedAt: number
+        endedAt: number | null
+        outcome: ExecutionOutcome | null
+        failure: string | null
+      }>`SELECT id AS "executionId", allocated_at, ended_at, outcome, failure FROM execution
+        WHERE session_id = ${id} AND outcome IS NOT 'not_started' AND id < ${before}
+        ORDER BY id DESC LIMIT ${limit}`.pipe(Effect.orDie),
+  ),
+
   earlierInDirectory: Effect.fn("SessionStore.earlierInDirectory")((id: string) =>
     sql<{ id: string }>`SELECT o.id FROM session o JOIN session s ON s.id = ${id}
         WHERE o.id != s.id AND o.directory = s.directory AND s.directory != ''
@@ -332,7 +346,8 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
     sql<typeof Identity.Encoded>`SELECT a.id, a.project_id, a.agent, a.directory,
           coalesce(p.harness, '') AS harness,
           p.harness_session_id,
-          a.parent_session_id
+          a.parent_session_id,
+          a.runtime
         FROM session a
         LEFT JOIN process p ON p.session_id = a.id AND p.id = a.process_id
         WHERE a.id = ${id}`.pipe(

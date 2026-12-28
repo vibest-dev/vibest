@@ -42,6 +42,7 @@ export class Layout extends Context.Service<
     readonly projects: string
     readonly config: string
     readonly plugins: string
+    readonly bots: string
     readonly mcpConfig: string
     readonly secrets: string
     readonly secretKey: string
@@ -52,6 +53,7 @@ export class Layout extends Context.Service<
     readonly heap: string
     readonly scratchRoot: string
     readonly allocationWorktree: (repository: string, name: string) => string
+    readonly bot: (name: string) => string
     readonly project: (projectId: string) => string
     readonly artifacts: (projectId: string) => string
     readonly sessionFolder: (projectId: string, sessionId: string) => string
@@ -72,6 +74,7 @@ export class Layout extends Context.Service<
       const resolvedScratch = scratchRoot ?? path.join(tmp, uid === undefined ? "vibest" : `vibest-${uid}`)
       const worktrees = path.join(home, "worktrees")
       const projects = path.join(home, ProjectFolder.projects)
+      const bots = path.join(home, "bots")
 
       return Layout.of({
         home,
@@ -85,6 +88,7 @@ export class Layout extends Context.Service<
         projects,
         config: path.join(home, "vibest.json"),
         plugins: path.join(home, "plugins"),
+        bots,
         mcpConfig: path.join(home, "mcp.json"),
         secrets: path.join(home, "secrets.enc"),
         secretKey: path.join(home, "secrets.key"),
@@ -95,6 +99,7 @@ export class Layout extends Context.Service<
         heap: path.join(home, "heap"),
         scratchRoot: resolvedScratch,
         allocationWorktree: (repository, name) => inside(path, worktrees, repository, name),
+        bot: (name) => inside(path, bots, name),
         project: (projectId) => inside(path, projects, projectId),
         artifacts: (projectId) => inside(path, projects, projectId, ProjectFolder.artifacts),
         sessionFolder: (projectId, sessionId) => inside(path, projects, projectId, ProjectFolder.sessions, sessionId),

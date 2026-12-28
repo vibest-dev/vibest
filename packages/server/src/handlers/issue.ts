@@ -11,7 +11,7 @@ import { Routing } from "./remote.ts"
 
 export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, readProject, actor } = yield* CallerChecks.Service
+    const { project: scope, projectToRead, actor } = yield* CallerChecks.Service
     const issues = yield* IssueStore.Service
     const listing = yield* Listing.Service
     const remote = yield* Remote.Service
@@ -34,7 +34,7 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
       )
       .handle("issue.list", ({ query }) =>
         Effect.gen(function* () {
-          const project = yield* readProject
+          const project = yield* projectToRead
           const page = yield* pageRequest(query)
 
           const rows = yield* issues.list(project?.id, query.status, page)
@@ -44,7 +44,7 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
       )
       .handle("issue.get", ({ params }) =>
         Effect.gen(function* () {
-          const project = yield* readProject
+          const project = yield* projectToRead
 
           const issue =
             project === undefined

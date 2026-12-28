@@ -126,7 +126,7 @@ command line) and `remote` (another environment).
 A session sends only to sessions it has a directed link to (`session_edge`, initialized bidirectionally with its creator
 and extended with `vibest run --from/--to/--with` or `vibest session link`, never to itself); when the creator it names has ended,
 vibestd hands the message to the nearest session above it that is still running, locally or back to its origin, and when none
-is left the send is refused (the user reads the last reply). It manages (interrupts, stops, archives) the sessions whose nearest
+is left the send is refused (the user reads the last reply). A [bot](../features/bot.md#bot8-a-bot-and-a-projects-conversation-write-to-each-other) also sends to a main conversation of another project without a link, and its first message makes one. It manages (interrupts, stops, archives) the sessions whose nearest
 living creator it is.
 
 A Project may have several root sessions. Opening one holds the Project's lock while it checks and records the start, so two reopens of the

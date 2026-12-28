@@ -265,6 +265,19 @@ describe("Claude plugin requests", () => {
     assert.deepStrictEqual(h.requests, [])
   })
 
+  it("for a bot it only guards: vibestd hears the rest from the program itself", async () => {
+    const h = host({ ...SESSION, VIBEST_BOT: "1" })
+    h.state.answer = () => ({ status: 200, body: { deny: "no" } })
+    await h.start()
+    await h.turnStart("a message", "t1")
+    assert.deepStrictEqual(await h.preTool({ tool: "Bash", command: "ls", tool_use_id: "t1" }), { deny: "no" })
+    assert.deepInclude(await h.judge({ decision: "allow" }), { classified: 1 })
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await h.tick()
+    assert.deepStrictEqual(h.paths(), ["/api/hook/claude/guard"])
+    assert.deepStrictEqual(h.requests.length, 1, "nor does it wait for messages")
+  })
+
   it("a session reports its execution end and the person's prompt", async () => {
     const h = host(WORKER)
     await h.start()

@@ -4,7 +4,7 @@ import { harnessIdOf } from "@vibest/core/database/rows"
 import { Route } from "@vibest/core/dispatch/route"
 import { Edges } from "@vibest/core/environment/edges"
 import { Environments } from "@vibest/core/environment/environments"
-import { Remote } from "@vibest/core/environment/remote"
+import { ListScope, Remote } from "@vibest/core/environment/remote"
 import { Harnesses, pulls } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
 import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
@@ -76,6 +76,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       actorOf,
       sessionInOwnProject,
       userOnly,
+      isBotCalling,
+      mayStartAgents,
     } = yield* CallerChecks.Service
 
     const { reach, listScope } = yield* Routing
@@ -234,11 +236,16 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const page = yield* pageRequest({ limit, cursor })
 
           if (cursor !== undefined && sessionTie(page.after) === undefined) return yield* new InvalidCursor({ cursor })
+          const bot = yield* isBotCalling
           const project = yield* callProject
-          const reached = yield* listScope(allProjects === true ? undefined : project)
+          const reached = bot ? ListScope.All() : yield* listScope(allProjects === true ? undefined : project)
 
-          const filter = { stopped, archived }
-          const away = yield* remoteService.list(reached, filter, { limit: page.limit, cursor })
+          const filter = bot ? { stopped: true, archived: false, main: true } : { stopped, archived }
+
+          const away = bot
+            ? { sessions: [], environments: [], ends: [] }
+            : yield* remoteService.list(reached, filter, { limit: page.limit, cursor })
+
           const local = yield* listing.listed(reached, filter, page)
 
           return {
@@ -266,6 +273,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const c = yield* Caller
 
           if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession({})
+          yield* mayStartAgents("session.run")
 
           if (input.splitSessionId !== undefined && input.runtimeSessionId !== undefined)
             return yield* new Forbidden({
@@ -284,6 +292,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.launch", ({ payload: input }) =>
         Effect.gen(function* () {
+          yield* mayStartAgents("session.launch")
           const prompt = yield* userPrompt("session.launch", input.prompt)
           yield* checkFiles("session.launch", input.files)
           const caller = yield* Caller

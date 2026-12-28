@@ -12,7 +12,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attention", (handlers) =>
   Effect.gen(function* () {
-    const { project: scope, projectOfItem, readProject, actor } = yield* CallerChecks.Service
+    const { project: scope, projectOfItem, projectToRead, actor } = yield* CallerChecks.Service
     const attention = yield* AttentionStore.Service
     const ui = yield* AttentionUi.Service
     const sessions = yield* Session.Service
@@ -63,7 +63,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.list", ({ query }) =>
         Effect.gen(function* () {
-          const project = yield* readProject
+          const project = yield* projectToRead
           const page = yield* pageRequest(query)
 
           const rows = yield* attention.list(project?.id, query.resolved === true, page)

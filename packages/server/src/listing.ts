@@ -1,7 +1,7 @@
 import { AttentionStore } from "@vibest/core/attention/store"
 import { AutomationStore } from "@vibest/core/automation"
 import { type BusEvent } from "@vibest/core/bus"
-import { archived } from "@vibest/core/database/rows"
+import { archived, BOT_RUNTIME } from "@vibest/core/database/rows"
 import { ListScope } from "@vibest/core/environment/remote"
 import { Harness, harnessGet } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -207,7 +207,7 @@ const make = Effect.gen(function* () {
           if (event.type.startsWith("permission.") || event.type.startsWith("form."))
             sessionIds.add(event.data.sessionId)
           passed.push(event)
-        } else if (event.type === "runtime.changed") {
+        } else if (event.type === "runtime.changed" && event.data.runtime !== BOT_RUNTIME) {
           const { environmentId: _, ...status } = event.data
           passed.push(change({ type: "runtime.status", data: status }))
 

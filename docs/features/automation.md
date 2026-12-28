@@ -160,7 +160,8 @@ words as a message, and the turn that reads it belongs to the same run. Pi's dia
 extension only sees the dialog dismissed. Leaving Grok Build's plan mode is refused with Grok's own text. A block that
 no answer can end (a sign-in, a menu of the terminal) ends the execution as failed after three seconds, and the starter
 is told that the run failed. A person who writes to the same agent afterwards starts a new execution, whose questions
-wait for them. `--send-to` and workflow runs are unchanged.
+wait for them. `--send-to` and workflow runs are unchanged, but a bot asks nobody in a turn
+that only `--send-to` started ([BOT4](bot.md#bot4-a-permission-waits-for-the-person)).
 
 Working means an automation's agent asks, reads the refusal, ends its turn by itself and no request is listed; the next
 run is skipped while it works; a question in a later execution that a person started is listed.

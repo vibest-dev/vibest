@@ -7,8 +7,10 @@ import { Clock, Context, Effect, Layer, Option, Result, Schema } from "effect"
 
 import { type AgentMcpScope, sessionMcpScope } from "../agent/mcp-scope.ts"
 import { Agents } from "../agent/registry.ts"
+import { BotText } from "../bot/text.ts"
 import { CodeMode } from "../codemode.ts"
-import { archived } from "../database/rows.ts"
+import { archived, isBot } from "../database/rows.ts"
+import { AUTOMATION_REQUEST } from "../inbox/sql.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
 import { ToolOutput } from "../tool-output.ts"
@@ -88,6 +90,8 @@ export const make = Effect.gen(function* () {
         return yield* new Automation.InvalidError({
           message: `The session that created this automation (${creator}) moved to another project`,
         })
+
+      if (isBot(owner)) return yield* new Automation.InvalidError({ message: BotText.NO_AGENTS })
 
       return target
     }
@@ -180,7 +184,7 @@ export const make = Effect.gen(function* () {
     run: number,
     isCodeAction: boolean,
   ): Effect.fn.Return<DeliveryOutcome, Automation.InvalidError> {
-    const messageId = isCodeAction ? `aut:${info.automationId}:${run}:send` : `aut:${info.automationId}:${run}`
+    const messageId = `${AUTOMATION_REQUEST}${info.automationId}:${run}${isCodeAction ? ":send" : ""}`
 
     if (checked.type === "send") {
       yield* sessions
