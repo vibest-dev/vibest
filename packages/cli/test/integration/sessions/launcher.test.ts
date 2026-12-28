@@ -1,12 +1,12 @@
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
+import { runInput, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { harnessIdOf, terminalOf } from "@vibest/core/database/rows"
 import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY, CLAUDE, GROK, PI, PULLING_CLAUDE } from "@vibest/core/fakes/harnesses"
-import { untilVirtual } from "@vibest/core/fakes/observe"
+import { until, untilVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Harness } from "@vibest/core/harness"
@@ -244,8 +244,10 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const started = (yield* fake.callsTo("run")).at(-1)
       assert.include(started?.argv ?? [], "pi")
-      assert.include(started?.env ?? [], `PATH=${yield* (yield* Harness.Service).path}`)
+      const path = yield* (yield* Harness.Service).path
+      assert.include(started?.env ?? [], `PATH=${path}`)
       const [opened] = yield* fake.callsTo("open")
+      assert.strictEqual(opened?.env.PATH, path)
       assert.strictEqual(opened?.env.DISABLE_AUTO_UPDATE, "true")
     }),
   )
@@ -713,11 +715,26 @@ describe.concurrent("Launcher project near-terminal", () => {
   )
 
   test(
-    "an agent's terminal opens with oh-my-zsh's update question switched off",
+    "an agent's terminal opens with the PATH Harness found its binary on and oh-my-zsh's update question switched off",
     Effect.gen(function* () {
       yield* runWorking(yield* makeRepository)
       const [opened] = yield* (yield* FakeRuntime).callsTo("open")
+      assert.strictEqual(opened?.env.PATH, yield* (yield* Harness.Service).path)
       assert.strictEqual(opened?.env.DISABLE_AUTO_UPDATE, "true")
+    }),
+  )
+
+  test(
+    "an agent's terminal opens with the PATH its run was given",
+    Effect.gen(function* () {
+      const fake = yield* FakeRuntime
+      yield* fake.seedAgent("test/coord")
+      yield* (yield* Session.Service).run({
+        ...(yield* runInput(yield* makeRepository)),
+        env: { PATH: "/theirs:/bin" },
+      })
+      const [opened] = yield* until(fake.callsTo("open"), (calls) => calls.length > 0)
+      assert.strictEqual(opened?.env.PATH, "/theirs:/bin")
     }),
   )
 })

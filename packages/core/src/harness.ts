@@ -109,6 +109,7 @@ export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
   readonly lookUp: (id: string) => Effect.Effect<boolean>
   readonly path: Effect.Effect<string>
+  readonly followLoginShell: Effect.Effect<void>
   readonly loginEnv: (name: string) => Effect.Effect<string | undefined>
   readonly version: (id: string) => Effect.Effect<string | undefined>
   readonly upgrade: (id: string, status: HarnessStatus) => Effect.Effect<HarnessUpgradePlan | undefined>
@@ -311,38 +312,65 @@ export const make = Effect.gen(function* () {
       return undefined
     })
 
-  const [loginShellEnv, forgetLoginShellEnv] = yield* Effect.cachedInvalidateWithTTL(
-    LoginShell.environment(loginShell, { PATH: undefined }).pipe(Effect.provide(pinned)),
-    Duration.infinity,
-  )
+  const widenTo = (login: string) => {
+    runPath = LoginShell.widen(login, runPath)
+  }
 
-  let refreshingLogin: Deferred.Deferred<string> | undefined
+  const fileOn = (dirs: string, binary: string) =>
+    Effect.flatMap(locateOn(dirs, binary), (found) =>
+      found === undefined
+        ? Effect.succeed(undefined)
+        : fs.realPath(found).pipe(Effect.orElseSucceed((): string | undefined => found)),
+    )
 
-  const refreshLoginShellEnv = Effect.suspend(() => {
-    if (refreshingLogin !== undefined) return Deferred.await(refreshingLogin)
-    const deferred = Deferred.makeUnsafe<string>()
-    refreshingLogin = deferred
+  const movedBetween = Effect.fn("Harness.movedBetween")(function* (before: string, now: string) {
+    for (const name of new Set(["node", ...harnesses.all.map(({ binary }) => binary)])) {
+      const found = yield* fileOn(now, name)
 
-    return Effect.forkIn(
-      forgetLoginShellEnv.pipe(
-        Effect.andThen(loginShellEnv),
-        Effect.onExit((exit) =>
-          Effect.sync(() => {
-            if (refreshingLogin === deferred) refreshingLogin = undefined
-          }).pipe(Effect.andThen(Deferred.done(deferred, exit))),
-        ),
-      ),
-      scope,
-    ).pipe(Effect.andThen(Deferred.await(deferred)))
+      if (found !== undefined && found !== (yield* fileOn(before, name))) return true
+    }
+
+    return false
   })
+
+  let answered: string | undefined
+  let asking: Deferred.Deferred<string> | undefined
+
+  const askingLoginShell = Effect.suspend(() => {
+    if (asking !== undefined) return Effect.succeed(asking)
+    const deferred = Deferred.makeUnsafe<string>()
+    asking = deferred
+
+    const answer = Effect.gen(function* () {
+      const env = yield* LoginShell.environment(loginShell, { PATH: undefined })
+      const before = LoginShell.valueIn(answered ?? "", "PATH")
+      answered = env || answered || ""
+      const now = LoginShell.valueIn(answered, "PATH")
+
+      if (before !== undefined && now !== undefined && (yield* movedBetween(before, now))) widenTo(now)
+
+      return answered
+    })
+
+    return answer.pipe(
+      Effect.provide(pinned),
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          asking = undefined
+        }).pipe(Effect.andThen(Deferred.done(deferred, exit))),
+      ),
+      Effect.forkIn(scope),
+      Effect.as(deferred),
+    )
+  })
+
+  const askLoginShell = Effect.flatMap(askingLoginShell, Deferred.await)
+
+  const loginShellEnv = Effect.suspend(() => (answered === undefined ? askLoginShell : Effect.succeed(answered)))
 
   const loginEnv = Effect.fn("Harness.loginEnv")((name: string) =>
     Effect.map(loginShellEnv, (env) => LoginShell.valueIn(env, name)),
   )
-
-  const widenTo = (login: string) => {
-    runPath = LoginShell.widen(login, runPath)
-  }
 
   const onPathFromEnv = (env: Effect.Effect<string>, binary: string, checked?: ReadonlySet<string>) =>
     Effect.flatMap(env, (raw) => {
@@ -367,7 +395,7 @@ export const make = Effect.gen(function* () {
 
   const locatedAfresh = (binary: string) =>
     Effect.flatMap(located(binary), (found) =>
-      found !== undefined ? Effect.succeed(found) : onPathFromEnv(refreshLoginShellEnv, binary),
+      found !== undefined ? Effect.succeed(found) : onPathFromEnv(askLoginShell, binary),
     )
 
   const stampOf = (binary: string) =>
@@ -423,7 +451,7 @@ export const make = Effect.gen(function* () {
 
     if (found !== undefined && !isOutdated(found, definition.version?.min)) return found
     const before = runPath
-    const login = LoginShell.valueIn(yield* refreshLoginShellEnv, "PATH")
+    const login = LoginShell.valueIn(yield* askLoginShell, "PATH")
 
     if (login !== undefined) widenTo(login)
 
@@ -521,6 +549,7 @@ export const make = Effect.gen(function* () {
       }),
     ),
     path: Effect.sync(() => runPath),
+    followLoginShell: Effect.asVoid(askingLoginShell),
     loginEnv,
     version,
     upgrade,

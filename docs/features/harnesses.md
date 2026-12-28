@@ -67,7 +67,12 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 Without any config, `vibest harness ls` lists all five integrations. A binary missing from both vibestd's `PATH` and
 its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
 ([D2](server.md#d2-starting-the-server)); on the first miss Vibest reads it again and keeps it. A lookup by name, such as `vibest harness models <harness>`, checks it again on a miss, so a new
-install works without restarting vibestd. So does bare `vibest` once before it says that no coding agent can start (S69). Remove a definition with `-vibest.harness-<id>` in `plugins`.
+install works without restarting vibestd. So does bare `vibest` once before it says that no coding agent can start (S69), and every start, `vibest doctor` and `vibest harness upgrade` before they say that
+the one found is too old ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)) or does not start: after a change of Node.js the new one is found by itself, unless it was chosen for one shell only (`nvm use` without `nvm alias default`).
+The question goes to a login shell without vibestd's own `PATH`, because nvm keeps a Node.js it finds there.
+When the Node.js changed while the old one was still good enough, the second start of an agent after the change has the new one: each start asks the login shell in the background, never twice at once, and vibestd takes its `PATH` over when `node` or a harness is another file than in the answer before. Before the first
+such answer since vibestd started, the new one comes with vibestd's next start.
+Every terminal Vibest opens starts with the `PATH` the harness was checked on, so what is checked is what opens; the person's shell files run on top of it, and `vibest run --env PATH=…` goes before it. Remove a definition with `-vibest.harness-<id>` in `plugins`.
 
 ## H9. Antigravity (agy)
 

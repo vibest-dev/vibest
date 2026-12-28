@@ -21,7 +21,7 @@ const late: HarnessPlugin.HarnessDefinition = {
   version: { min: "1.0.0" },
 }
 
-const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [late]) => {
+const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [late], startedWith = "/usr/bin:/bin") => {
   const files = new Map<string, number>([["/shipped/late", 0]])
   const login = { path: "/login/bin:/bin", other: "" }
   const versions = new Map<string, string>()
@@ -51,7 +51,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
     Layer.provide(
-      ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/usr/bin:/bin", SHELL: "/bin/zsh" })),
+      ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: startedWith, SHELL: "/bin/zsh" })),
     ),
   )
 
@@ -61,6 +61,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
       files.set(`${dir}/late`, 0)
       versions.set(`${dir}/late`, version)
     },
+    installNode: (dir: string) => files.set(`${dir}/node`, 0),
     loginPath: (path: string) => {
       login.path = path
     },
@@ -73,6 +74,17 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
     askedWith: () => spawner.calls.filter((call) => call.command === "/bin/zsh").map((call) => call.env),
   }
 }
+
+const startedOn = Effect.gen(function* () {
+  yield* startable("late", null)
+  const harness = yield* Harness.Service
+  const path = yield* harness.path
+  yield* harness.followLoginShell
+
+  for (let i = 0; i < 1000; i++) yield* Effect.yieldNow
+
+  return path
+})
 
 describe("harness lookup", () => {
   it.effect("finds a harness installed after vibestd started in a directory only the login shell's PATH has", () => {
@@ -179,6 +191,47 @@ describe("harness lookup", () => {
     return Effect.gen(function* () {
       yield* startable("late", null)
       assert.strictEqual(w.shells(), 0)
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("has the login shell's new Node.js from the second start on, though the old one was good enough", () => {
+    const w = world([late], "/node22/bin:/usr/bin:/bin")
+    w.loginPath("/node22/bin:/usr/bin:/bin")
+    w.installNode("/node22/bin")
+    w.install("/node22/bin")
+
+    return Effect.gen(function* () {
+      assert.strictEqual(yield* startedOn, "/node22/bin:/usr/bin:/bin")
+
+      w.loginPath("/node24/bin:/usr/bin:/bin")
+      w.installNode("/node24/bin")
+      w.install("/node24/bin")
+      assert.strictEqual(yield* startedOn, "/node22/bin:/usr/bin:/bin")
+      assert.strictEqual(yield* startedOn, "/node24/bin:/usr/bin:/bin:/node22/bin")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("keeps the Node.js vibestd was started with while the login shell's own stays the same", () => {
+    const w = world([late], "/node24/bin:/usr/bin:/bin")
+    w.loginPath("/node22/bin:/usr/bin:/bin")
+    w.installNode("/node22/bin")
+    w.installNode("/node24/bin")
+    w.install("/usr/bin")
+
+    return Effect.gen(function* () {
+      for (let start = 0; start < 3; start++) assert.strictEqual(yield* startedOn, "/node24/bin:/usr/bin:/bin")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("asks the login shell once for starts that come while it is asked", () => {
+    const w = world()
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      yield* harness.followLoginShell
+      yield* harness.followLoginShell
+      assert.strictEqual(yield* harness.loginEnv("HOME"), "/home")
+      assert.strictEqual(w.shells(), 1)
     }).pipe(Effect.provide(w.layer))
   })
 

@@ -494,6 +494,7 @@ const make = Effect.gen(function* () {
                   }),
                 ),
                 Effect.uninterruptible,
+                Effect.provideService(Harness.Service, harness),
               )
 
               const claimed = yield* sessionStore
