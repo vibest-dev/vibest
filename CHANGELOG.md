@@ -81,6 +81,7 @@ release. Each release lists what broke, who is affected and how to migrate under
 - The help of the `vibest` commands says what they print (#1902)
 - A Pi that is too old is refused before a terminal opens, and `vibest harness upgrade` says "upgraded" only when it is (#1925)
 - Archive or stop a session with a long title in the Herdr layout (#1927)
+- The card of an agent with many issues still shows its branch and computer in the Herdr layout (#1929)
 
 Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.10...v0.0.11
 
