@@ -544,6 +544,7 @@ export default class Changes extends View {
     return {
       comments: comments.map((comment) => ({ comment, label: label(comment) })),
       writing: writing && label(writing.comment),
+      copied: writing !== null && commenting.copied === writing.comment.line,
       words: commenting.words,
       unfolded: commenting.unfolded,
       agent: worker && (worker.session.title || worker.session.sessionId),
@@ -557,6 +558,13 @@ export default class Changes extends View {
 
         if (row?.file.path === comment.file.path) this.pickFile(row, cx)
         commenting.write(comment)
+        cx.notify()
+      },
+      copy: (cx) => {
+        if (writing === null) return
+
+        cx.write_to_clipboard(writing.comment.marked.slice(1))
+        commenting.copied = writing.comment.line
         cx.notify()
       },
       keep: (cx) => {

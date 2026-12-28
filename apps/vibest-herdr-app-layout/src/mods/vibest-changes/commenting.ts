@@ -34,6 +34,7 @@ export class Commenting {
   readonly words = TextareaState.new({ placeholder: "What is wrong here?", rows: 2 })
   unfolded = false
   sending = false
+  copied: Line | null = null
   private key: string | null = null
   private shown: ShownFile | null = null
   private readonly places = new Map<Line, Placed>()

@@ -14,12 +14,14 @@ const NO_AGENT = "No agent works in this folder"
 export interface CommentsUi {
   readonly comments: readonly { readonly comment: Comment; readonly label: string }[]
   readonly writing: string | null
+  readonly copied: boolean
   readonly words: TextareaState
   readonly unfolded: boolean
   readonly agent: string | null
   readonly sending: boolean
   readonly unfold: (cx: Context) => void
   readonly edit: (comment: Comment, cx: Context) => void
+  readonly copy: (cx: Context) => void
   readonly keep: (cx: Context) => void
   readonly cancel: (cx: Context) => void
   readonly send: (cx: Context) => void
@@ -54,6 +56,7 @@ const editor = (t: Theme, ui: CommentsUi, about: string): Element =>
       h_flex()
         .justify_end()
         .gap(INLINE_GAP)
+        .child(actionPill(t, "comment-copy", "Copy", ui.copied ? "✓ Copied" : "Copy", false, false, ui.copy))
         .child(actionPill(t, "comment-cancel", "Cancel", "Cancel", false, false, ui.cancel))
         .child(actionPill(t, "comment-keep", "Comment", "Comment", true, false, ui.keep)),
     )
