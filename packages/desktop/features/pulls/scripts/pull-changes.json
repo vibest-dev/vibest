@@ -85,6 +85,8 @@
     "all(.elements[]; .key != \"pull-files-card\")",
     "any(.elements[]; (.text // \"\") | gsub(\"\\u200b\"; \"\") | contains(\"sum(discounts)\"))",
     "any(.elements[]; ((.text // \"\") | contains(\">= 25\")) and .rect[3] > 25)",
-    "any(.elements[]; (.text // \"\") | contains(\"app/cart_test.go\"))"
+    "any(.elements[]; (.text // \"\") | contains(\"app/cart_test.go\"))",
+    "[.elements[] | select(.key == \"pull-fold-app/cart.go\" or .key == \"pull-fold-app/cart_test.go\") | .rect[3]] | length == 2 and all(.[]; . == 28)",
+    "any(.elements[]; .text == \"Modified\") and any(.elements[]; .text == \"Added\")"
   ]
 }

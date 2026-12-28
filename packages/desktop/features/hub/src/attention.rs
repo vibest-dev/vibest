@@ -26,14 +26,14 @@ use vibest_state::panel_data::LOADING;
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::watch::{List, reading, unread_lines, unread_lines_of};
 use vibest_ui::apps::{row_of, tile};
-use vibest_ui::parts::{self, icon_button, issue_badge, pane_text, pill};
+use vibest_ui::parts::{self, icon_button, issue_badge, pane_text, pill, section_label};
 use vibest_ui::prose::readable;
 use vibest_ui::reading::remember;
 use vibest_ui::style::{
-    BADGE_ROUNDED, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING,
-    COMPOSER_ROUNDED, EDGE, INLINE_GAP, INPUT_PADDING, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_BAR, SIZE_ICON, SIZE_READ,
-    SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM,
-    TEXT_XL_SEMIBOLD, TEXT_XS, TEXT_XS_MEDIUM,
+    BADGE_ROUNDED, BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, BUTTON_XS_PADDING, COMPOSER_HEIGHT,
+    COMPOSER_PADDING, COMPOSER_ROUNDED, EDGE, INLINE_GAP, INPUT_PADDING, LIST_ROW_PADDING, RADIUS_MD, SIZE_BAR,
+    SIZE_ICON, SIZE_READ, SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6, TEXT_LG_SEMIBOLD, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, motion};
@@ -327,13 +327,13 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let choice = app[&ATTENTION].choices.get(&Place::Page);
     let shown = choice.and_then(|choice| choice.on_show(store, &open));
     let bar = match store.sidebar_open() {
-        true => bar.pl(LIST_X + SPACING_3),
+        true => bar.pl(PAGE_X),
         false => bar,
     };
-    let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
+    let title = text(TITLE).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
     let unread = unread(unread_lines(&store.snapshot().state, &List::Attention), &p);
     let list = match open.is_empty() {
-        true => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(SPACING_3),
+        true => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(LIST_ROW_PADDING),
         false => {
             let selected = choice.and_then(Choice::key);
             let sections = ask_sections(&open);
@@ -349,7 +349,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .min_h(0.0)
         .px(LIST_X)
         .pb(PAGE_X)
-        .children(unread.into_iter().map(|line| line.px(SPACING_3)))
+        .children(unread.into_iter().map(|line| line.px(LIST_ROW_PADDING)))
         .child(list)
         .scroll(ScrollSpec::default());
     let list = col().child(bar.gap(PART_GAP).child(title)).child(k.scroll_bar(list));
@@ -400,7 +400,7 @@ pub(crate) fn tab(app: &App, cx: &Cx<App>) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .children(unread.map(|line| line.px(LIST_X + SPACING_3).pt(LIST_X)))
+            .children(unread.map(|line| line.px(PAGE_X).pt(LIST_X)))
             .child(list)
             .scroll(ScrollSpec::default());
         col().child(k.scroll_bar(remember(list, Some(group.key.clone()), "attention-tab-list")))
@@ -416,7 +416,9 @@ pub(crate) fn tab(app: &App, cx: &Cx<App>) -> El {
                 .build(&k)
                 .key("attention-back")
         });
-        let top = row().w_full().h(SIZE_BAR).px(EDGE).gap(INLINE_GAP).center_y();
+        // The icon that leads back stands over the text.
+        let top = row().w_full().h(SIZE_BAR).pl(TEXT_X - BUTTON_XS_PADDING).pr(EDGE);
+        let top = top.gap(INLINE_GAP).center_y();
         chosen_one(app, cx, shown, top.children(back).child(spacer()), &k)
     });
     // Another page of the panel is there at once.
@@ -463,18 +465,13 @@ fn asks(rows: Vec<El>) -> El {
 /// The items of one project under its name.
 fn section_of(app: &App, section: &AskSection, selected: Option<&AskKey>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let head = text(section.group.label.as_str())
-        .font(TEXT_XS_MEDIUM)
-        .color(p.muted_foreground)
-        .truncate()
-        .max_w_full();
     let rows = section.asks.iter();
     let rows = rows.map(|ask| list_row(app, ask, selected, k));
     col()
         .key(format!("asks-{}", section.group.key))
         .w_full()
         .gap(ROW_GAP)
-        .child(row().w_full().h(LIST_ROW_HEIGHT).px(SPACING_3).center_y().child(head))
+        .child(section_label(section.group.label.as_str(), p.muted_foreground))
         .children(rows)
 }
 
@@ -540,7 +537,7 @@ fn list_row(app: &App, waiting: &Waiting, selected: Option<&AskKey>, k: &Kit) ->
         .w_full()
         .items_start()
         .gap(INLINE_GAP)
-        .px(SPACING_3)
+        .px(LIST_ROW_PADDING)
         .py(ROW_PAD)
         .radius(RADIUS_MD)
         .hover_group()

@@ -182,6 +182,7 @@
     "[.elements[] | select((.key // \"\") | startswith(\"ask-\"))] | length == 3 and all(.itemSelected | not)",
     "any(.elements[]; .text == \"Run the retry test\")",
     "all(.elements[]; .key != \"attention-back\")",
-    "all(.elements[]; .key != \"att-att_000000000002FixtureFixture-change\")"
+    "all(.elements[]; .key != \"att-att_000000000002FixtureFixture-change\")",
+    "first(.elements[] | select(.key == \"attention-list-column\") | .rect[0]) as $left | [.elements[] | select(.text != null and (.path | contains(\"/attention-list-column/\"))) | .rect[0]] | min == $left + 16"
   ]
 }

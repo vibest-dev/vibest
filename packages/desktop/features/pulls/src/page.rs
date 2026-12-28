@@ -21,12 +21,13 @@ use vibest_ui::motion::at_once;
 use vibest_ui::parts::{badge, icon_button, list_line, pill};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT,
-    TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5,
+    TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
+use crate::diff::file_line;
 use crate::{PULLS, PageId, next, notice_tone, with_page};
 
 pub fn scope(url: &str) -> String {
@@ -228,7 +229,7 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
 fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p: &Palette) -> El {
     let number = pull.tab.number;
     if page.section == Section::Changes && !app[&PULLS][id].diff.files().is_empty() {
-        let settings = app[&FILES].settings();
+        let (settings, palette) = (app[&FILES].settings(), p.clone());
         let diff = diff_view(
             app,
             k,
@@ -237,6 +238,8 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
             |view| {
                 view.key(format!("pull-diff-{number}"))
                     .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
+                    .header_height(LIST_ROW_HEIGHT)
+                    .file_header(move |app: &App, at, is_folded| file_line(app, id, at, is_folded, &palette))
             },
         );
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);

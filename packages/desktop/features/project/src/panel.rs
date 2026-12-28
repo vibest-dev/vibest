@@ -16,7 +16,9 @@ use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, written};
 use vibest_ui::split::movable;
-use vibest_ui::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
+use vibest_ui::style::{
+    BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, TAB_HEIGHT, TAB_PADDING, TAB_TYPOGRAPHY, TEXT_XS,
+};
 use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
@@ -430,7 +432,8 @@ fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
         close: None,
         is_on,
     };
-    let square = square.draw(TAB_HEIGHT, TAB_HEIGHT, p);
+    // Its icon stands on the line on which the pages under it begin.
+    let square = square.draw(SIZE_ICON + 2.0 * TAB_PADDING, TAB_HEIGHT, p);
     if is_on { square.fill(p.selected) } else { square }
 }
 
