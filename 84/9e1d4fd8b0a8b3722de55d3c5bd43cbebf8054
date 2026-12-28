@@ -1,0 +1,27 @@
+walk/model.mjs
+  s_a59b7ce4168991::t_d67b37a1215e03 77-79,82-83,141,145,336
+walk/play.py
+  s_a59b7ce4168991::t_6d5219f4a7bd4b 280,282,289,301-309,314-317,320-327,329,335-336,340,343
+  s_a59b7ce4168991::t_6592d2f49f2fdf 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "849e1d4fd8b0a8b3722de55d3c5bd43cbebf8054",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_6592d2f49f2fdf": 51,
+    "t_6d5219f4a7bd4b": 51,
+    "t_d67b37a1215e03": 51
+  }
+}
