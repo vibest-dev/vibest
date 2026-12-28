@@ -28,14 +28,14 @@ use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected};
 use vibest_ui::style::{
-    BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
+    BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
     SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_1_5, SPACING_4, TEXT_SM,
     TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
-/// The shell accounts for the first four points.
-const SIDE: f32 = SPACING_1_5 - PANE_FRAME;
+/// The gaps on both sides of the sidebar account for the first four points.
+const SIDE: f32 = SPACING_1_5 - PANE_GAP;
 const BOTTOM: f32 = SPACING_4;
 
 /// What can be done with a row, and what takes it away, which stands last.
@@ -154,11 +154,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             reserved
         }
     };
+    // Over the page it stands off the window's edge itself.
+    let top = if store.sidebar_open() { PANE_FRAME } else { 0. };
     col()
         .w_full()
         .h_full()
         // The button that hides it stands over it, in the window.
-        .child(col().w_full().pt(PANE_FRAME).window_drag().child(bar()))
+        .child(col().w_full().pt(top).window_drag().child(bar()))
         .child(
             col()
                 .w_full()

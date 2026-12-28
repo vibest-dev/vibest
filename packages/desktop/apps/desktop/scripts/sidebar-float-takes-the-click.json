@@ -39,7 +39,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 4 and .rect[1] == 4)",
+    "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 6 and .rect[1] == 6)",
     "[.elements[] | select((.key // \"\") | startswith(\"pane-faded-\")) | .rect[0]] | length == 1 and .[0] < 100"
   ]
 }

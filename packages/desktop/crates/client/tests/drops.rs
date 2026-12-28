@@ -109,7 +109,7 @@ async fn a_joined_row_opens_below_when_a_pane_to_the_right_would_be_narrower_tha
     let [a, b, _]: [RowId; 3] = rows(&store, "h/cards").try_into().unwrap();
     store.select_tab(&cards, &a);
     let (onto, moved) = (item(&a), Moved::Item(item(&b)));
-    let window = |width: f32| (width * 2. + 4. + 256. + 12., 760.);
+    let window = |width: f32| (width * 2. + 4. + 256. + 14., 760.);
     let lands = |width| store.landing_of(&moved, &line(&cards, Some(&onto), MIDDLE), window(width));
     assert_eq!(side(&lands(200.)), Some(Side::Right));
     assert_eq!(side(&lands(199.)), Some(Side::Down));
@@ -168,7 +168,7 @@ async fn the_middle_takes_a_side_or_the_place_of_a_pane_and_refuses_what_it_show
     let Landing::Pane { area, .. } = &right else {
         panic!("{right:?}")
     };
-    assert_eq!(*area, [732., 4., 464., 752.]);
+    assert_eq!(*area, [731., 6., 463., 748.]);
     store.land(right);
     let own = store.landing_of(&Moved::Pane(b.clone()), &pane(&b, (450., 300.)), WINDOW);
     assert_eq!(own, Landing::Stay);
@@ -192,7 +192,7 @@ async fn a_row_dropped_on_a_start_page_opens_alone_and_closes_only_the_page_over
     let whole = |row: &RowId| Landing::Shown {
         item: item(row),
         page: Some(a.clone()),
-        area: [264., 4., 932., 752.],
+        area: [264., 6., 930., 748.],
     };
     store.select_tab(&cards, &a);
     store.open_start(&cards, None);
@@ -238,7 +238,7 @@ async fn panes_change_places_however_narrow_they_are_and_one_is_taken_out_outsid
     let [a, b, _]: [RowId; 3] = rows(&store, "h/cards").try_into().unwrap();
     store.select_tab(&cards, &a);
     store.put(item(&b), &a, Some(Side::Right));
-    let narrow = (90. * 2. + 4. + SIDEBAR_MIN + 12., 760.);
+    let narrow = (90. * 2. + 4. + SIDEBAR_MIN + 14., 760.);
     let moved = Moved::Pane(b.clone());
     let beside = store.landing_of(&moved, &pane(&a, (100., 300.)), narrow);
     assert_eq!(beside, Landing::Refused);

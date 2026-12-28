@@ -171,7 +171,8 @@ opacity:
   sidebar_active_dark: 0.12 # ours
 components:
   pane:
-    frame: "{spacing.1}" # ours
+    frame: "{spacing.1.5}" # ours
+    gap: "{spacing.1}" # ours
     handle: "{spacing.2}" # ours
     rounded: 12px # ours
   button-xs:
@@ -357,7 +358,8 @@ Two weights in a line at most.
 
 The steps of `spacing`, and nothing between them.
 
-- The pane frame (`pane.frame`) is `1` between panes and around the window. Its resize handle spans `2` across the gap.
+- Panes stand `pane.frame`, `1.5`, from the edge of the window and `pane.gap`, `1`, from each other and from the sidebar. The
+  resize handle spans `2` across the gap. The sidebar is no pane: it stands `1` from the window too.
   Sidebar rows and cards leave `1.5` on both sides. What stands in a pane begins `2` from its edge; words, and all of a page to
   read, begin `4`.
 - `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
