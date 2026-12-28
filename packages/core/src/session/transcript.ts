@@ -93,6 +93,8 @@ const LOOK = Schedule.spaced("500 millis")
 
 const LEAST_BETWEEN_WRITES = "100 millis"
 
+const UNTIL_COMMITTED = "20 millis"
+
 const MOST_NEWER = 50
 
 type Messages = ReadonlyArray<T.Read>
@@ -464,6 +466,7 @@ export const layer = Layer.effect(
               Stream.merge(
                 Stream.fromQueue(written).pipe(
                   Stream.throttle({ cost: () => 1, units: 1, duration: LEAST_BETWEEN_WRITES }),
+                  Stream.tap(() => Effect.sleep(UNTIL_COMMITTED)),
                 ),
               ),
               Stream.mapEffect(() => look),

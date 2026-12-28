@@ -269,7 +269,7 @@ describe("Transcript", () => {
         const { watch } = yield* Transcript.Service
         const told: Array<string> = []
 
-        const heard = Effect.fnUntraced(function* (wait: "1 millis" | "3 seconds" = "3 seconds") {
+        const heard = Effect.fnUntraced(function* (wait: "1 millis" | "20 millis" | "3 seconds" = "3 seconds") {
           yield* TestClock.adjust(wait)
 
           return told.splice(0)
@@ -289,10 +289,10 @@ describe("Transcript", () => {
 
         files.set(FILE, "one\ntwo\n2b\n")
         state.tell("c1.jsonl")
-        assert.lengthOf(yield* heard("1 millis"), 1, "the record, at once when its folder says so")
+        assert.lengthOf(yield* heard("20 millis"), 1, "the record, at once when its folder says so")
         state.looks = 0
         state.tell("c2.jsonl")
-        yield* heard("1 millis")
+        yield* heard("20 millis")
         assert.strictEqual(state.looks, 0, "another record in the same folder")
 
         yield* Fiber.interrupt(listener)
