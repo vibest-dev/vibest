@@ -10,7 +10,7 @@ use vibest_api::types::{AttentionInfo, SessionNeeds};
 use vibest_state::focus::{is_asking, needs};
 use vibest_state::identity::RowId;
 use vibest_state::machine_links::machine_link_rows;
-use vibest_state::model::{Session, Watched};
+use vibest_state::model::{AgentStatus, Session, Watched};
 
 use crate::live::Snapshot;
 use crate::settings::Settings;
@@ -47,6 +47,10 @@ fn is_question(news: News, session: &Session) -> bool {
 }
 
 fn news_of(was: &Session, is: &Session) -> Option<News> {
+    // A vibestd that does not keep what a session needs says it with the status, which comes after the session.
+    if was.session.needs.is_none() && was.status == AgentStatus::Unknown {
+        return None;
+    }
     let now = needs(is).filter(|now| needs(was) != Some(*now))?;
     Some(match now {
         SessionNeeds::Look => News::Finished,

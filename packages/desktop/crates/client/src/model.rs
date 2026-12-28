@@ -65,9 +65,7 @@ pub fn issue_in<'s>(
 ) -> Option<&'s IssueInfo> {
     let updates = snapshot.state.issues.iter();
     let updates = updates.filter(|update| update.environment_id == environment_id);
-    let listed = snapshot
-        .issues
-        .get(&(environment_id.to_string(), project_id.to_string()));
+    let listed = snapshot.issues.get(environment_id).and_then(|all| all.get(project_id));
     updates
         .map(|update| &update.issue)
         .chain(listed.into_iter().flatten())

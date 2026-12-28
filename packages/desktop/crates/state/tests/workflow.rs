@@ -62,6 +62,7 @@ fn a_step_whose_agent_is_queued_waits() {
         status: AgentStatus::Unknown,
         branch: String::new(),
         away: false,
+        is_starting: false,
     };
     let mut step = run("a", "running", 1).steps.remove(0);
     step.status = Status::Running;

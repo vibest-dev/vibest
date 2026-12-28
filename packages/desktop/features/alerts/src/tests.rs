@@ -85,6 +85,23 @@ async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
 }
 
 #[tokio::test]
+async fn a_status_that_comes_after_its_session_is_no_news() {
+    let listed = listed().await;
+    let with = |status: AgentStatus| {
+        let mut snapshot = listed.clone();
+        let mut sessions = snapshot.state.sessions.iter_mut();
+        let session = sessions.find(|session| is_main(session)).unwrap();
+        // Its vibestd does not keep what it needs.
+        session.session.needs = None;
+        session.status = status;
+        snapshot
+    };
+    let (unread, works, asks) = (AgentStatus::Unknown, AgentStatus::Working, AgentStatus::Blocked);
+    assert_eq!(told(&with(unread), &with(asks), &[]), []);
+    assert_eq!(told(&with(works), &with(asks), &[]), [News::NeedsYou]);
+}
+
+#[tokio::test]
 async fn a_helper_is_told_when_it_asks_and_not_when_it_ends() {
     let listed = listed().await;
     let with = |needs: Option<SessionNeeds>, outcome: &str| {

@@ -25,7 +25,7 @@ impl Store {
 
     /// Why an issue cannot be read now.
     pub fn issue_problem(&self, at: &IssueRef) -> Option<String> {
-        issues_problem(self.snapshot(), &at.environment_id, &at.project_id)
+        issues_problem(self.snapshot(), &at.environment_id)
     }
 
     /// Makes an issue in the project on screen, and opens its page.

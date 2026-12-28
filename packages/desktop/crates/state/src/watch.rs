@@ -21,14 +21,15 @@ pub const RECENT_REPLIES: usize = 200;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum List {
     Projects,
-    /// With their statuses.
     Sessions,
+    /// What the sessions do, and their branches: vibestd asks git for them first.
+    Statuses,
     Earlier,
     Harnesses,
     Attention,
     Automations,
-    /// Of the project with this id.
-    Issues(String),
+    /// Of all its projects.
+    Issues,
 }
 
 impl List {
@@ -36,11 +37,12 @@ impl List {
         match self {
             List::Projects => "projects",
             List::Sessions => "sessions",
+            List::Statuses => "statuses",
             List::Earlier => "earlier agents",
             List::Harnesses => "harnesses",
             List::Attention => "attention",
             List::Automations => "automations",
-            List::Issues(_) => "issues",
+            List::Issues => "issues",
         }
     }
 }
@@ -84,16 +86,7 @@ fn session(s: &SessionInfo, local_environment_id: Option<&str>, before: Option<&
         status: before.map_or(AgentStatus::Unknown, |b| b.status),
         branch: before.map_or_else(String::new, |b| b.branch.clone()),
         away: false,
-    }
-}
-
-fn with_status(sessions: &mut [Session], status: &SessionStatus) {
-    for s in sessions
-        .iter_mut()
-        .filter(|s| s.is(&status.environment_id, &status.session_id))
-    {
-        s.status = status.status;
-        s.branch = branch_of(status.git.as_ref());
+        is_starting: false,
     }
 }
 
@@ -110,7 +103,9 @@ fn upsert<T>(list: &mut Vec<T>, next: T, same: impl Fn(&T) -> bool) {
 fn put_session(state: &mut Watched, s: &SessionInfo, before: Option<&[Session]>) {
     let same = |each: &Session| each.is(&s.environment_id, &s.session_id);
     let prev = before.unwrap_or(&state.sessions).iter().find(|each| same(each));
-    let next = session(s, state.local_environment_id.as_deref(), prev);
+    let mut next = session(s, state.local_environment_id.as_deref(), prev);
+    // The list has only sessions that have not ended.
+    next.is_starting = !next.is_live() && (before.is_some() || prev.is_some_and(|prev| prev.still_starts(s)));
     if next.is_live() {
         state.earlier.remove(&next.key());
         upsert(&mut state.sessions, next, same);
@@ -253,17 +248,26 @@ pub fn projects_read(state: &mut Watched, environment_id: &str, projects: &[Proj
     }
 }
 
-pub fn sessions_read(state: &mut Watched, environment_id: &str, sessions: &[SessionInfo], statuses: &[SessionStatus]) {
-    let before = state.sessions.clone();
+/// What one that has changed does is not known before its status comes; its branch stays until then.
+pub fn sessions_read(state: &mut Watched, environment_id: &str, sessions: &[SessionInfo]) {
+    let mut before = state.sessions.clone();
+    for changed in before.iter_mut().filter(|s| !sessions.contains(&s.session)) {
+        changed.status = AgentStatus::Unknown;
+    }
     state.sessions.retain(|s| s.environment_id() != environment_id);
-    for s in sessions
-        .iter()
-        .filter(|s| !matches!(s.state, SessionState::Stopped | SessionState::Archived))
-    {
+    let ended = |s: &SessionInfo| matches!(s.state, SessionState::Stopped | SessionState::Archived);
+    for s in sessions.iter().filter(|s| !ended(s)) {
         put_session(state, s, Some(&before));
     }
+}
+
+pub fn statuses_read(state: &mut Watched, statuses: &[SessionStatus]) {
     for status in statuses {
-        with_status(&mut state.sessions, status);
+        let mut sessions = state.sessions.iter_mut();
+        if let Some(s) = sessions.find(|s| s.is(&status.environment_id, &status.session_id)) {
+            s.status = status.status;
+            s.branch = branch_of(status.git.as_ref());
+        }
     }
 }
 
@@ -326,7 +330,7 @@ pub fn apply_event(state: &mut Watched, event: &Event, now: i64) -> bool {
                 put_session(state, s, None);
             }
         }
-        Event::SessionStatus(e) => with_status(&mut state.sessions, &e.data.status),
+        Event::SessionStatus(e) => statuses_read(state, std::slice::from_ref(&e.data.status)),
         Event::SessionModelSelected(e) => {
             let mut sessions = state.sessions.iter_mut();
             let Some(session) = sessions.find(|s| s.is(&e.environment_id, &e.data.session_id)) else {
@@ -576,11 +580,12 @@ fn changes(event: &Event, list: &List) -> bool {
                 | Event::SessionExecutionUnresolved(_)
                 | Event::SessionHandoffDone(_)
         ),
+        List::Statuses => matches!(event, Event::SessionStatus(_)),
         List::Harnesses => matches!(event, Event::HarnessUpdated(_)),
         List::Attention => matches!(event, Event::AttentionUpdated(_)),
         List::Automations => matches!(event, Event::AutomationUpdated(_) | Event::AutomationRemoved(_)),
         // Its events are kept beside it, in `Watched::issues`.
-        List::Issues(_) => false,
+        List::Issues => false,
     }
 }
 
@@ -611,10 +616,6 @@ impl Reads {
         };
         if let Some(gone) = gone {
             self.under_way.retain(|(at, _), _| at != gone);
-        }
-        if let Event::ProjectRemoved(e) = event {
-            let issues = List::Issues(e.data.project_id.to_string());
-            self.under_way.remove(&(e.environment_id.to_string(), issues));
         }
         let environment_id = environment_of(event);
         for ((at, list), (_, events)) in &mut self.under_way {
@@ -722,7 +723,6 @@ mod tests {
             info(3, 1, "stopped", 4),
             info(4, 1, "archived", 5),
         ];
-        sessions_read(&mut state, here, &sessions, &[]);
         earlier_read(&mut state, here, &sessions);
         let groups = project_groups(&state);
         assert!(
