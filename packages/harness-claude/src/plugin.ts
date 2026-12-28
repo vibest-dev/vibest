@@ -758,6 +758,14 @@ export function register(on: On) {
     return next(e)
   })
 
+  let stopFailure: unknown
+
+  on("classic.StopFailure", async (_$, event, next) => {
+    stopFailure = event
+
+    return next(event)
+  })
+
   on("turn.complete", async ($, event, next) => {
     if (event.agentId === undefined) {
       const host = nativeHost($)
@@ -788,7 +796,7 @@ export function register(on: On) {
             ...(event.reason === "error" && {
               failure: rateLimits?.some((limit) => limit.percentUsed >= 100)
                 ? "usage limit reached"
-                : `DEBUG ${JSON.stringify(event)}`,
+                : `DEBUG ${JSON.stringify(stopFailure ?? "no StopFailure before the report")}`,
             }),
             ...(executionId !== undefined && { executionId }),
             ...(own && { own }),
