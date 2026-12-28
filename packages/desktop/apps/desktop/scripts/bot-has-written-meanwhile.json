@@ -140,6 +140,7 @@
     "any(.elements[]; .text == \"Shall I write to Mara, or will you?\")"
   ],
   "frames": {
-    "1.4": ["all(.elements[]; .key != \"chat-new\")"]
+    "1.4": ["all(.elements[]; .key != \"chat-new\")"],
+    "3.5": ["any(.elements[]; .key == \"chat-new\")"]
   }
 }

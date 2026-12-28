@@ -86,10 +86,7 @@ pub fn opening(column: f32, is_bot: bool, p: &Palette) -> El {
     ];
     let line = |share: f32| el().w(column * share).h(SIZE_ICON_SM).radius(RADIUS_XS).fill(p.accent);
     let lines = match is_bot {
-        true => col()
-            .w(column)
-            .gap(CHAT_MESSAGE_GAP)
-            .children([false, true, false, true].map(|own| bubble(own, p))),
+        true => bubbles(column, p),
         false => col().w(column).gap(INLINE_GAP).children([0.9, 0.7, 0.8].map(line)),
     };
     row()
@@ -102,7 +99,12 @@ pub fn opening(column: f32, is_bot: bool, p: &Palette) -> El {
         .child(lines)
 }
 
-/// The place of a message in the talk with a bot, as coss ui has it.
+/// The places of messages in the talk with a bot, as coss ui has them.
+pub fn bubbles(column: f32, p: &Palette) -> El {
+    let messages = [false, true, false, true].map(|own| bubble(own, p));
+    col().w(column).gap(CHAT_MESSAGE_GAP).children(messages)
+}
+
 fn bubble(is_own: bool, p: &Palette) -> El {
     let part = |wide: f32, high: f32| el().size(wide, high).radius(RADIUS_XS).fill(p.accent);
     let [left, right] = match is_own {

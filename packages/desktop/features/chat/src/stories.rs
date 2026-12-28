@@ -702,9 +702,9 @@ pub const STORIES: &[Story] = &[
         show(app, |_, cx, _| {
             let k = cx.kit();
             let p = k.ext::<Palette>();
-            let page = col().w_full().h_full().padding(SPACING_3).gap(SPACING_3);
-            page.child(empty::opening(640.0, true, &p))
-                .child(empty::away("Reconnecting to vibest…", &p))
+            let talk = col().w(640.0).gap(SPACING_3).child(empty::bubbles(640.0, &p));
+            let talk = talk.child(empty::away("Reconnecting to vibest…", &p));
+            col().w_full().h_full().center().child(talk)
         });
     }),
     ("chat-progress", progress_line),

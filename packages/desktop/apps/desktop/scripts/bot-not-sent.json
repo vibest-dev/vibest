@@ -30,5 +30,8 @@
     "any(.elements[]; .key == \"chat-edit--1\") and any(.elements[]; .text == \"Edit\" or .label == \"Edit\")",
     "all(.elements[]; .key != \"chat-writes\")",
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")))"
-  ]
+  ],
+  "frames": {
+    "2.8": ["any(.elements[]; .key == \"chat-retry--1\")"]
+  }
 }

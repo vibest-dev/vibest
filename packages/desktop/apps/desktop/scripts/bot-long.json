@@ -312,6 +312,9 @@
       "any(.elements[]; .key == \"chat-inbox:97/0\") and any(.elements[]; .text == \"Show more\" or .label == \"Show more\")",
       "any(.elements[]; .key == \"chat-message-95\") and any(.elements[]; .text == \"Show more\" or .label == \"Show more\")",
       "all(.elements[]; (.text // \"\") | contains(\"Shall I have someone look at the forty minutes\") | not)"
+    ],
+    "4.0": [
+      "any(.elements[]; .key == \"chat-to-end-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")"
     ]
   }
 }
