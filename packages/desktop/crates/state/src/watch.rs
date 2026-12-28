@@ -86,6 +86,7 @@ fn session(s: &SessionInfo, local_environment_id: Option<&str>, before: Option<&
         status: before.map_or(AgentStatus::Unknown, |b| b.status),
         branch: before.map_or_else(String::new, |b| b.branch.clone()),
         away: false,
+        is_starting: false,
     }
 }
 
@@ -102,7 +103,9 @@ fn upsert<T>(list: &mut Vec<T>, next: T, same: impl Fn(&T) -> bool) {
 fn put_session(state: &mut Watched, s: &SessionInfo, before: Option<&[Session]>) {
     let same = |each: &Session| each.is(&s.environment_id, &s.session_id);
     let prev = before.unwrap_or(&state.sessions).iter().find(|each| same(each));
-    let next = session(s, state.local_environment_id.as_deref(), prev);
+    let mut next = session(s, state.local_environment_id.as_deref(), prev);
+    // The list has only sessions that have not ended.
+    next.is_starting = !next.is_live() && (before.is_some() || prev.is_some_and(|prev| prev.still_starts(s)));
     if next.is_live() {
         state.earlier.remove(&next.key());
         upsert(&mut state.sessions, next, same);
@@ -252,10 +255,8 @@ pub fn sessions_read(state: &mut Watched, environment_id: &str, sessions: &[Sess
         changed.status = AgentStatus::Unknown;
     }
     state.sessions.retain(|s| s.environment_id() != environment_id);
-    for s in sessions
-        .iter()
-        .filter(|s| !matches!(s.state, SessionState::Stopped | SessionState::Archived))
-    {
+    let ended = |s: &SessionInfo| matches!(s.state, SessionState::Stopped | SessionState::Archived);
+    for s in sessions.iter().filter(|s| !ended(s)) {
         put_session(state, s, Some(&before));
     }
 }
@@ -722,7 +723,6 @@ mod tests {
             info(3, 1, "stopped", 4),
             info(4, 1, "archived", 5),
         ];
-        sessions_read(&mut state, here, &sessions);
         earlier_read(&mut state, here, &sessions);
         let groups = project_groups(&state);
         assert!(

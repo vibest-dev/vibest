@@ -172,6 +172,7 @@ mod tests {
             status: AgentStatus::Idle,
             branch: String::new(),
             away: false,
+            is_starting: false,
         }
     }
 

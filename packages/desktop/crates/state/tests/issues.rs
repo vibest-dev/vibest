@@ -53,6 +53,7 @@ fn agent(number: u64, title: &str, status: AgentStatus, active_at: u64) -> Sessi
         status,
         branch: String::new(),
         away: false,
+        is_starting: false,
     }
 }
 

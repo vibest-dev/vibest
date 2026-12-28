@@ -77,6 +77,8 @@ pub struct Session {
     pub status: AgentStatus,
     pub branch: String,
     pub away: bool,
+    /// Nothing of it runs, yet it has not ended: vibestd starts it.
+    pub is_starting: bool,
 }
 
 impl Session {
@@ -109,9 +111,18 @@ impl Session {
             .map_or(s.task.is_some(), |last| last.outcome.is_none());
         match s.state {
             SessionState::Stopped | SessionState::Archived => false,
-            SessionState::Open => s.terminal.is_some() || works,
+            SessionState::Open => s.terminal.is_some() || works || self.is_starting,
             _ => true,
         }
+    }
+
+    /// Whether it still starts after this change. vibestd takes an agent that a message starts again out of its queue and
+    /// opens its terminal afterwards. In between it says the same of it as of one that has ended. A start that failed is
+    /// a last turn of its own.
+    pub fn still_starts(&self, now: &SessionInfo) -> bool {
+        let is_waiting = self.is_starting || self.session.state == SessionState::Queued;
+        let (last, last_now) = (self.session.execution.as_ref(), now.execution.as_ref());
+        is_waiting && last.map(|turn| &turn.execution_id) == last_now.map(|turn| &turn.execution_id)
     }
 
     pub fn active_at(&self) -> f64 {
