@@ -23,7 +23,7 @@ const MENU: &str = "changes-branches";
 /// So much sooner than the conversation its branch gives way.
 const BRANCH_SHRINK: f32 = 1000.0;
 
-/// Says which branch is on screen, and opens the menu.
+/// Says which branch is on screen, and opens the menu if it has anything else to do.
 pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
     let key = changes.page.read().map(|read| read.branch.key.as_str());
     let options = changes.page.options();
@@ -34,21 +34,26 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
         name.truncate().shrink_by(BRANCH_SHRINK).min_w(0.0)
     });
     let title_text = text(title).font(TEXT_SM_MEDIUM).color(p.foreground);
-    let button = row()
+    let line = row()
         .key("changes-branch")
-        .label(format!("Choose branch: {title}"))
-        .focusable(true)
         .h(BUTTON_XS_HEIGHT)
         .shrink()
         .min_w(0.0)
         .px(BUTTON_XS_PADDING)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
-        .radius(BUTTON_XS_ROUNDED)
-        .hover_fill(p.accent)
         .child(icon_place(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground)).mr(INLINE_GAP_TIGHT))
         .child(title_text.truncate().shrink().min_w(0.0))
-        .children(name)
+        .children(name);
+    // The branch on screen is the only one, and no agent can be started on it.
+    if shown.is_some() && options.len() == 1 && without_worktree(changes).is_none() {
+        return line.label(title);
+    }
+    let button = line
+        .label(format!("Choose branch: {title}"))
+        .focusable(true)
+        .radius(BUTTON_XS_ROUNDED)
+        .hover_fill(p.accent)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
     Menu::new(MENU)
         .trigger(button)
