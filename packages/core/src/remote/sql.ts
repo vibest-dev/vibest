@@ -181,7 +181,7 @@ export const readEnvironments = (sql: SqlClient.SqlClient, id?: Environment.Id) 
   )
 
 export const readGuests = (sql: SqlClient.SqlClient) =>
-  sql<GuestRow>`SELECT environment_id, public_key, name, created_at FROM guest
+  sql<GuestRow>`SELECT id AS environment_id, public_key, name, created_at FROM guest
     WHERE kind = 'environment' ORDER BY name, id`
 
 export const readPhones = (sql: SqlClient.SqlClient) =>

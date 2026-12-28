@@ -46,7 +46,7 @@ export const make = Effect.gen(function* () {
   const environment = (id: Environment.Id) => Effect.map(readEnvironments(sql, id), (rows) => rows[0])
 
   const keyFits = ({ environmentId, publicKey }: KeyOf) =>
-    sql`SELECT 1 FROM (SELECT environment_id, public_key FROM guest
+    sql`SELECT 1 FROM (SELECT id AS environment_id, public_key FROM guest
       UNION ALL SELECT environment_id, public_key FROM environment WHERE public_key IS NOT NULL)
       WHERE (environment_id = ${environmentId}) <> (public_key = ${publicKey}) LIMIT 1`.pipe(
       Effect.map((conflicts) => conflicts.length === 0),
