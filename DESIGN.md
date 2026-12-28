@@ -230,7 +230,7 @@ components:
   menu-item:
     height: 28px # follows
     rounded: "{rounded.sm}" # follows
-    padding: 12px # differs: Rune's kit fixes it, and 6 at the end of the row
+    padding: "{spacing.2}" # follows
     typography: "{typography.sm}" # follows
   dialog-popup:
     width: 400px # differs: ours ask one sentence
@@ -425,9 +425,9 @@ the 50 % that Rune's kit fixes.
   light and 12% white in dark.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
-- **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in
-  `destructive_foreground`. coss ui has the check at the left, and `2` on both sides of a row where Rune's kit has `3` before it
-  and `1.5` after it.
+- **Menu.** The words of all rows begin on one line: where one row has an icon, the others keep its place. The line between
+  two groups is as wide as the words of a row may be. Checks at the right because the left has icons, the ending action last in
+  `destructive_foreground`. coss ui has the check at the left.
 - **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right. In a low window what stands above
   the buttons scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
