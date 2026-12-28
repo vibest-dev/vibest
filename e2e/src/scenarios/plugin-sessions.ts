@@ -303,7 +303,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
 
         await configurePlugins(w, (list) => [
           ...list,
-          { plugin: IDLE_STOP, options: { idleMinutes: 0.05, archiveHours: 0.001 } },
+          { plugin: IDLE_STOP, options: { idleMinutes: 0.05, archiveHours: 0.005 } },
         ])
         await until("the idle subagent stopped", () => processOf(quiet)?.reason === "stopped", 60_000)
 

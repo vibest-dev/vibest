@@ -21,6 +21,9 @@
       "key": "machine-00000000-0000-4000-8000-000000000002"
     }
   ],
+  "frames": {
+    "2.4": ["any(.elements[]; .text == \"Start an agent\")"]
+  },
   "expect": [
     "any(.elements[]; .key == \"harness-pi\" and .disabled != true)",
     "all(.elements[]; .key != \"harness-claude\")",

@@ -35,7 +35,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 const BOTTOM: f32 = SPACING_4;
-/// How far the rows stand from both sides of the sidebar. A list cuts off what is outside it, also a row's shadow.
+/// How far the rows stand from both sides of the sidebar.
 pub const RIM: f32 = SPACING_0_5;
 
 /// What can be done with a row, and what takes it away, which stands last.

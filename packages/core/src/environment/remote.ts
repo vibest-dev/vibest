@@ -12,7 +12,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { Identity } from "../identity.ts"
 import { cloneDestination } from "../project/clone.ts"
 import { listProjectRepositories } from "../project/create.ts"
-import { locateProject, resolveProject } from "../project/identity.ts"
+import { locateOrFolder, resolveProject } from "../project/identity.ts"
 import { RepositoryUrl, repositoryIdentity } from "../project/repository-url.ts"
 import { ProjectStore } from "../project/store.ts"
 import type { RemoteScope } from "../remote/sql.ts"
@@ -172,7 +172,7 @@ const make = Effect.gen(function* () {
           const failed = (e: { readonly message: string }) =>
             new ProjectCloneFailed({ message: `git clone ${input.url}: ${e.message}` })
 
-          const added = locateProject(projectStore, dest).pipe(
+          const added = locateOrFolder(projectStore, dest).pipe(
             provided,
             Effect.flatMap((at) => resolveProject(projectStore, at)),
             Effect.map((project) => ({ projectId: project.id, directory: project.directory })),
