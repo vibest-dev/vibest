@@ -79,6 +79,7 @@ release. Each release lists what broke, who is affected and how to migrate under
 - Small grey labels can be read in both themes of the Herdr layout (#1899)
 - Move through the results of a Files search with the keyboard in the Herdr layout (#1900)
 - The help of the `vibest` commands says what they print (#1902)
+- A Pi that is too old is refused before a terminal opens, and `vibest harness upgrade` says "upgraded" only when it is (#1925)
 - Archive or stop a session with a long title in the Herdr layout (#1927)
 
 Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.10...v0.0.11
