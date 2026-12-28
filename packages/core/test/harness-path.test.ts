@@ -28,7 +28,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
   const spawner = FakeSpawner.make((call) => {
     if (call.command === "/bin/zsh") return { stdout: `welcome banner\nHOME=/home\n${login.other}PATH=${login.path}\n` }
 
-    if (call.command === "/login/bin/late") return { stdout: "late 1.2.0\n" }
+    if (call.command.endsWith("/late")) return { stdout: "late 1.2.0\n" }
 
     if (call.command === "late") return { stdout: "late-model\n" }
 
