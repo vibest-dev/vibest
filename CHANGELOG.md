@@ -84,6 +84,7 @@ release. Each release lists what broke, who is affected and how to migrate under
 - Archive or stop a session with a long title in the Herdr layout (#1927)
 - The labels in an agent's card stay inside the card in the Herdr layout (#1929)
 - A coding agent that does not start is refused before a terminal opens, and Vibest says what helps (#1930)
+- The note that a computer needs a login goes away once that computer is connected again (#1937)
 
 Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.10...v0.0.11
 
