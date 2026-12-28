@@ -267,7 +267,7 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .placement(Placement::RightStart)
         .gutter(0.)
         .on_close(|app: &mut App| app[&SIDEBAR].menu = None)
-        .item(item("new", "New session…", |app, project, _| {
+        .item(item("new", "Start with a task…", |app, project, _| {
             app[&STORE].open_start(project, None);
         }));
     let mut ends = vec![];
