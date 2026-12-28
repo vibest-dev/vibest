@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { codeBlocks, plainSource } from "./markdown-text.ts"
+import { codeBlocks, plainSource, writtenSource } from "./markdown-text.ts"
 
 const F = "```"
 const lines = (...all: string[]): string => all.join("\n")
@@ -32,6 +32,19 @@ describe("code blocks", () => {
     ["code within a line", F + "x" + F],
   ])("finds none in %s", (_, text) => {
     expect(codeBlocks(text)).toEqual([])
+  })
+})
+
+describe("words a person wrote", () => {
+  it("keeps the spaces and blank lines of a draft without a code block", () => {
+    const source = writtenSource("\nserver:\r\n  port:  1 \n\n\t- *x*\n")
+
+    expect(source).toBe("server\\:\\\n&#32;&#32;port\\:  1&#32;\\\n\\\n&#9;\\- \\*x\\*")
+    expect(codeBlocks(source)).toEqual([])
+  })
+
+  it("shows fences and references as they were typed", () => {
+    expect(writtenSource(F + "\n&#32;")).toBe("\\`\\`\\`\\\n\\&\\#32\\;")
   })
 })
 

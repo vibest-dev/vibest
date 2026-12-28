@@ -1,9 +1,9 @@
 import { type AgentQuestion, type OpenRequest, waiting } from "@vibest/state/asked"
-import { ago, fenced } from "@vibest/state/automations"
+import { ago } from "@vibest/state/automations"
 import { isAsking, waitingAgents } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
-import { h_flex, Scrollbar, TextView, v_flex } from "gpui-base"
+import { h_flex, Scrollbar, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { checking, window } from "herdr"
 
@@ -20,7 +20,7 @@ import { mark } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
 import type { Inputs } from "./inputs.ts"
 import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
-import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
+import { markdown, plain, type ShownBodies, written } from "./selectable-text.ts"
 
 export const NOTIFICATION_SPACE = 96
 
@@ -210,8 +210,17 @@ export const agentDetail = (
       if (takesWords(field)) {
         const words = draft.words.get(field.key)
 
+        const frame = div()
+          .rounded(RADIUS)
+          .border(1)
+          .border_color(t.input)
+          .bg(t.background)
+          .p(CONTROL_INSET_X)
+          .text_size(BODY)
+          .text_color(t.foreground)
+
         if (closed) {
-          if (words) section.child(TextView.markdown(`${id}-draft`, fenced(words)).raw_html(false).selectable(true))
+          if (words) section.child(frame.child(written(`${id}-draft`, words)))
         } else {
           const input = inputs.element(key, {
             id,
@@ -223,18 +232,7 @@ export const agentDetail = (
             write: (next) => draft.write(field, next),
           })
 
-          section.child(
-            div()
-              .rounded(RADIUS)
-              .border(1)
-              .border_color(t.input)
-              .bg(t.background)
-              .p(CONTROL_INSET_X)
-              .h(64)
-              .text_size(BODY)
-              .text_color(t.foreground)
-              .when(input !== null, (el) => el.child(input!.size_full().disabled(disabled))),
-          )
+          section.child(frame.h(64).when(input !== null, (el) => el.child(input!.size_full().disabled(disabled))))
         }
       }
 
