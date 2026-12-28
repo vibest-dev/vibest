@@ -430,6 +430,7 @@ jobs:
             export APPLE_NOTARY_ISSUER_ID="$NOTARY_ISSUER_ID"
             args+=(--sign-identity "$SIGN_IDENTITY" --notarize)
           fi
+          unset SIGN_IDENTITY NOTARY_KEY_ID NOTARY_ISSUER_ID
           "$RUNNER_TEMP/desktop-build/rune" "${args[@]}"
 
       - name: Verify packaged bundle, disk image and bundled CLI
