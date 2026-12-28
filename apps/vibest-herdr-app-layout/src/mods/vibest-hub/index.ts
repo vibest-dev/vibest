@@ -679,7 +679,15 @@ export default class Hub extends View {
               ).pb(NOTIFICATION_SPACE),
             ),
         )
-        .child(this.detail(t, state, projectFinder(groups)(chosen), chosen, closed)),
+        .child(
+          h_flex()
+            .flex_1()
+            .min_w(0)
+            .h_full()
+            .items_start()
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .child(this.detail(t, state, projectFinder(groups)(chosen), chosen, closed)),
+        ),
     ]
   }
 
@@ -841,6 +849,7 @@ export default class Hub extends View {
           el.child(
             v_flex()
               .id("automation-detail")
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .flex_1()
               .min_w(0)
               .h_full()
