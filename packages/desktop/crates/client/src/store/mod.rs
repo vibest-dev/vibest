@@ -219,8 +219,8 @@ pub struct Store {
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
     pictures: HashMap<PaneId, RowId>,
-    /// The answers to agents that were sent, by pane and request: true for those that got through.
-    replies: HashMap<(RowId, String), bool>,
+    /// The answers to agents that were sent, by field and request: true for those that got through.
+    replies: HashMap<(Field, String), bool>,
     /// What the views keep in state.json, by name.
     kept: Saved,
     recovery: saved::Recovery,

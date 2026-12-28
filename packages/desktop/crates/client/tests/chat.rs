@@ -172,9 +172,14 @@ async fn a_conversation_is_read_with_its_whole_steps_and_what_is_asked() {
     vibestd.data().answers.insert(reply.clone(), json!(""));
     vibestd.data().answers.insert(list, json!({ "data": [], "cursor": {} }));
     let yes = store.chat(&pane).unwrap().asks[0].offers().remove(0);
-    store.reply(&pane, "req_2ab7c0315001Zx3CvB6nMqWeRt", yes.reply(None));
+    let field = Field::Message { row: pane.clone() };
+    store.reply(&field, "req_2ab7c0315001Zx3CvB6nMqWeRt", yes.reply(None));
     shows(&mut store, &woken, |store| store.chat(&pane).unwrap().asks.is_empty()).await;
     assert_eq!(vibestd.asked(&reply)[0].body, Some(json!({ "decision": "once" })));
+    // The page Attention can have words for the same request: they were not sent.
+    let attention = Field::Answer { row: pane };
+    let sent = [&field, &attention].map(|field| store.replied(field, "req_2ab7c0315001Zx3CvB6nMqWeRt"));
+    assert_eq!(sent, [Some(true), None]);
 }
 
 #[tokio::test]
