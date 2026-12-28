@@ -184,7 +184,9 @@ impl Attention {
             self.from = store.group().map(|group| group.key.clone());
         }
         let waiting = store.waiting();
-        self.known.values_mut().for_each(|known| known.is_closed = true);
+        for (key, known) in &mut self.known {
+            known.is_closed = !known.stands(store, key);
+        }
         for each in &waiting {
             if let Some(known) = self.known.get_mut(&waiting_key(each)) {
                 known.waits(store, each);

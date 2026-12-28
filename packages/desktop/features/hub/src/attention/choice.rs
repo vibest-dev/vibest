@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use vibest_api::types::AttentionInfo;
 use vibest_client::store::{AskKey, Page, Store, ask_key};
 use vibest_state::focus::{self, OpenAsk, Waiting};
-use vibest_state::identity::ProjectKey;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_tabs::PanelTab;
 
 use super::agent;
@@ -103,6 +103,12 @@ impl Known {
             is_told,
             ..Self::new(store, waiting)
         };
+    }
+
+    /// Whether an agent's question still stands though the agent does not wait. The store forgets it only while Attention
+    /// is on screen, and keeps it while its machine is away. The card then takes what was written along.
+    pub fn stands(&self, store: &Store, key: &AskKey) -> bool {
+        self.is_agent() && store.asked(&RowId::session(&key.0, &key.1)).is_some()
     }
 
     /// Whether the person wrote an answer for it that was not sent.
