@@ -48,14 +48,15 @@ func TestDoctorRuntimeLinesStateEachRuntimeOnceWithItsFix(t *testing.T) {
 		{Subject: new("agy"), Message: "herdr cannot see its state, hook missing; its agents never become ready", Fix: new("herdr integration install agy")},
 		{Subject: new("opencode"), Message: "herdr cannot see its state, hook outdated; its agents never become ready", Fix: new("herdr integration install opencode")},
 	}}
-	mixed := newDoctorReport(unitHome)
-	mixed.Defaults.Runtime = new("herdr")
-	mixed.checkRuntimes(&api.ExperimentalRuntimeDoctorResponse{Data: []api.RuntimeCheck{hcOnline, hooks}}, false)
+	mixed := runtimeReport(hcOnline, hooks)
 	if got := mixed.runtimeLines[1]; got != "- herdr 0.9.5: online · state hooks: pi, claude current; agy missing, opencode outdated. Fix: herdr integration install agy && herdr integration install opencode" {
 		t.Fatal(got)
 	}
 	if got := mixed.verdict(); got != "✘ 2 issues: herdr cannot see agy or opencode. Run the Fix lines above." {
 		t.Fatal(got)
+	}
+	if mixed.Runtimes[1].Optional {
+		t.Fatalf("%+v", mixed.Runtimes[1])
 	}
 	if hooks := mixed.Runtimes[1].Hooks; len(hooks) != 4 || hooks[2] != (doctorHook{Harness: "agy", State: "missing"}) {
 		t.Fatalf("%+v", hooks)

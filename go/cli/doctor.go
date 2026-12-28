@@ -526,20 +526,29 @@ func (r *doctorReport) checkRuntimes(rows *api.ExperimentalRuntimeDoctorResponse
 	}
 }
 
+func hookMissing(state string) bool {
+	return state == "not installed" || state == "missing"
+}
+
 func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bool) {
 	name, version, _ := strings.Cut(row.Name, " ")
 	info := doctorRuntime{ID: row.Runtime, Version: version, State: row.Status}
 	var failing []api.RuntimeCheckChecksItem
-	var failingHooks []string
+	var failingHooks, missingHooks []string
 	for _, check := range row.Checks {
 		subject := checkSubject(check)
+		state := ""
 		if subject != "" {
-			info.Hooks = append(info.Hooks, doctorHook{Harness: subject, State: hookState(check)})
+			state = hookState(check)
+			info.Hooks = append(info.Hooks, doctorHook{Harness: subject, State: state})
 		}
 		if !check.Ok {
 			failing = append(failing, check)
 			if subject != "" {
 				failingHooks = append(failingHooks, subject)
+				if hookMissing(state) {
+					missingHooks = append(missingHooks, subject)
+				}
 			}
 		}
 	}
@@ -551,10 +560,10 @@ func (r *doctorReport) checkRuntime(row api.RuntimeCheck, anyHealthy, verbose bo
 		info.Optional = true
 		info.Fix = ""
 		line += "not running (optional)"
-	case row.Status == "online" && anyHealthy && !isDefault && len(failing) > 0 && len(failingHooks) == len(failing):
+	case row.Status == "online" && anyHealthy && !isDefault && len(failing) > 0 && len(missingHooks) == len(failing):
 		info.Optional = true
 		info.Fix = ""
-		line += "online (optional; state hooks not installed for " + strings.Join(failingHooks, ", ") + ")"
+		line += "online (optional; state hooks not installed for " + strings.Join(missingHooks, ", ") + ")"
 	case row.Status != "online":
 		reasons := make([]string, len(failing))
 		for i, check := range failing {
