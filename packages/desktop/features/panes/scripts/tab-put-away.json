@@ -17,6 +17,11 @@
     },
     {
       "t": 2.1,
+      "type": "move",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 2.7,
       "type": "tap",
       "key": "new-session-h/cards"
     }

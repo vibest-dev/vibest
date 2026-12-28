@@ -1,0 +1,26 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "move",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 1.2,
+      "type": "tap",
+      "key": "new-session-h/cards"
+    }
+  ],
+  "expect": [
+    "first(.elements[] | select(.key == \"project-h/cards\") | .rect) as $row | [.elements[] | select((.key // \"\") | startswith(\"new-session-h/\")) | .rect[0] >= $row[0] + $row[2]] == [true]",
+    "any(.elements[]; .key == \"project-card-card\")",
+    "any(.elements[]; .key == \"new-terminal\")"
+  ]
+}

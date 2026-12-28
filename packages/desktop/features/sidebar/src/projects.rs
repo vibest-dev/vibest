@@ -343,7 +343,8 @@ fn color_items(chosen: Option<&str>) -> Vec<MenuEntry> {
     colors.chain([MenuEntry::Separator, usual]).collect()
 }
 
-/// What the card beside a project says: its machines and folders, its agents, and when one was last active.
+/// What the card beside a project says: its machines and folders, its agents, and when one was last active. Below them
+/// stand its buttons.
 pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let sidebar = &app[&SIDEBAR];
     let store = &app[&STORE];
@@ -360,7 +361,17 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .find(|section| project_key(&section.project) == anchor);
     let pointed = rows.all().find(|row| row.key() == anchor);
     let room = (cx.window_size().1 - SPACING_1_5 * 2.).min(CARD_LIMIT);
-    let (width, body) = if let Some(pointed) = pointed {
+    let buttons = |project: &ProjectKey, inset: f32| {
+        let add = (sidebar.rows?.add)(app, project, &k);
+        Some(
+            row()
+                .w_full()
+                .px(INLINE_GAP_TIGHT + inset)
+                .pb(INLINE_GAP_TIGHT)
+                .child(add),
+        )
+    };
+    let (width, body, buttons) = if let Some(pointed) = pointed {
         let item = pointed.item();
         let Some((project, tab)) = store.item_entry(item) else {
             return;
@@ -390,7 +401,8 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .child(text(tab.label()).font(TEXT_SM_MEDIUM).color(p.foreground).wrap())
                 .children(owner)
                 .child(text(about).font(TEXT_XS).color(p.muted_foreground).wrap());
-            (ROW_WIDTH, body)
+            let buttons = matches!(pointed, Row::Project(..)).then(|| buttons(project, 0.));
+            (ROW_WIDTH, body, buttons.flatten())
         } else {
             let body = col()
                 .key("split-preview")
@@ -400,28 +412,31 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .scroll(ScrollSpec::default())
                 .children(owner.map(|owner| owner.px(SPACING_1_5).py(INLINE_GAP_TIGHT)))
                 .child(rows::panes(store, item, &k));
-            (CARD_WIDTH, body)
+            (CARD_WIDTH, body, None)
         }
     } else if let Some(section) = heading {
         let Some(group) = store.group_of(&section.project) else {
             return;
         };
-        let body = if store.expanded(&section.project) || section.local.is_empty() {
-            summary(app, group, &k)
+        let (body, inset) = if store.expanded(&section.project) || section.local.is_empty() {
+            (summary(app, group, &k), 0.)
         } else {
             let mixed = rows.all().filter(|row| matches!(row, Row::Mixed(_)));
             let mixed: Vec<_> = mixed.map(Row::item).collect();
             let beside = store.all_tabs(&section.project).map(TabEntry::key);
             let beside = beside.filter(|row| mixed.contains(&&store.item_of(row))).collect();
-            col()
+            let list = col()
                 .key("project-preview")
                 .w_full()
-                .max_h(room)
+                .shrink()
+                .min_h(0.)
                 .padding(INLINE_GAP_TIGHT)
                 .scroll(ScrollSpec::default())
-                .child(rows::preview(section, beside, &k))
+                .child(rows::preview(section, beside, &k));
+            // Under the icons of its rows.
+            (list, SPACING_1_5)
         };
-        (CARD_WIDTH, body)
+        (CARD_WIDTH, body, buttons(&section.project, inset))
     } else {
         return;
     };
@@ -432,7 +447,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .width(width)
         .open(true)
         .on_hover_tx(hover::content)
-        .child(body)
+        .child(col().w_full().max_h(room).child(body).children(buttons))
         .build_overlay(&k, over);
 }
 
