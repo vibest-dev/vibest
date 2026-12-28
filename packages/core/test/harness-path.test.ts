@@ -133,11 +133,9 @@ describe("harness lookup", () => {
     w.install("/usr/bin", "0.9.0", "other")
 
     return Effect.gen(function* () {
-      const rows = yield* harnessList
-      assert.deepStrictEqual(
-        rows.map((row) => row.status.type),
-        ["missing", "outdated"],
-      )
+      const [first, second] = yield* harnessList
+      assert.strictEqual(first?.status.type, "missing")
+      assert.strictEqual(second?.status.type, "outdated")
       assert.strictEqual(w.shells(), 0)
       assert.strictEqual(w.lookups(), 0)
     }).pipe(Effect.provide(w.layer))
