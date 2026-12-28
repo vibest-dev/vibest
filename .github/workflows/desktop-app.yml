@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+# One build at a time for each branch. Of the pushes that come meanwhile only the newest is built after it.
+concurrency:
+  group: desktop-app-${{ github.ref }}
+
 env:
   ZIG_VERSION: 0.16.0
 
