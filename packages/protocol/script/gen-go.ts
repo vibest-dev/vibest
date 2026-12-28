@@ -892,7 +892,7 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
   }
 
   const summary = text(member(operation, "summary")) ?? id
-  const stated = Output.stated(root, operation)
+  const stated = Output.stated(operation)
   const returned = SchemaType.declareAt(stated.schema, root, Output.COMPONENTS)
   const success = member(member(member(operation, "responses"), "200"), "content")
 
@@ -914,7 +914,6 @@ const renderOperation = (root: Json, routePath: string, method: string, operatio
     `Example: ${JSON.stringify(commandExample(root, id, shown, bodySchema))}`,
     ...(fields.length > 0 ? [`Fields: []Field{${fields.join(", ")}}`] : []),
     ...(returned === undefined ? [] : [`Returns: ${JSON.stringify(SchemaType.text(returned))}`]),
-    ...(stated.paged ? ["Paged: true"] : []),
     ...(stated.errors.length > 0 ? [`Errors: ${goStrings(stated.errors)}`] : []),
   ]
 

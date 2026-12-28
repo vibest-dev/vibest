@@ -244,10 +244,11 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
             move |app| &app[&PULLS][id].diff,
             move |app| &mut app[&PULLS][id].diff,
             |view| {
-                view.key(format!("pull-diff-{number}"))
+                view.key(id.key(&format!("pull-diff-{number}")))
                     .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
             },
         );
+        let diff = vibest_ui::reading::remember_lines(diff, "prs");
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {

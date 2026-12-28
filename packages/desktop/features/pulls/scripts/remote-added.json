@@ -24,7 +24,7 @@
     }
   ],
   "after": {
-    "GET /api/issue 00000000-0000-4000-8000-000000000001 prj_000000000005FixtureFixture": [
+    "GET /api/experimental/workflow": [
       {
         "answers": {
           "GET /api/project 00000000-0000-4000-8000-000000000001": {

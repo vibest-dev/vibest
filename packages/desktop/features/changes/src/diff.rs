@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use rune::{El, col, row, text};
 use rune_kit::Kit;
-use rune_kit::diff::{Annotation, DiffState, parse};
+use rune_kit::diff::{Annotation, DiffState, LineRef, Side, parse};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
@@ -20,6 +20,7 @@ use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::icon_button;
 use vibest_ui::prose::selectable;
+use vibest_ui::reading::remember_lines;
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, TEXT_XS, TEXT_XS_MEDIUM,
 };
@@ -62,12 +63,23 @@ impl Shown {
             self.diff.set_annotations(annotations);
         }
     }
+
+    pub fn is_in_sight(&self, line: LineRef) -> bool {
+        let mut rows = self.diff.visible_rows().filter_map(|row| self.diff.row_meta(row));
+        rows.any(|row| match line.side {
+            Side::Old => row.old_line == Some(line.line),
+            Side::New => row.new_line == Some(line.line),
+        })
+    }
 }
 
 pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
     let (page, shown) = (&app[&CHANGES].page, &app[&CHANGES].diff);
     let open = page.open();
-    let Some((open, file)) = open.and_then(|open| Some((open, page.read()?.file(open)?))) else {
+    let Some((open, read, file)) = open.and_then(|open| {
+        let read = page.read()?;
+        Some((open, read, read.file(open)?))
+    }) else {
         let hint = text("Select a file to see its changes")
             .font(TEXT_XS)
             .color(p.muted_foreground);
@@ -135,6 +147,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
             },
         ),
     };
+    let lines = remember_lines(lines, read.key().as_str());
     let words = words.map(|(words, tone)| note(text(words).font(TEXT_XS).color(tone).wrap().w_full()).key("diff-note"));
     // It ends the lines, or stands in their place.
     let (instead, after) = match shown.diff.files().is_empty() {

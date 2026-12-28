@@ -23,7 +23,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use crate::tab_menu::{self, keep_label, open_label};
-use crate::{PANES, contents, tabs};
+use crate::{PANES, around, contents, tabs};
 
 /// Its part of the window, each way.
 const SHARE: f32 = 0.8;
@@ -118,6 +118,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .padding(crate::split::TERMINAL_INSET)
         .radius(RADIUS_LG)
         .fill(p.background)
+        .children(around(app, &pane))
         .child(contents);
     let sheet = col()
         .size(width, height)

@@ -18,6 +18,7 @@
     "all(.elements[]; (.key // \"\") | startswith(\"new-session-\") | not)",
     "[.elements[] | select(.itemSelected and ((.key // \"\") | startswith(\"session-row-\"))) | .key] == [\"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\"]",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
-    "all(.elements[]; .key != \"project-card-card\")"
+    "all(.elements[]; .key != \"project-card-card\")",
+    "[.elements[] | select(.rect[0] < 260 and (.text | IN(\"Working\", \"Needs you\", \"Done\"))) | .rect[0] + .rect[2] | round] | length > 1 and (unique | length) == 1"
   ]
 }

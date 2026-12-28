@@ -33,6 +33,7 @@
   "events": [],
   "expect": [
     "first(.elements[] | select(.key == \"attention\") | .rect) as $row | any(.elements[]; .text == \"5\" and .rect[1] >= $row[1] and .rect[1] < $row[1] + $row[3])",
-    "first(.elements[] | select(.key == \"automation\") | .rect) as $row | any(.elements[]; .text == \"1\" and .rect[1] >= $row[1] and .rect[1] < $row[1] + $row[3])"
+    "first(.elements[] | select(.key == \"automation\") | .rect) as $row | any(.elements[]; .text == \"1\" and .rect[1] >= $row[1] and .rect[1] < $row[1] + $row[3])",
+    "[.elements[] | select(.rect[0] < 200 and (.text | IN(\"Attention\", \"Automation\", \"app\"))) | .rect[0]] | length == 3 and (unique | length) == 1"
   ]
 }

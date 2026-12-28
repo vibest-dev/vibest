@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
-use vibest_api::types::{ProjectInfo, SessionHandoffInput, SessionNeeds};
+use vibest_api::types::{ProjectInfo, SessionHandoffInput, SessionInfo, SessionNeeds};
+use vibest_state::Watched;
 use vibest_state::agents::{Statuses, agent_after, agent_order, agent_status};
 use vibest_state::groups::{ProjectGroup, group_agents, main_session, project_groups};
 use vibest_state::handoff::Handoff;
@@ -7,7 +8,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, mark_away, running_agents, shown_status};
 use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions, LiveTerminal, TabEntry};
 use vibest_state::terminal_tabs::{CoreTerminals, labels};
-use vibest_state::watch::{empty_state, projects_read, sessions_read};
+use vibest_state::watch::{apply_event, empty_state, projects_read, sessions_read, statuses_read};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -35,6 +36,7 @@ fn session(number: u8, started_by: Option<u8>) -> Session {
         status: AgentStatus::Idle,
         branch: String::new(),
         away: false,
+        is_starting: false,
     }
 }
 
@@ -179,7 +181,7 @@ fn an_agent_started_from_another_machine_is_a_helper_of_the_one_that_started_it(
         state.local_environment_id = Some(HERE.into());
         for (machine, info) in [(HERE, main.clone()), (THERE, there)] {
             projects_read(&mut state, machine, &projects, 0);
-            sessions_read(&mut state, machine, &[info], &[]);
+            sessions_read(&mut state, machine, &[info]);
         }
         project_groups(&state).remove(0)
     };
@@ -198,6 +200,72 @@ fn an_agent_started_from_another_machine_is_a_helper_of_the_one_that_started_it(
     assert!(running_agents(&shop.sessions, &shop.tops[0]).is_empty());
     let handoff = Handoff::new(&helpers[0], SessionHandoffInput::default());
     assert!(matches!(handoff, Handoff::Helper(..)));
+}
+
+#[test]
+fn what_a_session_that_changed_does_is_not_known_before_its_status_comes() {
+    let mut state = empty_state("");
+    let listed = |n| session(n, None).session;
+    sessions_read(&mut state, HERE, &[listed(1), listed(2)]);
+    let status = |n, branch: &str| {
+        let git = json!({ "type": "known", "branch": branch, "pushed": true, "saved": true, "why": "" });
+        let status = json!({ "environmentId": HERE, "sessionId": id(n), "status": "blocked", "git": git });
+        serde_json::from_value(status).unwrap()
+    };
+    statuses_read(&mut state, &[status(1, "one"), status(2, "two")]);
+
+    // Read again after a lost connection.
+    let mut went_on = listed(2);
+    went_on.title = "It went on".into();
+    sessions_read(&mut state, HERE, &[listed(1), went_on]);
+    let shown = |s: &Session| (shown_status(s), s.branch.clone());
+    let shown: Vec<_> = state.sessions.iter().map(shown).collect();
+    let as_before = (AgentStatus::Blocked, "one".to_string());
+    assert_eq!(shown, [as_before, (AgentStatus::Working, "two".to_string())]);
+}
+
+/// The agent, in this state, after its last turn has ended so.
+fn after_turn(turn: u8, outcome: &str, state: &str) -> SessionInfo {
+    let mut info = serde_json::to_value(session(1, None).session).unwrap();
+    info["state"] = state.into();
+    info["execution"] = json!({ "executionId": turn, "outcome": outcome, "summary": "", "endedAt": 1 });
+    serde_json::from_value(info).unwrap()
+}
+
+/// Whether the agent runs after each of these changes.
+fn runs_after(state: &mut Watched, changes: &[SessionInfo]) -> Vec<bool> {
+    let runs = changes.iter().map(|changed| {
+        let event = json!({
+            "type": "session.updated", "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
+            "environmentId": HERE, "data": { "session": changed }
+        });
+        apply_event(state, &serde_json::from_value(event).unwrap(), 0);
+        assert_eq!(state.sessions.len() + state.earlier.len(), 1);
+        state.sessions.iter().any(Session::is_live)
+    });
+    runs.collect()
+}
+
+#[test]
+fn an_agent_that_a_message_starts_again_runs_from_the_queue_on() {
+    let waits = after_turn(1, "completed", "queued");
+    let starts = after_turn(1, "completed", "open");
+    let not_started = after_turn(2, "not_started", "open");
+
+    let mut state = empty_state("");
+    let changes = [
+        starts.clone(),
+        waits,
+        starts.clone(),
+        starts.clone(),
+        not_started.clone(),
+    ];
+    assert_eq!(runs_after(&mut state, &changes), [false, true, true, true, false]);
+
+    // The list has it while it starts, and none that has ended.
+    let mut state = empty_state("");
+    sessions_read(&mut state, HERE, std::slice::from_ref(&starts));
+    assert_eq!(runs_after(&mut state, &[starts, not_started]), [true, false]);
 }
 
 #[test]
