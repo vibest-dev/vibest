@@ -26,7 +26,7 @@ use vibest_ui::parts::{
 };
 use vibest_ui::style::{
     CARD_PADDING, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
@@ -50,18 +50,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut list = col().label("Agents").padding(EDGE).gap(SPACING_1);
     if let Some((group, data)) = store.group().zip(store.project()) {
         let rows = agent_tree(&data.agents, is_pinned, is_folded);
-        let empty = rows.is_empty().then(|| {
+        let empty = (rows.is_empty() && data.earlier.is_empty()).then(|| {
             let (title, about) = match store.session() {
                 Some(_) => ("No agents yet", "Agents that this conversation starts show up here."),
                 None => ("No conversation open", "Open a conversation to see its agents."),
             };
-            match data.earlier.is_empty() {
-                true => empty_state(title, about, &p).h_fit().grow(1.0),
-                false => {
-                    let title = text(title).font(TEXT_SM).color(p.muted_foreground);
-                    row().h(LIST_ROW_HEIGHT).px(LIST_ROW_PADDING).center_y().child(title)
-                }
-            }
+            empty_state(title, about, &p).h_fit().grow(1.0)
         });
         list = list.children(empty).children(rows.iter().map(|row| {
             let indent = row.depth as f32 * SPACING_4;

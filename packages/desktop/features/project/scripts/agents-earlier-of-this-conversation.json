@@ -115,7 +115,8 @@
       "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_00000000002bFixtureFixture\")",
       "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_000000000027FixtureFixture\")",
       "all(.elements[]; .key != \"agent-00000000-0000-4000-8000-000000000001:ses_000000000028FixtureFixture\")",
-      "any(.elements[]; .text == \"1\" and (.path | contains(\"/agents-earlier/\")))"
+      "any(.elements[]; .text == \"1\" and (.path | contains(\"/agents-earlier/\")))",
+      "all(.elements[]; .text != \"No agents yet\")"
     ]
   },
   "expect": [
