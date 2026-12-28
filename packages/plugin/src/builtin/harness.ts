@@ -169,6 +169,7 @@ export interface HarnessDefinition {
         readonly executionId?: number
         readonly own?: boolean
         readonly limits?: ReadonlyArray<SubscriptionLimit>
+        readonly limit?: { readonly resetAt?: number | null }
       }
     | undefined
   >

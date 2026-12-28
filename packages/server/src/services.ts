@@ -1,6 +1,6 @@
 import { AttentionStore } from "@vibest/core/attention/store"
 import { AttentionUi } from "@vibest/core/attention/ui"
-import { Automation, AutomationStore } from "@vibest/core/automation"
+import { Automation, AutomationStore, GoOn } from "@vibest/core/automation"
 import { BotHome } from "@vibest/core/bot/home"
 import { BotRuntime } from "@vibest/core/bot/runtime"
 import { Bus } from "@vibest/core/bus"
@@ -103,6 +103,7 @@ export const services = LayerNode.group([
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  GoOn.node,
   WorkflowStore.node,
   Workflow.node,
   WorkflowEngine.node,

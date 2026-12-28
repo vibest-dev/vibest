@@ -335,7 +335,7 @@ describe("Claude plugin requests", () => {
         {
           type: "execution.end",
           reply: "",
-          failure: "usage limit reached",
+          failure: "usage limit reached: API Error: 500",
           rateLimits: [{ kind: "five_hour", percentUsed: 100, resetsAt }],
         },
       ],

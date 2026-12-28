@@ -11,7 +11,6 @@ import { Bus } from "../bus.ts"
 import { BOT_RUNTIME, executionStateOf, isBot } from "../database/rows.ts"
 import { Dispatch } from "../dispatch/dispatch.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { Harness } from "../harness.ts"
 import * as Reactor from "../reactor.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { FILES } from "../session/attachments.ts"
@@ -35,7 +34,6 @@ interface Child {
 export const make = Effect.gen(function* () {
   const scope = yield* Effect.scope
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const harness = yield* Harness.Service
   const claude = yield* BotClaude.Service
   const layout = yield* Layout
   const path = yield* Path.Path
@@ -69,7 +67,7 @@ export const make = Effect.gen(function* () {
     const program = yield* spawner.spawn(
       ChildProcess.make(command, argsOf(args, path.join(layout.sessionFolder(projectId!, id), FILES)), {
         cwd,
-        env: { ...launch.env, ...ENV, PATH: yield* harness.path },
+        env: { ...launch.env, ...ENV },
         extendEnv: true,
         detached: true,
         stdin: Stream.encodeText(Stream.fromQueue(lines)),
@@ -184,7 +182,6 @@ export const node = LayerNode.make({
     SessionStore.node,
     Dispatch.node,
     Runtimes.node,
-    Harness.node,
     BotClaude.node,
     PlatformNode.layout,
     PlatformNode.path,

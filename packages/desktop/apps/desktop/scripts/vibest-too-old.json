@@ -1,0 +1,37 @@
+{
+  "fixture": "apps/desktop/scripts/vibest-too-old.json",
+  "answers": {
+    "GET /api/event": {
+      "_tag": "ProtocolRejected",
+      "protocol": 74,
+      "callerProtocol": "75",
+      "version": "0.0.10",
+      "method": "event.subscribe",
+      "message": "vibestd is older (0.0.10); run vibest upgrade",
+      "action": "Run `vibest upgrade`, which restarts vibestd and the agents on one version; event.subscribe was not run."
+    }
+  },
+  "events": [
+    {
+      "t": 1.0,
+      "type": "tap",
+      "key": "copy-upgrade"
+    }
+  ],
+  "frames": {
+    "0.8": [
+      "any(.elements[]; .text == \"Vibest on this Mac is too old\")",
+      "any(.elements[]; .text == \"Update it, then the app connects by itself.\")",
+      "any(.elements[]; .text == \"vibest upgrade\")",
+      "any(.elements[]; .key == \"copy-upgrade\")",
+      "all(.elements[]; .key != \"start-vibest\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .text == \"Vibest on this Mac is too old\")",
+    "any(.elements[]; .text == \"Update it, then the app connects by itself.\")",
+    "any(.elements[]; .text == \"vibest upgrade\")",
+    "any(.elements[]; .key == \"copy-upgrade\" and .label == \"Copied\")",
+    "any(.elements[]; .text == \"Projects\") and all(.elements[]; .text != \"Reconnecting to vibest…\")"
+  ]
+}

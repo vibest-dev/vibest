@@ -17,7 +17,7 @@ import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
 import { Session } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { ConfigProvider, Effect, FileSystem, Layer, type Schema } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, Path, type Schema } from "effect"
 
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeReader, claudeTranscriptPath } from "../src/claude-transcript.ts"
@@ -116,6 +116,7 @@ const transcriptOf = (harness: LoadedHarness) =>
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(FileSystem.FileSystem, fileSystem),
+        Path.layer,
         Layer.mock(Bus.Service, { sequenceOf: () => Effect.succeed(1) }),
         Layer.mock(SessionStore.Service, {
           environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),

@@ -143,7 +143,7 @@ export type ObservedEnd = {
   readonly reply: string
   readonly failure: string | undefined
   readonly limited: boolean
-  readonly resetAt?: number | undefined
+  readonly resetAt?: number | null | undefined
   readonly provider?: string | undefined
   readonly windows?: ReadonlyArray<string> | undefined
   readonly conversation: string | undefined
@@ -179,6 +179,7 @@ export const executionEndFrom = (
     readonly executionId?: number
     readonly own?: boolean
     readonly limits?: ReadonlyArray<SubscriptionLimit>
+    readonly limit?: { readonly resetAt?: number | null }
   },
   at: number,
 ): ObservedEnd => {
@@ -191,7 +192,8 @@ export const executionEndFrom = (
     status: observed.interrupted ? "interrupted" : failure ? "failed" : "completed",
     reply: observed.reply,
     failure,
-    limited: isUsageLimitError(failure),
+    limited: failure !== undefined && (observed.limit !== undefined || isUsageLimitError(failure)),
+    ...(observed.limit?.resetAt !== undefined && { resetAt: observed.limit.resetAt }),
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
     needsReady: pulls(adapter),
     ...(observed.executionId !== undefined && { execution: observed.executionId }),

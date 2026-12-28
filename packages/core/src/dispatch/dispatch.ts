@@ -37,6 +37,8 @@ import {
   type SessionRow,
   harnessIdOf,
   limitText,
+  GOES_ON,
+  goesOnAt,
   localSessionOf,
   runtimeOf,
   archived,
@@ -170,13 +172,14 @@ export const make = Effect.gen(function* () {
         yield* sessionStore.closeExecution(id, execution, "failed", { failure: limit?.failure })
 
       const text = `${sessionLabel(session)} failed to start ${session.choice.harness}: ${limit === undefined ? error : limitText(limit.failure, limit.about)}`
+      const goesOn = goesOnAt(limit?.failure.resetAt, yield* Clock.currentTimeMillis) === undefined ? "" : GOES_ON
 
       if ((yield* inboxStore.untakenTask(id)) !== undefined)
-        yield* sessionStore.endUnstarted(id, text, undefined, error || undefined)
+        yield* sessionStore.endUnstarted(id, text + goesOn, undefined, error || undefined)
       else {
         const handed = process === undefined ? [] : yield* inboxStore.handedTo(id, process)
         const rows = [...handed, ...(yield* inboxStore.pendingInbox(id))]
-        yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}`)
+        yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}${goesOn}`)
       }
 
       if (process !== undefined) yield* sessionStore.endProcess(id, "launch_failed", process)

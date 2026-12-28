@@ -26,8 +26,8 @@ and `vibest/no-restricted-disable` reports a disable comment for that rule. What
 (id, description, prompt, `provider`/`model` only with `harness`). It sits after `vibest.agent`, so a file replaces a
 builtin of its id. To pick up an edited file without a loop of
 its own, a builtin may give its revision as an effect (`revise`) that answers the revision together with the plugin
-built from what it read: the plugin scan, which already rereads the sources every second, runs it (here one read of the
-folder, hashed) and reactivates the plugin when the revision changes, so the registered definitions are always the bytes
+built from what it read: the plugin scan, which reads the sources again after a notice of the watch and every 5 s, runs it (here one read of the
+folder, hashed; `agents/` is watched like `plugins/`) and reactivates the plugin when the revision changes, so the registered definitions are always the bytes
 that were hashed. Reactivation restarts the plugins after it in load order, as any changed plugin does. A file that cannot be registered goes to
 `editor.invalid({ id, source, error })`, which removes an earlier definition of that id, and which `vibest agent ls`, `vibest doctor` and the refusal of
 `vibest run --agent` report.
@@ -49,12 +49,14 @@ like a setup. A package a plugin imports that does not resolve is watched at `no
 from the importing file up to the plugin's package root (the nearest `package.json`) or the user home, never `/`,
 and an installed folder that does not resolve yet (an install still writing) stays watched, so installing it imports
 the plugin again; `effect`, `@vibest/plugin` and their subpaths are supplied by vibestd and never watched; a package that resolves is neither watched
-nor evicted, and an upgraded package already loaded needs a vibestd restart. While the watched
-directories change the plugins are read again, because a change made before its watch began is not reported. The watch only makes a change show up fast; it is not what makes it show up at all: vibestd also
-reads the plugins again every second, and an unchanged read imports and sets up nothing. On macOS Bun serves every
+nor evicted, and an upgraded package already loaded needs a vibestd restart. `vibest.json`
+and `agents/` are among the watched paths; nothing else watches them. After a new watch opens the plugins are read again, because a change made before it began is not reported. The watch only makes a change show up fast; it is not what makes it show up at all: vibestd also
+reads the plugins again every 5 s, and an unchanged read imports and sets up nothing. That read alone finds a change
+to a file elsewhere that `vibest.json` or an agent file links to, and a folder higher up that was renamed and
+replaced. On macOS Bun serves every
 `fs.watch` of a process from one FSEvents stream and rebuilds it, from "now", whenever a watch is added or closed, and
 under load FSEvents drops events outright (Bun does not pass on its "dropped, rescan" flags): a write can go unreported
-for good, while the next unrelated write is reported. The periodic read bounds that loss to about a second. A teardown that times out is left
+for good, while the next unrelated write is reported. The periodic read bounds that loss to about 5 s. A teardown that times out is left
 running, so an old revision's finalizers can overlap the new setup.
 
 ## Environment hooks
@@ -111,4 +113,6 @@ holds WeakRefs to every reloaded revision's exports and to the module each one i
 are collected after `Bun.gc(true)`; it also checks dynamic import, ESM-only dependencies, per-file `__dirname` and
 `import.meta`, and `require.resolve`. `node_modules` is required normally, so it is shared and never reloaded.
 Top-level `await` cannot build to CommonJS; the import error names the file and line and says to move it into
-`effect` or `setup`. A watched directory that goes away closes its watcher; the next read watches what still exists.
+`effect` or `setup`. On Linux a watch stays with a directory that is deleted, renamed or replaced, and Bun
+reports it as a "rename" with the directory's own name: the watch then says "look again" and ends, and that read watches
+what stands there now. On macOS a watch goes by the path.

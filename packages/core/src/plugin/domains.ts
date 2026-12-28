@@ -39,6 +39,7 @@ export interface RuntimesDomain extends PluginRuntime.RuntimeDomain {
   readonly forget: (environmentId: EnvironmentId) => Effect.Effect<void>
   readonly callers: Effect.Effect<ReadonlyArray<Caller>>
   readonly added: Stream.Stream<ReadonlyArray<string>>
+  readonly mirrors: Stream.Stream<void>
 }
 
 export type LoadedHarness = Omit<HarnessDefinition, "id"> & { readonly id: HarnessId }

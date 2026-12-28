@@ -294,6 +294,47 @@ describe("plugins: supervisor", () => {
   )
 
   it.effect(
+    "a saved agent file and a saved vibest.json count at once, without waiting for the next rescan",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const dir = yield* packageHome
+        const config = path.join(dir, "vibest.json")
+        const agent = path.join(dir, "agents", "reviewer.md")
+        yield* fs.makeDirectory(path.dirname(agent))
+        yield* fs.writeFileString(config, "{}")
+        yield* fs.writeFileString(agent, "one")
+        const plugin = Plugin.define({ id: "agent-files", effect: () => Effect.void })
+
+        const agents: Candidate = {
+          ...candidate("builtin:agent-files", "at first", plugin),
+          revise: fs.readFileString(agent).pipe(
+            Effect.orDie,
+            Effect.map((revision) => ({ revision, plugin })),
+          ),
+        }
+
+        const { clocked } = yield* timers
+        const service = yield* clocked(supervise(dir, [agents]))
+        yield* service.start(event)
+
+        const savedAs = (file: string, text: string, want: string, what: string) =>
+          TestClock.withLive(
+            eventually(
+              Effect.andThen(fs.writeFileString(file, text), service.list),
+              (rows) => rows.flatMap((row) => (row.status === "active" ? [row.revision] : [])).join() === want,
+              what,
+            ),
+          )
+
+        yield* savedAs(agent, "two", "two", "the saved agent file")
+        yield* savedAs(config, `{ "plugins": ["-agent-files"] }`, "", "the saved vibest.json")
+      }).pipe(Effect.scoped, Effect.provide(services)),
+    TEST_TIMEOUT,
+  )
+
+  it.effect(
     "a watcher that fails is set up again by the next rescan",
     () =>
       Effect.gen(function* () {

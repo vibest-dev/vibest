@@ -57,15 +57,17 @@ export const plugin = Effect.gen(function* () {
           Effect.provideService(Path.Path, path),
         )
 
-        yield* context.runtime.transform((editor) => editor.add(definition))
-        yield* Machines.mirror(
-          context.environment,
-          home,
-          startFix,
-          definition.events.pipe(
-            Stream.filter((event) => event.type === "runtime" && event.status.status === "online"),
-          ),
+        const online = definition.events.pipe(
+          Stream.filter((event) => event.type === "runtime" && event.status.status === "online"),
         )
+
+        const runtime = {
+          ...definition,
+          events: Stream.merge(definition.events, Machines.mirrorEvents(home, online)),
+        }
+
+        yield* context.runtime.transform((editor) => editor.add(runtime))
+        yield* Machines.mirror(context.environment, home, startFix, online)
       }),
   })
 })

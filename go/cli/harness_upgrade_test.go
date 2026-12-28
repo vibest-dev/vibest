@@ -45,7 +45,7 @@ func (w *upgradeWorld) info(id string) (string, string) {
 	if version == "" {
 		said = ""
 		if id == "pi" {
-			said = `"minVersion":"0.84.3",`
+			status = `"minVersion":"0.84.3","status":{"type":"outdated","message":"pi does not start","update":[]},"listing":{"type":"pending"}`
 		}
 	}
 	return "200 OK", `{"harnessId":"` + id + `","binary":"` + id + `",` + said + status + `,"upgrade":{"type":"run","method":"self","path":"/h/.` + id + `/` + version + `/` + id + `","argv":["/h/bin/` + id + `","update"],"env":[{"name":"PNPM_HOME","value":"/h/pnpm"},{"name":"PATH","value":"/h/pnpm:/usr/bin"}],"directory":"/h/.vibest"}}`
@@ -146,10 +146,10 @@ func TestHarnessUpgradeOfEveryHarnessGoesOnAfterAFailureAndRunsNothingItCannotPr
 	}
 }
 
-func TestHarnessUpgradeIsNotDoneWhileTheHarnessIsTooOldOrGivesNoVersion(t *testing.T) {
+func TestHarnessUpgradeIsNotDoneWhileTheHarnessIsTooOldDoesNotStartOrGivesNoVersion(t *testing.T) {
 	for _, c := range []struct{ id, before, after, want string }{
 		{"pi", "0.73.1", "0.73.1", "pi: failed: pi 0.73.1 is too old"},
-		{"pi", "0.73.1", "", "pi: failed: /h/bin/pi left an unreadable version. Fix: pi 0.73.1 is too old"},
+		{"pi", "0.73.1", "", "pi: failed: pi does not start"},
 		{"grok", "0.2.9", "", "grok: failed: /h/bin/grok left an unreadable version. Fix: fix what /h/bin/grok said above, then run vibest harness upgrade grok again"},
 	} {
 		w, client := newUpgradeWorld(t)

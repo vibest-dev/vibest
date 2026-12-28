@@ -25,6 +25,17 @@ faults='.warnings + [.accessibility | recurse(.children[]?) | (.actions // []) a
       and (.key | IN("increment", "decrement", "plus", "toggle", "All") | not)))
   | {role, key, name, can: $can}] + [select(any(.elements[]; (.key // "") | startswith("terminal-t"))
   and all(.elements[]; .focused | not)) | "nobody has the keyboard"]'
+# Open menus whose words begin on several lines, or with more room at one end of a row than at the other.
+faults+=' + [.elements as $all | $all[] | select(.key == "rows") | .path as $menu
+  | [$all[] | select((.role | test("^(option|menuitem)")) and (.path | startswith($menu + "/")))
+    | .rect as $row | (.path + "/") as $path | [$all[] | select(.path | startswith($path))]
+    | [.[] | select(.path[$path | length:] | contains("/") | not) | .rect] as $parts
+    | { words: (map(select(.key == "label" or .key == "text") | .rect[0]) | min),
+        before: (($parts | map(.[0]) | min) - $row[0]),
+        after: ($row[0] + $row[2] - ($parts | map(.[0] + .[2]) | max)), filled: ($parts | length > 1) }]
+  | select(([.[].words | numbers] | (max // 0) - (min // 0) > 0.5)
+      or any(.[]; .after < .before - 0.5 or (.filled and .after > .before + 0.5)))
+  | { menu: $menu, rows: . }]'
 faultless() {
   [ "$(jq -c "$faults" "$1")" = "[]" ] || { jq "$faults" "$1"; failed=1; }
 }
@@ -66,7 +77,7 @@ for file; do
     for theme in light dark; do
       out=$whole-$frame-$theme
       echo "$out"
-      drawn --fixture "$whole.fixture.json" --at "$frame" --theme "$theme" --script "$file" || { failed=1; continue; }
+      drawn --fixture "$whole.fixture.json" ${scene:+--scene "$scene"} --at "$frame" --theme "$theme" --script "$file" || { failed=1; continue; }
       expected "$out.tree.json" < <(jq -r --arg frame "$frame" '.frames[$frame][]' "$file")
       faultless "$out.tree.json"
     done

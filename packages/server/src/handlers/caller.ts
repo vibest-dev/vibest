@@ -30,6 +30,7 @@ import type { ActionBy } from "@vibest/schema/error"
 import type { SessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
+import { shellQuote } from "@vibest/schema/layout"
 import { Project, ProjectNotFound } from "@vibest/schema/project"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate } from "effect"
 
@@ -121,8 +122,26 @@ export const make = Effect.gen(function* () {
   const knownAt = (directory: string) =>
     provided(locateProject(projectStore, directory)).pipe(
       Effect.catchTag("PlatformError", (e) => Effect.die(e)),
-      Effect.flatMap((at) => attach(at, knownProject(projectStore, at))),
+      Effect.flatMap((at) =>
+        at === undefined ? Effect.succeed(undefined) : attach(at, knownProject(projectStore, at)),
+      ),
     )
+
+  const inNoProject = (directory: string) =>
+    Effect.gen(function* () {
+      const c = yield* Caller
+      const folder = shellQuote(Predicate.isTagged(c, "Cli") && c.directory === directory ? "." : directory)
+
+      return yield* folderAt(directory).pipe(
+        Effect.match({
+          onFailure: ({ message, action }) => ({ message, action }),
+          onSuccess: () => ({
+            message: `${directory} is in no project`,
+            action: `Run vibest project add ${folder} to make it one.`,
+          }),
+        }),
+      )
+    })
 
   const callProject = Effect.flatMap(Caller, (c) => {
     const id = projectOf(c)
@@ -130,7 +149,7 @@ export const make = Effect.gen(function* () {
     if (id !== undefined || !Predicate.isTagged(c, "Cli") || c.directory === undefined) return Effect.succeed(id)
 
     return knownAt(c.directory).pipe(
-      Effect.map((found) => found.id),
+      Effect.map((found) => found?.id),
       Effect.catchTag("NotInRepository", () => Effect.succeed(undefined)),
     )
   })
@@ -160,16 +179,20 @@ export const make = Effect.gen(function* () {
     )
 
   const project = (method: MethodOf<"agent" | "owner" | "cli">) =>
-    Effect.flatMap(readProject, (found) =>
-      found === undefined
-        ? Effect.fail(
-            new Forbidden({
-              method,
-              message: `${method} acts on a project: run it in a project's folder, or send ${PROJECT_HEADER}`,
-            }),
-          )
-        : Effect.succeed(found),
-    )
+    Effect.gen(function* () {
+      const found = yield* readProject
+
+      if (found !== undefined) return found
+      const c = yield* Caller
+
+      if (Predicate.isTagged(c, "Cli") && c.directory !== undefined)
+        return yield* new Forbidden({ method, ...(yield* inNoProject(c.directory)) })
+
+      return yield* new Forbidden({
+        method,
+        message: `${method} acts on a project: run it in a project's folder, or send ${PROJECT_HEADER}`,
+      })
+    })
 
   const folderForNewSession = (projectDirectory: string) =>
     Effect.flatMap(Caller, (c) =>
@@ -273,6 +296,7 @@ export const make = Effect.gen(function* () {
     folderAt,
     openAt,
     knownAt,
+    inNoProject,
     callProject,
     project,
     folderForNewSession,

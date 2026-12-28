@@ -15,7 +15,7 @@ import { type ProjectId, ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { pageReply, pageRequest } from "@vibest/schema/page"
 import { ProjectNotFound } from "@vibest/schema/project"
-import { ProjectMoveRefused } from "@vibest/schema/session"
+import { NotInRepository, ProjectMoveRefused } from "@vibest/schema/session"
 import { Effect, FileSystem, Path, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -28,6 +28,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       folderAt,
       openAt,
       knownAt,
+      inNoProject,
       ownProject,
       inOwnProject,
       isBotCalling,
@@ -121,7 +122,11 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
         }),
       )
       .handle("project.locate", ({ query: { directory } }) =>
-        Effect.flatMap(knownAt(directory), (found) => infoOf(found.id, found.inspected)),
+        Effect.flatMap(knownAt(directory), (found) =>
+          found === undefined
+            ? Effect.flatMap(inNoProject(directory), (words) => new NotInRepository({ path: directory, ...words }))
+            : infoOf(found.id, found.inspected),
+        ),
       )
       .handle("project.list", ({ query }) =>
         Effect.gen(function* () {

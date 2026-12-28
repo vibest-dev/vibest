@@ -262,15 +262,22 @@ export const evaluate = async (entry: string, provided: ReadonlyMap<string, obje
 }
 
 export const watch = (directory: string): Stream.Stream<string, Error> =>
-  Stream.callback<string, Error>((queue) =>
-    Effect.acquireRelease(
+  Stream.callback<string, Error>((queue) => {
+    const tell = (event: string, name: string | null) => {
+      const isDirectoryGone = event === "rename" && name === path.basename(directory)
+      Queue.offerUnsafe(queue, isDirectoryGone ? "" : (name ?? ""))
+
+      if (isDirectoryGone) Queue.endUnsafe(queue)
+    }
+
+    return Effect.acquireRelease(
       Effect.try({
         try: () =>
           fs
-            .watch(directory, { persistent: false }, (_event, name) => void Queue.offerUnsafe(queue, name ?? ""))
+            .watch(directory, { persistent: false }, tell)
             .on("error", (error) => void Queue.failCauseUnsafe(queue, Cause.fail(error))),
         catch: (error) => (error instanceof Error ? error : new Error(String(error))),
       }),
       (watcher) => Effect.sync(() => watcher.close()),
-    ),
-  )
+    )
+  })

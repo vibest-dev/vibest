@@ -12,7 +12,6 @@ import { sameWorktreeBucket } from "@vibest/core/paths"
 import { Session as CoreSession } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { repositoryDirectoryName } from "@vibest/core/worktree"
-import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session, type HarnessId } from "@vibest/schema/session"
@@ -332,7 +331,7 @@ describe("worktree.directory in vibest.json", () => {
       const sessions = yield* CoreSession.Service
       const repo = yield* makeRepository
       const parent = path.join(layout.home, "elsewhere")
-      yield* (yield* WorktreeLocation.Service).configure({ directory: parent })
+      yield* fs.writeFileString(layout.config, JSON.stringify({ worktree: { directory: parent } }))
       const { sessionId: id } = yield* sessions.run(yield* runInput(repo))
       assert.strictEqual(yield* directoryOf(id), path.join(parent, yield* repositoryDirectoryName(repo), "ab01"))
       assert.isTrue(yield* fs.exists(path.join(parent, yield* repositoryDirectoryName(repo), "ab01")))
@@ -349,7 +348,7 @@ describe("worktree.directory in vibest.json", () => {
       const sessions = yield* CoreSession.Service
       const repo = yield* makeRepository
       const parent = path.join(layout.home, "unmounted", "worktrees")
-      yield* (yield* WorktreeLocation.Service).configure({ directory: parent })
+      yield* fs.writeFileString(layout.config, JSON.stringify({ worktree: { directory: parent } }))
       const failed = yield* Effect.flip(sessions.run(yield* runInput(repo)))
       assert.strictEqual(failed._tag, "ExecutionAllocationFailed")
       assert.strictEqual(
