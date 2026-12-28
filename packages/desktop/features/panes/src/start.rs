@@ -93,7 +93,8 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     // The words of its buttons stand on the line of the page, their ground around them.
     let choices = row()
         .ml(-BUTTON_XS_PADDING)
-        .gap(INLINE_GAP_TIGHT)
+        .flex_wrap()
+        .gap(INLINE_GAP)
         .children((!view.harnesses.is_empty()).then(|| harness_picker(app, group, chosen.as_deref(), &k)))
         .children(role_picker(app, group, &k))
         .children(machine_picker(app, group, at, &k));
