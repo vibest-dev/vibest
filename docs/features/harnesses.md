@@ -28,7 +28,7 @@ listing that times out does not replace the models known before it, unless the p
 `Runtimes` section with one line per runtime with its name and version (`herdr 0.9.5`, `herdr-core 0.1.22`) and, for
 herdr, the state hook of each harness that can run on that same line, then the agents and plugins (built-in plugins
 counted, yours named). A problem is stated once, on its own line, with `Fix: <command or action>` on that same line; an outdated harness's or one that needs setup's Fix is its status argv joined (`vibest harness upgrade <id>`, `vibest harness setup <id>`). When
-one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue, and an online runtime that is not `defaultVibestRuntime` whose only failing checks are missing state hooks shows `online (optional; state hooks not installed for <harnesses>)` and is not an issue; a runtime that runs but cannot be used (an incompatible version, an outdated or unreported state hook, or another failing check) is an issue. When one harness is ready, one that is not installed shows `not installed (optional)`, one that is outdated shows `<id> <installed> is too old (optional). Fix: vibest harness upgrade <id>`, and neither is an issue, unless it is `defaultVibestHarness`. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`; on macOS the Fix adds what to do when that harness already works in a terminal on the Mac's desktop: run `vibest server restart` in that terminal, because a vibestd started over ssh may not see that sign-in ([the macOS login session](../design/server.md#the-macos-login-session)). A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
+one runtime is online with nothing failing, a runtime that is not installed or not started shows `not running (optional)` and is not an issue, and an online runtime that is not `defaultVibestRuntime` whose only failing checks are missing state hooks shows `online (optional; state hooks not installed for <harnesses>)` and is not an issue; a runtime that runs but cannot be used (an incompatible version, an outdated or unreported state hook, or another failing check) is an issue. When one harness is ready, one that is not installed shows `not installed (optional)`, one that is outdated shows `<id> <installed> is too old (optional). Fix: vibest harness upgrade <id>` (`<id> does not start (optional)` when it gives no version), and neither is an issue, unless it is `defaultVibestHarness`. Every issue carries a `Fix:`, a signed-out harness says `not signed in. Fix: run <harness> once and sign in`; on macOS the Fix adds what to do when that harness already works in a terminal on the Mac's desktop: run `vibest server restart` in that terminal, because a vibestd started over ssh may not see that sign-in ([the macOS login session](../design/server.md#the-macos-login-session)). A check vibestd does not answer is named as not checked and is an issue. The last line is the verdict:
 `✔ No issues found.`, or `✘ N issues: <short list>. Run the Fix lines above.`. The
 command exits 1 when there is at least one issue and 0 otherwise. `--json` prints the same report as one JSON object
 (`ok`, `version`, `vibestd`, `defaults`, `harnesses`, `runtimes`, `agents`, `plugins`, `issues`); `--verbose` adds every
@@ -133,8 +133,11 @@ installed version of every installed harness, whether or not it declares a minim
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run vibest harness upgrade <id>`, with `status.update` the argv
 `["vibest", "harness", "upgrade", "<id>"]` (H25; `vibest doctor` shortens the line of one that is optional, H3), and a session on it does not start: not a new one, and not one that `--continue`, `--resume` or a message would start again. It is refused before a terminal opens and before a running session is moved. What has to happen before the update
-(`version.beforeUpdate`) stands before that command: for Pi, `Update Node.js first if it is older than 22.19.` Pi 0.84.3 is the first that
-takes `--` before the prompt, which every task is started with. On Node.js 20, npm installs Pi 0.74.2, and a newer Pi does not start. A version that cannot be read does not block.
+(`version.beforeUpdate`) stands before that command: for Pi, `If node -v is below 22.19, update Node.js first: https://nodejs.org. Then run vibest harness upgrade pi`. Pi 0.84.3 is the first that
+takes `--` before the prompt, which every task is started with. On Node.js 20, npm installs Pi 0.74.2, and a newer Pi does not start. A harness whose `--version` ends with an error
+and names no version on stdout is refused in the same way, for Pi with `pi does not start. If node -v is below 22.19, update Node.js first: https://nodejs.org. Then run vibest again`, for
+one without `version.beforeUpdate` with `<id> does not start. Run <binary> --version to see why, then run vibest again`; its status is `outdated` too. A
+version that cannot be read for another reason does not block.
 `vibest harness ls` shows `version` and `minVersion`.
 
 ## H16. Grok Build (grok)
@@ -227,7 +230,7 @@ bun, pnpm, npm, Homebrew formula or cask, then the harness’s own updater. For 
 executable beside the install and otherwise looks on `PATH`. npm runs with `--engine-strict`: it refuses a version that does not
 run on the Node.js in use. An install of Pi's deprecated package `@mariozechner/pi-coding-agent` gets
 `@earendil-works/pi-coding-agent` instead, for npm with `--force`, which it needs to replace another package's command. bun, and npm with `--force`, do not look at the
-Node.js in use, so vibestd does it first: when a harness below its minimum version lies in a `node_modules` folder and the `node` on vibestd's
+Node.js in use, so vibestd does it first: when a harness below its minimum version, or one that does not start, lies in a `node_modules` folder and the `node` on vibestd's
 `PATH` is older than `version.node` (22.19.0 for Pi), its plan is `unknown` with the message of [H15](#h15-a-harness-older-than-its-minimum-version-cannot-start) as the fix. `vibest harness upgrade` then
 prints `<id>: not upgraded: <message>`, runs nothing, and the installed one stays.
 
@@ -235,7 +238,7 @@ Anything else is `unknown`: vibest runs nothing and its fix is the harness's own
 the tool that installed it". `vibest harness upgrade <harness>` prints the version and path, `Running: <command>`, runs
 the plan's argv with its env in its directory (the vibest home) in this terminal with no timeout, then reads the harness again:
 `<id> upgraded: <before> → <after>`, `<id>: already <version>`, `not upgraded` with the fix, or `failed` with the
-installer's exit code. A harness that is still below its minimum version ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)), or gives no version any more, is `failed` too. When the version changed and sessions on the harness are running, it says they keep the
+installer's exit code. A harness that is still below its minimum version or does not start ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)), or gives no version any more, is `failed` too. When the version changed and sessions on the harness are running, it says they keep the
 version they started with until they end; it restarts nothing. With no harness it upgrades every installed one in `harness ls` order, goes
 on after a failure, and ends with `N upgraded, N already current, N not upgraded`. `--json` prints one
 `HarnessUpgrade` object (`ok`, `harnesses[]` with `id`, `state`, `method`, `path`, `command`, `before`, `after`,

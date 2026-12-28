@@ -68,15 +68,23 @@ const decodeModelCacheKey = Schema.decodeSync(
 
 const VERSION_TIMEOUT = Duration.seconds(3)
 
-const versionIn = ({ stdout, stderr, exitCode }: Host.Captured) =>
-  firstVersion(stdout) ?? (exitCode === 0 ? firstVersion(stderr) : undefined)
+const checked = ({ stdout, stderr, exitCode }: Host.Captured) => {
+  const version = firstVersion(stdout) ?? (exitCode === 0 ? firstVersion(stderr) : undefined)
+
+  return { version, fails: version === undefined && exitCode !== 0 }
+}
+
+const UNKNOWN_VERSION: ReturnType<typeof checked> = { version: undefined, fails: false }
 
 const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
 
 const setupArgv = (id: string) => ["vibest", "harness", "setup", id]
 
 const tooOld = (id: string, installed: string, { min, beforeUpdate }: PluginHarness.HarnessVersion) =>
-  `${id} ${installed} is too old (requires >= ${min}). ${beforeUpdate === undefined ? "" : `${beforeUpdate} `}Run ${upgradeArgv(id).join(" ")}`
+  `${id} ${installed} is too old (requires >= ${min}). ${beforeUpdate === undefined ? "Run" : `${beforeUpdate} Then run`} ${upgradeArgv(id).join(" ")}`
+
+const doesNotStart = ({ id, binary, version }: HarnessDefinition) =>
+  `${id} does not start. ${version?.beforeUpdate === undefined ? `Run ${binary} --version to see why, then` : `${version.beforeUpdate} Then`} run vibest again`
 
 const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Record<string, string>>) =>
   JSON.stringify([
@@ -111,6 +119,7 @@ export interface Interface {
   readonly path: Effect.Effect<string>
   readonly loginEnv: (name: string) => Effect.Effect<string | undefined>
   readonly version: (id: string) => Effect.Effect<string | undefined>
+  readonly fails: (id: string) => Effect.Effect<boolean>
   readonly upgrade: (id: string, status: HarnessStatus) => Effect.Effect<HarnessUpgradePlan | undefined>
   readonly seen: (id: string, status: HarnessStatus) => Effect.Effect<void>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
@@ -393,36 +402,40 @@ export const make = Effect.gen(function* () {
         timeout: VERSION_TIMEOUT,
       }).pipe(
         Effect.provide(pinned),
-        Effect.map((ran) => ran && versionIn(ran)),
-        Effect.orElseSucceed(() => undefined),
+        Effect.map((ran) => (ran === undefined ? UNKNOWN_VERSION : checked(ran))),
+        Effect.orElseSucceed(() => UNKNOWN_VERSION),
       ),
     { capacity: CACHE_CAPACITY, timeToLive: () => Duration.zero },
   )
 
-  const version = Effect.fn("Harness.version")(function* (id: string) {
+  const check = Effect.fn("Harness.check")(function* (id: string) {
     const definition = harnesses.find(id)
 
-    if (definition === undefined) return undefined
+    if (definition === undefined) return UNKNOWN_VERSION
     const stamp = yield* stampOf(definition.binary)
 
-    if (stamp === "") return undefined
+    if (stamp === "") return UNKNOWN_VERSION
     const binary = stamp.slice(0, stamp.lastIndexOf(":"))
     const known = current.get(id)
 
-    if (known?.stamp === stamp) return known.version
+    if (known?.stamp === stamp) return { version: known.version, fails: false }
     current.delete(id)
     const found = yield* Cache.get(versions, binary)
+    const { version } = found
 
-    if (found !== undefined && !isOutdated(found, definition.version?.min)) current.set(id, { stamp, version: found })
+    if (version !== undefined && !isOutdated(version, definition.version?.min)) current.set(id, { stamp, version })
 
     return found
   })
+
+  const version = (id: string) => Effect.map(check(id), (found) => found.version)
+  const fails = (id: string) => Effect.map(check(id), (found) => found.fails)
 
   const nodeIsTooOldFor = Effect.fn("Harness.nodeIsTooOldFor")(function* ({ version }: HarnessDefinition) {
     if (version?.node === undefined) return false
     const node = yield* located("node")
 
-    return node !== undefined && isOutdated(yield* Cache.get(versions, node), version.node)
+    return node !== undefined && isOutdated((yield* Cache.get(versions, node)).version, version.node)
   })
 
   const upgrade = Effect.fn("Harness.upgrade")(function* (id: string, status: HarnessStatus) {
@@ -511,6 +524,7 @@ export const make = Effect.gen(function* () {
     path: Effect.sync(() => runPath),
     loginEnv,
     version,
+    fails,
     upgrade,
     seen,
     plugin,
@@ -615,6 +629,12 @@ const currentStatus = Effect.fn("Harness.currentStatus")(function* (
     }
 
     return outdated
+  }
+
+  if (installed === undefined && (yield* harness.fails(id))) {
+    const broken: HarnessStatus = { type: "outdated", message: doesNotStart(definition), update: upgradeArgv(id) }
+
+    return broken
   }
 
   const plugin = yield* harness.plugin(id).pipe(Effect.flip, Effect.option)

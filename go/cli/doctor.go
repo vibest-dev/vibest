@@ -300,7 +300,11 @@ func checkHarness(client *api.Client, row api.HarnessInfo, log string) harnessCh
 		return harnessCheck{info: info, text: "ready (" + text + ")"}
 	case status.Outdated != nil:
 		outdated := failed("outdated", status.Outdated.Message, "is outdated", strings.Join(status.Outdated.Update, " "))
-		outdated.optional = withFix(id+" "+valueOr(row.Version, "")+" is too old (optional)", outdated.info.Fix)
+		short := id + " does not start (optional)"
+		if row.Version != nil {
+			short = id + " " + *row.Version + " is too old (optional)"
+		}
+		outdated.optional = withFix(short, outdated.info.Fix)
 		return outdated
 	case status.Missing != nil:
 		missing := failed("missing", status.Missing.Message, "is not installed", "install "+id+" so that "+row.Binary+" is on PATH")

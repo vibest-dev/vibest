@@ -169,7 +169,7 @@ describe("harness minimum version", () => {
     return Effect.gen(function* () {
       assert.strictEqual(
         (yield* Effect.flip(startable("versioned", null))).message,
-        "versioned 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Run vibest harness upgrade versioned",
+        "versioned 1.4.9 is too old (requires >= 1.5.0). Update Node.js first. Then run vibest harness upgrade versioned",
       )
     }).pipe(Effect.provide(w.layer))
   })
@@ -261,14 +261,17 @@ describe("harness minimum version", () => {
     }).pipe(Effect.provide(w.layer))
   })
 
-  it.effect("does not take Node's version in a crash for the harness's own", () => {
-    const w = world()
+  it.effect("does not take Node's version in a crash for the harness's own, and refuses a harness that crashes", () => {
+    const w = world({ ...versioned, version: { min: "1.5.0", beforeUpdate: "Update Node.js first." } })
     w.install("")
     w.warn("SyntaxError: no export named 'enableCompileCache'\n\nNode.js v20.20.2\n", 1)
 
     return Effect.gen(function* () {
       const harness = yield* Harness.Service
       assert.isUndefined(yield* harness.version("versioned"))
+      const refused = yield* Effect.flip(startable("versioned", null))
+      assert.strictEqual(refused.message, "versioned does not start. Update Node.js first. Then run vibest again")
+      assert.strictEqual(refused.status?.type, "outdated")
     }).pipe(Effect.provide(w.layer))
   })
 })

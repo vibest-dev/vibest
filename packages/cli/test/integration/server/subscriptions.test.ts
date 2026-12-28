@@ -44,6 +44,7 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     setup: () => Effect.die("unused"),
     install: () => Effect.die("unused"),
     version: () => Effect.succeed(undefined),
+    fails: () => Effect.die("unused"),
     upgrade: () => Effect.succeed(undefined),
     seen: () => Effect.void,
     setVariants: () => Effect.void,
