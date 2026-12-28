@@ -146,6 +146,8 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             }
             None => shell::view(app, cx),
         };
+        over.extend(app.layers(cx));
+        look::even_menus(&mut over);
         // The keyboard is in a field or list that is clicked or in the pane in front, never in a button or in what comes
         // to stand where the last one was.
         cx.keyboard_focus_only();
@@ -161,6 +163,5 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             })
             .child(page)
             .children(over)
-            .children(app.layers(cx))
     })
 }

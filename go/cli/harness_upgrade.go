@@ -177,9 +177,6 @@ func (u harnessUpgrader) upgrade(id string, sessions int) (harnessUpgradeRow, er
 	}
 	if after.Version == nil {
 		row.State, row.Fix = "failed", "fix what "+plan.Argv[0]+" said above, then "+again
-		if tooOld := info.Status.Outdated; tooOld != nil {
-			row.Fix = tooOld.Message
-		}
 		u.say(id + ": failed: " + plan.Argv[0] + " left " + versionText(nil) + ". Fix: " + row.Fix)
 		return row, nil
 	}

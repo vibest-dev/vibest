@@ -140,6 +140,8 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
         ? withTask(promptText, saved.firstInput)
         : saved.firstInput)
 
+  yield* harness.followLoginShell(adapter.id)
+
   const launchInput = {
     projectDir: layout.project(saved.projectId),
     scratchpadDir,
@@ -181,6 +183,8 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
     readonly near?: Terminal | undefined
   },
 ) {
+  const harness = yield* Harness.Service
+
   return yield* h
     .open({
       projectId: input.projectId,
@@ -188,7 +192,7 @@ export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(f
       cwd: input.cwd ?? input.root,
       launch: {
         argv: SHELL_HANDOFF,
-        env: terminalEnv(input.sessionId, input.home),
+        env: { ...terminalEnv(input.sessionId, input.home), PATH: yield* harness.path },
       },
       label: input.label,
       ...(input.focus === true && { focus: true }),
