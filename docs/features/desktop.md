@@ -173,7 +173,7 @@ The button "Show chat" over an agent's panel shows its conversation instead of i
 back, for every harness and also while it works; the agent keeps to it after a restart. It goes back to the first message. A turn
 that is done folds to one line, "2m · 6 steps", above its answer, which is all the agent said after its last step; a
 click opens the steps. A step is one line: what it did, the lines an edit changed, whether it failed, and its time from
-one second on. Resting the pointer on a cut line shows its whole text. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
+one second on. Resting the pointer on a cut command, path or title shows its whole text. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
 open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
 invoice", for the programs that write it down. A turn that failed says why, also one that left nothing else, as a
 `/compact` with nothing to compact. An answer and its code can be copied. The last pictures of a turn stay

@@ -174,7 +174,7 @@ impl Drawing<'_> {
             glyph,
             is_running,
             name: title.into(),
-            words: single_line(title).font(TEXT_SM).color(self.p.muted_foreground),
+            words: text(title).font(TEXT_SM).color(self.p.muted_foreground).truncate(),
             end: None,
             opens: true,
         })
@@ -317,7 +317,10 @@ impl Drawing<'_> {
             key,
             glyph: &icons::LAYERS,
             is_running: false,
-            words: single_line(title.as_str()).font(TEXT_SM).color(self.p.muted_foreground),
+            words: text(title.as_str())
+                .font(TEXT_SM)
+                .color(self.p.muted_foreground)
+                .truncate(),
             name: title,
             end: None,
             opens: true,

@@ -59,10 +59,11 @@ pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, 
             .max_w_full()
             .px(CONTROL_INSET_X);
         line.child(
-            single_line(&words)
+            text(words)
                 .font(TEXT_XS)
                 .color(p.muted_foreground)
-                .group_color(p.foreground),
+                .group_color(p.foreground)
+                .truncate(),
         )
         .child(chevron(is_open, p))
         .on_press(move |app: &mut App| {
@@ -91,7 +92,10 @@ fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionI
 
 /// One of somebody else says whose it is. One that was not delivered says why.
 fn message(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
-    let words = single_line(&summary(message)).font(TEXT_SM).color(p.muted_foreground);
+    let words = text(summary(message))
+        .font(TEXT_SM)
+        .color(p.muted_foreground)
+        .truncate();
     let words = words.grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
     let line = match Sender::from(&message.sender) {
         Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, k, p))),

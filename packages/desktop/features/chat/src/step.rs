@@ -101,17 +101,16 @@ impl Drawing<'_> {
         }
         let p = self.p;
         let words = words(step);
-        let part = |words: &str, tone| single_line(words).font(TEXT_SM).color(tone);
-        let object = part(words.object, p.foreground).font(if words.is_code { TEXT_SM_MONO } else { TEXT_SM });
-        let object = match words.folder.is_empty() {
-            true => object,
-            false => object.help_when_truncated(step.title.as_str()),
-        };
+        let part = |words: &str, tone| text(words).font(TEXT_SM).color(tone).truncate();
+        let whole = step.title.as_str();
+        let object = part(words.object, p.foreground)
+            .font(if words.is_code { TEXT_SM_MONO } else { TEXT_SM })
+            .help_when_truncated(whole);
         // Where there is no room for all of it, the folder goes before the name is cut.
         let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted_foreground).shrink_by(0.0));
         let folder = (!words.folder.is_empty()).then(|| {
             part(words.folder, p.muted_foreground)
-                .help_when_truncated(step.title.as_str())
+                .help_when_truncated(whole)
                 .shrink_by(1000.0)
         });
         let strip = Strip {

@@ -115,16 +115,12 @@ pub fn line(
             .truncate()
             .help_when_truncated(all.clone());
         let has_words = room >= least;
-        let line = part(format!("chat-helpers-{pane}"), &icons::LAYERS, p)
-            .label(all.clone())
+        part(format!("chat-helpers-{pane}"), &icons::LAYERS, p)
+            .label(all)
             .shrink_by(AGENTS_SHRINK)
             .min_w(if has_words { least } else { SIZE_ICON_SM })
             .children(has_words.then_some(said))
-            .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Agents));
-        match has_words {
-            true => line,
-            false => line.help(all),
-        }
+            .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Agents))
     });
     let todo = todo.map(|todo| {
         let has_name = room >= least + cut + INLINE_GAP_TIGHT;
@@ -135,18 +131,13 @@ pub fn line(
             .min_w(0.0)
             .children(name)
             .child(quiet(text(if has_name { place.clone() } else { todo.place.clone() })));
-        let whole = format!("{} {place}", todo.what);
         let (pane, step) = (pane.to_owned(), todo.clone());
-        let line = part(format!("chat-todo-{pane}"), &icons::VIEW_LIST, p)
-            .label(whole.clone())
+        part(format!("chat-todo-{pane}"), &icons::VIEW_LIST, p)
+            .label(format!("{} {place}", todo.what))
             .shrink()
             .min_w(kept)
             .child(words)
-            .on_press(move |app: &mut App, tx: &mut Tx| show_step(app, &pane, &step.step, step.folded.as_deref(), tx));
-        match has_name {
-            true => line,
-            false => line.help(whole),
-        }
+            .on_press(move |app: &mut App, tx: &mut Tx| show_step(app, &pane, &step.step, step.folded.as_deref(), tx))
     });
     let line = row()
         .key(format!("chat-progress-{pane}"))
