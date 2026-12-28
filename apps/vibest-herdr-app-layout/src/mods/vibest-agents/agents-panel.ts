@@ -49,6 +49,7 @@ const AGENT_TILE = 20
 const TAG_ICON = 12
 const DEPTH_INSET = 16
 const LETTER_WIDTH = META * 0.6
+const ISSUE_PREFIX_WIDTH = LETTER_WIDTH
 
 const written = (words: string): number => words.length * LETTER_WIDTH
 const tagWidth = (words: string): number => written(words) + TAG_INSET_X * 2
@@ -107,7 +108,7 @@ const agentCard = (
   const line = agentLine(
     ui.width === 0 ? Infinity : inside - beside,
     INLINE_GAP,
-    item.issues.map((issue) => tagWidth(`I-${issue.number}`) + TAG_ICON + INLINE_GAP_TIGHT),
+    item.issues.map((issue) => tagWidth(String(issue.number)) + ISSUE_PREFIX_WIDTH + TAG_ICON + INLINE_GAP_TIGHT),
     written(`+${item.issues.length}`),
     written(branch),
   )
