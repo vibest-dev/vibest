@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use rune::{El, col, row, text};
 use rune_kit::Kit;
-use rune_kit::diff::{Annotation, DiffState, parse};
+use rune_kit::diff::{Annotation, DiffState, LineRef, Side, parse};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
@@ -61,6 +61,14 @@ impl Shown {
         if annotations != self.diff.annotations() {
             self.diff.set_annotations(annotations);
         }
+    }
+
+    pub fn is_in_sight(&self, line: LineRef) -> bool {
+        let mut rows = self.diff.visible_rows().filter_map(|row| self.diff.row_meta(row));
+        rows.any(|row| match line.side {
+            Side::Old => row.old_line == Some(line.line),
+            Side::New => row.new_line == Some(line.line),
+        })
     }
 }
 
