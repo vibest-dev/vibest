@@ -474,6 +474,7 @@ impl Live {
                                 let state = &mut self.snapshot.state;
                                 with_inventory(state, inventory.environment_id.as_str(), &inventory.data);
                                 self.snapshot.problem = self.outdated_connected_problem().await;
+                                self.checked_first_start = true;
                                 ready = true;
                             }
                             Err(error) => {

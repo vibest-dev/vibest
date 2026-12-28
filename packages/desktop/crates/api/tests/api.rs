@@ -286,7 +286,13 @@ async fn reads_a_single_harness_by_id() {
         ("GET", "/api/harness/pi") => (
             200,
             "application/json",
-            samples()["answers"]["GET /api/harness"]["data"][0].to_string(),
+            serde_json::json!({
+                "harnessId": "pi",
+                "binary": "pi",
+                "status": { "type": "available" },
+                "listing": { "type": "pending" },
+            })
+            .to_string(),
         ),
         _ => (404, "application/json", "{}".into()),
     })
