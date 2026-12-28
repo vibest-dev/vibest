@@ -23,11 +23,16 @@
   "events": [
     {
       "t": 0.6,
+      "type": "move",
+      "key": "project-h/idle"
+    },
+    {
+      "t": 1.2,
       "type": "tap",
       "key": "new-session-h/idle"
     },
     {
-      "t": 1.1,
+      "t": 1.7,
       "type": "tap",
       "key": "new-terminal",
       "hold": 0

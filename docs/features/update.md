@@ -156,6 +156,15 @@ waiting for the one running (naming its pid), waits for it to end, and then runs
 normally says vibest is up to date; the first installs the new version and replaces vibestd as if it ran alone, and the
 new version is downloaded once.
 
+Only the command that replaces vibestd starts the new one. `vibest upgrade` and `vibest server restart` hold a second lock
+from before they stop vibestd until the new one answers, or the old one again after a roll back. While it is held and no
+vibestd answers, every other command that would start vibestd, and a linked environment that connects again over ssh, waits
+for the one it starts. A command that is cut off gives the lock up, and the next command starts vibestd. Before the
+replacement nobody waits: when no vibestd runs, a command started during the download starts one at once, and the upgrade
+then replaces it. Two cases are not covered: the first upgrade of an `install.sh` install onto the release that brings this
+lock, because the older vibest does the replacing, and an upgrade over ssh (`vibest environment upgrade`), which itself
+starts vibestd in the ssh login. Checked by `go/cli/server_test.go`.
+
 ## U20. An older npm install moves onto this version
 
 Install this version with `npm install -g` over an older npm release and run `vibest upgrade`. It exits 0 and vibestd

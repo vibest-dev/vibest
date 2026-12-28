@@ -15,7 +15,7 @@
   "expect": [
     "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000002aFixtureFixture\")",
     "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000029FixtureFixture\")",
-    "any(.elements[]; .key == \"new-session-h/quiet\")",
+    "all(.elements[]; (.key // \"\") | startswith(\"new-session-\") | not)",
     "[.elements[] | select(.itemSelected and ((.key // \"\") | startswith(\"session-row-\"))) | .key] == [\"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\"]",
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
     "all(.elements[]; .key != \"project-card-card\")"

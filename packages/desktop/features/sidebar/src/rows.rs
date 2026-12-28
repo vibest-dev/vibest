@@ -38,7 +38,6 @@ pub(super) enum Line {
     Beside(RowId),
     Machine(MachineLinkRow),
     Unread(usize, String),
-    New(ProjectKey),
 }
 
 impl Line {
@@ -51,7 +50,6 @@ impl Line {
             Self::Pane(row) | Self::Beside(row) => format!("preview-pane-{row}"),
             Self::Machine(link) => format!("machine-{}", link.environment_id),
             Self::Unread(i, _) => format!("notice-{i}"),
-            Self::New(project) => format!("new-{project}"),
         }
     }
 }
@@ -108,8 +106,7 @@ pub fn pinned(rows: Vec<Row>, window: (f32, f32), k: &Rc<Kit>) -> El {
 pub fn preview(section: &Section, beside: Vec<RowId>, k: &Rc<Kit>) -> El {
     let local = section.local.iter().map(|row| Line::Preview(row.item().clone()));
     let lines = local.chain(beside.into_iter().map(Line::Beside));
-    let lines = lines.chain([Line::New(section.project.clone())]).collect();
-    list("preview-rows", lines, None, k)
+    list("preview-rows", lines.collect(), None, k)
 }
 
 pub fn panes(store: &Store, item: &Item, k: &Rc<Kit>) -> El {
@@ -157,14 +154,6 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
             );
         }
         Line::Unread(_, line) => return Some(super::machines::unread_row(line.clone(), k)),
-        Line::New(project) => {
-            return Some(
-                row()
-                    .center_y()
-                    .child((app[&SIDEBAR].rows?.add)(app, project, true, k))
-                    .child(name("New session", &p)),
-            );
-        }
         Line::Row(Row::Project(project, item)) => {
             (header(app, project, Some(item), &[], false, k)?, false, true, false)
         }
@@ -220,15 +209,12 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     let asked = project.clone();
     let mut line = sidebar_row(&p)
         .key(id.clone())
-        .hover_group()
         .label(group.full_name())
         .child(tile(app, group, SIZE_TILE_SM))
         .on_secondary_press(move |app: &mut App, at, tx| open_menu(app, &asked, at, tx));
     let clicked = project.clone();
     let empty = !framed && alone.is_none() && hidden.is_empty();
     let active = store.group().is_some_and(|g| g.key == project);
-    let held = app[&SIDEBAR].menu.as_ref().is_some_and(|open| open.project == project) || hover::open(app) == Some(&id);
-    let add = (rows.add)(app, &project, empty || held, k);
     let source = if let Some(item @ Item::Row(row)) = alone {
         if let Some(field) = (rows.field)(app, row, k) {
             return Some(line.child(field));
@@ -239,7 +225,6 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
         line = line
             .child(name(&group.label, &p).grow(1.))
             .label(format!("{} · {label}", group.label))
-            .child(add)
             .children(status_word(store.item_status(item), &p))
             .on_press(move |app: &mut App| app[&STORE].select_tab(&clicked, &chosen))
             .on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &rename.0, &rename.1, tx));
@@ -247,7 +232,6 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     } else if empty {
         line = line
             .child(name(&group.label, &p).grow(1.))
-            .child(add)
             .on_press(move |app: &mut App| {
                 if app[&STORE].group_rows(&clicked).is_empty() {
                     app[&STORE].open_start(&clicked, None);
@@ -279,7 +263,6 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
         let summary = loudest(hidden.iter().map(|item| store.item_status(item)));
         line = line
             .child(title)
-            .child(add)
             .children(status_word(summary, &p))
             .on_press(move |app: &mut App| toggle(app, &clicked));
         Moved::Project(project.clone())

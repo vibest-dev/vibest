@@ -63,7 +63,8 @@ older than vibestd is told by vibestd to run `vibest server restart --agents` in
 
 On macOS a process belongs to the login it came from, and a child stays there: a vibestd started in a terminal on the
 desktop is in the desktop login (`launchctl managername` prints `Aqua`), one started over ssh is not (`Background`), and so
-is the one an upgrade over ssh starts. A harness that keeps its sign-in in the login keychain can then look signed out to
+is the one an upgrade over ssh starts, or a linked environment that connects while none runs ([U19](../features/update.md#u19-one-update-at-a-time)
+keeps it from starting one while an upgrade or a restart replaces vibestd). A harness that keeps its sign-in in the login keychain can then look signed out to
 vibestd while it works in the desktop's terminal. `vibest server restart` in a terminal on the desktop starts vibestd in the
 desktop login. `vibest upgrade` does not do it by itself: `launchctl asuser` needs root, and a launchd job in `gui/<uid>`
 would make launchd vibestd's parent, which changes how a start is awaited and rolled back, how vibestd gets its

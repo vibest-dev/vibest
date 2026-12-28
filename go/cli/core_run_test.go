@@ -486,6 +486,7 @@ func TestConnectAutostartsServerOnUnavailableAndReportsFailureWithCleanStdout(t 
 	record := filepath.Join(dir, "server-started")
 	stub := filepath.Join(dir, "stub-server")
 	testkit.WriteExecutable(t, stub, "#!/bin/sh\nprintf '%s\\n' \"$*\" > '"+record+"'\necho 'BootFailed: mock server declined to bind'\nexit 1\n")
+	writeFile(t, replaceLockPath(dir), "")
 	out := baseCommand(dir, installedWith(t, stub), dir, "connect").run(t)
 	recorded, err := os.ReadFile(record)
 	if out.Code != 1 || out.Stdout != "" || err != nil || strings.TrimSpace(string(recorded)) != "" || !strings.Contains(out.Stderr, "BootFailed: mock server declined to bind") {
