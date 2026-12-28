@@ -326,8 +326,8 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
   const operations = Effect.gen(function* () {
     const loaded = yield* readConfig
     const problems = [...diagnosedProblems]
-    const paths = new Set([layout.plugins])
-    const listings = new Set([layout.plugins])
+    const paths = new Set([layout.plugins, layout.config])
+    const listings = new Set([layout.plugins, path.join(layout.home, "agents")])
     const listed = yield* fs.readDirectory(layout.plugins).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
     const discovered: Array<Operation> = []
 
@@ -380,7 +380,7 @@ export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input)
       for (const file of imported.keys()) if (!paths.has(file)) imported.delete(file)
     })
 
-  return { operations, load, retain, changes: config.changes.pipe(Stream.as(layout.config)) }
+  return { operations, load, retain }
 })
 
 export const openWatcher = (changed: (path: string) => void) =>
