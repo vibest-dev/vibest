@@ -211,8 +211,11 @@ or with any repository missing an identity, the key changes from a machine name 
 and directory. Old marks and recent entries for these projects stay stored but no longer match. Opening a directory
 again records its new key in the recent list; it does not restore the old mark.
 
-When the owner starts, it publishes the stored state with the note "Connecting…" and clears the note once the first
-lists are applied. After a lost connection it tries again every 3 seconds. Every request carries the protocol number
+When the owner starts, it publishes the stored state with the note "Connecting…". It shows the sessions and clears the
+note as soon as `project.list` and `session.list` have answered; `session.status`, which reads Git, and the other lists
+come after and fill in the branch and "Needs you". What an event said meanwhile stands over an older answer. An agent
+that has exited leaves the lists at once; one that waits for its start stays. After a lost connection it tries again at
+once, then every 3 seconds. Every request carries the protocol number
 the mods were built with (`PROTOCOL` in `@vibest/schema/version`, a constant-only module), never the one in
 `vibestd.json`. A stream that cannot be followed leaves one of three fixed notes (`vibest-model.ts`): vibestd is not
 running or not reachable, it refused the mods' protocol, or it refused for another reason; what vibestd wrote in its

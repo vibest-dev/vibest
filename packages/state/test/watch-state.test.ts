@@ -252,6 +252,28 @@ describe("events after the lists", () => {
     }
   })
 
+  it("drops an agent that exited from the lists and from live updates, and keeps one that waits or starts", () => {
+    const ended = { executionId: 1, outcome: "completed" as const, summary: "", endedAt: 1 }
+    const agent = { ...SESSION("Reviewer"), terminal: null, parentSessionId: "s0" }
+    const exited = { ...agent, execution: ended }
+
+    const updated = (session: WatchedState["sessions"][number]["session"]) =>
+      event("session.updated", JSON.stringify({ session }))
+
+    expect(ready().deliver(updated(exited)).state.sessions).toEqual([])
+
+    const listed = new Client().deliver(connected())
+
+    expect(listed.answer(listed.reads[0]!, { ...LISTS, sessions: [exited] }).state.sessions).toEqual([])
+
+    for (const kept of [
+      { ...agent, state: "queued" as const },
+      { ...agent, execution: { ...ended, outcome: null, endedAt: null } },
+      { ...agent, task: "Review it" },
+    ])
+      expect(ready().deliver(updated(kept)).state.sessions).toHaveLength(1)
+  })
+
   it("publishes the affected session key for updates no longer in the live list", () => {
     const stopped = { ...SESSION("Reviewer", MINI), state: "stopped" }
     const client = ready().deliver(event("session.updated", JSON.stringify({ session: stopped }), MINI))
