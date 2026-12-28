@@ -131,7 +131,8 @@ fn select_by_numbers(line: &mut El, edit: impl Fn(&mut App) -> &mut DiffState + 
             _ => continue,
         };
         let follow = DragHandler::new(move |_: &mut App, drag: &mut Drag, tx: &mut Tx| {
-            if drag.phase != Phase::Move {
+            // Letting go counts too: the wheel may have brought another line under a pointer that rests.
+            if drag.phase == Phase::Down || drag.cancelled() {
                 return;
             }
             let ([x, y], is_up) = (drag.window_point(), drag.dy < 0.0);
