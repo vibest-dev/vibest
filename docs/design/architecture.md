@@ -251,6 +251,9 @@ The tables, facts, opening and migrations are in [schema.md](schema.md), the rul
   vibest must not be damaged by looking at it.
 - **What another program knows better is asked, not stored:** branches and dirty state from git, an agent's live status from
   the runtime. Where a session's terminal is, is stored, so vibestd finds it again after a restart.
+- **`vcs.*` asks git within bounds:** at most four processes at a time, apart from the sixteen places of session work. New files are
+  read together in two: their names go into an empty throwaway index as intended additions, and one `git diff` against it
+  shows them all. A file that this answer does not name, such as one with a quote in its name, is read on its own.
 - **Reactions go through one in-memory Bus.** Facts are published after their commit; [signals](../../packages/core/src/bus.ts), such as a terminal's status or a changed git state,
   are published only. Each reaction derives what to do from storage again, so a late or repeated event finds the work done or
   redoes it once, and one failing reaction stops nothing else.
