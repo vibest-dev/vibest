@@ -210,7 +210,11 @@ describe("hc mirrors vibest's environments", () => {
 
       yield* Queue.offer(notices, Notices.Subscribed({ result: { seq: 0, terminals: [] } }))
       assert.deepStrictEqual(yield* Queue.take(told), { type: "mirrors" })
-      assert.deepStrictEqual(subscriptions, [{ docs: ["vibest"] }], "no terminal's events come this way")
+      assert.deepStrictEqual(
+        subscriptions,
+        [{ docs: ["vibest"] }],
+        "hc before 0.1.22 ignores docs and sends terminals too",
+      )
 
       const before = yield* locate(f.hc, peer, new Map(), START)
       assert.strictEqual(before.note, "hc here reaches mb as mb: needs_login; fix: hc machine login mb")
