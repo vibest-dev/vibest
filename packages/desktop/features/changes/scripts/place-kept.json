@@ -184,6 +184,6 @@
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"panel-tabs-before\")",
     "first(.elements[] | select(.key == \"panel-tab-strip\") | .rect) as $row | any(.elements[]; .key == \"tab-changes\" and .itemSelected and .rect[0] >= $row[0] - 1 and .rect[0] + .rect[2] <= $row[0] + $row[2] + 1)",
-    "first(.elements[] | select(.key == \"diff-lines\") | .rect[1]) as $top | [.elements[] | (.text // \"\" | capture(\"^fn line_(?<n>[0-9]+)\\\\(\\\\) \\\\{\\\\}$\") | .n | tonumber) as $n | { n: $n, y: .rect[1] }] | sort_by(.n) | (.[1].y - .[0].y) as $high | (.[0].n - 1) * $high - (.[0].y - $top) | . > 400 - $high and . <= 400"
+    "first(.elements[] | select(.key == \"diff-lines\") | .rect[1]) as $top | [.elements[] | (.text // \"\" | gsub(\"\\u200b\"; \"\") | capture(\"^fn line_(?<n>[0-9]+)\\\\(\\\\) \\\\{\\\\}$\") | .n | tonumber) as $n | { n: $n, y: .rect[1] }] | sort_by(.n) | (.[1].y - .[0].y) as $high | (.[0].n - 1) * $high - (.[0].y - $top) | . > 400 - $high and . <= 400"
   ]
 }
