@@ -1,0 +1,24 @@
+packages/harness-claude/src/plugin.ts
+  s_a287289ca89f90::t_1ed2f6483ffbfb 799
+  s_a287289ca89f90::t_75fc8ede524c10 761-768
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "9972d5efa34098e7103b7abc2de5c8f2f87d5cf9",
+  "prompts": {},
+  "sessions": {
+    "s_a287289ca89f90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5428909-3cf1-400f-88de-e7dc4f536059",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_1ed2f6483ffbfb": 2,
+    "t_75fc8ede524c10": 2
+  }
+}
