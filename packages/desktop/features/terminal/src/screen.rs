@@ -391,7 +391,8 @@ pub(crate) fn preedit(
     } else {
         (end - 2.0 - caret.unwrap_or(width)).min(0.0)
     };
-    let under = Shape::new().rect([0.0, metrics.underline, long, metrics.thick], colors.text);
+    // Lower than the underline of a cell, which touches the feet of a Chinese character.
+    let under = Shape::new().rect([0.0, cell_h - 2.0 * metrics.thick, long, metrics.thick], colors.text);
     el().key("preedit")
         .absolute(layout.origin.0 + x, layout.origin.1 + f32::from(row) * cell_h)
         .size(width, cell_h)
