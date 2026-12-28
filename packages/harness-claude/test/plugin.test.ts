@@ -308,7 +308,7 @@ describe("Claude plugin requests", () => {
     await h.executionComplete({ reason: "answer", answer: "done" })
     await settle()
     h.state.rateLimits = [{ kind: "five_hour", percentUsed: 100, resetsAt }]
-    await h.executionComplete({ reason: "error", answer: "" })
+    await h.executionComplete({ reason: "error", answer: "API Error: 429" })
     await settle()
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/execution-end")).map((r) => r.body),
@@ -320,7 +320,7 @@ describe("Claude plugin requests", () => {
         },
         {
           type: "execution.end",
-          reply: "",
+          reply: "API Error: 429",
           failure: "usage limit reached",
           rateLimits: [{ kind: "five_hour", percentUsed: 100, resetsAt }],
         },
@@ -338,7 +338,8 @@ describe("Claude plugin requests", () => {
       refusal: { category: "cyber", explanation: "not that" },
     })
     await h.executionComplete({ reason: "refusal", answer: "", refusal: { category: null, explanation: null } })
-    await h.executionComplete({ reason: "error", answer: " API Error: 500 " })
+    await h.executionComplete({ reason: "error", answer: "\nAPI Error: 500\nTry again in a moment." })
+    await h.executionComplete({ reason: "error", answer: "" })
     await h.prompt("a notification", { kind: "task-notification" })
     await settle()
     assert.deepStrictEqual(
@@ -347,7 +348,8 @@ describe("Claude plugin requests", () => {
         { type: "execution.end", reply: "", interrupted: true },
         { type: "execution.end", reply: "", failure: "refusal: cyber: not that" },
         { type: "execution.end", reply: "", failure: "refusal: the model refused to answer" },
-        { type: "execution.end", reply: " API Error: 500 ", failure: "error: the execution ended on an API error" },
+        { type: "execution.end", reply: "\nAPI Error: 500\nTry again in a moment.", failure: "API Error: 500" },
+        { type: "execution.end", reply: "", failure: "error: the execution ended on an API error" },
       ],
     )
     assert.lengthOf(
