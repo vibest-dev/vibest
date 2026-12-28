@@ -37,7 +37,9 @@ The client asks each computer for Earlier without downloading its archived agent
 The sessions of a computer are there as soon as it has listed them. “Needs you” for a question in a terminal and the
 branch of each come a moment later, when git has answered for every worktree.
 
-Without a vibestd the window says so and offers to start it. When the connection drops, what was read stays, and the
+Without a vibestd the window says so and offers to start it. When the app and vibest on this Mac do not match, the
+banner compares their protocol numbers and says which one is too old: to update the app, or to run `vibest upgrade`
+beside a copy button, after which the app connects by itself. When the connection drops, what was read stays, and the
 window catches up by itself: it asks again at once, then every three seconds.
 
 ## Sidebar
@@ -104,7 +106,7 @@ A bot is no project: the pages that list projects, sessions and agents leave it 
 
 The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
 row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by
-a drag, renamed, put away and brought back from New session in the card of its project. Closing a terminal asks first
+a drag, renamed, put away and brought back from the list of Agent in the card of its project. Closing a terminal asks first
 while a program runs in it. A session is stopped from the menu of its row, which names the agents that stop with it; the
 row of one that ended stays until it is closed. One that had ended before it came to the sidebar is put away until it is
 opened or an agent below it runs, on whichever computer. An agent that another one started has a row only while it runs
@@ -114,14 +116,15 @@ messages stay readable, its branch is kept and unsaved files are saved in Git fo
 started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its path, and
 the archived session leaves the lists.
 
-New session at the end of the card of a project offers a terminal and the harnesses that are installed, on each machine
-of the project, and shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the
-start page instead: it takes a task, with files and pictures as in a conversation, and starts a session with the
-harness, the role, the model, on the machine and in the project chosen there. A role that names a harness and a model
-brings them along. The page stays in the panel it was opened in, also while another one is in use. Its session opens
-alone, and takes neither the window nor the keyboard when you are elsewhere by then. A draft stays with its project, and
-a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the task written, and the
-session takes that name; a session started from an issue is linked to it.
+The card of a project ends with three buttons. Agent lists the harnesses that are installed on the machine where the
+project starts them, and below them each other machine of the project, with a terminal and its own harnesses. Terminal
+opens a terminal at once, where Agent starts its harnesses. What is chosen shows alone. Task, and "Start with a task…" in
+the menu File, open the start page instead: it takes a task, with files and pictures as in a conversation, and starts
+a session with the harness, the role, the model, on the machine and in the project chosen there. A role that names a
+harness and a model brings them along. The page stays in the panel it was opened in, also while another one is in use.
+Its session opens alone, and takes neither the window nor the keyboard when you are elsewhere by then. A draft stays
+with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it with the
+task written, and the session takes that name; a session started from an issue is linked to it.
 
 Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
 terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it alone, or everything it
@@ -153,8 +156,9 @@ with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
-Beside it, "Go on at the reset" makes a one-time automation that sends the agent one message a minute after that time.
-The line then says when the agent goes on, and "Don't go on" removes the automation.
+Beside it, the line says when the agent goes on by itself ([U5](update.md#u5-a-usage-limit-fails-the-execution)), and
+"Don't go on" removes that automation. When there is none, as for a reset more than a day away, "Go on at the reset"
+makes it: it sends the agent one message a minute after that time.
 
 ### Dragging rows
 

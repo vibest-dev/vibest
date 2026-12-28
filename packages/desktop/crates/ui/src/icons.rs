@@ -78,6 +78,7 @@ icons! {
     STATUS_IN_REVIEW "status-in_review"
     STATUS_TODO "status-todo"
     TERMINAL "terminal"
+    UNFOLD "unfold"
     UNZOOM "unzoom"
     VIEW_BOARD "view-board"
     VIEW_LIST "view-list"

@@ -6,7 +6,7 @@ import { type InboxRow, Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, FileSystem, Layer, Schedule, Stream } from "effect"
+import { Config, Context, Effect, FiberHandle, FileSystem, Layer, Path, Queue, Schedule, Stream } from "effect"
 import { Base64 } from "effect/encoding"
 
 import { Bus } from "../bus.ts"
@@ -91,6 +91,10 @@ const NOT_FOUND = "Vibest did not find the record of this conversation on the co
 
 const LOOK = Schedule.spaced("500 millis")
 
+const LEAST_BETWEEN_WRITES = "100 millis"
+
+const UNTIL_COMMITTED = "20 millis"
+
 const MOST_NEWER = 50
 
 type Messages = ReadonlyArray<T.Read>
@@ -125,6 +129,7 @@ export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
     const bus = yield* Bus.Service
     const sessionStore = yield* SessionStore.Service
     const inboxStore = yield* InboxStore.Service
@@ -317,8 +322,14 @@ export const layer = Layer.effect(
       const found = yield* source(sessionId)
       const { own, version } = yield* marksOf(sessionId, found)
 
-      return [found.file?.key, own, version].join()
+      return { file: found.file?.path, mark: [found.file?.key, own, version].join() }
     })
+
+    const writesTo = (file: string) =>
+      fs.watch(path.dirname(file)).pipe(
+        Stream.filter((event) => path.basename(event.path).startsWith(path.basename(file))),
+        Stream.catch(() => Stream.empty),
+      )
 
     return Service.of({
       list: Effect.fn("Transcript.list")(function* (sessionId, { limit, cursor }) {
@@ -432,7 +443,39 @@ export const layer = Layer.effect(
         return delivered.filter((id) => !known.has(id))
       }),
       watch: (sessionId) =>
-        Stream.fromEffectSchedule(lookAt(sessionId), LOOK).pipe(
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const written = yield* Queue.sliding<void>(1)
+            const watching = yield* FiberHandle.make()
+            let watched: string | undefined
+
+            const look = Effect.gen(function* () {
+              const { file, mark } = yield* lookAt(sessionId)
+
+              if (file !== watched) yield* FiberHandle.clear(watching)
+              watched = file
+
+              if (file !== undefined)
+                yield* FiberHandle.run(
+                  watching,
+                  Stream.runForEach(writesTo(file), () => Queue.offer(written, undefined)),
+                  { onlyIfMissing: true },
+                )
+
+              return mark
+            })
+
+            return Stream.fromEffectSchedule(Effect.void, LOOK).pipe(
+              Stream.merge(
+                Stream.fromQueue(written).pipe(
+                  Stream.throttle({ cost: () => 1, units: 1, duration: LEAST_BETWEEN_WRITES }),
+                  Stream.tap(() => Effect.sleep(UNTIL_COMMITTED)),
+                ),
+              ),
+              Stream.mapEffect(() => look),
+            )
+          }),
+        ).pipe(
           Stream.changes,
           Stream.map((): Changed => ({ type: Session.Event.MessageUpdated.type, data: { sessionId } })),
         ),
@@ -451,5 +494,6 @@ export const node = LayerNode.make({
     Harness.node,
     Attachments.node,
     PlatformNode.fileSystem,
+    PlatformNode.path,
   ],
 })

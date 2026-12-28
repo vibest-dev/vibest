@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune::{Cx, El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{
     ButtonVariant, Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, SegmentedControl, TextArea,
     TextAreaMetrics, TextInput,
@@ -25,7 +25,7 @@ use vibest_ui::parts::{pill, segmented};
 use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use crate::attention::{ATTENTION, floating, resolve, sending};
+use crate::attention::{ATTENTION, Typed, floating, resolve, sending};
 use crate::{PART_GAP, prose};
 
 /// The lines a long field shows, and how many it grows to before it scrolls.
@@ -139,32 +139,39 @@ impl Filled {
 /// which `away` says why; what is written in it stays, and can be gone on with.
 pub(crate) fn view(
     app: &App,
+    cx: &Cx<App>,
     ask: &AskKey,
     project_id: &str,
     is_kept: bool,
     away: Option<&str>,
     k: &Kit,
 ) -> Option<(El, Option<El>)> {
-    let p = k.ext::<Palette>();
-    match app[&ATTENTION].forms.get(ask) {
+    let filled = match app[&ATTENTION].forms.get(ask) {
+        Some(Form::Filled(filled)) => filled,
+        form => return unfilled(form, ask, away, k).map(|words| (words, None)),
+    };
+    let ui = Ui::new(app, ask, project_id, filled, is_kept, away, k);
+    let (form, dock) = split(filled.drawn());
+    // Without its buttons only the field of an answer is left.
+    let dock = dock.filter(|dock| away.is_none() || dock.field.is_some());
+    let dock = dock.map(|dock| ui.dock(cx, &dock));
+    let stopped = ui.why_stopped().map(|why| {
+        let words = ui.reason(why).w_full().padding(INPUT_PADDING);
+        floating(Some(words), vec![], false, None, k)
+    });
+    Some((ui.node(&form), dock.or(stopped)))
+}
+
+/// What stands for a form that is not there yet, or could not be read. None where the summary stands alone.
+fn unfilled(form: Option<&Form>, ask: &AskKey, away: Option<&str>, k: &Kit) -> Option<El> {
+    match form {
         None | Some(Form::Failed(_)) if away.is_some() => None,
         None | Some(Form::Reading(_)) => {
-            Some((text("Loading the form…").font(TEXT_XS).color(p.muted_foreground), None))
+            let words = text("Loading the form…").font(TEXT_XS);
+            Some(words.color(k.ext::<Palette>().muted_foreground))
         }
-        Some(Form::Summary) => None,
-        Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
-        Some(Form::Filled(filled)) => {
-            let ui = Ui::new(app, ask, project_id, filled, is_kept, away, k);
-            let (form, dock) = split(filled.drawn());
-            // Without its buttons only the field of an answer is left.
-            let dock = dock.filter(|dock| away.is_none() || dock.field.is_some());
-            let dock = dock.map(|dock| ui.dock(&dock));
-            let stopped = ui.why_stopped().map(|why| {
-                let words = ui.reason(why).w_full().padding(INPUT_PADDING);
-                floating(Some(words), vec![], false, k)
-            });
-            Some((ui.node(&form), dock.or(stopped)))
-        }
+        Some(Form::Failed(why)) => Some(failure(ask, why, k)),
+        Some(Form::Summary | Form::Filled(_)) => None,
     }
 }
 
@@ -177,9 +184,9 @@ pub(crate) fn question(
     away: Option<&str>,
     k: &Kit,
 ) -> (Option<El>, Option<El>) {
-    let Some(Form::Filled(filled)) = app[&ATTENTION].forms.get(ask) else {
-        let words = view(app, ask, project_id, false, away, k).map(|(words, _)| words);
-        return (words, None);
+    let filled = match app[&ATTENTION].forms.get(ask) {
+        Some(Form::Filled(filled)) => filled,
+        form => return (unfilled(form, ask, away, k), None),
     };
     let ui = Ui::new(app, ask, project_id, filled, false, away, k);
     let (form, dock) = split(filled.drawn());
@@ -327,7 +334,7 @@ impl<'a> Ui<'a> {
     }
 
     /// The answer that a form ends with: its field, with one line until more is written, and its buttons.
-    fn dock(&self, Dock { field, buttons }: &Dock) -> El {
+    fn dock(&self, cx: &Cx<App>, Dock { field, buttons }: &Dock) -> El {
         let missed = buttons.iter().find_map(|button| self.missed(button));
         let wrong = field.as_ref().and_then(|field| field.error.as_deref());
         let wrong = wrong.filter(|wrong| !wrong.is_empty() && self.why_stopped().is_none());
@@ -336,6 +343,12 @@ impl<'a> Ui<'a> {
         let is_wrong = wrong.is_some() || field.as_ref().is_some_and(|field| about == Some(&field.id));
         let why = missed.map(|blocked| blocked.why.as_str()).or(wrong);
         let why = self.why_stopped().or(why);
+        let typed = field.as_ref().and_then(|field| self.fields.get(&field.id));
+        let typed = typed.map(|written| Typed {
+            cx,
+            id: &self.ask.1,
+            words: written.text.text_with_preedit(),
+        });
         let field = field.as_ref().and_then(|field| {
             let words = [field.label.as_str(), field.placeholder.as_str()];
             let words = words.into_iter().filter(|words| !words.is_empty());
@@ -350,7 +363,7 @@ impl<'a> Ui<'a> {
         let buttons = buttons.iter().filter(|_| self.away.is_none());
         let buttons = buttons.map(|button| self.button(button, ControlSize::Regular));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
-        floating(field, buttons.collect(), is_wrong, self.k)
+        floating(field, buttons.collect(), is_wrong, typed, self.k)
     }
 
     /// A button that answers. One whose condition is not met says so when it is pressed.

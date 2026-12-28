@@ -16,7 +16,7 @@ use tokio::time::Instant;
 use vibest_api::types::{
     AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
 };
-use vibest_api::{Client, Error, Events, Target};
+use vibest_api::{Client, Error, Events, ProtocolOlder, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
 use vibest_state::model::mark_away;
@@ -38,7 +38,11 @@ const NEWS: usize = 256;
 pub enum Problem {
     /// The socket is missing or refuses: offer to start vibest.
     NotRunning,
-    /// vibestd refused the call, for example `ProtocolRejected` after an upgrade.
+    /// `ProtocolRejected` with the app's protocol lower than vibestd's.
+    AppTooOld,
+    /// `ProtocolRejected` with vibestd's protocol lower than the app's.
+    VibestTooOld,
+    /// vibestd refused the call for another reason.
     Refused { message: String, action: Option<String> },
 }
 
@@ -85,6 +89,14 @@ pub fn now() -> i64 {
 fn problem_of(error: &Error) -> Option<Problem> {
     match error {
         Error::Connect(_) => Some(Problem::NotRunning),
+        Error::Api {
+            protocol_older: Some(ProtocolOlder::Client),
+            ..
+        } => Some(Problem::AppTooOld),
+        Error::Api {
+            protocol_older: Some(ProtocolOlder::Server),
+            ..
+        } => Some(Problem::VibestTooOld),
         Error::Api { message, action, .. } => Some(Problem::Refused {
             message: message.clone(),
             action: action.clone(),

@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { Config } from "@vibest/core/config"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { Layout } from "@vibest/schema/layout"
-import { ConfigProvider, Effect, FileSystem, Layer, Path, PubSub, Stream } from "effect"
+import { ConfigProvider, Effect, FileSystem, Layer, Path, Ref } from "effect"
 
 const HOME = "/home/u"
 const VIBEST = "/home/u/.vibest"
@@ -10,15 +10,8 @@ const PROJECT = "/src/shop"
 
 const withConfig = (worktree: Config.Loaded["worktree"]) =>
   Effect.gen(function* () {
-    const changes = yield* PubSub.unbounded<Config.Loaded>()
-
-    const config = Layer.succeed(
-      Config.Service,
-      Config.Service.of({
-        current: Effect.succeed({ ...Config.empty, worktree }),
-        changes: Stream.fromPubSub(changes),
-      }),
-    )
+    const loaded = yield* Ref.make<Config.Loaded>({ ...Config.empty, worktree })
+    const config = Layer.succeed(Config.Service, Config.Service.of({ current: Ref.get(loaded) }))
 
     const layer = WorktreeLocation.layer.pipe(
       Layer.provide(config),
@@ -28,7 +21,7 @@ const withConfig = (worktree: Config.Loaded["worktree"]) =>
       Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME }))),
     )
 
-    const change = (next: Config.Loaded["worktree"]) => PubSub.publish(changes, { ...Config.empty, worktree: next })
+    const change = (next: Config.Loaded["worktree"]) => Ref.set(loaded, { ...Config.empty, worktree: next })
 
     return { layer, change }
   })
@@ -58,7 +51,6 @@ describe("WorktreeLocation", () => {
         const location = yield* WorktreeLocation.Service
         assert.strictEqual(yield* location.parentFor(PROJECT), "/home/u/.vibest/worktrees")
         yield* change({ directory: "/Volumes/SSD/wt" })
-        yield* Effect.yieldNow
         assert.strictEqual(yield* location.parentFor(PROJECT), "/Volumes/SSD/wt")
       }).pipe(Effect.provide(layer))
     }),

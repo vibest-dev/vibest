@@ -9,7 +9,7 @@ export const Route = createFileRoute("/$page")({
 
     return (await page.load()).default
   },
-  head: ({ loaderData }) => ({ meta: [{ title: loaderData ? `${loaderData.title} | vibest` : "vibest" }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: loaderData ? `${loaderData.title} | Vibest` : "Vibest" }] }),
   component: () => {
     const doc = Route.useLoaderData()
 

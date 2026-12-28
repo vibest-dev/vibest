@@ -6,6 +6,7 @@
 //! right the selected one, with its issue, the session that asks and its text, over whose end the answer floats. The tab
 //! Attention of a project has the same for that one alone.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, spacer, text};
@@ -35,7 +36,7 @@ use vibest_ui::style::{
     TEXT_XL_SEMIBOLD,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::{icons, messages, motion};
+use vibest_ui::{icons, lines, messages, motion};
 
 use self::choice::{Choice, Known, Place, chosen, find, key_of, waiting_key};
 use self::list::{asks, list_row, section_of};
@@ -543,7 +544,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, top: El, k: &Ki
     });
     let form = is_kept || asks_form(info);
     let (key, project_id) = (key_of(ask), info.project_id.as_str());
-    let form = form.then(|| form::view(app, &key, project_id, is_kept, away.as_deref(), k));
+    let form = form.then(|| form::view(app, cx, &key, project_id, is_kept, away.as_deref(), k));
     let (words, answer, open) = match form.flatten() {
         Some((words, answer)) => (Some(words), answer, to_session(store, ask)),
         None => (None, Some(without_form(app, ask, k)), None),
@@ -684,16 +685,35 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         let key = format!("attention-answer-open-{}", info.attention_id.as_str());
         open.control_size(ControlSize::Regular).build(k).key(key)
     });
-    floating(Some(words), open.into_iter().collect(), false, k)
+    floating(Some(words), open.into_iter().collect(), false, None, k)
+}
+
+/// The field of an answer, with what is written in it.
+pub(crate) struct Typed<'a> {
+    pub cx: &'a Cx<App>,
+    pub id: &'a str,
+    pub words: Cow<'a, str>,
 }
 
 /// What stands over the end of the text: a field or words, and the buttons beside it, or under it where there is no
-/// room.
-pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, k: &Kit) -> El {
+/// room or the field has more than one line.
+pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, typed: Option<Typed>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
+    let frame = typed.as_ref().map(|typed| format!("attention-frame-{}", typed.id));
+    let is_tall = typed.zip(frame.as_deref()).is_some_and(|(typed, frame)| {
+        let between = typed.cx.layout_size(frame).and_then(|[wide, _]| {
+            let [buttons, _] = typed.cx.layout_size_in(frame, "buttons")?;
+            Some(wide - 2.0 * BORDER_LINE - COMPOSER_PADDING - INLINE_GAP - buttons - 2.0 * INPUT_PADDING)
+        });
+        lines::wraps(&typed.words, between, TEXT_SM)
+    });
     let first = first.map(|first| {
         let first = readable(el().grow(1.0).min_w(0.0).child(first));
-        first.flex_basis(ANSWER_FIELD)
+        match is_tall {
+            // As wide as this ever is, so that it has a line to itself.
+            true => first.flex_basis(TEXT_WIDTH + 2.0 * INPUT_PADDING),
+            false => first.flex_basis(ANSWER_FIELD),
+        }
     });
     let buttons = row()
         .flex_wrap()
@@ -704,7 +724,8 @@ pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, k: &
         .py((COMPOSER_HEIGHT - BUTTON_SM_HEIGHT) / 2.0)
         // Words that stand alone where the buttons were are level with the field too.
         .min_h(COMPOSER_HEIGHT)
-        .children(buttons.into_iter().map(|button| button.radius(BUTTON_ICON_XS_ROUNDED)));
+        .children(buttons.into_iter().map(|button| button.radius(BUTTON_ICON_XS_ROUNDED)))
+        .key("buttons");
     // Why nothing can be sent stands among them.
     let buttons = readable(buttons);
     // The field of the answer is a composer: its text brings the inset on the left.
@@ -720,5 +741,9 @@ pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, k: &
         .fill(p.raised)
         .children(first)
         .child(buttons);
+    let answer = match frame {
+        Some(frame) => answer.key(frame),
+        None => answer,
+    };
     k.elevate(answer, &k.elevation.floating)
 }

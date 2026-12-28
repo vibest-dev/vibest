@@ -109,7 +109,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: El) -> El {
         } else {
             empty_state(
                 "No conversation is running",
-                "Choose New session in the sidebar to open an agent or a terminal.",
+                "Point at the project in the sidebar, then choose Agent or Terminal.",
                 &p,
             )
         };

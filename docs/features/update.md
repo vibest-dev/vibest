@@ -45,13 +45,24 @@ any release since 0.0.2-beta.17 ends with the tables of a new one (`packages/cor
 
 When a harness hits its usage limit, that execution ends failed with failure kind `limit` and, when the harness
 reports one ([H26](harnesses.md#h26-used-quota-and-reset-times)), the time the limit resets: the last one when several windows are used up. The creator gets one notice naming the limit and its reset time.
-Vibest starts nothing else: the same harness process stays in its pane, and the next message to the session resumes it on
-the same harness. Moving the work to another harness or login is the creator's decision, or a plugin's.
+The same harness process stays in its pane, and the next message to the session resumes it on the same harness. Moving
+the work to another harness or login is the creator's decision, or a plugin's.
+
+The time of the reset is the harness's report, or else what its error says: a clock time or a span. When neither gives
+one, the execution only fails. A clock time without a zone is in the machine's zone.
+
+When the reset is at most 24 hours away, vibestd makes the session go on by itself: it creates a one-time
+[automation](automation.md), named `Go on at the reset: <title>`, that sends the session one message a minute after the
+reset. The session itself is its creator, and a session has one at a time. The notice then ends with
+`It goes on by itself then.` An execution the session starts before that time, whoever caused it, removes the
+automation; so does removing it, by "Don't go on" in the conversation or `vibest automation remove` (the Automation page only
+pauses and resumes it). A paused one does not stand in for the next limit. A session archived by then is not woken: the automation
+pauses as any with an unreachable target does ([AUTO10](automation.md#auto10-paused-automations-are-repaired-by-the-agent-that-created-them)).
 
 Claude Code can go on by itself: on a claude.ai plan it waits in the open session and continues the task after a reset
 less than 24 hours away. That is Claude Code's own setting, "Continue automatically at usage limit" in its `/config`, on
-by default; `esc` in its terminal cancels one wait. Vibest does not change it and sends no message of its own at a reset;
-a person can ask for one in the [desktop client](desktop.md).
+by default; `esc` in its terminal cancels one wait. Vibest does not change it; when Claude Code goes on first, the
+execution it starts removes Vibest's automation.
 
 ## U6. Restarting agents onto another vibest
 

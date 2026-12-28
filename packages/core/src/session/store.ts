@@ -918,7 +918,11 @@ export const make = Effect.gen(function* () {
       tx(
         Effect.gen(function* () {
           if (!(yield* isLiveSession(sql, id))) return undefined
-          const failure = end.limited ? limitFailure(end.failure ?? "", end.resetAt) : failureOf(end.failure)
+
+          const failure = end.limited
+            ? limitFailure(end.failure ?? "", end.resetAt ?? undefined)
+            : failureOf(end.failure)
+
           const unread = end.own === true && (yield* leftToItsStarter(id))
 
           const { facts, verdict } = yield* applyTransition(id, {

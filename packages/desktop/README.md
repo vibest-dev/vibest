@@ -19,7 +19,9 @@ bash scripts/play.sh                                                     # the s
 `cargo run -- --help` lists what else Rune can do without a window: scenes, scripts and videos.
 
 `bash scripts/bundle.sh` makes `target/bundle/Vibest.app` with Rune's own tool; `[package.metadata.rune.bundle]` of
-`apps/desktop` says what is in it. "About Vibest" shows the version of vibest and the commit. GitHub makes one for Apple
+`apps/desktop` says what is in it. Pass `--published` to leave the developer tools (`--scene`, `--playground`,
+`--fixture`, `--script`, `--inspect-socket` and stories) out of the built app. "About Vibest" shows the version of
+vibest and the commit. GitHub makes one for Apple
 silicon from every push to `main` or `desktop/rune` that changes the client, which the run keeps as `Vibest.app`
 (`.github/workflows/desktop-app.yml`). It has no developer's signature: when it
 came with a browser, macOS opens it only after `xattr -dr com.apple.quarantine Vibest.app`.

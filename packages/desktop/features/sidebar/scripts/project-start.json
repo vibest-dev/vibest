@@ -18,18 +18,14 @@
       "key": "project-h/focus"
     },
     {
-      "t": 1.6,
-      "type": "tap",
-      "key": "new-session-h/focus"
-    },
-    {
       "t": 2.1,
       "type": "tap",
-      "key": "start-with-task"
+      "key": "start-with-task-h/focus"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"start-page-h/focus\")",
-    "any(.elements[]; .key == \"project-h/focus\" and .itemSelected)"
+    "any(.elements[]; .key == \"project-h/focus\" and .itemSelected)",
+    "all(.elements[]; .key != \"project-card-card\")"
   ]
 }

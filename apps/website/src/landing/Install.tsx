@@ -1,29 +1,57 @@
-import { useState } from "react"
+import { Fragment, useId, useState } from "react"
 
-const command = "npm i -g @vibest/cli@beta"
+const lines = {
+  curl: ["curl -fsSL https://github.com/", "vibest-dev/vibest/", "releases/latest/download/", "install.sh | sh"],
+  npm: ["npm i -g @vibest/cli"],
+  Bun: ["bun add -g @vibest/cli"],
+} as const
 
-export const Install = () => {
+const ways = ["curl", "npm", "Bun"] as const
+
+export const Copy = ({ text }: { readonly text: string }) => {
   const [copied, setCopied] = useState(false)
 
   const copy = async () => {
-    await navigator.clipboard.writeText(command)
+    await navigator.clipboard.writeText(text)
     setCopied(true)
+    setTimeout(() => setCopied(false), 1600)
   }
 
   return (
-    <div className="install-block">
+    <button type="button" className="copy" onClick={copy}>
+      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+    </button>
+  )
+}
+
+export const Install = () => {
+  const name = useId()
+  const [way, setWay] = useState<keyof typeof lines>("curl")
+
+  return (
+    <div className="get">
       <div className="install">
+        <div className="tabs" role="radiogroup" aria-label="Install with">
+          {ways.map((each) => (
+            <label key={each}>
+              <input type="radio" name={name} checked={way === each} onChange={() => setWay(each)} />
+              {each}
+            </label>
+          ))}
+          <Copy text={lines[way].join("")} />
+        </div>
         <code>
-          <span className="prompt">$</span> <span className="command">{command}</span>
+          {lines[way].map((part) => (
+            <Fragment key={part}>
+              <wbr />
+              <span>{part}</span>
+            </Fragment>
+          ))}
         </code>
-        <button type="button" onClick={copy}>
-          {copied ? "Copied" : "Copy"}
-        </button>
-        <span className="sr-only" aria-live="polite">
-          {copied ? "Install command copied" : ""}
-        </span>
       </div>
-      <p className="install-note">vibest is in beta: interfaces still change.</p>
+      <p className="note">
+        Then run <code>vibest</code> in your project folder. {way === "curl" && <a href="#path">Command not found?</a>}
+      </p>
     </div>
   )
 }

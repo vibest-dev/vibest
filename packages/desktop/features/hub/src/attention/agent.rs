@@ -107,7 +107,7 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Kn
         };
         let words = text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
         let words = words.px(INPUT_PADDING).py(INPUT_PADDING);
-        (None, Some(floating(Some(words), vec![open], false, k)))
+        (None, Some(floating(Some(words), vec![open], false, None, k)))
     } else {
         (Some(open), None)
     };
