@@ -366,7 +366,7 @@ The steps of `spacing`, and nothing between them.
 - A page of one thing, such as an issue, a pull request or a run, begins with a bar as high as `toolbar`; its title and the facts
   about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
-- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text.
+- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. Their line is 2 of 24 points, as Lucide draws them.
 - An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`, so the words of
   all rows begin on one line. Where rows with a program's tile stand among them the place is as wide as that tile.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
