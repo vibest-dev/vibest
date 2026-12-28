@@ -15,7 +15,7 @@ use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, page_of};
 use crate::field::choose;
-use crate::line::{framed, side_by_side};
+use crate::line::{framed, side_by_side, single_line};
 use crate::progress::part;
 use crate::rows::{count, notice_title};
 use crate::turns::Sender;
@@ -59,11 +59,10 @@ pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, 
             .max_w_full()
             .px(CONTROL_INSET_X);
         line.child(
-            text(words)
+            single_line(&words)
                 .font(TEXT_XS)
                 .color(p.muted_foreground)
-                .group_color(p.foreground)
-                .truncate(),
+                .group_color(p.foreground),
         )
         .child(chevron(is_open, p))
         .on_press(move |app: &mut App| {
@@ -92,15 +91,12 @@ fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionI
 
 /// One of somebody else says whose it is. One that was not delivered says why.
 fn message(pane: &RowId, message: &SessionInboxItem, k: &Kit, p: &Palette) -> El {
-    let words = text(summary(message))
-        .font(TEXT_SM)
-        .color(p.muted_foreground)
-        .truncate();
+    let words = single_line(&summary(message)).font(TEXT_SM).color(p.muted_foreground);
     let words = words.grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
     let line = match Sender::from(&message.sender) {
         Sender::Person => side_by_side([words].into_iter().chain(own(pane, message, k, p))),
         Sender::Session { title, .. } | Sender::System(title) => {
-            let from = text(title).font(TEXT_SM).color(p.foreground).truncate();
+            let from = single_line(&title).font(TEXT_SM).color(p.foreground);
             row().center_y().child(from.max_w_frac(FROM_MAX)).child(words)
         }
     };

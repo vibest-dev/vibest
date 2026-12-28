@@ -31,7 +31,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use crate::field::{self, DRAFTS};
-use crate::line::markdown;
+use crate::line::{markdown, single_line};
 use crate::step::{DIFF_MAX, output};
 
 /// The lines of a plan the card shows after its title.
@@ -601,7 +601,7 @@ impl Drawn<'_> {
         let mut lines = self.card.plan.iter().map(String::as_str);
         let title = lines.next().unwrap_or_default();
         let first = lines.take(PLAN_LINES);
-        let first = first.map(|line| text(line).font(TEXT_SM).color(self.p.muted_foreground).truncate());
+        let first = first.map(|line| single_line(line).font(TEXT_SM).color(self.p.muted_foreground));
         let pane = self.pane.to_owned();
         let read = Button::new("Read plan")
             .variant(ButtonVariant::GhostMuted)

@@ -174,7 +174,7 @@ impl Drawing<'_> {
             glyph,
             is_running,
             name: title.into(),
-            words: text(title).font(TEXT_SM).color(self.p.muted_foreground).truncate(),
+            words: single_line(title).font(TEXT_SM).color(self.p.muted_foreground),
             end: None,
             opens: true,
         })
@@ -196,7 +196,7 @@ impl Drawing<'_> {
             .center_y()
             .radius(LIST_ROW_ROUNDED)
             .child(row().w(SIZE_ICON).center().child(glyph))
-            .child(strip.words.shrink().min_w(0.0));
+            .child(strip.words.key("words").shrink().min_w(0.0));
         let line = match strip.opens {
             true => {
                 let is_open = self.is_open(strip.key);
@@ -272,7 +272,7 @@ impl Drawing<'_> {
         let mut sessions = self.app[&STORE].snapshot().state.sessions.iter();
         let session = sessions.find(|session| session.is(machine, id));
         let harness = session.map_or("", |session| session.session.harness.as_str());
-        let name = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
+        let name = single_line(title).font(TEXT_SM_MEDIUM).color(p.foreground);
         let is_own = *self.pane == RowId::session(machine, id);
         let name = match session {
             Some(session) if !is_own => {
@@ -317,10 +317,7 @@ impl Drawing<'_> {
             key,
             glyph: &icons::LAYERS,
             is_running: false,
-            words: text(title.as_str())
-                .font(TEXT_SM)
-                .color(self.p.muted_foreground)
-                .truncate(),
+            words: single_line(title.as_str()).font(TEXT_SM).color(self.p.muted_foreground),
             name: title,
             end: None,
             opens: true,
@@ -477,6 +474,11 @@ pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, tone: Color, is
         .scroll_wide(true)
         .wrap_anywhere(true)
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
+}
+
+/// One line of text whose whole words show under the pointer when it is cut.
+pub fn single_line(words: &str) -> El {
+    text(words).truncate().help_when_truncated(words)
 }
 
 /// A text as it was written. A path that is longer than a line breaks.

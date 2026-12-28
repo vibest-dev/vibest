@@ -17,6 +17,7 @@ use vibest_ui::theme::Palette;
 
 use crate::cards::Card;
 use crate::conversation::{CHATS, show_step};
+use crate::line::single_line;
 use crate::rows::worked_key;
 use crate::turns::{Item, Message, Sender, StepState, Turn};
 
@@ -110,31 +111,42 @@ pub fn line(
     let agents = agents.map(|(words, need)| {
         let all = need.iter().fold(words.clone(), |all, need| format!("{all} · {need}"));
         let need = need.map(|_| Span::new(words.len(), all.len()).color(p.blocked));
-        let said = quiet(rich(all.clone(), need.into_iter().collect())).truncate();
+        let said = quiet(rich(all.clone(), need.into_iter().collect()))
+            .truncate()
+            .help_when_truncated(all.clone());
         let has_words = room >= least;
-        part(format!("chat-helpers-{pane}"), &icons::LAYERS, p)
-            .label(all)
+        let line = part(format!("chat-helpers-{pane}"), &icons::LAYERS, p)
+            .label(all.clone())
             .shrink_by(AGENTS_SHRINK)
             .min_w(if has_words { least } else { SIZE_ICON_SM })
             .children(has_words.then_some(said))
-            .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Agents))
+            .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Agents));
+        match has_words {
+            true => line,
+            false => line.help(all),
+        }
     });
     let todo = todo.map(|todo| {
         let has_name = room >= least + cut + INLINE_GAP_TIGHT;
-        let name = has_name.then(|| quiet(text(todo.what.clone())).truncate());
+        let name = has_name.then(|| quiet(single_line(&todo.what)));
         let words = row()
             .gap(INLINE_GAP_TIGHT)
             .shrink()
             .min_w(0.0)
             .children(name)
             .child(quiet(text(if has_name { place.clone() } else { todo.place.clone() })));
+        let whole = format!("{} {place}", todo.what);
         let (pane, step) = (pane.to_owned(), todo.clone());
-        part(format!("chat-todo-{pane}"), &icons::VIEW_LIST, p)
-            .label(format!("{} {place}", todo.what))
+        let line = part(format!("chat-todo-{pane}"), &icons::VIEW_LIST, p)
+            .label(whole.clone())
             .shrink()
             .min_w(kept)
             .child(words)
-            .on_press(move |app: &mut App, tx: &mut Tx| show_step(app, &pane, &step.step, step.folded.as_deref(), tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| show_step(app, &pane, &step.step, step.folded.as_deref(), tx));
+        match has_name {
+            true => line,
+            false => line.help(whole),
+        }
     });
     let line = row()
         .key(format!("chat-progress-{pane}"))

@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use vibest_state::identity::Field;
 
-use rune::{ClipboardContent, El, FileDialogOptions, PointerEvent, Tx, row, text};
+use rune::{ClipboardContent, El, FileDialogOptions, PointerEvent, Tx, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -19,6 +19,7 @@ use vibest_ui::{icons, messages, tile};
 
 use crate::field::{DRAFTS, choose, name};
 use crate::file::{SMALL, place};
+use crate::line::single_line;
 
 const CHIP: f32 = 32.0;
 const NAME_MAX: f32 = 180.0;
@@ -127,7 +128,7 @@ fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palett
             }
             choose(&from, tx);
         });
-    let name = text(file.name.as_str()).font(TEXT_XS).color(p.foreground).truncate();
+    let name = single_line(file.name.as_str()).font(TEXT_XS).color(p.foreground);
     row()
         .key(format!("chat-chip-{pane}-{at}"))
         .min_h(CHIP)
