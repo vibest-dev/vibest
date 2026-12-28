@@ -6,6 +6,7 @@ on:
     branches: ["trial/phone-tailscale"]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: proof-tailscale
   cancel-in-progress: true
@@ -15,6 +16,7 @@ env:
 jobs:
   cli:
     name: vibest linux-x64
+    if: ${{ !contains(github.event.head_commit.message, '[walk only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -31,6 +33,7 @@ jobs:
           retention-days: 7
   app:
     name: Phone app (Android)
+    if: ${{ !contains(github.event.head_commit.message, '[walk only]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -48,6 +51,7 @@ jobs:
   walk:
     name: Walk
     needs: [cli, app]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -61,6 +65,9 @@ jobs:
           persist-credentials: false
       - run: bash .kit/prepare.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          run-id: ${{ contains(github.event.head_commit.message, '[walk only]') && '52304202035' || github.run_id }}
+          github-token: ${{ github.token }}
       - run: bash trial/programs.sh
       - run: bash trial/tailnet.sh
       - run: |
@@ -68,6 +75,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           sudo ip netns exec pc sudo -u "$(id -un)" env CI=true WHO=pi OUT="$PWD/walk-out" HOME="$HOME" PATH="$HOME/.local/bin:$PATH" \
             bash trial/world.sh vibest-linux-x64/vibest-linux-x64.tar.gz
+          # The terminals of herdr-core stand outside of the namespace, so the agents need the model there too.
+          PROJECT="$HOME/shop" MODEL_LOG="$PWD/walk-out/model.log" nohup node trial/model.mjs > walk-out/model-outside.txt 2>&1 &
       - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           APK: android/vibest.apk
