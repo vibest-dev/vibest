@@ -1,0 +1,26 @@
+.github/workflows/proof.yml
+  s_a287289ca89f90::t_30b00871827766 1-21
+e2e/src/scenarios/inbox.ts
+  s_a287289ca89f90::t_ad639949c2b2fd 512,515-538,542,545-548,555,558,560-564,566-572,574-579,581
+  s_a287289ca89f90::t_1da173341dee2d 582-583
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "a8c5f25f79c4c0177a3b80043d382687c094cba0",
+  "prompts": {},
+  "sessions": {
+    "s_a287289ca89f90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5428909-3cf1-400f-88de-e7dc4f536059",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_30b00871827766": 2,
+    "t_ad639949c2b2fd": 2
+  }
+}
