@@ -1,0 +1,14 @@
+.github/workflows/walk-earlier.yml
+  h_66d22fd53e2972 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "1b950bc4b91f28683aa4d2aa70301e9d5a61cdf3",
+  "prompts": {},
+  "humans": {
+    "h_66d22fd53e2972": {
+      "author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  }
+}
