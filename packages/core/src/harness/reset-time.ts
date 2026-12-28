@@ -1,7 +1,7 @@
 import { DateTime, Option } from "effect"
 
 const SPAN =
-  /\b(?:resets|try again|retry) in ~?((?:\d+ ?(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])(?![a-z]) ?)+)/i
+  /\b(?:(?:resets|try again|retry) in|server requested) ~?((?:\d+ ?(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[dhms])(?![a-z]) ?)+)/i
 
 const AMOUNT = /(\d+) ?([dhms])/gi
 

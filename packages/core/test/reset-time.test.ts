@@ -20,6 +20,7 @@ describe("the reset time in an error", () => {
     assert.strictEqual(read("429 Monthly allowance reached (resets in 5h 18m)."), "2026-12-28T19:18:00.000Z")
     assert.strictEqual(read("429 quota. Resets in 12d 4h. Learn more"), "2027-01-09T18:00:00.000Z")
     assert.strictEqual(read("Individual quota reached. Resets in 4m42s."), "2026-12-28T14:04:42.000Z")
+    assert.strictEqual(read("Server requested 344s retry delay (max: 60s). 429"), "2026-12-28T14:05:44.000Z")
     assert.strictEqual(read("Hugging Face rate limit reached; retry in 30s"), "2026-12-28T14:00:30.000Z")
   })
 

@@ -126,7 +126,9 @@ const make = Effect.gen(function* () {
       const provider = yield* providerOf(who)
       const now = yield* Clock.currentTimeMillis
 
-      return { ...end, ...limitSeen(yield* subscriptions.list, end.harness, provider, now, end.failure ?? "") }
+      const seen = limitSeen(yield* subscriptions.list, end.harness, provider, now, end.failure ?? "")
+
+      return { ...end, ...seen, resetAt: end.resetAt === undefined ? seen.resetAt : end.resetAt }
     })
 
   const failedNotice = (id: SessionId, end: ObservedEnd) =>
@@ -134,9 +136,9 @@ const make = Effect.gen(function* () {
       const label = sessionLabel((yield* sessionStore.getSession(id)) ?? { id, title: "" })
 
       if (!end.limited) return `${label} ended its execution with an error: ${end.failure}`
-      const goesOn = goesOnAt(end.resetAt, yield* Clock.currentTimeMillis) === undefined ? "" : GOES_ON
+      const goesOn = goesOnAt(end.resetAt ?? undefined, yield* Clock.currentTimeMillis) === undefined ? "" : GOES_ON
 
-      return `${label} (${end.harness}) hit a usage limit: ${limitText(limitFailure(end.failure ?? "", end.resetAt), end)}${goesOn}`
+      return `${label} (${end.harness}) hit a usage limit: ${limitText(limitFailure(end.failure ?? "", end.resetAt ?? undefined), end)}${goesOn}`
     })
 
   const observedEnd = Effect.fn("Integration.observedEnd")((who: HookCaller, end: ObservedEnd) =>
