@@ -103,6 +103,7 @@ struct Sent {
 
 impl Attention {
     fn select(&mut self, place: Place, ask: AskKey) {
+        self.went_back = false;
         let choice = self.choices.entry(place).or_default();
         let is_another = choice.key.as_ref() != Some(&ask);
         (choice.key, choice.is_open) = (Some(ask), true);
