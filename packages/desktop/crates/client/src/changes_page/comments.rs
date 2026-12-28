@@ -258,7 +258,7 @@ impl ChangesPage {
         self.worker(store).or(store.session())
     }
 
-    pub fn choose_agent(&mut self, session: String) {
+    pub fn choose_agent(&mut self, session: vibest_state::identity::RowId) {
         self.comments.change_shown(|review| review.agent = Some(session));
     }
 

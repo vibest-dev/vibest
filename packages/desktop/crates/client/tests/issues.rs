@@ -14,6 +14,7 @@ use vibest_api::types::IssueStatus;
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Event, Page};
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_tabs::IssueRef;
 use vibest_state::project_tabs::TabEntry;
 
@@ -31,7 +32,7 @@ fn fixture(name: &str) -> Value {
 async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     until(&woken, || {
         store.poll();
         store.project().is_some_and(|project| !project.issues.is_empty())
@@ -68,7 +69,7 @@ async fn an_issue_gets_another_status_and_another_title_or_says_why_not() {
 async fn a_new_issue_has_its_title_and_opens_its_page() {
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
     let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     until(&woken, || {
         store.poll();
         store.project().is_some_and(|project| !project.issues.is_empty())
@@ -114,7 +115,7 @@ async fn an_issue_stays_on_its_machine_whatever_conversation_is_in_front() {
         issue_id: "iss_000000000009FixtureFixture".into(),
         number: 9,
     };
-    store.open(Page::Project("github.com/acme/vibest".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
     until(&woken, || {
         store.poll();
         store.open_session(here, "ses_000000000001FixtureFixture");

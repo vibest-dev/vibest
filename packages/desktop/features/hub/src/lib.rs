@@ -14,6 +14,7 @@ use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::RowId;
 use vibest_state::panel_data::LOADING;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::messages;
@@ -46,9 +47,9 @@ pub const STORIES: &[Story] = &[
 #[derive(Clone, Copy)]
 pub struct Asking {
     /// The card and its field, of the agent in a pane; None until what it asks is read.
-    pub view: fn(&App, &Cx<App>, &str) -> Option<El>,
+    pub view: fn(&App, &Cx<App>, &RowId) -> Option<El>,
     /// Keeps the card at what was read. The words that were not sent, once what they answer was answered elsewhere.
-    pub follow: fn(&mut App, &str, &mut Tx) -> Option<String>,
+    pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
 }
 
 /// Hands over that card, before the window opens.

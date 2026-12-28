@@ -6,7 +6,8 @@ use rune::{El, Tx, col, row, text};
 use vibest_client::store::{STORE, Store};
 use vibest_client::workflows::Workflows;
 use vibest_kernel::{App, Slot};
-use vibest_state::model::{Session, session_key};
+use vibest_state::identity::RowId;
+use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, WorkflowRef};
 use vibest_state::workflow::{Run, RunWords as _, Status, Step, StepState, counts};
@@ -19,8 +20,13 @@ use vibest_ui::theme::Palette;
 const FIRST_RUNS: usize = 3;
 
 pub(crate) static WORKFLOWS: Slot<Workflows> = Slot::new();
-/// The open steps by their ids, and the sessions whose runs all show by their keys.
-pub(crate) static UNFOLDED: Slot<HashSet<String>> = Slot::new();
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Unfolded {
+    Step(String),
+    Runs(RowId),
+}
+
+pub(crate) static UNFOLDED: Slot<HashSet<Unfolded>> = Slot::new();
 
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let has_news = app[&WORKFLOWS].has_news(&app[&STORE]);
@@ -35,10 +41,10 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     has_news
 }
 
-pub(crate) fn toggle(app: &mut App, key: &str) {
+pub(crate) fn toggle(app: &mut App, key: &Unfolded) {
     let unfolded = &mut app[&UNFOLDED];
     if !unfolded.remove(key) {
-        unfolded.insert(key.to_string());
+        unfolded.insert(key.clone());
     }
 }
 
@@ -50,7 +56,7 @@ pub(crate) fn agent<'s>(store: &'s Store, environment_id: &str, session_id: &str
     live.or_else(|| {
         state
             .earlier
-            .get(&session_key(environment_id, session_id))
+            .get(&RowId::session(environment_id, session_id))
             .map(AsRef::as_ref)
     })
 }
@@ -113,7 +119,7 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
     if runs.is_empty() {
         return None;
     }
-    let key = session.key();
+    let key = Unfolded::Runs(session.key());
     let shown = match app[&UNFOLDED].contains(&key) {
         true => runs.len(),
         false => runs.len().min(FIRST_RUNS),

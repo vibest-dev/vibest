@@ -2,9 +2,9 @@
   "fixture": "../state/fixtures/focus.json",
   "events": [
     {
-      "t": 0.1,
+      "t": 0.35,
       "type": "tap",
-      "key": "project-h/focus"
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
     },
     {
       "t": 0.6,

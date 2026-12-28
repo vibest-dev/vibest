@@ -12,19 +12,30 @@
     },
     {
       "t": 0.95,
+      "type": "tap",
+      "key": "project-github.com/acme/website"
+    },
+    {
+      "t": 1.2,
+      "type": "move",
+      "x": 790,
+      "y": 480
+    },
+    {
+      "t": 1.65,
       "type": "move",
       "key": "project-github.com/acme/website"
     },
     {
-      "t": 1.65,
+      "t": 2.35,
       "type": "move",
       "key": "project-github.com/acme/website"
     }
   ],
   "expect": [
     "any(.elements[]; .key == \"project-preview\")",
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture\")",
-    "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000007FixtureFixture\")",
+    "any(.elements[]; .key == \"preview-session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture\")",
+    "any(.elements[]; .key == \"preview-session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000007FixtureFixture\")",
     "any(.elements[]; .text == \"Needs you\")"
   ]
 }

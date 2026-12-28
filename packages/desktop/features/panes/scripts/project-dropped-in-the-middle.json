@@ -14,9 +14,12 @@
       "t": 1.1,
       "type": "drag",
       "key": "project-h/focus",
-      "to": "project-pane-h/cards",
+      "to": "terminal-panel-h/cards-0",
       "dur": 0.3
     }
   ],
-  "expect": ["any(.elements[]; .key == \"project-pane-h/focus\")", "all(.elements[]; .key != \"project-pane-h/cards\")"]
+  "expect": [
+    "any(.elements[]; .key == \"terminal-panel-h/focus-0\")",
+    "any(.elements[]; .key == \"terminal-panel-h/cards-0\")"
+  ]
 }

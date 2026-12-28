@@ -4,10 +4,11 @@ use rune::{Cx, El, PointerButton, PointerEvent, Tx, col, el, spacer};
 use rune_kit::KitCx as _;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::App;
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::{FIRST, Moved, PanelItem, TabDrop};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::split_layout::Side;
-use vibest_ui::parts::{bar, pane};
+use vibest_ui::parts::{bar, is_on_sidebar, pane};
 use vibest_ui::split;
 use vibest_ui::stories::Story;
 use vibest_ui::style::TAB_HEIGHT;
@@ -19,9 +20,9 @@ const ROOM: &str = "panel-places";
 
 pub const SPLIT_CONTENT: Story = ("split-content", |app| {
     let store = &mut app[&STORE];
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.set_main_share(0.36);
-    store.update_panel("h/cards", |panel| {
+    store.update_panel(&ProjectKey::repository("h/cards"), |panel| {
         panel
             .layout
             .move_tab(&PanelItem::Tab(PanelTab::Issues), FIRST, TabDrop::Edge(Side::Down));
@@ -57,7 +58,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
         let active = layout.places[id].active();
         let place = id.to_owned();
         let body = page(app, cx, active).map(|page| {
-            let project = app[&STORE].group().map_or("", |group| group.key.as_str());
+            let project = app[&STORE]
+                .group()
+                .map(|group| group.key.to_string())
+                .unwrap_or_default();
             col()
                 .key(format!("content-{project}"))
                 .w_full()
@@ -67,9 +71,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, first_bar: El, page: fn(&App, &mut Cx<A
                 .child(page)
         });
         let frame = pane(&kit, col().child(heading).children(body)).on_any_press(
-            move |app: &mut App, _: PointerButton, at: PointerEvent, _: &mut Tx| {
+            move |app: &mut App, _: PointerButton, at: PointerEvent, tx: &mut Tx| {
                 if (0.0..at.w).contains(&at.x)
                     && (0.0..at.h).contains(&at.y)
+                    && !is_on_sidebar(tx)
                     && app[&STORE].panel().layout.tree.focused() != place
                 {
                     change_panel(app, |panel| panel.layout.tree.focus(&place));
@@ -103,14 +108,19 @@ fn destination(app: &App, frame: El, id: &str, p: &Palette) -> El {
         frame,
         &format!("panel-place-{id}"),
         p,
-        move |app, moved: &Moved, side| {
+        move |app, moved: &Moved, at| {
+            let side = Side::at((at.x, at.y), (at.w, at.h));
             if !app[&STORE].panel().layout.accepts(moved, &over, side) {
                 return None;
             }
-            Some(match (moved, side) {
-                (Moved::Place(_), None) => "Swap",
-                (Moved::Tab(_), None) => "Move tab here",
-                (_, Some(_)) => "Split",
+            Some(split::Offer {
+                side,
+                words: match (moved, side) {
+                    (Moved::Place(_), None) => "Swap",
+                    (Moved::Tab(_), None) => "Move tab here",
+                    (_, Some(_)) => "Split",
+                }
+                .into(),
             })
         },
         move |app, moved, side, _| change_panel(app, |panel| panel.layout.drop_on(moved, &target, side)),

@@ -17,6 +17,7 @@ use vibest_client::checkout::Checkout;
 use vibest_client::exec::{Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Page, Store};
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 
@@ -32,7 +33,7 @@ fn fixture(name: &str) -> Value {
 
 /// Opens a project's Overview. The answer is whether git did, if there is one at once.
 fn see(store: &mut Store, checkout: &mut Checkout, project: &str) -> Option<bool> {
-    store.open(Page::Project(project.into()));
+    store.open(Page::Project(ProjectKey::repository(project)));
     store.open_item(PanelItem::Tab(PanelTab::Overview), true);
     checkout.poll(store);
     checkout.said(store).map(Result::is_ok)
@@ -53,7 +54,7 @@ async fn a_hidden_window_reads_nothing() {
         }
     });
     let (mut store, woken) = store_running(&vibestd, exec).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.open_item(PanelItem::Tab(PanelTab::Overview), true);
     store.set_visible(false);
     let mut checkout = Checkout::default();

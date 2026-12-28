@@ -152,7 +152,7 @@ fn agent_item(card: &AgentCard, title: String) -> FocusItem {
         Some(why) => format!("{why} · {issues}"),
     };
     FocusItem {
-        id: card.session.key(),
+        id: card.session.widget(),
         kind: FocusKind::Session,
         title,
         detail,
@@ -183,7 +183,7 @@ pub struct Attention<'a> {
 
 /// What the Overview says first: what waits for the person, what is in review, who is working.
 pub fn working_among(focus: &Focus, agents: &[AgentCard]) -> usize {
-    let listed = |item: &&FocusItem| agents.iter().any(|agent| agent.session.key() == item.id);
+    let listed = |item: &&FocusItem| agents.iter().any(|agent| agent.session.widget() == item.id);
     focus.working.iter().filter(listed).count()
 }
 

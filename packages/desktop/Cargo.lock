@@ -2281,7 +2281,9 @@ name = "vibest-desktop"
 version = "0.0.0"
 dependencies = [
  "rune",
+ "rune-host",
  "rune-kit-core",
+ "rune-objc",
  "serde_json",
  "vibest-client",
  "vibest-feature-alerts",

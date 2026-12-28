@@ -6,6 +6,7 @@
 //! right the selected one, with its issue, the session that asks and its text, over whose end the answer floats.
 
 use std::collections::HashMap;
+use vibest_state::identity::ProjectKey;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ControlSize, Kit, KitCx as _};
@@ -70,7 +71,7 @@ pub(crate) struct Attention {
     picked: Option<AskKey>,
     pub asking: Option<Asking>,
     /// The project the person comes from, until an item is chosen on the page.
-    from: Option<String>,
+    from: Option<ProjectKey>,
     sent: Vec<Sent>,
     pub forms: HashMap<AskKey, Form>,
     /// The version of the store that what is read was last chosen by.
@@ -80,7 +81,7 @@ pub(crate) struct Attention {
 struct Shown {
     key: AskKey,
     /// The key of its project.
-    group: String,
+    group: ProjectKey,
     what: What,
     /// Whether it was closed elsewhere while the person wrote an answer. The page keeps it until they go to another one
     /// or leave the page.
@@ -533,7 +534,7 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> El 
     let (key, project_id) = (key_of(ask), info.project_id.as_str());
     let form = form.then(|| form::view(app, &key, project_id, is_kept, away.as_deref(), k));
     let (words, answer, open) = match form.flatten() {
-        Some((words, answer)) => (Some(words), answer, to_session(ask)),
+        Some((words, answer)) => (Some(words), answer, to_session(store, ask)),
         None => (None, Some(without_form(app, ask, k)), None),
     };
     let words = [Some(head), task, words].into_iter().flatten().collect();
@@ -634,8 +635,11 @@ fn asked_by(app: &App, asker: Option<&Session>, on: &str, at: f64, is_named: boo
         .child(fact(format!("on {machine}")))
 }
 
-/// Leads to the session that asks, or to the project's own when none does.
-fn to_session(ask: &OpenAsk) -> Option<Button> {
+/// Leads to the session that asks, or to the project's own when none does, while its machine can be reached.
+fn to_session(store: &Store, ask: &OpenAsk) -> Option<Button> {
+    if is_away(store, ask) {
+        return None;
+    }
     let (info, on) = (ask.ask.info, ask.ask.environment_id);
     let target = match info.session_id {
         Some(_) => asker(ask.group, info, on),
@@ -663,7 +667,7 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
         .color(k.ext::<Palette>().muted_foreground)
         .wrap();
     let words = words.w_full().px(INPUT_PADDING).py(INPUT_PADDING);
-    let open = to_session(ask).map(|open| {
+    let open = to_session(&app[&STORE], ask).map(|open| {
         let key = format!("attention-answer-open-{}", info.attention_id.as_str());
         open.control_size(ControlSize::Regular).build(k).key(key)
     });

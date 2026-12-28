@@ -4,15 +4,16 @@ use vibest_api::Target;
 use vibest_api::types::SessionSendInput;
 use vibest_state::composer::Letter;
 use vibest_state::finish::Errand;
+use vibest_state::identity::RowId;
 use vibest_state::model::Session;
 use vibest_state::worktrees::{holding, owns_worktree};
 
-use super::{Store, pane_of};
+use super::Store;
 
 /// An errand that an agent has.
 pub(super) struct Under {
     about: String,
-    pane: String,
+    pane: RowId,
     /// It worked since it was asked, or did already.
     has_begun: bool,
 }
@@ -28,12 +29,12 @@ impl Store {
                 && (is_in(session) || owns_worktree(&session.session.directory, folder))
         };
         let there = self.session().into_iter().chain(sessions).filter(works_there);
-        there.min_by_key(|session| (self.has_ended(&pane_of(session)), !is_in(session)))
+        there.min_by_key(|session| (self.has_ended(&session.key()), !is_in(session)))
     }
 
     /// Has the agent in a pane do something, in the words of the person, and shows it. Without one the start page of a
     /// new one opens with the words.
-    pub fn send_errand(&mut self, pane: Option<&str>, errand: Errand) {
+    pub fn send_errand(&mut self, pane: Option<&RowId>, errand: Errand) {
         let session = pane.and_then(|pane| self.session_at(pane)).cloned();
         let Some((pane, session)) = pane.zip(session) else {
             self.open_start_with(errand.name, errand.task, None);
@@ -43,7 +44,7 @@ impl Store {
         self.errands.retain(|under| under.about != errand.about);
         self.errands.push(Under {
             about: errand.about.clone(),
-            pane: pane.into(),
+            pane: pane.clone(),
             has_begun: self.is_busy(pane),
         });
         let letter = Letter {
@@ -51,10 +52,10 @@ impl Store {
             files: vec![],
         };
         // A conversation on screen has the message at once.
-        if self.shown_chats().any(|shown| shown == pane) && self.send_chat(pane, letter.clone()).is_ok() {
+        if self.shown_chats().any(|shown| shown == pane) && self.send_letter(pane, letter.clone()).is_ok() {
             return;
         }
-        let (client, pane) = (self.client.clone(), pane.to_string());
+        let (client, pane) = (self.client.clone(), pane.clone());
         let input = SessionSendInput {
             text: letter.text,
             actor: None,
@@ -86,15 +87,18 @@ impl Store {
         self.errands_over
     }
 
-    pub(super) fn forget_errand(&mut self, pane: &str) {
-        self.errands.retain(|under| under.pane != pane);
+    pub(super) fn forget_errand(&mut self, pane: &RowId) {
+        self.errands.retain(|under| &under.pane != pane);
     }
 
-    /// An errand is over when its agent rests again.
+    /// An errand is over when its agent rests again, which nobody sees while its computer is away.
     pub(super) fn follow_errands(&mut self) {
         let before = self.errands.len();
         let mut errands = std::mem::take(&mut self.errands);
         errands.retain_mut(|under| {
+            if self.is_cut_off(&under.pane) {
+                return true;
+            }
             let is_busy = self.is_busy(&under.pane);
             let is_over = under.has_begun && !is_busy;
             under.has_begun |= is_busy;

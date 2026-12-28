@@ -1,10 +1,9 @@
 use std::collections::HashSet;
+use vibest_state::identity::{ProjectKey, RowId};
 
-use vibest_state::places::{Moved, TabDrop};
-use vibest_state::project_tabs::{
-    LiveSession, LiveSessions, LiveTerminal, ProjectTabs, TabEntry, session_tab_key, terminal_tab_key,
-};
-use vibest_state::split_layout::{Area, Axis, Node, Side, SplitLayout, environment_of, terminal_of};
+use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions, LiveTerminal, TabEntry};
+use vibest_state::split_layout::{Area, Axis, Node, Side, SplitLayout};
+use vibest_state::splits::{Item, Splits};
 
 /// Each pane with its place in hundredths of the tab: x, y, width, height.
 fn places(layout: &SplitLayout) -> Vec<(&str, [i32; 4])> {
@@ -103,6 +102,18 @@ fn panes_change_places_and_move_beside_each_other() {
 }
 
 #[test]
+fn one_pane_splits_anywhere_and_several_have_a_middle_for_replacement() {
+    let room = (900., 300.);
+    assert_eq!(Side::middle((450., 150.), room, false), Some(Side::Left));
+    assert_eq!(Side::middle((450., 150.), room, true), None);
+    assert_eq!(Side::middle((270., 150.), room, true), Some(Side::Left));
+    assert_eq!(Side::middle((630., 150.), room, true), Some(Side::Right));
+    assert_eq!(Side::middle((270., 60.), room, true), Some(Side::Up));
+    assert_eq!(Side::middle((630., 240.), room, true), Some(Side::Down));
+    assert_eq!(Side::at((270., 150.), room), None);
+}
+
+#[test]
 fn what_is_dropped_on_the_outer_quarter_goes_to_the_nearest_side() {
     let wide = |x, y| Side::at((x, y), (800., 200.));
     assert_eq!(wide(199., 100.), Some(Side::Left));
@@ -176,10 +187,11 @@ fn live(terminals: &[&str]) -> LiveSessions {
         sessions: vec![LiveSession {
             environment_id: "e1".into(),
             session_id: "s1".into(),
-            project_key: "shop".into(),
+            project_key: ProjectKey::repository("shop"),
             title: "main".into(),
             is_top: true,
             running: true,
+            has_agents: false,
             parent_id: None,
             parent_environment_id: None,
         }],
@@ -188,7 +200,7 @@ fn live(terminals: &[&str]) -> LiveSessions {
                 .iter()
                 .map(|id| LiveTerminal {
                     environment_id: "e1".into(),
-                    project_key: "shop".into(),
+                    project_key: ProjectKey::repository("shop"),
                     terminal_id: id.to_string(),
                     title: "zsh".into(),
                     session_id: None,
@@ -200,23 +212,25 @@ fn live(terminals: &[&str]) -> LiveSessions {
     }
 }
 
-fn follow(tabs: &mut ProjectTabs, live: LiveSessions) -> Vec<String> {
+fn follow(tabs: &mut Inventory, live: LiveSessions) -> Vec<RowId> {
     tabs.prune(&live);
     tabs.by_project
-        .get("shop")
+        .get(&ProjectKey::repository("shop"))
         .into_iter()
         .flat_map(|list| list.entries())
         .map(TabEntry::key)
         .collect()
 }
 
-const SESSION: &str = "session:e1:s1";
+fn session() -> RowId {
+    RowId::session("e1", "s1")
+}
 
 #[test]
 fn only_a_running_main_session_keeps_its_own_pane() {
-    let tab = |top_level, running| TabEntry::Session {
-        environment_id: "e1".into(),
-        session_id: "s1".into(),
+    let tab = |top_level, running| TabEntry {
+        away: false,
+        row: session(),
         title: String::new(),
         name: None,
         top_level,
@@ -228,110 +242,39 @@ fn only_a_running_main_session_keeps_its_own_pane() {
 }
 
 #[test]
-fn a_row_joins_another_or_stands_beside_it_and_disappears_with_its_last_tab() {
-    let mut tabs = ProjectTabs::default();
-    let [t1, t2] = ["t1", "t2"].map(|id| terminal_tab_key("e1", id));
-    follow(&mut tabs, live(&["t1", "t2"]));
-    let list = tabs.by_project.get_mut("shop").unwrap();
-    let a = list.entry(&t1).unwrap().clone();
-    let b = list.entry(&t2).unwrap().clone();
-    let layout = &mut list.layout;
-    layout.move_tab(&b, "0", TabDrop::Edge(Side::Down));
-    layout.move_tab(&a, "1", TabDrop::Row(0));
-    assert_eq!(layout.focused().tabs, [a.clone(), b.clone()]);
-    layout.drop_on(&Moved::Tab(a), "0", None);
-    layout.drop_on(&Moved::Tab(b), "0", None);
-    assert!(!layout.tree.is_split());
-    assert_eq!(layout.focused().active().key(), t2);
-}
-
-#[test]
-fn dropping_a_hidden_choice_on_the_left_keeps_the_conversation_on_the_right() {
-    let mut tabs = ProjectTabs::default();
-    follow(&mut tabs, live(&["t1", "t2"]));
-    let list = tabs.by_project.get_mut("shop").unwrap();
-    let right = list.entry(&terminal_tab_key("e1", "t2")).unwrap().clone();
-    list.layout.move_tab(&right, "0", TabDrop::Edge(Side::Right));
-    assert_eq!(list.layout.tree.focused(), "1");
-    assert_eq!(list.layout.places["0"].active().key(), SESSION);
-    let hidden = terminal_tab_key("e1", "t1");
-    list.select(hidden.clone(), Some("0"));
-    assert_eq!(list.layout.tree.focused(), "0");
-    assert_eq!(list.layout.places["0"].active().key(), hidden);
-    assert_eq!(list.layout.places["1"].active(), &right);
-}
-
-#[test]
-fn a_sidebar_choice_uses_the_current_panel_unless_another_one_already_shows_it() {
-    let mut tabs = ProjectTabs::default();
-    follow(&mut tabs, live(&["t1", "t2"]));
-    let list = tabs.by_project.get_mut("shop").unwrap();
-    let [main, hidden, second] = [
-        SESSION.into(),
-        terminal_tab_key("e1", "t1"),
-        terminal_tab_key("e1", "t2"),
-    ]
-    .map(|key| list.entry(&key).unwrap().clone());
-    list.layout.move_tab(&second, "0", TabDrop::Edge(Side::Right));
-    tabs.activate("shop", hidden.clone(), 12);
-    assert_eq!(tabs.by_project["shop"].layout.focused().active(), &hidden);
-    assert_eq!(tabs.by_project["shop"].layout.tree.focused(), "1");
-    tabs.activate("shop", main.clone(), 12);
-    let list = tabs.by_project.get_mut("shop").unwrap();
-    assert_eq!(list.layout.tree.focused(), "0");
-    assert_eq!(list.layout.places["1"].active(), &hidden);
-    list.layout.tree.toggle_zoom("1");
-    list.close_panel("1");
-    assert_eq!(list.layout.tree.zoomed(), None);
-    assert_eq!(list.layout.focused().active(), &main);
-    assert_eq!(list.entries().count(), 3);
-}
-
-#[test]
-fn an_installed_clients_panel_shows_its_selection_and_keeps_the_other_rows() {
-    let old = r#"{"byProject":{"shop":{"layout":{
-        "tree":{"root":{"pane":"0"},"used":["0"],"zoomed":false},
-        "places":{"0":{"selected":1,"tabs":[
-            {"kind":"terminal","environmentId":"e1","terminalId":"t1","title":"server"},
-            {"kind":"session","environmentId":"e1","sessionId":"s1","title":"main","topLevel":true,"running":true}
-        ]}}
-    },"mru":["session:e1:s1"]}}}"#;
-    let tabs = ProjectTabs::parse(old);
-    let list = &tabs.by_project["shop"];
-    assert_eq!(list.layout.visible().map(TabEntry::key).collect::<Vec<_>>(), [SESSION]);
-    assert_eq!(
-        list.entries().map(TabEntry::label).collect::<Vec<_>>(),
-        ["server", "main"]
-    );
-    assert_eq!(ProjectTabs::parse(&tabs.serialize()), tabs);
-}
-
-#[test]
-fn an_old_split_becomes_rows_in_place_with_the_other_tabs_in_the_first() {
-    let mut tabs = ProjectTabs::default();
-    follow(&mut tabs, live(&["t1"]));
-    let t2 = terminal_tab_key("e1", "t2");
-    let mut split = SplitLayout::new(SESSION);
-    split.split(SESSION, Side::Down, &t2);
-    split.give_name(&t2, Some("server".into()));
-    tabs.restore_splits([(SESSION.to_string(), split)].into());
-    let mut tabs = ProjectTabs::parse(&tabs.serialize());
-    let mut unread = live(&[]);
-    unread.terminals = None;
-    follow(&mut tabs, unread);
-    follow(&mut tabs, live(&["t1", "t2"]));
-    let layout = &tabs.by_project["shop"].layout;
-    assert_eq!(places(&layout.tree), [("0", [0, 0, 100, 50]), ("1", [0, 50, 100, 50])]);
-    assert_eq!(layout.places["0"].tabs.len(), 2);
-    assert_eq!(layout.focused().active().label(), "server");
-    follow(&mut tabs, live(&["t1"]));
-    assert!(!tabs.by_project["shop"].layout.tree.is_split());
+fn showing_another_row_does_not_take_its_place_from_a_joined_pair() {
+    let mut tabs = Inventory::default();
+    let project = ProjectKey::repository("shop");
+    let mut splits = Splits::default();
+    let [main, left, right]: [RowId; 3] = follow(&mut tabs, live(&["t1", "t2"])).try_into().unwrap();
+    let source = Item::Row(right.clone());
+    let next = splits.propose(&source, &main, Some(Side::Right), 0.5).unwrap();
+    let item = splits.put(source, next);
+    tabs.rename(&project, &left, Some("server".into()));
+    let hidden = tabs.find(&left).unwrap().1.clone();
+    tabs.activate(&project, hidden);
+    let tabs: Inventory = serde_json::from_value(serde_json::json!(tabs)).unwrap();
+    assert_eq!(tabs.last_active(&project).unwrap().label(), "server");
+    assert_eq!(splits.focused(&item), Some(&right));
+    assert_eq!(splits.item(&main), item);
+    // Dropping it in place of the left one preserves the right one; nothing closes.
+    let source = Item::Row(left.clone());
+    let next = splits.propose(&source, &main, None, 0.5).unwrap();
+    splits.put(source, next);
+    assert!(splits.containing(&main).is_none());
+    assert_eq!(splits.focused(&item), Some(&left));
+    assert_eq!(splits.item(&right), item);
+    assert_eq!(tabs.by_project[&project].entries().count(), 3);
+    splits.at(&left).unwrap().layout.toggle_zoom(&left);
+    assert_eq!(splits.detach(&left), Some(right.clone()));
+    assert!(splits.containing(&right).is_none());
+    assert!(tabs.find(&left).is_some());
 }
 
 #[test]
 fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
-    let [t1, t2, t3] = ["t1", "t2", "t3"].map(|id| terminal_tab_key("e1", id));
-    let s2 = session_tab_key("e1", "s2");
+    let [t1, t2, t3] = ["t1", "t2", "t3"].map(|id| RowId::terminal("e1", id));
+    let s2 = RowId::session("e1", "s2");
     let listed = |terminals: &[&str]| {
         let mut live = live(terminals);
         let mut session = live.sessions[0].clone();
@@ -350,64 +293,74 @@ fn a_session_takes_the_place_of_the_terminal_it_was_started_in() {
     };
     let all = ["t1", "t2", "t3"];
 
-    let mut tabs = ProjectTabs::default();
+    let mut tabs = Inventory::default();
     follow(&mut tabs, live(&all));
-    let chosen = tabs.by_project["shop"].entry(&t2).unwrap().clone();
-    tabs.activate("shop", chosen, 12);
+    let chosen = tabs.by_project[&ProjectKey::repository("shop")]
+        .entry(&t2)
+        .unwrap()
+        .clone();
+    tabs.activate(&ProjectKey::repository("shop"), chosen);
     let row = follow(&mut tabs, named(live(&all)));
-    assert_eq!(row, [SESSION, &t1, &t2, &t3], "vibestd does not list it yet");
+    assert_eq!(
+        row,
+        [session(), t1.clone(), t2.clone(), t3.clone()],
+        "vibestd does not list it yet"
+    );
     let row = follow(&mut tabs, named(listed(&all)));
-    assert_eq!(row, [SESSION, &t1, &s2, &t3]);
-    assert_eq!(tabs.last_active("shop").unwrap().key(), s2);
+    assert_eq!(row, [session(), t1, s2.clone(), t3]);
+    assert_eq!(tabs.last_active(&ProjectKey::repository("shop")).unwrap().key(), s2);
 
-    let mut tabs = ProjectTabs::default();
+    let mut tabs = Inventory::default();
     follow(&mut tabs, live(&all));
-    tabs.rename("shop", &t2, Some("review".into()));
-    let list = tabs.by_project.get_mut("shop").unwrap();
-    let b = list.entry(&t2).unwrap().clone();
-    list.layout.move_tab(&b, "0", TabDrop::Edge(Side::Right));
+    tabs.rename(&ProjectKey::repository("shop"), &t2, Some("review".into()));
+    let mut splits = Splits::default();
+    let source = Item::Row(t2.clone());
+    let next = splits.propose(&source, &session(), Some(Side::Right), 0.5).unwrap();
+    let item = splits.put(source, next);
     follow(&mut tabs, listed(&all));
     for _ in 0..2 {
-        follow(&mut tabs, named(listed(&all)));
+        for change in tabs.prune(&named(listed(&all))) {
+            if let vibest_state::project_tabs::Change::HandOver(from, to) = change {
+                splits.hand_over(&from, &to);
+            }
+        }
     }
-    let list = &tabs.by_project["shop"];
-    assert_eq!(list.layout.focused().active().key(), s2);
-    assert_eq!(list.layout.focused().active().label(), "review");
-    assert_eq!(list.entries().count(), 4);
-    assert_eq!(list.layout.places["0"].tabs.len(), 3);
+    assert_eq!(splits.focused(&item), Some(&s2));
+    assert_eq!(tabs.find(&s2).unwrap().1.label(), "review");
+    assert_eq!(tabs.by_project[&ProjectKey::repository("shop")].entries().count(), 4);
 }
 
 #[test]
 fn a_session_that_ended_keeps_its_panel_until_closed() {
-    let mut tabs = ProjectTabs::default();
+    let mut tabs = Inventory::default();
     follow(&mut tabs, live(&["t1"]));
-    let list = tabs.by_project.get_mut("shop").unwrap();
-    let agent = list.entry(SESSION).unwrap().clone();
-    list.layout.move_tab(&agent, "0", TabDrop::Edge(Side::Up));
+    let mut splits = Splits::default();
+    let shell = RowId::terminal("e1", "t1");
+    let source = Item::Row(session());
+    let next = splits.propose(&source, &shell, Some(Side::Up), 0.5).unwrap();
+    splits.put(source, next);
     let mut ended = live(&["t1"]);
     ended.sessions.clear();
-    follow(&mut tabs, ended);
-    assert!(tabs.by_project["shop"].layout.tree.is_split());
-    tabs.close("shop", SESSION);
-    assert!(!tabs.by_project["shop"].layout.tree.is_split());
+    assert!(tabs.prune(&ended).is_empty());
+    assert!(!tabs.find(&session()).unwrap().1.running);
+    assert!(splits.containing(&session()).is_some());
+    assert_eq!(splits.detach(&session()), Some(shell));
+    assert!(tabs.find(&session()).is_some());
 }
 
 #[test]
 fn a_pane_names_its_machine_and_its_terminal() {
-    let terminal = terminal_tab_key("e1", "mini/t1");
-    assert_eq!(
-        (environment_of(&terminal), terminal_of(&terminal)),
-        (Some("e1"), Some("mini/t1"))
-    );
-    assert_eq!(session_tab_key("e1", "s1"), SESSION);
-    assert_eq!((environment_of(SESSION), terminal_of(SESSION)), (Some("e1"), None));
+    let terminal = RowId::terminal("e1", "mini/t1");
+    assert_eq!(terminal.environment_id(), "e1");
+    assert_eq!(terminal.address(), Some("mini/t1"));
+    assert_eq!(session().session_ids(), Some(("e1", "s1")));
+    assert_eq!(session().address(), None);
 }
 
 #[test]
 fn a_layout_comes_back_from_its_text() {
     let mut layout = three();
     layout.toggle_zoom("b");
-    layout.give_name("c", Some("server".into()));
     let text = serde_json::to_string(&layout).unwrap();
     assert_eq!(serde_json::from_str::<SplitLayout>(&text).unwrap(), layout);
 }

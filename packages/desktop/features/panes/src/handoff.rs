@@ -6,12 +6,13 @@ use rune_kit::{Button, Kit, KitCx as _};
 use vibest_api::types::{HarnessModelPage, SessionHandoffInput, UsagePage};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
-use vibest_client::store::{STORE, pane_of};
+use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::handoff::{Destination, Handoff, handoff_reply, interrupts_turn};
 use vibest_state::harness::harness_view;
+use vibest_state::identity::RowId;
 use vibest_state::model::Session;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::choose::{Choice, Choices, choose};
@@ -35,7 +36,7 @@ struct Picker {
 }
 
 static PICKER: Slot<Option<Page>> = Slot::new();
-static SENDING: Slot<HashMap<String, Job<Reply>>> = Slot::new();
+static SENDING: Slot<HashMap<RowId, Job<Reply>>> = Slot::new();
 
 struct Reply {
     title: String,
@@ -89,7 +90,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             Ok(words) => Message::new(Kind::Done, reply.title).text(words),
             Err(error) => Message::new(Kind::Failed, reply.title).text(error.message()),
         };
-        messages::show(app, message.key(key), tx);
+        messages::show(app, message.key(format!("handoff-{key}")), tx);
         return true;
     }
     match &app[&PICKER] {
@@ -176,7 +177,7 @@ fn models(app: &mut App, mut picker: Picker, destination: Destination) {
 }
 
 fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput) {
-    let session = app[&STORE].session_at(&pane_of(session)).unwrap_or(session);
+    let session = app[&STORE].session_at(&session.key()).unwrap_or(session);
     let title = crate::tab_menu::name_of(session);
     let question = confirm_title("Hand off", &title);
     let request = Handoff::new(session, input);
@@ -194,14 +195,18 @@ fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput)
     } else {
         format!("Handed off {title} to {name}")
     };
-    let key = format!("handoff-{}", session.key());
+    let key = session.key();
     let progress = format!("Handing off {title} to {name}…");
     let failed = format!("Couldn't hand off {title}");
     ask_first(app, question, words, "Hand off", move |app, tx| {
         if app[&SENDING].contains_key(&key) {
             return messages::failed(app, failed, "A handoff is already in progress.", tx);
         }
-        messages::show(app, Message::new(Kind::Info, progress).key(&key).stays(), tx);
+        messages::show(
+            app,
+            Message::new(Kind::Info, progress).key(format!("handoff-{key}")).stays(),
+            tx,
+        );
         let store = &app[&STORE];
         let client = store.client().clone();
         let job = store.work().start(async move {

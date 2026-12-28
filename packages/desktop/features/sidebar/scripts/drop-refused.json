@@ -1,0 +1,45 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.6,
+      "type": "drag",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+      "to": "terminal-panel-h/cards-0",
+      "dur": 0.3
+    },
+    {
+      "t": 1.3,
+      "type": "down",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
+    },
+    {
+      "t": 1.4,
+      "type": "move",
+      "x": 640,
+      "y": 140
+    },
+    {
+      "t": 1.5,
+      "type": "move",
+      "x": 700,
+      "y": 440
+    },
+    {
+      "t": 1.6,
+      "type": "move",
+      "x": 701,
+      "y": 440
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .text == \"Can't drop here\")",
+    "all(.elements[]; .key != \"drop\")",
+    "all(.elements[]; .key != \"split-row-1\")",
+    "first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect[1]) < first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect[1])"
+  ]
+}

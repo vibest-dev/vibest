@@ -7,8 +7,9 @@ use std::collections::{HashMap, HashSet};
 use vibest_api::types::IssueInfo;
 use vibest_api::{Location, Target};
 use vibest_state::file_meta::heading;
+use vibest_state::identity::RowId;
 use vibest_state::issues::{IssueLinks, PastSession, heading_key};
-use vibest_state::model::{millis, session_key};
+use vibest_state::model::millis;
 use vibest_state::panel_data::artifact_rel_path;
 use vibest_state::pulls::PullRow;
 
@@ -18,17 +19,18 @@ use crate::work::Job;
 /// Each link is read the first time the page of an issue shows it, and again when that issue changed.
 #[derive(Default)]
 pub struct Links {
-    past: HashMap<String, PastSession>,
+    past: HashMap<RowId, PastSession>,
     headings: HashMap<String, String>,
     /// When each issue had changed last, by its id.
     issues: HashMap<String, i64>,
     /// The session keys and heading keys asked for.
-    asked: HashSet<String>,
+    sessions: HashSet<RowId>,
+    headings_asked: HashSet<String>,
     reading: Vec<Job<Option<Found>>>,
 }
 
 enum Found {
-    Past(String, PastSession),
+    Past(RowId, PastSession),
     Heading(String, String),
 }
 
@@ -51,17 +53,17 @@ impl Links {
         let again = self.issues.insert(issue_id, at).is_some_and(|read| read != at);
         for session in &issue.sessions {
             let (environment_id, session_id) = (session.environment_id.as_str(), session.session_id.as_str());
-            let key = session_key(environment_id, session_id);
+            let key = RowId::session(environment_id, session_id);
             let is_live = state.sessions.iter().any(|each| each.is(environment_id, session_id));
             let is_known = is_live || state.earlier.contains_key(&key);
-            if !is_known && (self.asked.insert(key.clone()) || again) {
+            if !is_known && (self.sessions.insert(key.clone()) || again) {
                 self.reading.push(read_past(store, key, environment_id, session_id));
             }
         }
         let project_id = issue.project_id.as_str();
         let paths = issue.artifacts.iter().filter_map(|path| artifact_rel_path(path));
         for path in paths.filter(|path| path.ends_with(".md")) {
-            if self.asked.insert(heading_key(project_id, path)) || again {
+            if self.headings_asked.insert(heading_key(project_id, path)) || again {
                 self.reading.push(read_heading(store, environment_id, project_id, path));
             }
         }
@@ -83,7 +85,7 @@ impl Links {
     }
 }
 
-fn read_past(store: &Store, key: String, environment_id: &str, session_id: &str) -> Job<Option<Found>> {
+fn read_past(store: &Store, key: RowId, environment_id: &str, session_id: &str) -> Job<Option<Found>> {
     let client = store.client().clone();
     let (target, session_id) = (Target::environment(environment_id), session_id.to_string());
     store.work().start(async move {

@@ -1,0 +1,23 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.3,
+      "type": "down",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 0.7,
+      "type": "move",
+      "x": 140,
+      "y": 240
+    },
+    {
+      "t": 1.1,
+      "type": "move",
+      "x": 141,
+      "y": 231
+    }
+  ],
+  "expect": ["any(.elements[]; .text == \"Side by side\")", "all(.elements[]; .key != \"project-card-card\")"]
+}

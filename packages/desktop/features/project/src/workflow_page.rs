@@ -25,7 +25,7 @@ use vibest_ui::{apps, icons};
 
 use crate::agents::can_open;
 use crate::issue_card::open_link;
-use crate::workflows::{UNFOLDED, WORKFLOWS, agent, counted, run_state, step_state, toggle};
+use crate::workflows::{UNFOLDED, Unfolded, WORKFLOWS, agent, counted, run_state, step_state, toggle};
 use crate::{scrolls, unread_tone};
 
 /// How wide the names of a record are.
@@ -406,7 +406,8 @@ impl Page<'_> {
     fn step(&self, step: &Step) -> El {
         let p = self.p;
         let state = step_state(&self.app[&STORE], &self.at.environment_id, step);
-        let is_open = self.app[&UNFOLDED].contains(&step.workflow_step_id);
+        let toggled = Unfolded::Step(step.workflow_step_id.clone());
+        let is_open = self.app[&UNFOLDED].contains(&toggled);
         let word = (state != StepState::Done).then(|| text(state.word()).font(TEXT_XS).color(step_tone(state, p)));
         let word = word.map(|word| word.key("word"));
         let top = row()
@@ -431,7 +432,6 @@ impl Page<'_> {
                 .truncate()
                 .key("line")
         });
-        let toggled = step.workflow_step_id.clone();
         let head = row()
             .key(format!("workflow-step-{}", step.workflow_step_id))
             .label(step.name())

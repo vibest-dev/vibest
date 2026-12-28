@@ -122,6 +122,7 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
+  sm_semibold: { fontFamily: Geist, fontSize: 14px, fontWeight: 600, lineHeight: 20px } # ours
   sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
@@ -168,7 +169,12 @@ opacity:
   scrim: 0.32 # follows dialog-backdrop.scrim
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
+  sidebar_active_dark: 0.12 # ours
 components:
+  pane:
+    frame: "{spacing.1}" # ours
+    handle: "{spacing.2}" # ours
+    rounded: 12px # ours
   button-xs:
     height: 24px # follows
     rounded: "{rounded.md}" # follows
@@ -215,9 +221,9 @@ components:
     padding: "{spacing.2}" # ours
     typography: "{typography.sm}" # ours
   sidebar-menu-button:
-    height: 32px # follows
-    rounded: "{rounded.md}" # differs: the corner of a tab and of a row in a list
-    padding: "{spacing.2}" # follows
+    height: 36px # differs: room for a project tile
+    rounded: "{rounded.lg}" # differs: follows the group around it
+    padding: 9px # differs: half a tile
     typography: "{typography.sm}" # follows
   menu-popup:
     rounded: "{rounded.lg}" # follows
@@ -350,7 +356,8 @@ Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts
 
 The steps of `spacing`, and nothing between them.
 
-- Panes are `2` apart and `2` from the window. What stands in a pane begins `2` from its edge; a page to read begins `4`.
+- The pane frame (`pane.frame`) is `1` between panes and around the window. Its resize handle spans `2` across the gap.
+  Sidebar rows and cards leave `1.5` on both sides. What stands in a pane begins `2` from its edge; a page to read begins `4`.
 - `1` between controls of one group and between rows with a fill, `2` between icon and word and between cards, `4` between
   parts, `6` between groups of a page.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
@@ -368,14 +375,15 @@ The steps of `spacing`, and nothing between them.
 
 ## Shapes
 
-| Radius | On                                                                |
-| ------ | ----------------------------------------------------------------- |
-| `xs`   | checkbox, key, button in a tab                                    |
-| `sm`   | badge, menu row, card in a column                                 |
-| `md`   | `button-xs`, tab, row, item of a segmented control                |
-| `lg`   | `button-sm` and higher controls, field, card, menu, message, pane |
-| `xl`   | the field that sends a message, a sheet                           |
-| `2xl`  | dialog, palette                                                   |
+| Radius         | On                                                          |
+| -------------- | ----------------------------------------------------------- |
+| `xs`           | checkbox, key, button in a tab                              |
+| `sm`           | badge, menu row, card in a column                           |
+| `md`           | `button-xs`, tab, row, item of a segmented control          |
+| `lg`           | `button-sm` and higher controls, field, card, menu, message |
+| `pane.rounded` | pane, following the window corner inside its frame          |
+| `xl`           | the field that sends a message, a sheet                     |
+| `2xl`          | dialog, palette                                             |
 
 Corners run parallel: what stands closer than `2` to the edge that holds it takes that radius less the distance, and at least
 `xs`. A menu `lg` with `1` around a row: `sm`. A track `lg` with `0.5` around an item: `md`. A tab `md` with `1` around the
@@ -397,7 +405,9 @@ the 50 % that Rune's kit fixes.
   close button; on another it lies over the end of the name under the pointer. coss ui has no tabs that close.
 - **Segmented control.** Two to four short words that exclude each other. Track `accent`, item `background` with a small shadow in
   light and `selected` in dark, no line.
-- **Row of the sidebar.** `1` apart. Tile or icon, name, state word at the right.
+- **Row of the sidebar.** 4 points apart, 6 around open groups. Tile or icon, name, state word at the right. Group names use
+  `sm_semibold`. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses
+  `background` with the control shadow in light and 12% white in dark.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in

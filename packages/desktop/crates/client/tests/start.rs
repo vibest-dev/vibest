@@ -14,6 +14,7 @@ use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Page, Store};
 use vibest_state::composer::{Attached, Letter};
+use vibest_state::identity::{Field, ProjectKey};
 use vibest_state::panel_tabs::IssueRef;
 use vibest_state::project_tabs::TabEntry;
 
@@ -35,7 +36,7 @@ fn vibestd_with_pi() -> FakeVibestd {
 async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_of_the_issue() {
     let vibestd = vibestd_with_pi();
     let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
-    store.open(Page::Project("h/cards".into()));
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
     until(&woken, || {
         store.poll();
         store.project().is_some_and(|project| !project.issues.is_empty())
@@ -63,7 +64,7 @@ async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_o
     let on = store.start().unwrap().environment_id.clone();
     until(&woken, || {
         store.poll();
-        store.start_harness("h/cards").is_some()
+        store.start_harness(&ProjectKey::repository("h/cards")).is_some()
     })
     .await;
     let words = store.take_task("Hurry.").unwrap();
@@ -72,7 +73,7 @@ async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_o
         text: words,
         files: vec![],
     };
-    store.send_chat(&store.start_key().unwrap(), letter).unwrap();
+    store.send_chat(&store.start_field().unwrap(), letter).unwrap();
     until(&woken, || {
         store.poll();
         !vibestd.asked(&change).is_empty()
@@ -87,15 +88,16 @@ async fn an_agent_started_on_an_issue_is_linked_to_it_and_its_tab_has_the_name_o
 }
 
 /// Opens the start page and has its choices read. Answers what its field is kept under.
-async fn open_start(store: &mut Store, woken: &Notify) -> String {
-    store.open_start("h/cards", None);
-    let key = store.start_key().unwrap();
+async fn open_start(store: &mut Store, woken: &Notify) -> Field {
+    store.open_start(&ProjectKey::repository("h/cards"), None);
+    let key = store.start_field().unwrap();
     until(woken, || {
         store.poll();
         if store.lacks_choices() {
             store.read_choices();
         }
-        !store.roles("h/cards").is_empty() && store.runs(&key).is_some_and(|runs| runs.can_change)
+        !store.roles(&ProjectKey::repository("h/cards")).is_empty()
+            && store.runs(&key).is_some_and(|runs| runs.can_change)
     })
     .await;
     key
@@ -124,7 +126,7 @@ async fn an_agent_starts_in_its_role_with_its_model_the_words_and_the_files() {
     let (mut before, woken) = store_running(&played(), Exec::played(&json!([]))).await;
     let key = open_start(&mut before, &woken).await;
     assert_eq!(before.runs(&key).unwrap().model.as_deref(), Some("glm"));
-    before.choose_role("h/cards", Some("reviewer"));
+    before.choose_role(&ProjectKey::repository("h/cards"), Some("reviewer"));
     let grok = before.run_offers(&key).unwrap().models.remove(1);
     before.switch_model(&key, grok.to);
 
@@ -148,7 +150,10 @@ async fn an_agent_starts_in_its_role_with_its_model_the_words_and_the_files() {
         store.has_returned()
     })
     .await;
-    assert_eq!(store.start_refusal("h/cards"), Some(("pi", "pi is not on PATH")));
+    assert_eq!(
+        store.start_refusal(&ProjectKey::repository("h/cards")),
+        Some(("pi", "pi is not on PATH"))
+    );
     assert_eq!(store.take_returned(), [(key.clone(), letter.clone())]);
 
     let launched = json!({

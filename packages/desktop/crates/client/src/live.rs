@@ -18,6 +18,7 @@ use vibest_api::types::{
 use vibest_api::{Client, Error, Events, Target};
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
+use vibest_state::model::mark_away;
 use vibest_state::watch::{
     List, News, RECONNECTING, Reads, apply_event, earlier_read, empty_state, environment_of, news_of, projects_read,
     read_ended, runs_news_of, sessions_read, with_inventory,
@@ -31,9 +32,6 @@ const JOIN_READS: u32 = 5;
 const ISSUE_READS: usize = 8;
 /// So much news of conversations is kept for the one who hears it. Who missed some reads all again.
 const NEWS: usize = 256;
-
-/// A project on one environment: (environment id, project id).
-pub type ProjectKey = (String, String);
 
 /// Why the app cannot watch vibestd, shown as a banner.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,10 +47,21 @@ pub struct Snapshot {
     pub state: Watched,
     /// By environment id.
     pub attention: HashMap<String, Vec<AttentionInfo>>,
-    pub issues: HashMap<ProjectKey, Vec<IssueInfo>>,
+    /// By environment id and project id.
+    pub issues: HashMap<(String, String), Vec<IssueInfo>>,
     /// By environment id.
     pub automations: HashMap<String, Vec<AutomationInfo>>,
     pub problem: Option<Problem>,
+}
+
+impl Snapshot {
+    /// What a page says beside its rows while vibest does not answer; empty where the banner says it.
+    pub fn note(&self) -> &str {
+        match self.problem {
+            Some(_) => "",
+            None => &self.state.note,
+        }
+    }
 }
 
 impl Default for Snapshot {
@@ -255,6 +264,7 @@ impl Live {
         for session in &mut snapshot.state.sessions {
             session.address = terminal_address(&session.session);
         }
+        mark_away(&mut snapshot.state);
         self.publish.send_replace(Arc::new(snapshot));
     }
 

@@ -24,7 +24,7 @@
   "expect": [
     "[.elements[] | select(.key? // \"\" | startswith(\"terminal-panel-\"))] | length == 1",
     "[.elements[] | select(.key? // \"\" | startswith(\"pane-close-\"))] | length == 0",
-    "[.elements[] | select(.key? // \"\" | startswith(\"session-row-\"))] | length == 3",
+    "[.elements[] | select(.key? // \"\" | startswith(\"session-row-\"))] | length == 5",
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
     "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
   ]

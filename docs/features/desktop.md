@@ -39,10 +39,28 @@ window catches up by itself.
 ## Sidebar
 
 Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
-that needs a login offers the command. A press on a project opens it with the list of its sessions and terminals, and
-another press closes the list. An open project under the pointer shows a card with its machines, folders and agents, a
-closed one its list. Pressing a project or a pull request’s Changes dismisses its card until the pointer leaves and
-comes back.
+that needs a login offers the command. The list of its sessions and terminals is in sight until a press on the project
+folds it; another press unfolds it, and the window goes on showing what it showed. A project with one of them is a single
+line and opens that one; when a second comes, both are in sight. An unfolded project under the pointer shows a card with
+its machines, folders and agents, a folded one its list. Pressing a project or a pull request’s Changes dismisses its
+card until the pointer leaves and comes back.
+
+While the sidebar is hidden, rest the pointer at the left edge of the window and it floats in over the page, which keeps
+its size. A pointer that is there when Cmd+B hides the sidebar has to leave the edge once first. It goes a moment after
+the pointer has left it, but stays while one of its menus or a name's field is open and while its edge is dragged. Cmd+B
+or the button beside the traffic lights puts it beside the page again, as wide as it was made. Clicks and scrolling on
+it do not reach the terminal below. A row dragged out of it has it slide away, so that the panels can be reached, and
+back at the edge it comes again. With “Reduce motion” it is simply there.
+
+Pin in the menu of a row takes it out of its project and puts it last under Pinned, above Projects; Unpin puts it back
+where it was. Pinned rows change places by a drag among themselves or by Move row up and Move row down, and go onto a
+panel as any other row does. A row of several panels is pinned as a whole, by the row that the others were put beside:
+after Separate that one stays pinned, and each of the others is again where it was, pinned or not. A project with one
+session moves up whole, and one whose rows are all pinned stays as a line with a plus. The card of a pinned row names
+its project. Pinned takes at most 45 % of the sidebar's height and then scrolls by itself; without a pinned row it has
+no heading. A pin stays after a restart, when its session ends or is handed off, and when a terminal becomes a session.
+It goes when the row is unpinned, put away, archived or closed. Next session goes through the pinned rows first. The
+preview of a row has the same pin; that of a helper has the one of Agents, which is another.
 
 The button beside the heading asks for a folder and makes it a project on this computer, which then opens. The menu of a
 project starts a session in it, copies its path, opens it in the Finder, closes what can be closed in its list, gives it a
@@ -50,39 +68,39 @@ colour, or archives it on every machine it is on. With live sessions it asks fir
 
 ## Sessions and panels
 
-The sessions a person started and the terminals of a project stand under it in the sidebar, each in a row. A row shows
-the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by a drag, renamed,
-put away and brought back from New session. Closing a terminal asks first while a program runs in it. A session is
-stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays until it is
-closed. Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good
-while its messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal;
-helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
-path, and the archived session leaves the lists.
+The sessions a person started, the oldest first, and the terminals of a project stand under it in the sidebar, each in a
+row. A row shows the agent's status, its name and the machine it is on, and says why it cannot be shown. It is moved by
+a drag, renamed, put away and brought back from New session. Closing a terminal asks first while a program runs in it. A
+session is stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays
+until it is closed. One that had ended before it came to the sidebar is put away until it is opened or an agent below it
+runs, on whichever computer. An agent that another one started has a row only while it runs and the chain above it has
+neither one that runs nor the one the person started; the chain ends at an archived one. Archiving a session from the
+menu of its row or its card in Agents asks first, saying that it ends for good while its messages stay readable, its
+branch is kept and unsaved files are saved in Git for 90 days before removal; helpers it started keep running, waiting
+messages ask once more before dropping them, a kept worktree is noted with its path, and the archived session leaves the
+lists.
 
 New session under the rows offers a terminal and the harnesses that are installed, on each machine of the project, and
-shows what is chosen in the panel last used. "Start with a task…" there, and "New session" in the menu File, open the
-start page instead: it takes a task, with files and pictures as in a conversation, and starts a session with the harness,
-the role, the model, on the machine and in the project chosen there. A role that names a harness and a model brings them
-along. The page stays in the panel it was opened in, also while another one is in use, and its session comes there. A
-draft stays with its project, and a refusal says why. "Start an agent" on an issue, a pull request or a branch opens it
-with the task written, and the session takes that name; a session started from an issue is linked to it.
+shows what is chosen alone. "Start with a task…" there, and "New session" in the menu File, open the start page instead:
+it takes a task, with files and pictures as in a conversation, and starts a session with the harness, the role, the
+model, on the machine and in the project chosen there. A role that names a harness and a model brings them along. The
+page stays in the panel it was opened in, also while another one is in use. Its session opens alone, and takes neither
+the window nor the keyboard when you are elsewhere by then. A draft stays with its project, and a refusal says why.
+"Start an agent" on an issue, a pull request or a branch opens it with the task written, and the session takes that
+name; a session started from an issue is linked to it.
 
 Each panel shows one session or terminal, or the start page. Above it stand its name, the button between chat and
-terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it in the panel last used,
-or goes to the panel that shows it already. Drag a row to an edge of a panel to make another panel there, or to its middle
-to show it in that panel. Drag the name above a panel to move the panel, or to the middle of another to swap the two.
-Closing a panel ends nothing: what it showed stays in the sidebar. Drag a divider to resize. “Open to the right” and “Open
-below” in the menu of a row put it beside the panel in use, or open a terminal there if that panel shows it already.
+terminal and, with more than one panel, those that maximize and close it. Choosing a row shows it alone, or everything it
+stands together with as it was left. Closing a panel ends nothing: what it showed stays in the sidebar. Drag a divider to
+resize. “Open to the right” and “Open below” in the menu of a row put it beside the panel in use, or open a terminal there
+if that panel shows it already.
 
 With several panels in view, all but the last one used look fainter, including their names and conversations.
 Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
 The right side never fades. Set `paneFade` to change the strength (0.3 by default, 0 to turn it off).
 
-A session stays in its project. Drag a project from the sidebar to an edge to show the two projects together, or one of
-its rows, which then shows there. Drag the same project again to move it, or drop it in the middle of another to swap
-them. The × above the only panel of a project removes the project from this view without ending anything. Selecting a
-project changes the right side to match. Returning to a project brings back the others shown with it. After an update,
-each terminal of an old split tab gets a panel in the same position.
+A session stays in its project, also while it stands beside one of another project. Using a panel changes the right side to
+the project of what it shows.
 
 A helper has no row of its own. Click it in Agents to show it in the panel last used, or where it is shown already; the
 row of the session that started it stays marked, and the name of that session above the panel leads back to it. To see
@@ -103,6 +121,32 @@ When the service reports a usage limit during a turn, the failure in the convers
 same choice and shows the local reset time when known. A failure summary alone is not a limit report.
 Beside it, "Go on at the reset" makes a one-time automation that sends the agent one message a minute after that time.
 The line then says when the agent goes on, and "Don't go on" removes the automation.
+
+### Dragging rows
+
+While something is dragged, the area it will take is shaded, or a line shows between which rows or projects it goes. Where
+it does not fit, or would change nothing, the window says "Can't drop here".
+
+- **A row onto a row.** The upper and lower nine points change the order, among the sessions or among the terminals of a
+  project. The middle puts the two side by side: they become one row and one view. What comes opens beside the panel last
+  used there, to the right when each of its panels gets at least 200 points, else below. Rows of two projects that stand
+  together have a row of their own above the project of the one that was dropped on.
+- **A row onto the middle of the window.** With one panel it goes to the nearest side. With several, the outer third of a
+  panel opens it on that side and the centre shows it in place of that panel, whose row goes back to the sidebar. At a side
+  that was chosen a panel may be as small as 100 by 80 points. A row that is in view already cannot be dropped there again. On a page
+  that starts a session the row opens alone.
+- **A joined row** moves whole, with the proportions of its panels.
+- **A pinned row** changes its place among the pinned rows at the upper and lower nine points of another one. Everywhere
+  else on a row, and between a pinned row and one that is not, a drop puts the two side by side.
+- **A project.** With one session it is that session, as what is dragged and as what is dropped on; its outer nine points
+  change the order of the projects. The header of a project with several rows changes that order in the sidebar, and in the
+  middle brings its last used row that stands alone.
+- **A panel**, by the name above it, moves alone: to a side of another panel, into its centre to change places, or out of
+  the middle to take it out.
+
+"Take out" in the menu of a joined row's card and the × of a panel take one out too. The one left alone is an ordinary row
+again. "Separate" puts every row back in its place. None of this stops a session or a terminal, and what stands together is
+still there after a restart.
 
 ## Conversation
 

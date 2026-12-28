@@ -1,0 +1,22 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "settings": {
+    "colorMode": "dark"
+  },
+  "events": [
+    {
+      "t": 0.25,
+      "type": "secondary-click",
+      "key": "project-github.com/acme/notebook"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"tab-menu-archive\")",
+    "any(.elements[]; .key == \"project-menu-archive\" and .rect[1] + .rect[3] <= 760)",
+    "any(.elements[]; .key == \"project-menu-new\" and .rect[1] >= 0)",
+    "any(.elements[]; .key == \"tab-menu-open-right\")",
+    "all(.elements[]; .key != \"project-menu-right\")",
+    "any(.elements[]; .text == \"Rename session…\")",
+    "[.elements[] | select(.key | IN(\"tab-menu-stop\", \"project-menu-color\", \"tab-menu-put-away\", \"tab-menu-archive\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-stop\", \"project-menu-color\", \"tab-menu-put-away\", \"tab-menu-archive\", \"project-menu-archive\"]"
+  ]
+}

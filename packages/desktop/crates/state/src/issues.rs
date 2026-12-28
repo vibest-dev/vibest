@@ -9,7 +9,8 @@ use std::sync::Arc;
 use vibest_api::types::{IssueInfo, IssueStatus, SessionState};
 
 use crate::focus::{ISSUE_ORDER, is_closed_issue, rank_of, waits_for_you};
-use crate::model::{AgentStatus, Session, millis, session_key, shown_status};
+use crate::identity::RowId;
+use crate::model::{AgentStatus, Session, millis, shown_status};
 use crate::panel_data::artifact_rel_path;
 use crate::panel_state::IssuesView;
 use crate::panel_tabs::file_name;
@@ -52,9 +53,9 @@ pub struct IssueLinks<'a> {
     /// The ones that run.
     pub sessions: &'a [Session],
     /// The ones that stopped, by session key.
-    pub earlier: &'a HashMap<String, Arc<Session>>,
+    pub earlier: &'a HashMap<RowId, Arc<Session>>,
     /// By session key. Read for the page of an issue, as the headings are.
-    pub past: &'a HashMap<String, PastSession>,
+    pub past: &'a HashMap<RowId, PastSession>,
     /// The first heading of each artifact, by [`heading_key`].
     pub headings: &'a HashMap<String, String>,
     /// The pull requests of the project that GitHub told of.
@@ -155,7 +156,7 @@ pub fn issue_parts<'a>(issue: &'a IssueInfo, links: &IssueLinks<'a>) -> IssuePar
             parts.agents.push(live);
             continue;
         }
-        let key = session_key(environment_id, session_id);
+        let key = RowId::session(environment_id, session_id);
         let unread = EndedAgent {
             environment_id,
             session_id,

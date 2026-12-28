@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::ops::{Index, IndexMut};
+use vibest_state::identity::ProjectKey;
 
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_state::{PanelItem, Place};
@@ -19,7 +20,7 @@ impl PageId {
 }
 
 struct Entry<T> {
-    project: String,
+    project: ProjectKey,
     item: PanelItem,
     visible: bool,
     view: T,
@@ -70,7 +71,7 @@ impl<T: Default + 'static> Pages<T> {
     }
 
     fn follow(&mut self, store: &Store, tab: PanelTab, draws: Draws) {
-        let group = store.group().map(|group| group.key.as_str());
+        let group = store.group().map(|group| &group.key);
         let panel = store.panel();
         let own = PanelItem::Tab(tab);
         let mut open = panel.layout.places.values().flat_map(|place| &place.tabs);
@@ -90,13 +91,13 @@ impl<T: Default + 'static> Pages<T> {
             if let Some(page) = self
                 .entries
                 .values_mut()
-                .find(|page| page.project == project && page.item.same(item))
+                .find(|page| &page.project == project && page.item.same(item))
             {
                 page.visible = true;
                 page.item.clone_from(item);
             } else {
                 let page = Entry {
-                    project: project.into(),
+                    project: project.clone(),
                     item: item.clone(),
                     visible: true,
                     view: T::default(),
@@ -118,10 +119,10 @@ impl<T: Default + 'static> Pages<T> {
         self.entries.iter().filter(|(_, page)| page.visible).map(|(id, _)| *id)
     }
 
-    pub fn find(&self, project: &str, item: &PanelItem) -> Option<PageId> {
+    pub fn find(&self, project: &ProjectKey, item: &PanelItem) -> Option<PageId> {
         self.entries
             .iter()
-            .find(|(_, page)| page.project == project && page.item.same(item))
+            .find(|(_, page)| &page.project == project && page.item.same(item))
             .map(|(id, _)| *id)
     }
 
@@ -130,7 +131,7 @@ impl<T: Default + 'static> Pages<T> {
         page.visible.then_some(&page.item)
     }
 
-    pub fn project(&self, id: PageId) -> &str {
+    pub fn project(&self, id: PageId) -> &ProjectKey {
         &self.entries[&id].project
     }
 

@@ -24,7 +24,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
                 return Value::Null;
             };
             let mut place = json!(found.place);
-            place["session"] = json!(found.session.map(|s| s.key()));
+            place["session"] = json!(found.session.map(|s| s.widget()));
             place["root"] = json!(found.root);
             place["github"] = json!(found.github);
             place

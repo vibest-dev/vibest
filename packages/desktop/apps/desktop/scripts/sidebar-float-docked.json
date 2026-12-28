@@ -1,0 +1,29 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 0.6,
+      "type": "move",
+      "x": 2,
+      "y": 400
+    },
+    {
+      "t": 1,
+      "type": "drag",
+      "key": "sidebar-edge",
+      "dx": 44
+    },
+    {
+      "t": 1.6,
+      "menu": "sidebar.toggle"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"sidebar\" and (.rect[2] - 304 | fabs) < 1)",
+    "any(.elements[]; .key == \"sidebar-face\" and .rect[1] == 0 and (.rect[2] - 300 | fabs) < 1)"
+  ]
+}

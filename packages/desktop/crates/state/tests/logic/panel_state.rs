@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::{PanelItem, PanelState, panel_child, project_panel};
 
 use crate::input::{arg, text};
@@ -21,7 +22,18 @@ pub fn answer(call: &str, input: &Value) -> Value {
         single(&panel)
     };
     match call {
-        "projectPanel" => single(project_panel(&arg(input, "panels"), text(input, "project"), false)),
+        "projectPanel" => {
+            let panels: std::collections::BTreeMap<String, PanelState> = arg(input, "panels");
+            let panels = panels
+                .into_iter()
+                .map(|(key, panel)| (ProjectKey::repository(&key), panel))
+                .collect();
+            single(project_panel(
+                &panels,
+                Some(&ProjectKey::repository(text(input, "project"))),
+                false,
+            ))
+        }
         "panelChild" => json!(panel_child(&item())),
         "openItem" => changed(&|panel| panel.open_item(item(), arg(input, "keep"))),
         "closeItem" => changed(&|panel| panel.close_item(&item())),

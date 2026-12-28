@@ -5,11 +5,11 @@
       "t": 0.1,
       "type": "drag",
       "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
-      "dy": 80,
+      "dy": 92,
       "dur": 0.3
     }
   ],
   "expect": [
-    "[.elements[] | select((.key // \"\") | startswith(\"session-row-\"))] | sort_by(.rect[1]) | map(.key | split(\":\")[-1]) == [\"ses_000000000016FixtureFixture\", \"ses_000000000018FixtureFixture\", \"ses_000000000015FixtureFixture\"]"
+    "[.elements[] | select((.key // \"\") | startswith(\"session-row-\"))] | sort_by(.rect[1]) | map(.key | split(\":\")[-1]) | .[0:3] == [\"ses_000000000016FixtureFixture\", \"ses_000000000018FixtureFixture\", \"ses_000000000015FixtureFixture\"]"
   ]
 }

@@ -131,7 +131,7 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
           .py(INLINE_GAP_TIGHT)
           .rounded(RADIUS)
           .cursor_pointer()
-          .when(option.key === shown?.key, (el) => el.bg(t.selected))
+          .when(option.key === shown?.key, (el) => el.bg(t.border))
           .hover((s) => s.bg(t.hover))
           .on_change((_checked, cx) => ui.pickBranch(option.key, cx))
           .child(branchLabel(t, option)),
@@ -170,7 +170,7 @@ const emptyNote = (ui: ChangesUi): string => {
   return "No changes on this branch"
 }
 
-const listRow = (t: Theme, id: string, name: string, selected: boolean, open = false): Element =>
+const listRow = (id: string, name: string): Element =>
   h_flex()
     .id(id)
     .accessibility_label(name)
@@ -182,16 +182,13 @@ const listRow = (t: Theme, id: string, name: string, selected: boolean, open = f
     .items_center()
     .rounded(RADIUS)
     .cursor_pointer()
-    .when(open, (el) => el.bg(t.border))
-    .when(selected, (el) => el.bg(t.selected))
-    .when(!open && !selected, (el) => el.hover((s) => s.bg(t.hover)))
 
-const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow, selected: boolean): Element => {
+const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): Element => {
   const folded = ui.folded.has(group.kind)
 
   return lineCounts(
     t,
-    listRow(t, `changes-group-${group.kind}`, controlName(folded ? "Expand" : "Collapse", group.title), selected)
+    listRow(`changes-group-${group.kind}`, controlName(folded ? "Expand" : "Collapse", group.title))
       .tooltip(group.title)
       .text_size(META)
       .child(chevron(!folded).text_color(t.dim))
@@ -203,10 +200,8 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow, sel
   )
 }
 
-const fileRow = (t: Theme, ui: ChangesUi, { kind, file: f }: FileRow, selected: boolean): Element => {
-  const open = ui.open?.kind === kind && ui.open.file.path === f.path
-
-  const row = listRow(t, `change-${kind}-${f.path}`, controlName("Show diff for", f.path), selected, open)
+const fileRow = (t: Theme, { kind, file: f }: FileRow): Element => {
+  const row = listRow(`change-${kind}-${f.path}`, controlName("Show diff for", f.path))
     .tooltip(f.path)
     .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
 
@@ -234,12 +229,13 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
     .size_full()
     .p(PANEL_INSET)
     .child(
-      ui.rowList.view({
+      ui.rowList.view(t, {
         id: "changes-list",
         label: "Changed files",
         rows: ui.rows,
         height: FILE_ROW_H,
-        draw: (row, selected) => ("group" in row ? groupHeader(t, ui, row, selected) : fileRow(t, ui, row, selected)),
+        draw: (row) => ("group" in row ? groupHeader(t, ui, row) : fileRow(t, row)),
+        isOpen: (row) => "file" in row && ui.open?.kind === row.kind && ui.open.file.path === row.file.path,
         activate: (row, cx) => ("group" in row ? ui.toggleGroup(row.group.kind, cx) : ui.pickFile(row, cx)),
       }),
     )
