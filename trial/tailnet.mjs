@@ -150,7 +150,6 @@ const forward = (what) =>
   sh("sudo", ["iptables", what, "FORWARD", ...(what === "-I" ? ["1"] : []), "-i", "pc0", "-j", "DROP"])
 const internet = async () =>
   (await inside("curl", "-s", "-m", "8", "-o", "/dev/null", "https://use1-1.relay.n0.iroh.link/")).ok
-const carried = async () => Number((await inside("cat", "/sys/class/net/tailscale0/statistics/tx_bytes")).stdout)
 const restart = async () => (await sh("vibest", ["server", "stop"])).ok && (await sh("vibest", ["server", "start"])).ok
 
 fs.mkdirSync(`${OUT}/pictures`, { recursive: true })
@@ -230,20 +229,44 @@ await device.stop()
 await restart()
 await sleep(20_000)
 
-const before = await carried()
+const counted = async () => {
+  const read = await inside(
+    "sh",
+    "-c",
+    "cd /sys/class/net && cat tailscale0/statistics/rx_bytes tailscale0/statistics/tx_bytes eth0/statistics/rx_bytes eth0/statistics/tx_bytes",
+  )
+  const [rx, tx, ethRx, ethTx] = read.stdout.trim().split("\n").map(Number)
 
-await device.start()
-note("with relays at hand it is in", (await until(isConnected, 60_000)) !== null)
-await sleep(10_000)
-const settled = await carried()
-await device.open(CHAT)
-await sees(`.*${words1}.*`)
-await sleep(5000)
-const after = await carried()
-note("and what it loads still goes over Tailscale", after - settled > 5000, {
-  onStart: settled - before,
-  conversation: after - settled,
-})
+  return { rx, tx, ethRx, ethTx, ok: read.ok }
+}
+
+const less = (after, before) =>
+  Object.fromEntries(["rx", "tx", "ethRx", "ethTx"].map((name) => [name, after[name] - before[name]]))
+
+for (let time = 1; time <= 6; time++) {
+  await device.stop()
+
+  if (time % 2 === 0) await restart()
+  await sleep(15_000)
+  const ports = (await inside("ss", "-Hlun", "sport >= :20000 and sport < :30000")).stdout.trim().split(/\s+/)[3]
+  const ping = (await sh("tailscale", ["ping", "--c", "1", address.split(":")[0]])).out.split("\n").at(-1)
+  const start = await counted()
+  await device.start()
+  const ms = await until(isConnected, 60_000)
+  await sleep(8000)
+  const settled = await counted()
+  await device.open(CHAT)
+  await sees(`.*${words1}.*`)
+  await sleep(4000)
+  const opened = await counted()
+  note(`start ${time} with relays at hand goes over Tailscale`, start.ok && opened.tx - settled.tx > 5000, {
+    ms,
+    ports,
+    ping,
+    onStart: less(settled, start),
+    conversation: less(opened, settled),
+  })
+}
 
 const log = fs.readFileSync(`${process.env.HOME}/.vibest/vibestd.log`, "utf8")
 
