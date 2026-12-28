@@ -363,6 +363,8 @@ The steps of `spacing`, and nothing between them.
   parts, `6` between groups of a page.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
 - Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text.
+- An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`, so the words of
+  all rows begin on one line. Where rows with a program's tile stand among them the place is as wide as that tile.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
   chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
   under the pointer hangs out by its padding, so that its word or icon is on the edge.
@@ -412,7 +414,7 @@ the 50 % that Rune's kit fixes.
   `sm_semibold`. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses
   `background` with the control shadow in light and 12% white in dark.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
-  `xs_medium`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
+  `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in
   `destructive_foreground`. coss ui has the check at the left, and `2` on both sides of a row where Rune's kit has `3` before it
   and `1.5` after it.

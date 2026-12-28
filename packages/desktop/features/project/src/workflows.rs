@@ -13,7 +13,7 @@ use vibest_state::panel_tabs::{PanelFile, WorkflowRef};
 use vibest_state::workflow::{Run, RunWords as _, Status, Step, StepState, counts};
 use vibest_ui::messages;
 use vibest_ui::parts::{raised, section_label, step_mark, step_tone};
-use vibest_ui::style::{INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON_SM, SPACING_1, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON, SPACING_1, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 /// So many runs show until the person asks for the rest.
@@ -185,7 +185,7 @@ fn line(store: &Store, environment_id: &str, run: &Run, now: i64, p: &Palette) -
     let below = (run.status == Status::Running && !run.steps.is_empty()).then(|| {
         row()
             .w_full()
-            .pl(SIZE_ICON_SM + INLINE_GAP)
+            .pl(SIZE_ICON + INLINE_GAP)
             .pb(SPACING_1)
             .child(counted(store, environment_id, run, p))
     });

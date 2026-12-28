@@ -10,7 +10,7 @@ use vibest_kernel::App;
 use vibest_state::file_meta::Breadcrumb;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
-use vibest_ui::parts::{file_glyph, menu_note};
+use vibest_ui::parts::{file_glyph, icon_place, menu_note};
 use vibest_ui::style::{
     BUTTON_XS_HEIGHT, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM, TEXT_XS,
 };
@@ -105,6 +105,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let k = cx.kit();
     let p = k.ext::<Palette>();
+    let sign = |glyph| icon_place(icon(glyph, SIZE_ICON_SM).color(p.muted_foreground));
     let mut menu = Menu::new(menu_key(id, at))
         .label("Files of this folder")
         .max_width(SIZE_POPOVER)
@@ -113,7 +114,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     if let Some(up) = page.up() {
         let item = MenuItem::new(file_name(&listed.folder))
             .key("file-path-up")
-            .icon(&icons::CHEVRON_LEFT);
+            .lead(sign(&icons::CHEVRON_LEFT));
         menu = menu.item(item.on_select(move |app: &mut App| choose(app, id, &up, true)));
     }
     let message = match &listed.entries {
@@ -131,7 +132,7 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .key(format!("file-path-{path}"))
             .selected(path == listed.part);
         let item = match is_folder {
-            true => item.icon(&icons::FOLDER),
+            true => item.lead(sign(&icons::FOLDER)),
             false => item.lead(file_glyph(&entry.name, &p)),
         };
         menu = menu.item(item.on_select(move |app: &mut App| choose(app, id, &path, is_folder)));

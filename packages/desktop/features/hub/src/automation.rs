@@ -21,10 +21,9 @@ use vibest_state::automations::{
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
-use vibest_ui::parts::{icon_button, pill};
+use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
-    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -175,13 +174,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
             })
     });
     let (above, below) = if is_open { (fold, None) } else { (None, fold) };
-    let head = row()
-        .gap(INLINE_GAP)
-        .center_y()
-        .h(LIST_ROW_HEIGHT)
-        .px(LIST_ROW_PADDING)
-        .child(text(title).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-        .child(note(count.to_string(), &p));
+    let head = list_line().child(counted_label(title, &count.to_string(), &p));
     let items = items.into_iter().take(rows);
     col()
         .key(format!("automations-{}", title.to_lowercase()))

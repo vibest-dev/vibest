@@ -27,8 +27,8 @@ use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, CARD_PADDING,
     CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
     OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_FRAME, PANE_ROUNDED, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY,
-    SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON_SM,
-    SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_control, shadow_pane,
+    SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON,
+    SIZE_ICON_SM, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_control, shadow_pane,
 };
 use crate::theme::Palette;
 
@@ -179,6 +179,11 @@ pub fn danger(button: Button, k: &Kit) -> Button {
         })
 }
 
+/// The place of an icon before words, in its middle: the words begin on one line, whatever the size of the icon.
+pub fn icon_place(sign: El) -> El {
+    row().w(SIZE_ICON).center().child(sign)
+}
+
 /// The chevron of a fold, which turns as the fold opens.
 pub fn chevron(open: bool, p: &Palette) -> El {
     icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM)
@@ -250,19 +255,17 @@ pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
     )
 }
 
-/// Every sign takes the place of an icon: the moving dots are narrower by themselves. A step stands as its agent does,
-/// or as only a step can.
+/// A step stands as its agent does, or as only a step can.
 pub fn step_mark(state: StepState, p: &Palette) -> El {
-    let place = row().w(SIZE_ICON_SM).center();
     let glyph = match state {
-        StepState::Working => return place.child(working_mark(p)),
+        StepState::Working => return icon_place(working_mark(p)),
         StepState::Done => &icons::CIRCLE_CHECK,
         StepState::Failed => &icons::STATUS_CANCELED,
         StepState::NeedsYou => &icons::ATTENTION,
         StepState::Stopped => &icons::MINUS,
         StepState::Waiting | StepState::Away => &icons::STATUS_TODO,
     };
-    place.child(icon(glyph, SIZE_ICON_SM).color(step_tone(state, p)))
+    icon_place(icon(glyph, SIZE_ICON_SM).color(step_tone(state, p)))
 }
 
 pub fn step_tone(state: StepState, p: &Palette) -> Color {
@@ -297,6 +300,15 @@ pub fn section_label(label: &str, tone: Color) -> El {
         .center_y()
         .selection_enabled(false)
         .child(text(label).font(TEXT_XS_MEDIUM).color(tone).truncate())
+}
+
+/// The name of a group that is counted, and how many it has.
+pub fn counted_label(label: &str, count: &str, p: &Palette) -> El {
+    row()
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
+        .child(text(count).font(TEXT_XS).color(p.muted_foreground))
 }
 
 /// A surface that stands out from its pane.
@@ -400,21 +412,21 @@ pub fn themed(color: ThemeColor, p: &Palette) -> Color {
     }
 }
 
-/// As wide as the letters of a Markdown file, the widest there are.
-const FILE_MARK: f32 = 19.0;
-
 /// A file's kind before its name: its letters, or a sign for a picture and for settings.
 pub fn file_glyph(path: &str, p: &Palette) -> El {
     let visual = file_visual(path);
-    let room = row().w(FILE_MARK).center();
     let color = themed(visual.color, p);
-    room.child(match (visual.kind, visual.badge) {
+    icon_place(match (visual.kind, visual.badge) {
         (FileVisualKind::File, _) => icon(&icons::FILE, SIZE_ICON_SM).color(p.muted_foreground),
         (_, None) => icon(&icons::IMAGE, SIZE_ICON_SM).color(color),
         (_, Some("CFG")) => icon(&icons::MENU, SIZE_ICON_SM).color(color),
-        (_, Some(letters)) => text(letters).font(TEXT_XS_MEDIUM).color(color),
+        // Those of a Markdown file are wider than the place.
+        (_, Some(letters)) => text(letters).font(TEXT_XS_MEDIUM).color(color).shrink_by(0.0),
     })
 }
+
+/// As wide as the letters of a Markdown file, the widest there are.
+const FILE_MARK: f32 = 19.0;
 
 /// How wide the badges of files are at least, so that the names after them begin in one line.
 const FILE_BADGE: f32 = FILE_MARK + 2.0 * BADGE_PADDING;

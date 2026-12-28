@@ -444,13 +444,7 @@ impl Page<'_> {
             .hover_fill(p.accent)
             .expanded(is_open)
             .focusable(true)
-            .child(
-                row()
-                    .w(SIZE_ICON)
-                    .h(TEXT_SM.line_height)
-                    .center()
-                    .child(step_mark(state, p)),
-            )
+            .child(row().h(TEXT_SM.line_height).center_y().child(step_mark(state, p)))
             .child(col().grow(1.0).shrink().min_w(0.0).child(top).children(line))
             .on_press(move |app: &mut App| toggle(app, &toggled));
         let body = is_open.then(|| self.opened(step).key("body"));

@@ -18,7 +18,7 @@ use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pu
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{badge, icon_button, list_line, pill};
+use vibest_ui::parts::{badge, icon_button, icon_place, list_line, pill};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::style::{
     CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT,
@@ -332,7 +332,9 @@ fn main_words(words: &str, p: &Palette) -> El {
 pub fn file(list: &str, file: &PullFile, p: &Palette) -> El {
     list_line()
         .key(format!("{list}-{}", file.path))
-        .child(icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground))
+        .child(icon_place(
+            icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground),
+        ))
         .child(main_words(&file.path, p))
         .children(line_counts(file.additions, file.deletions, p))
 }
@@ -356,7 +358,7 @@ fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
     };
     list_line()
         .key(format!("pull-check-{at}"))
-        .child(icon(glyph, SIZE_ICON_SM).color(tone))
+        .child(icon_place(icon(glyph, SIZE_ICON_SM).color(tone)))
         .child(main_words(&check.name, p))
 }
 

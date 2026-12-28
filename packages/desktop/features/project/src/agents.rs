@@ -18,10 +18,12 @@ use vibest_state::machine_links::away;
 use vibest_state::model::{AgentStatus, Session, failure, is_busy, relative_time, shown_status, status_label_of};
 use vibest_state::panel_data::project_offline_environments;
 use vibest_state::panel_tabs::IssueRef;
-use vibest_ui::parts::{badge, card, chevron, empty_state, pill, status_icon, tinted, tone, working_mark};
+use vibest_ui::parts::{
+    badge, card, chevron, counted_label, empty_state, icon_place, pill, status_icon, tinted, tone, working_mark,
+};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, SIZE_ICON_XS,
-    SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
@@ -111,13 +113,8 @@ fn earlier(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
         .hover_fill(p.accent)
         .focusable(true)
         .expanded(open)
-        .child(chevron(open, p))
-        .child(text("Earlier").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-        .child(
-            text(group.earlier.len().to_string())
-                .font(TEXT_XS)
-                .color(p.muted_foreground),
-        )
+        .child(icon_place(chevron(open, p)))
+        .child(counted_label("Earlier", &group.earlier.len().to_string(), p))
         .on_press(move |app: &mut App| app[&EARLIER].toggle(key.clone()));
     if !open {
         return heading;
@@ -164,9 +161,9 @@ fn agent_card(store: &Store, row_of: &AgentRow, group: &ProjectGroup, k: &Kit, p
         .w_full()
         .center_y()
         .gap(INLINE_GAP)
-        .children((row_of.under > 0).then(|| fold_button(row_of, k, p)))
         .child(apps::tile(apps::row_of(&s.session.harness), SIZE_TILE_SM, None, k))
         .child(title.truncate())
+        .children((row_of.under > 0).then(|| fold_button(row_of, k, p)))
         .children(row_of.pinned.then_some(pin))
         .children(item.role.as_deref().map(|role| attribute(role, p)))
         .child(spacer())
