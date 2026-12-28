@@ -18,6 +18,9 @@ export const piLimit = (failure: string): Limit | undefined => {
   return limited ? {} : undefined
 }
 
+export const claudeLimit = (failure: string): Limit | undefined =>
+  /^You['’]ve hit your (weekly )?limit · resets /.test(failure) ? {} : undefined
+
 export const agyLimit = (failure: string): Limit | undefined => {
   if (!/RESOURCE_EXHAUSTED|^Error 429\b|exhausted your quota/.test(failure)) return undefined
 

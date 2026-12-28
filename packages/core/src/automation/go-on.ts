@@ -22,10 +22,10 @@ export const node = LayerNode.make({
       const sessionStore = yield* SessionStore.Service
 
       const planned = (id: SessionSchema.Id) =>
-        Effect.map(automations.list(), (all) =>
+        Effect.map(automations.list({ status: "active" }), (all) =>
           all.filter(
             (each) =>
-              each.status !== "done" &&
+              each.trigger.type === "at" &&
               each.action.type === "prompt" &&
               each.action.prompt === PROMPT &&
               each.target?.type === "send" &&

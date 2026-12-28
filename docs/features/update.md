@@ -55,7 +55,8 @@ When the reset is at most 24 hours away, vibestd makes the session go on by itse
 [automation](automation.md), named `Go on at the reset: <title>`, that sends the session one message a minute after the
 reset. The session itself is its creator, and a session has one at a time. The notice then ends with
 `It goes on by itself then.` An execution the session starts before that time, whoever caused it, removes the
-automation; so does deleting it (`vibest automation remove`). A session archived by then is not woken: the automation
+automation; so does removing it, by "Don't go on" in the conversation or `vibest automation remove` (the Automation page only
+pauses and resumes it). A paused one does not stand in for the next limit. A session archived by then is not woken: the automation
 pauses as any with an unreachable target does ([AUTO10](automation.md#auto10-paused-automations-are-repaired-by-the-agent-that-created-them)).
 
 Claude Code can go on by itself: on a claude.ai plan it waits in the open session and continues the task after a reset

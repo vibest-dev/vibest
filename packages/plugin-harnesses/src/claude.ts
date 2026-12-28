@@ -1,6 +1,7 @@
 import { Harness } from "@vibest/plugin/builtin"
 import { Effect, Ref, Schema } from "effect"
 
+import { claudeLimit, limitedEnd } from "./limit.ts"
 import { findMessage, jsonLines, noProvider, opt, withConfigured } from "./models.ts"
 import { claudeLimits } from "./subscriptions/claude.ts"
 
@@ -143,7 +144,7 @@ export const claude: Harness.HarnessDefinition = {
   },
   prompt: Harness.hookPrompt,
   executionEnd: (event) =>
-    Effect.map(Harness.hookExecutionEnd(event), (end) => {
+    Effect.map(limitedEnd(claudeLimit)(event), (end) => {
       const limits = claudeLimits(event.rateLimits)
 
       return end && { ...end, ...(limits.length > 0 && { limits }) }

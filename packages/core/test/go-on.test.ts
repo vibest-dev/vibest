@@ -15,6 +15,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Queue } from "effect"
+import { TestClock } from "effect/testing"
 
 const ID = Session.Id.make("ses_ffffffffffff0aaaaaaaaaaaaa")
 const HOUR = 3_600_000
@@ -22,15 +23,24 @@ const HOUR = 3_600_000
 type Call = { readonly created: Parameters<AutomationService.Interface["create"]>[0] } | { readonly removed: string }
 
 const fake = (calls: Queue.Queue<Call>) => {
-  const saved = new Map<string, unknown>()
+  const saved = new Map<string, { status: string }>()
+  let created = 0
 
-  return Layer.mock(AutomationService.Service, {
-    list: () => Effect.sync(() => [...saved.values()] as never),
+  const pause = () => {
+    for (const each of saved.values()) each.status = "paused"
+  }
+
+  const service = Layer.mock(AutomationService.Service, {
+    list: (filter) =>
+      Effect.sync(
+        () =>
+          [...saved.values()].filter((each) => filter?.status === undefined || each.status === filter.status) as never,
+      ),
     create: (input) =>
       Effect.suspend(() => {
         const info = {
           ...input,
-          automationId: "aut_1",
+          automationId: `aut_${++created}`,
           status: "active",
           nextDueAt: Date.parse((input.trigger as { at: string }).at),
         }
@@ -46,12 +56,14 @@ const fake = (calls: Queue.Queue<Call>) => {
         return Effect.asVoid(Queue.offer(calls, { removed: id }))
       }),
   })
+
+  return { service, pause }
 }
 
-const layer = (calls: Queue.Queue<Call>) =>
+const layer = (calls: Queue.Queue<Call>, service: ReturnType<typeof fake>["service"]) =>
   LayerNode.compile(LayerNode.group([GoOn.node, ProjectStore.node, SessionStore.node, Database.node]), {
     replacements: [
-      AutomationService.node.replace(fake(calls)),
+      AutomationService.node.replace(service),
       Config.node.replace(Config.testLayer()),
       Identity.node.replace(testIdentityLayer),
       PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly))),
@@ -63,6 +75,7 @@ describe("go on after a usage limit", () => {
   it.effect("plans a reset within a day, and drops the plan when the session starts again", () =>
     Effect.gen(function* () {
       const calls = yield* Queue.unbounded<Call>()
+      const { service, pause } = fake(calls)
 
       yield* Effect.gen(function* () {
         const sessions = yield* SessionStore.Service
@@ -94,7 +107,15 @@ describe("go on after a usage limit", () => {
 
         yield* start
         assert.deepStrictEqual(yield* Queue.take(calls), { removed: "aut_1" })
-      }).pipe(Effect.provide(layer(calls)))
+
+        yield* hitLimit(2 * HOUR)
+        yield* Queue.take(calls)
+        pause()
+        yield* TestClock.adjust("3 hours")
+        yield* hitLimit(5 * HOUR)
+        const next = yield* Queue.take(calls)
+        assert.strictEqual("created" in next && next.created.trigger.type, "at")
+      }).pipe(Effect.provide(layer(calls, service)))
     }),
   )
 })
