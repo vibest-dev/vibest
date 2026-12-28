@@ -111,7 +111,9 @@ impl Drawing<'_> {
             glyph: words.glyph,
             is_running: step.state == StepState::Running,
             name: [words.verb, words.object].join(" ").trim().into(),
+            // In the narrowest pane the time leaves less than the verb and the gaps take.
             words: row()
+                .clip_x()
                 .gap(INLINE_GAP)
                 .center_y()
                 .children(verb)
