@@ -196,22 +196,22 @@ async fn a_pair_stands_at_its_anchor_once_and_a_mixed_pair_leaves_no_empty_headi
 
 #[tokio::test]
 async fn a_list_is_folded_by_hand_and_a_second_row_stands_beside_the_first() {
-    let mut store = store(&vibestd()).await.0;
-    assert!(store.groups().iter().all(|group| store.expanded(&group.key)));
+    let service = vibestd();
+    let mut before = store(&service).await.0;
+    assert!(before.groups().iter().all(|group| before.expanded(&group.key)));
     let cards = ProjectKey::repository("h/cards");
-    let rows: Vec<RowId> = store.group_rows(&cards).into_iter().map(TabEntry::key).collect();
+    let rows: Vec<RowId> = before.group_rows(&cards).into_iter().map(TabEntry::key).collect();
     let [_, b, c]: [RowId; 3] = rows.try_into().unwrap();
-    store.set_expanded(&cards, false);
-    store.put_away(&cards, &c);
-    store.select_tab(&cards, &c);
-    let saved = store.saved();
-    store.set_expanded(&cards, true);
-    store.restore(saved);
-    assert!(!store.expanded(&cards));
-    store.put_away(&cards, &c);
-    store.put_away(&cards, &b);
-    store.select_tab(&cards, &b);
-    assert!(store.expanded(&cards));
+    before.set_expanded(&cards, false);
+    before.put_away(&cards, &c);
+    before.select_tab(&cards, &c);
+    let (mut after, _) = receiving(&service, before.snapshot().as_ref().clone());
+    after.restore(before.saved());
+    assert!(!after.expanded(&cards));
+    after.put_away(&cards, &c);
+    after.put_away(&cards, &b);
+    after.select_tab(&cards, &b);
+    assert!(after.expanded(&cards));
 }
 
 #[tokio::test]
