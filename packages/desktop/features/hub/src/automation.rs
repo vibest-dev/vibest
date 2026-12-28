@@ -23,7 +23,7 @@ use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
-    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -369,7 +369,7 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
             .key(format!("automation-open-{}", key.1))
     });
     row()
-        .gap(INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP)
         .children(toggle)
         .child(action("run", "Run now", Step::RunNow, is_blocked || is_done))
         .children(open)

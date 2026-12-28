@@ -305,7 +305,6 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .gap(INLINE_GAP_TIGHT)
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
         .children(more.map(|more| cut(&more, p.muted_foreground)));

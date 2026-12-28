@@ -359,8 +359,8 @@ The steps of `spacing`, and nothing between them.
 - The pane frame (`pane.frame`) is `1` between panes and around the window. Its resize handle spans `2` across the gap.
   Sidebar rows and cards leave `1.5` on both sides. What stands in a pane begins `2` from its edge; words, and all of a page to
   read, begin `4`.
-- `1` between controls of one group and between rows with a fill, `2` between icon and word and between cards, `4` between
-  parts, `6` between groups of a page.
+- `1` between icon buttons, tabs, and rows with a fill; `2` between buttons with words, between an icon or a box and its words,
+  and between cards; `4` between parts, `6` between groups of a page.
 - A page of one thing, such as an issue, a pull request or a run, begins with a bar as high as `toolbar`; its title and the facts
   about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
