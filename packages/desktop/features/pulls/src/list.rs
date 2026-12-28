@@ -18,18 +18,18 @@ use vibest_state::panel_tabs::{FilePull, PanelFile};
 use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_note};
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, empty_state, icon_button, list_row};
+use vibest_ui::parts::{chevron, counted_label, empty_state, icon_button, icon_place, list_row};
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST,
-    SIZE_TOOLBAR, SPACING_1_5, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_TWO_LINES, SIZE_LIST, SIZE_TOOLBAR,
+    SPACING_1_5, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
 use crate::{PULLS, PageId, filter, note, notice_tone, page, with_page};
 
 /// The room of the age, so that the counts stand in one line.
-const AGE: f32 = 36.0;
+pub(crate) const AGE: f32 = 36.0;
 
 enum Row {
     Group {
@@ -217,10 +217,9 @@ fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette)
         .focusable(true)
         .focus_on_press()
         .expanded(!folded)
-        .child(chevron(!folded, p))
-        .child(pull_icon(state, p))
-        .child(text(state.label()).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-        .child(text(count).font(TEXT_XS).color(p.muted_foreground))
+        .child(icon_place(chevron(!folded, p)))
+        .child(icon_place(pull_icon(state, p)))
+        .child(counted_label(state.label(), count, p))
         .on_press(move |app: &mut App| app[&PULLS][id].page.change_list(|list| list.fold(state)))
 }
 
@@ -268,7 +267,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         .children(last);
     let words = col().grow(1.0).shrink().min_w(0.0).child(title).child(facts);
     let age = text(relative_time(Some(pull.updated_at), now()))
-        .font(TEXT_SM)
+        .font(TEXT_XS)
         .color(p.muted_foreground);
     let opens = |keep: bool| {
         let pull = pull.clone();
@@ -281,7 +280,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         .focusable(true)
         .focus_on_press()
         .help(format!("#{} · {}", pull.number, pull.title))
-        .child(row().w(SIZE_ICON).child(pull_icon(pull.state, p)))
+        .child(icon_place(pull_icon(pull.state, p)))
         .child(words)
         .children(line_counts(pull.additions, pull.deletions, p))
         .child(row().min_w(AGE).justify_end().child(age))

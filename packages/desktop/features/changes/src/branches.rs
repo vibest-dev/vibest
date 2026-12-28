@@ -10,7 +10,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::start::branch_task;
 use vibest_ui::icons;
-use vibest_ui::parts::menu_note;
+use vibest_ui::parts::{icon_place, menu_note};
 use vibest_ui::style::{
     BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER,
     TEXT_SM_MEDIUM, TEXT_XS,
@@ -46,7 +46,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
         .center_y()
         .radius(BUTTON_XS_ROUNDED)
         .hover_fill(p.accent)
-        .child(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground))
+        .child(icon_place(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground)).mr(INLINE_GAP_TIGHT))
         .child(title_text.truncate().shrink().min_w(0.0))
         .children(name)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));

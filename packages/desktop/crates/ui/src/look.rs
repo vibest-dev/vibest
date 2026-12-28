@@ -5,9 +5,9 @@
 
 use rune::{Color, ColorScheme, Cx, El, Shadow, Spring, Tx};
 use rune_kit::{
-    BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, FieldMetrics, FocusRingMetrics, IconButtonLook,
-    IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus, PaletteSeed,
-    PopoverMetrics, PopupRowMetrics, RadioLook, SegmentedLook, SegmentedMetrics, StateColors, SwitchLook,
+    BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, CheckboxMetrics, FieldMetrics, FocusRingMetrics,
+    IconButtonLook, IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus,
+    PaletteSeed, PopoverMetrics, PopupRowMetrics, RadioLook, SegmentedLook, SegmentedMetrics, StateColors, SwitchLook,
     SwitchMetrics, TooltipAppearance, TooltipStyle,
 };
 use vibest_kernel::{App, Slot};
@@ -17,9 +17,9 @@ use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
     BUTTON_ICON_XS_ICON, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_SM_HEIGHT,
     BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED,
-    CHECKBOX_ROUNDED, CHECKBOX_SIZE, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED,
-    KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING, MENU_POPUP_ROUNDED, OPACITY_SCRIM,
-    OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS,
+    CHECKBOX_ROUNDED, CHECKBOX_SIZE, INLINE_GAP, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, KBD_HEIGHT, KBD_PADDING,
+    KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING, MENU_POPUP_ROUNDED,
+    OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS,
     SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING, SEGMENTED_CONTROL_PADDING,
     SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED,
     TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED,
@@ -255,6 +255,10 @@ fn kit(p: &Palette) -> Kit {
         indicator_border_color: shadow_control().color,
         ..SegmentedLook::kit(&k)
     };
+    let checkbox_metrics = CheckboxMetrics {
+        gap: INLINE_GAP,
+        ..CheckboxMetrics::kit(&k)
+    };
     let checkbox = CheckboxColors {
         fill: p.primary,
         border: p.primary,
@@ -304,7 +308,8 @@ fn kit(p: &Palette) -> Kit {
     let switch = SwitchLook::flat(&k);
     let m = &mut k.metrics;
     m.segmented_look = Some(segmented);
-    (m.checkbox, m.switch_look, m.radio_look) = (Some(checkbox), Some(switch), Some(radio));
+    (m.checkbox, m.checkbox_metrics) = (Some(checkbox), Some(checkbox_metrics));
+    (m.switch_look, m.radio_look) = (Some(switch), Some(radio));
     (m.menu, m.popover, m.keybind, m.badge) = (Some(menu), Some(popover), Some(keybind), Some(badge));
     k.extensions.insert(p.clone());
     k

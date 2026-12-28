@@ -24,8 +24,8 @@ use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2, SPACING_3, SPACING_4,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
@@ -638,7 +638,7 @@ impl Drawn<'_> {
                 .build(self.k)
                 .key(self.name(&format!("option-{}", offer.id)))
         });
-        let row = row().w_full().flex_wrap().gap(INLINE_GAP_TIGHT);
+        let row = row().w_full().flex_wrap().gap(INLINE_GAP);
         row.children(before).children(buttons)
     }
 
@@ -705,7 +705,7 @@ impl Drawn<'_> {
             .key(self.name("next"));
         let place = (many > 1).then(|| format!("Question {} of {many}", at + 1));
         let place = place.map(|place| text(place).font(TEXT_XS).color(self.p.muted_foreground));
-        let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
+        let foot = row().w_full().gap(INLINE_GAP).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place).key("foot");
         let question = self.title(question.words).key("question");
         let choices = has_options.then_some(choices);

@@ -28,7 +28,9 @@ use vibest_ui::beside::{ListWidth, beside, list_button, narrow};
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_button, segmented, unread_tone};
-use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TOOLBAR, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TOOLBAR, SPACING_4, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
@@ -266,7 +268,8 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
     row()
         .w_full()
         .h(SIZE_TOOLBAR)
-        .px(EDGE)
+        .pl(SPACING_4)
+        .pr(EDGE)
         .gap(INLINE_GAP_TIGHT)
         .center_y()
         .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)

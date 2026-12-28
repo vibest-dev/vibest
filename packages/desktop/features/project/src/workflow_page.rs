@@ -59,7 +59,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
             Some(why) => pane_text(why, unread_tone(app, &at.environment_id, &p)),
             None => pane_text("Loading workflow…", p.muted_foreground),
         };
-        return col().w_full().px(EDGE).child(bar(&k)).child(words);
+        return col().w_full().child(bar(&k).px(EDGE)).child(words);
     };
     let page = Page {
         app,
@@ -444,13 +444,7 @@ impl Page<'_> {
             .hover_fill(p.accent)
             .expanded(is_open)
             .focusable(true)
-            .child(
-                row()
-                    .w(SIZE_ICON)
-                    .h(TEXT_SM.line_height)
-                    .center()
-                    .child(step_mark(state, p)),
-            )
+            .child(row().h(TEXT_SM.line_height).center_y().child(step_mark(state, p)))
             .child(col().grow(1.0).shrink().min_w(0.0).child(top).children(line))
             .on_press(move |app: &mut App| toggle(app, &toggled));
         let body = is_open.then(|| self.opened(step).key("body"));

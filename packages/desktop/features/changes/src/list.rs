@@ -14,7 +14,7 @@ use vibest_state::changes::{ChangedFile, FileGroup, GroupKind, Selection};
 use vibest_ui::changed::{line_counts, status_letter};
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, file_words, list_line, list_row, ringed};
+use vibest_ui::parts::{chevron, file_words, icon_place, list_line, list_row, ringed};
 use vibest_ui::reading::remember;
 use vibest_ui::style::{
     EDGE, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, SIZE_ICON_SM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -139,7 +139,7 @@ fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
         .focusable(true)
         .focus_on_press()
         .expanded(!folded)
-        .child(chevron(!folded, p))
+        .child(icon_place(chevron(!folded, p)))
         .child(
             row()
                 .grow(1.0)
@@ -200,7 +200,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
         .focusable(true)
         .focus_on_press()
         .focus_selected(is_open)
-        .child(row().w(SIZE_ICON_SM).child(status_letter(file.status, p)))
+        .child(icon_place(status_letter(file.status, p)))
         .children(file_words(&file.path, p))
         .children(comments)
         .children(seen)

@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use rune::{Cx, El, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::library_page::LibraryPage;
 use vibest_client::preview::is_markdown;
@@ -18,10 +18,10 @@ use vibest_state::panel_tabs::file_name;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{chevron, file_badge, icon_button, list_row, unread_tone};
+use vibest_ui::parts::{chevron, file_badge, file_glyph, icon_button, icon_place, list_row, unread_tone};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON_SM,
-    SPACING_3, SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SPACING_3,
+    SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -83,6 +83,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .on_press(|app: &mut App| with_page(app, LibraryPage::refresh));
     let title = row()
         .w_full()
+        .pl(LIST_ROW_PADDING)
         .center_y()
         .justify_between()
         .child(text("Recent files").font(TEXT_SM_MEDIUM).color(p.foreground))
@@ -94,7 +95,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let message = (!message.is_empty()).then(|| {
         let words = text(message).font(TEXT_SM).color(tone).wrap().w_full();
-        vibest_ui::prose::selectable(words).key("library-message")
+        let words = vibest_ui::prose::selectable(words).key("library-message");
+        col().w_full().px(LIST_ROW_PADDING).child(words)
     });
     let cards: Vec<El> = recent_files(entries)
         .into_iter()
@@ -104,7 +106,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         row()
             .key("library-recent")
             .w_full()
-            .gap(SPACING_3)
+            .gap(GAP)
             .pb(INLINE_GAP)
             .scroll_x()
             .children(cards)
@@ -225,11 +227,9 @@ fn listed(library: &Library, entry: &LibraryEntry, k: &Kit) -> El {
         .pl(LIST_ROW_PADDING + depth * SPACING_4);
     let (path, is_folder) = (entry.path.clone(), entry.dir);
     let row = match is_folder {
-        true => row
-            .expanded(is_open)
-            .child(chevron(is_open, &p))
-            .child(icon(&icons::FOLDER, SIZE_ICON_SM).color(p.muted_foreground)),
-        false => row.child(file_badge(&entry.path, k)),
+        true => row.expanded(is_open).child(icon_place(chevron(is_open, &p))),
+        // As in the files: its kind stands where a folder has its chevron.
+        false => row.child(file_glyph(&entry.path, &p)),
     };
     let name = text(file_name(&entry.path)).font(TEXT_SM).color(p.foreground);
     row.child(name.truncate().grow(1.0).shrink().min_w(0.0))

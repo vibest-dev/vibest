@@ -16,11 +16,12 @@ use vibest_state::panel_data::NO_PROJECT;
 use vibest_state::panel_state::{IssuesView, PanelItem, PanelState};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::start::issue_task;
-use vibest_ui::parts::{chevron, empty_state, icon_button, pane_text, pill, status_icon};
+use vibest_ui::parts::{
+    chevron, counted_label, empty_state, icon_button, icon_place, list_row, pane_text, pill, status_icon,
+};
 use vibest_ui::style::{
-    BUTTON_XS_HEIGHT, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    RADIUS_LG, RADIUS_MD, RADIUS_SM, SIZE_ICON_SM, SIZE_LIST, SIZE_TOOLBAR, SPACING_0_5, SPACING_1, SPACING_2,
-    SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BUTTON_XS_HEIGHT, EDGE, GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, RADIUS_LG, RADIUS_MD, RADIUS_SM, SIZE_ICON_SM,
+    SIZE_LIST, SIZE_TOOLBAR, SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{dialog, icons};
@@ -406,28 +407,18 @@ fn new_issue(app: &mut App) {
 }
 
 /// The status and the number of a group.
-fn named(group: &IssueGroup, p: &Palette) -> [El; 3] {
+fn named(group: &IssueGroup, p: &Palette) -> [El; 2] {
     [
-        status_icon(group.status, SIZE_ICON_SM, p),
-        text(issue_label(group.status))
-            .font(TEXT_XS_MEDIUM)
-            .color(p.muted_foreground),
-        text(group.count.to_string()).font(TEXT_XS).color(p.muted_foreground),
+        icon_place(status_icon(group.status, SIZE_ICON_SM, p)),
+        counted_label(issue_label(group.status), &group.count.to_string(), p),
     ]
 }
 
 /// Opens and folds a group of the list, and puts a column of the board away.
 fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
     let status = group.status;
-    let heading = row()
+    let heading = list_row(false, p)
         .key(format!("issues-{}", group.key))
-        .w_full()
-        .h(LIST_ROW_HEIGHT)
-        .px(LIST_ROW_PADDING)
-        .gap(INLINE_GAP)
-        .center_y()
-        .radius(LIST_ROW_ROUNDED)
-        .hover_fill(p.accent)
         .expanded(!group.folded)
         .focusable(true)
         .on_press(move |app: &mut App| look(app, |looked, panel| looked.toggle(status, panel)));
@@ -438,7 +429,9 @@ fn heading(group: &IssueGroup, is_board: bool, p: &Palette) -> El {
             .children(named(group, p))
             .child(spacer())
             .child(icon(&icons::EYE, SIZE_ICON_SM).color(p.muted_foreground)),
-        false => heading.child(chevron(!group.folded, p)).children(named(group, p)),
+        false => heading
+            .child(icon_place(chevron(!group.folded, p)))
+            .children(named(group, p)),
     }
 }
 

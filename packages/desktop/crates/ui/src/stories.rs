@@ -380,6 +380,9 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         EnvironmentInfoKind::MacStudio,
     ];
     let files = ["main.rs", "index.ts", "README.md", "logo.png", "Cargo.toml", "LICENSE"];
+    // The widest letters reach out of their place, into the edge of a row.
+    let glyphs = files.map(|path| file_glyph(path, &p));
+    let glyphs = row().px(LIST_ROW_PADDING).gap(INLINE_GAP).center_y().children(glyphs);
     let machine = |kind| icon(machine_icon(kind), SIZE_ICON).color(p.muted_foreground);
     let statuses = statuses.into_iter().filter_map(|status| status_word(status, &p));
     page(vec![
@@ -391,7 +394,7 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         ),
         group("Issues", &k, issues.map(|status| issue_badge(status, &k)).into()),
         group("Machines", &k, machines.map(machine).into()),
-        group("Files", &k, files.map(|path| file_glyph(path, &p)).into()),
+        group("Files", &k, vec![glyphs]),
         group("Changed files", &k, files.map(|path| file_badge(path, &k)).into()),
         group("Folds", &k, vec![chevron(false, &p), chevron(true, &p)]),
         group("Waiting", &k, vec![Loader::new().build(&k)]),
