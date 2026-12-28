@@ -66,6 +66,7 @@ export interface Setup {
 
 export interface HarnessVersion {
   readonly min: string
+  readonly node?: string
   readonly beforeUpdate?: string
 }
 

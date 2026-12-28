@@ -56,7 +56,7 @@ const versioned: HarnessPlugin.HarnessDefinition = {
 
 const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
   const files = new Map<string, number>([["/shipped/versioned", 0]])
-  const shipped = { version: "", real: "", stderr: "" }
+  const shipped = { version: "", real: "", stderr: "", exitCode: 0 }
   const counted = { probes: 0 }
   const answering = { when: Effect.void }
 
@@ -78,9 +78,12 @@ const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
     if (call.command === "/bin/sh") return { stdout: files.has("/bin/versioned") ? "/bin/versioned\n" : "" }
     counted.probes++
 
+    const version = shipped.real || shipped.version
+
     return Effect.as(answering.when, {
-      stdout: `versioned ${shipped.real || shipped.version} (build)\n`,
+      stdout: version === "" ? "" : `versioned ${version} (build)\n`,
       stderr: shipped.stderr,
+      exitCode: shipped.exitCode,
     })
   })
 
@@ -97,8 +100,9 @@ const world = (definition: HarnessPlugin.HarnessDefinition = versioned) => {
     layer,
     install,
     shim,
-    warn: (line: string) => {
+    warn: (line: string, exitCode = 0) => {
       shipped.stderr = line
+      shipped.exitCode = exitCode
     },
     answerAfter: (when: Effect.Effect<void>) => {
       answering.when = when
@@ -236,7 +240,7 @@ describe("harness minimum version", () => {
     }).pipe(Effect.provide(w.layer))
   })
 
-  it.effect("reads the version from stdout only", () => {
+  it.effect("reads the version from stdout before stderr", () => {
     const w = world()
     w.install("1.5.0")
     w.warn("(node:1) Warning v22.11.0\n")
@@ -244,6 +248,27 @@ describe("harness minimum version", () => {
     return Effect.gen(function* () {
       const harness = yield* Harness.Service
       assert.strictEqual(yield* harness.version("versioned"), "1.5.0")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("refuses an old harness that writes its version to stderr", () => {
+    const w = world()
+    w.install("")
+    w.warn("1.4.9\n")
+
+    return Effect.gen(function* () {
+      assert.include((yield* Effect.flip(startable("versioned", null))).message, "versioned 1.4.9 is too old")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("does not take Node's version in a crash for the harness's own", () => {
+    const w = world()
+    w.install("")
+    w.warn("SyntaxError: no export named 'enableCompileCache'\n\nNode.js v20.20.2\n", 1)
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      assert.isUndefined(yield* harness.version("versioned"))
     }).pipe(Effect.provide(w.layer))
   })
 })
