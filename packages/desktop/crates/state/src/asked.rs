@@ -243,11 +243,14 @@ pub fn asked(session: &Session, ask: Option<&Ask>) -> Asked {
             facts.clone_from(&asked.facts);
             names_agent = true;
             let title = &session.session.title;
-            let who = helper.map_or_else(|| title.to_string(), |helper| format!("A helper of {title} ({helper})"));
+            let who = helper.map_or_else(
+                || title.to_string(),
+                |helper| format!("A subagent of {title} ({helper})"),
+            );
             (wants(&who, asked), detail(asked))
         }
         Some(ask @ Ask::Form(form)) => {
-            why = helper.map(|helper| format!("Asked by its {helper} helper"));
+            why = helper.map(|helper| format!("Asked by its {helper} subagent"));
             facts.clone_from(&form.facts);
             match ask.plan() {
                 Some(plan) => {
@@ -279,7 +282,7 @@ fn wants(agent: &str, asked: &SessionPermission) -> String {
         Kind::Read => format!("{agent} wants to read a file"),
         Kind::Search => format!("{agent} wants to search the files"),
         Kind::Web => format!("{agent} wants to use the web"),
-        Kind::Agent => format!("{agent} wants to start a helper"),
+        Kind::Agent => format!("{agent} wants to start a subagent"),
         Kind::Other => format!("{agent} wants to use {}", tool_name(&asked.action)),
     }
 }

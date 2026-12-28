@@ -56,7 +56,7 @@ put away and brought back from New session. Closing a terminal asks first while 
 stopped from the menu of its row, which names the agents that stop with it; the row of one that ended stays until it is
 closed. Archiving a session from the menu of its row or its card in Agents asks first, saying that it ends for good
 while its messages stay readable, its branch is kept and unsaved files are saved in Git for 90 days before removal;
-helpers it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
+agents it started keep running, waiting messages ask once more before dropping them, a kept worktree is noted with its
 path, and the archived session leaves the lists.
 
 New session under the rows offers a terminal and the harnesses that are installed, on each machine of the project, and
@@ -84,19 +84,19 @@ them. The × above the only panel of a project removes the project from this vie
 project changes the right side to match. Returning to a project brings back the others shown with it. After an update,
 each terminal of an old split tab gets a panel in the same position.
 
-A helper has no row of its own. Click it in Agents to show it in the panel last used, or where it is shown already; the
-row of the session that started it stays marked, and the name of that session above the panel leads back to it. To see
+An agent that another agent started has no row of its own. Click it in Agents to show it in the panel last used, or
+where it is shown already; the row of the session that started it stays marked, and the name of that session above the panel leads back to it. To see
 its terminal without leaving the conversation, choose “Look into it” from its menu. From there it can be stopped, opened
-in the panel or beside the conversation, and later sent back. A helper started on another machine appears under its
-parent when both machines have the project. An older vibestd does not report the parent, so the helper has a row as if
-you had started it. Stopping an agent stops its helpers on the same machine, not those on other machines.
+in the panel or beside the conversation, and later sent back. One started on another machine appears under its
+parent when both machines have the project. An older vibestd does not report the parent, so the agent has a row as if
+you had started it. Stopping an agent stops those it started on the same machine, not those on other machines.
 
 “Hand off…” in the menu of an agent card or the row of a session offers the programs on that session’s machine and the
 models they list. Unavailable programs say why and cannot be picked, including when their models could not be listed or all
 reported accounts are signed out, unreadable or at their usage limit. Programs that do not report accounts can still be
 picked. Going back from models reuses the lists until the chooser closes. Confirmation warns if a turn will be cut off.
-The session and its folder stay the same. A helper switches when its replacement is ready; moving a root session stops
-its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). Both go on
+The session and its folder stay the same. An agent that another one started switches when its replacement is ready;
+moving a root session stops its old program before starting the new one ([S72](sessions.md#s72-handing-a-session-to-another-harness)). Both go on
 with the session's task, messages and replies so far.
 A handoff shows its progress and the service’s answer, including the reason for any refusal.
 When the service reports a usage limit during a turn, the failure in the conversation, Overview and Agents offers the
@@ -127,8 +127,9 @@ that is taken back. Each question keeps its own words, and they take the place o
 through are still in the field. The card goes away when it was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its
 terminal".
 
-While the helpers of a main agent work or need you, or one of its to-dos is open, a quiet line above the field says so:
-"3 helpers · 2 working · 1 needs you", "Run the tests · 2 of 5". A click opens Agents, or the step that has the list. A
+While agents that a main agent started work or need you, or one of its to-dos is open, a quiet line above the field
+says so: "3 agents · 2 working · 1 needs you", "Run the tests · 2 of 5". Where it is narrow, the agents are cut first
+and the name of the to-do next; the place in the list stays. A click opens Agents, or the step that has the list. A
 question of the agent itself stands there first.
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
@@ -167,8 +168,8 @@ preview to keep it. Several files or pull requests can be read at once.
 Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
 item in Attention.
 
-Agents lists the helpers under the open conversation, those that wait for you first, then the pinned ones. Beside a
-plain terminal it keeps the helpers of the last conversation shown in this project. Expand
+Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
+plain terminal it keeps the agents of the last conversation shown in this project. Expand
 Earlier to see the project's last twenty agents that ended. Choose Show more for the next twenty. From here or Go to…,
 opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages or says why it cannot
 read them. Sending a message resumes the same session.
@@ -189,7 +190,7 @@ and both start an agent. Notes shows the project's `notes.md`.
 
 Files shows the folder of the open conversation or terminal, on its machine, with git's marks. A click shows a file and
 a second one keeps it in a tab: code with colours, numbers and find, Markdown as a document or as its source, and
-pictures. One that is not kept closes when you go on in another folder, such as that of a helper with a worktree. Files
+pictures. One that is not kept closes when you go on in another folder, such as that of an agent with a worktree. Files
 follows the disk and finds files by name or by the words in them. Content search skips ignored files in a
 repository, groups matching lines by file, and asks for a narrower search after the first 100 lines. A new query replaces
 the old one. A click opens the matching line, showing Markdown as source. When the file changes, the mark follows the
@@ -230,9 +231,9 @@ refuses, the page says what GitHub said.
 ## Attention and Automation
 
 Attention lists every open item of every project and every agent that waits for you in its terminal, the newest first,
-and beside the list the chosen one. An agent you started waits when it asks you something and when it failed, a helper
-only while it asks. The number beside Attention in the sidebar stands on the icon in the Dock too. For an agent the
-chosen one says what it asks and has a button that opens it, and it goes as soon as it is answered. For an item it is
+and beside the list the chosen one. An agent you started waits when it asks you something and when it failed, one
+that an agent started only while it asks. The number beside Attention in the sidebar stands on the icon in the Dock too. For an agent
+the chosen one says what it asks and has a button that opens it, and it goes as soon as it is answered. For an item it is
 its issue, which a click opens, the session that asks and its form. The field and the buttons that a form ends with stay
 in sight while its text scrolls. A button that still lacks something says what when it is pressed. An answer sent there
 resolves the item, also when the session that asks has stopped. One that is closed elsewhere while you fill it in says
@@ -243,8 +244,8 @@ click.
 
 When a session you started finishes or needs you while you look at something else, a message says so, with a sound, and
 a click goes there. It never lies over what you answer or write with: the answer on Attention, the field of a
-conversation, the buttons under the changes. A helper is announced only when it asks you something: that it finished
-or failed goes to the agent that started it.
+conversation, the buttons under the changes. An agent that another one started is announced only when it asks you
+something: that it finished or failed goes to the agent that started it.
 
 ## Settings
 

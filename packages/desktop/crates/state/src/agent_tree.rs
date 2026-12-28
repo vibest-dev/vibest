@@ -97,13 +97,13 @@ pub fn need_you(count: usize) -> String {
     }
 }
 
-/// What the helpers of a main agent do, "3 helpers · 2 working", and after it how many of them need the person. None
+/// What the helpers of a main agent do, "3 agents · 2 working", and after it how many of them need the person. None
 /// while all of them rest.
 pub fn helpers_at_work(group: &ProjectGroup, main: &Session) -> Option<(String, Option<String>)> {
     let [all, working, waiting] = tally(group, main);
     let mut words = match all {
-        1 => "1 helper".to_string(),
-        all => format!("{all} helpers"),
+        1 => "1 agent".to_string(),
+        all => format!("{all} agents"),
     };
     if working > 0 {
         words += &format!(" · {working} working");

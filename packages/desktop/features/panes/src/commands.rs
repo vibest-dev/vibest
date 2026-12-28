@@ -98,7 +98,7 @@ fn panes(app: &mut Builder) {
         }
     });
     app.command(chat.when(|app| session_pane(app).is_some()));
-    let send_back = Command::new("pane.send-back", "Send the helper back", |app, _| {
+    let send_back = Command::new("pane.send-back", "Send the agent back", |app, _| {
         if let Some(helper) = shown_helper(app) {
             app[&STORE].send_back(&helper);
         }

@@ -80,7 +80,7 @@ A prompt the user types in a subagent’s terminal starts one execution of that 
 shows its reply. By default, the session that started the subagent hears about a completed execution only when the
 subagent sends a message ([S3](inbox.md#s3-an-execution-end-sends-nothing)).
 
-A turn Claude Code starts by itself, such as after a background helper has ended, is an execution too: `vibest ls`,
+A turn Claude Code starts by itself, such as after a background subagent has ended, is an execution too: `vibest ls`,
 `vibest result` and the clients show its reply. Its end sends nothing, also when it fails.
 
 `vibest status` identifies the running server. `vibest ls` shows the agent, the current or latest execution with a
@@ -327,7 +327,7 @@ A session’s opening instructions list whom it can message directly with `vibes
 When `vibest session link` or `vibest run` adds outgoing links to a running session, Vibest sends it one notice per
 command. For example, linking a, b and c tells a `You can now message: ses_b (agent Write part 2), ses_c (agent Review)`.
 A one-way link tells only the sender. Each environment tells its own sessions, naming a remote partner as
-`ses_b (on <environment-id>)`. The session that made the link gets no notice, including when it starts a helper.
+`ses_b (on <environment-id>)`. The session that made the link gets no notice, including when it starts an agent.
 Existing links and unlinks send nothing. Waiting and stopped sessions read the list at launch; a notice never starts them.
 
 A busy Claude Code, Pi or OpenCode session gets the notice as a [steer](inbox.md#s85-a-steer-reaches-a-working-session-between-tool-calls).
