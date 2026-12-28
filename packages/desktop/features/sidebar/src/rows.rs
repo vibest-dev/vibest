@@ -5,7 +5,7 @@ use super::{
     projects::{open_menu, tile, toggle},
 };
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
-use rune_kit::Kit;
+use rune_kit::{Kit, over};
 use std::rc::Rc;
 use vibest_client::store::sidebar::{Row, Section, item_key, project_key};
 use vibest_client::store::{Page, STORE, Store};
@@ -269,7 +269,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     };
     let without_row = empty && store.sidebar_item().is_none();
     if active && (alone.is_some() || without_row || (!framed && store.start().is_some())) {
-        line = sidebar_selected(line, k).a11y_selected(true).focus_selected(true);
+        line = sidebar_selected(line, &p).a11y_selected(true).focus_selected(true);
     }
     let line = movable(hover::trigger(line, id.clone(), 0.4, 0.3), source, &group.label);
     Some(mark(app, line, &id, &p))
@@ -319,14 +319,17 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         used.as_ref() == Some(item)
     };
     let why = store.why_still(row);
-    let ink = if why.is_some() {
-        p.dim
-    } else if selected {
-        p.foreground
-    } else {
-        p.muted_foreground
+    // `dim` is too faint on the fill of the row in use.
+    let ink = match (why.is_some(), selected) {
+        (true, false) => p.dim,
+        (false, true) => p.foreground,
+        _ => p.muted_foreground,
     };
-    let ring = if selected { p.card } else { p.sidebar };
+    let ring = if selected {
+        over(p.selected, p.sidebar)
+    } else {
+        p.sidebar
+    };
     let (icons, title) = if matches!(kind, Line::Row(Row::Mixed(_))) {
         let projects = store.item_projects(item);
         let names = projects
@@ -458,11 +461,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         })
         .on_secondary_press(move |app: &mut App, at, tx| (rows.open)(app, &owner, &asked, at, tx));
     if selected {
-        line = if member {
-            line.fill(p.selected).hover_fill(p.selected)
-        } else {
-            sidebar_selected(line, k)
-        };
+        line = sidebar_selected(line, &p);
     }
     if member || preview {
         return Some(line);

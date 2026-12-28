@@ -35,7 +35,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 const BOTTOM: f32 = SPACING_4;
-/// How far the rows stand from both sides of the sidebar. A list cuts off what is outside it, also a row's shadow.
+/// How far the rows stand from both sides of the sidebar.
 pub const RIM: f32 = SPACING_0_5;
 
 /// What can be done with a row, and what takes it away, which stands last.
@@ -207,7 +207,7 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
             .color(tone)
     });
     let line = sidebar_row(&p).focus_selected(on).a11y_selected(on);
-    let line = if on { sidebar_selected(line, k) } else { line };
+    let line = if on { sidebar_selected(line, &p) } else { line };
     line.key(key)
         .on_press(move |app: &mut App, _: &mut Tx| app[&STORE].open(page.clone()))
         .child(placed(
