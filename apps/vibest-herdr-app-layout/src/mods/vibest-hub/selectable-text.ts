@@ -4,7 +4,7 @@ import type { Element } from "gpui-kit"
 import { actionPill } from "../../shared/card.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP } from "../../shared/tokens.ts"
-import { codeBlocks, plainSource, writtenSource } from "./markdown-text.ts"
+import { codeBlocks, plainSource } from "./markdown-text.ts"
 
 interface Body {
   readonly text: string
@@ -41,8 +41,6 @@ const view = (id: string, source: string): Element =>
     .on_link_click((url, cx) => cx.open_url(url))
 
 export const plain = (id: string, text: string): Element => view(id, plainSource(text))
-
-export const written = (id: string, text: string): Element => view(id, writtenSource(text))
 
 export const markdown = (t: Theme, shown: ShownBodies, item: string, id: string, text: string): Element => {
   const blocks = shown.blocks(item, id, text)

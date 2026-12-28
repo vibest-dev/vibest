@@ -20,7 +20,7 @@ import { mark } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
 import type { Inputs } from "./inputs.ts"
 import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
-import { markdown, plain, type ShownBodies, written } from "./selectable-text.ts"
+import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 
 export const NOTIFICATION_SPACE = 96
 
@@ -220,7 +220,7 @@ export const agentDetail = (
           .text_color(t.foreground)
 
         if (closed) {
-          if (words) section.child(frame.child(written(`${id}-draft`, words)))
+          if (words) section.child(frame.child(plain(`${id}-draft`, words)))
         } else {
           const input = inputs.element(key, {
             id,
