@@ -35,7 +35,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   role. The role button shows the default role, which a plugin can still change, or the one you picked, and lists every
   role with its description; a pick holds for that session only. "Start with a task…"
   in the new session menu opens that page.
-- **The right panel**: Overview, Agents and Issues. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
+- **The right panel**: Overview, Attention, Agents and Issues. Attention is a bell with the number of what waits in this project. Use **+** to open Notes, Library, Files, Changes (projects with a repository only), PRs (GitHub projects only) or a closed tab.
   A tab is as wide as its name, up to a limit where the name is cut. Hover to close a tab or see its full name or file path.
   The strip scrolls to keep the selected tab in view. Click a file to open a preview tab, named in italics. Double-click the tab to keep it when you preview another file. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
@@ -250,6 +250,11 @@ repositories on this machine changed meanwhile. When a tab or the window comes b
 read at once. Overview keeps the last branch and numbers of each folder and shows them until git has answered again.
 
 Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
+
+The Attention tab of the right panel is the same mod, `vibest-hub`, placed a second time with `panel: true`. It lists what waits
+in the open project, on all its machines, in one column: a click shows an item in place of the list, and **Back** or an
+answer returns to it. Both places share what was read and what you wrote (`shared-asks.ts`); each has its own input
+fields, which follow those words.
 
 Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you

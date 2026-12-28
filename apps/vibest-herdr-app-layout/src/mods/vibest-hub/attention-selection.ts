@@ -38,6 +38,18 @@ export class AttentionSelection {
   }
 }
 
+export const chosenOf = (items: readonly Waiting[], selected: string | null): Waiting | null => {
+  if (selected === null) return null
+
+  const wasUnread = selected.endsWith(":")
+
+  return (
+    items.find((item) => askKey(item) === selected) ??
+    items.find((item) => wasUnread && askKey(item).startsWith(selected)) ??
+    null
+  )
+}
+
 export const showAttentionIssue = (
   group: ProjectGroup,
   { environmentId, projectId, issueId }: VibestAttention,

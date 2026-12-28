@@ -1,5 +1,5 @@
 import { confirmTitle, nameList } from "@vibest/state/confirm-text"
-import { PANEL_LABELS } from "@vibest/state/panel-tabs"
+import { isPinnedTab, PANEL_LABELS } from "@vibest/state/panel-tabs"
 import { agentTree, hasRepositories, type ProjectGroup } from "@vibest/state/project-groups"
 import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
 import { archiveNote, archivePrompt, archiveRefusedPrompt, hasOwnWorktree } from "@vibest/state/session-archive"
@@ -119,7 +119,7 @@ export const openTerminalRowMenu = ({ shell, pinned, title }: TerminalRow): void
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
   const { open: openTabs, files } = readPanel()
   const totalOpenCount = openTabs.length + files.length
-  const canCloseSelf = target.kind === "file" || target.tab !== "overview"
+  const canCloseSelf = target.kind === "file" || !isPinnedTab(target.tab)
 
   openContextMenu(
     panelTabContextItems({ target, totalOpenCount, canCloseSelf }),

@@ -1,17 +1,19 @@
 import { fenced } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
-import { h_flex, Input, InputState, Textarea, TextareaState, TextView, v_flex } from "gpui-base"
+import { h_flex, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
 import { actionPill } from "../../shared/card.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
+import { askKey } from "./attention-selection.ts"
 import {
   type Choice,
   chosen,
   copyData,
   type Drawn,
+  type FieldNode,
   fieldsOf,
   type Json,
   layout,
@@ -19,9 +21,8 @@ import {
   splitAnswer,
   type Surface,
 } from "./attention-ui.ts"
+import type { Inputs } from "./inputs.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
-
-export type UiField = { readonly input: InputState } | { readonly area: TextareaState }
 
 export type ShownUi =
   | { readonly state: "loading" | "summary" }
@@ -30,7 +31,7 @@ export type ShownUi =
       readonly state: "drawn"
       readonly surface: Surface
       readonly data: { [key: string]: Json }
-      readonly fields: ReadonlyMap<string, UiField>
+      readonly words: Map<string, string>
       missed: string | null
     }
 
@@ -38,6 +39,7 @@ export interface Answering {
   readonly sending: boolean
   readonly closed: boolean
   readonly bodies: ShownBodies
+  readonly inputs: Inputs
   answer(message: string, cx: Context): void
 }
 
@@ -49,45 +51,20 @@ const LONG_FIELD_HEIGHT = 112
 
 type Box = ReturnType<typeof div>
 
-export const mountUi = (surface: Surface): ShownUi => {
-  const data = copyData(surface.data)
+const fieldsAtFirst = (surface: Surface): readonly FieldNode[] => fieldsOf(layout(surface, surface.data))
 
-  const fields = new Map(
-    fieldsOf(layout(surface, data)).map((drawn): [string, UiField] => {
-      const options = { value: drawn.value, placeholder: drawn.placeholder }
-
-      const follow = (state: InputState | TextareaState): void => {
-        state.on("change", (_e, cx) => {
-          if (drawn.path !== null) setAt(data, drawn.path, state.value())
-
-          cx.notify()
-        })
-      }
-
-      const field: UiField = drawn.long ? { area: TextareaState.new(options) } : { input: InputState.new(options) }
-
-      follow("area" in field ? field.area : field.input)
-
-      return [drawn.id, field]
-    }),
-  )
-
-  return { state: "drawn", surface, data, fields, missed: null }
-}
-
-const fieldValue = (field: UiField): string => ("area" in field ? field.area : field.input).value()
+export const mountUi = (surface: Surface): ShownUi => ({
+  state: "drawn",
+  surface,
+  data: copyData(surface.data),
+  words: new Map(fieldsAtFirst(surface).map(({ id, value }) => [id, value])),
+  missed: null,
+})
 
 export const filledIn = (shown: ShownUi | undefined): boolean =>
   shown?.state === "drawn" &&
   (JSON.stringify(shown.data) !== JSON.stringify(shown.surface.data) ||
-    fieldsOf(layout(shown.surface, shown.surface.data)).some(
-      (field) => fieldValue(shown.fields.get(field.id)) !== field.value,
-    ))
-
-export const releaseUi = (shown: ShownUi): void => {
-  if (shown.state === "drawn")
-    for (const field of shown.fields.values()) ("area" in field ? field.area : field.input).release()
-}
+    fieldsAtFirst(shown.surface).some(({ id, value }) => shown.words.get(id) !== value))
 
 export const mark = (t: Theme, round: boolean, on: boolean): Box =>
   h_flex()
@@ -198,7 +175,21 @@ export const drawnUi = (
       }
 
       case "field": {
-        const field = shown.fields.get(d.id)
+        const words = shown.words.get(d.id) ?? ""
+
+        const input = ui.closed
+          ? null
+          : ui.inputs.element(askKey(item), {
+              id: at(d.id),
+              long: d.long,
+              words,
+              placeholder: d.placeholder,
+              write: (next) => {
+                shown.words.set(d.id, next)
+
+                if (d.path !== null) setAt(shown.data, d.path, next)
+              },
+            })
 
         const frame = div()
           .px(CONTROL_INSET_X)
@@ -219,10 +210,17 @@ export const drawnUi = (
                   .max_h(LONG_FIELD_HEIGHT)
                   .id(at(d.id))
                   .overflow_y_scroll()
-                  .child(TextView.markdown(at(d.id + "-draft"), fenced(fieldValue(field))).selectable(true))
-              : "area" in field
-                ? frame.py(INLINE_GAP).h(LONG_FIELD_HEIGHT).child(Textarea.new(field.area).size_full())
-                : frame.h(FIELD_HEIGHT).flex().items_center().child(Input.new(field.input).h_full()),
+                  .child(TextView.markdown(at(d.id + "-draft"), fenced(words)).selectable(true))
+              : d.long
+                ? frame
+                    .py(INLINE_GAP)
+                    .h(LONG_FIELD_HEIGHT)
+                    .when(input !== null, (el) => el.child(input!.size_full()))
+                : frame
+                    .h(FIELD_HEIGHT)
+                    .flex()
+                    .items_center()
+                    .when(input !== null, (el) => el.child(input!.h_full())),
           )
           .when(d.error !== null && d.error !== "", (it) => it.child(small(d.id + "-error", d.error)))
       }
