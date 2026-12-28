@@ -114,7 +114,9 @@ describe("while the person talks with a main agent", () => {
       Effect.gen(function* () {
         const { inbox, sessions, project, types, takes, send } = yield* setup()
 
-        const task = sessions.insertSession(session(NEW), project, { parentSessionId: LEAD, task: "build it" })
+        const task = sessions
+          .insertSession(session(NEW), project, { parentSessionId: LEAD, task: "build it" })
+          .pipe(Effect.orDie)
 
         yield* types(LEAD, "how far is it?", Effect.andThen(send(from(LEAD), "how far?", ASKED), task))
         yield* send(from(OTHER), "a report")
