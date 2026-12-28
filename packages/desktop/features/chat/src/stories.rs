@@ -700,7 +700,8 @@ pub const STORIES: &[Story] = &[
     ("chat-waits", waits),
     ("chat-of-a-bot-comes", |app| {
         show(app, |_, cx, _| {
-            let p = cx.kit().ext::<Palette>();
+            let k = cx.kit();
+            let p = k.ext::<Palette>();
             let page = col().w_full().h_full().padding(SPACING_3).gap(SPACING_3);
             page.child(empty::opening(640.0, true, &p))
                 .child(empty::away("Reconnecting to vibest…", &p))
