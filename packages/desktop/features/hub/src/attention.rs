@@ -7,7 +7,6 @@
 //! Attention of a project has the same for that one alone.
 
 use std::collections::{BTreeMap, HashMap};
-use vibest_state::identity::ProjectKey;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _};
@@ -21,6 +20,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention::{attention_target, one_line};
 use vibest_state::automations::ago;
 use vibest_state::focus::{OpenAsk, Waiting};
+use vibest_state::identity::ProjectKey;
 use vibest_state::model::{HERE, HERE_WITHIN, Session, environment_place, is_disconnected, millis, relative_time};
 use vibest_state::panel_data::LOADING;
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
@@ -360,7 +360,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 
 /// The tab of the project in use: what waits there, and the chosen one beside it as on the page. Where both do not fit,
 /// the one that was opened takes the place of the list, with the way back.
-pub(crate) fn tab(app: &App, cx: &Cx<App>) -> El {
+pub fn tab(app: &App, cx: &Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
