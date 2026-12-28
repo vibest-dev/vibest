@@ -171,12 +171,11 @@ export class Library {
       )
   }
 
-  row(t: Theme, entry: LibraryEntry, expanded: boolean, selected: boolean): Element {
+  row(t: Theme, entry: LibraryEntry, expanded: boolean): Element {
     const depth = entry.path.split("/").length - 1
 
     return h_flex()
       .id(folderKey(entry.path))
-      .when(selected, (row) => row.bg(t.selected))
       .accessibility_label(controlName(entry.dir ? (expanded ? "Collapse" : "Expand") : "Open", entry.path))
       .w_full()
       .h(ROW_HEIGHT)
@@ -186,7 +185,6 @@ export class Library {
       .gap(6)
       .items_center()
       .rounded(RADIUS)
-      .hover((s) => s.bg(selected ? t.selected : t.hover))
       .cursor_pointer()
       .tooltip(entry.path)
       .when(entry.dir, (row) =>
@@ -279,12 +277,12 @@ export class Library {
                 .child(metadata(t, this.heading("size", "Size"), this.heading("modified", "Modified"))),
             )
             .child(
-              this.list.view({
+              this.list.view(t, {
                 id: "library-files",
                 label: "Project files",
                 rows,
                 height: ROW_HEIGHT,
-                draw: (entry, selected) => this.row(t, entry, flipped.has(folderKey(entry.path)), selected),
+                draw: (entry) => this.row(t, entry, flipped.has(folderKey(entry.path))),
                 activate: (entry, cx) => {
                   if (entry.dir) toggle(folderKey(entry.path), cx)
                   else open(entry.path)

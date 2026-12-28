@@ -2,13 +2,15 @@ import { Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, type KeyEvent } from "gpui-kit"
 
 import { RowSelection } from "./row-selection.ts"
+import type { Theme } from "./theme-colors.ts"
 
 interface Rows<Row> {
   readonly id: string
   readonly label: string
   readonly rows: readonly Row[]
   readonly height: number
-  readonly draw: (row: Row, selected: boolean) => Element
+  readonly draw: (row: Row) => Element
+  readonly isOpen?: (row: Row) => boolean
   readonly activate: (row: Row, cx: Context, doubleClick: boolean) => void
   readonly menu?: (row: Row) => void
 }
@@ -49,7 +51,7 @@ export class RowList<Row> {
     cx.notify()
   }
 
-  view({ id, label, rows, height, draw, activate, menu }: Rows<Row>): Element {
+  view(t: Theme, { id, label, rows, height, draw, isOpen, activate, menu }: Rows<Row>): Element {
     const { selection } = this
 
     selection.follow(rows)
@@ -76,7 +78,12 @@ export class RowList<Row> {
           (index) => selection.keyOf(rows[index]!),
           ({ start, end }) =>
             rows.slice(start, end).map((row) =>
-              draw(row, row === selected)
+              draw(row)
+                .map((el) =>
+                  isOpen?.(row)
+                    ? el.bg(t.border)
+                    : el.when(row === selected, (on) => on.bg(t.hover)).hover((s) => s.bg(t.hover)),
+                )
                 .role("list_box_option")
                 .aria_selected(row === selected)
                 .when(row === selected, (el) => el.aria_active_descendant()),

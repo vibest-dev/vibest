@@ -14,7 +14,7 @@ import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../share
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_INSET_Y,
@@ -108,7 +108,7 @@ const chip = (
     .text_size(META)
     .text_color(t.muted)
     .tooltip(note ? label.value + " · " + note : label.value)
-    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.selected).text_color(t.foreground)))
+    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(hoverOnGround(t)).text_color(t.foreground)))
     .child(mark)
     .child(highlighted(t, label, ui.issues.match))
 
@@ -124,6 +124,7 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
   const board = ui.issueFilter.view === "board"
   const closed = isClosedIssue(issue.status)
   const editing = state.editing?.issueId === issue.issueId
+  const pointed = board ? hoverOnGround(t) : t.hover
 
   const issueName = `I-${issue.number}`
   const name = controlName(issueName, issue.title)
@@ -194,8 +195,8 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .rounded(RADIUS)
     .text_color(t.foreground)
     .when(board, (el) => el.bg(t.background).border_1().border_color(t.border))
-    .when(state.marked === issue.issueId, (el) => el.bg(t.selected))
-    .hover((el) => el.bg(board ? t.selected : t.hover))
+    .when(state.marked === issue.issueId, (el) => el.bg(pointed))
+    .hover((el) => el.bg(pointed))
     .tooltip("I-" + issue.number + " · " + issue.title + " · " + relativeTime(issue.updatedAt, ui.now))
     .child(body)
     .when(board && !editing && chips.length > 0, (el) => el.child(links))

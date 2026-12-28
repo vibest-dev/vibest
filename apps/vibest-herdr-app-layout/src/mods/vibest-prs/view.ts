@@ -275,8 +275,8 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
     .cursor_pointer()
     .rounded(RADIUS)
     .tooltip("Filter")
-    .when(filtered, (el) => el.bg(t.selected))
-    .hover((el) => el.bg(t.selected))
+    .when(filtered, (el) => el.bg(t.border))
+    .hover((el) => el.bg(t.hover))
     .on_mouse_down("left", (_, cx) => cx.stop_propagation())
     .on_click((_, cx) => {
       cx.stop_propagation()

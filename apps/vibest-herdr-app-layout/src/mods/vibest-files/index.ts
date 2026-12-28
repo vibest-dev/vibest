@@ -485,13 +485,16 @@ export default class Files extends View {
       )
   }
 
-  row(t: Theme, { path, name, dir, depth }: TreeRow, shown: PanelFile | null, selected: boolean): Element {
+  isShown({ path, dir }: TreeRow, shown: PanelFile | null): boolean {
+    return !dir && shown?.path === this.fullPath(path) && shown.on === this.folder.where.on
+  }
+
+  row(t: Theme, row: TreeRow, shown: PanelFile | null): Element {
+    const { path, name, dir, depth } = row
     const { folder } = this
-    const full = this.fullPath(path)
-    const mark = folder.marks[full]
+    const mark = folder.marks[this.fullPath(path)]
     const dirMark = dir ? folder.folderMarks[path] : undefined
-    const on = !dir && shown?.path === full && shown.on === folder.where.on
-    const muted = !on && isMutedTreeEntry(name)
+    const muted = !this.isShown(row, shown) && isMutedTreeEntry(name)
 
     return h_flex()
       .id(`file-${path}`)
@@ -506,9 +509,6 @@ export default class Files extends View {
       .rounded(RADIUS)
       .cursor_pointer()
       .text_color(muted ? t.dim : t.foreground)
-      .when(on, (el) => el.bg(t.border))
-      .when(selected, (el) => el.bg(t.selected))
-      .when(!on && !selected, (el) => el.hover((s) => s.bg(t.hover)))
       .child(
         dir
           ? svg(icon(folder.open.has(path) ? "chevron-down" : "folder"))
@@ -704,12 +704,13 @@ export default class Files extends View {
             .min_h(0)
             .p(PANE_INSET)
             .child(
-              this.tree.view({
+              this.tree.view(t, {
                 id: "files-tree",
                 label: "Files",
                 rows: folder.rows,
                 height: TREE_ROW_H,
-                draw: (row, selected) => this.row(t, row, file, selected),
+                draw: (row) => this.row(t, row, file),
+                isOpen: (row) => this.isShown(row, file),
                 activate: ({ path, dir }, cx, doubleClick) =>
                   dir ? folder.toggle(path, cx) : showPanelFile(folder.file(this.fullPath(path)), doubleClick),
                 menu: ({ path, dir }) =>
