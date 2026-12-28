@@ -7,12 +7,12 @@
     {
       "t": 0.1,
       "type": "tap",
-      "key": "project-github.com/acme/vibest"
+      "key": "toggle-sidebar"
     },
     {
       "t": 0.6,
       "type": "tap",
-      "key": "toggle-panel"
+      "key": "project-github.com/acme/vibest"
     },
     {
       "t": 1.1,
