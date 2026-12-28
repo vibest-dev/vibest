@@ -10,7 +10,7 @@ import { ProjectId, SessionId } from "@vibest/schema/id"
 import { Routing } from "@vibest/schema/plugin"
 import { AgentStatus, ExecutionState, type InboxRow, Ref } from "@vibest/schema/session"
 import { type Terminal, TerminalTarget } from "@vibest/schema/terminal"
-import { Effect, Schema } from "effect"
+import { Duration, Effect, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
 const NewSessionFields = {
@@ -270,6 +270,13 @@ export const limitText = (failure: ExecutionFailure, about: LimitAbout = {}) => 
 
   return `${failure.message} (${details.join("; ")})`
 }
+
+export const GOES_ON = " It goes on by itself then."
+
+export const goesOnAt = (resetAt: number | undefined, now: number) =>
+  resetAt !== undefined && resetAt > now && resetAt - now <= Duration.toMillis("24 hours")
+    ? resetAt + Duration.toMillis("1 minute")
+    : undefined
 
 export const toInbox = (row: InboxSql) => {
   return {
