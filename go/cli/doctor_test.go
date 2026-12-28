@@ -35,10 +35,17 @@ func TestDoctorRuntimeLinesStateEachRuntimeOnceWithItsFix(t *testing.T) {
 	}
 
 	offline := runtimeReport(hcOffline, herdrMissing)
-	if got := strings.Join(offline.runtimeLines, "\n"); got != "- herdr-core: offline (herdr-core is not running). Fix: hc server start\n- herdr: offline (herdr is not on PATH). Fix: install herdr: https://herdr.dev" {
+	if got := strings.Join(offline.runtimeLines, "\n"); got != "- herdr-core: offline (herdr-core is not running). Fix: hc server start\n- herdr: not running (optional)" {
 		t.Fatal(got)
 	}
-	if got := offline.verdict(); got != "✘ 2 issues: herdr-core offline; herdr offline. Run the Fix lines above." {
+	if got := offline.verdict(); got != "✘ 1 issue: herdr-core offline. Run the Fix lines above." {
+		t.Fatal(got)
+	}
+
+	herdrSaved := newDoctorReport(unitHome)
+	herdrSaved.Defaults.Runtime = new("herdr")
+	herdrSaved.checkRuntimes(&api.ExperimentalRuntimeDoctorResponse{Data: []api.RuntimeCheck{hcOffline, herdrMissing}}, false)
+	if got := strings.Join(herdrSaved.runtimeLines, "\n"); got != "- herdr-core: not running (optional)\n- herdr: offline (herdr is not on PATH). Fix: install herdr: https://herdr.dev" {
 		t.Fatal(got)
 	}
 
@@ -404,11 +411,35 @@ func TestDoctorKeepsTheIssueOfAMissingHarnessThatIsTheSavedDefault(t *testing.T)
 	report := newDoctorReport(unitHome)
 	report.Defaults.Harness = new("claude")
 	report.checkHarnesses(client, nil, true)
-	if got := strings.Join(report.harnessLines, "\n"); got != "- pi: ready (1 model, default m)\n- claude: claude is not on PATH. Fix: install claude so that claude is on PATH\n- agy: not installed (optional)" {
+	if got := strings.Join(report.harnessLines, "\n"); got != "- pi: ready (1 model, default m)\n- claude: not installed. Fix: curl -fsSL https://claude.ai/install.sh | bash\n- agy: not installed (optional)" {
 		t.Fatal(got)
 	}
 	if got := report.verdict(); got != "✘ 1 issue: claude is not installed. Run the Fix lines above." {
 		t.Fatal(got)
+	}
+}
+
+func TestDoctorCountsMissingHarnessesAsOneIssueUntilOneIsInstalled(t *testing.T) {
+	row := func(id, status string) string {
+		return `{"harnessId":"` + id + `","binary":"` + id + `","status":` + status + `,"listing":{"type":"pending"}}`
+	}
+	const missing = `{"type":"missing","message":"not on PATH"}`
+	const outdated = `{"type":"outdated","message":"pi 0.1.0 is too old","update":["vibest","harness","upgrade","pi"]}`
+	for _, c := range []struct{ pi, lines, verdict string }{
+		{missing, "- pi: not installed. Fix: curl -fsSL https://pi.dev/install.sh | sh\n- mine: not installed. Fix: install mine so that mine is on PATH", "✘ 1 issue: no coding agent is installed (one is enough). Run the Fix lines above."},
+		{outdated, "- pi: pi 0.1.0 is too old. Fix: vibest harness upgrade pi\n- mine: not installed (optional)", "✘ 1 issue: pi is outdated. Run the Fix lines above."},
+	} {
+		client := userClient(startScriptedServer(t, testkit.TempDir(t), func(_, _, _ string) (int, string) {
+			return 200, `{"data":[` + row("pi", c.pi) + "," + row("mine", missing) + `],"cursor":{}}`
+		}))
+		report := newDoctorReport(unitHome)
+		report.checkHarnesses(client, nil, true)
+		if got := strings.Join(report.harnessLines, "\n"); got != c.lines {
+			t.Fatal(got)
+		}
+		if got := report.verdict(); got != c.verdict {
+			t.Fatal(got)
+		}
 	}
 }
 

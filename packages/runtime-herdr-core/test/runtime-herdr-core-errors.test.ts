@@ -100,7 +100,7 @@ describe("runtime-herdr-core errors, reconnects and doctor", () => {
       const missing = yield* runtimeWith(Effect.fail(down("hello")))
       assert.deepStrictEqual(yield* missing.runtime.doctor!([]), {
         name: "herdr-core",
-        checks: [{ ok: false, text: "hc is not installed", fix: HC_INSTALL }],
+        checks: [{ ok: false, text: "herdr-core is not installed", fix: HC_INSTALL }],
       })
 
       const old = new HcCoreTooOld({ socketPath: HOME, version: "0.1.9", minimum: "0.1.13", message: "update hc" })
