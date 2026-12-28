@@ -2,13 +2,20 @@ import { harnessFixLabel, harnessProblem, harnessView } from "@vibest/state/harn
 import { fullName } from "@vibest/state/project-groups"
 import type { StartTask } from "@vibest/state/project-page"
 import { chosenHarness, firstPrompt, shortPath, stillNames, switchDraft, usable, withTask } from "@vibest/state/start"
-import { type EnvironmentPlace, isDisconnected, type VibestHarness } from "@vibest/state/vibest-model"
+import {
+  type EnvironmentPlace,
+  isDisconnected,
+  relativeTime,
+  type VibestHarness,
+  type VibestSession,
+} from "@vibest/state/vibest-model"
 import { h_flex, Textarea, TextareaState, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking, home, knownAgents, type Program, props } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
 import { controlName, environmentName, otherComputer } from "../../shared/control-name.ts"
+import { readableLine } from "../../shared/controls.ts"
 import { runFix } from "../../shared/harness-fix.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
@@ -17,9 +24,11 @@ import { machineIcon } from "../../shared/machine-icons.ts"
 import { describedMenuRow, menuHint, menuLabel, menuPopover, menuRow, selectButton } from "../../shared/menu.ts"
 import { heldConversation } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
+import { RowList } from "../../shared/row-list.ts"
 import {
   chooseEnvironment,
   projectHomeKey,
+  resumeTop,
   startPlace,
   startRequest,
   startTop,
@@ -31,6 +40,7 @@ import {
   CARD_INSET_X,
   CARD_INSET_Y,
   CLEAR,
+  CONTROL_INSET_X,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   RADIUS,
@@ -38,7 +48,7 @@ import {
   SECTION_GAP,
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
-import { agentRoles, SharedVibestState } from "../../shared/vibest-source.ts"
+import { agentRoles, projectEarlier, SharedVibestState } from "../../shared/vibest-source.ts"
 import { chosenRole, type Role } from "./roles.ts"
 
 const WIDTH = 720
@@ -51,6 +61,8 @@ const SAY_STARTING_MS = 500
 
 type Menu = "harness" | "role" | "place" | null
 
+type Conversation = VibestSession["session"]
+
 export default class Start extends View {
   feed: SharedVibestState
   known: readonly Program[]
@@ -62,6 +74,10 @@ export default class Start extends View {
   roles: readonly Role[]
   rolesFor: string | null
   pickedRole: string | null
+  earlier: readonly Conversation[]
+  earlierFor: string | null
+  earlierRead: string | null
+  earlierList: RowList<Conversation>
   menu: Menu
   focusedFor: string | null
   openedFor: number | undefined
@@ -81,6 +97,9 @@ export default class Start extends View {
     this.roles = []
     this.rolesFor = null
     this.pickedRole = null
+    this.earlier = []
+    this.earlierFor = null
+    this.earlierRead = null
     this.menu = null
     this.focusedFor = null
     this.drafts = new Map()
@@ -91,6 +110,7 @@ export default class Start extends View {
 
     if (checking() || this.home) return
 
+    this.earlierList = new RowList(cx.focus_handle(), (session) => session.sessionId)
     this.input = TextareaState.new({ placeholder: "What should the agent do?", rows: INPUT_ROWS })
     this.input.set_auto_grow(INPUT_ROWS, INPUT_MAX_ROWS)
     this.input.on("change", (_e, change) => change.notify())
@@ -145,6 +165,26 @@ export default class Start extends View {
     })
   }
 
+  readEarlier(projectId: string, environmentId: string, changed: string): void {
+    const of = `${environmentId} ${projectId}`
+    const wanted = `${of} ${changed}`
+
+    if (this.earlierRead === wanted) return
+
+    if (this.earlierFor !== of) this.earlier = []
+
+    this.earlierFor = of
+    this.earlierRead = wanted
+
+    this.cx.spawn(async (task) => {
+      const earlier = await projectEarlier(projectId, environmentId).catch((): Conversation[] => [])
+
+      if (this.earlierRead === wanted) this.earlier = earlier
+
+      task.notify()
+    })
+  }
+
   runFix(harness: VibestHarness, cx: Context): void {
     this.menu = null
     runFix(harness)
@@ -180,23 +220,92 @@ export default class Start extends View {
       issue,
     )
 
+    this.follow(launching, harness.id, cx, () => {
+      this.drafts.delete(request.key)
+      this.begun.delete(request.key)
+
+      if (this.focusedFor === request.key) this.input.set_value("")
+    })
+  }
+
+  resume({ sessionId, harness }: Conversation, cx: Context): void {
+    const request = startRequest()
+
+    if (!request || this.starting) return
+
+    this.starting = harness
+    this.note = ""
+    this.follow(resumeTop(request, sessionId), harness, cx)
+  }
+
+  follow(launching: Promise<void>, harness: string, cx: Context, started?: () => void): void {
     cx.spawn(async (task) => {
-      const started = await launching.then(
+      const ok = await launching.then(
         () => true,
         () => false,
       )
 
-      if (started) {
-        this.drafts.delete(request.key)
-        this.begun.delete(request.key)
-
-        if (this.focusedFor === request.key) this.input.set_value("")
-      } else this.note = `Couldn't start ${harnessVisual(harness.id, this.known).label}`
+      if (ok) started?.()
+      else this.note = `Couldn't start ${harnessVisual(harness, this.known).label}`
 
       this.starting = null
       task.notify()
     })
     cx.notify()
+  }
+
+  earlierRows(t: Theme): Element {
+    const now = Date.now()
+
+    return v_flex()
+      .gap(INLINE_GAP_TIGHT)
+      .child(div().px(CONTROL_INSET_X).text_size(META).text_color(t.muted).child("Earlier"))
+      .child(
+        v_flex()
+          .h(this.earlier.length * ROW_HEIGHT)
+          .child(
+            this.earlierList.view({
+              id: "start-earlier",
+              label: "Earlier conversations",
+              rows: this.earlier,
+              height: ROW_HEIGHT,
+              draw: (session, selected) => this.earlierRow(t, session, selected, now),
+              activate: (session, cx) => this.resume(session, cx),
+            }),
+          ),
+      )
+  }
+
+  earlierRow(t: Theme, session: Conversation, selected: boolean, now: number): Element {
+    const title = session.title === session.sessionId ? "Untitled session" : session.title
+    const name = controlName("Open", title)
+
+    return h_flex()
+      .id(`earlier-${session.sessionId}`)
+      .accessibility_label(name)
+      .w_full()
+      .h(ROW_HEIGHT)
+      .flex_none()
+      .px(CONTROL_INSET_X)
+      .gap(INLINE_GAP)
+      .items_center()
+      .rounded(RADIUS)
+      .when(selected, (row) => row.bg(t.selected))
+      .hover((s) => s.bg(selected ? t.selected : t.hover))
+      .cursor_pointer()
+      .child(
+        readableLine(`earlier-title-${session.sessionId}`, title, name)
+          .flex_1()
+          .text_size(BODY)
+          .text_color(t.foreground),
+      )
+      .child(
+        div()
+          .flex_none()
+          .text_size(META)
+          .text_color(t.dim)
+          .child(`${harnessVisual(session.harness, this.known).label} · ${relativeTime(session.activeAt, now)}`),
+      )
   }
 
   picker(t: Theme, menu: Exclude<Menu, null>, trigger: Element, items: Element[], width = MENU_WIDTH): Element {
@@ -403,6 +512,14 @@ export default class Start extends View {
 
     if (!checking() && group) this.tiles.find([group])
 
+    if (!checking() && place !== null) {
+      this.readEarlier(
+        place.projectId,
+        place.environmentId,
+        `${request?.opened} ${group?.sessions.map((s) => `${s.session.sessionId}:${s.session.state}`).join()}`,
+      )
+    }
+
     const away = place !== null && place.label !== null && isDisconnected(this.feed.state, place.environmentId)
     const failed = away ? `${place!.label} is disconnected.` : "Couldn't load your coding agents"
     const note = this.note || (listed?.failed ? failed : "")
@@ -486,7 +603,8 @@ export default class Start extends View {
                 .text_color(note === "" ? t.dim : t.blocked)
                 .child(note || status),
             ),
-          ),
+          )
+          .when(!checking() && this.earlier.length > 0, (el) => el.child(this.earlierRows(t))),
       )
   }
 }

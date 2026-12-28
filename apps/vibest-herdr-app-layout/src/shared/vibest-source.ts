@@ -4,6 +4,7 @@ import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { OpenRequest } from "@vibest/state/asked"
 import type { HubAutomation } from "@vibest/state/automations"
+import { earlierConversations } from "@vibest/state/earlier"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import { withRemoteHelpers } from "@vibest/state/project-groups"
 import type { StartIssue } from "@vibest/state/project-page"
@@ -129,13 +130,6 @@ export const archiveSession = async (
   { sessionId, environmentId }: SessionRef,
   payload: Payload<"session.archive"> = {},
 ) => call("session.archive", { params: { sessionId }, payload, environmentId })
-
-export const earlierSessions = (projectId: string, environmentId: string, limit: number, cursor?: string) =>
-  call("session.list", {
-    query: { stopped: "true", archived: "false", limit: String(limit), cursor },
-    projectId,
-    environmentId,
-  })
 
 export const everTalked = async (): Promise<boolean> =>
   ((await call("session.list", { query: { allProjects: "true", stopped: "true", limit: "1" } }))?.data.length ?? 0) > 0
@@ -269,6 +263,21 @@ export const projectSnapshot = async (
 }
 
 const LIMIT = "500"
+
+export const projectEarlier = async (projectId: string, environmentId: string) => {
+  const sessions = (stopped?: "true") =>
+    everyPage((cursor) =>
+      call("session.list", {
+        query: { stopped, archived: "false", limit: LIMIT, cursor },
+        projectId,
+        environmentId,
+      }),
+    )
+
+  const [all, running] = await Promise.all([sessions("true"), sessions()])
+
+  return earlierConversations(all, running, environmentId)
+}
 
 export type AutomationStep = "pause" | "resume" | "run"
 
