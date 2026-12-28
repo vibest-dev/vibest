@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import { sessionOf } from "../fakes/vibest-mock.ts"
-import { archiveNote, archivePrompt, hasOwnWorktree } from "../src/session-archive.ts"
+import { archiveNote, archivePrompt, hasOwnWorktree, worksInFolderOfPerson } from "../src/session-archive.ts"
 
 describe("archiving a session", () => {
   it("says what happens to its worktree and the agents it started", () => {
-    const session = sessionOf({ title: "Fix", directory: "/w/1", parentSessionId: "ses_0" })
+    const session = sessionOf({ title: "Fix", directory: "/w/1" })
     const prompt = archivePrompt(session, hasOwnWorktree(session, "/repo", true), true, [sessionOf({ title: "Look" })])
 
     expect(prompt.title).toBe("Archive Fix?")
@@ -14,11 +14,16 @@ describe("archiving a session", () => {
     expect(prompt.detail).toContain("1 agent it started keeps running: Look.")
   })
 
-  it("speaks of removing no worktree for a session the person opened in one they made", () => {
-    const session = sessionOf({ directory: "/repo-checkout" })
-    const prompt = archivePrompt(session, hasOwnWorktree(session, "/repo", true), true, [])
+  it("a folder the person opened a session in is theirs for every session there", () => {
+    const byPerson = sessionOf({ sessionId: "ses_0", directory: "/repo-checkout" })
+    const beside = sessionOf({ sessionId: "ses_1", directory: "/repo-checkout", parentSessionId: "ses_0" })
+    const own = sessionOf({ sessionId: "ses_2", directory: "/w/1", parentSessionId: "ses_0" })
 
-    expect(prompt.detail).toContain("The project folder is left alone.")
+    expect([byPerson, beside, own].map((session) => worksInFolderOfPerson(session, [byPerson, beside, own]))).toEqual([
+      true,
+      true,
+      false,
+    ])
   })
 
   it("calls it an agent only while a terminal or an open turn is there", () => {

@@ -335,6 +335,26 @@ describe("vibest.sock", () => {
   )
 
   test(
+    "S14: a new root session opened in a worktree Vibest made works in the project's directory",
+    Effect.gen(function* () {
+      const path = yield* Path.Path
+      const repo = yield* makeRepository
+      const worktree = path.join((yield* Layout).worktrees, "shop", "fix-cart")
+      yield* (yield* FakeGit).git.addWorktree(repo, worktree, "bbbbbbb")
+
+      const opened = yield* authed(yield* client, {
+        ...cliHeaders(yield* projectOf(repo)),
+        [DIRECTORY_HEADER]: worktree,
+      })["server.session"]["session.claim"]({
+        headers: {},
+        payload: { harness: "pi", terminal: { id: "test/worktree" } },
+      })
+
+      assert.strictEqual(opened.directory, repo)
+    }),
+  )
+
+  test(
     "S1: a run from a root session in a hand-made worktree starts at that worktree's commit, any other run at the checkout's",
     Effect.gen(function* () {
       const store = yield* SessionStore.Service
@@ -351,7 +371,10 @@ describe("vibest.sock", () => {
         { agent: "coordinator", directory: worktree },
       )
 
-      const run = (creator: string, options: { readonly worktreeBase?: string } = {}) =>
+      const run = (
+        creator: string,
+        options: { readonly worktreeBase?: string; readonly worktreeSessionId?: string } = {},
+      ) =>
         Effect.gen(function* () {
           const ran = yield* (yield* asSession(raw, creator))["server.session"]["session.run"]({
             payload: { harness: "pi", callerEnv: {}, prompt: "do it", ...options },
@@ -366,6 +389,13 @@ describe("vibest.sock", () => {
       assert.strictEqual(started.commit, "bbbbbbb")
       assert.strictEqual((yield* run(sessionId, { worktreeBase: "next" })).commit, "ccccccc")
       assert.strictEqual((yield* run(started.id)).commit, "aaaaaaa")
+
+      const beside = yield* run(sessionId, { worktreeSessionId: sessionId })
+      assert.include(
+        yield* (yield* Launcher.Service).systemPromptOf((yield* store.getSession(beside.id))!),
+        "Directory: the user's own checkout; do not change its files or its branch.",
+      )
+      assert.strictEqual((yield* run(beside.id)).commit, "aaaaaaa")
     }),
   )
 

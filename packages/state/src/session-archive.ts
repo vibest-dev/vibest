@@ -7,6 +7,15 @@ export const hasOwnWorktree = (
   hasRepositories: boolean,
 ): boolean => hasRepositories && projectDirectory?.replace(/\/+$/, "") !== session.directory.replace(/\/+$/, "")
 
+export const worksInFolderOfPerson = ({ session }: VibestSession, sessions: readonly VibestSession[]): boolean =>
+  sessions.some(
+    ({ session: other }) =>
+      other.environmentId === session.environmentId &&
+      other.directory === session.directory &&
+      other.parentSessionId === null &&
+      other.remoteParent === undefined,
+  )
+
 export const isLive = ({ session }: Pick<VibestSession, "session">): boolean => {
   if (session.state === "stopped" || session.state === "archived") return false
 
@@ -19,7 +28,7 @@ export const isLive = ({ session }: Pick<VibestSession, "session">): boolean => 
 
 export const archivePrompt = (
   session: VibestSession,
-  ownWorktree: boolean,
+  removesWorktree: boolean,
   hasRepositories: boolean,
   helpers: readonly VibestSession[],
 ) => {
@@ -27,12 +36,9 @@ export const archivePrompt = (
   const kept = hasRepositories ? " and its branch is kept" : ""
   const first = `The ${who} ends for good and leaves the lists. Its messages stay readable${kept}.`
 
-  const openedByPerson = session.session.parentSessionId === null && session.session.remoteParent === undefined
-
-  const folder =
-    ownWorktree && !openedByPerson
-      ? "Before removing its worktree, Vibest saves unsaved files in Git for 90 days."
-      : "The project folder is left alone."
+  const folder = removesWorktree
+    ? "Before removing its worktree, Vibest saves unsaved files in Git for 90 days."
+    : "The project folder is left alone."
 
   const names = helpers.map((helper) => helper.session.title || helper.session.sessionId)
   const they = names.length === 1 ? "1 agent it started keeps" : `${names.length} agents it started keep`

@@ -17,7 +17,7 @@ import {
 } from "../project/create.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { type Attachment, Attachments } from "../session/attachments.ts"
-import { handMadeWorktree } from "../session/hand-made-worktree.ts"
+import { worktreeItsAgentsStartFrom } from "../session/hand-made-worktree.ts"
 import { SessionStore } from "../session/store.ts"
 import {
   addWorktree,
@@ -184,7 +184,7 @@ export const make = Effect.gen(function* () {
   const headOfHandMadeWorktree = (creator: string | undefined, root: string) =>
     Effect.gen(function* () {
       const worktree =
-        creator === undefined ? undefined : yield* handMadeWorktree(sessionStore, location)(creator, root)
+        creator === undefined ? undefined : yield* worktreeItsAgentsStartFrom(sessionStore, location)(creator, root)
 
       return worktree === undefined ? undefined : yield* git.head(worktree).pipe(Effect.mapError(allocating))
     })

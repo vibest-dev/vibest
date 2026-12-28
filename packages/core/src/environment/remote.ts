@@ -18,7 +18,7 @@ import { ProjectStore } from "../project/store.ts"
 import type { RemoteScope } from "../remote/sql.ts"
 import { Runtimes } from "../runtime/registry.ts"
 import { defaultSessionName } from "../session.ts"
-import { handMadeWorktree } from "../session/hand-made-worktree.ts"
+import { worktreeItsAgentsStartFrom } from "../session/hand-made-worktree.ts"
 import { type SessionSelection, SessionStore } from "../session/store.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
@@ -138,7 +138,7 @@ const make = Effect.gen(function* () {
               ? yield* pinned(
                   only.path,
                   yield* git.remoteUrl(only.path),
-                  yield* provided(handMadeWorktree(sessionStore, location)(from.session, only.path)),
+                  yield* provided(worktreeItsAgentsStartFrom(sessionStore, location)(from.session, only.path)),
                 )
               : yield* new EnvironmentFailed({
                   message:

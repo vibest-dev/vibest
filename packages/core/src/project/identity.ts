@@ -83,12 +83,15 @@ export const folderToWorkIn = Effect.fn("Project.folderToWorkIn")(function* (
 ) {
   const git = yield* Git.Service
   const fs = yield* FileSystem.FileSystem
+  const location = yield* WorktreeLocation.Service
   const checkout = yield* git.inspect(standingIn).pipe(Effect.option)
 
   if (Option.isNone(checkout) || checkout.value.isMainCheckout) return projectDirectory
-  const main = yield* fs.realPath(checkout.value.mainCheckout)
 
-  return main === projectDirectory ? yield* git.topLevel(standingIn) : projectDirectory
+  if ((yield* fs.realPath(checkout.value.mainCheckout)) !== projectDirectory) return projectDirectory
+  const worktree = yield* git.topLevel(standingIn)
+
+  return (yield* location.managed(worktree, projectDirectory)) ? projectDirectory : worktree
 }, Effect.orDie)
 
 const repairWorktrees = Effect.fn("Project.repairWorktrees")(function* (

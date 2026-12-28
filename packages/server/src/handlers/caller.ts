@@ -19,6 +19,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
+import { WorktreeLocation } from "@vibest/core/worktree/location"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
@@ -71,6 +72,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const git = yield* Git.Service
   const remoteStore = yield* RemoteStore.Service
+  const location = yield* WorktreeLocation.Service
 
   const actorOf = (c: CallerIdentity, forwarded?: SessionActor): Effect.Effect<SessionActor | UserActor> =>
     Effect.gen(function* () {
@@ -91,11 +93,14 @@ export const make = Effect.gen(function* () {
 
   const actor = Effect.flatMap(Caller, (c) => actorOf(c))
 
-  const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
+  const provided = <A, E>(
+    effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service | WorktreeLocation.Service>,
+  ) =>
     effect.pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
       Effect.provideService(Git.Service, git),
+      Effect.provideService(WorktreeLocation.Service, location),
     )
 
   const folderAt = (directory: string) =>

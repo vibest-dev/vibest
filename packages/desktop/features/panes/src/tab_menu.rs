@@ -18,6 +18,7 @@ use vibest_state::groups::{ProjectMember, group_agents};
 use vibest_state::model::{Session, running_agents};
 use vibest_state::session_archive::{
     archive_note, archive_prompt, archive_refused_asks, archive_refused_prompt, has_own_worktree,
+    works_in_folder_of_person,
 };
 use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
@@ -358,7 +359,8 @@ pub fn archive(app: &mut App, environment_id: &str, id: &str) {
     let own_worktree = has_own_worktree(&session, project_directory, has_repositories);
     let helpers = group.map(|group| group_agents(group, &session)).unwrap_or_default();
     let helper_refs: Vec<&Session> = helpers.iter().collect();
-    let prompt = archive_prompt(&session, project_directory, has_repositories, &helper_refs);
+    let of_person = group.is_some_and(|group| works_in_folder_of_person(&session, group.listed()));
+    let prompt = archive_prompt(&session, own_worktree && !of_person, has_repositories, &helper_refs);
     let target = ArchiveTarget {
         environment_id: environment_id.to_string(),
         id: id.to_string(),
