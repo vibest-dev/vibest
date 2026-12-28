@@ -1,0 +1,45 @@
+{
+  "fixture": "crates/state/fixtures/project-groups.json",
+  "events": [
+    {
+      "t": 0.2,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 0.7,
+      "type": "secondary-click",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture"
+    },
+    {
+      "t": 1.2,
+      "type": "tap",
+      "key": "tab-menu-open-right"
+    },
+    {
+      "t": 1.7,
+      "type": "tap",
+      "x": 900,
+      "y": 400
+    },
+    {
+      "t": 2.2,
+      "menu": "sidebar.toggle"
+    },
+    {
+      "t": 2.7,
+      "type": "move",
+      "x": 2,
+      "y": 400
+    },
+    {
+      "t": 3.3,
+      "type": "tap",
+      "x": 150,
+      "y": 640
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"sidebar-drawer\" and .rect[0] == 6 and .rect[1] == 6)",
+    "[.elements[] | select((.key // \"\") | startswith(\"pane-faded-\")) | .rect[0]] | length == 1 and .[0] < 100"
+  ]
+}

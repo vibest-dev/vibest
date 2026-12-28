@@ -1,5 +1,6 @@
 import { assert, describe } from "@effect/vitest"
 import {
+  runInput,
   runWorking,
   idleSession,
   inboxWithStatus,
@@ -15,6 +16,7 @@ import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { CLAUDE, PI } from "@vibest/core/fakes/harnesses"
 import { joinVirtual, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
+import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
@@ -107,6 +109,22 @@ describe.concurrent("Session", () => {
       assert.deepStrictEqual(yield* herdr.callsTo("open"), opened)
     }),
     { versions: installed, harnesses: [{ ...PI, version: { min: "2.0.0" } }, CLAUDE] },
+  )
+
+  test(
+    "an agent's run on a harness that is too old opens no terminal and says how to update it",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const input = yield* runInput(yield* makeRepository)
+      const opened = yield* herdr.callsTo("open")
+
+      const error = yield* Effect.flip((yield* Session.Service).run({ ...input, harness: "pi" }))
+
+      assert.strictEqual(error._tag, "HarnessUnavailable")
+      assert.include(error.message, "pi 1.0.0 is too old (requires >= 2.0.0). Run vibest harness upgrade pi")
+      assert.deepStrictEqual(yield* herdr.callsTo("open"), opened)
+    }),
+    { versions: { pi: "1.0.0" }, harnesses: [{ ...PI, version: { min: "2.0.0" } }, CLAUDE] },
   )
 
   test(

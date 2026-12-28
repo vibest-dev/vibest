@@ -8,6 +8,7 @@ mod comments;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use vibest_api::Target as At;
@@ -28,7 +29,7 @@ use crate::preview::{Preview, is_image};
 use crate::pulls_page::Asked;
 use crate::store::Store;
 use crate::watch_files::{Watch, due};
-use crate::work::Job;
+use crate::work::{Job, Patience};
 
 use self::comments::{Comments, reviewed};
 
@@ -63,6 +64,13 @@ pub enum News {
     Whole(Result<String, String>),
 }
 
+/// The diff of the file that was opened, on its way to the screen.
+enum Loading {
+    Reading(Job<Result<String, String>>),
+    Read(Result<String, String>),
+}
+
+/// The diff on screen stays until the one of the file that was opened after it can be drawn, as in `Preview`.
 #[derive(Default)]
 pub struct ChangesPage {
     /// What the store said last; None while the page is not shown.
@@ -70,7 +78,10 @@ pub struct ChangesPage {
     target: Option<Target>,
     read: Option<Read>,
     problem: Option<String>,
+    /// The file that was opened last.
     open: Option<Selection>,
+    /// The file on screen, and its diff.
+    shown: Option<Selection>,
     /// The person closed the diff: no other file opens by itself.
     closed: bool,
     patch: String,
@@ -78,7 +89,8 @@ pub struct ChangesPage {
     /// What the open file holds when it is a picture, of which git has no lines.
     picture: Preview,
     following: Option<Following>,
-    loading: Option<Job<Result<String, String>>>,
+    loading: Option<Loading>,
+    patience: Patience,
     /// The whole of the open file, and the patch it goes with.
     whole: Option<(String, Job<Result<String, String>>)>,
     /// The sessions that worked in the worktrees of a project, by `Place.project`; read for the menu of branches.
@@ -107,7 +119,8 @@ impl ChangesPage {
             None => false,
         };
         follows
-            || self.loading.as_ref().is_some_and(Job::is_ready)
+            || matches!(&self.loading, Some(Loading::Reading(job)) if job.is_ready())
+            || self.patience.has_news()
             || self.picture.has_news()
             || self.whole.as_ref().is_some_and(|(_, job)| job.is_ready())
             || self.asking.as_ref().is_some_and(|(_, job)| job.is_ready())
@@ -148,18 +161,15 @@ impl ChangesPage {
             },
             None => {}
         }
-        if let Some(patch) = self.loading.as_mut().and_then(Job::take) {
-            self.loading = None;
-            match patch {
-                Ok(patch) => {
-                    if let (Some(read), Some(open)) = (&self.read, &self.open) {
-                        let patches = HashMap::from([(open.clone(), patch.clone())]);
-                        self.comments.forget_seen(read, &patches);
-                    }
-                    self.patch = patch;
-                }
-                Err(problem) => self.unread = Some(problem),
+        self.patience.poll();
+        if let Some(Loading::Reading(job)) = &mut self.loading
+            && let Some(patch) = job.take()
+        {
+            if let (Ok(patch), Some(read), Some(open)) = (&patch, &self.read, &self.open) {
+                let patches = HashMap::from([(open.clone(), patch.clone())]);
+                self.comments.forget_seen(read, &patches);
             }
+            self.loading = Some(Loading::Read(patch));
         }
         if let Some((project, job)) = &mut self.asking
             && let Some(owners) = job.take()
@@ -198,7 +208,36 @@ impl ChangesPage {
         }
         self.picture.poll();
         self.follow_picture(store);
+        self.turn_page();
         news
+    }
+
+    /// Puts the file that was opened on screen once all of it can be drawn: its diff, and the picture that it is.
+    fn turn_page(&mut self) {
+        if !self.picture.is_turning() && self.picture.is_ready() {
+            // The one on screen was read again.
+            self.picture.turn();
+        }
+        if self.picture.is_turning() && !self.picture.is_ready() {
+            return;
+        }
+        let read = self.loading.take_if(|loading| matches!(loading, Loading::Read(_)));
+        let Some(Loading::Read(patch)) = read else { return };
+        (self.patch, self.unread) = match patch {
+            Ok(patch) => (patch, None),
+            Err(problem) => (String::new(), Some(problem)),
+        };
+        self.shown.clone_from(&self.open);
+        self.patience = Patience::default();
+        if self.picture.is_ready() {
+            self.picture.turn();
+        }
+    }
+
+    /// The picture that was read can be drawn now.
+    pub fn decoded(&mut self) {
+        self.picture.decoded();
+        self.turn_page();
     }
 
     /// Reads the open file when it is a picture on the disk.
@@ -212,9 +251,14 @@ impl ChangesPage {
         self.on_disk(file).filter(|_| file.stat.binary && is_image(&file.path))
     }
 
-    /// The open file as it is now, when it is a picture.
+    /// The file on screen as it is now, when it is a picture.
     pub fn picture(&self) -> Option<&Preview> {
-        self.open_picture().map(|_| &self.picture)
+        self.picture.file().map(|_| &self.picture)
+    }
+
+    /// The picture that waits to be decoded.
+    pub fn undecoded(&self) -> Option<&Arc<[u8]>> {
+        self.picture.undecoded()
     }
 
     /// Shows the worktree of the shown session, or the branch that was picked for its project. Git is read only while the
@@ -333,8 +377,7 @@ impl ChangesPage {
                 if patch != self.patch {
                     self.picture.refresh(store);
                 }
-                self.leave_patch();
-                self.patch = patch;
+                self.loading = Some(Loading::Read(Ok(patch)));
             }
             // It was opened while git was asked.
             Some(None) => self.load(store),
@@ -420,7 +463,9 @@ impl ChangesPage {
         store.worker(&target.place.environment_id, &folders, &tree.path)
     }
 
-    fn leave_patch(&mut self) {
+    /// Takes the diff from the screen.
+    pub fn leave_patch(&mut self) {
+        self.shown = None;
         self.patch = String::new();
         self.unread = None;
         self.loading = None;
@@ -430,7 +475,9 @@ impl ChangesPage {
     pub fn toggle(&mut self, store: &Store, file: Selection) {
         self.closed = self.open.as_ref() == Some(&file);
         self.open = (!self.closed).then_some(file);
-        self.leave_patch();
+        if self.closed {
+            self.leave_patch();
+        }
         self.load(store);
         self.follow_picture(store);
     }
@@ -441,15 +488,16 @@ impl ChangesPage {
             return;
         };
         let exec = store.exec().clone();
-        self.loading = Some(store.work().start(async move {
+        self.patience = Patience::new(store.work());
+        self.loading = Some(Loading::Reading(store.work().start(async move {
             let mut patches = read.patches(&exec, HashSet::from([open.clone()])).await?;
             Ok(patches.remove(&open).unwrap_or_default())
-        }));
+        })));
     }
 
-    /// Reads the whole of the open file, for the lines that its diff leaves out.
+    /// Reads the whole of the file on screen, for the lines that its diff leaves out.
     pub fn ask_whole(&mut self, store: &Store) {
-        let (Some(read), Some(open)) = (self.read.clone(), self.open.clone()) else {
+        let (Some(read), Some(open)) = (self.read.clone(), self.shown.clone()) else {
             return;
         };
         let exec = store.exec().clone();
@@ -481,21 +529,27 @@ impl ChangesPage {
         self.problem.as_deref()
     }
 
-    /// The file whose diff shows.
+    /// The file that was opened last.
     pub fn open(&self) -> Option<&Selection> {
         self.open.as_ref()
     }
 
-    /// The diff of the open file; empty while it is loading.
+    /// The file on screen.
+    pub fn shown(&self) -> Option<&Selection> {
+        self.shown.as_ref()
+    }
+
+    /// Its diff.
     pub fn patch(&self) -> &str {
         &self.patch
     }
 
-    pub fn is_loading(&self) -> bool {
-        self.loading.is_some()
+    /// Whether another file takes long on its way to the screen.
+    pub fn is_late(&self) -> bool {
+        self.open != self.shown && self.patience.is_over()
     }
 
-    /// Why the open file has no diff.
+    /// Why it has no diff.
     pub fn unread(&self) -> Option<&str> {
         self.unread.as_deref()
     }
@@ -528,6 +582,7 @@ impl ChangesPage {
             let owners = trees.flat_map(|tree| {
                 let directory = tree.path;
                 tree.sessions.into_iter().map(move |session| OwnerSession {
+                    session_id: session.session_id,
                     directory: directory.clone(),
                     title: session.title,
                 })

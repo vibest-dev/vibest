@@ -39,6 +39,8 @@ const automation = (over: Partial<HubAutomation>): HubAutomation => ({
 const group = (key: string, label: string, environmentId: string, projectId: string): ProjectGroup => ({
   key,
   label,
+  name: label,
+  machine: null,
   members: [
     {
       environmentId,

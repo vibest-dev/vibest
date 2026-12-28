@@ -6,10 +6,10 @@
 use std::rc::Rc;
 
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Kit, TextInput};
+use rune_kit::{IconButton, Kit, TextInput};
 use vibest_client::files_page::no_folder;
 use vibest_client::live::now;
-use vibest_client::pulls_page::ProjectPulls;
+use vibest_client::pulls_page::{ProjectPulls, PullsPage};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::model::relative_time;
@@ -18,18 +18,18 @@ use vibest_state::panel_tabs::{FilePull, PanelFile};
 use vibest_state::pulls::{PullList, PullRow, PullState, pull_groups, searched_note};
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, empty_state, list_row};
+use vibest_ui::parts::{chevron, counted_label, empty_state, icon_button, icon_place, list_row};
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_TWO_LINES, SIZE_ICON, SIZE_LIST,
-    SIZE_TOOLBAR, SPACING_1_5, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_TWO_LINES, SIZE_LIST, SIZE_TOOLBAR,
+    SPACING_1_5, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId, filter, note, notice_tone, page};
+use crate::{PULLS, PageId, filter, note, notice_tone, page, with_page};
 
 /// The room of the age, so that the counts stand in one line.
-const AGE: f32 = 36.0;
+pub(crate) const AGE: f32 = 36.0;
 
 enum Row {
     Group {
@@ -96,7 +96,12 @@ pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
     let notice = pulls.list.notice.as_str();
     let Some(list) = pulls.list.value.as_ref().filter(|list| !list.rows.is_empty()) else {
         return match (pulls.list.at, notice.is_empty()) {
-            (_, false) => note(notice, notice_tone(app, notice, p)),
+            (_, false) => row()
+                .w_full()
+                .center_y()
+                .gap(INLINE_GAP_TIGHT)
+                .child(note(notice, notice_tone(app, notice, p)).grow(1.0).shrink().min_w(0.0))
+                .child(refresh(id).build(k).key("prs-refresh")),
             (None, _) => note(
                 &no_folder(&app[&STORE]).unwrap_or_else(|| "Loading pull requests…".into()),
                 p.muted_foreground,
@@ -135,6 +140,11 @@ pub fn view(app: &App, id: PageId, many: bool, k: &Rc<Kit>, p: &Palette) -> El {
         .children(searched.map(|searched| small(&searched, p.muted_foreground)))
 }
 
+fn refresh(id: PageId) -> IconButton {
+    icon_button(&icons::REFRESH_CW, "Refresh", false)
+        .on_press(move |app: &mut App| with_page(app, id, PullsPage::refresh))
+}
+
 fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit) -> El {
     let search = TextInput::new(&app[&PULLS][id].search)
         .placeholder("Search pull requests")
@@ -154,7 +164,13 @@ fn toolbar(app: &App, id: PageId, pulls: &ProjectPulls, k: &Kit) -> El {
         .justify_between()
         .gap(INLINE_GAP_TIGHT)
         .child(search.grow(1.0).shrink().min_w(0.0).max_w(SIZE_LIST))
-        .child(filter::button(id, &app[&PULLS][id].filter, &pulls.filter, k))
+        .child(
+            row()
+                .center_y()
+                .gap(INLINE_GAP_TIGHT)
+                .child(filter::button(id, &app[&PULLS][id].filter, &pulls.filter, k))
+                .child(refresh(id).build(k).key("prs-refresh")),
+        )
 }
 
 fn scrolled(id: PageId, rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
@@ -185,7 +201,7 @@ fn scrolled(id: PageId, rows: Vec<Row>, many: bool, k: &Rc<Kit>) -> El {
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    bars.scroll_bar(vibest_ui::reading::remember(list, &id.key("prs"), "prs-list"))
+    bars.scroll_bar(vibest_ui::reading::remember(list, id.key("prs").as_str(), "prs-list"))
 }
 
 fn draw(id: PageId, drawn: &Row, many: bool, p: &Palette) -> El {
@@ -201,10 +217,9 @@ fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette)
         .focusable(true)
         .focus_on_press()
         .expanded(!folded)
-        .child(chevron(!folded, p))
-        .child(pull_icon(state, p))
-        .child(text(state.label()).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-        .child(text(count).font(TEXT_XS).color(p.muted_foreground))
+        .child(icon_place(chevron(!folded, p)))
+        .child(icon_place(pull_icon(state, p)))
+        .child(counted_label(state.label(), count, p))
         .on_press(move |app: &mut App| app[&PULLS][id].page.change_list(|list| list.fold(state)))
 }
 
@@ -252,7 +267,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         .children(last);
     let words = col().grow(1.0).shrink().min_w(0.0).child(title).child(facts);
     let age = text(relative_time(Some(pull.updated_at), now()))
-        .font(TEXT_SM)
+        .font(TEXT_XS)
         .color(p.muted_foreground);
     let opens = |keep: bool| {
         let pull = pull.clone();
@@ -265,7 +280,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, p: &Palette) -> El {
         .focusable(true)
         .focus_on_press()
         .help(format!("#{} · {}", pull.number, pull.title))
-        .child(row().w(SIZE_ICON).child(pull_icon(pull.state, p)))
+        .child(icon_place(pull_icon(pull.state, p)))
         .child(words)
         .children(line_counts(pull.additions, pull.deletions, p))
         .child(row().min_w(AGE).justify_end().child(age))

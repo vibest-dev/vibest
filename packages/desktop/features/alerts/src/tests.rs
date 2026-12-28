@@ -11,8 +11,8 @@ use vibest_api::types::SessionNeeds;
 use vibest_client::alerts::{News, news};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::live::{Live, Snapshot};
+use vibest_state::identity::RowId;
 use vibest_state::model::{AgentStatus, Session};
-use vibest_state::project_tabs::session_tab_key;
 
 /// What the client knows once the sessions of the fixture are listed.
 async fn listed() -> Snapshot {
@@ -31,7 +31,7 @@ fn is_main(session: &Session) -> bool {
     !session.is_helper()
 }
 
-fn told(before: &Snapshot, after: &Snapshot, looking: &[&str]) -> Vec<News> {
+fn told(before: &Snapshot, after: &Snapshot, looking: &[&RowId]) -> Vec<News> {
     let news = news(before, after, looking).into_iter();
     news.map(|(news, _)| news).collect()
 }
@@ -79,9 +79,26 @@ async fn an_agent_that_waits_or_has_finished_is_told_unless_it_is_in_front() {
     assert_eq!(told(&asks, &works, &[]), []);
 
     let agent = listed.state.sessions.iter().find(|session| is_main(session)).unwrap();
-    let pane = session_tab_key(agent.environment_id(), agent.id());
+    let pane = agent.key();
     assert_eq!(told(&works, &asks, &[&pane]), []);
     assert_eq!(told(&works, &finished, &[&pane]), []);
+}
+
+#[tokio::test]
+async fn a_status_that_comes_after_its_session_is_no_news() {
+    let listed = listed().await;
+    let with = |status: AgentStatus| {
+        let mut snapshot = listed.clone();
+        let mut sessions = snapshot.state.sessions.iter_mut();
+        let session = sessions.find(|session| is_main(session)).unwrap();
+        // Its vibestd does not keep what it needs.
+        session.session.needs = None;
+        session.status = status;
+        snapshot
+    };
+    let (unread, works, asks) = (AgentStatus::Unknown, AgentStatus::Working, AgentStatus::Blocked);
+    assert_eq!(told(&with(unread), &with(asks), &[]), []);
+    assert_eq!(told(&with(works), &with(asks), &[]), [News::NeedsYou]);
 }
 
 #[tokio::test]
@@ -140,5 +157,5 @@ async fn each_question_of_an_agent_is_told_once() {
     assert_eq!(told(&asks, &asks_more, &[]), [News::NeedsYou]);
     assert_eq!(told(&asks_more, &asks_more, &[]), []);
     assert_eq!(told(&asks_more, &asks, &[]), []);
-    assert_eq!(told(&asks, &asks_more, &[&session_tab_key(&on, &id)]), []);
+    assert_eq!(told(&asks, &asks_more, &[&RowId::session(&on, &id)]), []);
 }

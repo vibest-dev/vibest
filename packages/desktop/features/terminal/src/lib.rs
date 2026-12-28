@@ -385,8 +385,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, id: &str, size: (f32, f32), beside_it: 
     let now = pane.terminal.peek();
     pane.beside.replace(Some(beside(&now)));
 
-    // With a screen reader the grid itself has the keyboard, so that its text is read.
-    let screen = if cx.a11y_active() {
+    // With a screen reader the grid itself has the keyboard, so that its text is read. Not for every program that reads
+    // windows, such as a window manager: each new screen would draw the whole window.
+    let screen = if cx.system_screen_reader() {
         let focused = cx.window_focused() && terminals.keyboard.as_deref() == Some(id);
         let wrap = |grid| keyboard(grid, id, &pane.title, (0.0, 0.0));
         screen::screen(pane, settings, &layout, &colors, focused, wrap)

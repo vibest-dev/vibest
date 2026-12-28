@@ -90,7 +90,14 @@ fn write_on(app: &mut App, range: LineRange, tx: &mut Tx) {
         end: line_of(range.end),
     };
     with_page(app, |page, _| page.write_on(lines));
-    tx.scroll_into_view(EDITOR);
+    let changes = &mut app[&CHANGES];
+    let writing = changes.page.writing();
+    let end = writing.and_then(|comment| position(&changes.page, &changes.diff, comment));
+    // The editor stands below the last line, and is drawn only while that is in sight.
+    match end.filter(|end| !changes.diff.is_in_sight(*end)) {
+        Some(end) => changes.diff.diff.scroll_to_line(0, end, tx),
+        None => tx.scroll_into_view(EDITOR),
+    }
     tx.focus_when_shown(WORDS, false);
 }
 
@@ -130,7 +137,7 @@ pub fn reveal(app: &mut App, tx: &mut Tx) -> bool {
 
 /// The line of the shown diff that a comment stands below. None when it is about another file, or its lines changed.
 fn position(page: &ChangesPage, shown: &Shown, comment: &Comment) -> Option<LineRef> {
-    let (open, place) = (page.open()?, page.place(comment)?);
+    let (open, place) = (page.shown()?, page.place(comment)?);
     let end = place.lines.end;
     if (open.group, &open.path) != (place.group, &comment.file.path) || !shown.lines.contains(&end) {
         return None;
@@ -385,6 +392,8 @@ fn agent_button(app: &App, k: &Kit) -> El {
             *agents = MenuState::with_open(!agents.is_open());
         })
         .build_trigger(k)
+        .shrink()
+        .min_w(0.0)
 }
 
 /// The sessions of the project.
@@ -407,7 +416,7 @@ pub(crate) fn agents(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             format!("{machine} · Active {active}{open}")
         });
         let item = MenuItem::new(name)
-            .key(format!("agent-{key}"))
+            .key(format!("agent-{}", session.widget()))
             .lead(tile(row_of(&session.session.harness), SIZE_ICON, None, &k))
             .checked(chosen.as_ref() == Some(&key))
             .on_select(move |app: &mut App| with_page(app, |page, _| page.choose_agent(key.clone())));

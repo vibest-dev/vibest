@@ -33,7 +33,7 @@ fn state(sessions: &[(Value, u32)]) -> Watched {
         serde_json::from_value(info).unwrap()
     });
     let sessions: Vec<_> = sessions.collect();
-    sessions_read(&mut state, HERE, &sessions, &[]);
+    sessions_read(&mut state, HERE, &sessions);
     state
 }
 
@@ -63,7 +63,7 @@ fn helpers_that_wait_stand_among_the_items_with_the_newest_first() {
         environment_id: HERE,
     };
     let asks = [OpenAsk { ask, group: &groups[0] }];
-    let all = waiting(&state, &groups, &asks);
+    let all = waiting(&state, &groups, &asks, |_| false);
     let names = all.iter().map(|each| match each {
         Waiting::Item(ask) => ask.ask.info.summary.to_string(),
         Waiting::Agent { session, .. } => session.session.title.clone(),
@@ -72,17 +72,24 @@ fn helpers_that_wait_stand_among_the_items_with_the_newest_first() {
 }
 
 #[test]
-fn an_agent_with_an_item_that_also_stands_at_a_question_is_there_with_both() {
+fn an_agent_with_an_item_that_also_asks_a_question_is_there_with_both() {
     let mut state = state(&[(json!("answer"), 2)]);
-    state.sessions[0].status = AgentStatus::Blocked;
-    let groups = project_groups(&state);
     let info = item(&id(1), 3);
     let ask = Attention {
         info: &info,
         environment_id: HERE,
     };
-    let all = waiting(&state, &groups, &[OpenAsk { ask, group: &groups[0] }]);
-    assert!(matches!(all[..], [Waiting::Item(_), Waiting::Agent { .. }]));
+    let mut is_there_with_both = |status, has_question| {
+        state.sessions[0].status = status;
+        let groups = project_groups(&state);
+        let asks = [OpenAsk { ask, group: &groups[0] }];
+        let all = waiting(&state, &groups, &asks, |_| has_question);
+        assert!(matches!(all[0], Waiting::Item(_)));
+        matches!(all[1..], [Waiting::Agent { .. }])
+    };
+    assert!(is_there_with_both(AgentStatus::Blocked, false), "not read yet");
+    assert!(is_there_with_both(AgentStatus::Working, true), "a helper of it asks");
+    assert!(!is_there_with_both(AgentStatus::Working, false));
 }
 
 #[test]
@@ -94,7 +101,7 @@ fn an_agent_that_failed_waits_and_a_helper_that_failed_does_not() {
         session.status = AgentStatus::Idle;
     }
     let groups = project_groups(&state);
-    let all = waiting(&state, &groups, &[]);
+    let all = waiting(&state, &groups, &[], |_| false);
     let names = all.iter().map(|each| match each {
         Waiting::Item(_) => "an item",
         Waiting::Agent { session, .. } => session.session.title.as_str(),
@@ -182,7 +189,7 @@ fn an_agent_says_what_it_asks() {
         ("read", "read a file"),
         ("search", "search the files"),
         ("web", "use the web"),
-        ("agent", "start a helper"),
+        ("agent", "start a subagent"),
     ] {
         let read = asked(session, Some(&permission(kind, "", "")));
         assert_eq!(read.line, format!("Agent 1 wants to {wants}"));
@@ -191,7 +198,7 @@ fn an_agent_says_what_it_asks() {
         "facts": ["Runs outside the sandbox"], "always": null, "subagent": "Explore" });
     let outside = Ask::Permission(serde_json::from_value(outside).unwrap());
     let helped = asked(session, Some(&outside));
-    assert_eq!(helped.line, "A helper of Agent 1 (Explore) wants to run a command");
+    assert_eq!(helped.line, "A subagent of Agent 1 (Explore) wants to run a command");
     assert_eq!(helped.facts, ["Runs outside the sandbox"]);
     assert!(helped.names_agent);
 

@@ -16,9 +16,9 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, mpsc, watch};
 use vibest_api::{Client, Request, Sending, Target, Transport};
 use vibest_client::fake::{FakeVibestd, Stream, page};
-use vibest_client::live::{Live, Problem, Snapshot};
+use vibest_client::live::{Live, Problem, RETRY, Snapshot};
 use vibest_state::harness::harness_view;
-use vibest_state::model::environment_place;
+use vibest_state::model::{AgentStatus, environment_place};
 use vibest_state::watch::{List, RECONNECTING, unread_lines, why_unread};
 
 const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
@@ -85,16 +85,17 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
         },
         Stream::Events { events, open: true },
     ]);
-    let (mut snapshots, _) = follow(&vibestd, SOON);
+    let (mut snapshots, wake) = follow(&vibestd, NEVER);
     until(&mut snapshots, |s| s.state.note == RECONNECTING).await;
     vibestd.data().requests.clear();
-    // Six lists of each of the two machines, and the issues of the four projects.
+    wake.notify_one();
+    // Eight lists of each of the two machines.
     let snapshot = until(&mut snapshots, |s| s.state.note.is_empty() && s.state.lists.len() == 16).await;
     assert_eq!(snapshot.state.projects.len(), 4);
     assert_eq!(snapshot.attention.len(), 2);
     assert_eq!(snapshot.problem, None);
     assert_eq!(vibestd.asked("GET /api/event").len(), 1);
-    for listing in ["project", "attention", "automation"] {
+    for listing in ["project", "session/status", "attention", "automation", "issue"] {
         let asked = vibestd.asked(&format!("GET /api/{listing}")).len();
         assert_eq!(asked, 2, "one {listing} listing per machine");
     }
@@ -108,32 +109,68 @@ async fn reads_each_machine_once_and_again_after_a_reconnect() {
             .collect();
         assert_eq!(filters, [(false, false), (true, true)]);
     }
-    assert_eq!(vibestd.asked("GET /api/issue").len(), 4);
+}
+
+/// A vibestd that holds the answers to one question back until it is released.
+struct Slow {
+    server: FakeVibestd,
+    /// In the path of the question.
+    question: &'static str,
+    started: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+impl Transport for Slow {
+    fn send(&self, request: Request) -> Sending<'_> {
+        let is_slow = request.path.contains(self.question);
+        let answer = self.server.send(request);
+        if !is_slow {
+            return answer;
+        }
+        Box::pin(async move {
+            self.started.notify_one();
+            self.release.notified().await;
+            answer.await
+        })
+    }
+}
+
+#[tokio::test]
+async fn sessions_show_before_their_statuses_and_a_newer_status_wins_over_the_old_answer() {
+    let fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
+    let server = FakeVibestd::from_state_fixture(&fixture);
+    let release = Arc::new(Notify::new());
+    let client = Client::new(Slow {
+        server: server.clone(),
+        question: "/session/status",
+        started: Arc::default(),
+        release: release.clone(),
+    });
+    let (live, mut snapshots) = Live::new(client, NEVER, Arc::default());
+    tokio::spawn(live.run());
+    let status_of = |snapshot: &Snapshot, at: usize| {
+        let session = &snapshot.state.sessions[at];
+        (session.status, session.branch.clone())
+    };
+    let listed = until(&mut snapshots, |s| s.state.note.is_empty()).await;
+    assert_eq!(status_of(&listed, 0), (AgentStatus::Unknown, String::new()));
+    assert_eq!(status_of(&listed, 1), (AgentStatus::Unknown, String::new()));
+
+    let mut newer = fixture["steps"][2]["lists"]["statuses"][1].clone();
+    newer["status"] = json!("blocked");
+    server.say(&[event("session.status", LOCAL, json!({ "status": newer }))]);
+    until(&mut snapshots, |s| s.state.sessions[1].status == AgentStatus::Blocked).await;
+    release.notify_one();
+    let all = until(&mut snapshots, |s| {
+        s.state.lists.contains_key(&(LOCAL.into(), List::Statuses))
+    })
+    .await;
+    assert_eq!(status_of(&all, 0), (AgentStatus::Working, "fix/retry".into()));
+    assert_eq!(status_of(&all, 1), (AgentStatus::Blocked, String::new()));
 }
 
 #[tokio::test]
 async fn running_agents_show_before_history_and_a_stop_wins_over_its_old_answer() {
-    struct SlowHistory {
-        server: FakeVibestd,
-        started: Arc<Notify>,
-        release: Arc<Notify>,
-    }
-
-    impl Transport for SlowHistory {
-        fn send(&self, request: Request) -> Sending<'_> {
-            let history = request.path.contains("stopped=true");
-            let answer = self.server.send(request);
-            if !history {
-                return answer;
-            }
-            Box::pin(async move {
-                self.started.notify_one();
-                self.release.notified().await;
-                answer.await
-            })
-        }
-    }
-
     let fixture: Value = serde_json::from_str(include_str!("../../state/fixtures/chat.json")).unwrap();
     let server = FakeVibestd::from_state_fixture(&fixture);
     let mut stopped = fixture["steps"][2]["lists"]["sessions"][0].clone();
@@ -146,8 +183,9 @@ async fn running_agents_show_before_history_and_a_stop_wins_over_its_old_answer(
     server.data().answers.insert(stop, json!({ "sessionId": id }));
     let started = Arc::new(Notify::new());
     let release = Arc::new(Notify::new());
-    let client = Client::new(SlowHistory {
+    let client = Client::new(Slow {
         server,
+        question: "stopped=true",
         started: started.clone(),
         release: release.clone(),
     });
@@ -338,12 +376,43 @@ async fn reconnects_to_a_vibestd_whose_stream_ended_and_reads_its_lists_again() 
     assert_eq!(again.state.local_environment_id.as_deref(), Some(LOCAL));
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_lost_connection_is_tried_at_once_and_then_every_three_seconds() {
+    let stream = |open| Stream::Events {
+        events: vec![connected("s1")],
+        open,
+    };
+    let vibestd = one_machine(json!({}), stream(true));
+    let (mut snapshots, _) = follow(&vibestd, RETRY);
+    let tries = || vibestd.asked("GET /api/event").len();
+    let short = Duration::from_millis(100);
+    until(&mut snapshots, |s| s.state.note.is_empty()).await;
+    tokio::time::sleep(RETRY).await;
+
+    vibestd.hang_up();
+    tokio::time::sleep(short).await;
+    assert_eq!(tries(), 2);
+    // It may be back in a moment: that it is not running is said after the next try.
+    let lost = snapshots.borrow().clone();
+    assert_eq!((lost.state.note.as_str(), &lost.problem), (RECONNECTING, &None));
+    tokio::time::sleep(RETRY - short * 2).await;
+    assert_eq!(tries(), 2);
+
+    // One that is there and goes again is not asked at once.
+    vibestd.data().streams.push_back(stream(false));
+    tokio::time::sleep(short * 2).await;
+    assert_eq!(tries(), 3);
+    tokio::time::sleep(RETRY).await;
+    assert_eq!(tries(), 4);
+    until(&mut snapshots, |s| s.problem == Some(Problem::NotRunning)).await;
+}
+
 /// The loop on one machine with one project, whose lists are read: what it is asked through, and its snapshots.
 async fn with_one_project(vibestd: &FakeVibestd) -> (mpsc::Sender<String>, watch::Receiver<Arc<Snapshot>>) {
     let (live, mut snapshots) = Live::new(vibestd.client(), SOON, Arc::default());
     let asks = live.asks();
     tokio::spawn(live.run());
-    until(&mut snapshots, |s| s.issues.len() == 1).await;
+    until(&mut snapshots, |s| s.state.projects.len() == 1 && s.issues.len() == 1).await;
     (asks, snapshots)
 }
 
@@ -363,12 +432,10 @@ async fn reads_the_projects_of_a_machine_once_more_when_asked() {
     let both = page(&json!([known, project(2)]));
     vibestd.data().answers.insert(projects, both);
     asks.send(LOCAL.into()).await.unwrap();
-    let snapshot = until(&mut snapshots, |s| s.issues.len() == 2).await;
+    let snapshot = until(&mut snapshots, |s| s.state.projects.len() == 2).await;
     let first = &snapshot.state.projects[0].project;
     assert!(first.repositories[0].identity.is_some());
     assert_eq!(vibestd.asked("GET /api/project").len(), 2);
-    // Of the project that is new, and not once more of the other one.
-    assert_eq!(vibestd.asked("GET /api/issue").len(), 2);
 }
 
 #[tokio::test]
@@ -388,24 +455,22 @@ async fn a_question_for_the_projects_that_is_refused_is_not_asked_again() {
     vibestd.data().after.insert(projects, vec![added]);
     asks.send(LOCAL.into()).await.unwrap();
     // The events go on beside it.
-    until(&mut snapshots, |s| s.issues.len() == 2).await;
+    until(&mut snapshots, |s| s.state.projects.len() == 2).await;
     tokio::time::sleep(SOON * 10).await;
     assert_eq!(vibestd.asked("GET /api/project").len(), 2);
-    assert_eq!(vibestd.asked("GET /api/issue").len(), 2);
     let snapshot = snapshots.borrow().clone();
-    assert_eq!(snapshot.state.projects.len(), 2);
     assert_eq!(why_unread(&snapshot.state, LOCAL, List::Projects), None);
 }
 
 #[tokio::test]
-async fn reads_the_issues_of_a_project_added_after_the_lists() {
+async fn has_the_issues_of_a_project_added_after_the_lists() {
     let samples: Value = serde_json::from_str(include_str!("../../api/tests/samples.json")).unwrap();
     let added = project(7);
     let project_id = added["projectId"].as_str().unwrap().to_string();
     let mut issue = samples["answers"]["GET /api/issue"]["data"][0].clone();
     issue["projectId"] = project_id.clone().into();
     let vibestd = one_machine(
-        json!({ format!("GET /api/issue {LOCAL} {project_id}"): page(&json!([issue])) }),
+        json!({ format!("GET /api/issue {LOCAL}"): page(&json!([issue])) }),
         Stream::Events {
             events: vec![
                 connected("s1"),
@@ -415,13 +480,9 @@ async fn reads_the_issues_of_a_project_added_after_the_lists() {
         },
     );
     let (mut snapshots, _) = follow(&vibestd, NEVER);
-    let snapshot = until(&mut snapshots, |s| {
-        s.issues
-            .get(&(LOCAL.to_string(), project_id.clone()))
-            .is_some_and(|i| i.len() == 1)
-    })
-    .await;
-    assert_eq!(snapshot.state.projects.len(), 1);
+    let snapshot = until(&mut snapshots, |s| s.state.projects.len() == 1 && !s.issues.is_empty()).await;
+    assert_eq!(snapshot.issues[LOCAL][&project_id].len(), 1);
+    assert_eq!(vibestd.asked("GET /api/issue").len(), 1);
 }
 
 #[tokio::test]

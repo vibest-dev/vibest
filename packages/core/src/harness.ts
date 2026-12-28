@@ -1,4 +1,5 @@
 import type { Harness as PluginHarness } from "@vibest/plugin/builtin"
+import { Host } from "@vibest/plugin/host"
 import { InvalidRequest } from "@vibest/schema/error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
@@ -31,7 +32,7 @@ import {
   Result,
   Schema,
 } from "effect"
-import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { ChildProcessSpawner } from "effect/process"
 
 import { Bus, HarnessChanged } from "./bus.ts"
 import { PlatformNode } from "./effect/platform.ts"
@@ -66,6 +67,9 @@ const decodeModelCacheKey = Schema.decodeSync(
 )
 
 const VERSION_TIMEOUT = Duration.seconds(3)
+
+const versionIn = ({ stdout, stderr, exitCode }: Host.Captured) =>
+  firstVersion(stdout) ?? (exitCode === 0 ? firstVersion(stderr) : undefined)
 
 const upgradeArgv = (id: string) => ["vibest", "harness", "upgrade", id]
 
@@ -107,7 +111,7 @@ export interface Interface {
   readonly path: Effect.Effect<string>
   readonly loginEnv: (name: string) => Effect.Effect<string | undefined>
   readonly version: (id: string) => Effect.Effect<string | undefined>
-  readonly upgrade: (id: string) => Effect.Effect<HarnessUpgradePlan | undefined>
+  readonly upgrade: (id: string, status: HarnessStatus) => Effect.Effect<HarnessUpgradePlan | undefined>
   readonly seen: (id: string, status: HarnessStatus) => Effect.Effect<void>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
   readonly setup: (id: string) => Effect.Effect<HarnessSetup | undefined, HarnessUnavailable>
@@ -379,22 +383,19 @@ export const make = Effect.gen(function* () {
 
   const current = new Map<string, { readonly stamp: string; readonly version: string }>()
 
-  const versionOutput = yield* Cache.makeWith(
+  const versions = yield* Cache.makeWith(
     (binary: string) =>
-      spawner
-        .string(
-          ChildProcess.make(binary, ["--version"], {
-            stdin: "ignore",
-            cwd: userHome,
-            env: { HOME: userHome, PATH: runPath },
-            extendEnv: true,
-          }),
-        )
-        .pipe(
-          Effect.timeoutOption(VERSION_TIMEOUT),
-          Effect.map(Option.getOrUndefined),
-          Effect.orElseSucceed(() => undefined),
-        ),
+      Host.capture(binary, ["--version"], {
+        stdin: "ignore",
+        cwd: userHome,
+        env: { HOME: userHome, PATH: runPath },
+        extendEnv: true,
+        timeout: VERSION_TIMEOUT,
+      }).pipe(
+        Effect.provide(pinned),
+        Effect.map((ran) => ran && versionIn(ran)),
+        Effect.orElseSucceed(() => undefined),
+      ),
     { capacity: CACHE_CAPACITY, timeToLive: () => Duration.zero },
   )
 
@@ -410,25 +411,38 @@ export const make = Effect.gen(function* () {
 
     if (known?.stamp === stamp) return known.version
     current.delete(id)
-    const output = yield* Cache.get(versionOutput, binary)
-    const found = output === undefined ? undefined : firstVersion(output)
+    const found = yield* Cache.get(versions, binary)
 
     if (found !== undefined && !isOutdated(found, definition.version?.min)) current.set(id, { stamp, version: found })
 
     return found
   })
 
-  const upgrade = Effect.fn("Harness.upgrade")(function* (id: string) {
+  const nodeIsTooOldFor = Effect.fn("Harness.nodeIsTooOldFor")(function* ({ version }: HarnessDefinition) {
+    if (version?.node === undefined) return false
+    const node = yield* located("node")
+
+    return node !== undefined && isOutdated(yield* Cache.get(versions, node), version.node)
+  })
+
+  const upgrade = Effect.fn("Harness.upgrade")(function* (id: string, status: HarnessStatus) {
     const definition = harnesses.find(id)
 
     if (definition === undefined) return undefined
     const found = yield* located(definition.binary)
 
     if (found === undefined) return undefined
+    const real = yield* fs.realPath(found).pipe(Effect.orElseSucceed(() => found))
+
+    if (status.type === "outdated" && real.includes("/node_modules/") && (yield* nodeIsTooOldFor(definition))) {
+      const kept: HarnessUpgradePlan = { type: "unknown", path: real, fix: status.message }
+
+      return kept
+    }
 
     return yield* upgradePlan({
       located: found,
-      real: yield* fs.realPath(found).pipe(Effect.orElseSucceed(() => found)),
+      real,
       selfUpdate: definition.selfUpdate,
       home: layout?.home ?? userHome,
       path: runPath,
@@ -651,14 +665,15 @@ const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinit
   const harness = yield* Service
   const onPath = knownOnPath ?? (yield* harness.available(definition.id))
   const installed = onPath ? yield* harness.version(definition.id) : undefined
-  const upgrade = onPath ? yield* harness.upgrade(definition.id) : undefined
+  const status = yield* statusOf(definition, onPath, installed)
+  const upgrade = onPath ? yield* harness.upgrade(definition.id, status) : undefined
 
   const info: HarnessInfo = {
     harnessId: definition.id,
     binary: definition.binary,
     ...(installed !== undefined && { version: installed }),
     ...(definition.version !== undefined && { minVersion: definition.version.min }),
-    status: yield* statusOf(definition, onPath, installed),
+    status,
     listing: yield* harness.listing(definition.id),
     ...(upgrade !== undefined && { upgrade }),
     switchModel: definition.switchModel ?? null,

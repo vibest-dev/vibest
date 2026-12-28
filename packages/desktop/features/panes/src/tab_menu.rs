@@ -4,22 +4,24 @@
 //! What a right-click on a tab or an agent's card offers, including stopping and archiving sessions.
 
 use std::collections::HashMap;
+use vibest_state::identity::{ProjectKey, RowId};
 
 use rune::{Icon, Tx};
 use rune_kit::{MenuEntry, MenuItem};
 use vibest_api::types::{SessionArchiveAnswer, SessionArchiveInput};
 use vibest_api::{Error, Target};
-use vibest_client::store::{Beside, STORE, Store, session_of};
+use vibest_client::store::{STORE, Store, session_of};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Slot};
 use vibest_state::confirm_text::{confirm_title, name_list};
 use vibest_state::groups::{ProjectMember, group_agents};
 use vibest_state::model::{Session, running_agents};
-use vibest_state::project_tabs::{TabEntry, session_tab_key};
 use vibest_state::session_archive::{
     archive_note, archive_prompt, archive_refused_asks, archive_refused_prompt, has_own_worktree,
+    works_in_folder_of_person,
 };
 use vibest_state::split_layout::Side;
+use vibest_state::splits::Item;
 use vibest_ui::dialog::confirm;
 use vibest_ui::icons;
 use vibest_ui::messages::{self, Kind, Message};
@@ -42,62 +44,112 @@ struct Archiving {
     job: Job<Result<SessionArchiveAnswer, Error>>,
 }
 
-static ARCHIVING: Slot<HashMap<String, Archiving>> = Slot::new();
+static ARCHIVING: Slot<HashMap<RowId, Archiving>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&ARCHIVING);
 }
 
-/// The menu of a session's or a terminal's tab.
-pub fn entries(app: &App, project: &str, key: &str) -> Vec<MenuEntry> {
+fn rename(store: &Store, project: &ProjectKey, key: &RowId) -> MenuEntry {
+    // The menu of a project with one row is about both.
+    let label = match (store.group_rows(project).len(), key.address()) {
+        (1, None) => "Rename session…",
+        (1, Some(_)) => "Rename terminal…",
+        _ => "Rename…",
+    };
+    let (project, key) = (project.clone(), key.clone());
+    item("rename", &icons::SQUARE_PEN, label, move |app, tx| {
+        tabs::edit_row(app, &project, &key, tx)
+    })
+}
+
+/// The menu of a session, terminal or joined row: what can be done with it, and what takes it away, which stands last.
+pub fn entries(app: &App, project: &ProjectKey, source: &Item, window: (f32, f32)) -> (Vec<MenuEntry>, Vec<MenuEntry>) {
     let store = &app[&STORE];
-    let Some(layout) = store.terminal_layout(project) else {
-        return vec![];
+    let key = match source {
+        Item::Row(key) => key,
+        Item::Split { split_id } => {
+            let id = *split_id;
+            let mut entries = vec![];
+            if store.item_projects(source).len() == 1
+                && let Some(split) = store.item_split(source)
+            {
+                entries.push(rename(store, project, &split.anchor));
+            }
+            entries.push(item("separate", &icons::LAYERS, "Separate", move |app, _| {
+                app[&STORE].separate(id)
+            }));
+            entries.push(pin_row(store, source));
+            if let Some(target) = store.focused_row() {
+                entries.extend(splits(store, source, target, window));
+            }
+            return (entries, vec![]);
+        }
     };
-    let Some(tab) = store.all_tabs(project).find(|tab| tab.key() == key) else {
-        return vec![];
+    if !store.all_tabs(project).any(|tab| &tab.row == key) {
+        return (vec![], vec![]);
     };
-    let of = (project.to_string(), key.to_string());
-    let (renamed, put_away) = (of.clone(), of);
-    let mut entries = vec![item("rename", &icons::SQUARE_PEN, "Rename…", move |app, _| {
-        tabs::rename(app, &renamed.0, &renamed.1);
-    })];
-    entries.extend(splits(project, tab, layout.focused().current()));
-    entries.push(MenuEntry::Separator);
-    entries.push(item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
+    let mut entries = vec![];
+    if store.split_of(key).is_some() {
+        let row = key.clone();
+        entries.push(item("take-out", &icons::LAYERS, "Take out", move |app, _| {
+            app[&STORE].detach(&row)
+        }));
+    } else {
+        entries.push(rename(store, project, key));
+        if let Some(target) = store.focused_row() {
+            entries.extend(splits(store, source, target, window));
+        }
+    }
+    let mut does = vec![];
+    if store.split_of(key).is_none() {
+        does.push(pin_row(store, source));
+    } else if store.parent_of(key).is_some() {
+        does.extend(pin_agent(store, key));
+    }
+    does.extend(send_back(store, key));
+    let put_away = (project.clone(), key.clone());
+    let mut ends = vec![item("put-away", &icons::ARCHIVE, "Put away", move |app, _| {
         app[&STORE].put_away(&put_away.0, &put_away.1);
-    }));
-    entries.extend(of_pane(store, key));
-    entries.extend(of_session(store, project, key));
-    if tab.closable() {
-        let (project, key) = (project.to_owned(), key.to_owned());
-        entries.push(MenuEntry::Separator);
-        entries.push(item("close", &icons::X, "Close", move |app, _| {
-            let closing = app[&STORE].close_tabs(&project, std::slice::from_ref(&key));
+    })];
+    if let Some(session) = store.group_of(project).and_then(|group| session_of(group, key)) {
+        does.extend(of_session(store, session));
+        ends.push(archiving(session));
+    }
+    if key.address().is_some() {
+        let key = key.clone();
+        ends.push(item("close", &icons::X, "Close terminal", move |app, _| {
+            let closing = app[&STORE].request_close(&key);
             close(app, closing);
         }));
     }
-    entries
+    if !does.is_empty() {
+        entries.push(MenuEntry::Separator);
+        entries.extend(does);
+    }
+    (entries, ends)
 }
 
 /// The menu of an agent's card.
-pub fn of_agent(app: &App, project: &str, pane: &str) -> Vec<MenuEntry> {
+pub fn of_agent(app: &App, pane: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
     let store = &app[&STORE];
     let Some(session) = store.session_at(pane) else {
         return vec![];
     };
     let mut entries = match session.address {
-        Some(_) => ways_to(store, session),
+        Some(_) => ways_to(store, session, window),
         None => vec![],
     };
-    entries.extend(of_pane(store, pane));
-    entries.extend(of_session(store, project, pane));
+    entries.extend(pin_agent(store, pane));
+    entries.extend(send_back(store, pane));
+    entries.extend(of_session(store, session));
+    entries.extend([MenuEntry::Separator, archiving(session)]);
     entries
 }
 
 /// The ways to see a helper: over the window, in a tab, and beside the pane with the keyboard.
-fn ways_to(store: &Store, session: &Session) -> Vec<MenuEntry> {
-    let pane = peek::pane_of(session);
+fn ways_to(store: &Store, session: &Session, window: (f32, f32)) -> Vec<MenuEntry> {
+    let pane = session.key();
     let looked = session.clone();
     let look = item("look", &icons::SEARCH, "Look into it", move |app, _| {
         peek::look(app, &looked);
@@ -114,8 +166,10 @@ fn ways_to(store: &Store, session: &Session) -> Vec<MenuEntry> {
         })
     };
     let mut entries = vec![look, open];
-    if store.can_keep(&pane) {
+    if store.can_keep(&pane, Side::Right, window) {
         entries.push(keep("keep-right", &icons::SPLIT_RIGHT, Side::Right));
+    }
+    if store.can_keep(&pane, Side::Down, window) {
         entries.push(keep("keep-down", &icons::SPLIT_DOWN, Side::Down));
     }
     entries
@@ -140,58 +194,67 @@ pub fn close_start() -> MenuEntry {
     item("close", &icons::X, "Close tab", |app, _| app[&STORE].close_start())
 }
 
-fn splits(project: &str, tab: &TabEntry, shown: Option<&TabEntry>) -> [MenuEntry; 2] {
+fn splits(store: &Store, source: &Item, target: &RowId, window: (f32, f32)) -> Vec<MenuEntry> {
     [
         ("open-right", &icons::SPLIT_RIGHT, "Open to the right", Side::Right),
         ("open-below", &icons::SPLIT_DOWN, "Open below", Side::Down),
     ]
-    .map(|(name, glyph, label, side)| {
-        let key = tab.key();
-        let to = Beside {
-            project: project.into(),
-            pane: shown.unwrap_or(tab).key(),
-            side,
-        };
-        let on = tab.environment_id().to_owned();
-        item(name, glyph, label, move |app, _| {
-            if key == to.pane {
-                app[&STORE].new_terminal_beside(to.clone(), &on);
-            } else {
-                app[&STORE].seat(&key, &to);
-            }
-        })
+    .into_iter()
+    .filter_map(|(name, glyph, label, side)| {
+        if !store.offers_side(source, target, side, window) {
+            return None;
+        }
+        if matches!(source, Item::Row(row) if row == target) {
+            let to = store.beside(side)?;
+            return Some(item(name, glyph, label, move |app, _| {
+                app[&STORE].new_terminal_beside(to.clone(), to.pane.environment_id());
+            }));
+        }
+        let (source, target) = (source.clone(), target.clone());
+        Some(item(name, glyph, label, move |app, _| {
+            app[&STORE].put(source.clone(), &target, Some(side));
+        }))
+    })
+    .collect()
+}
+
+fn pin(is_pinned: bool, choose: impl Fn(&mut App, &mut Tx) + 'static) -> MenuEntry {
+    let (glyph, label) = match is_pinned {
+        true => (&icons::PIN_OFF, "Unpin"),
+        false => (&icons::PIN, "Pin"),
+    };
+    item("pin", glyph, label, choose)
+}
+
+fn pin_row(store: &Store, source: &Item) -> MenuEntry {
+    let is_pinned = store.is_pinned(source);
+    let source = source.clone();
+    pin(is_pinned, move |app, tx| {
+        tabs::pin(app, &source, !is_pinned, tx);
     })
 }
 
-/// The pin, and for a helper that has a tab or a pane the way back under the session that started it.
-fn of_pane(store: &Store, pane: &str) -> Vec<MenuEntry> {
-    let pin = store.pinned(pane).map(|is_pinned| {
-        let pane = pane.to_string();
-        let (glyph, label) = match is_pinned {
-            true => (&icons::PIN_OFF, "Unpin"),
-            false => (&icons::PIN, "Pin"),
-        };
-        item("pin", glyph, label, move |app, _| app[&STORE].pin(&pane, !is_pinned))
-    });
+fn pin_agent(store: &Store, pane: &RowId) -> Option<MenuEntry> {
+    let is_pinned = store.pinned(pane)?;
+    let pane = pane.clone();
+    Some(pin(is_pinned, move |app, _| app[&STORE].pin(&pane, !is_pinned)))
+}
+
+/// For a helper that has a tab or a pane, the way back under the session that started it.
+fn send_back(store: &Store, pane: &RowId) -> Option<MenuEntry> {
     let parent = store.parent_of(pane).filter(|_| store.has_place(pane));
-    let back = parent.map(|parent| {
-        let pane = pane.to_string();
+    parent.map(|parent| {
+        let pane = pane.clone();
         let label = format!("Send back to {}", name_of(parent));
         item("send-back", &icons::LAYERS, &label, move |app, _| {
             app[&STORE].send_back(&pane);
         })
-    });
-    pin.into_iter().chain(back).collect()
+    })
 }
 
-/// What a session has and a terminal has not: the changes a helper made, its id, and an end that vibest knows of.
-fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
-    let group = store.group_of(project);
-    let Some(session) = group.and_then(|group| session_of(group, pane)) else {
-        return vec![];
-    };
+/// What a session has and a terminal has not: the changes a helper made, its id, and a way to hand it off or stop it.
+fn of_session(store: &Store, session: &Session) -> Vec<MenuEntry> {
     let copied = session.id().to_string();
-    let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
     let helper = Some(session).filter(|session| session.is_helper() && store.has_changes_of(session));
     let changes = helper.cloned().map(|helper| {
         item("changes", &icons::GIT_COMPARE, "Changes", move |app, _| {
@@ -202,21 +265,25 @@ fn of_session(store: &Store, project: &str, pane: &str) -> Vec<MenuEntry> {
         tx.copy(copied.as_str());
     });
     let mut entries: Vec<_> = changes.into_iter().chain([copy]).collect();
-    entries.push(MenuEntry::Separator);
-    if session.is_live() {
+    if session.is_live() && !session.away {
         let handed = session.clone();
-        let (stop_environment_id, stop_id) = (environment_id.clone(), id.clone());
+        let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
+        entries.push(MenuEntry::Separator);
         entries.push(item("handoff", &icons::ARROW_UP, "Hand off…", move |app, _| {
             crate::handoff(app, &handed)
         }));
         entries.push(item("stop", &icons::SQUARE, "Stop session", move |app, _| {
-            stop(app, &stop_environment_id, &stop_id);
+            stop(app, &environment_id, &id);
         }));
     }
-    entries.push(item("archive", &icons::ARCHIVE, "Archive", move |app, _| {
-        archive(app, &environment_id, &id);
-    }));
     entries
+}
+
+fn archiving(session: &Session) -> MenuEntry {
+    let (environment_id, id) = (session.environment_id().to_string(), session.id().to_string());
+    item("archive", &icons::ARCHIVE, "Archive", move |app, _| {
+        archive(app, &environment_id, &id);
+    })
 }
 
 fn item(name: &str, glyph: &'static Icon, label: &str, choose: impl Fn(&mut App, &mut Tx) + 'static) -> MenuEntry {
@@ -277,7 +344,7 @@ fn end(app: &mut App, to: Target, sessions: Vec<String>) {
 /// Asks before archiving a session, describing what happens to its worktree and any helpers it started.
 pub fn archive(app: &mut App, environment_id: &str, id: &str) {
     let store = &app[&STORE];
-    let pane = session_tab_key(environment_id, id);
+    let pane = RowId::session(environment_id, id);
     let Some(session) = store.session_at(&pane).cloned() else {
         return;
     };
@@ -292,7 +359,8 @@ pub fn archive(app: &mut App, environment_id: &str, id: &str) {
     let own_worktree = has_own_worktree(&session, project_directory, has_repositories);
     let helpers = group.map(|group| group_agents(group, &session)).unwrap_or_default();
     let helper_refs: Vec<&Session> = helpers.iter().collect();
-    let prompt = archive_prompt(&session, project_directory, has_repositories, &helper_refs);
+    let of_person = group.is_some_and(|group| works_in_folder_of_person(&session, group.listed()));
+    let prompt = archive_prompt(&session, own_worktree && !of_person, has_repositories, &helper_refs);
     let target = ArchiveTarget {
         environment_id: environment_id.to_string(),
         id: id.to_string(),
@@ -305,7 +373,7 @@ pub fn archive(app: &mut App, environment_id: &str, id: &str) {
 }
 
 fn archive_now(app: &mut App, target: ArchiveTarget, yes: bool, tx: &mut Tx) {
-    let key = format!("archive-{}:{}", target.environment_id, target.id);
+    let key = RowId::session(&target.environment_id, &target.id);
     if app[&ARCHIVING].contains_key(&key) {
         return messages::failed(
             app,
@@ -317,7 +385,7 @@ fn archive_now(app: &mut App, target: ArchiveTarget, yes: bool, tx: &mut Tx) {
     messages::show(
         app,
         Message::new(Kind::Info, format!("Archiving {}…", target.name))
-            .key(&key)
+            .key(format!("archive-{key}"))
             .stays(),
         tx,
     );
@@ -387,7 +455,7 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
         && let Some(mut archiving) = app[&ARCHIVING].remove(&key)
     {
         if let Some(result) = archiving.job.take() {
-            archived(app, key, archiving, result, tx);
+            archived(app, format!("archive-{key}"), archiving, result, tx);
         }
         changed = true;
     }

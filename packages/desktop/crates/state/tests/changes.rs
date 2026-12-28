@@ -3,7 +3,38 @@
 use vibest_state::changes::{
     BranchOption, RepositoryBranches, changed_files, file_groups, files_to_commit, repository_options, terminal_branch,
 };
-use vibest_state::worktrees::{Place, Worktree, repositories_of};
+use vibest_state::worktrees::{OwnerSession, Place, Worktree, repositories_of};
+
+#[test]
+fn a_worktree_is_named_after_a_conversation_only_when_it_has_one() {
+    let worktree = |path: &str, branch: &str| Worktree {
+        path: path.into(),
+        branch: Some(branch.into()),
+        head: "1111111aaaa".into(),
+    };
+    let owner = |session_id: &str, directory: &str, title: &str| OwnerSession {
+        session_id: session_id.into(),
+        directory: directory.into(),
+        title: title.into(),
+    };
+    let list = RepositoryBranches {
+        path: "/repo".into(),
+        label: None,
+        worktrees: vec![worktree("/repo", "master"), worktree("/trees/ab12", "latch")],
+        branches: vec![],
+    };
+    let owners = [
+        owner("ses_a", "/repo", "Vibest/repo"),
+        owner("ses_b", "/repo", "Vibest/repo"),
+        owner("ses_c", "/trees/ab12", "Fix the latch"),
+        owner("ses_c", "/trees/ab12", "Fix the latch"),
+    ];
+    let titles: Vec<_> = repository_options(&list, &owners)
+        .into_iter()
+        .map(|option| option.title)
+        .collect();
+    assert_eq!(titles, [None, Some("Fix the latch".into())]);
+}
 
 #[test]
 fn a_commit_takes_what_is_staged_or_everything() {

@@ -35,6 +35,8 @@ const session = (overrides: SessionFields): VibestSession =>
 const group = (sessions: VibestSession[]): ProjectGroup => ({
   key: "k",
   label: "shop",
+  name: "shop",
+  machine: null,
   members: [
     { environmentId: LOCAL, machine: null, label: null, project: project(LOCAL, "/Users/me/code/shop") },
     { environmentId: MINI, machine: "hc-mini", label: "mac-mini", project: project(MINI, "/Volumes/SSD/shop") },
@@ -93,6 +95,12 @@ describe("projectCard", () => {
 
     expect(projectCard(group([done]), "/Users/me").agents).toBe("1 agent idle")
     expect(projectCard(group([idle, done]), "/Users/me").agents).toBe("2 agents idle")
+  })
+
+  it("does not call an agent idle while its machine is away", () => {
+    const away = { ...session({ status: "working" }), away: true }
+
+    expect(projectCard(group([away]), "/Users/me").agents).toBe("1 agent")
   })
 
   it("says only who waits for the person while no agent works", () => {

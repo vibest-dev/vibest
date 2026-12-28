@@ -32,7 +32,7 @@ func defaultCommand() *Command {
 			{ID: "prompt", Help: "The first prompt of the new session, which starts working on it right away; with --continue or --resume, a message to the reopened session. Literal text, or - for stdin", ValueName: "prompt", Last: true},
 		},
 		Run:    defaultEntry,
-		Prints: "nothing of its own: it opens or reopens a root session's harness in a terminal pane, or, with --help, this text",
+		Prints: "the session's id: it opens or reopens a root session's harness in a terminal pane, or, with --help, this text",
 	}
 }
 
@@ -210,7 +210,9 @@ func runDefaultWith(client *api.Client, ping api.PingResult, cmd entryArgs, ui U
 	if err := client.PostJSON(api.EndpointProjectAdd.Path, api.ProjectAddRequest{Directory: ctx.Here}, &opened); err != nil {
 		return entryOutcome{}, err
 	}
-	client = client.WithHeaders(api.UserHeaders(&opened.ProjectId))
+	headers := api.UserHeaders(&opened.ProjectId)
+	headers.Directory = &ctx.Here
+	client = client.WithHeaders(headers)
 	placed, err := sendAttach(client, cmd, ctx.CallerEnv, cmd.Runtime)
 	if err != nil {
 		message, detected := isNoRuntimeDetected(err)

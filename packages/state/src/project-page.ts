@@ -31,6 +31,14 @@ export interface StartRequest {
   readonly originTab: string | null
 }
 
+export const startAmong = (request: StartRequest, places: readonly StartPlace[]): StartRequest => ({
+  ...request,
+  places,
+  environmentId: places.some((place) => place.environmentId === request.environmentId)
+    ? request.environmentId
+    : places[0]!.environmentId,
+})
+
 export interface SessionOrStart {
   readonly session: VibestSession | null
   readonly environmentId: string
@@ -51,7 +59,6 @@ export interface HeldConversation {
   readonly key: string
   readonly session: SessionRef
   readonly since: number
-  readonly originTab: string | null
 }
 
 export const afterHold = (group: ProjectGroup, held: SessionRef, hasPane: (terminal: string) => boolean) => {

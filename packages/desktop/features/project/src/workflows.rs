@@ -6,21 +6,27 @@ use rune::{El, Tx, col, row, text};
 use vibest_client::store::{STORE, Store};
 use vibest_client::workflows::Workflows;
 use vibest_kernel::{App, Slot};
-use vibest_state::model::{Session, session_key};
+use vibest_state::identity::RowId;
+use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, WorkflowRef};
 use vibest_state::workflow::{Run, RunWords as _, Status, Step, StepState, counts};
 use vibest_ui::messages;
 use vibest_ui::parts::{raised, section_label, step_mark, step_tone};
-use vibest_ui::style::{INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON_SM, SPACING_1, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON, SPACING_1, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 /// So many runs show until the person asks for the rest.
 const FIRST_RUNS: usize = 3;
 
 pub(crate) static WORKFLOWS: Slot<Workflows> = Slot::new();
-/// The open steps by their ids, and the sessions whose runs all show by their keys.
-pub(crate) static UNFOLDED: Slot<HashSet<String>> = Slot::new();
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Unfolded {
+    Step(String),
+    Runs(RowId),
+}
+
+pub(crate) static UNFOLDED: Slot<HashSet<Unfolded>> = Slot::new();
 
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let has_news = app[&WORKFLOWS].has_news(&app[&STORE]);
@@ -35,10 +41,10 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     has_news
 }
 
-pub(crate) fn toggle(app: &mut App, key: &str) {
+pub(crate) fn toggle(app: &mut App, key: &Unfolded) {
     let unfolded = &mut app[&UNFOLDED];
     if !unfolded.remove(key) {
-        unfolded.insert(key.to_string());
+        unfolded.insert(key.clone());
     }
 }
 
@@ -50,7 +56,7 @@ pub(crate) fn agent<'s>(store: &'s Store, environment_id: &str, session_id: &str
     live.or_else(|| {
         state
             .earlier
-            .get(&session_key(environment_id, session_id))
+            .get(&RowId::session(environment_id, session_id))
             .map(AsRef::as_ref)
     })
 }
@@ -113,7 +119,7 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
     if runs.is_empty() {
         return None;
     }
-    let key = session.key();
+    let key = Unfolded::Runs(session.key());
     let shown = match app[&UNFOLDED].contains(&key) {
         true => runs.len(),
         false => runs.len().min(FIRST_RUNS),
@@ -179,7 +185,7 @@ fn line(store: &Store, environment_id: &str, run: &Run, now: i64, p: &Palette) -
     let below = (run.status == Status::Running && !run.steps.is_empty()).then(|| {
         row()
             .w_full()
-            .pl(SIZE_ICON_SM + INLINE_GAP)
+            .pl(SIZE_ICON + INLINE_GAP)
             .pb(SPACING_1)
             .child(counted(store, environment_id, run, p))
     });

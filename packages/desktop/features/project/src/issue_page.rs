@@ -10,10 +10,10 @@ use vibest_kernel::App;
 use vibest_state::focus::issue_label;
 use vibest_state::issues::{EndedAgent, IssueFile, IssuePull, issue_parts};
 use vibest_state::library::full_date;
-use vibest_state::model::{Session, failure, millis, relative_time, shown_status};
+use vibest_state::model::{Session, agent_label, failure, millis, relative_time, shown_status};
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_ui::changed::pull_color;
-use vibest_ui::parts::{chevron, file_badge, icon_button, issue_badge, pane_text, pill, status_word};
+use vibest_ui::parts::{chevron, file_glyph, icon_button, issue_badge, pane_text, pill, status_word};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_READ,
     SIZE_TILE_SM, SIZE_TOOLBAR, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -36,7 +36,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
             Some(problem) => pane_text(&problem, unread_tone(app, &at.environment_id, &p)),
             None => pane_text("Loading issue…", p.muted_foreground),
         };
-        return col().w_full().px(EDGE).child(bar(&k)).child(words);
+        return col().w_full().child(bar(&k).px(EDGE)).child(words);
     };
     let edited = issues.rename.as_ref();
     let title = match edited.filter(|edited| edited.on_page && edited.at == *at) {
@@ -64,7 +64,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &IssueRef) -> El {
             agents.extend(parts.ended.iter().map(|agent| ended(agent, &k, &p)));
         }
     }
-    let files = parts.files.iter().map(|each| file(at, each, &k, &p)).collect();
+    let files = parts.files.iter().map(|each| file(at, each, &p)).collect();
     let pulls = parts.pulls.iter().map(|each| pull(each, &p)).collect();
     let links = parts.links.iter().map(|each| link(each, &p)).collect();
     let sections = [
@@ -170,6 +170,11 @@ fn section(one: &str, more: Option<&str>, rows: Vec<El>, p: &Palette) -> Option<
     Some(col().w_full().child(heading).children(rows))
 }
 
+/// The place of a line's sign, as wide as the widest, so that the words of all sections begin on one line.
+fn place(sign: El) -> El {
+    row().w(SIZE_TILE_SM).h(TEXT_SM.line_height).center().child(sign)
+}
+
 /// A line of a section: a sign, the words with something under them, and what stands at its end.
 fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Color, p: &Palette) -> El {
     let below = below.map(|below| {
@@ -188,7 +193,7 @@ fn line(name: String, sign: El, words: &str, below: Option<&str>, tone: rune::Co
         .gap(INLINE_GAP)
         .items_start()
         .radius(RADIUS_MD)
-        .child(row().h(TEXT_SM.line_height).center_y().child(sign))
+        .child(place(sign))
         .child(
             col()
                 .grow(1.0)
@@ -217,11 +222,11 @@ fn state(word: Option<El>, at: Option<i64>, p: &Palette) -> El {
 
 fn agent(store: &Store, s: &Session, k: &Kit, p: &Palette) -> El {
     let word = status_word(shown_status(s), p);
-    let word = word.unwrap_or_else(|| text("Idle").font(TEXT_XS).color(p.muted_foreground));
+    let word = word.unwrap_or_else(|| text(agent_label(s)).font(TEXT_XS).color(p.muted_foreground));
     let sign = apps::tile(apps::row_of(&s.session.harness), SIZE_TILE_SM, None, k);
     let title = s.session.title.as_str();
     let line = line(
-        format!("page-agent-{}", s.key()),
+        format!("page-agent-{}", s.widget()),
         sign,
         title,
         failure(s),
@@ -255,7 +260,7 @@ fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
         .hover_fill(p.accent)
         .expanded(is_open)
         .focusable(true)
-        .child(chevron(is_open, p))
+        .child(place(chevron(is_open, p)))
         .child(text(format!("{count} ended")).font(TEXT_SM).color(p.muted_foreground))
         .on_press(move |app: &mut App| {
             let ended = &mut app[&ISSUES].ended;
@@ -287,12 +292,12 @@ fn ended(agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
     }
 }
 
-fn file(at: &IssueRef, file: &IssueFile, k: &Kit, p: &Palette) -> El {
+fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
     let (at, path, below) = (at.clone(), file.path.to_string(), format!("artifacts/{}", file.path));
     let name = format!("page-file-{path}");
     line(
         name,
-        file_badge(file.path, k),
+        file_glyph(file.path, p),
         file.title,
         Some(&below),
         p.foreground,

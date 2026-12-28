@@ -1,5 +1,5 @@
 import { type Errand, isBusy, stillUnderWay, type UnderWay, workerOf } from "@vibest/state/finish"
-import { sameSession, type VibestState } from "@vibest/state/vibest-model"
+import { sameSession, type VibestSession, type VibestState } from "@vibest/state/vibest-model"
 import type { AsyncContext } from "gpui-kit"
 import { notify } from "herdr"
 
@@ -14,6 +14,13 @@ export interface ErrandPlace {
   readonly place: NonNullable<ReturnType<typeof worktreePlace>>
   readonly worktrees: readonly string[]
   readonly folder: string | null
+}
+
+export const workerAt = (state: VibestState, { place, worktrees, folder }: ErrandPlace): VibestSession | null => {
+  const sessions = panelProject(state).chosen?.group.sessions ?? []
+  const shown = sessions.filter((each) => place.session && sameSession(each.session, place.session))
+
+  return folder === null ? null : workerOf([...shown, ...sessions], place.environmentId, worktrees, folder)
 }
 
 export class Errands {
@@ -31,17 +38,15 @@ export class Errands {
     return this.underWay.length < before
   }
 
-  ask(errand: Errand, state: VibestState, { place, worktrees, folder }: ErrandPlace, cx: AsyncContext): void {
+  ask(errand: Errand, state: VibestState, where: ErrandPlace, cx: AsyncContext): void {
     const { chosen } = panelProject(state)
 
     if (chosen === null) return
 
-    const sessions = chosen.group.sessions
-    const shown = sessions.filter((each) => place.session && sameSession(each.session, place.session))
-    const worker = folder === null ? null : workerOf([...shown, ...sessions], place.environmentId, worktrees, folder)
+    const worker = workerAt(state, where)
 
     if (worker === null) {
-      startWithTask(chosen.group, { name: errand.name, words: errand.task }, place.environmentId)
+      startWithTask(chosen.group, { name: errand.name, words: errand.task }, where.place.environmentId)
 
       return
     }

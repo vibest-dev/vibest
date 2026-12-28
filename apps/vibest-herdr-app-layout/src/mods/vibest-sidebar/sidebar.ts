@@ -6,7 +6,6 @@ import { spaces } from "herdr"
 
 import { openProject, selectSpace, viewMode } from "../../shared/session-ui.ts"
 import { SIDEBAR_GAP } from "../../shared/sidebar-row.ts"
-import { switchProjects, takeProjectSwitch } from "../../shared/switcher-signal.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { switchChoice } from "../../shared/view-state-slots.ts"
 import { sidebarRevealIndex } from "./sidebar-reveal.ts"
@@ -18,27 +17,7 @@ const LIST_TOP = 8
 const PINNED_TOP = 13
 const PINNED_MAX = "45%"
 
-export const sidebarCommand = (name: string): boolean => {
-  if (name === "switch") {
-    switchProjects(1)
-
-    return true
-  }
-
-  if (name === "switch-back") {
-    switchProjects(-1)
-
-    return true
-  }
-
-  return false
-}
-
-export const followSwitch = (groups: readonly ProjectGroup[], cx: Context): void => {
-  const key = takeProjectSwitch()
-
-  if (key === null) return
-
+export const openPlace = (key: string, groups: readonly ProjectGroup[], cx: Context): void => {
   const choice = switchChoice(
     key,
     groups.map((g) => g.key),
@@ -97,6 +76,7 @@ export class SidebarView {
     scroll: SidebarScroll,
     onResize: (height: number, cx: Context) => void,
     watchCtrl: (held: boolean, cx: Context) => void,
+    hover: (on: boolean) => void,
   ): Element {
     const t = this.t
 
@@ -117,6 +97,8 @@ export class SidebarView {
       .child(div().flex_none().h(BOTTOM))
 
     return v_flex()
+      .id("sidebar")
+      .on_hover(hover)
       .size_full()
       .min_h(0)
       .bg(t.chrome)

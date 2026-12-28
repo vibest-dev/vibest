@@ -1,9 +1,9 @@
-import { type AgentQuestion, type OpenRequest, type Request, waiting } from "@vibest/state/asked"
-import { ago, fenced } from "@vibest/state/automations"
+import { type AgentQuestion, type OpenRequest, waiting } from "@vibest/state/asked"
+import { ago } from "@vibest/state/automations"
 import { isAsking, waitingAgents } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { isDisconnected, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
-import { h_flex, Scrollbar, Textarea, TextareaState, TextView, v_flex } from "gpui-base"
+import { h_flex, Scrollbar, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { checking, window } from "herdr"
 
@@ -15,39 +15,19 @@ import { openSessionOrStart } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
-import { answerSession, type SessionAnswer, sessionRequests } from "../../shared/vibest-source.ts"
+import { type SessionAnswer, sessionRequests } from "../../shared/vibest-source.ts"
 import { mark } from "./attention-card.ts"
 import { askKey } from "./attention-selection.ts"
-import { fieldsOfRequest, INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
-
-class Draft extends QuestionAnswer {
-  readonly inputs = new Map<string, TextareaState>()
-
-  constructor(ref: OpenRequest, request: Request) {
-    super(ref, request)
-
-    for (const field of fieldsOfRequest(request)) {
-      if (field.hidden || !takesWords(field)) continue
-
-      const placeholder =
-        (field.type === "string" && field.placeholder) ||
-        (field.options ? "Other…" : field.key === "message" ? INSTEAD : "Your answer")
-
-      const input = TextareaState.new({ value: this.words.get(field.key) ?? "", placeholder })
-      input.on("change", (_, cx) => {
-        this.write(field, input.value())
-        cx.notify()
-      })
-      this.inputs.set(field.key, input)
-    }
-  }
-
-  release(): void {
-    for (const input of this.inputs.values()) input.release()
-  }
-}
+import type { Inputs } from "./inputs.ts"
+import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
+import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 
 export const NOTIFICATION_SPACE = 96
+
+export interface ProjectPlace {
+  readonly environmentId: string
+  readonly projectId: string
+}
 
 interface Read {
   readonly environmentId: string
@@ -57,8 +37,10 @@ interface Read {
 }
 
 export class AgentQuestions {
-  drafts = new Map<string, Draft>()
-  reads = new Map<string, Read>()
+  readonly drafts = new Map<string, QuestionAnswer>()
+  private readonly reads = new Map<string, Read>()
+
+  constructor(private readonly redraw: () => void) {}
 
   status(state: VibestState, session: SessionRef): Read["status"] {
     if (state.note || isDisconnected(state, session.environmentId)) return "failed"
@@ -72,7 +54,7 @@ export class AgentQuestions {
     }
   }
 
-  rows(state: VibestState, data: HubView, cx: AsyncContext) {
+  rows(state: VibestState, data: HubView, cx: AsyncContext, shown: (at: ProjectPlace) => boolean) {
     const asking = waitingAgents(state, []).filter(isAsking)
     const live = new Set(asking.map(({ session }) => sessionKey(session)))
 
@@ -83,6 +65,8 @@ export class AgentQuestions {
 
     if (!checking() && window()?.visible && !state.note) {
       for (const { session } of asking) {
+        if (!shown(session)) continue
+
         const key = sessionKey(session)
         const previous = this.reads.get(key)
 
@@ -96,7 +80,8 @@ export class AgentQuestions {
         }
 
         this.reads.set(key, read)
-        cx.spawn(async (task) => {
+
+        const reading = async () => {
           const { status, requests, refs } = await readRequests(session, sessionRequests, read.requests)
 
           if (this.reads.get(key) !== read) return
@@ -107,25 +92,19 @@ export class AgentQuestions {
             const ref = refs[index]
             const id = askKey(ref)
 
-            if (!this.drafts.has(id)) this.drafts.set(id, new Draft(ref, request))
+            if (!this.drafts.has(id)) this.drafts.set(id, new QuestionAnswer(ref, request))
           })
 
-          task.notify()
-        })
+          this.redraw()
+        }
+
+        cx.spawn(reading, { owner: null })
       }
     }
 
     const requests = [...this.reads.values()].flatMap((read) => read.requests)
 
     return waiting(state, data.attention, requests, (ref) => this.drafts.get(askKey(ref))?.request)
-  }
-
-  forget(keep: ReadonlySet<string>): void {
-    for (const [key, draft] of this.drafts) {
-      if (keep.has(key)) continue
-      draft?.release()
-      this.drafts.delete(key)
-    }
   }
 }
 
@@ -141,10 +120,12 @@ export const agentDetail = (
   t: Theme,
   group: ProjectGroup | null,
   item: AgentQuestion,
-  draft: Draft | undefined,
-  kept: boolean,
+  draft: QuestionAnswer | undefined,
+  isClosed: boolean,
   status: Read["status"],
-  tasks: AsyncContext,
+  bodies: ShownBodies,
+  inputs: Inputs,
+  answer: (draft: QuestionAnswer, payload: SessionAnswer, cx: Context) => void,
 ): Element => {
   const { agent, summary, facts, updatedAt } = item
   const { session } = agent
@@ -153,10 +134,10 @@ export const agentDetail = (
   const form = request && "fields" in request ? request : null
   const subagent = form ? form.metadata.subagent : request && "subagent" in request ? request.subagent : null
   const more = form ? form.description : item.more
-  const closed = draft?.status === "closed" || (kept && status === "ready" && draft?.status !== "sending")
+  const closed = isClosed || draft?.status === "closed"
   const disabled = closed || status !== "ready" || draft?.status !== "open"
-  const text = (value: string) => div().text_size(BODY).text_color(t.foreground).child(value)
-  const small = (value: string) => div().text_size(META).text_color(t.muted).child(value)
+  const text = (value: string | Element) => div().text_size(BODY).text_color(t.foreground).child(value)
+  const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)
 
   const who = [session.title, subagent, harnessVisual(session.harness, []).label, ago(updatedAt, Date.now())].filter(
     Boolean,
@@ -171,44 +152,33 @@ export const agentDetail = (
         .text_size(SECTION)
         .font_semibold()
         .text_color(t.foreground)
-        .child(form?.title ?? summary),
+        .child(plain("attention-title-" + key, form?.title ?? summary)),
     )
     .when(!!more, (el) =>
       el.child(
         div()
           .text_size(BODY)
           .text_color(t.foreground)
-          .child(
-            TextView.markdown("attention-asked-" + key, more!)
-              .raw_html(false)
-              .selectable(true),
-          ),
+          .child(markdown(t, bodies, key, "attention-asked-" + key, more!)),
       ),
     )
-    .children(facts.map(text))
+    .children(facts.map((fact, i) => text(plain(`attention-fact-${key}-${i}`, fact))))
 
   const dock = v_flex().flex_none().gap(INLINE_GAP)
   const actions = h_flex().flex_wrap().gap(INLINE_GAP).items_center()
 
   if (draft) {
-    const send = (payload: SessionAnswer, cx: Context) => {
-      tasks.spawn(async (task) => {
-        await draft.send(payload, answerSession)
-        task.notify()
-      })
-      cx.notify()
-    }
+    const send = (payload: SessionAnswer, cx: Context) => answer(draft, payload, cx)
 
-    const { answer, fields, missing } = draft.form
+    const { answer: reply, fields, missing } = draft.form
 
     for (const field of fields) {
       const id = `${key}-${field.key}`
-      const input = draft.inputs.get(field.key)
       const section = v_flex().gap(INLINE_GAP)
 
-      if (field.title) section.child(small(field.title))
+      if (field.title) section.child(small(plain(`${id}-title`, field.title)))
 
-      if (field.description) section.child(text(field.description))
+      if (field.description) section.child(text(plain(`${id}-description`, field.description)))
 
       for (const [i, option] of (field.options ?? []).entries()) {
         const on = draft.choices.get(field.key)?.includes(option.value) ?? false
@@ -223,8 +193,6 @@ export const agentDetail = (
             .when(!disabled, (el) =>
               el.cursor_pointer().on_click((_, cx) => {
                 draft.choose(field, option.value)
-
-                if (single) input?.set_value("")
                 cx.notify()
               }),
             )
@@ -239,24 +207,33 @@ export const agentDetail = (
         )
       }
 
-      if (input) {
+      if (takesWords(field)) {
         const words = draft.words.get(field.key)
 
+        const frame = div()
+          .rounded(RADIUS)
+          .border(1)
+          .border_color(t.input)
+          .bg(t.background)
+          .p(CONTROL_INSET_X)
+          .text_size(BODY)
+          .text_color(t.foreground)
+
         if (closed) {
-          if (words) section.child(TextView.markdown(`${id}-draft`, fenced(words)).raw_html(false).selectable(true))
-        } else
-          section.child(
-            div()
-              .rounded(RADIUS)
-              .border(1)
-              .border_color(t.input)
-              .bg(t.background)
-              .p(CONTROL_INSET_X)
-              .h(64)
-              .text_size(BODY)
-              .text_color(t.foreground)
-              .child(Textarea.new(input).size_full().disabled(disabled)),
-          )
+          if (words) section.child(frame.child(plain(`${id}-draft`, words)))
+        } else {
+          const input = inputs.element(key, {
+            id,
+            long: true,
+            words: words ?? "",
+            placeholder:
+              (field.type === "string" && field.placeholder) ||
+              (field.options ? "Other…" : field.key === "message" ? INSTEAD : "Your answer"),
+            write: (next) => draft.write(field, next),
+          })
+
+          section.child(frame.h(64).when(input !== null, (el) => el.child(input!.size_full().disabled(disabled))))
+        }
       }
 
       content.child(section)
@@ -264,7 +241,7 @@ export const agentDetail = (
 
     if (closed) dock.child(small("Closed elsewhere. Your answer was not sent.").text_color(t.blocked))
     else {
-      if (draft.error) dock.child(small(draft.error).text_color(t.blocked))
+      if (draft.error) dock.child(small(plain(`${key}-error`, draft.error)).text_color(t.blocked))
 
       const plan = draft.planButtons
 
@@ -280,13 +257,13 @@ export const agentDetail = (
             "Answer",
             "Answer",
             true,
-            disabled || missing || !Object.keys(answer).length,
-            (cx) => send({ answer }, cx),
+            disabled || missing || !Object.keys(reply).length,
+            (cx) => send({ answer: reply }, cx),
           ),
         )
       } else {
         for (const { decision, label } of offers(request!)) {
-          const reply = (cx: Context) => send(draft.decision(decision), cx)
+          const decide = (cx: Context) => send(draft.decision(decision), cx)
 
           if (decision === "always") {
             actions.child(
@@ -305,18 +282,20 @@ export const agentDetail = (
                   el
                     .cursor_pointer()
                     .hover((s) => s.bg(t.hover))
-                    .on_click((_, cx) => reply(cx)),
+                    .on_click((_, cx) => decide(cx)),
                 )
                 .child(div().min_w(0).child(label)),
             )
-          } else actions.child(actionPill(t, `${key}-${decision}`, label, label, decision === "once", disabled, reply))
+          } else actions.child(actionPill(t, `${key}-${decision}`, label, label, decision === "once", disabled, decide))
         }
       }
     }
   } else if (status === "ready") dock.child(small(isAsking(agent) ? "Answer in the session." : "Go on in the session."))
 
   if (status === "failed")
-    dock.child(small("Cannot read this request now. Reopen it to try again.").text_color(t.blocked))
+    dock.child(
+      small(plain(`${key}-unread`, "Cannot read this request now. Reopen it to try again.")).text_color(t.blocked),
+    )
   else if (status === "loading") dock.child(small("Reading the request…"))
 
   actions.child(

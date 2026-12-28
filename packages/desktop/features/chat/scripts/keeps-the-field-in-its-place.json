@@ -1,0 +1,60 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/message": {
+      "data": [],
+      "cursor": {
+        "previous": null,
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/form": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 2.1,
+      "type": "secondary-click",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
+    },
+    {
+      "t": 2.6,
+      "type": "tap",
+      "key": "tab-menu-keep-right"
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"chat-context-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") and all(.elements[]; .key != \"chat-context-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm\")",
+    "[.elements[] | select(.key == \"chat-frame-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" or .key == \"chat-frame-session:00000000-0000-4000-8000-000000000001:ses_2ab7c01f4001Kq8ZtW3nXcVbLm\") | .rect[1] + .rect[3]] | length == 2 and .[0] == .[1]"
+  ]
+}

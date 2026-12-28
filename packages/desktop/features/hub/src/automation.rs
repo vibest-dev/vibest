@@ -21,10 +21,9 @@ use vibest_state::automations::{
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
-use vibest_ui::parts::{icon_button, pill};
+use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
-    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SPACING_0_5, SPACING_2, SPACING_3, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
@@ -161,7 +160,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
         let words = if is_open { "Show less" } else { "Show all" };
         row()
             .key(format!("automation-fold-{}", title.to_lowercase()))
-            .px(SPACING_3)
+            .px(LIST_ROW_PADDING)
             .py(ROW_PAD)
             .radius(RADIUS_MD)
             .hover_fill(p.accent)
@@ -175,13 +174,7 @@ fn section_of(app: &App, section: AutomationSection, now: i64, k: &Kit) -> El {
             })
     });
     let (above, below) = if is_open { (fold, None) } else { (None, fold) };
-    let head = row()
-        .gap(INLINE_GAP)
-        .center_y()
-        .h(LIST_ROW_HEIGHT)
-        .px(SPACING_3)
-        .child(text(title).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-        .child(note(count.to_string(), &p));
+    let head = list_line().child(counted_label(title, &count.to_string(), &p));
     let items = items.into_iter().take(rows);
     col()
         .key(format!("automations-{}", title.to_lowercase()))
@@ -228,8 +221,8 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         .key(format!("automation-{}", key.1))
         .w_full()
         .center_y()
-        .gap(SPACING_3)
-        .px(SPACING_3)
+        .gap(INLINE_GAP)
+        .px(LIST_ROW_PADDING)
         .py(ROW_PAD)
         .radius(RADIUS_MD)
         .children(group.map(|group| tile(app, group)))
@@ -287,13 +280,13 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
                 .as_ref()
                 .map(|file| note(file.to_string(), &p).truncate());
             let args = action.code_args.as_ref();
-            let args = args.map(|args| [note("Arguments", &p), block("args", &json(args), "json")]);
+            let args = args.map(|args| part("Arguments", block("args", &json(args), "json"), &p));
             let code = col()
                 .w_full()
                 .gap(INLINE_GAP)
                 .children(file)
                 .child(block("code", &action.code, "js"))
-                .children(args.into_iter().flatten());
+                .children(args);
             part("Code", code, &p)
         }
     };
@@ -376,7 +369,7 @@ fn actions(app: &App, (environment_id, info): PlacedAutomation, is_away: bool, k
             .key(format!("automation-open-{}", key.1))
     });
     row()
-        .gap(INLINE_GAP_TIGHT)
+        .gap(INLINE_GAP)
         .children(toggle)
         .child(action("run", "Run now", Step::RunNow, is_blocked || is_done))
         .children(open)

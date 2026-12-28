@@ -6,6 +6,7 @@ import { h_flex, HoverCard, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill } from "../../shared/card.ts"
+import { fileLine } from "../../shared/changed-file.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
 import { diffView } from "../../shared/diff-view.ts"
@@ -80,16 +81,20 @@ const partial =
 
 const fileRows = (t: Theme, detail: PullDetail, id: string): Element[] =>
   detail.files.map((file) =>
-    h_flex()
-      .id(`${id}-${file.path}`)
-      .min_w(0)
-      .h(HEADING_HEIGHT)
-      .px(CONTROL_INSET_X)
-      .gap(INLINE_GAP)
-      .items_center()
-      .child(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(file.path))
-      .child(lineCounts(t, file.additions, file.deletions, META)),
+    fileLine(
+      t,
+      h_flex()
+        .id(`${id}-${file.path}`)
+        .min_w(0)
+        .h(HEADING_HEIGHT)
+        .px(CONTROL_INSET_X)
+        .gap(INLINE_GAP)
+        .items_center()
+        .child(svg(icon("file-text")).size(INLINE_ICON).flex_none().text_color(t.muted)),
+      file.path,
+      file.additions,
+      file.deletions,
+    ),
   )
 
 const changedFilesCard = (t: Theme, detail: PullDetail): Element =>
@@ -190,9 +195,9 @@ const sections = (t: Theme, ui: PullUi, detail: PullDetail): Element => {
   const tab = ({ section, label }: (typeof SECTIONS)[number]): Element => {
     const el = sectionTab(t, ui, section, label, counts(section))
 
-    return section === "changes" && detail.files.length > 0
+    return section === "changes" && ui.section !== "changes" && detail.files.length > 0
       ? HoverCard.new("pull-changes-card")
-          .anchor("bottom_left")
+          .anchor("top_left")
           .open_delay(CARD_DELAY)
           .close_delay(0)
           .trigger(el)
@@ -396,7 +401,15 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     )
 
   return page
-    .child(readable("pull-title", detail.title).px(CONTROL_INSET_X).text_size(TITLE).font_semibold())
+    .child(
+      button("pull-title", detail.title)
+        .role("label")
+        .tab_stop(false)
+        .px(CONTROL_INSET_X)
+        .text_size(TITLE)
+        .font_semibold()
+        .child(div().flex_1().min_w(0).whitespace_normal().child(detail.title)),
+    )
     .child(
       h_flex()
         .flex_none()

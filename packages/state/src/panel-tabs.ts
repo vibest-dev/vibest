@@ -2,12 +2,15 @@ import { type PanelFile, sameFile } from "./panel-file.ts"
 
 export type InspectorTab = "overview" | "agents" | "issues" | "notes" | "library"
 
-export type PanelTab = InspectorTab | "files" | "changes" | "prs"
+export type PanelTab = InspectorTab | "attention" | "files" | "changes" | "prs"
 
 export const PINNED_TAB: PanelTab = "overview"
 
+export const isPinnedTab = (tab: PanelTab): boolean => tab === PINNED_TAB || tab === "attention"
+
 export const ALL_TABS: readonly PanelTab[] = [
   "overview",
+  "attention",
   "agents",
   "issues",
   "notes",
@@ -19,6 +22,7 @@ export const ALL_TABS: readonly PanelTab[] = [
 
 export const PANEL_LABELS = {
   overview: "Overview",
+  attention: "Attention",
   agents: "Agents",
   issues: "Issues",
   notes: "Notes",
@@ -32,7 +36,7 @@ const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "issues"]
 
 export const pinnedFirst = (open: readonly PanelTab[]): readonly PanelTab[] => [
   PINNED_TAB,
-  ...open.filter((tab) => tab !== PINNED_TAB),
+  ...open.filter((tab) => !isPinnedTab(tab)),
 ]
 
 export const openTabs = (saved: readonly string[]): readonly PanelTab[] => {
@@ -92,48 +96,11 @@ export const activePanelTab = (
   return tabIndex >= 0 ? { index: tabIndex, key: `tab:${shown}` } : { index: -1, key: null }
 }
 
-const TAB_WIDTH = 140
-
-export const panelTabSize = (room: number) => ({
-  width: Math.min(room, TAB_WIDTH),
-  compact: room < TAB_WIDTH,
-})
-
 export const panelTabControls = (badge: number, hovered: boolean) => ({
   close: hovered,
   badge: hovered ? 0 : badge,
 })
 
 export const PANEL_TAB_GAP = 4
-
-export const panelTabStrip = (
-  room: number,
-  count: number,
-  offset: number,
-  reveal: number | null,
-  pointer: number | null,
-) => {
-  const { width } = panelTabSize(room)
-  const stride = width + PANEL_TAB_GAP
-  const overflow = Math.max(0, count * stride - PANEL_TAB_GAP - room)
-  let left = Math.max(0, Math.min(offset, overflow))
-
-  if (reveal !== null) {
-    const start = reveal * stride
-
-    left = Math.min(start, Math.max(left, start + width - room))
-  }
-
-  let hovered = -1
-
-  if (pointer !== null && pointer >= 0 && pointer < room) {
-    const x = pointer + left
-    const index = Math.floor(x / stride)
-
-    if (index < count && x % stride < width) hovered = index
-  }
-
-  return { left, fadeLeft: left > 1, fadeRight: left < overflow - 1, hovered }
-}
 
 export const tabClosable = (tab: PanelTab, open: readonly PanelTab[]): boolean => open.length > 1 && tab !== PINNED_TAB

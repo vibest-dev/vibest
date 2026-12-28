@@ -17,11 +17,7 @@ func connectServerAt(socket string, headers api.CallerHeaders, startOnUnreachabl
 		if !startOnUnreachable || !ok || !apiErr.IsConnectError() {
 			return nil, api.PingResult{}, err
 		}
-		options, err := api.ServerOptionsFor(homes.Vibest)
-		if err != nil {
-			return nil, api.PingResult{}, err
-		}
-		if ping, err = api.EnsureServer(options); err != nil {
+		if ping, err = ensureServer(socket); err != nil {
 			return nil, api.PingResult{}, err
 		}
 	}

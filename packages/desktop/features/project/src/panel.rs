@@ -6,6 +6,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
 use std::collections::BTreeMap;
 use vibest_client::store::{PanelMode, STORE, Store};
 use vibest_kernel::{App, Slot};
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::Moved;
 use vibest_state::panel_state::{FIRST, PanelItem, PanelState, Place, TabDrop};
 use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
@@ -15,7 +16,9 @@ use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
 use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, written};
 use vibest_ui::split::movable;
-use vibest_ui::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, TAB_HEIGHT, TAB_TYPOGRAPHY, TEXT_XS};
+use vibest_ui::style::{
+    BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, TAB_HEIGHT, TAB_PADDING, TAB_TYPOGRAPHY, TEXT_XS,
+};
 use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
 
@@ -49,7 +52,7 @@ pub(crate) struct Tabs {
 }
 
 pub(crate) static TABS: Slot<Tabs> = Slot::new();
-pub(crate) static SHOWN: Slot<BTreeMap<String, String>> = Slot::new();
+pub(crate) static SHOWN: Slot<BTreeMap<String, (Option<ProjectKey>, String)>> = Slot::new();
 
 fn named(name: &str, id: &str) -> String {
     if id == FIRST {
@@ -61,11 +64,11 @@ fn named(name: &str, id: &str) -> String {
 
 pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
-    let project = store.group().map_or("", |group| group.key.as_str());
+    let project = store.group().map(|group| &group.key);
     let (mut shown, mut new) = (BTreeMap::new(), vec![]);
     for (id, place) in &store.panel().layout.places {
         let tab = chosen(store, place);
-        let selected = format!("{project}:{tab}");
+        let selected = (project.cloned(), tab.clone());
         if app[&SHOWN].get(id) != Some(&selected) {
             new.push((named(STRIP, id), tab));
         }
@@ -93,7 +96,9 @@ pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
                 PanelTab::Agents => agents::view(app, cx),
                 PanelTab::Issues => issues::view(app, cx),
                 PanelTab::Notes => notes::view(app, cx),
-                PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => return None,
+                PanelTab::Attention | PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => {
+                    return None;
+                }
             };
             (page, tab.label())
         }
@@ -274,6 +279,7 @@ impl Tabs {
 fn glyph(tab: PanelTab) -> &'static Icon {
     match tab {
         PanelTab::Overview => &icons::OVERVIEW,
+        PanelTab::Attention => &icons::ATTENTION,
         PanelTab::Agents => &icons::LAYERS,
         PanelTab::Issues => &icons::CIRCLE_CHECK,
         PanelTab::Notes => &icons::FILE_TEXT,
@@ -335,6 +341,7 @@ fn label(item: &PanelItem, compact: bool, is_on: bool, store: &Store, k: &Kit) -
         PanelItem::Tab(tab) => {
             let title = tab.label().to_string();
             let count = store.project().map_or(0, |project| match tab {
+                PanelTab::Attention => store.group().map_or(0, |group| store.attention_in(&group.key)),
                 PanelTab::Agents => project.agents.len(),
                 PanelTab::Issues => project.open_issues,
                 _ => 0,
@@ -425,7 +432,8 @@ fn square_tab(tab: PanelTab, is_on: bool, p: &Palette) -> El {
         close: None,
         is_on,
     };
-    let square = square.draw(TAB_HEIGHT, TAB_HEIGHT, p);
+    // Its icon stands on the line on which the pages under it begin.
+    let square = square.draw(SIZE_ICON + 2.0 * TAB_PADDING, TAB_HEIGHT, p);
     if is_on { square.fill(p.selected) } else { square }
 }
 
@@ -460,7 +468,10 @@ fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: 
         true => TAB_TYPOGRAPHY.italic(),
         false => TAB_TYPOGRAPHY,
     };
-    let mut parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
+    // The row of a window as wide as it first is has no room for the name of this one.
+    let is_named = item != PanelItem::Tab(PanelTab::Attention);
+    let mut parts = vec![label.glyph];
+    parts.extend(is_named.then(|| name(&label.title, style, tone(bright, p), p)));
     parts.extend((label.count > 0).then(|| small(&label.count.to_string())));
     let hint = match &item {
         PanelItem::File(file) if file.is_on_disk() => "Close file",
@@ -483,7 +494,8 @@ fn item_tab(app: &App, item: PanelItem, compact: bool, is_on: bool, k: &Kit, p: 
         card: movable(card, Moved::Tab(item), &label.title),
         parts,
         note: label.is_preview.then(|| small("Preview")),
-        close: Some(close),
+        // Over an icon alone it would be in the way of the press that opens the tab.
+        close: (is_named || is_on).then_some(close),
         is_on,
     }
 }

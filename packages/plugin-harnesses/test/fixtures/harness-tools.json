@@ -220,38 +220,38 @@
     "input": {
       "questions": [
         {
-          "question": "Where should the delivery day show?",
-          "header": "Delivery day",
+          "question": "Which color?",
+          "header": "Color",
           "options": [
             {
-              "label": "On the invoice",
-              "description": "People see it when they pay"
+              "label": "Red",
+              "description": "Warm"
             },
             {
-              "label": "At the checkout",
-              "description": "People see it before they pay"
+              "label": "Blue",
+              "description": "Cold"
             }
           ]
         },
         {
-          "question": "Whom do we tell?",
-          "header": "News",
+          "question": "Which sizes?",
+          "header": "Sizes",
+          "multiple": true,
           "options": [
             {
-              "label": "The shop",
-              "description": "By mail"
+              "label": "Small",
+              "description": "A cup"
             },
             {
-              "label": "The warehouse",
-              "description": "By phone"
+              "label": "Large",
+              "description": "A bucket"
             }
-          ],
-          "multiple": true
+          ]
         }
       ]
     },
     "output": {
-      "answers": [["At the checkout"], ["The shop", "The warehouse"]]
+      "answers": [["Blue"], ["Small", "A bath"]]
     }
   },
   {
@@ -334,33 +334,18 @@
     "harness": "grok",
     "toolName": "AskQuestion",
     "input": {
-      "title": "Delivery day",
       "questions": [
         {
-          "id": "q0",
-          "prompt": "Where should the delivery day show?",
+          "id": "choice",
+          "prompt": "Which color?",
           "options": [
             {
-              "id": "o0",
-              "label": "On the invoice"
+              "id": "red",
+              "label": "Red"
             },
             {
-              "id": "o1",
-              "label": "At the checkout"
-            }
-          ]
-        },
-        {
-          "id": "q1",
-          "prompt": "Whom do we tell?",
-          "options": [
-            {
-              "id": "o0",
-              "label": "The shop"
-            },
-            {
-              "id": "o1",
-              "label": "The warehouse"
+              "id": "blue",
+              "label": "Blue"
             }
           ]
         }
@@ -369,12 +354,8 @@
     "output": {
       "answers": [
         {
-          "question": "Where should the delivery day show?",
-          "chosen": ["At the checkout"]
-        },
-        {
-          "question": "Whom do we tell?",
-          "chosen": ["The shop", "The warehouse", "The baker"]
+          "question": "Which color?",
+          "chosen": ["Blue"]
         }
       ]
     }
@@ -419,7 +400,8 @@
       "answers": [
         {
           "question": "Where should the delivery day show?",
-          "chosen": ["In the cart, as \"about Friday\""]
+          "chosen": [],
+          "freeformText": "In the cart, as \"about Friday\""
         },
         {
           "question": "Whom do we tell?",
@@ -440,6 +422,45 @@
   {
     "harness": "grok",
     "toolName": "UpdateTodos",
+    "input": {
+      "todos": [
+        {
+          "id": "1",
+          "content": "Ask for all stock at once",
+          "status": "completed"
+        },
+        {
+          "id": "2",
+          "content": "Measure the checkout",
+          "status": "in_progress"
+        },
+        {
+          "id": "3",
+          "content": "Tell the shop",
+          "status": "pending"
+        }
+      ]
+    },
+    "output": {
+      "todos": [
+        {
+          "content": "Ask for all stock at once",
+          "status": "completed"
+        },
+        {
+          "content": "Measure the checkout",
+          "status": "in_progress"
+        },
+        {
+          "content": "Tell the shop",
+          "status": "pending"
+        }
+      ]
+    }
+  },
+  {
+    "harness": "grok",
+    "toolName": "ReadTodos",
     "input": {},
     "output": {
       "todos": [

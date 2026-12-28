@@ -22,7 +22,11 @@ export class AttentionSelection {
     if (this.closed) this.last = null
   }
 
-  follow(items: readonly Waiting[], filled: (key: string) => boolean): Waiting | undefined {
+  follow(
+    items: readonly Waiting[],
+    filled: (key: string) => boolean,
+    isClosed: (item: Waiting) => boolean,
+  ): Waiting | undefined {
     const selected = items.find((item) => askKey(item) === this.selected)
 
     const kept =
@@ -30,12 +34,24 @@ export class AttentionSelection {
 
     const chosen = kept ?? selected ?? items[0]
 
-    this.closed = kept !== null
+    this.closed = kept !== null && isClosed(kept)
     this.last = chosen ?? null
     this.selected = chosen ? askKey(chosen) : null
 
     return chosen
   }
+}
+
+export const chosenOf = (items: readonly Waiting[], selected: string | null): Waiting | null => {
+  if (selected === null) return null
+
+  const wasUnread = selected.endsWith(":")
+
+  return (
+    items.find((item) => askKey(item) === selected) ??
+    items.find((item) => wasUnread && askKey(item).startsWith(selected)) ??
+    null
+  )
 }
 
 export const showAttentionIssue = (
@@ -71,5 +87,9 @@ export const answerFor = (group: ProjectGroup | null, item: VibestAttention, dis
 
   const target = group === null || item.sessionId === null ? null : attentionTarget(group, item)
 
-  return { context, canAnswer: !disconnected && item.sessionId !== null, target: target?.session ? target : null }
+  return {
+    context,
+    canAnswer: !disconnected && item.sessionId !== null,
+    target: !disconnected && target?.session ? target : null,
+  }
 }

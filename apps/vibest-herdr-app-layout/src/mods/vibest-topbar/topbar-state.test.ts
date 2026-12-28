@@ -51,6 +51,7 @@ describe("topbarState", () => {
       controlName: "Pi · Main thread",
       harness: { icon: "icons/pi.svg", label: "Pi", tint: true },
       closable: false,
+      machine: null,
     })
 
     const helper = makeSession({ sessionId: "ses_sub", parentSessionId: "ses_1", title: "Worker" })
@@ -69,12 +70,18 @@ describe("topbarState", () => {
     })
 
     expect(topbarState(input({ projectTabs, focused: null })).title).toMatchObject({ text: "Relay", harness: null })
+    expect(topbarState(input({ projectTabs, focused: null })).title?.machine).toBe("mac-mini")
   })
 
   it("names a terminal of the project", () => {
-    expect(topbarState(input({ focused: null, terminal: "Terminal 2" })).title).toMatchObject({
+    expect(
+      topbarState(
+        input({ focused: null, terminal: { title: "Terminal 2", member: { environmentId: MINI, label: "mac-mini" } } }),
+      ).title,
+    ).toMatchObject({
       text: "Terminal 2",
       harness: { icon: "icons/shell.svg" },
+      machine: "mac-mini",
     })
   })
 
@@ -84,6 +91,7 @@ describe("topbarState", () => {
       controlName: "New session",
       harness: null,
       closable: true,
+      machine: null,
     })
   })
 

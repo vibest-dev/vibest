@@ -1,5 +1,5 @@
 import { PULL_STATES, type PullState } from "./github-pull.ts"
-import { type OwnerSession, ownsWorktree, type Worktree } from "./worktrees.ts"
+import { type OwnerSession, soleTitle, type Worktree } from "./worktrees.ts"
 
 export type Blocker = "checks" | "conflicts" | "changes"
 
@@ -34,9 +34,9 @@ interface ListedPull {
   readonly deletions: number
   readonly updatedAt: string
   readonly headRefName: string
-  readonly mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
-  readonly reviewDecision: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
-  readonly commits: { readonly nodes: readonly { commit: { statusCheckRollup: { state: string } | null } }[] }
+  readonly mergeable?: "MERGEABLE" | "CONFLICTING" | "UNKNOWN"
+  readonly reviewDecision?: "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
+  readonly commits?: { readonly nodes: readonly { commit: { statusCheckRollup: { state: string } | null } }[] }
 }
 
 export interface GitHubRepository {
@@ -58,10 +58,9 @@ export interface PullRow {
   readonly agent: string | null
 }
 
-const ROW = `fragment Row on PullRequest {
-  number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-}`
+const ROW = "number title url state isDraft additions deletions updatedAt headRefName"
+
+const STEPS = "mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }"
 
 export const repositoryQuery = (name: string, index: number, fields: string) => {
   const [owner, repo] = name.split("/")
@@ -69,16 +68,21 @@ export const repositoryQuery = (name: string, index: number, fields: string) => 
   return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { ${fields} }`
 }
 
-const connection = (state: GitHubState) =>
-  `${state.toLowerCase()}: pullRequests(first: 100, states: ${state}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ...Row } }`
+export type Connection = "open" | "merged" | "closed"
 
-export const listQuery = (names: readonly string[]): string =>
-  `query { ${names.map((name, i) => repositoryQuery(name, i, (["OPEN", "MERGED", "CLOSED"] as const).map(connection).join(" "))).join(" ")} } ${ROW}`
+export const CONNECTIONS: readonly Connection[] = ["open", "merged", "closed"]
+
+export const listQuery = (names: readonly string[], of: Connection): string => {
+  const row = of === "open" ? `${ROW} ${STEPS}` : ROW
+  const newest = `pullRequests(first: 100, states: ${of.toUpperCase()}, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { ${row} } }`
+
+  return `query { ${names.map((name, i) => repositoryQuery(name, i, newest)).join(" ")} }`
+}
 
 export const pullState = (state: GitHubState, draft: boolean): PullState =>
   state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : draft ? "draft" : "open"
 
-const checksOf = (pull: ListedPull): string | undefined => pull.commits.nodes[0]?.commit.statusCheckRollup?.state
+const checksOf = (pull: ListedPull): string | undefined => pull.commits?.nodes[0]?.commit.statusCheckRollup?.state
 
 const progress = (pull: ListedPull): Progress[] => {
   if (pull.state !== "OPEN") return []
@@ -94,6 +98,8 @@ const progress = (pull: ListedPull): Progress[] => {
 }
 
 const blockers = (pull: ListedPull): Blocker[] => {
+  if (pull.state !== "OPEN") return []
+
   const checks = checksOf(pull)
 
   return [
@@ -111,8 +117,6 @@ export const reply = <T>(json: string): T => {
   return parsed.data
 }
 
-type Connection = "open" | "merged" | "closed"
-
 export interface Loaded {
   readonly loaded: number
   readonly total: number
@@ -125,32 +129,31 @@ export interface PullList {
   readonly totals: PullTotals
 }
 
-const CONNECTIONS: readonly Connection[] = ["open", "merged", "closed"]
+const NONE: Loaded = { loaded: 0, total: 0 }
+
+export const NO_PULLS: PullList = { rows: [], totals: { open: NONE, merged: NONE, closed: NONE } }
+
+const connectionOf = (state: PullState): Connection => (state === "draft" ? "open" : state)
 
 export const pullRows = (
   json: string,
   repos: readonly GitHubRepository[],
   owners: readonly OwnerSession[],
+  of: Connection,
+  known: PullList,
 ): PullList => {
-  const data = reply<Record<string, Record<Connection, { totalCount: number; nodes: ListedPull[] }>>>(json)
+  const data = reply<Record<string, { pullRequests: { totalCount: number; nodes: ListedPull[] } }>>(json)
 
-  const page = (index: number, c: Connection) => data[`r${index}`]![c]
-
-  const sum = (c: Connection): Loaded => ({
-    loaded: repos.reduce((n, _, i) => n + page(i, c).nodes.length, 0),
-    total: repos.reduce((n, _, i) => n + page(i, c).totalCount, 0),
-  })
+  const pages = repos.map((_, index) => data[`r${index}`]!.pullRequests)
 
   const rows = repos.flatMap(({ name, worktrees }, index) => {
     const agent = (branch: string) => {
       const tree = worktrees.find((w) => w.branch === branch)
 
-      return (tree && owners.find((owner) => ownsWorktree(owner.directory, tree.path))?.title) || null
+      return tree ? soleTitle(owners, tree.path) : null
     }
 
-    const { open, merged, closed } = data[`r${index}`]!
-
-    return [...open.nodes, ...merged.nodes, ...closed.nodes].map((pull): PullRow => ({
+    return pages[index]!.nodes.map((pull): PullRow => ({
       url: pull.url,
       repository: name,
       number: pull.number,
@@ -165,7 +168,11 @@ export const pullRows = (
     }))
   })
 
-  return { rows, totals: { open: sum("open"), merged: sum("merged"), closed: sum("closed") } }
+  const fresh = new Set(rows.map((row) => row.url))
+  const kept = known.rows.filter((row) => connectionOf(row.state) !== of && !fresh.has(row.url))
+  const total = pages.reduce((n, page) => n + page.totalCount, 0)
+
+  return { rows: [...kept, ...rows], totals: { ...known.totals, [of]: { loaded: rows.length, total } } }
 }
 
 export interface PullFilter {
@@ -189,8 +196,6 @@ export interface Folds {
 
 export const filtering = ({ query, states, blockers, agents }: PullFilter): boolean =>
   query.trim() !== "" || states.size + blockers.size + agents.size > 0
-
-const connectionOf = (state: PullState): Connection => (state === "draft" ? "open" : state)
 
 const truncated = ({ loaded, total }: Loaded): boolean => loaded < total
 
@@ -384,17 +389,27 @@ export const pullDetail = (json: string) => {
 
 export type PullDetail = ReturnType<typeof pullDetail>
 
-export const OFFLINE = "Offline"
+const OFFLINE = "Offline"
 
-const install = (machine: string | null): string => `Install the GitHub CLI on ${machine ?? "this machine"}`
+export const NO_ANSWER = "GitHub did not answer"
 
-export const ghNotStarted = (error: string, machine: string | null): string =>
-  /no such file|not found|not installed|enoent/i.test(error) ? install(machine) : OFFLINE
+const AWAY = /is unreachable|still connecting to|lost the line to|didn't answer within|needs a login/i
+
+const CORE_GONE = /lost the core|no reply from core|the core (stopped|restarted)/i
+
+const install = (machine: string | null): string => `Install the GitHub CLI on ${machine ?? "this computer"}`
+
+export const ghNotStarted = (error: string, machine: string | null): string => {
+  if (AWAY.test(error) || CORE_GONE.test(error)) return OFFLINE
+
+  return /no such file|not found|not installed|enoent/i.test(error) ? install(machine) : NO_ANSWER
+}
 
 export const ghFailed = (code: number, stderr: string, machine: string | null): string => {
   if (code === 127) return install(machine)
 
-  return code === 4 || /gh auth login|HTTP 401|bad credentials/i.test(stderr)
-    ? `Run gh auth login on ${machine ?? "this machine"}`
-    : OFFLINE
+  if (code === 4 || /gh auth login|HTTP 401|bad credentials/i.test(stderr))
+    return `Run gh auth login on ${machine ?? "this computer"}`
+
+  return /error connecting|dial tcp|no such host|network is unreachable/i.test(stderr) ? OFFLINE : NO_ANSWER
 }

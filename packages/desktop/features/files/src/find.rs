@@ -16,7 +16,7 @@ use crate::{PAGE, PageId};
 
 const FIELD: &str = "file-find";
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Find {
     pub is_open: bool,
     words: TextEdit,

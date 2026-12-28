@@ -133,7 +133,11 @@ describe("transcript decoders", () => {
       record(6, "GENERIC", { status: "CANCELED", content: `${times}Step was canceled` }),
       record(7, "PLANNER_RESPONSE", call("update_steps", { steps })),
       record(8, "GENERIC", { status: "DONE", content: `${times}OK` }),
-      record(9, "PLANNER_RESPONSE", call("ask_question", { questions: [] })),
+      record(
+        9,
+        "PLANNER_RESPONSE",
+        call("ask_question", { questions: [{ question: "Which wait?" }, { question: "Tell the shop?" }] }),
+      ),
       record(10, "GENERIC", {
         status: "DONE",
         content: `${times}Q1: Which wait?\nA1: 10 seconds\nQ2: Tell the shop?\nA2: User Skipped`,

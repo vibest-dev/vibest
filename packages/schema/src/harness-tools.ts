@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Predicate, Schema } from "effect"
 
 export * as HarnessTools from "./harness-tools.ts"
 
@@ -127,6 +127,16 @@ const grokTodos = {
   output: named("GrokTodosOutput", GrokTodos).annotate({ description: "The whole list as the step left it" }),
 } as const
 
+const GrokTodosGiven = Schema.Struct({
+  todos: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      content: Schema.optionalKey(Schema.String),
+      status: Schema.Literals(["pending", "in_progress", "completed", "cancelled"]),
+    }),
+  ),
+})
+
 const grok = {
   AskQuestion: {
     kind: "question",
@@ -149,9 +159,8 @@ const grok = {
         answers: Schema.Array(
           Schema.Struct({
             question: Schema.String,
-            chosen: Schema.Array(Schema.String).annotate({
-              description: "The labels, and last what the person wrote; empty where they did not answer",
-            }),
+            chosen: Schema.Array(Schema.String).annotate({ description: "The labels of the options" }),
+            freeformText: Schema.optionalKey(Schema.String).annotate({ description: "What the person wrote" }),
           }),
         ),
       }),
@@ -164,7 +173,7 @@ const grok = {
       Schema.Struct({ name: Schema.optionalKey(Schema.String), plan: Schema.optionalKey(Schema.String) }),
     ),
   },
-  UpdateTodos: grokTodos,
+  UpdateTodos: { ...grokTodos, input: named("GrokUpdateTodosInput", GrokTodosGiven) },
   ReadTodos: grokTodos,
 } as const
 
@@ -254,4 +263,6 @@ export const toolOf = (harness: string, toolName: string) => byName.get(`${harne
 
 export const PLANS = new Set(every.flatMap(({ toolName, tool }) => (tool.kind === "plan" ? [toolName] : [])))
 
-export const SCHEMAS = [...new Set(every.flatMap(({ tool }) => [tool.input ?? [], tool.output ?? []].flat()))]
+export const SCHEMAS = [
+  ...new Set(every.flatMap(({ tool }) => [tool.input, tool.output].filter(Predicate.isNotUndefined))),
+]

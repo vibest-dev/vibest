@@ -53,7 +53,6 @@ pub struct FileTree {
     open: Option<String>,
     /// Its row was not brought into view yet.
     hides_open: bool,
-    focus_on_reveal: bool,
     query: TextEdit,
     searching: bool,
     contents: bool,
@@ -82,15 +81,12 @@ impl FileTree {
     }
 
     /// Brings the row of a file that was opened into view, as soon as it is there.
-    pub fn reveal(&mut self, id: PageId, tx: &mut Tx) {
+    pub fn reveal(&mut self, tx: &mut Tx) {
         if let Some(open) = self.open.as_deref().filter(|_| self.hides_open)
             && self.model.contains(open)
         {
             self.model.reveal(open, tx);
             self.hides_open = false;
-            if std::mem::take(&mut self.focus_on_reveal) {
-                tx.focus_when_shown_in(id.key("files"), TREE, true);
-            }
         }
     }
 
@@ -136,15 +132,15 @@ fn add(model: &mut TreeModel<Entry>, folder: &Folder, parent: &str, dirty: &Hash
 }
 
 /// One click shows the file, a second one keeps its tab.
-fn open(app: &mut App, id: PageId, path: &str, keep: bool, tx: &mut Tx) {
+fn open(app: &mut App, id: PageId, path: &str, keep: bool) {
     let files = &app[&PAGE][id];
     let Some(folder) = files.page.folder() else { return };
     let item = PanelItem::File(folder.root().file(path));
     app[&STORE].open_item(item, keep);
-    opened(app, id, tx);
+    opened(app);
 }
 
-pub fn open_hit(app: &mut App, id: PageId, at: usize, tx: &mut Tx) {
+pub fn open_hit(app: &mut App, id: PageId, at: usize) {
     let files = &mut app[&PAGE][id];
     let Some(folder) = files.page.folder() else { return };
     let Some(hit) = contents::hits(&files.page).get(at) else {
@@ -154,37 +150,17 @@ pub fn open_hit(app: &mut App, id: PageId, at: usize, tx: &mut Tx) {
     let file = folder.root().file(&hit.path);
     let mark = FileMark::Hit(hit.clone());
     app[&STORE].open_file(file, Some(mark));
-    opened(app, id, tx);
+    opened(app);
 }
 
-fn opened(app: &mut App, id: PageId, tx: &mut Tx) {
-    let tree = &app[&PAGE][id].tree;
-    let search = tree
-        .searching
-        .then(|| (tree.query.text.clone(), tree.contents, tree.chosen));
+/// The tree that has a narrow page alone gives way to the file, at once when that is on screen already.
+fn opened(app: &mut App) {
     let item = app[&STORE].panel().focused().active().clone();
     Pages::sync(app, &PAGE, PanelTab::Files);
-    let Some(next) = app[&PAGE].id(&item) else { return };
-    app[&PAGE][next].tree_alone = false;
-    if app[&PAGE].visible().any(|page| page == id) {
-        return;
-    }
-    // A preview that replaced this tree keeps its search and keyboard. One beside it leaves them here.
-    if let Some((query, contents, chosen)) = search {
-        let tree = &mut app[&PAGE][next].tree;
-        tree.query.replace_text(&query);
-        tree.searching = true;
-        tree.contents = contents;
-        with_page(app, next, |page, store| page.poll(store, Some(&item)));
-        searched(app, next);
-        app[&PAGE][next].tree.chosen = chosen;
-        if tx.by_keys() {
-            tx.focus_when_shown_in(next.key("files"), FIELD, true);
-        }
-    } else if tx.by_keys() {
-        let tree = &mut app[&PAGE][next].tree;
-        tree.hides_open = true;
-        tree.focus_on_reveal = true;
+    let Some(id) = app[&PAGE].id(&item) else { return };
+    with_page(app, id, |page, store| page.poll(store, Some(&item)));
+    if !app[&PAGE][id].page.preview().is_turning() {
+        app[&PAGE][id].tree_alone = false;
     }
 }
 
@@ -263,8 +239,9 @@ pub fn view(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
         }
         return page.child(found(id, &files.tree, folder, k, p));
     }
+    let alone = |note: El| col().w_full().px(EDGE).child(note);
     if let Some(why) = folder.problem().filter(|_| folder.root().cwd.is_some()) {
-        return page.child(unread(app, folder, why, p).key("files-message"));
+        return page.child(alone(unread(app, folder, why, p).key("files-message")));
     }
     let message = match folder.entries("") {
         _ if folder.root().cwd.is_none() => no_folder(&app[&STORE]).unwrap_or_else(|| "No folder".into()),
@@ -273,11 +250,11 @@ pub fn view(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
         Some(_) => {
             let cut = folder
                 .is_cut()
-                .then(|| note("File list limited to 500 entries per folder", p));
+                .then(|| alone(note("File list limited to 500 entries per folder", p)));
             return page.child(all(app, id, k, p)).children(cut);
         }
     };
-    page.child(note(&message, p).key("files-message"))
+    page.child(alone(note(&message, p).key("files-message")))
 }
 
 fn modes(id: PageId, tree: &FileTree, k: &Kit) -> El {
@@ -302,13 +279,12 @@ fn modes(id: PageId, tree: &FileTree, k: &Kit) -> El {
 
 fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -> El {
     let title = match tree.searching {
-        false => text("workspace")
-            .font(TEXT_XS)
-            .color(p.muted_foreground)
-            .truncate()
+        false => row()
             .grow(1.0)
             .shrink()
-            .min_w(0.0),
+            .min_w(0.0)
+            .pl(LIST_ROW_PADDING)
+            .child(text("workspace").font(TEXT_XS).color(p.muted_foreground).truncate()),
         true => {
             let close =
                 icon_button(&icons::X, "Close search", false).on_press(move |app: &mut App| end_search(app, id));
@@ -326,12 +302,12 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
                     searched(app, id);
                     tx.scroll_to(contents::LIST, 0.0, 0.0);
                 })
-                .on_submit(move |app: &mut App, tx: &mut Tx| {
+                .on_submit(move |app: &mut App, _: &mut Tx| {
                     let tree = &app[&PAGE][id].tree;
                     if tree.contents {
-                        open_hit(app, id, tree.chosen, tx);
+                        open_hit(app, id, tree.chosen);
                     } else if let Some(path) = tree.found.get(tree.chosen).cloned() {
-                        open(app, id, &path, false, tx);
+                        open(app, id, &path, false);
                     }
                 })
                 .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| step(app, id, event, tx))
@@ -420,14 +396,14 @@ fn all(app: &App, id: PageId, k: &Kit, p: &Palette) -> El {
             }
         }
     })
-    .on_select_with(move |app: &mut App, path, cause, tx| {
+    .on_select_with(move |app: &mut App, path, cause, _| {
         if cause == TreeSelectCause::Pointer && !app[&PAGE][id].tree.is_folder(path) {
-            open(app, id, path, false, tx);
+            open(app, id, path, false);
         }
     })
-    .on_open(move |app: &mut App, path, tx| {
+    .on_open(move |app: &mut App, path, _| {
         let is_shown = app[&PAGE][id].page.open_path() == Some(path);
-        open(app, id, path, is_shown, tx);
+        open(app, id, path, is_shown);
     })
     .on_toggle(move |app: &mut App, path, is_open, _| {
         with_page(app, id, |page, _| {
@@ -467,8 +443,8 @@ fn found(id: PageId, tree: &FileTree, folder: &Folder, k: &Kit, p: &Palette) -> 
             .focus_selected(at == tree.chosen)
             .child(file_glyph(path, p))
             .children(file_words(path, p))
-            .on_press(move |app: &mut App, tx: &mut Tx| open(app, id, &shown, false, tx))
-            .on_double_press(move |app: &mut App, tx: &mut Tx| open(app, id, &kept, true, tx))
+            .on_press(move |app: &mut App| open(app, id, &shown, false))
+            .on_double_press(move |app: &mut App| open(app, id, &kept, true))
             .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
                 app[&PAGE][id].open_menu(MenuOf::Row(clicked.clone(), at.x, at.y));
             });

@@ -6,7 +6,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::text::advance;
-use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, col, el, icon, row, text};
+use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
     Badge, Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, MenuItem,
     SegmentedControl,
@@ -24,14 +24,41 @@ use crate::look::tint;
 use crate::motion;
 use crate::prose::selectable;
 use crate::style::{
-    BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE, CARD_PADDING,
-    CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    OPACITY_DISABLED, RADIUS_LG, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIZE_BAR, SIZE_ICON_SM, SPACING_4,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_pane,
+    BADGE_HEIGHT, BADGE_PADDING, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE, BORDER_PANE,
+    BUTTON_ICON_XS_SIZE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
+    LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, PANE_GAP, PANE_ROUNDED,
+    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING,
+    SIDEBAR_MENU_BUTTON_ROUNDED, SIZE_BAR, SIZE_ICON, SIZE_ICON_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM, shadow_control, shadow_pane,
 };
 use crate::theme::Palette;
 
-/// Between the last traffic light and what stands beside it, as between two of them.
+/// Hubs, projects and the sessions within them share a row, but not the selection of other lists.
+pub fn sidebar_row(p: &Palette) -> El {
+    list_row(false, p)
+        .focusable(true)
+        .h(SIDEBAR_MENU_BUTTON_HEIGHT)
+        .px(SIDEBAR_MENU_BUTTON_PADDING)
+        .radius(SIDEBAR_MENU_BUTTON_ROUNDED)
+        .cursor(Cursor::Pointer)
+        .press_fill(p.selected)
+}
+
+/// It looks the same with the pointer on it.
+pub fn sidebar_selected(line: El, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    if k.dark {
+        let fill = p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK);
+        line.fill(fill).hover_fill(fill)
+    } else {
+        let s = shadow_control();
+        line.fill(p.background)
+            .hover_fill(p.background)
+            .shadow(s.y, s.blur, s.color)
+    }
+}
+
+/// Between two traffic lights.
 pub const LIGHTS_GAP: f32 = Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT;
 
 /// A rounded pane on the chrome.
@@ -43,10 +70,10 @@ pub fn pane(k: &Kit, contents: El) -> El {
         .h_full()
         .min_w(0.0)
         .fill(p.background)
-        .radius(RADIUS_LG)
+        .radius(PANE_ROUNDED)
         .outline(BORDER_PANE, 0., p.pane_border)
         .shadow(shadow.y, shadow.blur, shadow.color)
-        .child(contents.w_full().h_full().min_w(0.).clip_rounded(RADIUS_LG))
+        .child(contents.w_full().h_full().min_w(0.).clip_rounded(PANE_ROUNDED))
 }
 
 /// The row at the top of a pane. It moves the window, and a double press on it zooms the window.
@@ -67,16 +94,35 @@ pub fn menu_note(words: &str) -> MenuItem {
     MenuItem::new(words).key("menu-note").wrap(true).aria_disabled(true)
 }
 
+/// The key of the sidebar, which can float over the page.
+pub const DRAWER: &str = "sidebar-drawer";
+
+/// Whether the pointer is on the sidebar, on the button that stands over it or on a project's card, which hangs on it. A
+/// press there is none on the page below.
+pub fn is_on_sidebar(tx: &Tx) -> bool {
+    [DRAWER, "toggle-sidebar", "project-card-card"]
+        .iter()
+        .any(|key| tx.is_hovered(key))
+}
+
 /// The room between two panes, which a drag moves. There is no line in it.
 pub fn divider(key: &'static str) -> El {
     el().key(key).w(GAP).h_full().cursor(Cursor::ResizeColumn)
 }
 
+/// On both sides of the button that hides the sidebar: to the last traffic light, and to what stands after it.
+const TOGGLE_GAP: f32 = SPACING_3;
+
 /// How far from its pane's edge the button that hides the sidebar stands, clear of the traffic lights.
 pub fn beside_lights(cx: &Cx<App>) -> f32 {
     // They keep their size and their place whatever the zoom is, which Rune has divided by, and are not there in full
     // screen.
-    (cx.titlebar_inset() + LIGHTS_GAP - EDGE).max(EDGE)
+    (cx.titlebar_inset() + TOGGLE_GAP - PANE_GAP).max(EDGE)
+}
+
+/// How far from its pane's edge what stands after that button begins.
+pub fn beside_toggle(cx: &Cx<App>) -> f32 {
+    beside_lights(cx) + BUTTON_ICON_XS_SIZE + TOGGLE_GAP
 }
 
 /// The skin of a button of Rune's kit, which fades each kind that is off in its own way, with the one that ours have. A
@@ -140,6 +186,11 @@ pub fn danger(button: Button, k: &Kit) -> Button {
             shadows: vec![],
             ..faded(skin)
         })
+}
+
+/// The place of an icon before words, in its middle: the words begin on one line, whatever the size of the icon.
+pub fn icon_place(sign: El) -> El {
+    row().w(SIZE_ICON).center().child(sign)
 }
 
 /// The chevron of a fold, which turns as the fold opens.
@@ -213,19 +264,17 @@ pub fn status_word(status: AgentStatus, p: &Palette) -> Option<El> {
     )
 }
 
-/// Every sign takes the place of an icon: the moving dots are narrower by themselves. A step stands as its agent does,
-/// or as only a step can.
+/// A step stands as its agent does, or as only a step can.
 pub fn step_mark(state: StepState, p: &Palette) -> El {
-    let place = row().w(SIZE_ICON_SM).center();
     let glyph = match state {
-        StepState::Working => return place.child(working_mark(p)),
+        StepState::Working => return icon_place(working_mark(p)),
         StepState::Done => &icons::CIRCLE_CHECK,
         StepState::Failed => &icons::STATUS_CANCELED,
         StepState::NeedsYou => &icons::ATTENTION,
         StepState::Stopped => &icons::MINUS,
-        StepState::Waiting => &icons::STATUS_TODO,
+        StepState::Waiting | StepState::Away => &icons::STATUS_TODO,
     };
-    place.child(icon(glyph, SIZE_ICON_SM).color(step_tone(state, p)))
+    icon_place(icon(glyph, SIZE_ICON_SM).color(step_tone(state, p)))
 }
 
 pub fn step_tone(state: StepState, p: &Palette) -> Color {
@@ -238,7 +287,7 @@ pub fn step_tone(state: StepState, p: &Palette) -> Color {
 
 /// A page with nothing to show: what it is, and what to do about it.
 pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
-    let words = |words: &str| text(words).wrap().w_full().align(Align::Center);
+    let words = |words: &str| text(words).wrap_anywhere().w_full().align(Align::Center);
     col()
         .key("empty-state")
         .w_full()
@@ -260,6 +309,15 @@ pub fn section_label(label: &str, tone: Color) -> El {
         .center_y()
         .selection_enabled(false)
         .child(text(label).font(TEXT_XS_MEDIUM).color(tone).truncate())
+}
+
+/// The name of a group that is counted, and how many it has.
+pub fn counted_label(label: &str, count: &str, p: &Palette) -> El {
+    row()
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
+        .child(text(count).font(TEXT_XS).color(p.muted_foreground))
 }
 
 /// A surface that stands out from its pane.
@@ -366,10 +424,11 @@ pub fn themed(color: ThemeColor, p: &Palette) -> Color {
 /// As wide as the letters of a Markdown file, the widest there are.
 const FILE_MARK: f32 = 19.0;
 
-/// A file's kind before its name: its letters, or a sign for a picture and for settings.
+/// A file's kind before its name: its letters, or a sign for a picture and for settings. It takes the place of an icon,
+/// out of which the widest letters reach on both sides.
 pub fn file_glyph(path: &str, p: &Palette) -> El {
     let visual = file_visual(path);
-    let room = row().w(FILE_MARK).center();
+    let room = row().w(FILE_MARK).mx((SIZE_ICON - FILE_MARK) / 2.0).center();
     let color = themed(visual.color, p);
     room.child(match (visual.kind, visual.badge) {
         (FileVisualKind::File, _) => icon(&icons::FILE, SIZE_ICON_SM).color(p.muted_foreground),
@@ -424,6 +483,7 @@ pub fn unread_tone(is_away: bool, p: &Palette) -> Color {
 /// What a page of the panel says when it has nothing to show.
 pub fn pane_text(words: &str, tone: Color) -> El {
     col()
-        .padding(EDGE)
+        .px(SPACING_4)
+        .py(EDGE)
         .child(selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full()))
 }

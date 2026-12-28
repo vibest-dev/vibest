@@ -10,7 +10,7 @@
       "t": 0.6,
       "type": "drag",
       "key": "panel-edge",
-      "dx": -24
+      "dx": -20
     }
   ],
   "expect": [

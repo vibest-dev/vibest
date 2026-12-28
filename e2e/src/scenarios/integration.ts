@@ -327,7 +327,7 @@ const checks: ReadonlyArray<Check> = [
         expect(help.code === 0, `--help exited ${help.code}: ${help.stderr}`)
 
         for (const fact of [
-          "Start a session on a task and print its id",
+          "Start a session on a task, as JSON",
           "Built-in skills: list and read them",
           "PATHS",
           "FOR AI AGENTS",

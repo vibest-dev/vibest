@@ -2,6 +2,7 @@ import type { Project } from "@vibest/schema/project"
 
 import { environmentOf } from "../../fakes/vibest-mock.ts"
 import {
+  agentLine,
   artifactFile,
   artifactRelPath,
   environmentNote,
@@ -15,7 +16,7 @@ import {
   steadyAgents,
   withFeedIssues,
 } from "../../src/panel-data.ts"
-import { type FocusItem, projectRows } from "../../src/project-focus.ts"
+import { cardIssues, type FocusItem, projectRows, type VibestIssue } from "../../src/project-focus.ts"
 import { type IssueUpdate, type SessionRef, sessionKey, type VibestEnvironment } from "../../src/vibest-model.ts"
 import { DEVBOX, id, issue, LOCAL, MINI } from "../scenarios.ts"
 import { answers } from "./case.ts"
@@ -44,6 +45,16 @@ const updated = answers(
 
 const agents = answers("steadyAgents", (i: { scenario: Scenario; project: string }) =>
   steadyAgents(projectRows(groupOf(i.scenario, i.project)), []).map((card) => sessionKey(card.session.session)),
+)
+
+const named = answers("cardIssues", (i: { issues: readonly VibestIssue[] }) =>
+  cardIssues(i.issues).map((each) => each.number),
+)
+
+const line = answers(
+  "agentLine",
+  (i: { room: number; gap: number; issues: readonly number[]; more: number; branch: number }) =>
+    agentLine(i.room, i.gap, i.issues, i.more, i.branch),
 )
 
 const opens = answers(
@@ -138,6 +149,36 @@ export const panelData = () => [
     scenario: "focus",
     project: "h/cards",
   }),
+  named("a card names the open issues first, and the newest first", {
+    issues: [
+      issue(1, 1, "todo", []),
+      issue(4, 1, "done", []),
+      issue(2, 1, "in_review", []),
+      issue(3, 1, "canceled", []),
+    ],
+  }),
+  line("an agent's line shows all its issues and its branch where there is room", {
+    room: 300,
+    gap: 8,
+    issues: [60, 60],
+    more: 20,
+    branch: 120,
+  }),
+  line("as many issues as leave room for the number of the others, and no branch in what is left", {
+    room: 250,
+    gap: 8,
+    issues: [60, 60, 60, 60],
+    more: 20,
+    branch: 120,
+  }),
+  line("a branch is cut where a piece of it can still be read", {
+    room: 226,
+    gap: 8,
+    issues: [60, 60],
+    more: 20,
+    branch: 120,
+  }),
+  line("a short branch is there whole", { room: 100, gap: 8, issues: [60], more: 20, branch: 30 }),
   opens("a card of a running session opens its terminal", {
     scenario: "focus",
     kind: "session",

@@ -10,13 +10,14 @@ mod playing;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use vibest_state::identity::{ProjectKey, RowId};
 
 use serde_json::{Value, json};
 use vibest_client::changes_page::ChangesPage;
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::pulls_page::PullsPage;
-use vibest_client::store::{Page, pane_of};
+use vibest_client::store::Page;
 use vibest_state::finish::{ChangesNext, PullNext};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullState;
@@ -81,7 +82,7 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
     });
     let vibestd = vibestd();
     let (mut store, woken) = store_running(&vibestd, exec).await;
-    store.open(Page::Project("github.com/me/shop".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
     store.show_tab(PanelTab::Changes);
     let mut changes = ChangesPage::default();
     until(&woken, || {
@@ -92,8 +93,8 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
     let Some(ChangesNext::Ask(errand)) = changes.next(&store) else {
         panic!("nothing is asked");
     };
-    let agent = changes.worker(&store).map(pane_of);
-    assert_eq!(agent.as_deref(), Some(format!("session:{LOCAL}:{ID}").as_str()));
+    let agent = changes.worker(&store).map(|session| session.key());
+    assert_eq!(agent, Some(RowId::session(LOCAL, ID)));
 
     let send = format!("POST /api/session/{ID}/send");
     let rests = json!({ "type": "session.status", "eventId": "evt_000000000099FixtureFixture", "createdAt": 99,
@@ -101,7 +102,7 @@ async fn the_agent_opens_a_pull_request_and_the_page_shows_it_when_the_agent_res
             "git": null } } });
     vibestd.data().answers.insert(send.clone(), json!({ "sessionId": ID }));
     vibestd.data().after.insert(send.clone(), vec![rests]);
-    store.send_errand(agent.as_deref(), errand.clone());
+    store.send_errand(agent.as_ref(), errand.clone());
     assert!(store.is_under_way(&errand));
     is_open.store(true, Ordering::Relaxed);
     until(&woken, || {
@@ -163,7 +164,7 @@ async fn a_pull_request_is_merged_or_says_why_not() {
         }
     });
     let (mut store, woken) = store_running(&vibestd(), exec).await;
-    store.open(Page::Project("github.com/me/shop".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
     assert!(store.open_pull(PULL));
     let mut pulls = PullsPage::default();
     let item = Some(store.panel().focused().active());
@@ -196,4 +197,54 @@ async fn a_pull_request_is_merged_or_says_why_not() {
     .await;
     let page = pulls.page().unwrap();
     assert_eq!((page.next.as_ref(), page.refused.as_ref()), (None, None));
+}
+
+#[tokio::test]
+async fn the_open_pull_requests_are_shown_also_when_github_does_not_answer_for_the_others() {
+    let is_back = Arc::new(AtomicBool::new(false));
+    let answers = is_back.clone();
+    let exec = Exec::fake(move |command| {
+        if asks(command, "states: OPEN") {
+            let pull = json!({ "number": 14, "title": "Wait longer", "url": PULL, "state": "OPEN", "isDraft": false,
+                "additions": 1, "deletions": 1, "updatedAt": "2026-02-03T12:00:00Z", "headRefName": "fix/retry",
+                "mergeable": "MERGEABLE", "reviewDecision": null, "commits": { "nodes": [] } });
+            replied(&json!({ "pullRequests": { "totalCount": 1, "nodes": [pull] } }))
+        } else if is(command, "worktree") {
+            tree()
+        } else if answers.load(Ordering::Relaxed) {
+            replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
+        } else {
+            Output {
+                code: Some(1),
+                stderr: "gh: HTTP 502".into(),
+                ..Output::default()
+            }
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd(), exec).await;
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
+    store.show_tab(PanelTab::Prs);
+    let item = Some(store.panel().focused().active());
+    let mut pulls = PullsPage::default();
+    let said = |pulls: &PullsPage| {
+        let list = &pulls.list()?.list;
+        list.at?;
+        let numbers: Vec<u64> = list.value.as_ref()?.rows.iter().map(|row| row.number).collect();
+        Some((list.notice.clone(), numbers))
+    };
+    until(&woken, || {
+        pulls.poll(&store, item);
+        said(&pulls).is_some()
+    })
+    .await;
+    assert_eq!(said(&pulls), Some(("GitHub did not answer".into(), vec![14])));
+
+    is_back.store(true, Ordering::Relaxed);
+    pulls.refresh(&store);
+    until(&woken, || {
+        pulls.poll(&store, item);
+        said(&pulls).is_some()
+    })
+    .await;
+    assert_eq!(said(&pulls), Some((String::new(), vec![14])));
 }

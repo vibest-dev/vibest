@@ -19,6 +19,8 @@ import {
 const group: ProjectGroup = {
   key: "github.com/vibest-dev/vibest",
   label: "vibest",
+  name: "vibest",
+  machine: null,
   members: [
     {
       environmentId: LOCAL,
@@ -104,7 +106,7 @@ describe("vibest-context-menu items", () => {
       "---",
       "Copy path",
       "---",
-      "Archive",
+      "Archive session",
       "Archive project",
     ])
 

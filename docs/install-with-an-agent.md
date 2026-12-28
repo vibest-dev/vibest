@@ -49,7 +49,7 @@ It downloads the newest stable release from GitHub, checks its checksum, and wri
 - The programs `git`, `hc`, `gh` and `sh`.
 - The files of their projects and of `~/.vibest`, to show them.
 
-**This folder as their first project**, if they have the Herdr app and this is neither their home folder nor `/`. Name the folder from step 1. In a Git repository, each helper gets its own worktree by default. Outside Git, the agents edit the person's files directly.
+**This folder as their first project**, if they have the Herdr app and this is neither their home folder nor `/`. Name the folder from step 1. In a Git repository, each started agent gets its own worktree by default. Outside Git, the agents edit the person's files directly.
 
 ## 3. Check the install
 
@@ -107,17 +107,17 @@ If the last command finds no Herdr window, ask the person to open the Herdr app,
 
 ## 6. Tell the person what to do next
 
-Tell the person what fits, in their language and in a few lines. In a Git repository, they need a first commit before they start helpers. In a plain folder, remind them that all agents share their files.
+Tell the person what fits, in their language and in a few lines. In a Git repository, they need a first commit before an agent can start others. In a plain folder, remind them that all agents share their files.
 
 In the Herdr app:
 
-1. Click the project in the sidebar. To add one, click **+** beside Projects and choose the folder you want to work in.
-2. Type this first, translated, and press Enter. The button under the text box changes the coding agent.
+1. The window **Welcome to Vibest** asks for a folder and a coding agent. Change what is filled in if you want, and click **Start**. If the window does not open, click the project in the sidebar, or **+** beside Projects to add one.
+2. Type this first in the conversation that opens, translated, and press Enter.
 
    > Use Vibest to start two agents that only read this project: one finds out how it is organised, the other how to get started with it. When both have reported back, give me a short summary.
 
 3. Settings, the gear at the bottom of the sidebar, lists every layout under **Look**. One click there brings their own back, and Vibest again.
-4. If the sidebar says `Not connected to vibest`, for example after a restart of the computer, run `vibest server start` in a terminal.
+4. If the middle says **Vibest isn't running**, for example after a restart of the computer, click **Start Vibest**. If a terminal is open there, the sidebar says `Not connected to vibest` instead: run `vibest server start` in a terminal.
 
 In a terminal:
 

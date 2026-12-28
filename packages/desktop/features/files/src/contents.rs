@@ -1,6 +1,6 @@
 //! The content results in the Files list. The search field keeps the keyboard while the arrows move between lines.
 
-use rune::{El, ScrollSpec, Tx, col, row, text};
+use rune::{El, ScrollSpec, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
@@ -9,7 +9,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::{Hit, Matches};
 use vibest_ui::parts::{file_glyph, list_line, list_row};
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{BORDER_FOCUS, EDGE, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{BORDER_FOCUS, EDGE, TEXT_SM, TEXT_XS, TEXT_XS_SEMIBOLD};
 use vibest_ui::theme::Palette;
 
 use crate::{PAGE, PageId, note, tree, unread};
@@ -22,7 +22,7 @@ pub const STORIES: &[Story] = &[("files-contents", |app| {
             "deck",
             false,
         );
-        list(&hits, 1, &k, &k.ext::<Palette>(), |_, _, _| {})
+        list(&hits, 1, &k, &k.ext::<Palette>(), |_, _| {})
     });
 })];
 
@@ -43,20 +43,14 @@ pub fn view(app: &App, id: PageId, folder: &Folder, k: &Kit, p: &Palette) -> El 
     let files = &app[&PAGE][id];
     match files.page.search.as_ref().and_then(Search::result) {
         Some(Err(why)) => unread(app, folder, why, p),
-        Some(Ok(found)) => list(found, files.tree.chosen, k, p, move |app, at, tx| {
-            tree::open_hit(app, id, at, tx)
+        Some(Ok(found)) => list(found, files.tree.chosen, k, p, move |app, at| {
+            tree::open_hit(app, id, at)
         }),
         None => note("Searching files…", p),
     }
 }
 
-fn list(
-    found: &Matches,
-    chosen: usize,
-    k: &Kit,
-    p: &Palette,
-    open: impl Fn(&mut App, usize, &mut Tx) + Copy + 'static,
-) -> El {
+fn list(found: &Matches, chosen: usize, k: &Kit, p: &Palette, open: impl Fn(&mut App, usize) + Copy + 'static) -> El {
     let mut list = col()
         .key(LIST)
         .role("listbox")
@@ -92,7 +86,8 @@ fn list(
                 ),
             );
         }
-        let (found, rest) = hit.snippet.split_at(hit.end);
+        let (before, rest) = hit.snippet.split_at(hit.start);
+        let (matched, after) = rest.split_at(hit.end - hit.start);
         let words = |words: &str| text(words).color(p.foreground).font(TEXT_XS);
         let item = list_row(false, p)
             .key(key(at))
@@ -105,11 +100,16 @@ fn list(
                 row()
                     .grow(1.0)
                     .min_w(0.0)
-                    .child(words(found).truncate_head())
-                    .children((!rest.is_empty()).then(|| words(rest).truncate().grow(1.0))),
+                    .child(words(before).truncate_head())
+                    .child(
+                        row()
+                            .fill(p.terminal_selection)
+                            .child(words(matched).font(TEXT_XS_SEMIBOLD).key(format!("{}-match", key(at)))),
+                    )
+                    .children((!after.is_empty()).then(|| words(after).truncate().grow(1.0))),
             )
             .help(hit.snippet.as_str())
-            .on_press(move |app: &mut App, tx: &mut Tx| open(app, at, tx));
+            .on_press(move |app: &mut App| open(app, at));
         list = list.child(if at == chosen {
             item.outline(BORDER_FOCUS, -BORDER_FOCUS, p.ring)
         } else {

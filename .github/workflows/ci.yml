@@ -125,6 +125,7 @@ jobs:
             .gitmodules \
             packages/protocol/openapi.json \
             packages/herdr-core-sdk/schema/hc-version.json \
+            packages/plugin-harnesses/test/fixtures/harness-tools.json \
             packages/state/fixtures \
             .github/workflows/ci.yml)
           echo "Desktop files changed since $(git rev-parse "$base"):"

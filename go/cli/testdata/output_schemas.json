@@ -413,7 +413,7 @@
               },
               "optional": {
                 "type": "boolean",
-                "description": "Not running while another runtime works, so not an issue"
+                "description": "Not running, or non-default with only missing state hooks, while another runtime works; not an issue"
               },
               "fix": {
                 "type": "string"

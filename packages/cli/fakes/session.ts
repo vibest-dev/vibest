@@ -1,8 +1,11 @@
 import { compile as compileUi } from "@vibest/a2ui/compile"
 import { Agents } from "@vibest/core/agent/registry"
 import { App } from "@vibest/core/app"
+import { AttentionStore } from "@vibest/core/attention/store"
 import { AttentionUi } from "@vibest/core/attention/ui"
+import { AutomationService } from "@vibest/core/automation/service"
 import { Bus } from "@vibest/core/bus"
+import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { tempDirectory } from "@vibest/core/fakes/directory"
@@ -18,6 +21,7 @@ import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { IssueStore } from "@vibest/core/issue/store"
+import { Mcp } from "@vibest/core/mcp"
 import { type Candidate, makeHost, Plugins } from "@vibest/core/plugin"
 import type { HarnessDefinition, RuntimeDefinition } from "@vibest/core/plugin/domains"
 import { Hooks } from "@vibest/core/plugin/hooks"
@@ -40,6 +44,7 @@ import { SessionLocks } from "@vibest/core/session/locks"
 import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
+import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { WorktreeSetup } from "@vibest/core/worktree/setup"
@@ -576,12 +581,16 @@ const heldServices = Effect.gen(function* () {
   ]
 })
 
-const restartContext = Effect.gen(function* () {
-  const held = [
+const heldWithPlugins = Effect.gen(function* () {
+  return [
     ...(yield* heldServices),
     Plugins.node.replace(Layer.succeed(Plugins.Service, yield* Plugins.Service)),
     Runtimes.node.replace(Layer.succeed(Runtimes.Service, yield* Runtimes.Service)),
   ]
+})
+
+const restartContext = Effect.gen(function* () {
+  const held = yield* heldWithPlugins
 
   return yield* Layer.build(
     Layer.fresh(LayerNode.compile(LayerNode.group([Session.node, Delivery.node]), { replacements: held })),
@@ -589,6 +598,20 @@ const restartContext = Effect.gen(function* () {
 })
 
 export const restartSessions = Effect.map(restartContext, (fresh) => Context.get(fresh, Session.Service))
+
+export const restartAutomations = Effect.gen(function* () {
+  const held = [
+    ...(yield* heldWithPlugins),
+    AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
+    CodeMode.node.replace(Layer.succeed(CodeMode.Service, yield* CodeMode.Service)),
+    Mcp.node.replace(Layer.succeed(Mcp.Service, yield* Mcp.Service)),
+    ToolOutput.node.replace(Layer.succeed(ToolOutput.Service, yield* ToolOutput.Service)),
+  ]
+
+  const fresh = yield* Layer.build(Layer.fresh(LayerNode.compile(AutomationService.node, { replacements: held })))
+
+  return Context.get(fresh, AutomationService.Service)
+})
 
 export const restartDelivery = Effect.map(restartContext, (fresh) => Context.get(fresh, Delivery.Service))
 

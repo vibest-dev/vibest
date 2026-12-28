@@ -1,11 +1,11 @@
 import { ScrollHandle } from "gpui-base"
 import { type Context, type Element, View } from "gpui-kit"
-import { checking, panes, run, spaces, window } from "herdr"
+import { panes, run, spaces, window } from "herdr"
 
 import { openTopbarTabContextMenu } from "../../shared/context-menu.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
-import { followView, openSpaceNewMenu, showTabs } from "../../shared/session-ui.ts"
+import { openSpaceNewMenu, showTabs } from "../../shared/session-ui.ts"
 import { BAR_PAD, barInset } from "../../shared/sidebar-toggle.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { namedTabs } from "./named-tabs.ts"
@@ -23,10 +23,6 @@ export default class SpaceTabs extends View {
   }
 
   render(): Element {
-    if (!checking()) {
-      followView()
-    }
-
     const tree = liveLayout()
     const state = namedTabs(spaces(), panes())
     const active = state.tabs.findIndex((tab) => tab.active)

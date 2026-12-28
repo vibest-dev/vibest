@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, describe, it, vi } from "@effect/vitest"
 
 import { formatDelivery } from "../src/session.ts"
 import { Text } from "../src/text.ts"
@@ -24,6 +24,29 @@ describe("Text.cut", () => {
     }
 
     assert.strictEqual(Text.cut("a😀b", 3), "a…")
+  })
+
+  it("cuts at the same place in a host without Intl, as herdr-app is", () => {
+    const texts = [
+      "Please run this and tell me what it says",
+      "ab👨‍👩‍👧cd❤️‍🔥",
+      "a🇫🇷🇩🇪🇯🇵b",
+      "cafe\u{301} 1️⃣2️⃣ 👍🏽👍🏿",
+      "\u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}\u{11af}",
+      "请运行这个👍🏽好的",
+      "a\r\nb\r\n\r\nc\n\n",
+    ]
+
+    const cuts = () => texts.map((text) => Array.from({ length: text.length }, (_, max) => Text.cut(text, max, "")))
+    const withIntl = cuts()
+
+    vi.stubGlobal("Intl", undefined)
+
+    try {
+      assert.deepStrictEqual(cuts(), withIntl)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it("marks a first line shown alone when more lines follow", () => {

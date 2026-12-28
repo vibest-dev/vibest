@@ -370,6 +370,90 @@ describe("Automation targets", () => {
   )
 
   it.effect(
+    "an automation that only archived sessions could receive pauses without asking the user; any other pause nobody can take asks",
+    () =>
+      Effect.gen(function* () {
+        const sessionsGone = [SESSION_ID, OTHER]
+
+        const itemsAfterPause = (input: {
+          readonly action: AutomationSchema.StoredAction
+          readonly archive: ReadonlyArray<string>
+          readonly actor?: AutomationSchema.Actor
+          readonly target?: AutomationSchema.Target
+          readonly returns?: AutomationSchema.Target
+        }) =>
+          Effect.gen(function* () {
+            const harness = makeHarness({
+              missing: sessionsGone,
+              executeCode: () =>
+                Effect.succeed({
+                  outcome: "succeeded",
+                  value: {
+                    send: {
+                      prompt: "the build is done",
+                      ...(input.returns !== undefined && { target: input.returns }),
+                    },
+                  },
+                  logs: [],
+                  calls: [],
+                  storeWrites: { set: {}, delete: [] },
+                }),
+            })
+
+            return yield* Effect.gen(function* () {
+              const automation = yield* Automation.Service
+              const bus = yield* Bus.Service
+              const { sql } = yield* Database.Service
+              yield* twoProjects
+
+              const { automationId } = yield* automation.create({
+                name: "gate",
+                projectId: PROJECT_ID,
+                actor: input.actor ?? creator,
+                trigger: { type: "every", every: "1 minute" },
+                action: input.action,
+                ...(input.target !== undefined && { target: input.target }),
+              })
+
+              yield* bus.transaction(
+                Effect.forEach(input.archive, (sessionId) => bus.publish(SessionEvent.Archived, { sessionId })),
+              )
+              yield* TestClock.adjust(Duration.minutes(1))
+              assert.strictEqual((yield* automation.get(automationId)).status, "paused")
+              assert.deepStrictEqual([harness.sent, harness.ran], [[], []])
+
+              return (yield* sql`SELECT id FROM attention`).length
+            }).pipe(Effect.provide(harness.layer))
+          })
+
+        const script = { type: "code", code: "return { send: { prompt: 'the build is done' } }" } as const
+        const prompt = { type: "prompt", prompt: "go" } as const
+        const toOther = sendTarget(OTHER)
+        const agent = { type: "run", agent: "general" } as const
+
+        assert.deepStrictEqual(
+          yield* Effect.all({
+            script: itemsAfterPause({ action: script, archive: [SESSION_ID] }),
+            prompt: itemsAfterPause({ action: prompt, archive: [SESSION_ID] }),
+            promptToArchived: itemsAfterPause({ action: prompt, archive: sessionsGone, target: toOther }),
+            scriptToArchived: itemsAfterPause({ action: script, archive: sessionsGone, returns: toOther }),
+          }),
+          { script: 0, prompt: 0, promptToArchived: 0, scriptToArchived: 0 },
+        )
+        assert.deepStrictEqual(
+          yield* Effect.all({
+            creatorNotArchived: itemsAfterPause({ action: prompt, archive: [] }),
+            targetNotArchived: itemsAfterPause({ action: prompt, archive: [SESSION_ID], target: toOther }),
+            scriptTargetNotArchived: itemsAfterPause({ action: script, archive: [SESSION_ID], returns: toOther }),
+            scriptStartsAgent: itemsAfterPause({ action: script, archive: [SESSION_ID], returns: agent }),
+            byUser: itemsAfterPause({ action: prompt, archive: [OTHER], actor: { type: "user" }, target: toOther }),
+          }),
+          { creatorNotArchived: 1, targetNotArchived: 1, scriptTargetNotArchived: 1, scriptStartsAgent: 1, byUser: 1 },
+        )
+      }),
+  )
+
+  it.effect(
     "a unique local session prefix is kept as given and delivery, update and a previously saved target send the session id it resolved to",
     () =>
       Effect.gen(function* () {

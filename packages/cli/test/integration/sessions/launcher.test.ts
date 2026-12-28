@@ -1,7 +1,7 @@
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { test } from "@vibest/cli/fakes/sessions-helpers"
+import { runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { harnessIdOf, terminalOf } from "@vibest/core/database/rows"
 import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
@@ -222,7 +222,7 @@ describe.concurrent("Launcher project near-terminal", () => {
   )
 
   test(
-    "SessionLaunch.launch starts the harness with the PATH Harness found its binary on",
+    "SessionLaunch.launch starts the harness with the PATH Harness found its binary on, in a terminal with oh-my-zsh's update question switched off",
     Effect.gen(function* () {
       const entry = yield* SessionLaunch.Service
       const fake = yield* FakeRuntime
@@ -245,6 +245,8 @@ describe.concurrent("Launcher project near-terminal", () => {
       const started = (yield* fake.callsTo("run")).at(-1)
       assert.include(started?.argv ?? [], "pi")
       assert.include(started?.env ?? [], `PATH=${yield* (yield* Harness.Service).path}`)
+      const [opened] = yield* fake.callsTo("open")
+      assert.strictEqual(opened?.env.DISABLE_AUTO_UPDATE, "true")
     }),
   )
 
@@ -707,6 +709,15 @@ describe.concurrent("Launcher project near-terminal", () => {
       const childOpen = (yield* fake.callsTo("open")).at(-1)
       assert.strictEqual(childOpen?.parent, creatorTerminal.id)
       assert.strictEqual(childOpen?.near, creatorTerminal.id)
+    }),
+  )
+
+  test(
+    "an agent's terminal opens with oh-my-zsh's update question switched off",
+    Effect.gen(function* () {
+      yield* runWorking(yield* makeRepository)
+      const [opened] = yield* (yield* FakeRuntime).callsTo("open")
+      assert.strictEqual(opened?.env.DISABLE_AUTO_UPDATE, "true")
     }),
   )
 })

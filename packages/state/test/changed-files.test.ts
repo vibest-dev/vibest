@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { changedFiles, newFileStat } from "../src/changed-files.ts"
+import { changedFiles, lineCounts, newFileStat } from "../src/changed-files.ts"
 
 describe("changed files", () => {
   it("joins the diff against the base with untracked files", () => {
@@ -19,6 +19,14 @@ describe("changed files", () => {
       ["old.ts", "D", 0, 7, false],
       ["src/a.ts", "M", 3, 1, false],
       ["src/b.ts", "A", 5, 0, false],
+    ])
+  })
+
+  it("reads the lines of many new files from one listing, whatever their names hold", () => {
+    expect([...lineCounts("/dev/null:0\nnotes.md:12\na b/new\nline:3:1\n")]).toEqual([
+      ["/dev/null", 0],
+      ["notes.md", 12],
+      ["a b/new\nline:3", 1],
     ])
   })
 })

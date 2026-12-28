@@ -3,7 +3,7 @@ import { githubPull, type PullState } from "./github-pull.ts"
 import {
   ghFailed,
   type GitHubState,
-  OFFLINE,
+  NO_ANSWER,
   PROGRESS_LABELS,
   type PullDetail,
   pullState,
@@ -214,8 +214,6 @@ const pullNext = (now: NextRepository, pull: PullDetail): PullNext | null => {
 
   const { id, headRefOid, mergeable, mergeStateStatus, reviewDecision } = now.pullRequest
 
-  if (pull.state === "draft") return { kind: "do", act: ready(id) }
-
   const ask = (label: string, words: string): PullNext => ({ kind: "ask", errand: pullErrand(now, pull, label, words) })
 
   if (mergeable === "CONFLICTING")
@@ -225,6 +223,8 @@ const pullNext = (now: NextRepository, pull: PullDetail): PullNext | null => {
 
   if (failing.length > 0)
     return ask("Fix the failing checks", `Fix the failing checks (${failing.join(", ")}) of ${pull.url}`)
+
+  if (pull.state === "draft") return { kind: "do", act: ready(id) }
 
   if (pull.checks.some((check) => check.state === "pending")) return wait(PROGRESS_LABELS.checksRunning)
 
@@ -292,7 +292,7 @@ export const ghRefused = (code: number, stderr: string, machine: string | null):
   const what = ghFailed(code, stderr, machine)
   const why = /^gh: ([^]*)$/.exec(stderr.trim())?.[1]
 
-  return why !== undefined && what === OFFLINE ? why : what
+  return why !== undefined && what === NO_ANSWER ? why : what
 }
 
 const holding = (folders: readonly string[], folder: string): string | undefined =>

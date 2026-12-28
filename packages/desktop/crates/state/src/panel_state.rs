@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
+use crate::identity::ProjectKey;
 use crate::panel_tabs::{PanelFile, PanelTab, open_tabs};
 use crate::pulls::PullState;
 use crate::split_layout::SplitLayout;
@@ -144,6 +145,9 @@ pub struct PanelState {
     pub flipped: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub changes_list_hidden: bool,
+    /// Whether it was given the tab Attention. One that was saved before there was that tab gets it once.
+    #[serde(default)]
+    pub attention_added: bool,
 }
 
 impl Default for PanelState {
@@ -163,11 +167,12 @@ impl Default for PanelState {
             issues_view: IssuesView::Board,
             flipped: vec![],
             changes_list_hidden: false,
+            attention_added: true,
         }
     }
 }
 
-pub type Panels = BTreeMap<String, PanelState>;
+pub type Panels = BTreeMap<ProjectKey, PanelState>;
 
 pub fn panel_child(active: &PanelItem) -> PanelTab {
     match active {
@@ -181,7 +186,7 @@ pub fn panel_child(active: &PanelItem) -> PanelTab {
     }
 }
 
-pub fn project_panel<'a>(panels: &'a Panels, key: &str, has_repositories: bool) -> &'a PanelState {
+pub fn project_panel<'a>(panels: &'a Panels, key: Option<&ProjectKey>, has_repositories: bool) -> &'a PanelState {
     use std::sync::LazyLock;
     static PLAIN: LazyLock<PanelState> = LazyLock::new(PanelState::default);
     static REPO: LazyLock<PanelState> = LazyLock::new(|| {
@@ -189,8 +194,7 @@ pub fn project_panel<'a>(panels: &'a Panels, key: &str, has_repositories: bool) 
         panel.focused_mut().tabs.push(PanelItem::Tab(PanelTab::Prs));
         panel
     });
-    panels
-        .get(key)
+    key.and_then(|key| panels.get(key))
         .unwrap_or_else(|| if has_repositories { &REPO } else { &PLAIN })
 }
 
@@ -200,6 +204,18 @@ impl PanelState {
     }
     pub fn focused_mut(&mut self) -> &mut Place {
         self.layout.focused_mut()
+    }
+
+    /// Puts the tab Attention after Overview, the first time alone: closed, it stays closed.
+    pub fn add_attention(&mut self) {
+        let tab = PanelItem::Tab(PanelTab::Attention);
+        if std::mem::replace(&mut self.attention_added, true) || self.layout.place_of(&tab).is_some() {
+            return;
+        }
+        if let Some(place) = self.layout.places.values_mut().find(|place| place.pinned()) {
+            place.tabs.insert(1, tab);
+            place.selected += usize::from(place.selected > 0);
+        }
     }
 
     fn previews(&self, item: &PanelItem) -> bool {

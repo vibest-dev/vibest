@@ -4,6 +4,7 @@ import type { ActionBy } from "@vibest/schema/guided-error"
 import type { HarnessInfo, Session } from "@vibest/schema/session"
 
 import { harnessChanged, harnessesConnected, withoutHarnessList } from "./harness-list.ts"
+import { isLive } from "./session-archive.ts"
 import { turnReplyOf } from "./turn-replies.ts"
 import {
   type HarnessList,
@@ -51,14 +52,18 @@ export interface WatchFrame {
   readonly exit?: object
 }
 
-export interface Lists {
+export interface Rows {
   readonly projects: readonly WireProject[]
   readonly sessions: readonly WireSession[]
+}
+
+export interface Details {
   readonly statuses: readonly WireStatus[]
   readonly harnesses: readonly HarnessInfo[]
   readonly localKind?: EnvironmentKind | null
-  readonly peer?: VibestEnvironment
 }
+
+export interface Lists extends Rows, Details {}
 
 export const RECONNECTING = "Reconnecting to vibest…"
 
@@ -211,27 +216,47 @@ export const withInventory = (
   }
 }
 
-const gone = (s: WireSession): boolean => s.state === "stopped" || s.state === "archived"
+export const withMachines = (state: WatchedState, listed: readonly VibestEnvironment[]): WatchedState => ({
+  ...state,
+  environments: state.environments.map((e) => {
+    const now = listed.find((each) => each.environmentId === e.environmentId)
 
-export const applyLists = (state: WatchedState, where: string, lists: Lists, now: number): WatchedState => {
+    return now === undefined ? e : { ...e, here: now.here }
+  }),
+})
+
+const ended = (s: WireSession): boolean => s.state === "stopped" || s.state === "archived"
+
+const startsAgain = (before: WireSession | undefined, now: WireSession): boolean =>
+  before !== undefined &&
+  (before.state === "queued" || !isLive({ session: before })) &&
+  before.execution?.executionId === now.execution?.executionId
+
+const leaves = (before: WireSession | undefined, now: WireSession): boolean =>
+  ended(now) || (!isLive({ session: now }) && !startsAgain(before, now))
+
+const applyRows = (state: WatchedState, where: string, rows: Rows, now: number): WatchedState => {
   const kept = withoutEnvironment(state, where)
-  const peer = lists.peer
   const before = (s: WireSession) => state.sessions.find(matching(s))
 
-  const sessions = lists.sessions
-    .filter((s) => !gone(s))
-    .reduce((all, s) => upsertSession(all, session(s, state.localEnvironmentId, before(s))), kept.sessions)
-
   return {
-    ...harnessesConnected(kept, where, lists.harnesses),
-    projects: lists.projects.reduce((all, p) => upsertProject(all, project(p, where, now)), kept.projects),
-    sessions: lists.statuses.reduce(withStatus, sessions),
-    ...(peer && {
-      environments: state.environments.map((e) => (e.environmentId === where ? { ...e, here: peer.here } : e)),
-    }),
-    ...(where === state.localEnvironmentId && { localKind: lists.localKind ?? null, note: "" }),
+    ...kept,
+    projects: rows.projects.reduce((all, p) => upsertProject(all, project(p, where, now)), kept.projects),
+    sessions: rows.sessions
+      .filter((s) => !ended(s))
+      .reduce((all, s) => upsertSession(all, session(s, state.localEnvironmentId, before(s))), kept.sessions),
+    ...(where === state.localEnvironmentId && { note: "" }),
   }
 }
+
+const applyDetails = (state: WatchedState, where: string, details: Details): WatchedState => ({
+  ...harnessesConnected(state, where, details.harnesses),
+  sessions: details.statuses.reduce(withStatus, state.sessions),
+  ...(where === state.localEnvironmentId && { localKind: details.localKind ?? null }),
+})
+
+export const applyLists = (state: WatchedState, where: string, lists: Lists, now: number): WatchedState =>
+  applyDetails(applyRows(state, where, lists, now), where, lists)
 
 const apply: Handlers = {
   "project.updated": (state, event, now) => ({
@@ -240,13 +265,15 @@ const apply: Handlers = {
   }),
   "session.updated": (state, event) => {
     const s = event.data.session
+    const before = state.sessions.find(matching(s))
+    const gone = leaves(before?.session, s)
 
     return {
       ...state,
-      ...(gone(s) && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
-      sessions: gone(s)
+      ...(gone && { pastSessionEvents: pastSessionEvents(state, s, event.eventId) }),
+      sessions: gone
         ? state.sessions.filter((each) => !matching(s)(each))
-        : upsertSession(state.sessions, session(s, state.localEnvironmentId, state.sessions.find(matching(s)))),
+        : upsertSession(state.sessions, session(s, state.localEnvironmentId, before)),
     }
   },
   "session.status": (state, event) => ({ ...state, sessions: withStatus(state.sessions, event.data.status) }),
@@ -322,12 +349,12 @@ export interface Arrival {
 }
 
 export class ListOrder {
-  held = new Map<string, { readonly id: number; readonly events: Item[] }>()
+  held = new Map<string, { readonly id: number; readonly events: Item[]; shown: boolean }>()
   count = 0
 
   begin(environmentId: string): ListRead {
     this.count += 1
-    this.held.set(environmentId, { id: this.count, events: [] })
+    this.held.set(environmentId, { id: this.count, events: [], shown: false })
 
     return { environmentId, id: this.count }
   }
@@ -352,11 +379,21 @@ export class ListOrder {
 
     held.events.push(event)
 
-    return { apply: [], read: null }
+    return { apply: held.shown ? [event] : [], read: null }
   }
 
   current(read: ListRead): boolean {
     return this.held.get(read.environmentId)?.id === read.id
+  }
+
+  show(read: ListRead): readonly Item[] | null {
+    const held = this.held.get(read.environmentId)
+
+    if (held?.id !== read.id) return null
+
+    held.shown = true
+
+    return held.events
   }
 
   settle(read: ListRead): readonly Item[] | null {
@@ -370,8 +407,22 @@ export class ListOrder {
   }
 }
 
+const replayed = (state: WatchedState, held: readonly Item[], now: number): WatchedState =>
+  held.reduce((next, event) => applyEvent(next, event, now), state)
+
 export const listsRead = (state: WatchedState, read: ListRead, lists: Lists, held: readonly Item[], now: number) =>
-  held.reduce((next, event) => applyEvent(next, event, now), applyLists(state, read.environmentId, lists, now))
+  replayed(applyLists(state, read.environmentId, lists, now), held, now)
+
+export const rowsRead = (state: WatchedState, read: ListRead, rows: Rows, held: readonly Item[], now: number) =>
+  replayed(applyRows(state, read.environmentId, rows, now), held, now)
+
+export const detailsRead = (
+  state: WatchedState,
+  read: ListRead,
+  details: Details,
+  held: readonly Item[],
+  now: number,
+) => replayed(applyDetails(state, read.environmentId, details), held, now)
 
 export interface Published extends Pick<WatchedState, "harnesses" | "issues" | "replies"> {
   readonly view: string

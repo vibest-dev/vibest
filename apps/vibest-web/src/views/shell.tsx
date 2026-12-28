@@ -1,6 +1,6 @@
 import { Link, Outlet, useMatches } from "@tanstack/react-router"
 import { useLive } from "@vibest/app-api/context"
-import { otherEnvironments, type ProjectGroup } from "@vibest/state/project-groups"
+import { fullName, otherEnvironments, type ProjectGroup } from "@vibest/state/project-groups"
 import { projectMark } from "@vibest/state/project-mark"
 import { projectStatus } from "@vibest/state/project-status"
 import { limitText } from "@vibest/state/usage"
@@ -60,8 +60,8 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: Current
         onClick={() => setOpenMobile(false)}
         render={<Link to="/p/$project" {...projectLink(member)} />}
       >
-        <ColorDot color={projectMark(group.label).color} />
-        <span>{group.label}</span>
+        <ColorDot color={projectMark(group.name).color} />
+        <span>{fullName(group)}</span>
       </SidebarMenuButton>
       {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (
         <SidebarMenuBadge>

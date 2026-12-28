@@ -10,7 +10,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::start::branch_task;
 use vibest_ui::icons;
-use vibest_ui::parts::menu_note;
+use vibest_ui::parts::{icon_place, menu_note};
 use vibest_ui::style::{
     BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER,
     TEXT_SM_MEDIUM, TEXT_XS,
@@ -20,6 +20,8 @@ use vibest_ui::theme::Palette;
 use crate::{CHANGES, Changes, note, with_page};
 
 const MENU: &str = "changes-branches";
+/// So much sooner than the conversation its branch gives way.
+const BRANCH_SHRINK: f32 = 1000.0;
 
 /// Says which branch is on screen, and opens the menu.
 pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
@@ -29,7 +31,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
     let title = shown.map_or("Branch", |option| option.title.as_deref().unwrap_or(&option.name));
     let name = shown.filter(|option| option.title.is_some()).map(|option| {
         let name = text(option.name.as_str()).font(TEXT_XS).color(p.muted_foreground);
-        name.truncate().shrink().min_w(0.0)
+        name.truncate().shrink_by(BRANCH_SHRINK).min_w(0.0)
     });
     let title_text = text(title).font(TEXT_SM_MEDIUM).color(p.foreground);
     let button = row()
@@ -44,7 +46,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
         .center_y()
         .radius(BUTTON_XS_ROUNDED)
         .hover_fill(p.accent)
-        .child(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground))
+        .child(icon_place(icon(&icons::GIT_BRANCH, SIZE_ICON_SM).color(p.muted_foreground)).mr(INLINE_GAP_TIGHT))
         .child(title_text.truncate().shrink().min_w(0.0))
         .children(name)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
@@ -59,6 +61,8 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
             }
         })
         .build_trigger(k)
+        .shrink()
+        .min_w(0.0)
 }
 
 /// The worktrees and branches that can be shown.

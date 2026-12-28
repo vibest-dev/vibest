@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { writeCodeFile } from "@vibest/cli/fakes/fakes"
-import { A_ENTRY, failureTag, repoStack } from "@vibest/cli/fakes/machines-fakes"
+import { A_ENTRY, entryOn, failureTag, repoStack } from "@vibest/cli/fakes/machines-fakes"
 import { newUuid } from "@vibest/core/fakes/ids"
 import { Effect } from "effect"
 
@@ -61,6 +61,29 @@ describe("a session forwarded from another environment gets B's rules for a sess
       const refused = yield* Effect.flip((yield* b.as(a, b.project))(open))
       assert.include(refused.message, `session ${A_ENTRY} runs in another environment`)
       assert.isNull((yield* (yield* b.as(a, b.project, "user"))(open)).sessionId)
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  )
+
+  it.effect("only the user acts on an item without its project, and a project that is named must be the item's", () =>
+    Effect.gen(function* () {
+      const b = yield* peerB
+      const a = newUuid()
+      const { asEntry } = yield* entryOn(b)
+
+      const { attentionId } = yield* asEntry(
+        b.raw["server.attention"]["attention.open"]({ headers: {}, payload: { summary: "a or b?" } }),
+      )
+
+      const resolve = b.raw["server.attention"]["attention.resolve"]({ headers: {}, payload: { attentionId } })
+      const refused = yield* Effect.flip((yield* b.as(a, ""))(resolve))
+      assert.strictEqual(refused._tag, "Forbidden")
+      assert.include(refused.message, "attention.resolve acts on a project")
+
+      const other = yield* b.db.project.createProject("/elsewhere", [])
+      const mismatched = yield* Effect.flip((yield* b.as(a, other, "user"))(resolve))
+      assert.strictEqual(mismatched._tag, "AttentionNotFound")
+
+      assert.isNotNull((yield* (yield* b.as(a, "", "user"))(resolve)).data[0]?.resolvedAt)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

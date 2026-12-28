@@ -6,7 +6,7 @@ use rune_kit::{Kit, MarkdownStyle};
 
 pub use crate::tokens::*;
 
-/// Around the window's panes, and between two of them.
+/// Inside a pane. Its frame is separate.
 pub const GAP: f32 = SPACING_2;
 pub const EDGE: f32 = SPACING_2;
 
@@ -16,6 +16,11 @@ pub const INLINE_GAP_TIGHT: f32 = SPACING_1;
 
 /// How far the buttons of the row at the top of a pane are from the pane's edge.
 pub const BAR_PAD: f32 = SPACING_1_5;
+
+pub const TEXT_XS_SEMIBOLD: TextStyle = TextStyle {
+    weight: TEXT_BASE_SEMIBOLD.weight,
+    ..TEXT_XS
+};
 
 /// How Markdown looks, wherever it stands. What is bold in it is as bold as a heading: Rune's own goes to 670, which is
 /// heavy to read, Chinese most of all.

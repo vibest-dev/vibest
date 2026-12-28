@@ -32,7 +32,7 @@ export const iconButton = (
     .items_center()
     .justify_center()
     .rounded(RADIUS)
-    .when(on, (el) => el.bg(t.selected))
+    .when(on, (el) => el.bg(t.border))
     .text_color(on ? t.foreground : t.muted)
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
     .cursor_pointer()

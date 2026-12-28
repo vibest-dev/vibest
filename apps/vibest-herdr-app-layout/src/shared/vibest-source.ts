@@ -4,6 +4,7 @@ import type { Project } from "@vibest/schema/project"
 import { projectNotesPath } from "@vibest/schema/project-folder"
 import type { OpenRequest } from "@vibest/state/asked"
 import type { HubAutomation } from "@vibest/state/automations"
+import { earlierConversations } from "@vibest/state/earlier"
 import type { VibestIssue, VibestIssueStatus } from "@vibest/state/project-focus"
 import { withRemoteHelpers } from "@vibest/state/project-groups"
 import type { StartIssue } from "@vibest/state/project-page"
@@ -14,7 +15,7 @@ import {
   type SessionReply,
   type VibestState,
 } from "@vibest/state/vibest-model"
-import { harnessListsOf, issuesOf, placed, repliesOf, viewOf } from "@vibest/state/watch-state"
+import { harnessListsOf, issuesOf, placed, repliesOf, type Rows, viewOf } from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile, setShared, shared, terminals } from "herdr"
 
@@ -130,12 +131,8 @@ export const archiveSession = async (
   payload: Payload<"session.archive"> = {},
 ) => call("session.archive", { params: { sessionId }, payload, environmentId })
 
-export const earlierSessions = (projectId: string, environmentId: string, limit: number, cursor?: string) =>
-  call("session.list", {
-    query: { stopped: "true", archived: "false", limit: String(limit), cursor },
-    projectId,
-    environmentId,
-  })
+export const everTalked = async (): Promise<boolean> =>
+  ((await call("session.list", { query: { allProjects: "true", stopped: "true", limit: "1" } }))?.data.length ?? 0) > 0
 
 export const createIssue = async (projectId: string, environmentId: string, title: string) =>
   call("issue.create", { payload: { title }, projectId, environmentId })
@@ -201,7 +198,7 @@ export const attentionUi = async (
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly info: Project.Folder | null
-  readonly notes: string | null
+  readonly notes: string | null | undefined
 }
 
 interface Page<T> {
@@ -232,7 +229,9 @@ export const worktreeOwners = async (projectId: string, environmentId: string) =
 
   return (
     page?.data.flatMap((project) =>
-      project.worktrees.flatMap((tree) => tree.sessions.map((s) => ({ directory: tree.path, title: s.title }))),
+      project.worktrees.flatMap((tree) =>
+        tree.sessions.map((s) => ({ sessionId: s.sessionId, directory: tree.path, title: s.title })),
+      ),
     ) ?? []
   )
 }
@@ -253,15 +252,32 @@ export const projectSnapshot = async (
     call("project.current", { projectId, environmentId }),
   ])
 
+  const directory = info?.directory
+
   const notes =
-    info === null || machine === undefined
-      ? null
-      : await readTextFile(projectNotesPath(info.directory), { on: machine })
+    machine === undefined || directory === undefined
+      ? undefined
+      : await readTextFile(projectNotesPath(directory), { on: machine })
 
   return { issues, info, notes }
 }
 
 const LIMIT = "500"
+
+export const projectEarlier = async (projectId: string, environmentId: string) => {
+  const sessions = (stopped?: "true") =>
+    everyPage((cursor) =>
+      call("session.list", {
+        query: { stopped, archived: "false", limit: LIMIT, cursor },
+        projectId,
+        environmentId,
+      }),
+    )
+
+  const [all, running] = await Promise.all([sessions("true"), sessions()])
+
+  return earlierConversations(all, running, environmentId)
+}
 
 export type AutomationStep = "pause" | "resume" | "run"
 
@@ -273,12 +289,20 @@ export const stepAutomation = async (step: AutomationStep, { automationId, envir
   else await call("automation.runNow", request)
 }
 
-const lists = async (environmentId: string, local: boolean, known: readonly OpenRequest[]): Promise<FeedLists> => {
-  const [projects, sessions, statuses, harnesses, ping, attention, automations] = await Promise.all([
+const rows = async (environmentId: string): Promise<Rows> => {
+  const [projects, sessions] = await Promise.all([
     everyPage((cursor) => call("project.list", { query: { limit: LIMIT, cursor }, environmentId })),
     everyPage((cursor) =>
       call("session.list", { query: { allProjects: "true", limit: LIMIT, cursor }, environmentId }),
     ),
+  ])
+
+  return { projects, sessions }
+}
+
+const lists: FeedHost["lists"] = async (environmentId, local, known, listed): Promise<FeedLists> => {
+  const [{ sessions }, statuses, harnesses, ping, attention, automations] = await Promise.all([
+    listed,
     call("session.status", { environmentId }),
     call("harness.list", { environmentId }),
     local ? call("server.ping") : undefined,
@@ -287,8 +311,6 @@ const lists = async (environmentId: string, local: boolean, known: readonly Open
   ])
 
   return {
-    projects,
-    sessions,
     statuses: Object.values(statuses ?? {}),
     requests: await openRequests(environmentId, sessions, Object.values(statuses ?? {}), sessionRequests, known),
     harnesses: harnesses?.data ?? [],
@@ -313,6 +335,7 @@ const host: FeedHost = {
 
     return inventory
   },
+  rows,
   lists,
 }
 
@@ -326,7 +349,7 @@ export class SharedVibestState {
   repliesRaw = ""
   replyList: readonly SessionReply[] = []
 
-  get state(): VibestState {
+  get listed(): VibestState {
     const raw = String(shared(STATE) ?? "")
 
     if (raw !== this.raw) {
@@ -334,7 +357,11 @@ export class SharedVibestState {
       this.value = leadingInHc(withRemoteHelpers(viewOf(raw, CONNECTING)))
     }
 
-    return placed(this.value, sessionTerminals())
+    return this.value
+  }
+
+  get state(): VibestState {
+    return placed(this.listed, sessionTerminals())
   }
 
   get harnesses(): readonly HarnessList[] {

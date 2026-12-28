@@ -75,6 +75,13 @@ func statusLine(status int) string {
 
 func startScriptedServer(t *testing.T, dir string, handler scriptedHandler) string {
 	t.Helper()
+	return startRequestServer(t, dir, func(request testkit.Request) (int, string) {
+		return handler(request.Method, request.Route, request.Body)
+	})
+}
+
+func startRequestServer(t *testing.T, dir string, handler func(testkit.Request) (int, string)) string {
+	t.Helper()
 	socket := filepath.Join(dir, "vibest.sock")
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
@@ -98,7 +105,7 @@ func startScriptedServer(t *testing.T, dir string, handler scriptedHandler) stri
 					_ = testkit.WriteJSONResponse(conn, "200 OK", `{"projectId":"prj_1","directory":"/repo/root","archivedAt":null,"repositories":[]}`)
 					return
 				}
-				status, payload := handler(request.Method, request.Route, request.Body)
+				status, payload := handler(request)
 				_ = testkit.WriteJSONResponse(conn, statusLine(status), payload)
 			}()
 		}

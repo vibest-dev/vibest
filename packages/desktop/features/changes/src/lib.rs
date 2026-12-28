@@ -33,7 +33,7 @@ use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::tile::picture;
+use vibest_ui::tile::Arriving;
 
 /// The buttons at the lower edge of the page.
 const FOOT: &str = "changes-foot";
@@ -43,8 +43,9 @@ pub(crate) struct Changes {
     page: ChangesPage,
     /// The diff of the open file.
     diff: diff::Shown,
-    /// The open file when it is a picture, and the version of the page's that it was made from.
+    /// The file on screen when it is a picture, and the version of the page's that it was made from.
     picture: (u64, Option<Image>),
+    arriving: Option<Arriving>,
     folded: HashSet<GroupKind>,
     list_width: ListWidth,
     branches: MenuState,
@@ -71,11 +72,12 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &Store) -> 
         page.keep(&mut app[&STORE]);
     }
     if let Some(open) = page.picture().filter(|open| open.version() != app[&CHANGES].picture.0) {
-        let image = match open.content() {
-            Content::Image(bytes) => picture(app, bytes.clone()),
+        let version = open.version();
+        let arrived = match open.content() {
+            Content::Image(_) => app[&CHANGES].arriving.take(),
             _ => None,
         };
-        app[&CHANGES].picture = (open.version(), image);
+        app[&CHANGES].picture = (version, arrived.and_then(|arrived| arrived.image));
     }
     let changes = &mut app[&CHANGES];
     changes.comments.follow(&page);
@@ -83,6 +85,24 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &Store) -> 
     changes.diff.annotate(comments::annotations(&page, &changes.diff));
     changes.page = page;
     said
+}
+
+/// Lets a picture that was read on screen once it is decoded.
+fn decode(app: &mut App) -> bool {
+    let changes = &app[&CHANGES];
+    let Some(bytes) = changes.page.undecoded().cloned() else {
+        return false;
+    };
+    let started = changes.arriving.clone().filter(|arriving| arriving.is_of(&bytes));
+    let arriving = started.unwrap_or_else(|| {
+        let arriving = Arriving::new(app, bytes);
+        app[&CHANGES].arriving = Some(arriving.clone());
+        arriving
+    });
+    if arriving.is_ready() {
+        with_page(app, |page, _| page.decoded());
+    }
+    arriving.is_ready()
 }
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
@@ -119,7 +139,8 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             }
         }
     }
-    comments::reveal(app, tx) || has_news
+    let is_decoded = decode(app);
+    comments::reveal(app, tx) || has_news || is_decoded
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -164,10 +185,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let narrow = narrow(cx, "changes", true);
     let shown = if narrow && has_list(app) {
-        list::view(rows, true, &k)
+        list::view(changes, rows, true, &k)
     } else {
         let diff = diff::view(app, &k, &p).key("changes-diff");
-        let list = has_list(app).then(|| list::view(rows, false, &k));
+        let list = has_list(app).then(|| list::view(changes, rows, false, &k));
         beside(diff, list, "changes-list-edge", changes.list_width, |app| {
             &mut app[&CHANGES].list_width
         })
@@ -177,14 +198,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// Whether the files are beside the diff. They cannot be hidden while none of them is open.
 fn has_list(app: &App) -> bool {
-    app[&CHANGES].page.open().is_none() || !app[&STORE].panel().changes_list_hidden
+    app[&CHANGES].page.shown().is_none() || !app[&STORE].panel().changes_list_hidden
 }
 
 fn header(app: &App, k: &Kit, p: &Palette) -> El {
     let changes = &app[&CHANGES];
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh changes", false)
         .on_press(|app: &mut App| with_page(app, ChangesPage::refresh));
-    let toggle = changes.page.open().map(|_| {
+    let toggle = changes.page.shown().map(|_| {
         list_button(has_list(app))
             .on_press(|app: &mut App| {
                 app[&STORE].change_panel(|panel| panel.changes_list_hidden = !panel.changes_list_hidden);

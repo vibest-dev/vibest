@@ -181,7 +181,7 @@ pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
         card.child(setting(app, row, k))
             .children((at + 1 < count).then(|| rule(BORDER_LINE, p.border)))
     });
-    let title = section_label(title, p.muted_foreground).px(0.0);
+    let title = section_label(title, p.muted_foreground).px(SPACING_3);
     col().w_full().gap(SECTION_GAP).child(title).child(card)
 }
 

@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use vibest_state::identity::Field;
 
 use rune::{Cx, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::diff;
@@ -23,13 +24,12 @@ use vibest_state::asked::{Ask, Offer, Question, Reply, asked as said, fill, kind
 use vibest_ui::parts::{icon_button, pill};
 use vibest_ui::prose::{readable, selectable};
 use vibest_ui::style::{
-    BUTTON_XS_PADDING, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2,
-    SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CARD_ROUNDED, INLINE_GAP, RADIUS_XL, SIZE_ICON, SIZE_READ, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
+    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
-use crate::asking;
 use crate::field::{self, DRAFTS};
 use crate::line::markdown;
 use crate::step::{DIFF_MAX, output};
@@ -43,9 +43,9 @@ pub static CARDS: Slot<Cards> = Slot::new();
 #[derive(Default)]
 pub struct Cards {
     /// The card of each pane whose agent asks something.
-    open: HashMap<String, Card>,
+    open: HashMap<Field, Card>,
     /// The pane whose plan is read.
-    plan: Option<String>,
+    plan: Option<Field>,
 }
 
 /// A request, with what the person chose and wrote for it.
@@ -76,12 +76,12 @@ pub fn register(app: &mut Builder) {
 }
 
 /// The key of the card, which takes the keyboard.
-pub fn key(pane: &str) -> String {
+pub fn key(pane: &Field) -> String {
     format!("chat-request-{pane}")
 }
 
 /// The key of what Tab goes to from the field: the first choice of a question, else the card, where Enter is a yes.
-pub fn entry(app: &App, pane: &str) -> String {
+pub fn entry(app: &App, pane: &Field) -> String {
     let card = app[&CARDS].open.get(pane);
     let has_choice = |card: &Card| {
         let questions = card.ask.questions();
@@ -97,24 +97,22 @@ pub fn entry(app: &App, pane: &str) -> String {
 
 /// Keeps the card of the oldest request; what was written for one that is gone goes with it. Whether something changed,
 /// and the words of the page Attention for a request that was answered elsewhere.
-pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> (bool, Option<String>) {
-    let asks = match asking::pane_at(pane) {
-        Some(at) => app[&STORE].all_asked(at),
-        None => match app[&STORE].chat(pane) {
-            Some(chat) => &chat.asks,
-            None => return (false, None),
-        },
+pub fn follow(app: &mut App, pane: &Field, tx: &mut Tx) -> (bool, Option<String>) {
+    let asks = match pane {
+        Field::Answer { row } => app[&STORE].still_asked(row),
+        Field::Start { .. } => return (false, None),
+        Field::Message { row } => app[&STORE].all_asked(row),
     };
     let (many, old) = (asks.len(), app[&CARDS].open.get(pane));
     let is_same = old.map(|card| card.ask.id()) == asks.first().map(Ask::id);
     if is_same && old.is_none_or(|card| card.many == many) {
         return (false, None);
     }
-    let is_attention = asking::pane_at(pane).is_some();
+    let is_attention = matches!(pane, Field::Answer { .. });
     // How the answer of this page fared: None when it sent none, or it did not get through.
-    let sent = asking::pane_at(pane)
-        .zip(old)
-        .and_then(|(at, old)| app[&STORE].replied(at, old.ask.id()));
+    let sent = old
+        .filter(|_| is_attention)
+        .and_then(|old| app[&STORE].replied(pane, old.ask.id()));
     // What becomes of the words is known once the answer has arrived or not.
     if !is_same && sent == Some(false) {
         return (false, None);
@@ -163,17 +161,17 @@ pub fn follow(app: &mut App, pane: &str, tx: &mut Tx) -> (bool, Option<String>) 
 }
 
 /// Closes the card of a pane whose conversation is gone.
-pub fn let_go(app: &mut App, pane: &str) {
+pub fn let_go(app: &mut App, pane: &Field) {
     let cards = &mut app[&CARDS];
     cards.open.remove(pane);
     cards.plan.take_if(|plan| plan == pane);
 }
 
 /// Shows the card of this request, for the stories.
-pub fn put(app: &mut App, pane: &str, ask: Ask, many: usize) {
+pub fn put(app: &mut App, pane: &Field, ask: Ask, many: usize) {
     let mut card = Card::new(ask);
     card.many = many;
-    app[&CARDS].open.insert(pane.into(), card);
+    app[&CARDS].open.insert(pane.clone(), card);
 }
 
 impl Card {
@@ -331,16 +329,16 @@ fn read(blocks: &[Block], lines: &mut Vec<String>) {
 }
 
 /// Sends an answer, with which these words of the field went.
-fn reply(app: &mut App, pane: &str, reply: Reply, said: Option<String>) {
+fn reply(app: &mut App, pane: &Field, reply: Reply, said: Option<String>) {
     if let Some(card) = app[&CARDS].open.get_mut(pane) {
         card.said = said;
         let id = card.ask.id().to_owned();
-        app[&STORE].reply(asking::pane_at(pane).unwrap_or(pane), &id, reply);
+        app[&STORE].reply(pane, &id, reply);
     }
 }
 
 /// What the field under the card asks for while its words are the answer; None when the agent takes none.
-pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
+pub fn takes_words(app: &App, pane: &Field) -> Option<&'static str> {
     let card = app[&CARDS].open.get(pane)?;
     if app[&DRAFTS].by_pane.get(pane).is_some_and(|draft| draft.is_message) {
         return None;
@@ -349,7 +347,7 @@ pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
     let Some(question) = questions.get(card.at) else {
         return card.with_words().map(|_| match card.ask.plan() {
             Some(_) => "Or say what to change",
-            None if asking::pane_at(pane).is_some() => "What should it do instead?",
+            None if matches!(pane, Field::Answer { .. }) => "What should it do instead?",
             None => "Or tell the agent what to do instead",
         });
     };
@@ -361,7 +359,7 @@ pub fn takes_words(app: &App, pane: &str) -> Option<&'static str> {
 }
 
 /// Answers with the words of the field: they go with a no, or answer the question on the page.
-pub fn answer(app: &mut App, pane: &str, tx: &mut Tx) {
+pub fn answer(app: &mut App, pane: &Field, tx: &mut Tx) {
     let card = app[&CARDS].open.get(pane);
     match card.and_then(Card::with_words).cloned() {
         Some(no) => give(app, pane, &no),
@@ -370,20 +368,20 @@ pub fn answer(app: &mut App, pane: &str, tx: &mut Tx) {
 }
 
 /// Gives an answer that is there to press, with the words of the field where it takes them.
-fn give(app: &mut App, pane: &str, offer: &Offer) {
+fn give(app: &mut App, pane: &Field, offer: &Offer) {
     let said = field::words(app, pane).filter(|_| offer.takes_words);
     reply(app, pane, offer.reply(said.clone()), said);
 }
 
 /// Hears that there are words in the field for the question on the page.
-pub fn wrote(app: &mut App, pane: &str) {
+pub fn wrote(app: &mut App, pane: &Field) {
     if let Some(card) = app[&CARDS].open.get_mut(pane) {
         card.wrote();
     }
 }
 
 /// Goes to the next question, and sends the answers after the last one.
-fn go_on(app: &mut App, pane: &str, tx: &mut Tx) {
+fn go_on(app: &mut App, pane: &Field, tx: &mut Tx) {
     let words = field::take_words(app, pane);
     let Some(card) = app[&CARDS].open.get_mut(pane) else {
         return;
@@ -403,7 +401,7 @@ fn go_on(app: &mut App, pane: &str, tx: &mut Tx) {
 
 /// Shows another question. Each keeps its own words. The keyboard stays with the card when it is there, also where the
 /// button that was pressed goes or is off.
-fn turn(app: &mut App, pane: &str, by: isize, tx: &mut Tx) {
+fn turn(app: &mut App, pane: &Field, by: isize, tx: &mut Tx) {
     let words = field::take_words(app, pane);
     let Some(card) = app[&CARDS].open.get_mut(pane) else {
         return;
@@ -420,7 +418,7 @@ fn turn(app: &mut App, pane: &str, by: isize, tx: &mut Tx) {
 }
 
 /// Has what was written for the question on the page in the field again, unless a message is there.
-fn show_words(app: &mut App, pane: &str) {
+fn show_words(app: &mut App, pane: &Field) {
     if !app[&DRAFTS].of(pane).is_empty() {
         return;
     }
@@ -432,14 +430,14 @@ fn show_words(app: &mut App, pane: &str) {
 }
 
 /// Enter takes the narrowest yes, or goes on with the questions. On a button it presses that one.
-fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
+fn press(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool {
     let is_on_card = tx.focused() == Some(key(pane).as_str());
     if event.key != Key::Enter || event.mods != rune::Mods::NONE || !is_on_card {
         return false;
     }
     let card = app[&CARDS].open.get(pane);
     // On the page Attention a plan is answered by a press of one of its buttons only.
-    if asking::pane_at(pane).is_some() && card.is_some_and(|card| card.ask.plan().is_some()) {
+    if matches!(pane, Field::Answer { .. }) && card.is_some_and(|card| card.ask.plan().is_some()) {
         return false;
     }
     let mut offers = card.into_iter().flat_map(|card| &card.offers);
@@ -452,7 +450,7 @@ fn press(app: &mut App, pane: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// The card of the oldest request, on top of the dock; None when the agent asks nothing.
 /// `field` is where the answer is written, when the card has it over its buttons rather than under it.
-pub fn card(app: &App, cx: &Cx<App>, pane: &str, field: Option<El>) -> Option<El> {
+pub fn card(app: &App, cx: &Cx<App>, pane: &Field, field: Option<El>) -> Option<El> {
     let card = app[&CARDS].open.get(pane)?;
     let many = card.many;
     let k = &cx.kit();
@@ -513,7 +511,7 @@ pub fn card(app: &App, cx: &Cx<App>, pane: &str, field: Option<El>) -> Option<El
 
 struct Drawn<'a> {
     app: &'a App,
-    pane: &'a str,
+    pane: &'a Field,
     card: &'a Card,
     k: &'a Rc<Kit>,
     p: &'a Palette,
@@ -533,7 +531,7 @@ impl Drawn<'_> {
 
     /// A path from the session's folder on, as the steps say it.
     fn local<'t>(&self, title: &'t str) -> &'t str {
-        let session = self.app[&STORE].session_at(asking::pane_at(self.pane).unwrap_or(self.pane));
+        let session = self.pane.row().and_then(|row| self.app[&STORE].session_at(row));
         let path = session.and_then(|session| title.strip_prefix(session.session.directory.as_str()));
         path.and_then(|path| path.strip_prefix('/')).unwrap_or(title)
     }
@@ -556,7 +554,10 @@ impl Drawn<'_> {
         let detail = match &self.card.edit {
             Some(edit) => {
                 let name = self.name("edit");
-                let lines = markdown(self.app, self.pane, &name, edit, self.p.foreground, false, self.k).build(self.k);
+                let Some(row_id) = self.pane.row() else {
+                    return head.into_iter().collect();
+                };
+                let lines = markdown(self.app, row_id, &name, edit, self.p.foreground, false, self.k).build(self.k);
                 let lines = col()
                     .key(name)
                     .label("The edit")
@@ -581,7 +582,10 @@ impl Drawn<'_> {
 
     /// The title without the name of a tool that the headline of the page Attention has said, over the card.
     fn not_said_above<'t>(&self, asked: &SessionPermission, title: &'t str) -> &'t str {
-        let session = asking::pane_at(self.pane).and_then(|pane| self.app[&STORE].session_at(pane));
+        let session = match self.pane {
+            Field::Answer { row } => self.app[&STORE].session_at(row),
+            _ => None,
+        };
         let Some(session) = session.filter(|_| kind_of(asked) == Kind::Other) else {
             return title;
         };
@@ -604,12 +608,13 @@ impl Drawn<'_> {
             .control_size(ControlSize::Small)
             .on_press(move |app: &mut App| app[&CARDS].plan = Some(pane.clone()))
             .build(self.k)
-            .key(self.name("read-plan"));
+            .key(self.name("read-plan"))
+            .pl(0.0);
         [self.title(title), col().w_full().children(first)]
             .into_iter()
             .chain(self.facts(&form.facts))
-            // The words of the first button stand under the words above it.
-            .chain([self.offered(Some(read)).ml(-BUTTON_XS_PADDING)])
+            // The words of the first button, which has no frame, stand under the words above it.
+            .chain([self.offered(Some(read))])
             .collect()
     }
 
@@ -633,7 +638,7 @@ impl Drawn<'_> {
                 .build(self.k)
                 .key(self.name(&format!("option-{}", offer.id)))
         });
-        let row = row().w_full().flex_wrap().gap(INLINE_GAP_TIGHT);
+        let row = row().w_full().flex_wrap().gap(INLINE_GAP);
         row.children(before).children(buttons)
     }
 
@@ -700,7 +705,7 @@ impl Drawn<'_> {
             .key(self.name("next"));
         let place = (many > 1).then(|| format!("Question {} of {many}", at + 1));
         let place = place.map(|place| text(place).font(TEXT_XS).color(self.p.muted_foreground));
-        let foot = row().w_full().gap(INLINE_GAP_TIGHT).center_y().children(back).child(on);
+        let foot = row().w_full().gap(INLINE_GAP).center_y().children(back).child(on);
         let foot = foot.child(spacer()).children(place).key("foot");
         let question = self.title(question.words).key("question");
         let choices = has_options.then_some(choices);
@@ -737,7 +742,8 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .build(&k)
                 .key("chat-plan-close"),
         );
-    let words = selectable(markdown(app, pane, "plan", plan, p.foreground, false, &k).build(&k));
+    let Some(row_id) = pane.row() else { return };
+    let words = selectable(markdown(app, row_id, "plan", plan, p.foreground, false, &k).build(&k));
     let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")

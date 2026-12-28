@@ -9,9 +9,18 @@ use vibest_api::types::{
 };
 use vibest_state::Watched;
 use vibest_state::harness::harnesses_connected;
+use vibest_state::identity::ProjectKey;
 use vibest_state::watch::{
-    List, Reads, apply_event, empty_state, projects_read, read_ended, sessions_read, with_inventory,
+    List, Reads, apply_event, empty_state, projects_read, read_ended, sessions_read, statuses_read, with_inventory,
 };
+
+// The shared TypeScript fixtures still print a single project label for multiple repositories.
+pub fn project_label(project: &ProjectKey) -> String {
+    match project {
+        ProjectKey::Repositories { repositories } => repositories.join("+"),
+        ProjectKey::Folder { .. } => project.to_string(),
+    }
+}
 
 const CONNECTING: &str = "Connecting…";
 
@@ -67,7 +76,10 @@ pub fn run(steps: &[Value]) -> Watched {
                 };
                 match list {
                     List::Projects => projects_read(&mut state, at, &step.projects, now),
-                    List::Sessions => sessions_read(&mut state, at, &step.sessions, &step.statuses),
+                    List::Sessions => {
+                        sessions_read(&mut state, at, &step.sessions);
+                        statuses_read(&mut state, &step.statuses);
+                    }
                     _ => harnesses_connected(&mut state, at, &step.harnesses),
                 }
                 for event in &since {

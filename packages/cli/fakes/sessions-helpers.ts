@@ -55,7 +55,7 @@ export const rootOfProject = (repo: string) =>
         runtime: RUNTIME,
         target: { id: "test/coord" },
       },
-      { agent: "coordinator", projectDirectory: repo },
+      { agent: "coordinator", directory: repo },
     )).sessionId
   })
 

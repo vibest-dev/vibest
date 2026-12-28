@@ -20,7 +20,7 @@ import {
   withFeedIssues,
 } from "../src/panel-data.ts"
 import { projectPanel } from "../src/panel-state.ts"
-import { agentCards, focusOf, type VibestIssue } from "../src/project-focus.ts"
+import { agentCards, focusOf, type VibestIssue, workingAmong } from "../src/project-focus.ts"
 import { activeProjectMember, type ProjectGroup, type ProjectMember } from "../src/project-groups.ts"
 import {
   MODS_OUTDATED,
@@ -52,6 +52,8 @@ const makeSession = (overrides: SessionFields = {}): VibestSession =>
 const group: ProjectGroup = {
   key: "github.com/vibest-dev/vibest",
   label: "vibest",
+  name: "vibest",
+  machine: null,
   members: [
     {
       environmentId: LOCAL,
@@ -356,5 +358,16 @@ describe("steadyAgents", () => {
 
     expect(ids(quiet)).toEqual(["c", "b", "a"])
     expect(ids(busy)).toEqual(["c", "b", "a"])
+  })
+})
+
+describe("the working count of the overview", () => {
+  it("counts only agents that the Agents page lists", () => {
+    const main = { session: makeSession({ sessionId: "ses_main" }), depth: 0 }
+    const helper = { session: makeSession({ sessionId: "ses_helper" }), depth: 0 }
+    const focus = focusOf(agentCards([main, helper], []), [], [])
+
+    expect(workingAmong(focus, [helper])).toBe(1)
+    expect(workingAmong(focus, [])).toBe(0)
   })
 })

@@ -102,7 +102,7 @@ export const projections = (fixture: Fixture, state: WatchedState) => {
     sidebar: groups.map((group) => ({
       key: group.key,
       label: group.label,
-      mark: { text: projectMark(group.label).text, color: projectMark(group.label).color },
+      mark: { text: projectMark(group.name).text, color: projectMark(group.name).color },
       members: group.members.map((member) => {
         const status = projectStatus(
           group.sessions.filter((s) => s.session.environmentId === member.environmentId),
@@ -199,6 +199,9 @@ export const DEVBOX = "00000000-0000-4000-8000-000000000003"
 
 const NOW = 1_800_000_000_000
 const MIN = 60_000
+const DAY = 1440 * MIN
+
+const beganInOrder = (n: number) => NOW - DAY + n * MIN
 
 const environment = (
   environmentId: string,
@@ -249,7 +252,7 @@ const session = (spec: SessionSpec): WireSession =>
     task: null,
     execution: null,
     state: spec.state ?? "running",
-    createdAt: spec.activeAt,
+    createdAt: beganInOrder(spec.n),
     activeAt: spec.activeAt,
   })
 

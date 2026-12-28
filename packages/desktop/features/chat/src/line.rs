@@ -4,6 +4,7 @@
 //! One line of the conversation: a message, the agent's words, what the agent does, or what a turn came to.
 
 use std::rc::Rc;
+use vibest_state::identity::RowId;
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
@@ -25,7 +26,6 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
 
-use crate::asking;
 use crate::commands::REFUSED;
 use crate::conversation::{Page, head_key, toggle};
 use crate::rows::{Line, Row, count, notice_title};
@@ -50,7 +50,7 @@ const REVEAL: f32 = 0.18;
 /// What the lines of a page are drawn with.
 pub struct Drawing<'a> {
     pub app: &'a App,
-    pub pane: &'a str,
+    pub pane: &'a RowId,
     pub page: &'a Page,
     /// The width of the column. A line has its inset more on each side, where that of a line that opens shows under the
     /// pointer: its icon begins where the words of the others do.
@@ -182,7 +182,7 @@ impl Drawing<'_> {
 
     fn strip(&self, strip: Strip) -> El {
         let p = self.p;
-        let glyph = match strip.is_running {
+        let glyph = match strip.is_running && !self.page.is_cut_off {
             true => working_mark(p),
             false => icon(strip.glyph, SIZE_ICON).color(p.muted_foreground),
         };
@@ -287,14 +287,13 @@ impl Drawing<'_> {
             }
             None => name,
         };
+        let to_whom = text("to this agent").font(TEXT_SM).color(p.muted_foreground);
         let head = row()
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
             .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
-            .child(name.shrink().min_w(0.0))
-            .child(text("to this agent").font(TEXT_SM).color(p.muted_foreground))
-            .child(spacer())
+            .child(keeps_first(name, [to_whom]).gap(INLINE_GAP).grow(1.0))
             .children(self.time(message));
         let card = framed(col(), p)
             .w_full()
@@ -365,12 +364,11 @@ impl Drawing<'_> {
     /// them, and takes no room of its own.
     fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
-        let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground);
+        let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground).wrap();
         let files = (result.files > 0).then(|| {
-            row()
-                .gap(INLINE_GAP_TIGHT)
-                .child(say(count(result.files, "file", "files")))
-                .children(line_counts(result.added, result.removed, p))
+            let files = say(count(result.files, "file", "files"));
+            let counts = line_counts(result.added, result.removed, p);
+            side_by_side([files].into_iter().chain(counts)).gap(INLINE_GAP_TIGHT)
         });
         let failed = (result.failed > 0).then(|| {
             let failed = count(result.failed, "command", "commands");
@@ -387,13 +385,13 @@ impl Drawing<'_> {
             row().group_opacity(0.0, 1.0).child(copy)
         });
         let has_words = took.is_some() || result.files > 0 || result.failed > 0;
-        let line = row()
-            .w_full()
-            .h(if has_words { BUTTON_XS_HEIGHT } else { SPACING_3 })
-            .gap(INLINE_GAP_TIGHT)
-            .center_y()
-            .children(parts)
-            .children(copy);
+        let line = match has_words {
+            true => row()
+                .min_h(BUTTON_XS_HEIGHT)
+                .child(side_by_side(parts).gap(INLINE_GAP_TIGHT).shrink()),
+            false => row().h(SPACING_3),
+        };
+        let line = line.w_full().gap(INLINE_GAP_TIGHT).center_y().children(copy);
         // The next turn stands clear of this one.
         let line = col()
             .w_full()
@@ -418,20 +416,33 @@ impl Drawing<'_> {
         };
         let to_terminal = (does == Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
         let words = text(words).font(TEXT_SM).color(tone).wrap().shrink().min_w(0.0);
-        let says = row().shrink().min_w(0.0).gap(INLINE_GAP).center_y();
+        let says = row().gap(INLINE_GAP).center_y();
         let says = says.child(row().w(SIZE_ICON).center().child(mark)).child(words);
-        // In a narrow pane the button goes below the words.
-        row()
+        side_by_side([says].into_iter().chain(to_terminal))
             .key(format!("chat-now-{}", self.pane))
             .w_full()
             .min_h(LIST_ROW_HEIGHT)
             .px(CONTROL_INSET_X)
-            .flex_wrap()
             .gap(INLINE_GAP)
-            .center_y()
-            .child(says)
-            .children(to_terminal)
     }
+}
+
+/// Parts beside each other. In a narrow pane those without room go below, and none is wider than the pane.
+pub fn side_by_side(parts: impl IntoIterator<Item = El>) -> El {
+    let parts = parts.into_iter().map(|part| part.shrink());
+    row().flex_wrap().center_y().children(parts)
+}
+
+/// One line that keeps its first part: words without room beside it go out of sight before it is cut.
+pub fn keeps_first(first: El, words: impl IntoIterator<Item = El>) -> El {
+    let words = words.into_iter().map(|words| words.truncate());
+    row()
+        .h(TEXT_SM.line_height)
+        .flex_wrap()
+        .clip_y()
+        .shrink()
+        .child(first.shrink())
+        .children(words)
 }
 
 /// A card of the conversation or its dock. What is read in it stands as far from its line in all of them.
@@ -440,7 +451,7 @@ pub fn framed(el: El, p: &Palette) -> El {
 }
 
 /// Leads from the chat of an agent to its terminal, and takes away what said that a command works only there.
-pub fn to_terminal(pane: &str, k: &Kit) -> El {
+pub fn to_terminal(pane: &RowId, k: &Kit) -> El {
     let of = pane.to_owned();
     let button = pill("Open terminal", false).on_press(move |app: &mut App, tx: &mut Tx| {
         app[&STORE].switch_chat(&of, false);
@@ -452,10 +463,8 @@ pub fn to_terminal(pane: &str, k: &Kit) -> El {
 /// The agent's words. A link leads to its page or its file. Words that are being
 /// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
 /// what it becomes.
-pub fn markdown(app: &App, pane: &str, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
-    // A card of the page Attention stands for its pane.
-    let of = asking::pane_at(pane).unwrap_or(pane);
-    let pane = of.to_owned();
+pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, tone: Color, is_live: bool, k: &Rc<Kit>) -> Markdown {
+    let pane = pane.clone();
     // Always there under code that is wider than the page: nothing else says that its lines go on.
     let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
     let style = markdown_look(k).text(tone).code_scroll_bar(bar);
@@ -481,7 +490,7 @@ fn is_long(message: &str, lines: usize) -> bool {
 }
 
 /// A page opens in the browser, and a path is a file of the session's folder.
-fn open_link(app: &mut App, pane: &str, link: &str, tx: &mut Tx) {
+fn open_link(app: &mut App, pane: &RowId, link: &str, tx: &mut Tx) {
     if link.contains("://") || link.starts_with("mailto:") {
         return drop(tx.open_url(link));
     }

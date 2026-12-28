@@ -1,8 +1,14 @@
 import { confirmTitle, nameList } from "@vibest/state/confirm-text"
-import { PANEL_LABELS } from "@vibest/state/panel-tabs"
+import { isPinnedTab, PANEL_LABELS } from "@vibest/state/panel-tabs"
 import { agentTree, hasRepositories, type ProjectGroup } from "@vibest/state/project-groups"
 import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
-import { archiveNote, archivePrompt, archiveRefusedPrompt, hasOwnWorktree } from "@vibest/state/session-archive"
+import {
+  archiveNote,
+  archivePrompt,
+  archiveRefusedPrompt,
+  hasOwnWorktree,
+  worksInFolderOfPerson,
+} from "@vibest/state/session-archive"
 import type { SessionRow, TerminalRow } from "@vibest/state/sidebar-rows"
 import {
   runningAgents,
@@ -96,10 +102,9 @@ export const openAgentRowMenu = (session: VibestSession): void => {
   const { environmentId, sessionId, title } = session.session
   const terminal = sessionTerminal(sessionId)
 
-  openContextMenu(
-    agentRowContextItems({ environmentId, sessionId, running: runningInHc(session), terminal }),
-    title || sessionId,
-  )
+  const running = runningInHc(session) && !session.away
+
+  openContextMenu(agentRowContextItems({ environmentId, sessionId, running, terminal }), title || sessionId)
 }
 
 export const openTopbarTabContextMenu = (tab: TopbarContextTab, title: string, spaceTabCount = 0): void => {
@@ -120,7 +125,7 @@ export const openTerminalRowMenu = ({ shell, pinned, title }: TerminalRow): void
 export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => {
   const { open: openTabs, files } = readPanel()
   const totalOpenCount = openTabs.length + files.length
-  const canCloseSelf = target.kind === "file" || target.tab !== "overview"
+  const canCloseSelf = target.kind === "file" || !isPinnedTab(target.tab)
 
   openContextMenu(
     panelTabContextItems({ target, totalOpenCount, canCloseSelf }),
@@ -307,7 +312,7 @@ const askArchive = (groups: readonly ProjectGroup[], sessions: readonly VibestSe
       ownWorktree,
       yes: false,
     },
-    archivePrompt(session, ownWorktree, repositories, helpers),
+    archivePrompt(session, ownWorktree && !worksInFolderOfPerson(session, sessions), repositories, helpers),
   )
 }
 

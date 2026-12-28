@@ -2,6 +2,7 @@
 //!
 //! What git says of the folder the panel works in, for the Overview.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use vibest_state::branch::{WorkContext, change_totals, parse_status};
@@ -13,6 +14,8 @@ use crate::store::Store;
 use crate::work::Job;
 
 const REFRESH: Duration = Duration::from_secs(10);
+/// How many folders keep their answer. With more, all are forgotten, and git is asked once more.
+const FOLDERS: usize = 64;
 
 /// A folder git is asked about, and its machine as herdr-core knows it. A project without a repository has none.
 type Folder = (String, Option<String>);
@@ -24,7 +27,8 @@ pub struct Checkout {
     /// None while the page is not shown.
     asked: Option<Folder>,
     reading: Option<Job<Answer>>,
-    said: Option<(Folder, Answer)>,
+    /// The last answers: a folder seen before has its numbers at once, while git is asked again.
+    said: HashMap<Folder, Answer>,
 }
 
 fn folder(store: &Store) -> Option<Folder> {
@@ -47,18 +51,23 @@ impl Checkout {
         if self.asked != wanted {
             self.reading = wanted.clone().map(|folder| ask(store, folder, Duration::ZERO));
             self.asked = wanted;
+            // What failed may work by now.
+            self.said.retain(|_, said| said.is_ok());
+            if self.said.len() > FOLDERS {
+                self.said.clear();
+            }
         }
         let said = self.reading.as_mut().and_then(Job::take);
         if let Some((folder, said)) = self.asked.clone().zip(said) {
             self.reading = Some(ask(store, folder.clone(), REFRESH));
-            self.said = Some((folder, said));
+            self.said.insert(folder, said);
         }
     }
 
-    /// What git said last of the folder the panel works in now; None until it did.
+    /// What git said last of the folder the panel works in now; None until it did, and while its machine is away.
     pub fn said(&self, store: &Store) -> Option<&Answer> {
-        let (of, said) = self.said.as_ref()?;
-        (folder(store).as_ref() == Some(of)).then_some(said)
+        let folder = folder(store).filter(|(_, on)| !store.is_away(on.as_deref()))?;
+        self.said.get(&folder)
     }
 }
 

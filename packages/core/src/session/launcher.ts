@@ -1,5 +1,4 @@
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
-import { SESSION_ID_ENV, SECRETS_KEY_ENV } from "@vibest/schema/caller-env"
 import { messageOf } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
 import type { SessionId } from "@vibest/schema/id"
@@ -11,7 +10,7 @@ import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Predicate
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
-import { definitionIn, withProcess, type Launch } from "../agent/launch.ts"
+import { definitionIn, terminalEnv, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import {
@@ -41,6 +40,7 @@ import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { WorktreeLocation } from "../worktree/location.ts"
 import { Executions } from "./executions.ts"
+import { handMadeWorktree } from "./hand-made-worktree.ts"
 import { carrierLabel, handoffInput } from "./handoff-input.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError, noticeEnvelope } from "./replies.ts"
@@ -148,12 +148,6 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const vibestEnv = (session: SessionRow) => ({
-    [SESSION_ID_ENV]: session.id,
-    VIBEST_HOME: layout.home,
-    [SECRETS_KEY_ENV]: "",
-  })
-
   const issuesOf = Effect.fn("Launcher.issuesOf")(function* (session: SessionRow) {
     return ownIssues({ environmentId: self.id, sessionId: session.id }, yield* issueStore.list(session.projectId))
   })
@@ -167,8 +161,9 @@ export const make = Effect.gen(function* () {
       directory !== undefined &&
       directory !== "" &&
       projectDirectory !== undefined &&
-      directory === projectDirectory &&
-      !(yield* location.managed(directory, projectDirectory))
+      (directory === projectDirectory
+        ? !(yield* location.managed(directory, projectDirectory))
+        : (yield* handMadeWorktree(sessionStore, location)(session.id, projectDirectory)) !== undefined)
 
     const folder = checkout && (yield* outsideGit(directory))
     const creatorLinked = creator !== undefined && (yield* inboxStore.maySend(session.id, creator.id, creator.remote))
@@ -256,7 +251,7 @@ export const make = Effect.gen(function* () {
     const resumeThis = known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
     const relaunched = adapter.ownHarnessSessionId && (session.process?.placedAt ?? null) !== null
     const id = resumeThis || !relaunched ? known : yield* secureRandom.uuidV4()
-    const env = { ...vibestEnv(session), ...(yield* cliEnv(vibest, adapter.id)) }
+    const env = { ...terminalEnv(session.id, layout.home), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const scratchpadDir = layout.scratchpadDir(session.projectId)
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)

@@ -12,16 +12,17 @@ use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::asked::Ask;
-use vibest_state::chat::{Chat, Which};
+use vibest_state::chat::{Chat, Doing, Which};
+use vibest_state::identity::{Field, RowId};
 use vibest_state::live::Writing;
 use vibest_state::model::AgentStatus;
-use vibest_state::project_tabs::session_tab_key;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{EDGE, INLINE_GAP, SPACING_3, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SPACING_3, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Page, view};
+use crate::progress;
 use crate::request::put;
 use crate::waiting;
 
@@ -76,6 +77,23 @@ fn step(id: &str, kind: &str, title: &str, (seconds, took): (i64, i64)) -> Value
         "input": null, "output": null, "callProviderMetadata": { "vibest": facts } })
 }
 
+/// The same step as one that Claude Code has for the person, with its own data.
+fn own(mut step: Value, tool: &str, input: Value, output: Value) -> Value {
+    (step["toolName"], step["input"], step["output"]) = (json!(tool), input, output);
+    step
+}
+
+/// A list of to-dos that Claude Code wrote.
+fn todos(id: &str, at: (i64, i64)) -> Value {
+    let todos = json!([
+        { "content": "Find the wait", "status": "completed", "activeForm": "Finding the wait" },
+        { "content": "Cover a wait of zero", "status": "in_progress", "activeForm": "Covering a wait of zero" },
+        { "content": "Open a pull request", "status": "pending", "activeForm": "Opening a pull request" },
+    ]);
+    let (input, output) = (json!({ "todos": todos }), json!({ "newTodos": todos }));
+    own(step(id, "other", "TodoWrite", at), "TodoWrite", input, output)
+}
+
 fn running(mut step: Value) -> Value {
     step["state"] = json!("input-available");
     let step_facts = step["callProviderMetadata"]["vibest"].as_object_mut();
@@ -106,8 +124,8 @@ fn end_with(mut end: Value, what: &str, value: Value) -> Value {
     end
 }
 
-fn pane() -> String {
-    session_tab_key(MACHINE, SHOWN)
+fn pane() -> RowId {
+    RowId::session(MACHINE, SHOWN)
 }
 
 fn drawn(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
@@ -123,20 +141,19 @@ fn chat(messages: Value, ends: Value) -> Chat {
     let page = json!({ "data": all, "cursor": { "previous": null, "next": null } });
     let mut chat = Chat::default();
     chat.take(&Which::Newest, sent(page));
-    chat.take_asks(Some(vec![]));
     chat
 }
 
 /// Shows a conversation, with these lines open and these whole steps read.
 fn play(app: &mut App, chat: &Chat, status: AgentStatus, open: &[&str], parts: Value) {
-    play_live(app, chat, &[], status, open, parts);
+    play_live(app, chat, &[], chat.doing(status, Some(&[])), open, parts);
 }
 
 /// The same with what the agent is writing.
-fn play_live(app: &mut App, chat: &Chat, live: &[Writing], status: AgentStatus, open: &[&str], parts: Value) {
+fn play_live(app: &mut App, chat: &Chat, live: &[Writing], doing: Option<Doing>, open: &[&str], parts: Value) {
     let mut page = Page::default();
     page.open.extend(open.iter().map(|key| key.to_string()));
-    page.lay(chat, live, chat.doing(status));
+    page.lay(chat, live, doing);
     let parts: HashMap<String, SessionMessagePart> = sent(parts);
     let parts: HashMap<_, _> = parts.into_iter().map(|(name, part)| (name, Arc::new(part))).collect();
     page.unread_parts();
@@ -173,7 +190,7 @@ fn works(app: &mut App) {
             70,
             json!([
                 says("I look at what the test does with a wait of zero."),
-                step("b0", "other", "To-dos · Cover a wait of zero · 2 of 3", (65, 0)),
+                todos("b0", (65, 0)),
                 step("b1", "read", "test/retry.test.ts", (60, 0)),
                 step("b2", "search", "setTimeout\\(", (55, 1)),
                 step("b3", "read", "src/retry.ts", (50, 0)),
@@ -239,9 +256,24 @@ fn answered(app: &mut App) {
 fn steps(app: &mut App) {
     let test = failed(step("a2", "command", "pnpm test retry", (390, 5)), 1, "");
     let edit = step("a5", "edit", "packages/core/src/retry.ts", (360, 0));
-    let question = step("a6", "other", "Question", (350, 4));
-    let plan = step("a8", "other", "Plan", (346, 1));
-    let todos = step("a7", "other", "To-dos · Cover a wait of zero · 2 of 3", (345, 0));
+    let asked = json!([
+        { "question": "How long should it wait?", "options": [{ "label": "One second" }, { "label": "Two seconds" }] },
+        { "question": "Should it say so?", "options": [{ "label": "Yes" }, { "label": "No" }] },
+    ]);
+    let question = own(
+        step("a6", "other", "AskUserQuestion", (350, 4)),
+        "AskUserQuestion",
+        json!({ "questions": asked }),
+        json!({ "questions": asked, "answers": { "How long should it wait?": "Two seconds" } }),
+    );
+    let plan = |input: Value, output: Value| {
+        own(
+            step("a8", "other", "ExitPlanMode", (346, 1)),
+            "ExitPlanMode",
+            input,
+            output,
+        )
+    };
     let messages = json!([
         given(1, 1, 400, "The retry test fails. Fix it.", person()),
         message(
@@ -258,28 +290,14 @@ fn steps(app: &mut App) {
                 edit,
                 { "type": "data-vibest-edit", "data": { "toolCallId": "a5", "path": "src/retry.ts", "added": 1, "removed": 1 } },
                 question,
-                plan,
-                todos,
+                plan(Value::Null, Value::Null),
+                todos("a7", (345, 0)),
                 says("Fixed."),
             ])
         ),
     ]);
-    let whole = |mut step: Value, input: Value, output: &str| {
-        (step["input"], step["output"]) = (input, json!(output));
-        step
-    };
-    let asked = [
-        json!({ "question": "How long should it wait?" }),
-        json!({ "question": "Should it say so?" }),
-    ];
-    let chosen = r#"User has answered your questions: "How long should it wait?"="Two seconds". You can now continue."#;
     let steps = "# Wait in milliseconds\n\n1. Change `wait()` in **retry.ts**\n2. Cover a wait of zero";
-    let list = "✓ Find the wait\n→ Cover a wait of zero\n○ Open a pull request";
-    let parts = json!({
-        "a6": whole(question.clone(), json!({ "questions": asked }), chosen),
-        "a8": whole(plan.clone(), json!({ "plan": steps }), "User has approved your plan."),
-        "a7": whole(todos.clone(), json!({}), list),
-    });
+    let parts = json!({ "a8": plan(json!({ "plan": steps }), json!({ "plan": steps })) });
     let ends = json!([end(1, 400, 340, "completed")]);
     let open = ["turn-1/worked", "a6", "a7", "a8"];
     play(app, &chat(messages, ends), AgentStatus::Idle, &open, parts);
@@ -431,8 +449,34 @@ fn waits(app: &mut App) {
             });
             let waiting: Vec<SessionInboxItem> = sent(waiting.collect());
             let head = text(format!("{many} waiting")).font(TEXT_XS).color(p.muted_foreground);
-            let drawn = waiting::list(&at.to_string(), &waiting, is_open, &k, &p);
+            let drawn = waiting::list(&RowId::session(MACHINE, &at.to_string()), &waiting, is_open, &k, &p);
             col().w(640.0).gap(INLINE_GAP).child(head).children(drawn)
+        });
+        let all = col().gap(SPACING_3).children(each);
+        el().size(size.0, size.1).child(all.padding(SPACING_3))
+    });
+}
+
+/// The line over the field, as wide as the field in two chats side by side.
+fn progress_line(app: &mut App) {
+    works(app);
+    show(app, |app, cx, _| {
+        let (k, size) = (cx.kit(), cx.window_size());
+        let p = k.ext::<Palette>();
+        let todo = app[&CHATS].pages.get(&pane()).and_then(|page| page.todo.as_ref());
+        let each = [126.0_f32, 210.0].map(|width| {
+            let agents = ("3 agents · 2 working".to_string(), Some("1 needs you".to_string()));
+            col()
+                .key(format!("frame-{width}"))
+                .w(width)
+                .border(BORDER_LINE, p.border)
+                .children(progress::line(
+                    &RowId::session(MACHINE, &width.to_string()),
+                    Some(agents),
+                    todo,
+                    width,
+                    &k,
+                ))
         });
         let all = col().gap(SPACING_3).children(each);
         el().size(size.0, size.1).child(all.padding(SPACING_3))
@@ -492,7 +536,9 @@ fn writes(app: &mut App) {
         writing(3, true, "Is it the only one?"),
     ];
     let ends = json!([end(1, 90, 90, "completed")]);
-    play_live(app, &chat(messages, ends), &live, AgentStatus::Working, &[], json!({}));
+    let chat = chat(messages, ends);
+    let works = chat.doing(AgentStatus::Working, None);
+    play_live(app, &chat, &live, works, &[], json!({}));
 }
 
 /// Messages too long to stand in the conversation as they are.
@@ -586,10 +632,10 @@ fn asks(app: &mut App, ask: Ask, many: usize) {
             json!([says("I need your word for the next step.")])
         ),
     ]);
-    let mut chat = chat(messages, json!([]));
-    chat.take_asks(Some(vec![ask.clone()]));
-    put(app, &pane(), ask, many);
-    play(app, &chat, AgentStatus::Blocked, &[], json!({}));
+    let chat = chat(messages, json!([]));
+    let waits = chat.doing(AgentStatus::Blocked, Some(std::slice::from_ref(&ask)));
+    put(app, &Field::Message { row: pane() }, ask, many);
+    play_live(app, &chat, &[], waits, &[], json!({}));
 }
 
 fn permission(action: &str, title: &str, detail: &str, facts: &[&str], subagent: Option<&str>) -> Ask {
@@ -625,7 +671,7 @@ const PLAN: &str = "# Wait in milliseconds\n\nThe wait is given in seconds in on
 
 /// The conversation of the fixture's session, as the store reads it.
 fn example(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
-    let pane = session_tab_key(MACHINE, EXAMPLE);
+    let pane = RowId::session(MACHINE, EXAMPLE);
     let (width, height) = cx.window_size();
     let page = view(app, cx, &pane, (width, height));
     let read = pill("Read", false).on_press(move |app: &mut App| app[&STORE].show_chat(&pane));
@@ -651,6 +697,7 @@ pub const STORIES: &[Story] = &[
         });
     }),
     ("chat-waits", waits),
+    ("chat-progress", progress_line),
     ("chat-writes", writes),
     ("chat-path", path),
     ("chat-long", long),

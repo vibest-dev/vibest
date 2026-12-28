@@ -68,7 +68,7 @@ export const actionPill = (
     .when(!disabled, (el) =>
       el
         .cursor_pointer()
-        .when(!primary, (s) => s.hover((h) => h.bg(t.selected)))
+        .when(!primary, (s) => s.hover((h) => h.bg(t.hover)))
         .on_click((_e, cx) => {
           cx.stop_propagation()
           onClick(cx)

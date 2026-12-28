@@ -18,15 +18,17 @@ use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pu
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{badge, icon_button, list_line, pill};
+use vibest_ui::parts::{badge, icon_button, icon_place, list_line, pill};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT,
-    TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5,
+    TAB_HEIGHT, TAB_ROUNDED, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
+use crate::diff::file_line;
+use crate::list::AGE;
 use crate::{PULLS, PageId, next, notice_tone, with_page};
 
 pub fn scope(url: &str) -> String {
@@ -52,7 +54,10 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .gap(INLINE_GAP)
+        .gap(INLINE_GAP);
+    let head = col()
+        .w_full()
+        .gap(INLINE_GAP_TIGHT)
         .child(header(app, id, pull, state, detail, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let (words, tone) = match notice {
@@ -62,6 +67,7 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         // The parts are there for the keyboard before what is in them.
         let shown = page.map(|page| page.section).unwrap_or_default();
         return shell
+            .child(head)
             .child(tabs(cx, id, None, shown, p))
             .child(line(words, tone).key("pull-note"));
     };
@@ -74,16 +80,14 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, k: &Kit, p: &Palet
         .center_y()
         .children(author.map(|author| copied("author", author, p.foreground, p)))
         .child(copied("head branch", &detail.head, p.muted_foreground, p))
-        .child(text("→").font(TEXT_SM).color(p.muted_foreground))
+        .child(text("→").font(TEXT_XS).color(p.muted_foreground))
         .child(copied("base branch", &detail.base, p.muted_foreground, p));
+    let title = col()
+        .w_full()
+        .px(CONTROL_INSET_X)
+        .child(selectable(title.wrap().w_full()));
     shell
-        .child(
-            col()
-                .w_full()
-                .px(CONTROL_INSET_X)
-                .child(selectable(title.wrap().w_full())),
-        )
-        .child(branches)
+        .child(head.child(title).child(branches))
         .children((!notice.is_empty()).then(|| cut(notice, notice_tone(app, notice, p)).key("pull-notice")))
         .children(next::line(app, id, page, k, p))
         .child(tabs(cx, id, Some(detail), page.section, p))
@@ -116,6 +120,7 @@ fn header(
     row()
         .w_full()
         .h(SIZE_TOOLBAR)
+        .pl(CONTROL_INSET_X)
         .gap(INLINE_GAP)
         .center_y()
         .child(badge.key("pull-state"))
@@ -126,9 +131,13 @@ fn header(
                 .grow(1.0),
         )
         .children(start)
-        .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
-        .child(open.build(k).key("pull-open"))
-        .child(refresh.build(k).key("pull-refresh"))
+        .child(
+            row()
+                .gap(INLINE_GAP_TIGHT)
+                .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
+                .child(open.build(k).key("pull-open"))
+                .child(refresh.build(k).key("pull-refresh")),
+        )
 }
 
 /// A word a click copies.
@@ -136,6 +145,8 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
     let copied = words.to_string();
     row()
         .key(format!("pull-{}", label.replace(' ', "-")))
+        .h(TEXT_SM.line_height)
+        .center_y()
         .shrink()
         .min_w(0.0)
         .px(INLINE_GAP_TIGHT)
@@ -144,13 +155,13 @@ fn copied(label: &str, words: &str, tone: Color, p: &Palette) -> El {
         .label(words)
         .focusable(true)
         .help(format!("Copy {label}"))
-        .child(text(words).font(TEXT_SM).color(tone).truncate().shrink().min_w(0.0))
+        .child(text(words).font(TEXT_XS).color(tone).truncate().shrink().min_w(0.0))
         .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.as_str()))
 }
 
 /// How much there is in a part, as texts with their font and colour.
 fn counts(section: Section, detail: &PullDetail, p: &Palette) -> Vec<(String, TextStyle, Color)> {
-    let count = |words: String| vec![(words, TEXT_SM, p.muted_foreground)];
+    let count = |words: String| vec![(words, TEXT_XS, p.muted_foreground)];
     match section {
         Section::Description => vec![],
         Section::Changes => {
@@ -214,7 +225,7 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
             false => tab,
         }
     });
-    row()
+    let row = row()
         .key(id.key(SECTION_ROW))
         .role("tablist")
         .label("Pull request")
@@ -222,23 +233,27 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
         .w_full()
         .gap(INLINE_GAP_TIGHT)
         .scroll_x()
-        .children(tabs)
+        .children(tabs);
+    col().w_full().pl(CONTROL_INSET_X).child(row)
 }
 
 fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p: &Palette) -> El {
     let number = pull.tab.number;
     if page.section == Section::Changes && !app[&PULLS][id].diff.files().is_empty() {
-        let settings = app[&FILES].settings();
+        let (settings, palette) = (app[&FILES].settings(), p.clone());
         let diff = diff_view(
             app,
             k,
             move |app| &app[&PULLS][id].diff,
             move |app| &mut app[&PULLS][id].diff,
             |view| {
-                view.key(format!("pull-diff-{number}"))
+                view.key(id.key(&format!("pull-diff-{number}")))
                     .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
+                    .header_height(LIST_ROW_HEIGHT)
+                    .file_header(move |app: &App, at, is_folded| file_line(app, id, at, is_folded, &palette))
             },
         );
+        let diff = vibest_ui::reading::remember_lines(diff, "prs");
         return col().w_full().grow(1.0).shrink().min_h(0.0).child(diff);
     }
     let missing = match &page.patch {
@@ -297,7 +312,6 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .gap(INLINE_GAP_TIGHT)
         .scroll(ScrollSpec { stick_bottom: false })
         .children(rows)
         .children(more.map(|more| cut(&more, p.muted_foreground)));
@@ -330,7 +344,9 @@ fn main_words(words: &str, p: &Palette) -> El {
 pub fn file(list: &str, file: &PullFile, p: &Palette) -> El {
     list_line()
         .key(format!("{list}-{}", file.path))
-        .child(icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground))
+        .child(icon_place(
+            icon(&icons::FILE_TEXT, SIZE_ICON_SM).color(p.muted_foreground),
+        ))
         .child(main_words(&file.path, p))
         .children(line_counts(file.additions, file.deletions, p))
 }
@@ -340,10 +356,16 @@ fn commit(commit: &PullCommit, p: &Palette) -> El {
     let author = commit.author.as_deref();
     list_line()
         .key(format!("pull-commit-{}", commit.oid))
-        .child(small(&commit.oid, p.muted_foreground))
+        // Of one width each, so that what they are of begins on one line.
+        .child(text(commit.oid.as_str()).font(TEXT_XS.mono()).color(p.muted_foreground))
         .child(main_words(&commit.headline, p))
         .children(author.map(|author| small(author, p.muted_foreground)))
-        .child(small(&relative_time(Some(commit.at), now()), p.muted_foreground))
+        .child(
+            row()
+                .min_w(AGE)
+                .justify_end()
+                .child(small(&relative_time(Some(commit.at), now()), p.muted_foreground)),
+        )
 }
 
 fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
@@ -354,7 +376,7 @@ fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
     };
     list_line()
         .key(format!("pull-check-{at}"))
-        .child(icon(glyph, SIZE_ICON_SM).color(tone))
+        .child(icon_place(icon(glyph, SIZE_ICON_SM).color(tone)))
         .child(main_words(&check.name, p))
 }
 

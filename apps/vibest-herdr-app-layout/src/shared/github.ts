@@ -8,11 +8,14 @@ import {
   pullSteps,
 } from "@vibest/state/finish"
 import {
+  CONNECTIONS,
   detailQuery,
   type GitHubRepository,
   listQuery,
   pullDetail,
   type PullDetail,
+  type PullList,
+  type PullRow,
   pullRows,
   ghFailed,
   ghNotStarted,
@@ -65,12 +68,37 @@ export class GitHub {
     return trees?.code === 0 ? parseWorktrees(trees.stdout) : []
   }
 
-  async list(place: GitHubPlace) {
+  async list(
+    place: GitHubPlace,
+    known: PullList,
+    show: (list: PullList, answered: readonly PullRow[]) => void,
+  ): Promise<PullList> {
     const repos: GitHubRepository[] = await Promise.all(
       place.repositories.map(async ({ path, name }) => ({ name, worktrees: await this.worktrees(place, path) })),
     )
 
-    return pullRows(await this.graphql(place, listQuery(repos.map((r) => r.name))), repos, place.owners)
+    const names = repos.map((r) => r.name)
+    let list = known
+
+    const asked = await Promise.allSettled(
+      CONNECTIONS.map(async (of) => {
+        const reply = await this.graphql(place, listQuery(names, of))
+
+        const before = new Set(list.rows)
+
+        list = pullRows(reply, repos, place.owners, of, list)
+        show(
+          list,
+          list.rows.filter((row) => !before.has(row)),
+        )
+      }),
+    )
+
+    const failed = asked.find((each) => each.status === "rejected")
+
+    if (failed) throw failed.reason
+
+    return list
   }
 
   async pull(place: GitHubPlace, repository: string, number: number): Promise<PullNow> {

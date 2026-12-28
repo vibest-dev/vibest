@@ -12,6 +12,7 @@ use crate::pulls::PullState;
 #[serde(rename_all = "lowercase")]
 pub enum PanelTab {
     Overview,
+    Attention,
     Agents,
     Issues,
     Notes,
@@ -21,8 +22,9 @@ pub enum PanelTab {
     Prs,
 }
 
-pub const ALL_TABS: [PanelTab; 8] = [
+pub const ALL_TABS: [PanelTab; 9] = [
     PanelTab::Overview,
+    PanelTab::Attention,
     PanelTab::Agents,
     PanelTab::Issues,
     PanelTab::Notes,
@@ -33,12 +35,18 @@ pub const ALL_TABS: [PanelTab; 8] = [
 ];
 
 const PINNED: PanelTab = PanelTab::Overview;
-const DEFAULT_OPEN: [PanelTab; 3] = [PanelTab::Overview, PanelTab::Agents, PanelTab::Issues];
+const DEFAULT_OPEN: [PanelTab; 4] = [
+    PanelTab::Overview,
+    PanelTab::Attention,
+    PanelTab::Agents,
+    PanelTab::Issues,
+];
 
 impl PanelTab {
     pub fn label(self) -> &'static str {
         match self {
             PanelTab::Overview => "Overview",
+            PanelTab::Attention => "Attention",
             PanelTab::Agents => "Agents",
             PanelTab::Issues => "Issues",
             PanelTab::Notes => "Notes",
@@ -139,7 +147,7 @@ impl IssueRef {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FileMark {
     Lines(RangeInclusive<usize>),
     Hit(Hit),
@@ -175,6 +183,9 @@ pub struct PanelFile {
     pub as_text: bool,
     /// The hc machine the file is on; None for this one.
     pub on: Option<String>,
+    /// A file of a message, which Vibest put in a folder of its own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_attachment: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<FileProject>,
     /// When the document was opened last, in milliseconds.
@@ -204,21 +215,4 @@ pub fn file_name(path: &str) -> &str {
         Some((_, name)) if !name.is_empty() => name,
         _ => path,
     }
-}
-
-/// The place in the strip of what is shown, tabs first and files after them, and its key.
-pub fn active_panel_tab(
-    open: &[PanelTab],
-    files: &[PanelFile],
-    shown: Option<PanelTab>,
-    file: Option<&PanelFile>,
-) -> Option<(usize, String)> {
-    if let Some(file) = file {
-        let at = files.iter().position(|each| each.same(file))?;
-        let on = file.on.as_deref().unwrap_or_default();
-        return Some((open.len() + at, format!("file:{on}:{}", file.path)));
-    }
-    let shown = shown?;
-    let at = open.iter().position(|tab| *tab == shown)?;
-    Some((at, format!("tab:{}", shown.name())))
 }

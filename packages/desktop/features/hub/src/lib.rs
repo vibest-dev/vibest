@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
 //! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
-//! itself.
+//! itself. The tab Attention of a project's panel is that page for one project.
 
 #![forbid(unsafe_code)]
 
@@ -14,20 +14,22 @@ use rune_kit::{Kit, KitCx as _};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
+use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_data::LOADING;
+use vibest_state::panel_tabs::PanelTab;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::messages;
 use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4, TEXT_LG_SEMIBOLD,
-    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-pub use attention::show_ask;
+pub use attention::{show_ask, tab};
 
 const PAGE_X: f32 = SPACING_4;
 const LIST_WIDTH: f32 = SIZE_LIST;
@@ -38,6 +40,10 @@ const TILE: f32 = SIZE_TILE;
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
     ("attention", |app| app[&STORE].open(Page::Attention)),
+    ("attention-tab", |app| {
+        app[&STORE].open(Page::Project(ProjectKey::repository("h/focus")));
+        app[&STORE].show_tab(PanelTab::Attention);
+    }),
     ("automation", |app| app[&STORE].open(Page::Automation)),
 ];
 
@@ -46,9 +52,9 @@ pub const STORIES: &[Story] = &[
 #[derive(Clone, Copy)]
 pub struct Asking {
     /// The card and its field, of the agent in a pane; None until what it asks is read.
-    pub view: fn(&App, &Cx<App>, &str) -> Option<El>,
+    pub view: fn(&App, &Cx<App>, &RowId) -> Option<El>,
     /// Keeps the card at what was read. The words that were not sent, once what they answer was answered elsewhere.
-    pub follow: fn(&mut App, &str, &mut Tx) -> Option<String>,
+    pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
 }
 
 /// Hands over that card, before the window opens.
@@ -101,7 +107,7 @@ fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, bod
                 .wrap()
                 .w_full(),
         )
-        .children(unread(app, list, &p))
+        .children(unread(unread_lines(&store.snapshot().state, list), &p))
         .child(body);
     col()
         .w_full()
@@ -133,14 +139,13 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
         column.h_full().min_w(0.0).child(bar)
     };
     let list = column("list", col().gap(SECTION_GAP).children(list));
-    let list = match detail {
-        None => list.grow(1.0).shrink(),
-        Some(_) => list.w(LIST_WIDTH),
+    // The words of the rows stand on the line of the page, their ground around them.
+    let (list, both) = match detail {
+        None => (list.grow(1.0).shrink(), row().mx(-LIST_ROW_PADDING)),
+        Some(_) => (list.w(LIST_WIDTH), row().ml(-LIST_ROW_PADDING)),
     };
     let detail = detail.map(|detail| column("detail", readable(col().child(detail))).grow(1.0).shrink());
-    row()
-        .w_full()
-        .grow(1.0)
+    both.grow(1.0)
         .shrink()
         .min_h(0.0)
         .gap(PART_GAP)
@@ -194,11 +199,10 @@ fn line(words: impl Into<String>, p: &Palette) -> El {
     text(words.into()).font(TEXT_SM).color(p.foreground)
 }
 
-/// A line for each machine that could not say its part of a list.
-fn unread(app: &App, list: &List, p: &Palette) -> Vec<El> {
-    let lines = unread_lines(&app[&STORE].snapshot().state, list).into_iter();
+/// The lines of the machines that could not say their part of a list.
+fn unread(lines: Vec<String>, p: &Palette) -> Vec<El> {
     let line = |why: String| text(why).font(TEXT_XS).color(p.destructive_foreground).wrap().w_full();
-    lines.map(line).map(selectable).collect()
+    lines.into_iter().map(line).map(selectable).collect()
 }
 
 fn note(words: impl Into<String>, p: &Palette) -> El {

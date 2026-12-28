@@ -65,6 +65,16 @@ export const projectRows = (group: ProjectGroup | undefined): AgentRow[] =>
 
 export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIssue[]): AgentCards => {
   const names = new Map(rows.map((row) => [sessionKey(row.session.session), row.session.session.title]))
+  const issuesOf = new Map<string, VibestIssue[]>()
+
+  for (const issue of issues) {
+    for (const key of new Set(issue.sessions.map(sessionKey))) {
+      const linked = issuesOf.get(key)
+
+      if (linked) linked.push(issue)
+      else issuesOf.set(key, [issue])
+    }
+  }
 
   const cards = rows.map(({ session }): AgentCard => {
     const starter = starterOf(session)
@@ -76,12 +86,12 @@ export const agentCards = (rows: readonly AgentRow[], issues: readonly VibestIss
         session.session.agent === "" || session.session.agent.toLowerCase() === session.session.title.toLowerCase()
           ? null
           : session.session.agent,
-      issues: issues.filter((issue) => issue.sessions.some((ref) => sameSession(ref, session.session))),
+      issues: cardIssues(issuesOf.get(sessionKey(session.session)) ?? []),
     }
   })
 
   const active = cards.filter((card) => isBusy(shownStatus(card.session)))
-  const finished = cards.filter((card) => !active.includes(card))
+  const finished = cards.filter((card) => !isBusy(shownStatus(card.session)))
 
   return { active: active.sort(byUrgencyThenRecent), finished: finished.sort(byUrgencyThenRecent) }
 }
@@ -181,6 +191,12 @@ const focusOfStatus: Record<AgentStatus, "working" | "stuck" | null> = {
   unknown: null,
 }
 
+export const workingAmong = (focus: Focus, rows: readonly AgentRow[]): number => {
+  const listed = new Set(rows.map((row) => sessionKey(row.session.session)))
+
+  return focus.working.filter((item) => listed.has(item.id)).length
+}
+
 export const focusOf = (
   cards: AgentCards,
   issues: readonly VibestIssue[],
@@ -275,6 +291,9 @@ const ISSUE_LABELS: Readonly<Record<VibestIssueStatus, string>> = {
 export const issueLabel = (status: VibestIssueStatus): string => ISSUE_LABELS[status]
 
 export const isClosedIssue = (status: VibestIssueStatus): boolean => status === "done" || status === "canceled"
+
+export const cardIssues = (issues: readonly VibestIssue[]): readonly VibestIssue[] =>
+  [...issues].sort((a, b) => Number(isClosedIssue(a.status)) - Number(isClosedIssue(b.status)) || b.number - a.number)
 
 export const openIssueCount = (issues: readonly VibestIssue[]): number =>
   issues.filter((issue) => !isClosedIssue(issue.status)).length

@@ -54,7 +54,7 @@ export const ToolPart = Schema.Union([
     state: Schema.Literal("output-available"),
     output: Schema.Json.annotate({
       description:
-        "What the harness recorded as the answer, as its own data. Null where `input` is, and where it recorded none",
+        "What the harness recorded as the answer, as its own data. Null where `input` is, and where it recorded none. A text is the harness's own words where vibest did not find the answers in them; a list has null there",
     }),
   }),
   Schema.Struct({ ...tool, state: Schema.Literal("output-error"), errorText: Schema.String }),
@@ -364,7 +364,7 @@ export const summary = (part: Part): Part => {
         case "input-available":
           return { ...part, input }
         case "output-available":
-          return { ...part, input, output: input === null ? null : part.output }
+          return { ...part, input, output: input === null || Predicate.isString(part.output) ? null : part.output }
         case "output-error":
           return { ...part, input, errorText: "failed" }
       }

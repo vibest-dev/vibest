@@ -803,6 +803,8 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
         return undefined
       })
 
+      const refreshed = Deferred.makeUnsafe<void>()
+
       const recordingBus = Layer.succeed(
         Bus.Service,
         Bus.Service.of({
@@ -810,6 +812,9 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
           publish: (event) =>
             Effect.sync(() => {
               published.push(event.type)
+
+              if (published.filter((type) => type === "mcp.tools.changed").length === 2)
+                Deferred.doneUnsafe(refreshed, Effect.void)
 
               return undefined as never
             }),
@@ -839,7 +844,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
             yield* rt.connect("changing")
             const before = yield* rt.tools("changing")
             yield* rt.call({ server: "changing", tool: "tool_v1" })
-            yield* Effect.sleep("50 millis")
+            yield* Deferred.await(refreshed)
             const after = yield* rt.tools("changing")
 
             return { before: before.map((t) => t.name), after: after.map((t) => t.name) }
@@ -849,7 +854,6 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
       expect(result.before).toEqual(["tool_v1"])
       expect(result.after).toEqual(["tool_v2"])
-      expect(published.filter((type) => type === "mcp.tools.changed").length).toBeGreaterThanOrEqual(2)
     })
   })
 

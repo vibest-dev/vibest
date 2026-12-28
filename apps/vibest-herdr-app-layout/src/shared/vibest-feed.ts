@@ -2,21 +2,24 @@ import type { Socket } from "net"
 
 import { AUTHORIZATION_HEADER, bearer, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { PROTOCOL } from "@vibest/schema/version"
-import { NOT_CONNECTED, refusalNote, sessionKey, type WatchedState } from "@vibest/state/vibest-model"
+import { NOT_CONNECTED, refusalNote, sessionKey, type WatchedState, withAway } from "@vibest/state/vibest-model"
 import {
   applyEvent,
+  type Details,
+  detailsRead,
   harnessListsOf,
   issuesOf,
   ListOrder,
   type ListRead,
-  type Lists,
-  listsRead,
   type Published,
   published,
   RECONNECTING,
   repliesOf,
+  type Rows,
+  rowsRead,
   viewOf,
   withInventory,
+  withMachines,
 } from "@vibest/state/watch-state"
 import type { AsyncContext } from "gpui-kit"
 
@@ -44,7 +47,7 @@ export interface Server {
   readonly token: string
 }
 
-export interface FeedLists extends Lists, HubLists {
+export interface FeedLists extends Details, HubLists {
   readonly vibestdVersion?: string
 }
 
@@ -54,7 +57,13 @@ export interface FeedHost {
   readonly read: (key: string) => string
   readonly write: (key: string, value: string) => void
   readonly inventory: () => Promise<Success<"environment.list">>
-  readonly lists: (environmentId: string, local: boolean, known: HubData["requests"]) => Promise<FeedLists>
+  readonly rows: (environmentId: string) => Promise<Rows>
+  readonly lists: (
+    environmentId: string,
+    local: boolean,
+    known: HubData["requests"],
+    rows: Promise<Rows>,
+  ) => Promise<FeedLists>
 }
 
 export const auth = (d: Server) => ({
@@ -83,6 +92,10 @@ export class VibestFeed {
   revision = 0
   stopped = false
   order: ListOrder | null = null
+  machines = ""
+  asked = 0
+  connected = false
+  lost = false
 
   constructor(readonly host: FeedHost) {
     this.state = sharedWatched(host)
@@ -101,10 +114,17 @@ export class VibestFeed {
   follow(cx: AsyncContext): void {
     if (this.stopped) return
 
+    this.lost = this.connected
+    this.connected = false
+
     cx.spawn(async (task) => {
-      await this.watch(task).catch(() => this.set({ ...this.state, note: NOT_CONNECTED }))
-      task.timer.after(RETRY_MS, (again) => this.follow(again))
+      await this.watch(task).catch(() => this.set({ ...this.state, note: this.awayNote() }))
+      task.timer.after(this.connected ? 0 : RETRY_MS, (again) => this.follow(again))
     })
+  }
+
+  awayNote(): string {
+    return this.state.note === "" || this.lost ? RECONNECTING : NOT_CONNECTED
   }
 
   set(state: WatchedState, hub = this.hub): void {
@@ -114,9 +134,12 @@ export class VibestFeed {
     const asking = new Set(hub.requests.map(sessionKey))
 
     const sessions = state.sessions.map((agent) =>
-      asking.has(sessionKey(agent.session))
-        ? { ...agent, session: { ...agent.session, needs: "answer" as const } }
-        : agent,
+      withAway(
+        state,
+        asking.has(sessionKey(agent.session))
+          ? { ...agent, session: { ...agent.session, needs: "answer" as const } }
+          : agent,
+      ),
     )
 
     const next = { ...published({ ...state, sessions }), hub, counts: JSON.stringify(hubCounts(hub, state)) }
@@ -145,6 +168,20 @@ export class VibestFeed {
     this.written = next
   }
 
+  machinesChanged(machines: string): void {
+    if (machines === this.machines) return
+
+    this.machines = machines
+    void this.askMachines().catch(() => {})
+  }
+
+  async askMachines(): Promise<void> {
+    const asked = ++this.asked
+    const { data } = await this.host.inventory()
+
+    if (asked === this.asked) this.set(withMachines(this.state, data))
+  }
+
   read(cx: AsyncContext, order: ListOrder, read: ListRead): void {
     if (this.stopped || order !== this.order || !order.current(read)) return
 
@@ -153,11 +190,14 @@ export class VibestFeed {
       const local = id === this.state.localEnvironmentId
       const peer = this.state.environments.find((e) => e.environmentId === id)
 
+      const rows = this.host.rows(id)
+
       const lists = await Promise.all([
-        this.host.lists(id, local, this.hub.requests),
-        !local && (!peer?.here || peer.status !== "connected") ? this.host.inventory() : undefined,
+        this.host.lists(id, local, this.hub.requests, rows),
+        rows.then((listed) => this.show(order, read, listed)),
+        !local && (!peer?.here || peer.status !== "connected") ? this.askMachines() : undefined,
       ]).then(
-        ([rows, inventory]) => ({ ...rows, peer: inventory?.data.find((e) => e.environmentId === id) }),
+        ([rows]) => rows,
         (): null => null,
       )
 
@@ -176,16 +216,24 @@ export class VibestFeed {
       if (lists.vibestdVersion !== undefined) this.host.write(VIEW.vibestdVersion.key, lists.vibestdVersion)
 
       this.set(
-        listsRead(this.state, read, lists, held, Date.now()),
+        detailsRead(this.state, read, lists, held, Date.now()),
         held.reduce(hubEvent, hubListed(this.hub, id, lists)),
       )
     })
   }
 
+  show(order: ListOrder, read: ListRead, rows: Rows): void {
+    if (this.stopped || order !== this.order) return
+
+    const held = order.show(read)
+
+    if (held !== null) this.set(rowsRead(this.state, read, rows, held, Date.now()), held.reduce(hubEvent, this.hub))
+  }
+
   async watch(cx: AsyncContext): Promise<void> {
     const d = await this.host.server()
 
-    if (!d) return this.set({ ...this.state, note: NOT_CONNECTED })
+    if (!d) return this.set({ ...this.state, note: this.awayNote() })
 
     const { path, init } = requestFor(auth(d), "event.subscribe")
 
@@ -219,11 +267,15 @@ export class VibestFeed {
         const frames = sse.push(bytes)
 
         if (!initialized && sse.status === 200) {
+          const asked = ++this.asked
           const inventory = await this.host.inventory()
 
           if (this.stopped) return
           this.set(withInventory(this.state, inventory), hubInventory(this.hub, inventory))
           initialized = true
+          this.connected = true
+
+          if (asked !== this.asked) void this.askMachines().catch(() => {})
         }
 
         const now = Date.now()

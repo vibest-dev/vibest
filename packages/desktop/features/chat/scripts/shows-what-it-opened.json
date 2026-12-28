@@ -22,14 +22,84 @@
                 "vibest": {
                   "ref": "c41:3000",
                   "size": 420,
-                  "title": "Question",
+                  "title": "AskUserQuestion",
                   "kind": "other",
                   "startedAt": 1799999931000,
                   "endedAt": 1799999934000
                 }
               },
-              "input": null,
-              "output": null
+              "input": {
+                "questions": [
+                  {
+                    "question": "Where should the delivery day show?",
+                    "header": "Place",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "label": "On the invoice",
+                        "description": ""
+                      },
+                      {
+                        "label": "At the checkout",
+                        "description": ""
+                      }
+                    ]
+                  },
+                  {
+                    "question": "Where should its price show?",
+                    "header": "Price",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "label": "On the invoice",
+                        "description": ""
+                      },
+                      {
+                        "label": "At the checkout",
+                        "description": ""
+                      }
+                    ]
+                  }
+                ]
+              },
+              "output": {
+                "questions": [
+                  {
+                    "question": "Where should the delivery day show?",
+                    "header": "Place",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "label": "On the invoice",
+                        "description": ""
+                      },
+                      {
+                        "label": "At the checkout",
+                        "description": ""
+                      }
+                    ]
+                  },
+                  {
+                    "question": "Where should its price show?",
+                    "header": "Price",
+                    "multiSelect": false,
+                    "options": [
+                      {
+                        "label": "On the invoice",
+                        "description": ""
+                      },
+                      {
+                        "label": "At the checkout",
+                        "description": ""
+                      }
+                    ]
+                  }
+                ],
+                "answers": {
+                  "Where should the delivery day show?": "At the checkout",
+                  "Where should its price show?": "On the invoice"
+                }
+              }
             }
           ]
         },
@@ -123,70 +193,6 @@
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
       "data": [],
       "cursor": {}
-    },
-    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message/c41%3A2612": {
-      "data": {
-        "id": "c41:2612",
-        "role": "assistant",
-        "metadata": {
-          "harness": "claude",
-          "time": 1799999931000,
-          "executionId": 5
-        },
-        "parts": [
-          {
-            "type": "dynamic-tool",
-            "toolName": "AskUserQuestion",
-            "toolCallId": "toolu_04",
-            "state": "output-available",
-            "callProviderMetadata": {
-              "vibest": {
-                "ref": "c41:3000",
-                "size": 420,
-                "title": "Question",
-                "kind": "other",
-                "startedAt": 1799999931000,
-                "endedAt": 1799999934000
-              }
-            },
-            "input": {
-              "questions": [
-                {
-                  "question": "Where should the delivery day show?",
-                  "header": "Place",
-                  "multiSelect": false,
-                  "options": [
-                    {
-                      "label": "On the invoice",
-                      "description": ""
-                    },
-                    {
-                      "label": "At the checkout",
-                      "description": ""
-                    }
-                  ]
-                },
-                {
-                  "question": "Where should its price show?",
-                  "header": "Price",
-                  "multiSelect": false,
-                  "options": [
-                    {
-                      "label": "On the invoice",
-                      "description": ""
-                    },
-                    {
-                      "label": "At the checkout",
-                      "description": ""
-                    }
-                  ]
-                }
-              ]
-            },
-            "output": "User has answered your questions: \"Where should the delivery day show?\"=\"At the checkout\", \"Where should its price show?\"=\"On the invoice\". You can now continue with the user's answers in mind."
-          }
-        ]
-      }
     }
   },
   "events": [

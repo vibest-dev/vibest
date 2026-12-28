@@ -78,7 +78,7 @@ const repository: RepositoryBranches = {
   branches: ["feat/cli", "main", "old"],
 }
 
-const owners: readonly OwnerSession[] = [{ directory: "/trees/ab12", title: "Write the CLI" }]
+const owners: readonly OwnerSession[] = [{ sessionId: "ses_cli", directory: "/trees/ab12", title: "Write the CLI" }]
 const offered = repositoryOptions(repository, owners)
 
 const place = (wanted: string): Place => ({

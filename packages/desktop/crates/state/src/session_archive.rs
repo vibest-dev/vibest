@@ -6,7 +6,8 @@ use vibest_api::types::{
 };
 
 use crate::confirm_text::{confirm_title, name_list};
-use crate::model::{Session, Watched, environment_down, session_key};
+use crate::identity::RowId;
+use crate::model::{Session, Watched, environment_down};
 use crate::watch::List;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,10 +29,19 @@ pub fn has_own_worktree(session: &Session, project_directory: Option<&str>, has_
     has_repositories && !in_project_folder
 }
 
+/// Whether the person opened a session in the folder this one works in: that folder is theirs and stays.
+pub fn works_in_folder_of_person<'a>(session: &Session, mut sessions: impl Iterator<Item = &'a Session>) -> bool {
+    sessions.any(|other| {
+        other.environment_id() == session.environment_id()
+            && other.session.directory == session.session.directory
+            && !other.is_helper()
+    })
+}
+
 /// The confirmation shown before archiving a session, describing only what vibest's archive operation actually does.
 pub fn archive_prompt(
     session: &Session,
-    project_directory: Option<&str>,
+    removes_worktree: bool,
     has_repositories: bool,
     helpers: &[&Session],
 ) -> ArchivePrompt {
@@ -47,7 +57,7 @@ pub fn archive_prompt(
         }
         (false, false) => "The session ends for good and leaves the lists. Its messages stay readable.",
     };
-    let folder = match has_own_worktree(session, project_directory, has_repositories) {
+    let folder = match removes_worktree {
         true => "Before removing its worktree, Vibest saves unsaved files in Git for 90 days.",
         false => "The project folder is left alone.",
     };
@@ -125,12 +135,7 @@ pub fn is_archived(state: &Watched, environment_id: &str, session_id: &str) -> b
         return false;
     }
     !state.sessions.iter().any(|s| s.is(environment_id, session_id))
-        && !state.earlier.contains_key(&session_key(environment_id, session_id))
-}
-
-/// The environment id and session id of a session pane key; None for a plain terminal pane.
-pub fn session_of_pane(pane: &str) -> Option<(&str, &str)> {
-    pane.strip_prefix("session:")?.split_once(':')
+        && !state.earlier.contains_key(&RowId::session(environment_id, session_id))
 }
 
 #[cfg(test)]
@@ -175,6 +180,8 @@ mod tests {
             address: None,
             status: AgentStatus::Idle,
             branch: String::new(),
+            away: false,
+            is_starting: false,
         }
     }
 
@@ -201,7 +208,7 @@ mod tests {
     fn prompt_describes_worktree_project_folder_plain_folder_ended_and_helpers() {
         let helper = sample_session(ID, "Reviewer", "/trees/reviewer", "running", live_terminal());
         assert!(has_own_worktree(&helper, Some("/work/cards"), true));
-        let prompt = archive_prompt(&helper, Some("/work/cards"), true, &[]);
+        let prompt = archive_prompt(&helper, true, true, &[]);
         assert_eq!(prompt.title, "Archive Reviewer?");
         assert_eq!(
             prompt.words,
@@ -217,7 +224,7 @@ mod tests {
             "running",
             live_terminal(),
         );
-        let prompt = archive_prompt(&root, Some("/work/cards"), true, &[&child]);
+        let prompt = archive_prompt(&root, false, true, &[&child]);
         assert!(prompt.words.contains("The project folder is left alone."));
         assert!(
             prompt
@@ -227,7 +234,7 @@ mod tests {
 
         let plain = sample_session(ID, "", "/work/notes", "running", live_terminal());
         assert!(!has_own_worktree(&plain, Some("/work/notes"), false));
-        let prompt = archive_prompt(&plain, Some("/work/notes"), false, &[]);
+        let prompt = archive_prompt(&plain, false, false, &[]);
         assert_eq!(prompt.title, "Archive this session?");
         assert_eq!(
             prompt.words,
@@ -235,8 +242,24 @@ mod tests {
         );
 
         let ended = sample_session(ID, "Old", "/trees/old", "stopped", Value::Null);
-        let prompt = archive_prompt(&ended, Some("/work/cards"), true, &[]);
+        let prompt = archive_prompt(&ended, true, true, &[]);
         assert!(prompt.words.starts_with("The session ends for good"));
+    }
+
+    #[test]
+    fn a_folder_the_person_opened_a_session_in_is_theirs_for_every_session_there() {
+        let by_person = sample_session(ID, "Main", "/work/cards-checkout", "running", live_terminal());
+        let agent_in = |directory: &str| {
+            let id = "ses_000000000017FixtureFixture";
+            let mut agent = sample_session(id, "Reviewer", directory, "running", live_terminal());
+            agent.parent = Some(ID.into());
+            agent
+        };
+        let (beside, own) = (agent_in("/work/cards-checkout"), agent_in("/trees/reviewer"));
+        let all = [by_person.clone(), beside.clone(), own.clone()];
+        assert!(works_in_folder_of_person(&by_person, all.iter()));
+        assert!(works_in_folder_of_person(&beside, all.iter()));
+        assert!(!works_in_folder_of_person(&own, all.iter()));
     }
 
     #[test]
@@ -314,7 +337,7 @@ mod tests {
             Value::Null,
         )
         .session;
-        sessions_read(&mut state, ENV, std::slice::from_ref(&live), &[]);
+        sessions_read(&mut state, ENV, std::slice::from_ref(&live));
         read_ended(&mut state, ENV, List::Sessions, Ok(()));
         assert!(!is_archived(&state, ENV, "ses_000000000099FixtureFixture"));
 
@@ -335,7 +358,7 @@ mod tests {
         assert!(apply_event(&mut state, &removed, 2));
         assert!(is_archived(&state, ENV, ID));
         assert!(!is_archived(&state, ENV, "ses_000000000015FixtureFixture"));
-        assert_eq!(session_of_pane(&format!("session:{ENV}:{ID}")), Some((ENV, ID)));
-        assert_eq!(session_of_pane(&format!("terminal:{ENV}/t22")), None);
+        assert_eq!(RowId::session(ENV, ID).session_ids(), Some((ENV, ID)));
+        assert_eq!(RowId::terminal(ENV, "t22").session_ids(), None);
     }
 }

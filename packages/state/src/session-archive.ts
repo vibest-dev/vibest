@@ -7,7 +7,16 @@ export const hasOwnWorktree = (
   hasRepositories: boolean,
 ): boolean => hasRepositories && projectDirectory?.replace(/\/+$/, "") !== session.directory.replace(/\/+$/, "")
 
-const isLive = ({ session }: VibestSession): boolean => {
+export const worksInFolderOfPerson = ({ session }: VibestSession, sessions: readonly VibestSession[]): boolean =>
+  sessions.some(
+    ({ session: other }) =>
+      other.environmentId === session.environmentId &&
+      other.directory === session.directory &&
+      other.parentSessionId === null &&
+      other.remoteParent === undefined,
+  )
+
+export const isLive = ({ session }: Pick<VibestSession, "session">): boolean => {
   if (session.state === "stopped" || session.state === "archived") return false
 
   if (session.state !== "open") return true
@@ -19,7 +28,7 @@ const isLive = ({ session }: VibestSession): boolean => {
 
 export const archivePrompt = (
   session: VibestSession,
-  ownWorktree: boolean,
+  removesWorktree: boolean,
   hasRepositories: boolean,
   helpers: readonly VibestSession[],
 ) => {
@@ -27,7 +36,7 @@ export const archivePrompt = (
   const kept = hasRepositories ? " and its branch is kept" : ""
   const first = `The ${who} ends for good and leaves the lists. Its messages stay readable${kept}.`
 
-  const folder = ownWorktree
+  const folder = removesWorktree
     ? "Before removing its worktree, Vibest saves unsaved files in Git for 90 days."
     : "The project folder is left alone."
 

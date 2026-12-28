@@ -2,7 +2,7 @@ import { h_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 import { run } from "herdr"
 
-import { readable } from "../../shared/controls.ts"
+import { readableLine } from "../../shared/controls.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { EDGE } from "../../shared/metrics.ts"
@@ -44,13 +44,8 @@ const titleElement = (t: Theme, title: TopbarTitle, onClose: (cx: Context) => vo
     .items_center()
     .tooltip(title.controlName)
     .when(title.harness !== null, (el) => el.child(toolTile(title.harness!.icon, HARNESS_TILE)))
-    .child(
-      readable("project-title-text", title.text, title.controlName)
-        .min_w(0)
-        .truncate()
-        .font_medium()
-        .text_color(t.foreground),
-    )
+    .child(readableLine("project-title-text", title.text, title.controlName).font_medium().text_color(t.foreground))
+    .when(title.machine !== null, (el) => el.child(div().flex_none().text_color(t.muted).child(title.machine!)))
     .when(title.closable, (el) =>
       el.child(iconButton(t, "project-title-close", "x", `Close ${title.controlName}`, onClose)),
     )

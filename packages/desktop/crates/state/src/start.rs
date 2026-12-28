@@ -24,16 +24,6 @@ pub fn short_path(directory: &str, home: &str) -> String {
     }
 }
 
-/// What the field on the start page of a project is kept under, beside those of the panes.
-pub fn start_key(project: &str) -> String {
-    format!("start:{project}")
-}
-
-/// The project whose start page that is; None for a pane.
-pub fn start_project(key: &str) -> Option<&str> {
-    key.strip_prefix("start:")
-}
-
 /// What the person chose for the agents they start. It stays for the next one, also over a restart.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

@@ -22,7 +22,8 @@ use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_ui::motion::at_once;
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    EDGE, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_3, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_LG_SEMIBOLD, TEXT_SM,
+    EDGE, LIST_ROW_PADDING, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_LG_SEMIBOLD,
+    TEXT_SM,
 };
 use vibest_ui::theme::Palette;
 
@@ -172,7 +173,7 @@ fn names(shown: usize, is_narrow: bool, p: &Palette) -> El {
             .focusable(true)
             .focus_selected(is_on)
             .h(TAB_HEIGHT)
-            .px(SPACING_3)
+            .px(LIST_ROW_PADDING)
             .center_y()
             .radius(RADIUS_MD)
             .child(text(*name).font(TEXT_SM).color(tone).truncate());
@@ -187,8 +188,10 @@ fn names(shown: usize, is_narrow: bool, p: &Palette) -> El {
         true => row().flex_wrap(),
         false => col().w(NAMES_WIDTH),
     };
+    // The names stand on the line of the page, the ground of the one that is shown around it.
     list.role("tablist")
         .label("Settings")
+        .ml(-LIST_ROW_PADDING)
         .shrink_by(0.0)
         .gap(NAMES_GAP)
         .children(names)

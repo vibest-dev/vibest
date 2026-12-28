@@ -4,15 +4,15 @@
 //! A changed file: the letter and the colour of its state, its line counts, and the text of code. And the mark of a pull
 //! request.
 
-use rune::{Color, El, Family, TextStyle, el, icon, text};
-use rune_kit::diff::{DiffRowKind, DiffState, DiffView};
+use rune::{Color, Drag, DragHandler, El, Family, Phase, Picked, TextStyle, Tx, el, icon, row, text};
+use rune_kit::diff::{DiffLine, DiffRowKind, DiffRowMeta, DiffState, DiffView, LineRange, LineRef, Side};
 use rune_kit::{Kit, ScrollBarStyle};
 use vibest_kernel::App;
 use vibest_state::changes::FileStatus;
 use vibest_state::pulls::PullState;
 
 use crate::icons;
-use crate::style::{SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM};
+use crate::style::{BORDER_LINE, INLINE_GAP, LIST_ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM};
 use crate::theme::Palette;
 
 /// Only what came and what went has a colour: most files are modified.
@@ -32,6 +32,20 @@ pub fn status_letter(status: FileStatus, p: &Palette) -> El {
         FileStatus::Conflicted => "U",
     };
     text(letter).font(TEXT_XS_MEDIUM).color(status_color(status, p))
+}
+
+/// The line over the changes of a file, in Changes and on the page of a pull request: what became of the file and its path.
+/// `fold` stands before them, and what the caller adds at the end.
+pub fn file_head(fold: Option<El>, (state, tone): (&str, Color), path: El, p: &Palette) -> El {
+    row()
+        .w_full()
+        .h(LIST_ROW_HEIGHT)
+        .gap(INLINE_GAP)
+        .center_y()
+        .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
+        .children(fold)
+        .child(text(state).font(TEXT_XS).color(tone))
+        .child(path.truncate_head().grow(1.0).shrink().min_w(0.0))
 }
 
 /// "+3" and "−1"; a file without either shows neither.
@@ -87,27 +101,89 @@ pub fn diff_view(
     let state = get(app);
     let view = setup(DiffView::new(get, edit).focusable(true));
     let minimum = 2.0 * view.annotation_gutter_w(state, 0);
-    let view = if state.wrap() {
-        // Rune places the 16-point comment button ten points inside the gutter, over the code's left inset.
-        let overhang = (k.text_size(16.0) - 10.0).max(0.0);
-        view.scroll_bar(true).decorate_row(move |_, meta, mut row| {
-            match meta.kind {
-                DiffRowKind::Line => fit_line(&mut row, overhang),
-                // The hunk header after the expand buttons stays on one line.
-                DiffRowKind::Gap(_) => {
-                    row.expand_memo();
-                    return row.clip_x();
+    let wraps = state.wrap();
+    // Rune places the 16-point comment button ten points inside the gutter, over the code's left inset.
+    let overhang = (k.text_size(16.0) - 10.0).max(0.0);
+    let view = view.decorate_row(move |_, meta, mut row| {
+        match meta.kind {
+            DiffRowKind::Line => {
+                if wraps {
+                    fit_line(&mut row, overhang);
                 }
-                _ => {}
+                select_by_numbers(&mut row, edit);
             }
-            row
-        })
-    } else {
-        view.scroll_bar_styled(ScrollBarStyle::from_kit(k).always_visible())
+            // The hunk header after the expand buttons stays on one line.
+            DiffRowKind::Gap(_) if wraps => {
+                row.expand_memo();
+                row = row.clip_x();
+            }
+            _ => {}
+        }
+        row.data(meta)
+    });
+    let view = match wraps {
+        true => view.scroll_bar(true),
+        false => view.scroll_bar_styled(ScrollBarStyle::from_kit(k).always_visible()),
     };
     view.build(app, k).on_layout(move |app: &mut App, [_, _, width, _]| {
         edit(app).set_wrap(width >= minimum);
     })
+}
+
+/// A drag along the line numbers selects up to the line under the pointer. Rune counts every line as one row high, also one
+/// that wraps or has a comment below it.
+fn select_by_numbers(line: &mut El, edit: impl Fn(&mut App) -> &mut DiffState + Copy + Send + Sync + 'static) {
+    line.expand_memo();
+    for part in &mut line.children {
+        let side = match part.key.as_deref() {
+            Some("line" | "gutter") => {
+                select_by_numbers(part, edit);
+                continue;
+            }
+            Some("no") => Side::Old,
+            Some("nn") => Side::New,
+            _ => continue,
+        };
+        let follow = DragHandler::new(move |_: &mut App, drag: &mut Drag, tx: &mut Tx| {
+            // Letting go counts too: the wheel may have brought another line under a pointer that rests.
+            if drag.phase == Phase::Down || drag.cancelled() {
+                return;
+            }
+            let ([x, y], is_up) = (drag.window_point(), drag.dy < 0.0);
+            // On the numbers, however far to the side the pointer is.
+            tx.element_at(x - drag.dx, y, move |app: &mut App, under: Option<Picked>, _| {
+                let state = edit(app);
+                let under = under.and_then(|under| under.data::<DiffRowMeta>().copied());
+                if let Some(row) = under.or_else(|| last_in_sight(state, is_up)) {
+                    select_to(state, row, side);
+                }
+            });
+        });
+        *part = std::mem::replace(part, el()).chain_on_drag_handler(follow);
+    }
+}
+
+/// The line nearest to a pointer that is above the lines, or below them.
+fn last_in_sight(state: &DiffState, is_up: bool) -> Option<DiffRowMeta> {
+    let rows = state.visible_rows().filter_map(|row| state.row_meta(row));
+    let mut lines = rows.filter(|row| row.kind == DiffRowKind::Line);
+    if is_up { lines.next() } else { lines.next_back() }
+}
+
+fn select_to(state: &mut DiffState, row: DiffRowMeta, side: Side) {
+    let old = row.old_line.map(|line| LineRef::new(Side::Old, line));
+    let new = row.new_line.map(|line| LineRef::new(Side::New, line));
+    let end = if side == Side::Old { old.or(new) } else { new.or(old) };
+    let (Some(selected), Some(end)) = (state.selection(), end) else {
+        return;
+    };
+    if selected.file == row.file && selected.end != end {
+        state.set_selection(Some(LineRange { end, ..selected }));
+        state.set_cursor(Some(DiffLine {
+            file: row.file,
+            at: end,
+        }));
+    }
 }
 
 /// DiffView caches each visible line and puts a line with comments next to its notes in an extra row.

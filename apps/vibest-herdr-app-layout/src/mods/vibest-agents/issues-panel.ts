@@ -9,12 +9,12 @@ import { openOverlay } from "herdr"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
-import { button, readable } from "../../shared/controls.ts"
+import { button, readable, readableLine } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, META, SECTION } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_INSET_Y,
@@ -32,8 +32,8 @@ import {
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import { namedChips } from "./issue-chips.ts"
-import { issueMenu, issueStatus, statusFilter } from "./issue-menu.ts"
+import { namedChips, startsOnPress } from "./issue-chips.ts"
+import { issueMenu, issueStatus, startAgent, statusFilter } from "./issue-menu.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
 const highlighted = (t: Theme, text: IssueText, active: number): Element => {
@@ -108,7 +108,7 @@ const chip = (
     .text_size(META)
     .text_color(t.muted)
     .tooltip(note ? label.value + " · " + note : label.value)
-    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.selected).text_color(t.foreground)))
+    .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(hoverOnGround(t)).text_color(t.foreground)))
     .child(mark)
     .child(highlighted(t, label, ui.issues.match))
 
@@ -124,9 +124,13 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
   const board = ui.issueFilter.view === "board"
   const closed = isClosedIssue(issue.status)
   const editing = state.editing?.issueId === issue.issueId
+  const pointed = board ? hoverOnGround(t) : t.hover
 
   const issueName = `I-${issue.number}`
   const name = controlName(issueName, issue.title)
+
+  const start = startsOnPress(row, state.away) ? () => startAgent(state, issue) : undefined
+  const press = editing ? undefined : target ? (cx: Context) => open(target, ui, cx) : start
 
   const label = v_flex()
     .flex_1()
@@ -135,11 +139,11 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .text_size(BODY)
     .when(closed, (el) => el.text_color(t.muted))
     .child(
-      (target ? div() : button("title", name).role("label").tab_stop(false))
+      (press ? div() : button("title", name).role("label").tab_stop(false))
         .when(closed, (el) => el.line_through())
         .child(highlighted(t, title, state.match)),
     )
-    .when(!!subtitle, (el) => el.child(readable("subtitle", subtitle).text_size(META).text_color(t.muted).truncate()))
+    .when(!!subtitle, (el) => el.child(readableLine("subtitle", subtitle).text_size(META).text_color(t.muted)))
 
   const links = h_flex()
     .min_w(0)
@@ -171,14 +175,13 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
 
   const id = "issue-" + issue.issueId
 
-  const rowControl =
-    target && !editing
-      ? button(id, name)
-          .flex_col()
-          .items_stretch()
-          .cursor_pointer()
-          .on_click((_, cx) => open(target, ui, cx))
-      : v_flex().id(id).role("group")
+  const rowControl = press
+    ? button(id, name)
+        .flex_col()
+        .items_stretch()
+        .cursor_pointer()
+        .on_click((_, cx) => press(cx))
+    : v_flex().id(id).role("group")
 
   const card = rowControl
     .w_full()
@@ -192,8 +195,8 @@ const issueCard = (t: Theme, row: IssueRow, ui: InspectorUi): Element => {
     .rounded(RADIUS)
     .text_color(t.foreground)
     .when(board, (el) => el.bg(t.background).border_1().border_color(t.border))
-    .when(state.marked === issue.issueId, (el) => el.bg(t.selected))
-    .hover((el) => el.bg(board ? t.selected : t.hover))
+    .when(state.marked === issue.issueId, (el) => el.bg(pointed))
+    .hover((el) => el.bg(pointed))
     .tooltip("I-" + issue.number + " · " + issue.title + " · " + relativeTime(issue.updatedAt, ui.now))
     .child(body)
     .when(board && !editing && chips.length > 0, (el) => el.child(links))

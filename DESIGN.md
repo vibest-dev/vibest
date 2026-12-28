@@ -168,7 +168,12 @@ opacity:
   scrim: 0.32 # follows dialog-backdrop.scrim
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
+  sidebar_active_dark: 0.12 # ours
 components:
+  pane:
+    gap: "{spacing.1.5}" # ours
+    handle: "{spacing.2}" # ours
+    rounded: 12px # ours
   button-xs:
     height: 24px # follows
     rounded: "{rounded.md}" # follows
@@ -215,9 +220,9 @@ components:
     padding: "{spacing.2}" # ours
     typography: "{typography.sm}" # ours
   sidebar-menu-button:
-    height: 32px # follows
-    rounded: "{rounded.md}" # differs: the corner of a tab and of a row in a list
-    padding: "{spacing.2}" # follows
+    height: 36px # differs: room for a project tile
+    rounded: "{rounded.lg}" # differs: follows the group around it
+    padding: 9px # differs: half a tile
     typography: "{typography.sm}" # follows
   menu-popup:
     rounded: "{rounded.lg}" # follows
@@ -334,7 +339,8 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts beside it. Two weights in a line at most.
+Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts beside it: counts, ages, the state in a word.
+Two weights in a line at most.
 
 - `lg_semibold` once on a page; `base_semibold` for a dialog, a page section with a body, and an empty page; `xl_semibold` for the
   question an agent asks.
@@ -342,7 +348,8 @@ Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts
   width.
 - `xs_medium` in `muted_foreground` is the heading of every group in a list. One that says a state and names no group has the
   colour of that state: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
-- `sm_mono` in the chat, the diff and the terminal alike.
+- `sm_mono` in the chat, the diff and the terminal alike. The short name of a commit is `xs` in Geist Mono, so that what stands
+  after it begins on one line.
 - Markdown looks the same wherever it stands: its first heading `lg_semibold`, its second `base_semibold`, any other as large as
   the text and as bold as a heading.
 
@@ -350,12 +357,24 @@ Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts
 
 The steps of `spacing`, and nothing between them.
 
-- Panes are `2` apart and `2` from the window. What stands in a pane begins `2` from its edge; a page to read begins `4`.
-- `1` between controls of one group and between rows with a fill, `2` between icon and word and between cards, `4` between
-  parts, `6` between groups of a page.
+- There is one gap in the window, `pane.gap`, `1.5`: around it, between panes, and on both sides of the rows and cards of the
+  sidebar. The resize handle spans `2` across the gap. While the sidebar floats it has an edge of its own, and its rows stand
+  `0.5` inside that. What stands in a pane begins `2` from its edge; words, and all of a page to read, begin `4`.
+- `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
+  icon or a box and its words, and between cards side by side; `4` between parts, `6` between groups of a page. Buttons with
+  words that have no room go to the next line whole.
+- A page of one thing, such as an issue, a pull request or a run, begins with a bar as high as `toolbar`; its title and the facts
+  about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
-- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text.
-- What stands under each other shares its left edge: in the chat the icon of a step begins where the answer begins.
+- The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
+- Words in one row stand on its middle; a fact in `xs` beside a title of `lg_semibold` stands on the title's base line, for there
+  the middle is seen to be another.
+- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. Their line is 2 of 24 points, as Lucide draws them.
+- An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`, so the words of
+  all rows begin on one line. Where rows with a program's tile stand among them the place is as wide as that tile.
+- What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
+  chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
+  under the pointer hangs out by its padding, so that its word or icon is on the edge.
 
 ## Elevation & Depth
 
@@ -368,14 +387,15 @@ The steps of `spacing`, and nothing between them.
 
 ## Shapes
 
-| Radius | On                                                                |
-| ------ | ----------------------------------------------------------------- |
-| `xs`   | checkbox, key, button in a tab                                    |
-| `sm`   | badge, menu row, card in a column                                 |
-| `md`   | `button-xs`, tab, row, item of a segmented control                |
-| `lg`   | `button-sm` and higher controls, field, card, menu, message, pane |
-| `xl`   | the field that sends a message, a sheet                           |
-| `2xl`  | dialog, palette                                                   |
+| Radius         | On                                                          |
+| -------------- | ----------------------------------------------------------- |
+| `xs`           | checkbox, key, button in a tab                              |
+| `sm`           | badge, menu row, card in a column                           |
+| `md`           | `button-xs`, tab, row, item of a segmented control          |
+| `lg`           | `button-sm` and higher controls, field, card, menu, message |
+| `pane.rounded` | pane, following the window corner inside its frame          |
+| `xl`           | the field that sends a message, a sheet                     |
+| `2xl`          | dialog, palette                                             |
 
 Corners run parallel: what stands closer than `2` to the edge that holds it takes that radius less the distance, and at least
 `xs`. A menu `lg` with `1` around a row: `sm`. A track `lg` with `0.5` around an item: `md`. A tab `md` with `1` around the
@@ -391,15 +411,19 @@ the 50 % that Rune's kit fixes.
   (filled). One solid button in a view. Cancel is a ghost.
 - **Icon button.** A ghost in `muted_foreground`. Pressed it stays filled. An active filter is a pressed button, not a blue icon.
   Where one thing is shown in two ways, one button leads to the other way and back, always at the same place. Its icon and name
-  are of where it leads: "Show chat" over a terminal, "Show terminal" over a chat.
+  are of where it leads: "Show chat" over a terminal, "Show terminal" over a chat. The buttons of the sidebar and of the right
+  panel are one drawing, mirrored; the strip in it is filled while its side is shown.
 - **Tab.** As wide as its icon and words, at most `maxWidth`, then the name is cut. In a full row the widest are cut first, down
   to `minWidth`; then the row scrolls, shows only whole tabs, and the chosen one has its own width again. The chosen one shows its
   close button; on another it lies over the end of the name under the pointer. coss ui has no tabs that close.
 - **Segmented control.** Two to four short words that exclude each other. Track `accent`, item `background` with a small shadow in
   light and `selected` in dark, no line.
-- **Row of the sidebar.** `1` apart. Tile or icon, name, state word at the right.
+- **Row of the sidebar.** 4 points apart, 6 around open groups. Tile, or an icon in the place of one, then the name. State words
+  end on one line at the right, also inside an open group. Every name is `sm`: the arrow and the indented rows say what is a
+  group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses `background`
+  with the control shadow in light and 12% white in dark.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
-  `xs_medium`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
+  `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in
   `destructive_foreground`. coss ui has the check at the left, and `2` on both sides of a row where Rune's kit has `3` before it
   and `1.5` after it.
@@ -409,8 +433,8 @@ the 50 % that Rune's kit fixes.
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
-- **Card.** `card` with a line, no shadow. Cards in a column stand `1` from it and from each other. In the chat its words begin `3`
-  from the line at the sides, as in a field.
+- **Card.** `card` with a line, no shadow. The heading over it begins where its words do, not at its line. In a column
+  it stands `1` from the edges. In the chat its words begin `3` from the line at the sides, as in a field.
 - **Badge.** Tint and word of one colour, optional icon. The state of an agent is a coloured word without a ground.
 - **Key cap.** On `accent`, without a line.
 - **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a

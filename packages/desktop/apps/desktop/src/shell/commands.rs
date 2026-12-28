@@ -10,10 +10,7 @@ use vibest_kernel::{App, Builder, Command};
 
 pub fn register(app: &mut Builder) {
     let commands = [
-        Command::new("sidebar.toggle", "Show or hide the sidebar", |app, _| {
-            app[&STORE].toggle_sidebar();
-        })
-        .keys(&["cmd+b"]),
+        Command::new("sidebar.toggle", "Show or hide the sidebar", super::reveal::toggle).keys(&["cmd+b"]),
         Command::new("panel.toggle", "Show or hide the panel", toggle_panel)
             .keys(&["cmd+shift+b"])
             .when(|app| app[&STORE].group().is_some()),

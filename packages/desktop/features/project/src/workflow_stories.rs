@@ -3,12 +3,13 @@
 use serde_json::{Value, json};
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::App;
+use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, WorkflowRef};
 use vibest_state::workflow::Run;
 use vibest_ui::stories::Story;
 
-use crate::workflows::{UNFOLDED, WORKFLOWS};
+use crate::workflows::{UNFOLDED, Unfolded, WORKFLOWS};
 
 const HERE: &str = "00000000-0000-4000-8000-000000000001";
 const CREATOR: &str = "ses_000000000016FixtureFixture";
@@ -18,7 +19,7 @@ const BEGAN: u64 = 1_798_269_420_000;
 
 pub const STORIES: &[Story] = &[
     ("workflows", |app| {
-        app[&STORE].open(Page::Project("h/cards".into()));
+        app[&STORE].open(Page::Project(ProjectKey::repository("h/cards")));
         let runs: Vec<Run> = ["completed", "failed", "running", "completed", "stopped"]
             .into_iter()
             .enumerate()
@@ -32,7 +33,7 @@ pub const STORIES: &[Story] = &[
     }),
     ("workflow-running", |app| {
         shows(app, made("wfr_running", "running"));
-        app[&UNFOLDED].insert("wfs_2".into());
+        app[&UNFOLDED].insert(Unfolded::Step("wfs_2".into()));
     }),
     ("workflow-done", |app| shows(app, made("wfr_done", "completed"))),
     ("workflow-failed", |app| shows(app, made("wfr_failed", "failed"))),
@@ -133,7 +134,7 @@ fn result() -> Value {
 }
 
 fn shows(app: &mut App, run: Run) {
-    app[&STORE].open(Page::Project("h/cards".into()));
+    app[&STORE].open(Page::Project(ProjectKey::repository("h/cards")));
     let at = WorkflowRef {
         environment_id: HERE.into(),
         run_id: run.workflow_run_id.clone(),
@@ -146,5 +147,7 @@ fn shows(app: &mut App, run: Run) {
         ..PanelFile::default()
     };
     app[&WORKFLOWS].put(HERE, CREATOR, vec![run]);
-    app[&STORE].update_panel("h/cards", |panel| panel.open_item(PanelItem::File(page), false));
+    app[&STORE].update_panel(&ProjectKey::repository("h/cards"), |panel| {
+        panel.open_item(PanelItem::File(page), false)
+    });
 }

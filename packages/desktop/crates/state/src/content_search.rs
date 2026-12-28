@@ -9,7 +9,7 @@ pub struct Hit {
     pub path: String,
     pub line: usize,
     pub snippet: String,
-    /// Where the match ends in the snippet.
+    pub start: usize,
     pub end: usize,
 }
 
@@ -46,13 +46,15 @@ impl Matches {
             let text = text.trim();
             let at = text.floor_char_boundary(text.to_lowercase().find(&query).unwrap_or_default());
             let before = text[..at].char_indices().rev().take(BEFORE).last();
-            let start = before.map_or(0, |(start, _)| start);
-            let snippet: String = text[start..].chars().take(BEFORE + 160).collect();
-            let end = snippet.floor_char_boundary(at - start + query.len());
+            let from = before.map_or(0, |(from, _)| from);
+            let snippet: String = text[from..].chars().take(BEFORE + 160).collect();
+            let start = snippet.floor_char_boundary(at - from);
+            let end = snippet.floor_char_boundary(at - from + query.len());
             hits.push(Hit {
                 path: path.into(),
                 line,
                 snippet,
+                start,
                 end,
             });
         }
@@ -101,16 +103,20 @@ mod tests {
     }
 
     #[test]
-    fn a_line_keeps_its_start_and_the_end_of_its_match() {
-        let found = Matches::read(
-            "sign\x001\0  Pickup available at 17:00\nsign\x002\0取货时间到 17:00 为止\n",
-            "17:00",
-            false,
-        );
-        let parts: Vec<_> = found.hits.iter().map(|hit| hit.snippet.split_at(hit.end)).collect();
+    fn a_line_is_parted_into_what_stands_before_the_match_the_match_and_after_it() {
+        let parts = |output, query| {
+            let hit = Matches::read(output, query, false).hits.remove(0);
+            let (before, rest) = hit.snippet.split_at(hit.start);
+            let (matched, after) = rest.split_at(hit.end - hit.start);
+            [before, matched, after].map(String::from)
+        };
         assert_eq!(
-            parts,
-            [("Pickup available at 17:00", ""), ("取货时间到 17:00", " 为止")]
+            parts("sign\x001\0  Pickup available at 17:00\n", "17:00"),
+            ["Pickup available at ", "17:00", ""]
+        );
+        assert_eq!(
+            parts("sign\x002\0本店取货时间到 17:00\n", "取货"),
+            ["本店", "取货", "时间到 17:00"]
         );
     }
 

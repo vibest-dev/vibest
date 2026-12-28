@@ -4,7 +4,7 @@ import path from "node:path"
 import { turnSettled } from "../agent-status.ts"
 import type { Check } from "../check.ts"
 import { ask, holdsSlowMessageModel, type Message, piDir, reply, sseHeaders, text } from "../fake-model.ts"
-import { expect, needs, row, rows, SESSIONS, until } from "../world.ts"
+import { expect, needs, parentOf, row, rows, SESSIONS, until } from "../world.ts"
 import { addressOf, isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 
@@ -63,7 +63,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S68",
     title:
-      "herdr-core runtime: a terminal belongs to its harness run: a harness still running unready at its ready timeout leaves no terminal, a terminal vibest opened closes when its harness exits, a message after an exit, to a subagent or to the root session, opens a new terminal on the same conversation and is delivered, while a message queued for the root session when its harness exits fails instead of starting it, and vibest archive closes the terminal of a running session",
+      "herdr-core runtime: a terminal belongs to its harness run: a harness still running unready at its ready timeout leaves no terminal, a terminal vibest opened closes when its harness exits, a message after an exit, to a subagent or to the root session, opens a new terminal on the same conversation and is delivered, while a message queued for the root session when its harness exits (it and its terminal's shell are stopped first, so the shell keeps no job control over it) fails instead of starting it, and vibest archive closes the terminal of a running session",
     run: async (w) => {
       needs("pi", "hc")
       const model = holdsSlowMessageModel()
@@ -91,10 +91,18 @@ const checks: ReadonlyArray<Check> = [
         throw new Error(`${what}: ${e.message}\nterminals:\n${await core.screens()}\nvibestd.log:\n${log.slice(-4000)}`)
       }
 
+      let stoppedShell: number | undefined
+
+      const continueShell = () => {
+        if (stoppedShell !== undefined) process.kill(stoppedShell, "SIGCONT")
+        stoppedShell = undefined
+      }
+
       const exitOf = async (id: string, signal: NodeJS.Signals = "SIGTERM") => {
         const pid = current(id)?.pid
         expect(pid !== null && pid !== undefined, `${id} reported no harness pid`)
         process.kill(pid!, signal)
+        continueShell()
         await until(`${id}'s exit recorded`, () => current(id)?.ended !== null, 60_000).catch((e: Error) =>
           failing("exit", e),
         )
@@ -283,7 +291,10 @@ const checks: ReadonlyArray<Check> = [
 
         await resumedAfterExit(entry!, (text) => w.ok(["send", entry!, "--", text], { cwd: repo }), {
           before: async () => {
-            process.kill(current(entry!)!.pid!, "SIGSTOP")
+            const harness = current(entry!)!.pid!
+            stoppedShell = parentOf(harness)
+            process.kill(stoppedShell, "SIGSTOP")
+            process.kill(harness, "SIGSTOP")
             await w.ok(["send", entry!, "--", queued], { cwd: repo })
             await Bun.sleep(2_000)
             expect(
@@ -302,6 +313,7 @@ const checks: ReadonlyArray<Check> = [
           },
         })
       } finally {
+        continueShell()
         model.stop()
         await w.stopServer()
         await core.stop()

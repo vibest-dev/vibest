@@ -251,7 +251,7 @@
     "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
     "any(.elements[]; .text == \"Take beta.\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-change\" and .disabled)",
-    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
+    "[.elements[] | select(.text == \"closed elsewhere\")] | length == 1 and all(.path | contains(\"/ask-att_000000000002FixtureFixture/\"))",
     "any(.elements[]; .key == \"ask-att_000000000004FixtureFixture\")"
   ]
 }
