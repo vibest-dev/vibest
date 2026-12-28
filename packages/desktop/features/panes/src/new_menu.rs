@@ -48,7 +48,8 @@ pub fn harnesses(
         let words = match (view.loading, view.failed) {
             (true, _) => "Checking harnesses…",
             (_, true) => "Couldn't load harnesses",
-            _ => "No harnesses found",
+            _ if is_here => crate::no_agent::TITLE,
+            _ => "No coding agent found",
         };
         return vec![MenuEntry::item(menu_note(words))];
     }

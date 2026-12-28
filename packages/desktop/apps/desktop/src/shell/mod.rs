@@ -29,6 +29,10 @@ pub use view::view;
 struct Frame {
     /// Starts vibest on this computer.
     start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Updates an `install.sh` Vibest installation from the app bundle and restarts vibestd.
+    update_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Wakes a check for newly installed coding agents when none are present.
+    check_harnesses: Arc<dyn Fn() + Send + Sync>,
     /// Writes state.json; None while a fixture is played.
     keeper: Option<Keeper>,
     place: Place,
@@ -78,6 +82,8 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         &FRAME,
         Frame {
             start_vibest: started.start_vibest,
+            update_vibest: started.update_vibest,
+            check_harnesses: started.check_harnesses,
             keeper: started.keeper,
             is_first: place.is_none(),
             place: place.unwrap_or_else(place::first),
@@ -143,7 +149,9 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
 pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
     vibest_feature_terminal::on_window_focus(app, on, tx);
     vibest_feature_alerts::on_window_focus(app, on);
-    if !on {
+    if on {
+        (app[&FRAME].check_harnesses)();
+    } else {
         vibest_feature_chat::keep_unsent(app);
     }
 }

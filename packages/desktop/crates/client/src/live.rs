@@ -14,11 +14,12 @@ use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use vibest_api::types::{
-    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, IssueInfo, SessionInfo,
+    AttentionInfo, AttentionInfoResolvedAt, AutomationInfo, EnvironmentInfo, Event, HarnessInfo, IssueInfo, ServerInfo,
+    SessionInfo,
 };
 use vibest_api::{Client, Error, Events, ProtocolOlder, Target};
 use vibest_state::Watched;
-use vibest_state::harness::harnesses_connected;
+use vibest_state::harness::{Availability, harness_changed, harnesses_connected};
 use vibest_state::model::mark_away;
 use vibest_state::news::{News, news_of, runs_news_of};
 use vibest_state::watch::{
@@ -26,22 +27,29 @@ use vibest_state::watch::{
     sessions_read, statuses_read, with_inventory,
 };
 
+use crate::bundled::{InstallKind, VibestHost, is_older};
+
 pub const CONNECTING: &str = "Connecting…";
 pub const RETRY: Duration = Duration::from_secs(3);
+/// How often the local machine is asked again for coding agents when none are installed.
+pub const HARNESS_POLL: Duration = Duration::from_secs(5);
 /// How often a machine that joins is asked about, each time after twice the wait.
 const JOIN_READS: u32 = 5;
 /// So much news of conversations is kept for the one who hears it. Who missed some reads all again.
 const NEWS: usize = 256;
 
-/// Why the app cannot watch vibestd, shown as a banner.
+/// Why the app cannot watch vibestd, or needs the person's attention about local Vibest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
+    /// First start with no Vibest on this Mac: installing the bundled CLI and starting vibestd.
+    SettingUp,
     /// The socket is missing or refuses: offer to start vibest.
     NotRunning,
     /// `ProtocolRejected` with the app's protocol lower than vibestd's.
     AppTooOld,
-    /// `ProtocolRejected` with vibestd's protocol lower than the app's.
-    VibestTooOld,
+    /// Local Vibest is older than the app (either `ProtocolRejected` or a lower version while connected).
+    /// `can_update` is true only when it was installed by `install.sh` and this app carries a bundle.
+    VibestTooOld { can_update: bool },
     /// vibestd refused the call for another reason.
     Refused { message: String, action: Option<String> },
 }
@@ -86,6 +94,15 @@ pub fn now() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+fn local_missing_harnesses(state: &Watched) -> Option<(String, Vec<String>)> {
+    let local = state.local_environment_id.as_deref()?;
+    let list = state.harnesses.iter().find(|list| list.environment_id == local)?;
+    if list.harnesses.is_empty() || list.harnesses.iter().any(|h| h.availability != Availability::Missing) {
+        return None;
+    }
+    Some((local.to_string(), list.harnesses.iter().map(|h| h.id.clone()).collect()))
+}
+
 fn problem_of(error: &Error) -> Option<Problem> {
     match error {
         Error::Connect(_) => Some(Problem::NotRunning),
@@ -96,7 +113,7 @@ fn problem_of(error: &Error) -> Option<Problem> {
         Error::Api {
             protocol_older: Some(ProtocolOlder::Server),
             ..
-        } => Some(Problem::VibestTooOld),
+        } => Some(Problem::VibestTooOld { can_update: false }),
         Error::Api { message, action, .. } => Some(Problem::Refused {
             message: message.clone(),
             action: action.clone(),
@@ -128,6 +145,8 @@ enum Done {
     Asked(String, u64, Result<Put, Error>),
     /// The machine as vibestd lists it after so many reads.
     Joined(String, u32, Option<Box<EnvironmentInfo>>),
+    /// Refreshed local harnesses when none were installed.
+    Harnesses(String, Vec<HarnessInfo>),
 }
 
 /// The reads of one event stream; they end with it.
@@ -235,6 +254,10 @@ pub struct Live {
     client: Client,
     retry: Duration,
     wake: Arc<Notify>,
+    host: Option<Arc<dyn VibestHost>>,
+    check_harnesses: Arc<Notify>,
+    harness_poll: Duration,
+    checked_first_start: bool,
     snapshot: Snapshot,
     reads: Reads,
     publish: watch::Sender<Arc<Snapshot>>,
@@ -253,6 +276,10 @@ impl Live {
             client,
             retry,
             wake,
+            host: None,
+            check_harnesses: Arc::new(Notify::new()),
+            harness_poll: HARNESS_POLL,
+            checked_first_start: false,
             snapshot: Snapshot::default(),
             reads: Reads::default(),
             publish,
@@ -261,6 +288,23 @@ impl Live {
             asked,
         };
         (live, receive)
+    }
+
+    /// Gives the connection loop access to the local Vibest installation and bundled CLI.
+    pub fn with_host(mut self, host: Arc<dyn VibestHost>) -> Self {
+        self.host = Some(host);
+        self
+    }
+
+    /// Overrides how often missing local coding agents are polled (for tests).
+    pub fn with_harness_poll(mut self, interval: Duration) -> Self {
+        self.harness_poll = interval;
+        self
+    }
+
+    /// Wakes a check for newly installed coding agents (called when the window regains focus).
+    pub fn check_harnesses(&self) -> Arc<Notify> {
+        self.check_harnesses.clone()
     }
 
     /// Where it is told what changed of the conversations. They are not in the snapshot: most are not on screen.
@@ -294,8 +338,14 @@ impl Live {
                 }
                 // It is not said to be down yet: after an upgrade it is back in a moment.
                 Err(Error::Connect(_)) if is_lost => Duration::ZERO,
+                Err(Error::Connect(_)) => {
+                    if self.handle_not_running().await {
+                        continue;
+                    }
+                    Duration::ZERO
+                }
                 Err(error) => {
-                    self.snapshot.problem = problem_of(&error);
+                    self.snapshot.problem = self.classify_problem(&error).await;
                     Duration::ZERO
                 }
             };
@@ -309,11 +359,111 @@ impl Live {
         }
     }
 
+    /// Handles a connection failure on startup: installs bundled Vibest silently when absent, or offers Update when an
+    /// `install.sh` copy is older than the bundle. Returns `true` when first-start setup succeeded and the loop should
+    /// reconnect at once.
+    async fn handle_not_running(&mut self) -> bool {
+        let Some(host) = self.host.clone() else {
+            self.snapshot.problem = Some(Problem::NotRunning);
+            return false;
+        };
+        if self.checked_first_start {
+            if !matches!(self.snapshot.problem, Some(Problem::VibestTooOld { .. })) {
+                self.snapshot.problem = Some(Problem::NotRunning);
+            }
+            return false;
+        }
+        self.checked_first_start = true;
+        let bundled = host.bundled_version().map(str::to_string);
+        let probe_host = host.clone();
+        let installed = tokio::task::spawn_blocking(move || probe_host.probe_installed())
+            .await
+            .ok()
+            .flatten();
+        match (installed, bundled) {
+            (None, Some(_)) => {
+                self.snapshot.problem = Some(Problem::SettingUp);
+                self.snapshot.state.note.clear();
+                self.send();
+                let result = tokio::task::spawn_blocking(move || host.install_and_start())
+                    .await
+                    .unwrap_or_else(|error| Err(error.to_string()));
+                match result {
+                    Ok(()) => true,
+                    Err(why) => {
+                        self.snapshot.problem = Some(Problem::Refused {
+                            message: format!("Couldn't set up Vibest: {why}"),
+                            action: None,
+                        });
+                        false
+                    }
+                }
+            }
+            (Some(local), Some(bundled))
+                if local.kind == InstallKind::InstallSh
+                    && local.version.as_deref().is_some_and(|v| is_older(v, &bundled)) =>
+            {
+                self.snapshot.problem = Some(Problem::VibestTooOld { can_update: true });
+                false
+            }
+            _ => {
+                self.snapshot.problem = Some(Problem::NotRunning);
+                false
+            }
+        }
+    }
+
+    async fn classify_problem(&self, error: &Error) -> Option<Problem> {
+        let problem = problem_of(error)?;
+        if !matches!(problem, Problem::VibestTooOld { .. }) {
+            return Some(problem);
+        }
+        let can_update = self.can_update_running(None).await;
+        Some(Problem::VibestTooOld { can_update })
+    }
+
+    async fn can_update_running(&self, ping: Option<&ServerInfo>) -> bool {
+        let Some(host) = self.host.clone() else {
+            return false;
+        };
+        if host.bundled_version().is_none() {
+            return false;
+        }
+        let command = match ping {
+            Some(ping) => ping.command.clone(),
+            None => self.client.server_ping().await.ok().and_then(|ping| ping.command),
+        };
+        tokio::task::spawn_blocking(move || host.classify_running(command.as_deref()) == InstallKind::InstallSh)
+            .await
+            .unwrap_or(false)
+    }
+
+    async fn outdated_connected_problem(&self) -> Option<Problem> {
+        let bundled = self.host.as_deref()?.bundled_version()?;
+        let ping = self.client.server_ping().await.ok()?;
+        if !is_older(&ping.version, bundled) {
+            return None;
+        }
+        let can_update = self.can_update_running(Some(&ping)).await;
+        Some(Problem::VibestTooOld { can_update })
+    }
+
     async fn follow(&mut self, mut events: Events) {
         let mut tasks = Tasks::new();
         self.reads = Reads::default();
         let mut ready = false;
+        let mut checking_harnesses = false;
+        let mut was_missing_harnesses = false;
+        let harness_sleep = tokio::time::sleep(self.harness_poll);
+        tokio::pin!(harness_sleep);
         loop {
+            let missing_harnesses = ready.then(|| local_missing_harnesses(&self.snapshot.state)).flatten();
+            let now_missing = missing_harnesses.is_some();
+            if now_missing && !was_missing_harnesses {
+                harness_sleep.as_mut().reset(Instant::now() + self.harness_poll);
+            }
+            was_missing_harnesses = now_missing;
+            let poll_harnesses = now_missing && !checking_harnesses;
             let changed = tokio::select! {
                 event = events.next() => {
                     let Some(Ok(event)) = event else { return };
@@ -323,11 +473,11 @@ impl Live {
                             Ok(inventory) => {
                                 let state = &mut self.snapshot.state;
                                 with_inventory(state, inventory.environment_id.as_str(), &inventory.data);
-                                self.snapshot.problem = None;
+                                self.snapshot.problem = self.outdated_connected_problem().await;
                                 ready = true;
                             }
                             Err(error) => {
-                                self.snapshot.problem = problem_of(&error);
+                                self.snapshot.problem = self.classify_problem(&error).await;
                                 return;
                             }
                         }
@@ -343,6 +493,22 @@ impl Live {
                     self.read_projects_once(environment_id, &mut tasks);
                     false
                 }
+                () = &mut harness_sleep, if poll_harnesses => {
+                    if let Some((environment_id, ids)) = missing_harnesses {
+                        checking_harnesses = true;
+                        harness_sleep.as_mut().reset(Instant::now() + self.harness_poll);
+                        self.refresh_harnesses(environment_id, ids, &mut tasks);
+                    }
+                    false
+                }
+                () = self.check_harnesses.notified(), if poll_harnesses => {
+                    if let Some((environment_id, ids)) = missing_harnesses {
+                        checking_harnesses = true;
+                        harness_sleep.as_mut().reset(Instant::now() + self.harness_poll);
+                        self.refresh_harnesses(environment_id, ids, &mut tasks);
+                    }
+                    false
+                }
                 Some(done) = tasks.join_next() => {
                     let mut changed = false;
                     let mut done = Some(done);
@@ -350,6 +516,10 @@ impl Live {
                     while let Some(ended) = done {
                         #[expect(clippy::expect_used, reason = "a read has nothing that panics")]
                         let ended = ended.expect("a read does not panic");
+                        if matches!(ended, Done::Harnesses(..)) {
+                            checking_harnesses = false;
+                            harness_sleep.as_mut().reset(Instant::now() + self.harness_poll);
+                        }
                         changed |= self.settle(ended, &mut tasks);
                         done = tasks.try_join_next();
                     }
@@ -360,6 +530,20 @@ impl Live {
                 self.send();
             }
         }
+    }
+
+    fn refresh_harnesses(&self, environment_id: String, ids: Vec<String>, tasks: &mut Tasks) {
+        let client = self.client.clone();
+        tasks.spawn(async move {
+            let target = Target::environment(&environment_id);
+            let mut infos = Vec::with_capacity(ids.len());
+            for id in ids {
+                if let Ok(info) = client.harness_get(&target, &id).await {
+                    infos.push(info);
+                }
+            }
+            Done::Harnesses(environment_id, infos)
+        });
     }
 
     fn start(&mut self, environment_id: &str, list: List, tasks: &mut Tasks) {
@@ -476,6 +660,13 @@ impl Live {
                 let changed = machine.is_some_and(|machine| placed(&mut self.snapshot.state, *machine));
                 self.read_joining(&environment_id, reads, tasks);
                 changed
+            }
+            Done::Harnesses(environment_id, infos) => {
+                let before = self.snapshot.state.harnesses.clone();
+                for info in &infos {
+                    harness_changed(&mut self.snapshot.state, &environment_id, info);
+                }
+                self.snapshot.state.harnesses != before
             }
         }
     }

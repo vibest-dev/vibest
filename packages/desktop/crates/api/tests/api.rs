@@ -281,6 +281,22 @@ async fn reads_and_finds_files_by_their_place() {
 }
 
 #[tokio::test]
+async fn reads_a_single_harness_by_id() {
+    let (client, seen) = fake(|method, path| match (method, path) {
+        ("GET", "/api/harness/pi") => (
+            200,
+            "application/json",
+            samples()["answers"]["GET /api/harness"]["data"][0].to_string(),
+        ),
+        _ => (404, "application/json", "{}".into()),
+    })
+    .await;
+    let info = client.harness_get(&Target::default(), "pi").await.unwrap();
+    assert_eq!(info.harness_id, "pi");
+    assert_eq!(seen.lock().unwrap()[0].uri, "/api/harness/pi");
+}
+
+#[tokio::test]
 async fn answers_the_error_tag() {
     let (client, _) = fake(|_, _| {
         (

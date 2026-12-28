@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use vibest_api::{Client, Socket};
 
+use crate::bundled::{BundledVibest, SystemHost, VibestHost};
 use crate::cores::Cores;
 use crate::exec::Exec;
 use crate::fake::{self, FakeVibestd};
@@ -38,6 +39,10 @@ pub struct Started {
     pub files: Files,
     /// Starts vibest on this computer; the store hears whether it is installed, and says why when it does not start.
     pub start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Updates an `install.sh` Vibest installation from the app bundle and restarts vibestd without interrupting agents.
+    pub update_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Triggers an immediate check for newly installed coding agents (e.g. when the window regains focus).
+    pub check_harnesses: Arc<dyn Fn() + Send + Sync>,
 }
 
 /// `wake` is called from other threads when `Store::poll` or a job has something new. The text of an error is for the
@@ -84,7 +89,14 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
         }
     };
     let again = Arc::new(Notify::new());
-    let (live, snapshots) = Live::new(client.clone(), RETRY, again.clone());
+    let host: Option<Arc<dyn VibestHost>> =
+        (!played).then(|| Arc::new(SystemHost::new(BundledVibest::discover(), shell)) as Arc<dyn VibestHost>);
+    let (mut live, snapshots) = Live::new(client.clone(), RETRY, again.clone());
+    if let Some(host) = host.clone() {
+        live = live.with_host(host);
+    }
+    let check_harnesses = live.check_harnesses();
+    let check_harnesses: Arc<dyn Fn() + Send + Sync> = Arc::new(move || check_harnesses.notify_one());
     let (news, asks) = (live.news(), live.asks());
     let work = Work::new(runtime.handle().clone(), wake);
     std::thread::spawn(move || runtime.block_on(live.run()));
@@ -111,25 +123,47 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
         place,
         keeper: state.map(|file| saved::Keeper::new(file, back_up)),
         files,
-        start_vibest: Arc::new(move |store: &Store| {
-            if played {
-                return;
-            }
+        start_vibest: Arc::new({
             let again = again.clone();
-            let start = blocking(move || {
-                let is_installed = shell("command -v vibest").is_ok();
-                let started = is_installed.then(|| shell("vibest server start"));
+            move |store: &Store| {
+                if played {
+                    return;
+                }
+                let again = again.clone();
+                let start = blocking(move || {
+                    let is_installed = shell("command -v vibest").is_ok();
+                    let started = is_installed.then(|| shell("vibest server start"));
+                    again.notify_one();
+                    started
+                });
+                let said = store.after(start, |store, started| {
+                    store.is_installed = started.is_some();
+                    if let Some(Err(why)) = started {
+                        store.fail("Couldn't start vibest", why);
+                    }
+                });
+                said.detach();
+            }
+        }),
+        update_vibest: Arc::new(move |store: &Store| {
+            let Some(host) = host.clone() else {
+                return;
+            };
+            let again = again.clone();
+            let update = blocking(move || {
+                let result = host.update_and_restart();
                 again.notify_one();
-                started
+                result
             });
-            let said = store.after(start, |store, started| {
-                store.is_installed = started.is_some();
-                if let Some(Err(why)) = started {
-                    store.fail("Couldn't start vibest", why);
+            let said = store.after(update, |store, result| {
+                store.updating_vibest = false;
+                if let Err(why) = result {
+                    store.fail("Couldn't update vibest", why);
                 }
             });
             said.detach();
         }),
+        check_harnesses,
     })
 }
 

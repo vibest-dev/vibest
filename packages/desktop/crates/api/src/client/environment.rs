@@ -4,8 +4,8 @@ use hyper::Method;
 
 use super::{Client, Error, Target, encode};
 use crate::types::{
-    EnvironmentAddInput, EnvironmentAdded, EnvironmentInfo, EnvironmentPage, HarnessModelPage, HarnessPage, ServerInfo,
-    UsagePage,
+    EnvironmentAddInput, EnvironmentAdded, EnvironmentInfo, EnvironmentPage, HarnessInfo, HarnessModelPage,
+    HarnessPage, ServerInfo, UsagePage,
 };
 
 impl Client {
@@ -45,6 +45,10 @@ impl Client {
 
     pub async fn harness_list(&self, target: &Target) -> Result<HarnessPage, Error> {
         self.get("/api/harness".into(), target).await
+    }
+
+    pub async fn harness_get(&self, target: &Target, harness: &str) -> Result<HarnessInfo, Error> {
+        self.get(format!("/api/harness/{}", encode(harness)), target).await
     }
 
     /// The models a harness has, of one `provider` or as it is set up.

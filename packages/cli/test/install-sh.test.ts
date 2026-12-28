@@ -373,3 +373,27 @@ it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the 
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+it("install.sh --from installs from a folder whose path contains spaces", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-space-"))
+  const pkg = path.join(root, "pkg")
+  const release = path.join(root, "Vibest 2.app", "Contents", "Resources", "vibest")
+  fs.mkdirSync(path.join(pkg, "bin"), { recursive: true })
+  fs.writeFileSync(path.join(pkg, "bin", "vibest"), "#!/bin/sh\necho 'vibest v9.9.9'\n", { mode: 0o755 })
+  writeVibestd(pkg)
+  fs.mkdirSync(release, { recursive: true })
+  childProcess.spawnSync("tar", ["-czf", path.join(release, `vibest-${target}.tar.gz`), "-C", pkg, "bin", "libexec"])
+  publishSums(release)
+
+  try {
+    const out = childProcess.spawnSync("sh", [script, "--from", release, "--root", root], { encoding: "utf8" })
+
+    assert.strictEqual(out.status, 0, out.stderr)
+    assert.strictEqual(
+      childProcess.execFileSync(path.join(root, "bin", "vibest"), ["--version"], { encoding: "utf8" }).trim(),
+      "vibest v9.9.9",
+    )
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
