@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, proof/file-switch-before]
   pull_request:
   workflow_dispatch:
 
