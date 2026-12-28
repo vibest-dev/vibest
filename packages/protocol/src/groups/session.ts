@@ -100,7 +100,7 @@ export const SessionGroup = callerGroup(
         hide: ["archived"],
         brief: "List this project's sessions that have not exited (every project's with --all), as JSON",
         about:
-          "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time (more when cursor.next is set: pass it as --cursor), with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
+          "List this project's sessions that have not exited (every project's with --all), as JSON, one page at a time, with every other environment and its connection state. A session's task is cut to 500 characters; the full task stays in the session's log. Use vibest issue get <n> for the sessions on one issue",
         fields: {
           stopped: {
             help: "Include sessions that are not running, archived ones too",
@@ -112,7 +112,7 @@ export const SessionGroup = callerGroup(
           allProjects: {
             name: "all",
             short: "a",
-            help: "Every project's sessions, not only this one",
+            help: "Every project's sessions; an agent session sees only its own project",
           },
           ...PAGE_FIELDS,
         },

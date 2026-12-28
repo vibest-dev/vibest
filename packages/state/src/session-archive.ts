@@ -7,7 +7,7 @@ export const hasOwnWorktree = (
   hasRepositories: boolean,
 ): boolean => hasRepositories && projectDirectory?.replace(/\/+$/, "") !== session.directory.replace(/\/+$/, "")
 
-const isLive = ({ session }: VibestSession): boolean => {
+export const isLive = ({ session }: Pick<VibestSession, "session">): boolean => {
   if (session.state === "stopped" || session.state === "archived") return false
 
   if (session.state !== "open") return true

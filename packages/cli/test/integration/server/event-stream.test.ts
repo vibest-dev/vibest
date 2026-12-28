@@ -299,7 +299,7 @@ describe("the event stream", () => {
       yield* sessionStore.setStatus(other.entryId, "working")
       yield* statusOf(other.entryId, (status) => status.git?.type === "known")
       assert.deepStrictEqual(asked, [])
-      yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), {
+      yield* withHeaders(raw["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), {
         ...protocolHeaders(),
         "vibest-session-id": entryId,
       })
@@ -314,32 +314,45 @@ describe("the event stream", () => {
   )
 
   test(
-    "a branch an agent makes while it works arrives with its next hook report",
+    "a branch an agent makes while it works arrives when its turn ends: a tool call does not ask git",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const { update } = yield* FakeGit
+      const { git, update } = yield* FakeGit
       const { repo, entryId } = yield* withEntry
+      const other = yield* entryAt("w1:p9")
       const { next } = yield* watching(repo)
       const raw = yield* client
       yield* next(isSnapshot)
 
-      const gitWhere = (matches: (branch: string) => boolean) =>
+      const gitWhere = (id: string, matches: (branch: string) => boolean) =>
         next(
           (e): e is Of<"session.status"> =>
             e.type === "session.status" &&
-            e.data.status.sessionId === entryId &&
+            e.data.status.sessionId === id &&
             e.data.status.git?.type === "known" &&
             matches(e.data.status.git.branch),
         )
 
+      const reported = { ...protocolHeaders(), "vibest-session-id": entryId }
       yield* sessionStore.setStatus(entryId, "working")
-      yield* gitWhere(() => true)
+      yield* gitWhere(entryId, () => true)
       yield* update(repo, { branch: "fix/next" })
-      yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), {
-        ...protocolHeaders(),
-        "vibest-session-id": entryId,
+      const read = git.state
+      const asked: string[] = []
+
+      Object.assign(git, {
+        state: (dir: string) => Effect.sync(() => asked.push(dir)).pipe(Effect.andThen(read(dir))),
       })
-      const moved = yield* gitWhere((branch) => branch === "fix/next")
+
+      yield* withHeaders(raw["server.hook"]["hook.guard"]({ params: { harness: "pi" }, payload: "{}" }), reported)
+      yield* sessionStore.setStatus(other.entryId, "working")
+      yield* gitWhere(other.entryId, () => true)
+      assert.deepStrictEqual(asked, [other.repo])
+      yield* withHeaders(
+        raw["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }),
+        reported,
+      )
+      const moved = yield* gitWhere(entryId, (branch) => branch === "fix/next")
       assert.strictEqual(moved.data.status.status, "working")
     }),
   )
@@ -406,6 +419,48 @@ describe("the event stream", () => {
       yield* first.next((e): e is WatchEvent => inStatus("idle")(e))
       yield* second.next((e): e is WatchEvent => inStatus("idle")(e))
       assert.strictEqual(reads, 1)
+    }),
+  )
+
+  test(
+    "a reader gets a session row again only when it says something new; one that connects later gets it from the start",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const bus = yield* Bus.Service
+      const { repo, entryId } = yield* withEntry
+      const first = yield* watching(repo)
+      yield* first.next(isSnapshot)
+
+      const rowsUntil = Effect.fnUntraced(function* (
+        { next }: Effect.Success<ReturnType<typeof watching>>,
+        isLast: (status: Of<"session.status">["data"]["status"]) => boolean,
+      ) {
+        const rows: string[] = []
+
+        yield* next((e): e is WatchEvent => {
+          if (e.type === "session.updated" || e.type === "session.status") rows.push(e.type)
+
+          return e.type === "session.status" && isLast(e.data.status)
+        })
+
+        return rows
+      })
+
+      yield* sessionStore.setStatus(entryId, "working")
+      yield* rowsUntil(first, ({ git }) => git?.type === "known")
+      yield* bus.publish(SessionChanged, { sessionId: entryId })
+      yield* sessionStore.setStatus(entryId, "idle")
+      assert.deepStrictEqual(yield* rowsUntil(first, ({ status }) => status === "idle"), ["session.status"])
+
+      const second = yield* watching(repo)
+      yield* second.next(isSnapshot)
+      yield* bus.publish(SessionChanged, { sessionId: entryId })
+      assert.deepStrictEqual(yield* rowsUntil(second, ({ status }) => status === "idle"), [
+        "session.updated",
+        "session.status",
+      ])
+      yield* sessionStore.setStatus(entryId, "working")
+      assert.deepStrictEqual(yield* rowsUntil(first, ({ status }) => status === "working"), ["session.status"])
     }),
   )
 

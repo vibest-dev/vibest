@@ -242,7 +242,7 @@ const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
         ...(required.length > 0 && { required }),
       }
 
-      const stated = Output.stated(decodedSpec.value, op)
+      const stated = Output.stated(op)
 
       plans.push({
         toolName: op.operationId.replaceAll(".", "_"),

@@ -92,7 +92,6 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
       .handleRaw("hook.guard", ({ params: { harness }, request }) =>
         Effect.gen(function* () {
           const { row, adapter } = yield* checkedHarness("hook.guard", harness)
-          yield* bus.publish(SessionReported, { sessionId: row.id })
           const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
 
           const formatGuard = (reason: string | undefined) =>

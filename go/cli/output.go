@@ -50,9 +50,6 @@ func returnedHelp(spec *Command, name string) string {
 	default:
 		text = "one line of JSON, the answer of " + op.ID + ", as TypeScript:\n\n" + indented(op.Returns)
 	}
-	if op.Paged && takesCursor(spec) {
-		text += "\n\nThe list continues while cursor.next is present: pass it as --cursor for the next page"
-	}
 	if len(op.Errors) > 0 {
 		text += "\n\nFails with one of these error tags: " + strings.Join(op.Errors, ", ")
 	}
@@ -94,13 +91,4 @@ func addFullFlag(spec *Command) {
 func minimalAnswer(m *Matches) bool {
 	_, agent := sock.AgentSessionFromEnv()
 	return agent && m != nil && spills(m.Command) && !m.Flag(fullFlag)
-}
-
-func takesCursor(spec *Command) bool {
-	for _, arg := range spec.options() {
-		if arg.Long == "cursor" {
-			return true
-		}
-	}
-	return false
 }

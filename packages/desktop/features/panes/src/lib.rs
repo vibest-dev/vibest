@@ -13,7 +13,7 @@ mod start;
 mod tab_menu;
 mod tabs;
 
-use rune::{Cx, El, Tx, col, el};
+use rune::{Cx, Drag, El, Tx, col, el};
 use rune_kit::{Kit, KitCx as _, Menu, MenuEntry, MenuState};
 use vibest_client::store::{AskKey, Closing, Renaming, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -41,6 +41,8 @@ pub struct Terminals {
     /// What a pane shows in a place of this size: its terminal, or the last screen and what helps. Nothing while the
     /// pane shows a conversation; its terminal is only attached then.
     pub view: fn(&App, &mut Cx<App>, &RowId, (f32, f32)) -> El,
+    /// A press or a drag on the room around the terminal, which is this wide.
+    pub press_around: fn(&mut App, &RowId, f32, &mut Drag, &mut Tx),
     /// Gives the keyboard to the terminal of a pane, as soon as it is drawn. It asks at once: a button that is pressed
     /// in the same frame asks for its field after it, and the last one gets it.
     pub choose: fn(&mut App, &RowId, &mut Tx),
@@ -203,6 +205,19 @@ fn contents(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> El {
     let terminal = terminals.map(|terminals| (terminals.view)(app, cx, pane, size));
     let chat = chats.map(|chats| (chats.view)(app, cx, pane, size).absolute(0.0, 0.0));
     el().size(size.0, size.1).children(terminal).children(chat)
+}
+
+/// The room around the terminal of a pane, below it. A drag that begins there marks from the start of a line.
+fn around(app: &App, pane: &RowId) -> Option<El> {
+    let terminals = app[&PANES].terminals.filter(|_| !app[&STORE].is_chat(pane))?;
+    let pane = pane.clone();
+    let room = el().key("around").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+    Some(
+        room.a11y_hidden()
+            .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+                (terminals.press_around)(app, &pane, split::TERMINAL_INSET, drag, tx);
+            }),
+    )
 }
 
 /// Has the store follow the conversations on screen, and no others: none while nobody sees the window.

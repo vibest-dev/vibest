@@ -18,7 +18,7 @@ use vibest_ui::parts::{sidebar_row, sidebar_selected, status_word};
 use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
-    SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_SM_SEMIBOLD, TEXT_XS,
+    SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, hover, icons};
@@ -252,7 +252,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
             .shrink()
             .min_w(0.)
             .gap(INLINE_GAP_TIGHT)
-            .child(name(&group.label, &p).font(TEXT_SM_SEMIBOLD))
+            .child(name(&group.label, &p))
             .children(
                 group
                     .machine

@@ -25,6 +25,7 @@ import { ProjectEvent } from "@vibest/schema/project-event"
 import { Session } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Layer, PubSub, Queue, Schema, type Scope, Stream } from "effect"
+import { Digest } from "effect/crypto"
 
 import * as Listing from "./listing.ts"
 import { sseFrame } from "./sse.ts"
@@ -65,8 +66,14 @@ interface Subscriber {
   readonly types: ReadonlySet<string> | undefined
   readonly project: string | undefined
   readonly sessionId: string | undefined
+  readonly relayed: boolean
+  readonly lastRows: Map<string, string>
   queued: number
 }
+
+const SESSION_ROWS: ReadonlyArray<string> = [Session.Event.Updated.type, Session.Event.Status.type]
+
+const sessionRowKey = (type: string, sessionId: string) => `${type} ${sessionId}`
 
 const PERSONS: ReadonlySet<string> = new Set([
   Permission.Event.Asked.type,
@@ -93,6 +100,7 @@ export interface SubscribeInput {
   readonly types?: ReadonlyArray<string> | undefined
   readonly project?: string | undefined
   readonly sessionId?: Session.Id | undefined
+  readonly relayed?: boolean
 }
 
 export interface Interface {
@@ -113,6 +121,7 @@ export const layer = Layer.effect(
     const sessionStore = yield* SessionStore.Service
     const writing = yield* SessionWriting.Service
     const transcript = yield* Transcript.Service
+    const digest = yield* Digest.Digest
     const subscribers = new Set<Subscriber>()
     const nextId = yield* identifierSequence("ascending")
 
@@ -173,17 +182,45 @@ export const layer = Layer.effect(
       }
     }
 
+    const sessionRow = (row: EventStream.Item) => {
+      const sessionId = SESSION_ROWS.includes(row.type) ? EventStream.sessionOf(row) : undefined
+
+      return sessionId === undefined
+        ? Effect.succeed(undefined)
+        : digest
+            .digestHex(Digest.sha256, new TextEncoder().encode(JSON.stringify(row.data)))
+            .pipe(Effect.map((content) => ({ key: sessionRowKey(row.type, sessionId), content })))
+    }
+
+    const forgetSession = (sessionId: string) => {
+      for (const { lastRows } of subscribers)
+        for (const type of SESSION_ROWS) lastRows.delete(sessionRowKey(type, sessionId))
+    }
+
     const deliver = (row: EventStream.Item, project: Effect.Effect<string | null>) =>
       Effect.gen(function* () {
+        if (row.type === "session.removed") forgetSession(row.data.sessionId)
         const receivers = Array.from(subscribers).filter((subscriber) => receives(subscriber, row))
 
         if (receivers.length === 0) return
         const owner = receivers.some((subscriber) => subscriber.project !== undefined) ? yield* project : null
+        const current = yield* sessionRow(row)
+
+        const uninformed = receivers.filter(
+          (subscriber) =>
+            (subscriber.project === undefined || owner === null || owner === subscriber.project) &&
+            (current === undefined ||
+              (subscriber.relayed && row.type === "session.updated") ||
+              subscriber.lastRows.get(current.key) !== current.content),
+        )
+
+        if (uninformed.length === 0) return
         const text = frame(row)
 
-        for (const subscriber of receivers)
-          if (subscriber.project === undefined || owner === null || owner === subscriber.project)
-            offer(subscriber, text)
+        for (const subscriber of uninformed) {
+          if (current !== undefined) subscriber.lastRows.set(current.key, current.content)
+          offer(subscriber, text)
+        }
       })
 
     const publish = (row: EventStream.Item) => deliver(row, projectOfItem(row))
@@ -250,6 +287,8 @@ export const layer = Layer.effect(
             types: input.types === undefined || input.types.length === 0 ? undefined : new Set(input.types),
             project: input.project,
             sessionId: input.sessionId,
+            relayed: input.relayed ?? false,
+            lastRows: new Map(),
             queued: 0,
           })),
           (subscriber) =>
@@ -294,6 +333,7 @@ export const node = LayerNode.make({
     SessionStore.node,
     SessionWriting.node,
     Transcript.node,
+    PlatformNode.digest,
     PlatformNode.secureRandom,
   ],
 })
