@@ -6,7 +6,7 @@ import { memoryBus } from "@vibest/core/fakes/sqlite"
 import { Harness, harnessGet, harnessList, startable } from "@vibest/core/harness"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
-import { ConfigProvider, Effect, Layer, Path } from "effect"
+import { ConfigProvider, Effect, Fiber, Layer, Path } from "effect"
 
 const late: HarnessPlugin.HarnessDefinition = {
   id: "late",
@@ -21,19 +21,24 @@ const late: HarnessPlugin.HarnessDefinition = {
   version: { min: "1.0.0" },
 }
 
+const other: HarnessPlugin.HarnessDefinition = { ...late, id: "other", binary: "other" }
+
 const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [late], startedWith = "/usr/bin:/bin") => {
-  const files = new Map<string, number>([["/shipped/late", 0]])
+  const files = new Map<string, number>([
+    ["/shipped/late", 0],
+    ["/shipped/other", 0],
+  ])
+
+  const links = new Map<string, string>()
   const login = { path: "/login/bin:/bin", other: "" }
   const versions = new Map<string, string>()
 
   const spawner = FakeSpawner.make((call) => {
     if (call.command === "/bin/zsh") return { stdout: `welcome banner\nHOME=/home\n${login.other}PATH=${login.path}\n` }
 
-    if (call.command.endsWith("/late")) {
-      const version = versions.get(call.command) ?? "1.2.0"
+    const version = versions.get(call.command)
 
-      return version === "" ? { exitCode: 1 } : { stdout: `late ${version}\n` }
-    }
+    if (version !== undefined) return version === "" ? { exitCode: 1 } : { stdout: `version ${version}\n` }
 
     if (call.command === "late") return { stdout: "late-model\n" }
 
@@ -49,7 +54,7 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
     Layer.provideMerge(harnessesLayer(definitions)),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
-    Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
+    Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files, links), Path.layer)),
     Layer.provide(
       ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: startedWith, SHELL: "/bin/zsh" })),
     ),
@@ -57,11 +62,14 @@ const world = (definitions: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [la
 
   return {
     layer,
-    install: (dir: string, version = "1.2.0") => {
-      files.set(`${dir}/late`, 0)
-      versions.set(`${dir}/late`, version)
+    install: (dir: string, version = "1.2.0", binary = "late") => {
+      files.set(`${dir}/${binary}`, 0)
+      versions.set(`${dir}/${binary}`, version)
     },
     installNode: (dir: string) => files.set(`${dir}/node`, 0),
+    link: (dir: string, real: string) => {
+      for (const binary of ["node", "late"]) links.set(`${dir}/${binary}`, `${real}/${binary}`)
+    },
     loginPath: (path: string) => {
       login.path = path
     },
@@ -79,9 +87,7 @@ const startedOn = Effect.gen(function* () {
   yield* startable("late", null)
   const harness = yield* Harness.Service
   const path = yield* harness.path
-  yield* harness.followLoginShell
-
-  for (let i = 0; i < 1000; i++) yield* Effect.yieldNow
+  yield* Fiber.join(yield* harness.followLoginShell("late"))
 
   return path
 })
@@ -109,6 +115,7 @@ describe("harness lookup", () => {
 
     return Effect.gen(function* () {
       const harness = yield* Harness.Service
+      assert.isTrue(yield* harness.lookUp("late"))
       assert.strictEqual(yield* harness.version("late"), "1.2.0")
       assert.strictEqual(w.pathOf("/login/bin/late"), "/login/bin:/bin:/usr/bin")
 
@@ -121,18 +128,18 @@ describe("harness lookup", () => {
     }).pipe(Effect.provide(w.layer))
   })
 
-  it.effect("lists harnesses that are not installed without starting a login shell once its PATH is known", () => {
-    const w = world()
+  it.effect("lists harnesses that are missing or too old without starting a login shell", () => {
+    const w = world([late, other])
+    w.install("/usr/bin", "0.9.0", "other")
 
     return Effect.gen(function* () {
-      yield* harnessList
-      assert.strictEqual(w.shells(), 1)
+      const rows = yield* harnessList
+      assert.deepStrictEqual(
+        rows.map((row) => row.status.type),
+        ["missing", "outdated"],
+      )
+      assert.strictEqual(w.shells(), 0)
       assert.strictEqual(w.lookups(), 0)
-
-      yield* harnessList
-      yield* harnessList
-      assert.strictEqual(w.shells(), 1)
-      assert.strictEqual((yield* harnessList)[0]!.status.type, "missing")
     }).pipe(Effect.provide(w.layer))
   })
 
@@ -140,7 +147,7 @@ describe("harness lookup", () => {
     const w = world()
 
     return Effect.gen(function* () {
-      yield* harnessList
+      yield* harnessGet("late")
       w.loginPath("/bun/bin:/login/bin:/bin")
       w.install("/bun/bin")
       assert.strictEqual((yield* harnessList)[0]!.status.type, "missing")
@@ -165,7 +172,7 @@ describe("harness lookup", () => {
         w.loginPath("/node24/bin:/bin")
         w.install("/node24/bin")
 
-        assert.strictEqual((yield* harnessList)[0]!.version, "1.2.0")
+        assert.strictEqual((yield* harnessGet("late")).version, "1.2.0")
         assert.strictEqual(yield* harness.path, "/node24/bin:/bin:/usr/bin")
         assert.deepStrictEqual(w.askedWith(), [{ PATH: undefined }])
 
@@ -181,6 +188,45 @@ describe("harness lookup", () => {
 
     return Effect.gen(function* () {
       assert.include((yield* Effect.flip(startable("late", null))).message, "late 0.9.0 is too old")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("keeps the PATH while the login shell's would leave the harness asked for or another one too old", () => {
+    const w = world([late, other], "/node24/bin:/usr/bin:/bin")
+    w.installNode("/node24/bin")
+    w.install("/node24/bin")
+    w.install("/usr/bin", "0.9.0", "other")
+    w.loginPath("/node20/bin:/usr/bin:/bin")
+    w.installNode("/node20/bin")
+    w.install("/node20/bin", "0.9.0")
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      yield* startable("late", null)
+      assert.strictEqual((yield* harnessGet("other")).status.type, "outdated")
+      assert.strictEqual(yield* harness.path, "/node24/bin:/usr/bin:/bin")
+
+      w.install("/node20/bin", "1.2.0", "other")
+      assert.strictEqual((yield* harnessGet("other")).status.type, "outdated")
+      assert.strictEqual(yield* harness.path, "/node24/bin:/usr/bin:/bin")
+      yield* startable("late", null)
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("finds a missing harness on the login shell's PATH and leaves the others where they are", () => {
+    const w = world([late, other], "/node24/bin:/usr/bin:/bin")
+    w.installNode("/node24/bin")
+    w.install("/node24/bin")
+    w.loginPath("/node20/bin:/usr/bin:/bin")
+    w.installNode("/node20/bin")
+    w.install("/node20/bin", "0.9.0")
+    w.install("/node20/bin", "1.2.0", "other")
+
+    return Effect.gen(function* () {
+      yield* startable("late", null)
+      yield* startable("other", null)
+      assert.strictEqual(yield* (yield* Harness.Service).path, "/node24/bin:/usr/bin:/bin:/node20/bin")
+      yield* startable("late", null)
     }).pipe(Effect.provide(w.layer))
   })
 
@@ -223,14 +269,47 @@ describe("harness lookup", () => {
     }).pipe(Effect.provide(w.layer))
   })
 
+  it.effect("follows a tool that gives every shell a folder of its own only when the Node.js in it is another", () => {
+    const w = world([late], "/fnm/shell0/bin:/bin")
+    let shells = 0
+
+    const chosen = (node: string) => {
+      const dir = `/fnm/shell${shells++}/bin`
+      w.installNode(dir)
+      w.install(dir)
+      w.link(dir, `/fnm/${node}/bin`)
+      w.loginPath(`${dir}:/bin`)
+    }
+
+    const paths = (nodes: ReadonlyArray<string>) =>
+      Effect.forEach(nodes, (node) =>
+        Effect.andThen(
+          Effect.sync(() => chosen(node)),
+          startedOn,
+        ),
+      )
+
+    chosen("node22")
+
+    return Effect.gen(function* () {
+      assert.deepStrictEqual(yield* paths(["node22", "node22", "node24", "node24", "node26", "node26"]), [
+        "/fnm/shell0/bin:/bin",
+        "/fnm/shell0/bin:/bin",
+        "/fnm/shell0/bin:/bin",
+        "/fnm/shell3/bin:/bin:/fnm/shell0/bin",
+        "/fnm/shell3/bin:/bin:/fnm/shell0/bin",
+        "/fnm/shell5/bin:/bin:/fnm/shell0/bin",
+      ])
+    }).pipe(Effect.provide(w.layer))
+  })
+
   it.effect("asks the login shell once for starts that come while it is asked", () => {
     const w = world()
 
     return Effect.gen(function* () {
       const harness = yield* Harness.Service
-      yield* harness.followLoginShell
-      yield* harness.followLoginShell
-      assert.strictEqual(yield* harness.loginEnv("HOME"), "/home")
+      const starts = yield* Effect.all([harness.followLoginShell("late"), harness.followLoginShell("late")])
+      yield* Effect.forEach(starts, (start) => Fiber.join(start))
       assert.strictEqual(w.shells(), 1)
     }).pipe(Effect.provide(w.layer))
   })
@@ -240,7 +319,7 @@ describe("harness lookup", () => {
     w.loginVariable("CLAUDE_CONFIG_DIR=/home/work = claude")
 
     return Effect.gen(function* () {
-      yield* harnessList
+      yield* harnessGet("late")
       const harness = yield* Harness.Service
       assert.strictEqual(yield* harness.loginEnv("CLAUDE_CONFIG_DIR"), "/home/work = claude")
       assert.isUndefined(yield* harness.loginEnv("CONFIG_DIR"))
@@ -258,7 +337,7 @@ describe("harness lookup", () => {
 
       assert.strictEqual((yield* harnessGet("absent")).status.type, "missing")
       assert.strictEqual((yield* harnessList)[1]!.status.type, "available")
-      assert.strictEqual(w.shells(), 2)
+      assert.strictEqual(w.shells(), 1)
     }).pipe(Effect.provide(w.layer))
   })
 })

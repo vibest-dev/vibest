@@ -438,6 +438,25 @@ func TestDoctorCountsAnOutdatedHarnessOnlyWhenItIsTheSavedDefault(t *testing.T) 
 	}
 }
 
+func TestDoctorLooksAgainOnTheLoginPathBeforeItCallsAHarnessOutdated(t *testing.T) {
+	status := outdated
+	client := userClient(startScriptedServer(t, testkit.TempDir(t), func(_, path, _ string) (int, string) {
+		switch path {
+		case "/api/harness/pi":
+			status = available
+			return 200, harnessRow("pi", status)
+		case "/api/harness/pi/model":
+			return 200, `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`
+		}
+		return 200, `{"data":[` + harnessRow("pi", status) + `],"cursor":{}}`
+	}))
+	report := newDoctorReport(unitHome)
+	report.checkHarnesses(client, nil, true)
+	if got := strings.Join(report.harnessLines, "\n"); got != "- pi: ready (1 model, default m)" {
+		t.Fatal(got)
+	}
+}
+
 func TestDoctorNotesTestBuiltins(t *testing.T) {
 	if got := testBuiltinsNote(""); got != nil {
 		t.Fatal(got)

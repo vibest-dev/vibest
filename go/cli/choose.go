@@ -73,9 +73,13 @@ func usableHarnesses(client *api.Client) ([]api.HarnessInfo, []string, error) {
 	}
 	found, labels, help := usableAmong(rows.Data)
 	missing := slices.IndexFunc(rows.Data, func(row api.HarnessInfo) bool { return row.Status.Missing != nil })
-	if len(found) == 0 && missing >= 0 {
+	unusable := outdatedAmong(rows.Data)
+	if len(unusable) == 0 && missing >= 0 {
+		unusable = []string{rows.Data[missing].HarnessId}
+	}
+	if len(found) == 0 && len(unusable) > 0 {
 		var err error
-		if rows, err = listAfterReadingLoginPathAgain(client, rows.Data[missing].HarnessId); err != nil {
+		if rows, err = listAfterReadingLoginPathAgain(client, unusable); err != nil {
 			return nil, nil, err
 		}
 		found, labels, help = usableAmong(rows.Data)
@@ -86,10 +90,22 @@ func usableHarnesses(client *api.Client) ([]api.HarnessInfo, []string, error) {
 	return found, labels, nil
 }
 
-func listAfterReadingLoginPathAgain(client *api.Client, missing string) (api.HarnessListResponse, error) {
+func outdatedAmong(rows []api.HarnessInfo) []string {
+	var ids []string
+	for _, row := range rows {
+		if row.Status.Outdated != nil {
+			ids = append(ids, row.HarnessId)
+		}
+	}
+	return ids
+}
+
+func listAfterReadingLoginPathAgain(client *api.Client, unusable []string) (api.HarnessListResponse, error) {
 	var rows api.HarnessListResponse
-	if err := client.GetJSON(harnessGetPath(missing), new(api.HarnessInfo)); err != nil {
-		return rows, err
+	for _, id := range unusable {
+		if err := client.GetJSON(harnessGetPath(id), new(api.HarnessInfo)); err != nil {
+			return rows, err
+		}
 	}
 	err := client.GetJSON(api.EndpointHarnessList.Path, &rows)
 	return rows, err

@@ -1,15 +1,19 @@
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
+import { runtimeNode, sessionLayer } from "@vibest/cli/fakes/session"
 import { runInput, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { harnessIdOf, terminalOf } from "@vibest/core/database/rows"
 import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
-import { AGY, CLAUDE, GROK, PI, PULLING_CLAUDE } from "@vibest/core/fakes/harnesses"
+import { pathsLayer } from "@vibest/core/fakes/files"
+import { AGY, CLAUDE, GROK, harnessesLayer, PI, PULLING_CLAUDE } from "@vibest/core/fakes/harnesses"
 import { until, untilVirtual } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
-import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
+import { memoryBus, memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Harness } from "@vibest/core/harness"
+import { Harnesses } from "@vibest/core/harness/registry"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
@@ -19,8 +23,9 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Environment } from "@vibest/schema/environment"
+import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { Project } from "@vibest/schema/project"
-import { Clock, Effect, Fiber } from "effect"
+import { Clock, ConfigProvider, Effect, Fiber, Layer, Path } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -737,4 +742,58 @@ describe.concurrent("Launcher project near-terminal", () => {
       assert.strictEqual(opened?.env.PATH, "/theirs:/bin")
     }),
   )
+
+  it.effect("a start does not wait for a login shell that never answers, though another harness is too old", () => {
+    const definitions = [
+      { ...PI, models: { args: () => ["models"], answer: () => [{ model: "fake-model", default: true }] } },
+      { ...AGY, version: { min: "2.0.0" } },
+    ]
+
+    const spawner = FakeSpawner.make((call) =>
+      call.command === "/bin/zsh" ? Effect.never : Effect.succeed({ stdout: "1.0.0\n" }),
+    )
+
+    const files = new Map(["/bin/pi", "/bin/agy", "/shipped/pi", "/shipped/agy"].map((file) => [file, 0]))
+
+    const installed = Harness.layer.pipe(
+      Layer.provide(memoryBus),
+      Layer.provide(harnessesLayer(definitions)),
+      Layer.provide(Layer.effect(Layout, Layout.make("/home/vibest"))),
+      Layer.provide(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
+      Layer.provide(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
+      Layer.provide(
+        ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/bin", SHELL: "/bin/zsh" })),
+      ),
+    )
+
+    return Effect.gen(function* () {
+      const fake = yield* FakeRuntime
+      yield* fake.seedAgent("test/coord")
+      const repo = yield* makeRepository
+      yield* (yield* Session.Service).run(yield* runInput(repo))
+      yield* until(fake.callsTo("open"), (calls) => calls.length === 1)
+
+      yield* (yield* SessionLaunch.Service).launch({
+        projectId: yield* projectOf(repo),
+        root: repo,
+        sessionId: undefined,
+        harnessSession: "new",
+        harness: "pi",
+        provider: undefined,
+        model: undefined,
+        focus: false,
+        runtime: "herdr",
+        agent: "coordinator",
+      })
+      assert.strictEqual((yield* fake.callsTo("open")).length, 2)
+    }).pipe(
+      Effect.provide(
+        sessionLayer([
+          runtimeNode.replace(FakeRuntime.layer({})),
+          Harnesses.node.replace(harnessesLayer(definitions)),
+          Harness.node.replace(installed),
+        ]),
+      ),
+    )
+  })
 })

@@ -338,6 +338,11 @@ func (r *doctorReport) checkHarnesses(client *api.Client, ping *api.PingResult, 
 		r.unanswered(&r.harnessLines, "- ", "harnesses", "vibestd did not answer the harness list")
 		return usable
 	}
+	if outdated := outdatedAmong(rows.Data); len(outdated) > 0 {
+		if again, err := listAfterReadingLoginPathAgain(client, outdated); err == nil {
+			rows = again
+		}
+	}
 	for _, row := range rows.Data {
 		if row.Status.Available != nil {
 			usable = append(usable, row.HarnessId)

@@ -140,7 +140,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
         ? withTask(promptText, saved.firstInput)
         : saved.firstInput)
 
-  yield* harness.followLoginShell
+  yield* harness.followLoginShell(adapter.id)
 
   const launchInput = {
     projectDir: layout.project(saved.projectId),

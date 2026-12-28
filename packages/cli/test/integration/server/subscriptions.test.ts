@@ -37,7 +37,7 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     available: (id) => Effect.succeed(installed.includes(id)),
     lookUp: (id) => Effect.succeed(installed.includes(id)),
     path: Effect.succeed("/usr/bin:/bin"),
-    followLoginShell: Effect.void,
+    followLoginShell: () => Effect.forkDetach(Effect.void),
     loginEnv: () => Effect.succeed(undefined),
     plugin: (id) => Effect.fail(new HarnessUnavailable({ harness: id, message: "unused" })),
     models: () => Effect.die("unused"),
