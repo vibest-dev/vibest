@@ -366,8 +366,7 @@ mod tests {
             json!({ "id": id, "type": "user", "payload": { "text": text, "files": [] }, "delivery": "queue", "sender": sender,
                 "time": { "created": 1_799_999_000_000_i64 } })
         };
-        let juno =
-            json!({ "type": "session", "environmentId": "here", "sessionId": ID, "agent": "juno", "title": "Juno" });
+        let juno = json!({ "type": "session", "environmentId": "00000000-0000-4000-8000-000000000001", "sessionId": ID, "agent": "juno", "title": "Juno" });
         let mut chat = chat(&[]);
         chat.take_inbox(vec![
             serde_json::from_value(waits(95, juno, "Tell the user what happened over night.")).unwrap(),
