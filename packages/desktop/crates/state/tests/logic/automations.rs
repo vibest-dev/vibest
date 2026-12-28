@@ -38,7 +38,7 @@ pub fn answer(call: &str, input: &Value) -> Value {
             let creator = creator_of(&automation, &environment_id, Some(&group));
             json!(creator.map(|creator| json!({ "name": creator.name, "opens": creator.opens.map(|s| s.widget()) })))
         }
-        "targetText" => json!(target_text(&automation().1, input["creator"]["name"].as_str())),
+        "targetText" => json!(target_text(&automation().1, None, input["creator"]["name"].as_str())),
         "fenced" => json!(fenced(text(input, "text"), text(input, "language"))),
         _ => panic!("unknown call {call}"),
     }

@@ -70,5 +70,5 @@ pub fn beside(
 /// The button that hides and shows the list.
 pub fn list_button(is_shown: bool) -> IconButton {
     let label = if is_shown { "Hide files" } else { "Show files" };
-    icon_button(&icons::SIDEBAR, label, is_shown)
+    icon_button(&icons::PANEL_RIGHT, label, is_shown)
 }

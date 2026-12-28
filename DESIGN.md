@@ -385,7 +385,8 @@ The steps of `spacing`, and nothing between them.
 - The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
 - Words in one row stand on its middle; a fact in `xs` beside a title of `lg_semibold` stands on the title's base line, for there
   the middle is seen to be another.
-- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. Their line is 2 of 24 points, as Lucide draws them.
+- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. They are of Hugeicons, stroke rounded, and their line is
+  1.4 at 16, which is 2.1 of 24 points.
 - An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`, so the words of
   all rows begin on one line. Where rows with a program's tile stand among them the place is as wide as that tile.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the

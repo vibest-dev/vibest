@@ -17,7 +17,8 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
     AutomationSection, PlacedAutomation, ago, automation_now, automation_sections, creator_of, ends, fenced,
-    has_failed, next_run, run_counts, status_text, target_text, trigger_label, trigger_with_zone,
+    has_failed, next_run, output_of, recipient_of, run_counts, status_text, target_text, trigger_label,
+    trigger_with_zone,
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
@@ -299,13 +300,12 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         (Some(at), None) => ago(millis(at) as i64, now),
         (Some(at), Some(outcome)) => format!("{} · {outcome}", ago(millis(at) as i64, now)),
     };
-    let output = info.last_output.as_deref().filter(|words| !words.is_empty());
     let last = col()
         .w_full()
         .gap(INLINE_GAP)
         .child(line(last, &p))
         .child(note(run_counts(info), &p))
-        .children(output.map(|output| block("output", output, "")));
+        .children(output_of(info).map(|output| block("output", output, "")));
     let status = if is_away {
         "disconnected"
     } else {
@@ -324,7 +324,9 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         .child(head.child(spacer()).child(close))
         .child(name)
         .child(actions(app, (environment_id, info), is_away, k));
-    let place = target_text(info, creator.as_ref().map(|creator| creator.name.as_str()));
+    let recipient = recipient_of(info, environment_id, group);
+    let maker = creator.as_ref().map(|creator| creator.name.as_str());
+    let place = target_text(info, recipient.as_deref(), maker);
     let place = place.map(|place| part("Where", line(place, &p).wrap().w_full(), &p));
     let saved = info.state.as_ref();
     let saved = saved.map(|saved| part("Saved state", block("state", &json(saved), "json"), &p));

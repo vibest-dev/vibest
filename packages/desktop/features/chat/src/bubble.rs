@@ -236,7 +236,7 @@ impl Drawing<'_> {
             .color(p.destructive_foreground);
         let says = row().gap(SPACING_1_5).center_y();
         let says = says
-            .child(sign(&icons::CIRCLE_ALERT, "Not sent", p.destructive_foreground))
+            .child(sign(&icons::STATUS_BLOCKED, "Not sent", p.destructive_foreground))
             .child(words.wrap_anywhere().shrink().min_w(0.0));
         let button = |name: &str, words: &str| {
             let button = Button::new(words).variant(ButtonVariant::Ghost);
