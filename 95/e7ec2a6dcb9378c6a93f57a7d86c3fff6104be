@@ -1,0 +1,810 @@
+packages/desktop/crates/client/src/start.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 5-7,10,23,65-69,92-95,112
+packages/desktop/crates/client/src/store/pins.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-44
+packages/desktop/crates/state/tests/split_layout.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 2,4-6,104-115,190,194,203,215,218,225-227,231-233,245-271,276-277,296,298-302,304-308,310-311,313,315-319,322-326,328-330,335,337-341,344-348,353-357
+packages/desktop/features/panes/scripts/groups-dark-narrow-1.json
+  s_a59b7ce4168991::t_a28e25ec802a79 27
+packages/desktop/crates/client/tests/window.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 11-12,16,61,74,82,86,97,199,235-236,290,395,488,570,591,624,627-631
+packages/desktop/crates/state/src/split_layout.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1,3-5,29-37,46,109-110,114,120,122,146-160,164,166,198,230,246,255,263,277-278,280,284-285,293,298-299,303-304,312,317,324,337,345-346,350,357-370,372,383,389,407,419,427,436,446
+packages/desktop/features/panes/scripts/groups-dark-wide-1.json
+  s_a59b7ce4168991::t_a28e25ec802a79 27
+packages/desktop/features/panes/scripts/look-copies-an-answer.json
+  s_a59b7ce4168991::t_a28e25ec802a79 97
+packages/desktop/features/panes/scripts/pane-held-over-the-next.json
+  s_a59b7ce4168991::t_a28e25ec802a79 49
+packages/desktop/features/sidebar/scripts/pinned-after-restart.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-82
+packages/desktop/crates/ui/src/tile.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 103-106
+  s_a59b7ce4168991::t_97d26e363539e9 101-102
+packages/desktop/features/sidebar/scripts/drop-pinned-joined.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-43
+packages/desktop/features/changes/src/comments.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 412
+packages/desktop/features/project/src/agents.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 12,44,64,81-83,143,160,173,199,222,248
+packages/desktop/features/chat/scripts/names-a-file.json
+  s_a59b7ce4168991::t_a28e25ec802a79 17
+packages/desktop/features/panes/scripts/start-machine-removed.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-50
+packages/desktop/features/sidebar/src/projects.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8,12-13,19,21,25,27,29,34,36-42,49,56,82-83,110-117,174,177,205,219,230,239-257,265-268,273-294,316,320-321,350-351,356-441,466,471,473,478,491,497-498,500-501
+packages/desktop/crates/state/fixtures/project-groups.json
+  s_a59b7ce4168991::t_a28e25ec802a79 82,107,132,157,182,207,232
+packages/desktop/features/changes/scripts/next-starts-an-agent.json
+  s_a59b7ce4168991::t_a28e25ec802a79 77
+packages/desktop/features/panes/scripts/groups-row-edit.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-22
+packages/desktop/features/sidebar/src/rows.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-490
+packages/desktop/features/chat/scripts/opens-a-file.json
+  s_a59b7ce4168991::t_a28e25ec802a79 122
+go/cli/doctor.go
+  s_a59b7ce4168991::t_a28e25ec802a79 529-532,536-537,539-543,547-552,556,563-566,602
+packages/desktop/features/chat/scripts/works-while-a-helper-asks.json
+  s_a59b7ce4168991::t_a28e25ec802a79 83
+packages/desktop/features/panes/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 20,34-35,43,46,57,59,61,63,69-70,73,85,90,96,98,103-112,137,170-172,176,182,193,200,212,271-272,284-286,288,303-309,312-319,321,326-331
+packages/desktop/crates/client/src/store/project.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,29,84
+packages/desktop/apps/desktop/Cargo.toml
+  s_a59b7ce4168991::t_a28e25ec802a79 65-66
+packages/desktop/crates/client/src/store/tabs.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1,3-6,8-10,13,15-22,24-28,31,33-41,44-46,49-51,54-74,78-87,90-98,101-106,109-113,120,125-129,131,135,156,161,166-171,174-175,179,181-184,187-192,194-195,198-208,210-211,222-223,225-227,231,233-247,250,254-255,259,269-275,285-286
+packages/desktop/crates/client/src/saved.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6,14-18,42-50,65-149,171,177,179,202-203,208-224
+packages/desktop/features/panes/scripts/groups-light-wide-2.json
+  s_a59b7ce4168991::t_a28e25ec802a79 38-40
+docs/features/harnesses.md
+  s_a59b7ce4168991::t_a28e25ec802a79 31
+packages/desktop/features/chat/scripts/gives-a-command.json
+  s_a59b7ce4168991::t_a28e25ec802a79 86
+packages/desktop/crates/ui/src/apps.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 103-107,109-112
+packages/desktop/features/hub/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 17,50,52
+packages/desktop/crates/client/tests/pins.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-250
+packages/desktop/features/panes/scripts/groups-related-member-focus.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-56
+packages/desktop/features/project/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 22,40,44-45,50,62-64,146
+packages/desktop/features/pulls/scripts/not-on-github.json
+  s_a59b7ce4168991::t_a28e25ec802a79 8
+packages/desktop/features/chat/scripts/offers-the-commands.json
+  s_a59b7ce4168991::t_a28e25ec802a79 42
+packages/desktop/apps/desktop/scripts/sidebar-float-lets-a-row-out.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-44
+packages/desktop/features/chat/scripts/switched.json
+  s_a59b7ce4168991::t_a28e25ec802a79 7
+packages/desktop/features/chat/scripts/goes-to-the-first-choice-by-tab.json
+  s_a59b7ce4168991::t_a28e25ec802a79 66
+packages/desktop/features/panes/scripts/groups-dark-narrow-2.json
+  s_a59b7ce4168991::t_a28e25ec802a79 38-40
+packages/desktop/features/panes/scripts/project-opened-to-the-right.json
+  s_a59b7ce4168991::t_a28e25ec802a79 21-24
+packages/desktop/features/chat/src/model.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,27,33,38,75,78,90-92,96,132,135-136,147,155,176
+packages/desktop/features/pulls/scripts/pull-followed.json
+  s_a59b7ce4168991::t_a28e25ec802a79 75
+packages/desktop/features/hub/scripts/attention-helper-asks.json
+  s_a59b7ce4168991::t_a28e25ec802a79 88,125
+packages/desktop/features/sidebar/src/drag.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-102
+packages/harness-claude/test/host.ts
+  s_a59b7ce4168991::t_a28e25ec802a79 211-216
+packages/harness-claude/src/plugin.ts
+  s_a59b7ce4168991::t_a28e25ec802a79 10,98,689,758-763,767-768,793
+packages/desktop/crates/state/tests/inventory.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-247
+packages/desktop/features/pulls/scripts/pull-addresses-the-review.json
+  s_a59b7ce4168991::t_a28e25ec802a79 115
+packages/desktop/features/sidebar/scripts/drop-joined-row.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-42
+packages/desktop/features/chat/scripts/fits-a-narrow-pane.json
+  s_a59b7ce4168991::t_a28e25ec802a79 112
+packages/desktop/crates/ui/src/recovery.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 25
+packages/desktop/crates/client/src/store/start_page.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 5,14,22-25,29,40,47,52,58,65,125,132,159,171
+packages/desktop/features/chat/scripts/rests-with-an-open-item.json
+  s_a59b7ce4168991::t_a28e25ec802a79 224
+packages/desktop/features/chat/scripts/shows-a-picture-the-agent-names.json
+  s_a59b7ce4168991::t_a28e25ec802a79 85
+packages/desktop/apps/desktop/scripts/sidebar-edge.json
+  s_a59b7ce4168991::t_a28e25ec802a79 4
+packages/desktop/features/sidebar/scripts/project-folds.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-23
+packages/desktop/crates/state/tests/pins.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-33
+packages/desktop/features/terminal/tests/panes.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 14,33,78
+packages/desktop/crates/state/src/groups.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6-7,29,36,47-54,69,71,77-79,83-87,90,92-96,104,106,111,113,152-155,178,209-219,244
+packages/desktop/crates/state/src/pins.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-49
+packages/desktop/features/chat/scripts/sent-from-further-up.json
+  s_a59b7ce4168991::t_a28e25ec802a79 183
+packages/desktop/features/panes/src/start.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 12-13,15,50-55,63-71,146,161,188,193
+packages/desktop/features/panes/scripts/project-maximized.json
+  s_a59b7ce4168991::t_a28e25ec802a79 22,25-28
+packages/desktop/crates/state/tests/scenario/mod.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 12,17-23
+  s_a59b7ce4168991::t_6817fb19d4fd65 24
+packages/desktop/apps/desktop/scripts/sidebar-float-docked.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-29
+packages/desktop/features/sidebar/scripts/drop-divider-after-a-restart.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-62
+packages/desktop/features/project/scripts/overview-to-attention.json
+  s_a59b7ce4168991::t_a28e25ec802a79 34,36
+packages/desktop/features/project/scripts/overview-waiting.json
+  s_a59b7ce4168991::t_a28e25ec802a79 5,7
+packages/desktop/features/chat/src/stories.rs
+  s_a59b7ce4168991::t_738bcb4c5de3e2 461
+  s_a59b7ce4168991::t_6080314722d55b 474
+  s_a59b7ce4168991::t_a28e25ec802a79 16,127-128,453
+  s_a59b7ce4168991::t_1aaaf56ced701f 468
+  s_a59b7ce4168991::t_d5fb519d427120 475-480,636,673
+packages/desktop/features/chat/scripts/many-lines.json
+  s_a59b7ce4168991::t_a28e25ec802a79 7
+packages/desktop/crates/state/src/panel_data.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 4,6-8
+packages/desktop/features/project/scripts/issues-found-of-a-project.json
+  s_a59b7ce4168991::t_a28e25ec802a79 25,27
+packages/desktop/features/sidebar/scripts/pinned-and-back.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-49
+packages/harness-claude/test/plugin.test.ts
+  s_a59b7ce4168991::t_a28e25ec802a79 311,342-345,354-355,364-373
+  s_a59b7ce4168991::t_223b4e951f3ddf 374-376
+packages/desktop/features/alerts/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 96
+packages/desktop/features/chat/src/attach.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 5,27-28,55-56,69,81,100,109,118
+packages/desktop/crates/ui/src/style.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9
+packages/state/fixtures/live.json
+  s_a59b7ce4168991::t_a28e25ec802a79 60,138,158,178,307,464
+packages/desktop/crates/state/fixtures/split.json
+  s_a59b7ce4168991::t_a28e25ec802a79 60,85,110
+packages/desktop/features/panes/scripts/groups-preview.json
+  s_a59b7ce4168991::t_a28e25ec802a79 15,18-23,28-32,37-38
+packages/desktop/features/sidebar/scripts/drop-two-projects.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-29
+packages/desktop/features/project/src/places.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,11,23,25,61-64,74,77,111-112,116-123
+packages/desktop/features/panes/src/new_menu.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 11,13,82,84,108,116-123,148,160,162
+packages/desktop/features/sidebar/scripts/pinned-from-a-look.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-53
+packages/desktop/crates/state/tests/logic/input.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 10,70-73
+packages/desktop/features/chat/scripts/refused-goes-back.json
+  s_a59b7ce4168991::t_a28e25ec802a79 16
+packages/desktop/features/panes/scripts/look-to-the-tab-of-a-terminal.json
+  s_a59b7ce4168991::t_a28e25ec802a79 51
+packages/desktop/features/panes/scripts/groups-dark-wide-2.json
+  s_a59b7ce4168991::t_a28e25ec802a79 38-40
+packages/desktop/features/panes/scripts/groups-recall.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-34
+packages/desktop/features/chat/scripts/opens-a-picture-before-it-is-sent.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10
+packages/desktop/features/panes/src/commands.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8,79-80,84-86,89-90,93-94,97,143,148,167,171
+packages/desktop/crates/state/src/issues.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 12-13,56,58,159
+packages/desktop/features/pulls/src/next.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6,35-39
+packages/desktop/crates/client/src/store/drops.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-241
+packages/desktop/features/panes/src/projects.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1,4,8-12,22,26,28,42-48,51-58,63-64,67,72,80,83,88,91-92,97-99,104,117,130-132,134-136,140-145,148,150,155-157,160-164
+packages/desktop/features/sidebar/scripts/project-added.json
+  s_a59b7ce4168991::t_a28e25ec802a79 28-30
+packages/desktop/crates/state/src/model.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 16,79,91-96,132-136,154-156,210,229,231-233,236,238-239,361-369,432-437
+  s_a59b7ce4168991::t_9e427dc5c0959a 438-439
+packages/desktop/apps/desktop/scripts/sidebar-float-drops-on-a-pane.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-49
+packages/desktop/apps/desktop/scripts/sidebar-float.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-22
+packages/desktop/features/changes/scripts/next-pushes-to-the-open-pull-request.json
+  s_a59b7ce4168991::t_a28e25ec802a79 84
+packages/desktop/crates/client/src/store/errands.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,11,16,32,37,47,55,58,90-91,94,99-101
+packages/desktop/features/pulls/scripts/pull-merge-refused.json
+  s_a59b7ce4168991::t_a28e25ec802a79 53
+packages/desktop/features/chat/scripts/searches-a-model.json
+  s_a59b7ce4168991::t_a28e25ec802a79 411
+packages/desktop/features/panes/scripts/projects-come-back.json
+  s_a59b7ce4168991::t_a28e25ec802a79 15,17,22,26-29
+packages/desktop/crates/state/src/splits.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-167
+packages/desktop/crates/ui/src/hover.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 44-45
+packages/desktop/crates/client/src/alerts.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 11,29,39,111
+packages/desktop/apps/desktop/scripts/sidebar-float-needs-a-rest.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-22
+packages/desktop/crates/client/src/store/mentions.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 4,11,13,17,21-22,29,32,40-42
+packages/desktop/features/chat/scripts/keeps-a-command-for-the-terminal.json
+  s_a59b7ce4168991::t_a28e25ec802a79 209
+packages/desktop/features/panes/scripts/groups-single-menu.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-22
+packages/desktop/crates/state/src/workflow.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 102-103,125,137,148
+packages/desktop/features/panes/scripts/agent-to-last-panel.json
+  s_a59b7ce4168991::t_a28e25ec802a79 35
+packages/desktop/features/panes/scripts/groups-join-with-helper-shown.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-43
+packages/desktop/features/panes/scripts/focus-by-tab.json
+  s_a59b7ce4168991::t_a28e25ec802a79 42-46,48
+packages/desktop/features/panes/scripts/terminal-tabs-ask.json
+  s_a59b7ce4168991::t_a28e25ec802a79 66,71,76-81,85-88
+packages/desktop/features/panes/src/peek.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 13,38,47,50,68,70,100,181-182,208-214,224,250-251,254,261-272,278-281
+packages/desktop/features/panes/scripts/terminal-tab-asks.json
+  s_a59b7ce4168991::t_a28e25ec802a79 38-42,44
+packages/desktop/features/sidebar/scripts/drop-project-between.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-26
+packages/desktop/crates/state/tests/splits.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-115
+packages/desktop/features/chat/scripts/leads-to-the-helpers.json
+  s_a59b7ce4168991::t_a28e25ec802a79 392
+packages/desktop/crates/ui/src/motion.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8,46-50
+  s_a59b7ce4168991::t_23964b5b3e8e54 51-52
+packages/desktop/features/panes/scripts/only-tab-opens-a-terminal.json
+  s_a59b7ce4168991::t_a28e25ec802a79 41,50
+packages/desktop/features/panes/scripts/start-drafts.json
+  s_a59b7ce4168991::t_a28e25ec802a79 18,20,34
+packages/desktop/features/changes/scripts/next-shows-the-pull-request.json
+  s_a59b7ce4168991::t_a28e25ec802a79 92
+packages/desktop/features/chat/src/field.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 5,14,24,54,62-67,69-70,74-75,77-87,90-92,166,184,196-197,204,209,213,220,227-228,247,253,258,262-264,268,272,297-302,307-310,320,325-326,329,332,381,394,401,410,419-422,427-431,482-504
+go/cli/endpoints.gen.go
+  s_a59b7ce4168991::t_a28e25ec802a79 200
+packages/desktop/features/files/src/library.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 141
+packages/desktop/features/sidebar/scripts/pinned-in-order.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-45
+packages/desktop/apps/desktop/scripts/settings-left-by-escape.json
+  s_a59b7ce4168991::t_a28e25ec802a79 5,7
+packages/desktop/crates/state/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-8,39,50,60
+packages/desktop/features/chat/scripts/keeps-the-words-of-an-answer-that-failed.json
+  s_a59b7ce4168991::t_a28e25ec802a79 48
+packages/desktop/apps/desktop/scripts/sidebar-float-keeps-the-scrolling.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-47
+packages/desktop/features/chat/src/step.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 143
+packages/desktop/features/sidebar/scripts/drop-without-a-card.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-23
+packages/desktop/crates/client/tests/issues.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 17,35,72,118
+packages/desktop/features/panes/scripts/groups-light-wide-1.json
+  s_a59b7ce4168991::t_a28e25ec802a79 27
+packages/desktop/apps/desktop/scripts/sidebar-float-with-a-name.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-35
+packages/desktop/features/panes/scripts/project-in-use-has-the-panel.json
+  s_a59b7ce4168991::t_a28e25ec802a79 17,28
+packages/desktop/crates/client/src/store/project_colors.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 5,13,15-16,22
+packages/desktop/crates/client/tests/drops.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-293
+packages/desktop/crates/client/tests/checkout.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 20,36,57
+packages/desktop/features/chat/scripts/shows-a-picture-before-it-is-sent.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10
+packages/desktop/features/panes/scripts/groups-remote.json
+  s_a59b7ce4168991::t_a28e25ec802a79 30
+packages/desktop/features/project/src/workflow_page.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 28,409-410
+packages/desktop/features/sidebar/scripts/drop-right-at-200.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-23
+packages/desktop/apps/desktop/scripts/sidebar-float-comes-back-to-a-row.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-45
+packages/desktop/crates/state/src/chat.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 5,32,35,39,42,771-773,775-776
+packages/desktop/features/panes/src/tab_menu.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,13,23,46,52-66,68-86,88-89,91-111,113-121,125-129,133,139,142-145,150-151,168,170-171,196,201-215,217,220-243,245-246,251,254-255,267,269-270,275,281-287,346,374,386,456
+packages/desktop/features/sidebar/scripts/pinned-joined-separated.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-43
+packages/desktop/features/panes/scripts/pane-zoomed.json
+  s_a59b7ce4168991::t_a28e25ec802a79 24-28,30,33
+packages/desktop/crates/state/tests/terminal_tabs.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 3,30,60,165,168,224
+packages/desktop/crates/state/src/agent_tree.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,13-19,23-26,29-37,57,64-69,72,74
+packages/desktop/features/panes/scripts/project-dropped-in-the-middle.json
+  s_a59b7ce4168991::t_a28e25ec802a79 17,21-24
+packages/desktop/crates/state/tests/logic/worktrees.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 27
+packages/desktop/features/panes/scripts/groups-row-rename.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-47
+packages/desktop/crates/client/src/store/mod.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 15,25,30,34,39,48,53,59-60,63,80,88-91,121,153-157,161,167-168,176,184,190,196,199,205,211-212,220,222,225,227,231,233,244,270-272,279,284,291,303-304,310,404,406-410,417-418,422-428,439-441,445-446,449,451-453,486,488,490-492,513-516,518-529,536,538,547-550,553-554,565,570,594-598,601-603,605-611,617-622,680-681,689,739-745,751-756,759,763,772,776
+packages/desktop/features/hub/scripts/attention-form-sent.json
+  s_a59b7ce4168991::t_a28e25ec802a79 281
+packages/desktop/features/sidebar/scripts/pinned-over-a-panel.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-47
+packages/desktop/features/project/src/issue_page.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 13,220,224
+packages/desktop/features/chat/scripts/opens-a-picture.json
+  s_a59b7ce4168991::t_a28e25ec802a79 104
+packages/desktop/features/panes/scripts/groups-two-projects.json
+  s_a59b7ce4168991::t_a28e25ec802a79 19,29-34
+packages/desktop/crates/ui/src/reading.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,10-11,13-32
+packages/desktop/features/sidebar/scripts/drop-refused.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-45
+packages/desktop/crates/client/src/store/needs.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 41
+packages/desktop/crates/state/tests/logic/panel_data.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 2,5,8,14,32
+docs/features/sessions.md
+  s_a59b7ce4168991::t_a28e25ec802a79 492-493
+packages/desktop/crates/state/src/project_card.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 66-69
+packages/desktop/features/panes/src/handoff.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,15,39,93,180,198,205-209
+packages/desktop/crates/state/tests/logic/main.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 56-58,65-70,75-77,138,155
+packages/desktop/features/sidebar/scripts/pinned-joined.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-34
+packages/desktop/apps/desktop/scripts/not-running.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-8
+packages/desktop/apps/desktop/scripts/sidebar-float-after-leaving-the-edge.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-31
+packages/desktop/apps/desktop/scripts/sidebar.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10-13
+packages/desktop/Cargo.toml
+  s_a59b7ce4168991::t_a28e25ec802a79 31-34
+packages/desktop/apps/desktop/scripts/sidebar-float-not-after-hiding.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-22
+packages/desktop/crates/client/src/store/asked.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8,12,23,28,34,75-76,80,83,95-97
+packages/desktop/crates/client/src/store/launch.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,25-26,52-53,65-69,71,78,90,93,96,99,113,115,130-131,135-136,141,168,174,180,186,190-191,216,219,228-242,246,248-260,268,270-271,280,286-287,294,308,341,369,396,401,405,409,411-414,416,419
+packages/desktop/features/hub/src/attention.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,74,84,537,638-642,670
+packages/desktop/features/panes/scripts/controls-of-a-narrow-panel.json
+  s_a59b7ce4168991::t_a28e25ec802a79 9-10,14-17,22,27-32,37,42,47
+packages/desktop/crates/client/tests/finish.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 13,20,85,96-97,105,167,225
+packages/desktop/features/panes/scripts/groups-light-narrow-1.json
+  s_a59b7ce4168991::t_a28e25ec802a79 27
+packages/desktop/apps/desktop/scripts/panel-edge.json
+  s_a59b7ce4168991::t_a28e25ec802a79 5-7
+packages/desktop/features/panes/scripts/archive.json
+  s_a59b7ce4168991::t_a28e25ec802a79 114-115
+packages/desktop/features/terminal/src/still.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 14,74,85,110,112
+packages/desktop/crates/client/tests/window/sidebar.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-414
+packages/desktop/features/finder/src/go_to.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 14,16,83,85,91,108,110,145,151
+go/cli/testdata/output_schemas.json
+  s_a59b7ce4168991::t_a28e25ec802a79 416
+packages/desktop/features/panes/scripts/projects-change-places.json
+  s_a59b7ce4168991::t_a28e25ec802a79 22-23,28
+packages/desktop/features/project/src/panel.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,53,65,69
+packages/desktop/features/pulls/scripts/pull-ready.json
+  s_a59b7ce4168991::t_a28e25ec802a79 45
+packages/desktop/crates/state/tests/logic/project_page.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 4,7-20,22
+packages/desktop/scripts/play.sh
+  s_a59b7ce4168991::t_a28e25ec802a79 40-41,47-48,53-56
+packages/desktop/apps/desktop/src/shell/commands.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 13
+packages/desktop/features/finder/scripts/go-to-project.json
+  s_a59b7ce4168991::t_a28e25ec802a79 20
+packages/desktop/features/chat/scripts/counts-from-the-turn-that-runs.json
+  s_a59b7ce4168991::t_a28e25ec802a79 408
+packages/desktop/crates/state/src/comments.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 270-271
+packages/desktop/features/chat/src/commands.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 10,49,58-61,81,121,150-151,160
+packages/desktop/crates/state/tests/agents.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 3,6-8,18-19,37,45,64,70,77,79-83,89,111,115,121-125,131-132,145,157,202-222
+  s_a59b7ce4168991::t_f6b125782b985a 223
+packages/desktop/features/panes/scripts/projects-resized.json
+  s_a59b7ce4168991::t_a28e25ec802a79 26,32-33
+packages/desktop/crates/client/tests/workflows.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 13,88,114
+packages/desktop/crates/state/src/focus.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 155,186
+packages/desktop/features/chat/scripts/leaves-a-file-out.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10
+packages/desktop/features/chat/scripts/says-why-the-model-stays.json
+  s_a59b7ce4168991::t_a28e25ec802a79 16
+packages/desktop/crates/state/src/split_layout/blocks.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-118
+packages/desktop/features/sidebar/scripts/second-row-in-sight.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-40
+packages/state/fixtures/machines.json
+  s_a59b7ce4168991::t_a28e25ec802a79 125,145,165,190,215,235,260,439,459
+packages/desktop/apps/desktop/scripts/sidebar-float-waits.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-34
+packages/desktop/crates/ui/src/split.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 14-16,25-26,30-32,34-35,37-40,46,53-58,69-73,81,95,99,103,106,112-114,116-117,121-123,125-128,132-150,152-153,155-161,165-166,169-173,200-203,212,220,224-225,246,251,253-254
+packages/desktop/features/chat/scripts/leads-a-command-to-the-terminal.json
+  s_a59b7ce4168991::t_a28e25ec802a79 206
+packages/desktop/AGENTS.md
+  s_a59b7ce4168991::t_a28e25ec802a79 173-176
+packages/desktop/crates/client/tests/playing/mod.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 15,36-37,52-57
+packages/desktop/crates/state/tests/logic/attention.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 4,7,17
+packages/desktop/crates/client/src/store/seen.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6,13,25-26,30
+packages/desktop/crates/state/src/session_archive.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9-10,129,174,335-336
+packages/desktop/features/chat/scripts/refused-edited.json
+  s_a59b7ce4168991::t_a28e25ec802a79 13
+packages/desktop/features/panes/scripts/groups-attention-put-away.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-62
+packages/desktop/features/pulls/scripts/search-of-a-project.json
+  s_a59b7ce4168991::t_a28e25ec802a79 98
+packages/desktop/features/sidebar/scripts/pinned-whole-project.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-46
+packages/desktop/crates/state/src/agents.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6,8,13-15,18-20,22-23,25,32,44-45,53-58,61-82,85-89,94,99-100,109
+packages/desktop/crates/state/tests/panel_places.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 2,20,22,24-26,30-36
+packages/desktop/crates/client/src/store/links.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8,58,92
+packages/desktop/crates/client/src/store/widths.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-189
+packages/desktop/crates/client/src/store/projects.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1,3-5,7,11-15,18-24,27,31,41-43,48-49,52-60,63-68,71-107,110,113-153,155-241,243-253,255-280,284-287,291-320,322
+packages/desktop/crates/state/tests/logic/panel_tabs.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 2
+packages/desktop/features/chat/src/request.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 10,46,48,79,84,100-104,114,116-118,169,176,179,337,341-343,348,357,369,378,384,391,411,428,440,447,460,521,541,564-567,592-595,752-753
+packages/desktop/features/panes/src/split.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-3,5,7,9-10,17-18,22,43,52,56-58,61,68-102,104-111,113-119
+go/cli/doctor_test.go
+  s_a59b7ce4168991::t_a28e25ec802a79 58-60,84-197
+  s_a59b7ce4168991::t_1df0b8a5601951 198
+packages/desktop/features/panes/scripts/groups-row-away.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-52
+packages/desktop/crates/state/tests/agent_tree.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 5,13-15,17-20,43,113,142
+packages/desktop/features/panes/scripts/row-of-a-narrow-panel.json
+  s_a59b7ce4168991::t_a28e25ec802a79 14-15,19-22,27,30-34
+packages/desktop/features/project/src/workflows.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9-10,23-29,44,47,59,122
+packages/desktop/features/panes/scripts/tab-dropped-in-the-middle.json
+  s_a59b7ce4168991::t_a28e25ec802a79 3,23-24,26
+packages/desktop/features/panes/scripts/groups-attention-escape.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-45
+packages/desktop/features/finder/scripts/go-to-terminal.json
+  s_a59b7ce4168991::t_a28e25ec802a79 63
+packages/desktop/apps/desktop/scripts/sidebar-float-takes-the-click.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-45
+packages/desktop/crates/client/src/changes_page/comments.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 261
+packages/desktop/apps/desktop/scripts/panel.json
+  s_a59b7ce4168991::t_a28e25ec802a79 6
+packages/desktop/apps/desktop/src/shell/reveal.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-129
+packages/desktop/crates/state/src/panel_state.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,171,185,193
+packages/desktop/features/chat/scripts/runs-with-another-model.json
+  s_a59b7ce4168991::t_a28e25ec802a79 13
+packages/desktop/features/chat/src/line.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,53,185,454,466-467,493
+packages/desktop/features/panes/scripts/groups-start-beside.json
+  s_a59b7ce4168991::t_a28e25ec802a79 46
+packages/desktop/features/panes/scripts/start-away.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-86
+packages/desktop/crates/state/src/project_page.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,22
+packages/desktop/features/hub/scripts/attention-away.json
+  s_a59b7ce4168991::t_a28e25ec802a79 20-65,83-84
+packages/desktop/features/panes/scripts/last-tab-leaves.json
+  s_a59b7ce4168991::t_a28e25ec802a79 25-26
+packages/desktop/features/chat/src/asking.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 7,14-15,20,25
+packages/desktop/features/panes/scripts/terminal-tab-renamed.json
+  s_a59b7ce4168991::t_a28e25ec802a79 30,42,47,53-55
+packages/desktop/crates/client/src/panel_pages.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 5,23,74,94,100,122,125,134
+DESIGN.md
+  s_a59b7ce4168991::t_a28e25ec802a79 125,172,174-177,224-226,359-360,378-386,408-410
+packages/desktop/apps/desktop/scripts/sidebar-float-without-motion.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-22
+packages/desktop/features/chat/scripts/stopped-by-key.json
+  s_a59b7ce4168991::t_a28e25ec802a79 57
+packages/desktop/features/chat/scripts/takes-a-message-back.json
+  s_a59b7ce4168991::t_a28e25ec802a79 36
+packages/desktop/features/chat/scripts/keeps-the-field-in-its-place.json
+  s_a59b7ce4168991::t_a28e25ec802a79 28
+packages/desktop/features/project/scripts/tab-closed.json
+  s_a59b7ce4168991::t_a28e25ec802a79 15,17,22
+packages/desktop/features/sidebar/scripts/edge-beside-a-card.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-18
+packages/desktop/crates/client/src/store/panel.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8,85-86,113,143-146,150,154,247,271-272,276,312-317,323,327
+packages/desktop/apps/desktop/scripts/sidebar-float-clicked-at-the-edge.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-45
+packages/state/script/scenarios.ts
+  s_a59b7ce4168991::t_a28e25ec802a79 202-204,255
+packages/harness-claude/src/failure.ts
+  s_a59b7ce4168991::t_a28e25ec802a79 1-13
+packages/desktop/features/panes/scripts/return-after-closing-a-shell.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-61
+packages/desktop/apps/desktop/scripts/sidebar-float-docked-by-the-button.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-44
+packages/desktop/apps/desktop/scripts/sidebar-float-goes.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-33
+packages/desktop/features/panes/scripts/groups-attention-plus.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-35
+packages/desktop/features/sidebar/scripts/project-tabs-closed.json
+  s_a59b7ce4168991::t_a28e25ec802a79 3,5-20,23-38,41-64,66,69,71,74,76,80-106
+packages/desktop/crates/state/src/terminal_tabs.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 11,13,182,188,225-232,235-237,240-244,247-251,255-262
+packages/desktop/features/changes/scripts/next-asks-the-agent.json
+  s_a59b7ce4168991::t_a28e25ec802a79 154
+packages/desktop/features/sidebar/scripts/drop-below-at-199.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-23
+packages/desktop/apps/desktop/src/shell/mod.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,48-51,108-119
+packages/desktop/features/panes/scripts/terminal-in-an-empty-project.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-45
+packages/desktop/features/sidebar/scripts/pinned-at-its-limit.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-472
+packages/desktop/crates/ui/src/parts.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,29-31,35-59,72,75,96-106,116,263
+packages/desktop/crates/state/tests/workflow.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 64,69-75
+packages/desktop/apps/desktop/src/shell/view.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 11-14,21-23,27-31,39-40,46,54,56,59,62,70-71,73,75-134,143-144,174,203,224-232,237-240,245-250,268-272,277
+packages/desktop/features/chat/scripts/keeps-what-waits-in-one-line.json
+  s_a59b7ce4168991::t_a28e25ec802a79 377
+packages/desktop/features/chat/scripts/waits-in-a-small-window.json
+  s_a59b7ce4168991::t_a28e25ec802a79 112
+packages/desktop/crates/client/tests/start.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 17,39,67,76,91-93,99-100,129,153-156
+packages/desktop/features/panes/scripts/groups-related-member-menu.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-58
+packages/desktop/features/panes/scripts/project-restored.json
+  s_a59b7ce4168991::t_a28e25ec802a79 22,27,30-33
+packages/desktop/features/panes/scripts/groups-joined-name.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-34
+packages/desktop/features/pulls/scripts/pull-with-conflicts-starts-an-agent.json
+  s_a59b7ce4168991::t_a28e25ec802a79 45
+packages/desktop/crates/client/src/store/agents.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6-10,13,17-18,32,39,43,56,61-71,75,87-88,90-93,98,102,107-108,113,118-120,127,129-134,138,146,152,156-157
+packages/desktop/features/panes/scripts/groups-member-menu-focus.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-56
+packages/desktop/features/project/src/workflow_stories.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6,12,22,36,137,150-152
+packages/desktop/features/pulls/scripts/pull-follow-asked.json
+  s_a59b7ce4168991::t_a28e25ec802a79 115
+packages/desktop/features/panes/scripts/project-dropped-on-the-right.json
+  s_a59b7ce4168991::t_a28e25ec802a79 22-23
+packages/desktop/features/pulls/src/list.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 204
+packages/desktop/crates/client/tests/projects.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 12,16,19-20,22-23,25,38-96,101-105,110-111,114,116-125,129-130,138,143,146,151-507,510-517,533-541,544,547-553,555-558,563-564,567-568,575-582,585,591-592,594-597,613-614,617,620-624,629,631-632,634-636,638,640-644
+packages/desktop/features/sidebar/src/pins.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-45
+packages/desktop/crates/client/tests/chat/commands.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 15-17,29-31,35,46-49
+packages/state/fixtures/focus.json
+  s_a59b7ce4168991::t_a28e25ec802a79 94,119,144,169,194,219,244,269,294,319,344,369
+packages/desktop/features/chat/scripts/says-why-a-folder-stays-out.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10
+packages/desktop/features/panes/scripts/project-taken-out.json
+  s_a59b7ce4168991::t_a28e25ec802a79 26-27
+packages/desktop/features/panes/scripts/tab-dropped-below.json
+  s_a59b7ce4168991::t_a28e25ec802a79 26
+packages/state/fixtures/logic/panel-data.json
+  s_a59b7ce4168991::t_a28e25ec802a79 214,216-217
+packages/desktop/crates/client/src/store/chat_controls.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 16,39,45,48,55-56,60,71,79,87-88,91-93,108,121,128,136-140,145,154,166,180,188,218,225,242,257,268,280-281,289
+packages/desktop/features/panes/scripts/groups-close-on-hover.json
+  s_a59b7ce4168991::t_a28e25ec802a79 14
+packages/desktop/apps/desktop/scripts/keyboard-after-a-page.json
+  s_a59b7ce4168991::t_a28e25ec802a79 7,17,27,37
+packages/desktop/features/chat/src/conversation.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,63,83,117-118,127,129-131,136,148,156,160,165,173,180,191,201,210,231,234,426,436,442,456,464,513,517,522,596,614-617,621
+packages/desktop/features/chat/scripts/shows-pictures.json
+  s_a59b7ce4168991::t_a28e25ec802a79 305
+packages/desktop/crates/client/src/store/terminals.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8,12,15,26-27,32,40-41,132,138,141,153,163,166-167,170,182,213,222-223,237,261,267-278,281-290,292,296-297,316,323-324,328-329
+packages/desktop/crates/state/tests/issues.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8,13,55,80-81,214,271
+packages/desktop/features/chat/src/waiting.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 10,34,40,94,119,121-122,125
+packages/schema/src/cli-output.ts
+  s_a59b7ce4168991::t_a28e25ec802a79 67-68
+packages/desktop/features/chat/src/progress.rs
+  s_a59b7ce4168991::t_b10635c79bd70f 94-96
+  s_a59b7ce4168991::t_2d701b4895bd8e 139-142
+  s_a59b7ce4168991::t_a28e25ec802a79 9
+  s_a59b7ce4168991::t_f51396725b6d54 74
+  s_a59b7ce4168991::t_01789e9a841030 88
+  s_a59b7ce4168991::t_581843081e204b 102-104
+  s_a59b7ce4168991::t_bfb0bbdd2de2ab 105-108,143-146
+docs/features/desktop.md
+  s_a59b7ce4168991::t_0cf6e948c055f5 63
+  s_a59b7ce4168991::t_17fb23444e0e6e 79
+  s_a59b7ce4168991::t_a28e25ec802a79 42-62,71-78,80-81,84-90,93-96,102-103,125-149
+  s_a59b7ce4168991::t_1c3be575536a37 150
+packages/desktop/crates/state/src/project_tabs.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1,3,7,10-19,23-24,28,32,36,39-40,43-45,48-49,53-54,56,62,66,70-71,78,81,88,90,99-101,104-111,114,116-128,133-155,157,159-160,162-168,170-173,175-183,185-190,193-196,199-210,213-224,228,230-231,234,237-240,243,245-246,248,250-254,257,259-260,263,265-267,269-285,287-288,290-295,298,301,304-307,312-315,318-321,324-325,327-329,331,333,336,338,340,344,346,348-349,353-357,361-365,368-373,376,379-380,383,386,389,391-398,400-403,405
+packages/desktop/features/pulls/scripts/pull-merge-asked.json
+  s_a59b7ce4168991::t_a28e25ec802a79 45
+packages/desktop/features/sidebar/scripts/drop-in-the-centre.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-30
+packages/desktop/features/chat/scripts/gives-way-in-narrow-panes.json
+  s_a59b7ce4168991::t_a28e25ec802a79 170
+packages/desktop/features/chat/scripts/says-how-full-the-context-is.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10
+packages/desktop/apps/desktop/scripts/sidebar-float-drops-on-a-row.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-60
+packages/desktop/crates/client/src/live.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 21,50-51,57-66,267
+packages/desktop/features/project/src/issue_card.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 14,192,200
+packages/desktop/features/terminal/src/panes.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 22,40,42,52,56-57,104,110,134,156,161,202,206,266,292,387,412
+packages/desktop/features/chat/scripts/opens-an-answer-in-words.json
+  s_a59b7ce4168991::t_a28e25ec802a79 226
+packages/desktop/features/hub/src/attention/agent.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 10,28,42,49
+packages/desktop/crates/ui/src/tokens.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 11,49-52,89-91
+packages/desktop/features/changes/src/commit.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,36-37
+packages/desktop/crates/client/src/store/sidebar.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-252
+packages/desktop/features/panes/scripts/groups-joined-card.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-47
+packages/desktop/apps/desktop/scripts/sidebar-float-resized.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-27
+packages/desktop/crates/client/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 8
+packages/desktop/features/chat/scripts/chooses-what-it-runs-with.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10
+packages/desktop/apps/desktop/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 24,27,104-115,129-134,136-139
+packages/desktop/features/panes/scripts/groups-light-narrow-2.json
+  s_a59b7ce4168991::t_a28e25ec802a79 38-40
+packages/desktop/features/panes/scripts/tab-opened-below.json
+  s_a59b7ce4168991::t_a28e25ec802a79 28
+packages/desktop/features/panes/scripts/tab-renamed.json
+  s_a59b7ce4168991::t_a28e25ec802a79 26
+packages/desktop/features/panes/scripts/agents-by-command.json
+  s_a59b7ce4168991::t_a28e25ec802a79 20
+packages/desktop/features/chat/scripts/leads-to-the-to-dos.json
+  s_a59b7ce4168991::t_a28e25ec802a79 266
+packages/desktop/apps/desktop/scripts/sidebar-float-stays-at-the-edge.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-17
+packages/desktop/features/sidebar/scripts/drop-refused-at-the-top.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-29
+packages/desktop/crates/state/tests/fixtures.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 11,18,22,34,53,57-66,89,93-94,175,204,222-224,228,235-258
+  s_a59b7ce4168991::t_65d136e066f6c2 259
+packages/desktop/features/project/scripts/overview-in-project-folder.json
+  s_a59b7ce4168991::t_a28e25ec802a79 13
+packages/desktop/crates/state/src/watch.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 11,86,125,491,493,495,497,499,501,532-533,670,752-756,776
+packages/desktop/features/chat/scripts/shows-what-is-written.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10
+packages/desktop/apps/desktop/scripts/sidebar-float-with-a-menu.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-30
+packages/desktop/crates/state/src/identity.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 1-196
+packages/desktop/features/chat/scripts/named-a-file.json
+  s_a59b7ce4168991::t_a28e25ec802a79 17
+packages/desktop/features/panes/scripts/project-opened-below.json
+  s_a59b7ce4168991::t_a28e25ec802a79 21-22
+packages/desktop/features/sidebar/scripts/drop-two-projects-separated.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-36
+packages/desktop/apps/desktop/scripts/sidebar-float-resized-past-its-limit.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-51
+packages/desktop/crates/state/tests/logic/panel_state.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 2,25-36
+packages/desktop/features/chat/scripts/asked-and-back.json
+  s_a59b7ce4168991::t_a28e25ec802a79 44
+packages/desktop/features/chat/scripts/asked-by-tab.json
+  s_a59b7ce4168991::t_a28e25ec802a79 47
+packages/desktop/features/panes/scripts/tab-over-another-project.json
+  s_a59b7ce4168991::t_a28e25ec802a79 18
+packages/desktop/features/project/scripts/agents-away.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-63
+docs/testing/client-state-fixtures.md
+  s_a59b7ce4168991::t_a28e25ec802a79 27-28
+packages/desktop/crates/client/src/issue_links.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 10,12,22,27-28,33,56,59,66,88
+packages/desktop/crates/client/tests/archive.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 19-20,58,61,65-69,71,140-144,152,154-159,176,193-218,225,279,281-285
+packages/desktop/features/panes/scripts/groups-attention-row-menu.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-20
+packages/desktop/features/pulls/scripts/pull-fixes-the-checks.json
+  s_a59b7ce4168991::t_a28e25ec802a79 115
+packages/desktop/features/chat/scripts/switched-back.json
+  s_a59b7ce4168991::t_a28e25ec802a79 7
+packages/desktop/features/pulls/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 103
+packages/desktop/features/sidebar/scripts/drop-anchor-taken-out.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-37
+packages/desktop/features/sidebar/src/lib.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 9,11,13,15-20,24,26,29,31-33,37-38,41-53,57-60,84-91,101-102,126-128,139-144,146,148-156,161-172,174,179,183-184,201-203,206,214-215,217,235-236
+packages/desktop/features/chat/scripts/opens-what-waits.json
+  s_a59b7ce4168991::t_a28e25ec802a79 374
+packages/desktop/features/panes/src/tabs.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 3-5,8-9,11,14-15,17-18,23-24,30,49-57,62-75,84,121,127,134,144,168,174,176-181,185-192,195-197,199-233,235-243,245-277,281,287-288,295-296,303,306-307,309
+packages/desktop/crates/client/src/store/chat_live.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6,21,27,37,77
+packages/desktop/features/chat/scripts/adds-files.json
+  s_a59b7ce4168991::t_a28e25ec802a79 10
+packages/desktop/features/chat/scripts/leads-to-the-terminal-in-a-narrow-pane.json
+  s_a59b7ce4168991::t_a28e25ec802a79 57
+packages/desktop/features/alerts/src/tests.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 14,34,82,143
+packages/desktop/crates/state/tests/logic/automations.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 39
+packages/desktop/features/panes/scripts/groups-row-dropped.json
+  s_a59b7ce4168991::t_a28e25ec802a79 8,13
+packages/desktop/crates/client/src/store/chat.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 6,23,34,85,90-91,96,105,110,112,118-122,125,129,134,140,146,151,158,166,171-173,175,185-189,193,201,210,218,228,252,291,319,343,361,366,371,382,405,415-419,422-426,430,437,439,448,455,463,466,485,492,500,508,531,550-553,564,580,595
+packages/desktop/features/chat/scripts/sends-a-message-now.json
+  s_a59b7ce4168991::t_a28e25ec802a79 13
+packages/desktop/features/chat/scripts/sent-while-it-works.json
+  s_a59b7ce4168991::t_a28e25ec802a79 80
+packages/desktop/crates/client/tests/chat.rs
+  s_a59b7ce4168991::t_a28e25ec802a79 17,40,43,70,76,190,211-213,289-291,298,310,312-327,365-367,386-388,399,454,465-470,472-476,481,519,522-524,545-547,592-595,645-648,665,751-752,772-773,794-798
+packages/desktop/features/panes/scripts/pane-menu-of-the-main-session.json
+  s_a59b7ce4168991::t_a28e25ec802a79 25
+packages/desktop/features/project/scripts/tab-of-a-project.json
+  s_a59b7ce4168991::t_a28e25ec802a79 20,22
+packages/desktop/features/sidebar/scripts/project-start.json
+  s_a59b7ce4168991::t_a28e25ec802a79 6
+packages/desktop/features/sidebar/scripts/project-unfolds-by-key.json
+  s_a59b7ce4168991::t_a28e25ec802a79 1-35
+packages/desktop/features/chat/scripts/keeps-the-line-over-a-narrow-field-inside.json
+  s_a59b7ce4168991::t_14a8f966e7cd2b 9-11
+packages/desktop/Cargo.lock
+  s_a59b7ce4168991::t_64afc3cee74f59 2284,2286
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "95e7ec2a6dcb9378c6a93f57a7d86c3fff6104be",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_01789e9a841030": 64,
+    "t_0cf6e948c055f5": 64,
+    "t_14a8f966e7cd2b": 64,
+    "t_17fb23444e0e6e": 64,
+    "t_1aaaf56ced701f": 64,
+    "t_2d701b4895bd8e": 64,
+    "t_581843081e204b": 64,
+    "t_6080314722d55b": 64,
+    "t_738bcb4c5de3e2": 64,
+    "t_a28e25ec802a79": 64,
+    "t_b10635c79bd70f": 64,
+    "t_f51396725b6d54": 64
+  }
+}
