@@ -224,10 +224,10 @@ goes for an agent whose conversation stands beside it: answer it there, and what
 whose panel was arranged before there was this tab gets it once.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
-plain terminal it keeps the agents of the last conversation shown in this project. Expand
-Earlier to see the project's last twenty agents that ended. Choose Show more for the next twenty. From here or Go to…,
-opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages or says why it cannot
-read them. Sending a message resumes the same session.
+plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
+agents under that conversation that ended. Choose Show more for the next twenty. Those of another main agent are in
+Go to…. From here or Go to…, opening an agent that ended opens Chat without restarting it. Chat shows the earlier messages
+or says why it cannot read them. Sending a message resumes the same session.
 The second line of a card names the agent's issues, the open ones first and the newest first, as many as fit and a "+3" for
 the rest; then its branch, cut with "…" or left out where little room is left; and always its computer when that is another.
 
