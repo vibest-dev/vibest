@@ -136,7 +136,7 @@ impl FilesPage {
         let new_folder = || Folder::new(store.exec().clone(), store.work().clone());
         self.folder.get_or_insert_with(new_folder).follow(root);
         self.preview.show(store, file.as_ref());
-        if is_first {
+        if is_first && self.preview.file().is_none() {
             // Nothing is on screen that could stay.
             self.preview.turn();
         }
@@ -163,16 +163,21 @@ impl FilesPage {
         self.turn();
     }
 
-    /// Exchanges the open file for the one of another page. Each keeps its folder.
-    pub fn trade(&mut self, other: &mut FilesPage) {
-        std::mem::swap(&mut self.preview, &mut other.preview);
+    /// The file on screen; None while nothing was read.
+    pub fn file_read(&self) -> Option<&PanelFile> {
+        self.preview.file_read()
     }
 
-    /// Another page with the file on screen.
-    pub fn copy_file(&self) -> FilesPage {
-        FilesPage {
-            preview: self.preview.copy(),
-            ..FilesPage::default()
+    /// The file on screen, to be shown again later.
+    pub fn sheet(&self) -> Preview {
+        self.preview.sheet()
+    }
+
+    /// Shows a file as it was the last time. The next `poll` reads it again.
+    pub fn put(&mut self, sheet: Preview) {
+        self.preview = sheet;
+        if let Some(asked) = &mut self.asked {
+            asked.file = None;
         }
     }
 

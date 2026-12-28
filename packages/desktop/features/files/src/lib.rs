@@ -19,7 +19,7 @@ use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
 use vibest_client::panel_pages::{Frame, PageId, Pages};
-use vibest_client::preview::Content;
+use vibest_client::preview::{Content, Preview};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::panel_state::PanelItem;
@@ -49,22 +49,26 @@ pub(crate) struct Files {
     tree_alone: bool,
 }
 
-impl Frame for Files {
-    fn trade(&mut self, other: &mut Self) {
-        self.page.trade(&mut other.page);
-        std::mem::swap(&mut self.preview, &mut other.preview);
+/// The open file, and how it is drawn.
+type Sheet = (Preview, preview::Shown);
+
+impl Frame<Sheet> for Files {
+    fn file(&self) -> Option<&PanelFile> {
+        self.page.file_read()
     }
 
-    fn copy_file(&self) -> Self {
-        Files {
-            page: self.page.copy_file(),
-            preview: self.preview.clone(),
-            ..Files::default()
-        }
+    fn sheet(&self) -> Sheet {
+        (self.page.sheet(), self.preview.clone())
+    }
+
+    fn put(&mut self, (page, shown): Sheet) {
+        self.page.put(page);
+        self.preview = shown;
+        self.tree_alone = false;
     }
 }
 
-pub(crate) static PAGE: Slot<Pages<Files>> = Slot::new();
+pub(crate) static PAGE: Slot<Pages<Files, Sheet>> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PAGE)

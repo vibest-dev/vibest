@@ -54,6 +54,8 @@ pub struct Preview {
     /// The file on screen, and what it holds.
     file: Option<PanelFile>,
     content: Content,
+    /// Whether that was read, and does not say that it is on its way.
+    is_read: bool,
     version: u64,
     /// The file that was opened last.
     wanted: Option<PanelFile>,
@@ -69,6 +71,11 @@ impl Preview {
     /// The file that holds it.
     pub fn file(&self) -> Option<&PanelFile> {
         self.file.as_ref()
+    }
+
+    /// The file on screen; None while nothing was read.
+    pub(crate) fn file_read(&self) -> Option<&PanelFile> {
+        self.file.as_ref().filter(|_| self.is_read)
     }
 
     /// Another one each time there is something else to show.
@@ -153,6 +160,7 @@ impl Preview {
 
     /// Puts what was read on screen. Before it is there, the page says that it is on its way.
     pub(crate) fn turn(&mut self) {
+        self.is_read = self.is_ready();
         let content = match self.next.take() {
             Some(Next::Ready(content)) => content,
             next => {
@@ -167,13 +175,13 @@ impl Preview {
         }
     }
 
-    /// The file on screen for another page, without what is on its way.
-    pub(crate) fn copy(&self) -> Preview {
+    /// What is on screen, for the next time the file is opened: `show` then reads it again.
+    pub(crate) fn sheet(&self) -> Preview {
         Preview {
             file: self.file.clone(),
             content: self.content.clone(),
+            is_read: self.is_read,
             version: self.version,
-            wanted: self.file.clone(),
             ..Preview::default()
         }
     }
