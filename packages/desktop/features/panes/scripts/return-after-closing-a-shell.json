@@ -43,14 +43,9 @@
       "key": "project-h/focus"
     },
     {
-      "t": 1.7,
-      "type": "tap",
-      "key": "new-session-h/focus"
-    },
-    {
       "t": 2.2,
       "type": "tap",
-      "key": "new-terminal",
+      "key": "new-terminal-h/focus",
       "hold": 0
     },
     {
