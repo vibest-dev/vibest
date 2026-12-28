@@ -1,0 +1,367 @@
+import { assert } from "@effect/vitest"
+import { asCli, asSession, client, test } from "@vibest/cli/fakes/rpc-helpers"
+import { restartWithRuntimePlugin } from "@vibest/cli/fakes/session"
+import { runWorking } from "@vibest/cli/fakes/sessions-helpers"
+import { BotHome } from "@vibest/core/bot/home"
+import { CONTINUE } from "@vibest/core/bot/text"
+import { isBot } from "@vibest/core/database/rows"
+import { PlatformNode } from "@vibest/core/effect/platform"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import { HARNESSES } from "@vibest/core/fakes/harnesses"
+import { until } from "@vibest/core/fakes/observe"
+import { makeRepository } from "@vibest/core/fakes/repository"
+import * as FakeSpawner from "@vibest/core/fakes/spawner"
+import { InboxStore } from "@vibest/core/inbox/store"
+import { ProjectStore } from "@vibest/core/project/store"
+import { SessionStore } from "@vibest/core/session/store"
+import { claude } from "@vibest/plugin-harnesses"
+import { claudeRequest } from "@vibest/plugin-harnesses/claude-request"
+import { Layout } from "@vibest/schema/layout"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Effect, FileSystem, Layer, Path, Queue, Schema, Stream } from "effect"
+
+const FIRST_PID = 7000
+
+const Heard = Schema.Struct({
+  type: Schema.String,
+  uuid: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.Struct({ content: Schema.String })),
+  request_id: Schema.optional(Schema.String),
+  request: Schema.optional(Schema.Struct({ subtype: Schema.String })),
+  response: Schema.optional(Schema.Json),
+})
+
+const decodeHeard = Schema.decodeUnknownSync(Schema.fromJsonString(Heard))
+
+const scriptedClaude = () => {
+  const runs: Array<{
+    readonly call: FakeSpawner.Call
+    readonly heard: Array<typeof Heard.Type>
+    readonly say: (line: Schema.Json) => Effect.Effect<unknown>
+  }> = []
+
+  const { spawner } = FakeSpawner.make((call) =>
+    Effect.gen(function* () {
+      if (!call.args.includes("stream-json")) return {}
+      const lines = yield* Queue.unbounded<string>()
+      const heard: Array<typeof Heard.Type> = []
+      const say = (line: Schema.Json) => Queue.offer(lines, `${JSON.stringify(line)}\n`)
+
+      const hear = Effect.fnUntraced(function* (text: string) {
+        const line = decodeHeard(text)
+        heard.push(line)
+
+        if (line.type === "control_request" && line.request_id !== undefined)
+          yield* say({ type: "control_response", response: { subtype: "success", request_id: line.request_id } })
+
+        if (line.type === "user" && line.uuid !== undefined) {
+          yield* say({ type: "system", subtype: "init", user_message_uuids: [line.uuid] })
+          yield* say({ type: "user", uuid: line.uuid, isReplay: true })
+        }
+      })
+
+      runs.push({ call, heard, say })
+
+      return {
+        pid: FIRST_PID + runs.length,
+        serve: (stdin) =>
+          Stream.merge(
+            Stream.encodeText(Stream.fromQueue(lines)),
+            stdin.pipe(Stream.decodeText(), Stream.splitLines, Stream.mapEffect(hear), Stream.drain),
+          ),
+      }
+    }),
+  )
+
+  return { runs, spawner }
+}
+
+const withBot = () => {
+  const { runs, spawner } = scriptedClaude()
+
+  const options = {
+    spawner,
+    harnesses: [
+      { ...claude, request: (event) => Effect.succeed(claudeRequest(event)) },
+      ...HARNESSES.filter(({ id }) => id !== claude.id),
+    ],
+  } satisfies Parameters<typeof test>[2]
+
+  const takenUp = Effect.gen(function* () {
+    const layout = yield* Layout
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const processes = yield* FakeProcesses
+    const projectStore = yield* ProjectStore.Service
+    const sessionStore = yield* SessionStore.Service
+    const folder = layout.bot("juno")
+    yield* fs.makeDirectory(folder, { recursive: true })
+    yield* fs.writeFileString(
+      path.join(folder, "soul.md"),
+      "---\nname: Juno\nmodel: opus\n---\nYou are dry and kind.\n",
+    )
+
+    for (let n = 1; n < 4; n++) yield* processes.trackRunning(FIRST_PID + n)
+
+    const start = Layer.build(
+      LayerNode.compile(BotHome.node, {
+        replacements: [
+          ProjectStore.node.replace(Layer.succeed(ProjectStore.Service, projectStore)),
+          SessionStore.node.replace(Layer.succeed(SessionStore.Service, sessionStore)),
+          PlatformNode.layout.replace(Layer.succeed(Layout, layout)),
+          PlatformNode.fileSystem.replace(Layer.succeed(FileSystem.FileSystem, fs)),
+          PlatformNode.path.replace(Layer.succeed(Path.Path, path)),
+        ],
+      }),
+    )
+
+    yield* start
+    yield* start
+    const bots = (yield* sessionStore.listSessions({ stopped: true })).filter(isBot)
+    assert.strictEqual(bots.length, 1, "a second start finds the bot it has")
+    const { id } = bots[0]!
+    const api = yield* client
+    const user = yield* asCli(api, folder)
+    const session = user["server.session"]
+    const params = { sessionId: id }
+
+    const run = (n: number) =>
+      Effect.map(
+        until(
+          Effect.sync(() => runs.length),
+          (count) => count >= n,
+        ),
+        () => runs[n - 1]!,
+      )
+
+    const told = (n: number, count: number) =>
+      Effect.gen(function* () {
+        const { heard } = yield* run(n)
+
+        return yield* until(
+          Effect.sync(() => heard.flatMap(({ message }) => message?.content ?? [])),
+          (texts) => texts.length >= count,
+        )
+      })
+
+    const finish = (n: number, text: string) =>
+      Effect.gen(function* () {
+        const { heard, say } = yield* run(n)
+        const user_message_uuids = heard.flatMap(({ uuid }) => uuid ?? [])
+        yield* say({ type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "text", text }] } })
+        yield* say({ type: "result", subtype: "success", is_error: false, result: text, user_message_uuids })
+      })
+
+    const page = Effect.map(session["experimental.session.message.list"]({ params, query: {} }), ({ data }) =>
+      data.map(({ role, parts: [part] }) => {
+        if (part?.type === "text") return `${role}: ${part.text}`
+
+        return part?.type === "data-vibest-idle" ? part.data.outcome : role
+      }),
+    )
+
+    return {
+      id,
+      api,
+      user,
+      session,
+      params,
+      run,
+      told,
+      finish,
+      page,
+      write: (text: string) => session["session.send"]({ headers: {}, params, payload: { text } }),
+      info: Effect.map(session["session.get"]({ params }), (got) => got.session),
+    }
+  })
+
+  return { options, takenUp }
+}
+
+const oneTurn = withBot()
+
+test(
+  "a message during a turn joins it, and the last text answers both",
+  Effect.gen(function* () {
+    const { run, told, finish, page, write } = yield* oneTurn.takenUp
+    yield* write("What is going on?")
+    assert.deepStrictEqual(yield* told(1, 1), ["What is going on?"])
+    yield* write("In the shop, I mean.")
+    assert.deepStrictEqual(yield* told(1, 2), ["What is going on?", "In the shop, I mean."])
+    yield* finish(1, "Nothing waits for you.")
+
+    assert.deepStrictEqual(yield* until(page, ([newest]) => newest === "completed"), [
+      "completed",
+      "assistant: Nothing waits for you.",
+      "user: In the shop, I mean.",
+      "user: What is going on?",
+    ])
+
+    const { call } = yield* run(1)
+    const prompt = call.args[call.args.indexOf("--append-system-prompt") + 1]!
+    assert.match(prompt, /^You are Juno\. The user texts with you\./)
+    assert.match(prompt, /You are dry and kind\.$/)
+    assert.include(call.args, "-p")
+    assert.strictEqual(call.args[call.args.indexOf("--model") + 1], "opus")
+    assert.strictEqual(call.env?.VIBEST_BOT, "1")
+  }),
+  oneTurn.options,
+)
+
+const quiet = withBot()
+
+test(
+  "what it sends is what the person sees, and a turn nobody asked for stays silent",
+  Effect.gen(function* () {
+    const { id, api, params, told, finish, page, write, info } = yield* quiet.takenUp
+    const inboxStore = yield* InboxStore.Service
+    yield* write("What is going on?")
+    yield* told(1, 1)
+    const bot = (yield* asSession(api, id))["server.session"]
+    yield* bot["session.send"]({ headers: {}, params, payload: { text: "One thing waits for you." } })
+    yield* finish(1, "I have answered.")
+    const answered = ["completed", "assistant: One thing waits for you.", "user: What is going on?"]
+    assert.deepStrictEqual(yield* until(page, ([newest]) => newest === "completed"), answered)
+    yield* until(info, ({ needs }) => needs === "look")
+    yield* api["server.session"]["session.markSeen"]({ params })
+
+    yield* inboxStore.sendOnce(id, "The build finished", { type: "plugin", plugin: "reminder" })
+    yield* told(1, 2)
+    yield* finish(1, "Nothing to tell.")
+    assert.deepStrictEqual(yield* until(page, ({ length }) => length > 3), ["completed", ...answered])
+    assert.isNull((yield* info).needs)
+  }),
+  quiet.options,
+)
+
+const asking = withBot()
+
+test(
+  "a permission waits for the person, and the program gets the answer",
+  Effect.gen(function* () {
+    const { session, params, run, told, write, info } = yield* asking.takenUp
+    yield* write("Look at the disk.")
+    yield* told(1, 1)
+    const { heard, say } = yield* run(1)
+    const input = { command: "df -h", description: "Look at the disk" }
+
+    const ask = (request_id: string) =>
+      say({
+        type: "control_request",
+        request_id,
+        request: { subtype: "can_use_tool", tool_name: "Bash", input, permission_suggestions: [] },
+      })
+
+    const open = Effect.map(session["experimental.session.permission.list"]({ params }), ({ data }) => data)
+
+    const answers = Effect.sync(() =>
+      heard.flatMap((line) => (line.type === "control_response" ? [line.response] : [])),
+    )
+
+    yield* ask("one")
+    const [first] = yield* until(open, ({ length }) => length === 1)
+    assert.strictEqual((yield* info).needs, "answer")
+    yield* session["experimental.session.permission.reply"]({
+      params: { ...params, requestId: first!.id },
+      payload: { decision: "once" },
+    })
+    assert.deepStrictEqual(yield* until(answers, ({ length }) => length === 1), [
+      { subtype: "success", request_id: "one", response: { behavior: "allow", updatedInput: input } },
+    ])
+
+    yield* ask("two")
+    const [second] = yield* until(open, ({ length }) => length === 1)
+    yield* session["experimental.session.permission.reply"]({
+      params: { ...params, requestId: second!.id },
+      payload: { decision: "reject", message: "Not now" },
+    })
+    assert.deepStrictEqual((yield* until(answers, ({ length }) => length === 2))[1], {
+      subtype: "success",
+      request_id: "two",
+      response: { behavior: "deny", message: "Not now" },
+    })
+  }),
+  asking.options,
+)
+
+const resting = withBot()
+
+test(
+  "after a rest the next message goes on in the same conversation",
+  Effect.gen(function* () {
+    const { session, params, run, told, finish, page, write, info } = yield* resting.takenUp
+    yield* write("Remember the milk.")
+    yield* told(1, 1)
+    yield* finish(1, "Noted.")
+    yield* until(page, ([newest]) => newest === "completed")
+    yield* session["session.stop"]({ params })
+    yield* until(info, ({ state }) => state === "stopped")
+
+    yield* write("What was it?")
+    assert.deepStrictEqual(yield* told(2, 1), ["What was it?"])
+    const own = (yield* run(1)).call.args
+    const { args } = (yield* run(2)).call
+    assert.strictEqual(args[args.indexOf("--resume") + 1], own[own.indexOf("--session-id") + 1])
+    yield* finish(2, "The milk.")
+    assert.deepStrictEqual((yield* until(page, ({ length }) => length === 6)).slice(0, 3), [
+      "completed",
+      "assistant: The milk.",
+      "user: What was it?",
+    ])
+  }),
+  resting.options,
+)
+
+const cutOff = withBot()
+
+test(
+  "a turn that a restart of vibestd cut off goes on",
+  Effect.gen(function* () {
+    const { told, finish, page, write } = yield* cutOff.takenUp
+    yield* write("What is going on?")
+    yield* told(1, 1)
+    yield* restartWithRuntimePlugin(Effect.void)
+    assert.deepStrictEqual(yield* told(2, 1), [CONTINUE])
+    yield* finish(2, "Nothing waits for you.")
+    assert.deepStrictEqual(yield* until(page, ([newest]) => newest === "completed"), [
+      "completed",
+      "assistant: Nothing waits for you.",
+      "user: What is going on?",
+    ])
+  }),
+  cutOff.options,
+)
+
+const reading = withBot()
+
+test(
+  "a bot reads the main conversations of every project and starts no agents",
+  Effect.gen(function* () {
+    const { id, api, user } = yield* reading.takenUp
+    const { id: agent, entryId } = yield* runWorking(yield* makeRepository)
+    const bot = yield* asSession(api, id)
+    const { data } = yield* bot["server.session"]["session.list"]({ query: {} })
+    assert.deepStrictEqual(
+      data.map(({ sessionId }) => sessionId),
+      [entryId],
+    )
+    const known = yield* bot["server.project"]["project.list"]({ query: {} })
+    assert.deepStrictEqual(known, yield* user["server.project"]["project.list"]({ query: {} }))
+    assert.strictEqual(known.data.length, 2)
+    const other = yield* (yield* asSession(api, agent))["server.project"]["project.list"]({ query: {} })
+    assert.strictEqual(other.data.length, 1, "another agent sees its own project only")
+
+    const refused = yield* Effect.flip(
+      bot["server.session"]["session.run"]({ headers: {}, payload: { prompt: "do it", agent: "general" } }),
+    )
+
+    assert.include(refused.message, "a bot starts no agents")
+
+    const place = yield* Effect.flip(
+      user["server.session"]["session.launch"]({ headers: {}, payload: { runtime: "none", harness: "claude" } }),
+    )
+
+    assert.include(place.message, 'the runtime "none" is not loaded')
+  }),
+  reading.options,
+)

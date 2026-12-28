@@ -1,0 +1,45 @@
+# Bot
+
+A bot is one lasting conversation that talks with the person and passes work to their projects. It is a session of
+vibestd without a terminal: vibestd runs Claude Code as its own child and talks with it over stdin and stdout
+([`packages/core/src/bot`](../../packages/core/src/bot)). Experimental.
+
+## BOT1. A bot has a folder
+
+Each folder `~/.vibest/bots/<name>` with a `soul.md` is a bot. When vibestd starts, a folder that has no session yet
+gets one. The head of `soul.md` may give `name`, `program` (only `claude` works) and `model`; the text below it is the
+bot's character and is read at each start of its program. What the bot remembers stands in `memory/` in the same folder,
+and Claude Code keeps it. A bot whose project is archived is not taken up again.
+
+## BOT2. The person talks with a bot as with any session
+
+A message starts the program, and one that arrives during a turn joins that turn at the next step. The page of
+messages holds what the person wrote and what the bot sent them, not its steps.
+
+## BOT3. What the bot sends is what the person sees
+
+A bot answers with `vibest send` to its own session. If the last message of a turn is the person's and the bot has sent
+nothing after it, the last text of the turn is shown to them. A turn that nobody asked for and in which it sends nothing
+stays silent: no message, no mark.
+
+## BOT4. A permission waits for the person
+
+What Claude Code asks before a tool call waits in the clients like the request of any session, and the answer goes back
+to the program. A No without words reaches it as `The user refused it.` The guard of tool calls applies as in a terminal.
+
+## BOT5. A bot rests and is never archived by itself
+
+[The idle stop](plugins.md#g20-stopping-idle-subagents), where it is on, ends the program of a bot at rest like that of an agent, and the next message goes on in the
+same conversation. The archiving after some hours leaves bots alone, and so does the restart of outdated agents.
+
+## BOT6. A turn goes on after a restart of vibestd
+
+The program ends with vibestd. If a turn was open, the program starts again in the same conversation and the same
+execution with `Continue where you left off.` A bot at rest stays at rest.
+
+## BOT7. A bot reads every project and starts no agents
+
+Run by a bot, `vibest project ls`, `vibest issue ls` and `vibest attention ls` show every project of this computer, and
+`vibest ls` the main conversations of all of them, resting ones too, each with `projectId` and `activeAt`. It changes
+nothing outside its own project. `vibest run`, a launch, and an automation that starts an agent are refused:
+`a bot starts no agents`.
