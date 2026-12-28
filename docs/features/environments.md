@@ -204,6 +204,8 @@ not empty is refused. It clones the default branch: a run on B still needs A's c
 
 When both sides use hc, the runtime plugin mirrors B's core as an hc machine. A can show B's terminals under
 their hc addresses and follow a rename; a run on B repairs a missing mirror, while listing and reading only note it. Typing there starts an execution on B.
+While A's herdr-core does not reach B's, such as when it needs a login, `vibest environment ls` and the clients say so
+with the command that helps. They stop saying it once herdr-core has reached B again, without a restart.
 Removing B drops a mirror no other environment needs. The hc name and address never route a Vibest call.
 
 ## M23. B's runtime status follows B

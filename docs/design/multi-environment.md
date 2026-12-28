@@ -369,6 +369,11 @@ and looks again. The connect hook also runs on every connect and when a runtime 
 `vibest environment ls` reports `runtimes`, `here` (visibility, runtime alias and notes) and hook notes. It
 does not promise a terminal can be focused, or that another runtime's connection is healthy.
 
+What a hook did or could not do is kept as its note until the hook runs again. How a mirror is _now_ is asked of
+`locate` at every read and stands in `here` only: a hook that says it too, for the answer of `vibest environment add`,
+marks that note `kept: false`. When a runtime sends a `mirrors` event, vibestd asks `locate` again and sends an
+`environment.updated` with the new `here` for each connected environment, so that clients need no new read.
+
 - The session keeps B's `environmentId`. A visible terminal uses `{ runtime, target }` in A's runtime. Otherwise
   the terminal retains B's target and carries B's `environmentId`. A session without a terminal has `null`.
   `vibest read <id> --environment <environment>` asks B for the screen even without a local mirror.
@@ -382,7 +387,8 @@ name. It uses `machine.list`, `machine.add` and `machine.rm`, and the hc session
 existing core under another name. An unknown socket session, conflicting name or ambiguous removal can produce
 a note instead of a write. It tracks registrations by environment ID, checks shared use before replacement or
 removal and reconciles held registrations each time the core comes online. `locate` matches `vibest.session` under the core's hc
-machine name. A native address like `build/t7` is not a session selector.
+machine name. A native address like `build/t7` is not a session selector. A machine that is not connected (`needs_login`)
+is a note of `locate`, so it is gone once herdr-core has reached that machine again; the `mirrors` event tells of it.
 
 The herdr plugin (`runtime-herdr/src/machines.ts`) uses herdr's saved SSH machines, which live on the client side
 (`$XDG_STATE_HOME/herdr/client/endpoints.json`, read and written only through `herdr machine …`). B's `link` is

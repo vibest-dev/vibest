@@ -6,7 +6,7 @@ import { Environment } from "@vibest/schema/environment"
 import { Data, Deferred, Effect, Fiber, FileSystem, Layer, Path, Queue, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
-import { locator, mirror } from "../src/machines.ts"
+import { locator, mirror, mirrorEvents } from "../src/machines.ts"
 import { HcConnector, make } from "../src/terminal-runtime.ts"
 
 type Row = api.MachineView
@@ -178,12 +178,48 @@ describe("hc mirrors vibest's environments", () => {
       const login = event(linked)
       yield* connect(fake([row("mb", "core-new", { state: "needs_login" })]).hc, login)
       assert.deepStrictEqual(login.noted, [
-        { message: "hc here reaches mb as mb: needs_login", fix: "hc machine login mb" },
+        { message: "hc here reaches mb as mb: needs_login", fix: "hc machine login mb", kept: false },
       ])
       const noSession = event({ core: "core-new", session: "" })
       yield* connect(fake([]).hc, noSession)
       assert.include(noSession.noted[0]!.message, "add it by hand")
     }),
+  )
+
+  it.effect("a machine that needs a login says so only until hc is connected to it, and hc tells when that is", () =>
+    Effect.gen(function* () {
+      const peer = { environmentName: "mb", target: "b-host", link: linked }
+      const f = fake([row("mb", "core-new", { state: "needs_login" })])
+      const notices = yield* Queue.unbounded<Notice>()
+      const subscriptions: Array<unknown> = []
+      const told = yield* Queue.unbounded<unknown>()
+
+      yield* mirrorEvents(
+        {
+          subscribe: (params) => {
+            subscriptions.push(params)
+
+            return Stream.fromQueue(notices)
+          },
+        },
+        Stream.make("online"),
+      ).pipe(
+        Stream.runForEach((event) => Queue.offer(told, event)),
+        Effect.forkScoped({ startImmediately: true }),
+      )
+
+      yield* Queue.offer(notices, Notices.Subscribed({ result: { seq: 0, terminals: [] } }))
+      assert.deepStrictEqual(yield* Queue.take(told), { type: "mirrors" })
+      assert.deepStrictEqual(subscriptions, [{ docs: ["vibest"] }], "no terminal's events come this way")
+
+      const before = yield* locate(f.hc, peer, new Map(), START)
+      assert.strictEqual(before.note, "hc here reaches mb as mb: needs_login; fix: hc machine login mb")
+
+      f.rows.splice(0, 1, row("mb", "core-new"))
+      yield* Queue.offer(notices, Notices.Notification({ method: "missed", params: {} }))
+      assert.deepStrictEqual(yield* Queue.take(told), { type: "mirrors" })
+      assert.isUndefined((yield* locate(f.hc, peer, new Map(), START)).note)
+    }).pipe(Effect.scoped),
   )
 
   it.effect("remove: by core id under another name; by target without a link; several targets left; gone is done", () =>
