@@ -511,15 +511,27 @@ func TestDoctorNotesTestBuiltins(t *testing.T) {
 	}
 }
 
-func TestDoctorSaysOfAnOptionalHarnessWithoutAVersionThatItDoesNotStart(t *testing.T) {
-	routes := map[string]string{
-		"/api/harness":              `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","minVersion":"0.2.0","status":{"type":"outdated","message":"pi does not start. Then run vibest again","update":["vibest","harness","upgrade","pi"]},"listing":{"type":"pending"}}],"cursor":{}}`,
-		"/api/harness/claude/model": `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`,
-	}
-	client := userClient(startScriptedServer(t, testkit.TempDir(t), func(_, path, _ string) (int, string) { return 200, routes[path] }))
-	report := newDoctorReport(unitHome)
-	report.checkHarnesses(client, nil, true)
-	if got := strings.Join(report.harnessLines, "\n"); got != "- claude: ready (1 model, default m)\n- pi: pi does not start (optional). Fix: vibest harness upgrade pi" {
-		t.Fatal(got)
+func TestDoctorSaysOnceWhatHelpsAHarnessThatDoesNotStart(t *testing.T) {
+	const help = "If node -v is below 22.19, update Node.js first: https://nodejs.org. Then run vibest again"
+	const pi = `{"harnessId":"pi","binary":"pi","minVersion":"0.2.0","status":{"type":"outdated","message":"pi does not start. ` + help + `","update":["vibest","harness","upgrade","pi"]},"listing":{"type":"pending"}}`
+	const claude = `{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}}`
+	for _, c := range []struct{ rows, lines, verdict string }{
+		{pi, "- pi: does not start. Fix: " + help, "✘ 1 issue: pi does not start. Run the Fix lines above."},
+		{claude + "," + pi, "- claude: ready (1 model, default m)\n- pi: does not start (optional). Fix: " + help, "✔ No issues found."},
+	} {
+		client := userClient(startScriptedServer(t, testkit.TempDir(t), func(_, path, _ string) (int, string) {
+			if path == "/api/harness/claude/model" {
+				return 200, `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`
+			}
+			return 200, `{"data":[` + c.rows + `],"cursor":{}}`
+		}))
+		report := newDoctorReport(unitHome)
+		report.checkHarnesses(client, nil, true)
+		if got := strings.Join(report.harnessLines, "\n"); got != c.lines {
+			t.Fatal(got)
+		}
+		if got := report.verdict(); got != c.verdict {
+			t.Fatal(got)
+		}
 	}
 }
