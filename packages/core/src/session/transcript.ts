@@ -6,7 +6,7 @@ import { type InboxRow, Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, FiberMap, FileSystem, Layer, Path, Queue, Schedule, Stream } from "effect"
+import { Config, Context, Effect, FiberHandle, FileSystem, Layer, Path, Queue, Schedule, Stream } from "effect"
 import { Base64 } from "effect/encoding"
 
 import { Bus } from "../bus.ts"
@@ -446,15 +446,18 @@ export const layer = Layer.effect(
         Stream.unwrap(
           Effect.gen(function* () {
             const written = yield* Queue.sliding<void>(1)
-            const watched = yield* FiberMap.make<string>()
+            const watching = yield* FiberHandle.make()
+            let watched: string | undefined
 
             const look = Effect.gen(function* () {
               const { file, mark } = yield* lookAt(sessionId)
 
+              if (file !== watched) yield* FiberHandle.clear(watching)
+              watched = file
+
               if (file !== undefined)
-                yield* FiberMap.run(
-                  watched,
-                  file,
+                yield* FiberHandle.run(
+                  watching,
                   Stream.runForEach(writesTo(file), () => Queue.offer(written, undefined)),
                   { onlyIfMissing: true },
                 )
