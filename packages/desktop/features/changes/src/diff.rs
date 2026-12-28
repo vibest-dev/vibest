@@ -154,11 +154,11 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         true => (words, None),
         false => (None, words),
     };
-    part()
-        .child(header)
+    let sheet = part()
         .children(instead)
-        .child(until_turned(part().key(LINES).child(at_once(lines)), page.is_late()))
-        .children(after)
+        .child(part().key(LINES).child(at_once(lines)))
+        .children(after);
+    part().child(header).child(until_turned(sheet, page.is_late()))
 }
 
 fn part() -> El {
