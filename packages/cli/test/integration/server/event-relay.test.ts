@@ -702,13 +702,14 @@ describe("the event stream with remote environments", () => {
   )
 
   it.effect(
-    "Get, List, and the event stream all return identical hc addresses (bare default socket, secondary @socket, and remote machine/address)",
+    "Get, List, and the event stream all return identical hc addresses (bare default socket, secondary @socket, and remote machine/address), also when this computer sees a remote terminal only after its row came",
     () =>
       Effect.gen(function* () {
         const net = new Net()
         const unused = () => Effect.die(new Error("unused"))
 
         const bRemoteId = newSessionId()
+        let isMirrored = false
 
         const fakeHcPlugin = (id: string, coreId: string, mirrorName?: string) =>
           Plugin.define({
@@ -726,7 +727,7 @@ describe("the event stream with remote environments", () => {
                   link: () => Effect.succeed({ core: coreId }),
                   locate: (_peer, sessions) => {
                     if (mirrorName === undefined) return Effect.succeed({ missing: true, terminals: new Map() })
-                    const target = sessions.get(bRemoteId)
+                    const target = isMirrored ? sessions.get(bRemoteId) : undefined
 
                     return Effect.succeed({
                       missing: false,
@@ -867,9 +868,26 @@ describe("the event stream with remote environments", () => {
         yield* touch(a, aSecondaryId)
         const secondaryRow = yield* row(aSecondaryId)
         yield* touch(b, bRemoteId)
-        const remoteRow = yield* row(bRemoteId)
-        const directRow = yield* row(bRemoteId, direct)
-        const oneRow = yield* row(bRemoteId, one)
+        const unseen = { runtime: "hc", environmentId: b.id, target: { address: "t9pk" } }
+
+        for (const source of [events, direct, one])
+          assert.deepStrictEqual((yield* row(bRemoteId, source)).data.session.terminal, unseen)
+
+        isMirrored = true
+        yield* touch(b, bRemoteId)
+
+        const seenRow = (source: typeof events) =>
+          source.next(
+            (e): e is Of<"session.updated"> =>
+              e.type === "session.updated" &&
+              e.data.session.sessionId === bRemoteId &&
+              e.data.session.terminal !== null &&
+              e.data.session.terminal.environmentId === undefined,
+          )
+
+        const remoteRow = yield* seenRow(events)
+        const directRow = yield* seenRow(direct)
+        const oneRow = yield* seenRow(one)
 
         const text = { sessionId: bRemoteId, ordinal: 0 }
         assert.deepStrictEqual(one.written(), [

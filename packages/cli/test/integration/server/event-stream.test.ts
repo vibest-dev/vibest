@@ -423,6 +423,48 @@ describe("the event stream", () => {
   )
 
   test(
+    "a reader gets a session row again only when it says something new; one that connects later gets it from the start",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const bus = yield* Bus.Service
+      const { repo, entryId } = yield* withEntry
+      const first = yield* watching(repo)
+      yield* first.next(isSnapshot)
+
+      const rowsUntil = Effect.fnUntraced(function* (
+        { next }: Effect.Success<ReturnType<typeof watching>>,
+        isLast: (status: Of<"session.status">["data"]["status"]) => boolean,
+      ) {
+        const rows: string[] = []
+
+        yield* next((e): e is WatchEvent => {
+          if (e.type === "session.updated" || e.type === "session.status") rows.push(e.type)
+
+          return e.type === "session.status" && isLast(e.data.status)
+        })
+
+        return rows
+      })
+
+      yield* sessionStore.setStatus(entryId, "working")
+      yield* rowsUntil(first, ({ git }) => git?.type === "known")
+      yield* bus.publish(SessionChanged, { sessionId: entryId })
+      yield* sessionStore.setStatus(entryId, "idle")
+      assert.deepStrictEqual(yield* rowsUntil(first, ({ status }) => status === "idle"), ["session.status"])
+
+      const second = yield* watching(repo)
+      yield* second.next(isSnapshot)
+      yield* bus.publish(SessionChanged, { sessionId: entryId })
+      assert.deepStrictEqual(yield* rowsUntil(second, ({ status }) => status === "idle"), [
+        "session.updated",
+        "session.status",
+      ])
+      yield* sessionStore.setStatus(entryId, "working")
+      assert.deepStrictEqual(yield* rowsUntil(first, ({ status }) => status === "working"), ["session.status"])
+    }),
+  )
+
+  test(
     "a change that cannot be read ends the watchers it was for with an error; the feed serves later watchers",
     Effect.gen(function* () {
       const projectStore = yield* ProjectStore.Service

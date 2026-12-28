@@ -104,6 +104,10 @@ these reads run two at a time over all sessions, so other git work does not wait
 After `vibest archive`, `vibest ls` omits the session unless `--stopped` is set, then lists it as `archived`.
 `session.list` with `stopped=true` includes archived sessions by default. With `archived=false` it lists stopped sessions without archived ones.
 
+A stream sends a session's `session.updated` or `session.status` again only when it says something else than the last one it sent.
+A client that connects again gets each of them from the start. From another computer an equal `session.updated` still comes, because this
+computer may see the terminal by then.
+
 ## S92. What a session needs from you
 
 `SessionInfo` carries `needs`, which `vibest ls`, `session.get` and the `session.updated` event show, so every client says the same:
