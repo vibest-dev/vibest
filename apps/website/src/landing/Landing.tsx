@@ -89,14 +89,16 @@ const First = () => (
 
 const useHere = () => {
   const panes = useRef<HTMLDivElement>(null)
-  const [here, setHere] = useState("")
+  const [here, setHere] = useState<string[]>([])
 
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) if (entry.isIntersecting) setHere(entry.target.id)
+        const entered = entries.filter((entry) => entry.isIntersecting).map((entry) => entry.target.id)
+
+        if (entered.length > 0) setHere(entered)
       },
-      { rootMargin: "-35% 0px -60% 0px" },
+      { rootMargin: "-20% 0px -75% 0px" },
     )
 
     for (const pane of panes.current?.children ?? []) observer.observe(pane)
@@ -123,7 +125,7 @@ export const Landing = () => {
                 <ol>
                   {list.rows.map((row) => (
                     <li key={row.id}>
-                      <a href={`#${row.id}`} aria-current={here === row.id ? "true" : undefined}>
+                      <a href={`#${row.id}`} aria-current={here.includes(row.id) ? "true" : undefined}>
                         <Icon name={row.icon} />
                         <span>{row.name}</span>
                         {row.coming && <small>Coming</small>}
