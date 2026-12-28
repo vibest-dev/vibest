@@ -45,7 +45,7 @@ bun add -g @vibest/cli
 vibest
 ```
 
-每个问题直接按回车；如果问要打开哪个 Coding Agent，选你在用的那个。打开后，对它说：
+每个问题直接按回车；如果问要打开哪个 Coding Agent，选你在用的那个。如果 Claude Code 问 Trust this folder?，选 Yes，直接按回车会选中 No。打开后，对它说：
 
 ```text
 用 Vibest 启动两个 Agent，让它们只读这个项目：一个弄清楚项目是怎么组织的，另一个弄清楚怎么上手。等两个都汇报完，给我一份简短总结。
