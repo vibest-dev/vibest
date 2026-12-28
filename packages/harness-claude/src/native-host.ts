@@ -7,7 +7,7 @@ import { plain } from "./printed.ts"
 
 const ASK_CLIENTS = `exec "\${VIBEST_CLI_PATH:-vibest}" harness hook ${hookRoute("claude", "request")} '${HARNESS_HEADER}: claude' 2>/dev/null`
 
-type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
+type Env = "VIBEST_SESSION_ID" | "VIBEST_BOT" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
 
 const inChat = ({ name, source }: { readonly name: string; readonly source: string }) =>
   source !== "builtin" || name === "compact"
@@ -18,6 +18,8 @@ export function nativeHost($: EngineInterface) {
       switch (name) {
         case "VIBEST_SESSION_ID":
           return $.env.get("VIBEST_SESSION_ID")
+        case "VIBEST_BOT":
+          return $.env.get("VIBEST_BOT")
         case "VIBEST_HOME":
           return $.env.get("VIBEST_HOME")
         case "VIBEST_PROCESS_ID":

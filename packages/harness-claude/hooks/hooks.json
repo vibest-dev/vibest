@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -z \"$VIBEST_SESSION_ID\" ] || \"${VIBEST_CLI_PATH:-vibest}\" harness hook /api/hook/claude/request 'vibest-harness: claude' 2>/dev/null || true",
+            "command": "[ -z \"$VIBEST_SESSION_ID\" ] || [ -n \"$VIBEST_BOT\" ] || \"${VIBEST_CLI_PATH:-vibest}\" harness hook /api/hook/claude/request 'vibest-harness: claude' 2>/dev/null || true",
             "timeout": 1814400
           }
         ]
