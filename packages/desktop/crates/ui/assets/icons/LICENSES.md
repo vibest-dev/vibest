@@ -7,8 +7,8 @@ The icons of the interface, each on a square of 24 with a line of 2.1, which is 
 
   `archive` Archive, `arrow-down` ArrowDown02, `arrow-up` ArrowUp02, `attention` Notification02, `automation` Bot,
   `check` Tick02, `chevron-down` ArrowDown01, `chevron-left` ArrowLeft01, `chevron-right` ArrowRight01,
-  `circle-check` CheckmarkCircle02, `circle-x` CancelCircle, `ellipsis` MoreHorizontal, `external-link` LinkSquare02,
-  `eye` View, `file` FileEmpty02, `file-text` File02, `files` Files01, `filter` ListFilter, `folder` Folder01,
+  `chevron-up` ArrowUp01, `circle-check` CheckmarkCircle02, `circle-x` CancelCircle, `ellipsis` MoreHorizontal,
+  `external-link` LinkSquare02, `eye` View, `file` FileEmpty02, `file-text` File02, `files` Files01, `filter` ListFilter, `folder` Folder01,
   `git-branch` GitBranch, `git-compare` GitCompare, `git-merge` GitMerge, `globe` Globe02, `image` Image02,
   `info` InformationCircle, `layers` Layers01, `lightbulb` Lightbulb, `link` Link02, `lock` SquareLock02,
   `machine-cloud` Cloud, `machine-laptop` Laptop, `maximize` Expand, `menu` Menu01, `message-square` Chat,

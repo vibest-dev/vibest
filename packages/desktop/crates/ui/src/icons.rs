@@ -18,6 +18,7 @@ icons! {
     CHEVRON_DOWN "chevron-down"
     CHEVRON_LEFT "chevron-left"
     CHEVRON_RIGHT "chevron-right"
+    CHEVRON_UP "chevron-up"
     CIRCLE_CHECK "circle-check"
     CIRCLE_X "circle-x"
     ELLIPSIS "ellipsis"

@@ -174,9 +174,10 @@ fn kit(p: &Palette) -> Kit {
     k.motion.control = Spring::new(motion::BASE, 0.0);
     k.motion.overlay = Spring::new(motion::BASE, 0.0);
     k.motion.disclosure = Spring::new(motion::SLOW, 0.0);
-    // What the kit draws where our icons stand: in a menu, on a folder of a tree and beside a refusal.
+    // What the kit draws where our icons stand: in a menu, on a select, on a folder of a tree and beside a refusal.
     (k.glyph.check_small, k.glyph.caret_right) = (&icons::CHECK, &icons::CHEVRON_RIGHT);
-    (k.glyph.chevron_down, k.glyph.circle_x) = (&icons::CHEVRON_DOWN, &icons::CIRCLE_X);
+    (k.glyph.chevron_down, k.glyph.chevron_up) = (&icons::CHEVRON_DOWN, &icons::CHEVRON_UP);
+    k.glyph.circle_x = &icons::CIRCLE_X;
 
     let button = |height, padding_x, radius, icon| ButtonMetrics {
         height,
