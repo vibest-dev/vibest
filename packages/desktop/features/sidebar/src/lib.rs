@@ -28,14 +28,12 @@ use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected};
 use vibest_ui::style::{
-    BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_FRAME, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
-    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_1_5, SPACING_4, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM,
+    BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
+    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM, TEXT_XS,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
-/// The gaps on both sides of the sidebar account for the first four points.
-const SIDE: f32 = SPACING_1_5 - PANE_GAP;
 const BOTTOM: f32 = SPACING_4;
 
 /// What can be done with a row, and what takes it away, which stands last.
@@ -115,7 +113,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         text("No vibest projects yet.")
             .font(TEXT_SM)
             .color(p.muted_foreground)
-            .mx(SIDE)
             .px(PAD)
             .pt(PAD)
     });
@@ -147,7 +144,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(empty)
         .child(rows);
     let rule = |at: usize| {
-        let reserved = el().mx(SIDE + PAD).h(BORDER_LINE);
+        let reserved = el().mx(PAD).h(BORDER_LINE);
         if app[&SIDEBAR].edges[at] {
             reserved.fill(p.border)
         } else {
@@ -155,7 +152,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
     };
     // Over the page it stands off the window's edge itself.
-    let top = if store.sidebar_open() { PANE_FRAME } else { 0. };
+    let top = if store.sidebar_open() { PANE_GAP } else { 0. };
     col()
         .w_full()
         .h_full()
@@ -164,7 +161,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(
             col()
                 .w_full()
-                .px(SIDE)
                 .pt(BAR_PAD + ROW_GAP)
                 .pb(INLINE_GAP)
                 .gap(ROW_GAP)
@@ -225,8 +221,8 @@ fn heading(note: &str, k: &Kit) -> El {
     let add = icon_button(&icons::PLUS, "Add project", false).on_press(projects::add);
     list_line()
         .h(ROW)
-        .pl(SIDE + PAD)
-        .pr(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.)
+        .pl(PAD)
+        .pr(PAD - (BUTTON_ICON_XS_SIZE - SIZE_ICON) / 2.)
         .child(text("Projects").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(
             row().grow(1.0).shrink().min_w(0.0).justify_end().child(
@@ -247,7 +243,7 @@ fn footer(k: &Kit) -> El {
     list_line()
         .h(ROW - ROW_GAP)
         // The glyph stands under those of the rows.
-        .px(SIDE + PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0)
+        .px(PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0)
         .child(settings.build(k).key("settings"))
 }
 

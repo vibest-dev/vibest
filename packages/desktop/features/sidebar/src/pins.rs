@@ -8,7 +8,7 @@ use vibest_ui::parts::list_line;
 use vibest_ui::style::{INLINE_GAP, SIZE_TILE_SM, TEXT_XS, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
 
-use super::{PAD, ROW, ROW_GAP, SIDE, name, projects::tile, rows};
+use super::{PAD, ROW, ROW_GAP, name, projects::tile, rows};
 
 const MOST_OF_THE_SIDEBAR: f32 = 0.45;
 
@@ -19,7 +19,7 @@ pub fn view(pinned: Vec<Row>, window: (f32, f32), k: &Rc<Kit>) -> Option<El> {
     let p = k.ext::<Palette>();
     let heading = list_line()
         .h(ROW)
-        .px(SIDE + PAD)
+        .px(PAD)
         .child(text("Pinned").font(TEXT_XS_MEDIUM).color(p.muted_foreground));
     Some(
         col()

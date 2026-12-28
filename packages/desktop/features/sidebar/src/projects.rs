@@ -38,7 +38,7 @@ use super::{SIDEBAR, name, pins, placed, rows};
 const CARD_WIDTH: f32 = 280.;
 const ROW_WIDTH: f32 = 240.;
 const CARD_LIMIT: f32 = 424.;
-/// From a row to its card, which leaves the edge free that sets the sidebar's width. That ends 11 points past a row.
+/// From a row to its card, which leaves the edge free that sets the sidebar's width. That ends up to 12 points past a row.
 const CARD_GAP: f32 = SPACING_3;
 
 /// The id of the project that a folder has become, or why it did not.

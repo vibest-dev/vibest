@@ -20,7 +20,7 @@ use vibest_ui::look::FRAME_COVER;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane};
 use vibest_ui::split::{Over, hint, lands};
-use vibest_ui::style::{BAR_PAD, EDGE, PANE_FRAME, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
+use vibest_ui::style::{BAR_PAD, EDGE, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR, SPACING_0_5};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
@@ -43,7 +43,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .shrink()
         .min_w(0.0)
         .h_full()
-        .py(PANE_FRAME)
+        .py(PANE_GAP)
         .motion_snaps()
         .children(banner::draw(app, cx))
         .child(page(app, cx, window));
@@ -56,7 +56,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .key("shell-page")
         .w_full()
         .h_full()
-        .px(PANE_FRAME)
+        .px(PANE_GAP)
         .fill(chrome)
         .motion(motion::PANEL)
         .child(room("sidebar", if is_open { sidebar_room(wide) } else { 0. }))
@@ -106,16 +106,16 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
         .w_full()
         .h_full()
         .child(vibest_feature_sidebar::view(app, cx));
-    let (face, left, gap) = match is_open {
-        true => (el(), PANE_GAP, 0.),
+    let (face, gap, inset) = match is_open {
+        true => (el(), 0., 0.),
         // No click or wheel on it reaches the terminal below.
         false => (
             popover::raised(k, el(), PANE_ROUNDED)
                 .fill(k.ext::<Palette>().sidebar)
                 .hit()
                 .child(dialog_focus_shield()),
-            PANE_FRAME,
-            PANE_FRAME,
+            PANE_GAP,
+            SPACING_0_5,
         ),
     };
     let way = match cx.is_reduced_motion() {
@@ -124,13 +124,13 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
     };
     let drawer = el()
         .key(DRAWER)
-        .pin(Some(left), Some(gap), None, Some(gap))
+        .pin(Some(PANE_GAP), Some(gap), None, Some(gap))
         // The divider stands past the sidebar's own edge.
         .w(wide + PANE_HANDLE - OVERHANG)
         .paint_order(1)
         .motion(motion::PANEL)
         .transition(way)
-        .child(face.key("sidebar-face").w(wide).h_full().child(contents))
+        .child(face.key("sidebar-face").w(wide).h_full().child(contents.px(inset)))
         .child(edge);
     reveal::heard(drawer)
 }
@@ -142,7 +142,7 @@ fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
         false => (&icons::PANEL_LEFT, "Show sidebar"),
     };
     let toggle = toggle(cx, "toggle-sidebar", glyph, label, "sidebar.toggle").paint_order(2);
-    reveal::heard(toggle.absolute(PANE_FRAME + beside_lights(cx), PANE_FRAME + BAR_PAD))
+    reveal::heard(toggle.absolute(PANE_GAP + beside_lights(cx), PANE_GAP + BAR_PAD))
 }
 
 /// The button at the other end that hides and shows the panel.
