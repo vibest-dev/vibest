@@ -426,7 +426,7 @@ the 50 % that Rune's kit fixes.
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
-- **Card.** `card` with a line, no shadow. Cards in a column stand `1` from it and from each other. In the chat its words begin `3`
+- **Card.** `card` with a line, no shadow. The heading over it begins where its words do, not at its line. Cards in a column stand `1` from it and from each other. In the chat its words begin `3`
   from the line at the sides, as in a field.
 - **Badge.** Tint and word of one colour, optional icon. The state of an agent is a coloured word without a ground.
 - **Key cap.** On `accent`, without a line.
