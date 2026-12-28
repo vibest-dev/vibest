@@ -1,0 +1,22 @@
+walk/model.mjs
+  s_fb409922849ace::t_b7b8d5a9d30da7 130-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "15e323650b0c88c484c11ce0c7d82edfce4eb4b2",
+  "prompts": {},
+  "sessions": {
+    "s_fb409922849ace": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2f9ac673-21a8-4752-837e-4574d5305eba",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_b7b8d5a9d30da7": 74
+  }
+}
