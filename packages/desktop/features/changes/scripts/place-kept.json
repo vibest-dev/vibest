@@ -29,6 +29,11 @@
       "stdout": "worktree /work/cards\nHEAD 1111111111\nbranch refs/heads/feature\n\nworktree /work/film\nHEAD 2222222222\ndetached\n\n"
     },
     {
+      "words": ["rev-parse", "--show-toplevel"],
+      "in": "/work/film",
+      "stdout": "/work/film\n"
+    },
+    {
       "words": ["for-each-ref", "--format=%(refname)%09%(symref)"],
       "stdout": "refs/heads/main\t\n"
     },
