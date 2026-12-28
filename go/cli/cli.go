@@ -92,14 +92,11 @@ func runConnect() int {
 }
 
 func startThenConnect() error {
-	options, err := api.ServerOptionsFor(homes.Vibest)
-	if err != nil {
+	socket := socketPath()
+	if _, err := ensureServer(socket); err != nil {
 		return err
 	}
-	if _, err := api.EnsureServer(options); err != nil {
-		return err
-	}
-	return connect.Run(options.SocketPath, os.Stdin, os.Stdout)
+	return connect.Run(socket, os.Stdin, os.Stdout)
 }
 
 func runHarnessHook(tail []string) int {

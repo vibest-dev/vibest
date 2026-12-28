@@ -1,0 +1,23 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "move",
+      "key": "project-h/focus"
+    },
+    {
+      "t": 0.8,
+      "type": "move",
+      "key": "project-h/quiet"
+    },
+    {
+      "t": 1,
+      "type": "move",
+      "x": 790,
+      "y": 480
+    }
+  ],
+  "at": 1.5,
+  "expect": ["all(.elements[]; .key != \"project-card-card\")"]
+}

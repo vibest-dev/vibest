@@ -204,9 +204,12 @@ func runUpgrade(request upgradeRequest) error {
 		return nil
 	case planReplace:
 		progress.clear()
+		replacing := lockReplacement(home)
+		defer replacing.Close()
 		if failed := replaceServer(target, selfCmd, false); failed != nil {
 			return replaceFailedError(target, failed, back, running, home)
 		}
+		_ = replacing.Close()
 		WriteStdoutLine("Replaced vibestd.")
 	}
 	serving, servingErr := client.Ping()
@@ -664,6 +667,33 @@ func runCaptured(install update.PackageInstall, args []string) (string, error) {
 		return "", errors.New(program + ": " + childSpawnFailure(err))
 	}
 	return sock.LossyUTF8([]byte(stdout.String())), nil
+}
+
+func replaceLockPath(home string) string {
+	return joinPath(home, "replace.lock")
+}
+
+func lockReplacement(home string) *os.File {
+	file, err := os.Create(replaceLockPath(home))
+	if err != nil {
+		return nil
+	}
+	_ = flockRetry(file, syscall.LOCK_EX)
+	return file
+}
+
+func awaitReplacement(home string, client *api.Client) {
+	file, err := os.Open(replaceLockPath(home))
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	for flockRetry(file, syscall.LOCK_SH|syscall.LOCK_NB) == syscall.EWOULDBLOCK {
+		if _, err := client.Ping(); err == nil {
+			return
+		}
+		time.Sleep(api.ServerPollInterval)
+	}
 }
 
 func takeUpgradeLock(home string, progress *progressLine) (*os.File, bool, error) {

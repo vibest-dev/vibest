@@ -1,8 +1,16 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "events": [
-    { "t": 0.1, "type": "move", "key": "project-h/focus" },
-    { "t": 0.5, "type": "move", "key": "project-h/cards" }
+    {
+      "t": 0.1,
+      "type": "move",
+      "key": "project-h/focus"
+    },
+    {
+      "t": 0.8,
+      "type": "move",
+      "key": "project-h/cards"
+    }
   ],
-  "expect": ["any(.elements[]; .text == \"/work/cards\")"]
+  "expect": ["any(.elements[]; .text == \"/work/cards\")", "all(.elements[]; .text != \"/work/focus\")"]
 }
