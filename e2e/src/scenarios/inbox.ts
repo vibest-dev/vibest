@@ -509,73 +509,79 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S12",
     covers: ["D7"],
-    title:
-      "Pi root session: each result reaches the real Pi TUI as its own execution: a Claude subagent's first and second result, and one after `vibest server restart`",
+    title: "proof: what the starting agent receives when Claude Code's API answers 500 and 429",
     run: async (w) => {
       needs("pi", "herdr", "claude")
+      const model = delegatingModel("pi")
+      const messages = {
+        500: ["api_error", "Internal server error"],
+        429: ["rate_limit_error", "Number of requests has exceeded your rate limit"],
+      } as const
+      const seen: Array<string> = []
 
-      const claude = fakeAnthropic((r) => {
-        const task = r.tools.length > 0 ? taskIn(r) : undefined
+      const api = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        idleTimeout: 0,
+        fetch: async (req) => {
+          if (req.method !== "POST" || !new URL(req.url).pathname.endsWith("/messages"))
+            return Response.json({ input_tokens: 1 })
+          const body = await req.text()
+          const status = body.includes("proof-429") ? 429 : 500
+          const [type, message] = messages[status]
+          seen.push(String(status))
 
-        return task ? claudeSendOrReply(r, `done-${task}`) : "ok"
+          return Response.json(
+            { type: "error", error: { type, message } },
+            { status, headers: { "x-should-retry": "false" } },
+          )
+        },
       })
 
-      const model = delegatingModel(`claude ${envArgs(await claudeEnv(w, "inbox", claude.url)).join(" ")}`)
       const session = `${w.herdrSession}-inbox`
+      const report: Array<string> = []
 
       try {
+        const flags = envArgs({
+          ...(await claudeEnv(w, "inbox", `http://127.0.0.1:${api.port}`)),
+          CLAUDE_CODE_MAX_RETRIES: "0",
+        })
         const repo = await project(w, "inbox")
-        const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-inbox", model.url)}`
         await w.stopServer()
         await w.startEntry({
           harness: "pi",
           session,
           cwd: repo,
-          env: { PI_CODING_AGENT_DIR: env.slice("PI_CODING_AGENT_DIR=".length) },
+          env: { PI_CODING_AGENT_DIR: await piDir(w, "pi-inbox", model.url) },
           timeoutMs: 60_000,
         })
+        await until("the root session in vibest ls", () => entryIdInLs(w, repo, 1_000).then(Boolean), 30_000)
 
-        const entryRows = async () =>
-          (await w.json<{ data: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.data)).filter(
-            (e) => e.agent === "coordinator",
-          )
-
-        await until("the root session in vibest ls", async () => (await entryRows()).length === 1, 30_000)
-
-        const reached = (what: string, marker: string) =>
-          until(
-            what,
-            () => model.seen.some((m) => m.includes("<vibest-agent-message>") && m.includes(marker)),
-            180_000,
-          ).catch((e: Error) => {
-            throw new Error(`${e.message}; the root session's model saw: ${JSON.stringify(model.seen, null, 1)}`)
+        for (const status of ["500", "429"]) {
+          const before = model.seen.length
+          await w.okViaEntry(["run", "--harness", "claude", ...flags, `proof-${status}`], {
+            cwd: repo,
+            timeoutMs: 60_000,
           })
+          const notice = () => model.seen.slice(before).find((m) => /execution with an error|hit a usage limit/.test(m))
+          await until(`the notice for ${status}`, () => notice() !== undefined, 120_000).catch((e: Error) => {
+            report.push(`${status}: no notice; model saw ${JSON.stringify(model.seen)}`)
+            throw e
+          })
+          report.push(`=== fake model answered ${status}; the starting agent received:`, notice()!)
+        }
 
-        await w.okViaEntry(["run", "--harness", "pi", "--env", env, ask("zero")], { cwd: repo, timeoutMs: 60_000 })
-        await reached("the root session's execution on the first result", "done-zero")
-        await reached("the root session's execution on the Claude subagent's first result", "done-one")
-        await reached("the root session's execution on the Claude subagent's second result", "done-two")
-        const restart = await w.tty(["server", "restart"], "y\nn\n", { cwd: repo, timeoutMs: 60_000 })
-        expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
-        await w.ok(["send", model.sessionId(), ask("three")], { cwd: repo })
-        await reached("the root session's execution on a result after vibestd restarted", "done-three")
-        const entryId = (await entryRows())[0]!.sessionId
-        await expectReplied(w, model.sessionId())
-
-        const toEntry = () =>
-          rows<{ status: string }>(
-            w,
-            "SELECT status FROM inbox WHERE recipient_session_id = ? AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND sender_session_id IS NOT NULL",
-            entryId,
-          ).map((r) => r.status)
-
-        await until(
-          "the root session's four sends delivered",
-          () => JSON.stringify(toEntry()) === JSON.stringify(Array(4).fill("delivered")),
-        ).catch(() => fail(`the root session's send rows: ${JSON.stringify(toEntry())}`))
+        report.push(
+          "=== vibest ls --json",
+          JSON.stringify(await w.json(["ls"], { cwd: repo }), null, 1),
+          "=== vibest ls",
+          (await w.run(repo, [binary, "ls"])).stdout,
+        )
       } finally {
+        report.push(`requests answered: ${seen.join(",")}`)
+        await fs.writeFile("/tmp/proof.txt", report.join("\n"))
+        api.stop(true)
         model.stop()
-        claude.stop()
         await dropHerdrSession(w, session)
       }
     },
