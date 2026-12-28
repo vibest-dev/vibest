@@ -148,20 +148,25 @@ A single message arrives as is. If the file cannot be written, Vibest delivers t
 
 ## S100. Messages of agents wait while the person talks with a main agent
 
-While the person talks with a main agent, messages from other sessions, plugins and Vibest wait: they are handed over
-once the person has been quiet there for five minutes, counted from the end of the answer to their last message, or once
-the oldest of them has waited five minutes itself, whichever comes first. Then they arrive oldest first, as many per
-turn as S70 says. If the person writes in between, that message goes first.
+While the person talks with a main agent, messages from other sessions, plugins and Vibest wait. Each is handed over once
+the person has been quiet there for five minutes, counted from the end of the answer to their last message, or once it
+has waited five minutes itself, whichever comes first. They arrive oldest first, as many per turn as S70 says, and
+younger ones fill up a turn that starts for an older one. If the person writes in between, that message goes first.
+
+Example: the person goes on writing, and five messages arrive, one a minute from 10:00 to 10:04. The first three come in
+one turn at 10:05. The other two stay until 10:08, when the fourth has waited five minutes.
 
 Never held:
 
 - everything from the person: typed, sent, an answer in Attention, an automation the person made;
 - a steer (S74) and a handoff;
-- an answer: a message from a session that the main agent wrote to, or started, in the turn of the person's last message.
+- an answer: a message from a session that the main agent wrote to, or started, in the turn of the person's last message,
+  on this computer or another one.
 
-An answer in Attention starts no quiet. Subagents get their messages at once, and so does a main agent the person has
-not written to for five minutes or that has to be started. What waits is counted as before: in the line of S70 and in
-the desktop client, where "Send now" hands one over. There is no setting, and the sender is not told.
+An answer in Attention starts no quiet, and neither does the text Vibest itself opens Antigravity with. Subagents get
+their messages at once, and so does a main agent the person has not written to for five minutes or that has to be
+started. What waits is counted as before, in the line of S70 and in the desktop client; "Send now" there is only for the
+person's own messages. There is no setting, and the sender is not told.
 
 ## S45. A session sends to a root session
 
