@@ -11,8 +11,6 @@ import {
   ask,
   claudeConfigOf,
   claudeEnv,
-  claudeSendOrReply,
-  taskIn,
   envArgs,
   delegatingModel,
   fakeAnthropic,
@@ -31,8 +29,6 @@ import {
   needs,
   replyOf,
   expect,
-  expectReplied,
-  fail,
   herdr,
   row,
   rows,
@@ -50,8 +46,6 @@ interface Taken {
   content: string
   detail: Array<unknown>
 }
-
-type Entry = { sessionId: string; agent: string }
 
 export const project = async (w: World, name: string) => {
   const repo = path.join(w.root, name)
@@ -513,10 +507,12 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       needs("pi", "herdr", "claude")
       const model = delegatingModel("pi")
+
       const messages = {
         500: ["api_error", "Internal server error"],
         429: ["rate_limit_error", "Number of requests has exceeded your rate limit"],
       } as const
+
       const seen: Array<string> = []
 
       const api = Bun.serve({
@@ -546,6 +542,7 @@ const checks: ReadonlyArray<Check> = [
           ...(await claudeEnv(w, "inbox", `http://127.0.0.1:${api.port}`)),
           CLAUDE_CODE_MAX_RETRIES: "0",
         })
+
         const repo = await project(w, "inbox")
         await w.stopServer()
         await w.startEntry({
