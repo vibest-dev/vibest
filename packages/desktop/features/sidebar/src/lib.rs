@@ -29,12 +29,14 @@ use vibest_ui::icons;
 use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected};
 use vibest_ui::style::{
     BAR_PAD, BORDER_LINE, BUTTON_ICON_XS_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
-    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM,
+    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_0_5, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
 const BOTTOM: f32 = SPACING_4;
+/// How far a list reaches past its rows on both sides: it cuts off what is outside it, such as the shadow of a row.
+const RIM: f32 = SPACING_0_5;
 
 /// What can be done with a row, and what takes it away, which stands last.
 type RowMenu = (Vec<MenuEntry>, Vec<MenuEntry>);
@@ -126,7 +128,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let list = col()
         .key("sidebar-lists")
         .label("Projects")
-        .w_full()
+        .mx(-RIM)
+        .px(RIM)
         .grow(1.0)
         .shrink()
         .min_h(0.0)
