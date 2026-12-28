@@ -259,7 +259,7 @@ const styles = StyleSheet.create({
   turned: { transform: [{ rotate: "180deg" }] },
   code: { fontFamily: IOS ? "ui-monospace" : "monospace", fontSize: 13 },
   numbers: { fontVariant: ["tabular-nums"] },
-  diff: { minWidth: "100%" },
+  diff: { flexGrow: 1 },
   diffLine: { flexDirection: "row", gap: space.sm, paddingRight: space.md },
   number: { fontVariant: ["tabular-nums"] },
 })
