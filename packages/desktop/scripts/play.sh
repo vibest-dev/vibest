@@ -16,6 +16,9 @@ if [ $# -eq 0 ]; then
 fi
 mkdir -p captures
 failed=0
+bad=()
+# What did not pass, for the last lines.
+fail() { failed=1; bad+=("$out"); }
 # Texts that run past their box and the like, what a person can click or type into without a key or a name, and buttons that
 # Tab passes by, but for the five that the kit makes so. Beside a terminal somebody always has the keyboard.
 faults='.warnings + [.accessibility | recurse(.children[]?) | (.actions // []) as $can
@@ -37,16 +40,16 @@ faults+=' + [.elements as $all | $all[] | select(.key == "rows") | .path as $men
       or any(.[]; .after < .before - 0.5 or (.filled and .after > .before + 0.5)))
   | { menu: $menu, rows: . }]'
 faultless() {
-  [ "$(jq -c "$faults" "$1")" = "[]" ] || { jq "$faults" "$1"; failed=1; }
+  [ "$(jq -c "$faults" "$1")" = "[]" ] || { jq "$faults" "$1"; fail; }
 }
 # A debug build draws a change that its handler kept from being drawn (Tx::live_only) all the same, and only says so.
 drawn() {
   "$desktop" "$@" --settle --scale 2 --snap "$out.png" --tree "$out.tree.json" 2>&1 | tee "$out.txt" || return 1
-  ! grep -q 'called Tx::live_only, but' "$out.txt" || failed=1
+  ! grep -q 'called Tx::live_only, but' "$out.txt" || fail
 }
 expected() {
   while IFS= read -r wanted; do
-    jq -e "$wanted" "$1" > /dev/null || { echo "  not so: $wanted"; failed=1; }
+    jq -e "$wanted" "$1" > /dev/null || { echo "  not so: $wanted"; fail; }
   done
 }
 for file; do
@@ -65,10 +68,10 @@ for file; do
   }' "$(jq -r .fixture "$file")" "$file" > "$out.fixture.json"
   scene=$(jq -r '.scene // empty' "$file")
   at=$(jq -r '.at // empty' "$file")
-  drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} ${at:+--at "$at"} --script "$file" || { failed=1; continue; }
+  drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} ${at:+--at "$at"} --script "$file" || { fail; continue; }
   if jq -e .restart "$file" > /dev/null; then
     jq '{ events: .restart }' "$file" > "$out.restart.json"
-    drawn --fixture "$out.fixture.json" --script "$out.restart.json" || { failed=1; continue; }
+    drawn --fixture "$out.fixture.json" --script "$out.restart.json" || { fail; continue; }
   fi
   expected "$out.tree.json" < <(jq -r '.expect[]' "$file")
   faultless "$out.tree.json"
@@ -77,7 +80,7 @@ for file; do
     for theme in light dark; do
       out=$whole-$frame-$theme
       echo "$out"
-      drawn --fixture "$whole.fixture.json" ${scene:+--scene "$scene"} --at "$frame" --theme "$theme" --script "$file" || { failed=1; continue; }
+      drawn --fixture "$whole.fixture.json" ${scene:+--scene "$scene"} --at "$frame" --theme "$theme" --script "$file" || { fail; continue; }
       expected "$out.tree.json" < <(jq -r --arg frame "$frame" '.frames[$frame][]' "$file")
       faultless "$out.tree.json"
     done
@@ -87,8 +90,9 @@ for story in $stories; do
   for theme in light dark; do
     out=captures/story-$story-$theme
     echo "$out"
-    drawn --fixture "$fixture" --scene "$story" --theme "$theme" || { failed=1; continue; }
+    drawn --fixture "$fixture" --scene "$story" --theme "$theme" || { fail; continue; }
     faultless "$out.tree.json"
   done
 done
+[ $failed = 0 ] || printf 'failed: %s\n' "${bad[@]}" | sort -u
 exit $failed
