@@ -35,6 +35,18 @@ const Heard = Schema.Struct({
 
 const decodeHeard = Schema.decodeUnknownSync(Schema.fromJsonString(Heard))
 
+const decodeSettings = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      permissions: Schema.Struct({
+        additionalDirectories: Schema.Array(Schema.String),
+        ask: Schema.Array(Schema.String),
+      }),
+      autoMemoryDirectory: Schema.String,
+    }),
+  ),
+)
+
 const scriptedClaude = (unconfirmed: number | undefined) => {
   const runs: Array<{
     readonly call: FakeSpawner.Call
@@ -222,6 +234,7 @@ test(
     assert.deepStrictEqual(
       rules.filter((rule) => rule.startsWith("Bash")),
       [
+        "Bash(vibest --help:*)",
         "Bash(vibest ls:*)",
         "Bash(vibest result:*)",
         "Bash(vibest read:*)",
@@ -231,10 +244,18 @@ test(
         "Bash(vibest issue:*)",
         "Bash(vibest attention:*)",
         "Bash(vibest automation:*)",
+        "Bash(vibest mcp ls:*)",
+        "Bash(vibest mcp get:*)",
+        "Bash(vibest mcp search:*)",
+        "Bash(vibest mcp types:*)",
         `Bash(vibest send ${id}:*)`,
       ],
     )
     assert.deepStrictEqual(rules.slice(-3, -1), ["WebSearch", "WebFetch"])
+    const { permissions, autoMemoryDirectory } = decodeSettings(valueOf("--settings"))
+    assert.deepStrictEqual(permissions.ask, ["Bash(vibest automation *--code-*)"])
+    assert.isNotEmpty(permissions.additionalDirectories)
+    assert.match(autoMemoryDirectory, /\/bots\/juno\/memory$/)
     assert.match(rules.at(-1)!, new RegExp(`^Read\\(//.*/sessions/${id}/files/\\*\\*\\)$`))
     assert.strictEqual(call.env?.VIBEST_BOT, "1")
   }),

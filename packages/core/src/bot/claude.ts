@@ -1,4 +1,5 @@
 import type { SessionId } from "@vibest/schema/id"
+import { Json } from "@vibest/schema/json"
 import type { InboxSignal } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -14,13 +15,31 @@ import { AUTOMATION_REQUEST, isInTurn, whoseWords } from "../inbox/sql.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
+import { jsonObject } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
 import { EXECUTION_ENDED } from "../session/transition.ts"
 import { CONTINUE, NOBODY_ANSWERED, REFUSED, SIGNED_OUT } from "./text.ts"
 
 export * as BotClaude from "./claude.ts"
 
-const EVERYDAY = ["ls", "result", "read", "project ls", "agent ls", "skill", "issue", "attention", "automation"]
+const EVERYDAY = [
+  "--help",
+  "ls",
+  "result",
+  "read",
+  "project ls",
+  "agent ls",
+  "skill",
+  "issue",
+  "attention",
+  "automation",
+  "mcp ls",
+  "mcp get",
+  "mcp search",
+  "mcp types",
+]
+
+const AUTOMATION_WITH_CODE = "Bash(vibest automation *--code-*)"
 
 const allowed = (rules: string, id: SessionId, sentFiles: string) =>
   [
@@ -31,8 +50,22 @@ const allowed = (rules: string, id: SessionId, sentFiles: string) =>
     `Read(/${sentFiles}/**)`,
   ].join(",")
 
+const asking = (settings: string) => {
+  const given = jsonObject(settings)
+  const permissions = given?.permissions
+
+  return JSON.stringify({
+    ...given,
+    permissions: { ...(Json.isJsonObject(permissions) && permissions), ask: [AUTOMATION_WITH_CODE] },
+  })
+}
+
 export const argsOf = (args: ReadonlyArray<string>, id: SessionId, sentFiles: string) => [
-  ...args.map((arg, n) => (args[n - 1] === "--allowedTools" ? allowed(arg, id, sentFiles) : arg)),
+  ...args.map((arg, n) => {
+    if (args[n - 1] === "--settings") return asking(arg)
+
+    return args[n - 1] === "--allowedTools" ? allowed(arg, id, sentFiles) : arg
+  }),
   "--strict-mcp-config",
   "--setting-sources",
   "project,local",

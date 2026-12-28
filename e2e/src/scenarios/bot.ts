@@ -59,11 +59,15 @@ const checks: ReadonlyArray<Check> = [
           "vibest attention open 'Which one first?'",
           "vibest project ls && vibest issue ls && vibest attention ls && vibest automation ls && vibest agent ls",
           `vibest skill get core; vibest result ${id}; vibest read ${id}`,
+          "vibest --help; vibest mcp ls; vibest mcp get notion; vibest mcp search page; vibest mcp types",
+          "vibest automation create night --cron '0 3 * * *' -- 'Look at the shop.\n\nThen tell the user.'",
         ])
           expect(!(await asksFor(command)), `"${command}" asked`)
 
         for (const command of [
           "vibest mcp call notion create-page '{}'",
+          "vibest automation create gate --every 10m --code-file gate.js",
+          "vibest automation update aut_1 --code-file gate.js",
           "vibest api server.ping",
           "vibest send ses_another -- 'Please look at the shop.'",
           "touch other",
