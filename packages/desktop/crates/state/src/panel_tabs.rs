@@ -12,6 +12,7 @@ use crate::pulls::PullState;
 #[serde(rename_all = "lowercase")]
 pub enum PanelTab {
     Overview,
+    Attention,
     Agents,
     Issues,
     Notes,
@@ -21,8 +22,9 @@ pub enum PanelTab {
     Prs,
 }
 
-pub const ALL_TABS: [PanelTab; 8] = [
+pub const ALL_TABS: [PanelTab; 9] = [
     PanelTab::Overview,
+    PanelTab::Attention,
     PanelTab::Agents,
     PanelTab::Issues,
     PanelTab::Notes,
@@ -33,12 +35,18 @@ pub const ALL_TABS: [PanelTab; 8] = [
 ];
 
 const PINNED: PanelTab = PanelTab::Overview;
-const DEFAULT_OPEN: [PanelTab; 3] = [PanelTab::Overview, PanelTab::Agents, PanelTab::Issues];
+const DEFAULT_OPEN: [PanelTab; 4] = [
+    PanelTab::Overview,
+    PanelTab::Attention,
+    PanelTab::Agents,
+    PanelTab::Issues,
+];
 
 impl PanelTab {
     pub fn label(self) -> &'static str {
         match self {
             PanelTab::Overview => "Overview",
+            PanelTab::Attention => "Attention",
             PanelTab::Agents => "Agents",
             PanelTab::Issues => "Issues",
             PanelTab::Notes => "Notes",

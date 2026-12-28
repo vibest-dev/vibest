@@ -96,7 +96,7 @@
   "expect": [
     "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
     "any(.elements[]; .text == \"Only print the SQL\")",
-    "all(.elements[]; .key != \"ask-ses_000000000020FixtureFixture\")",
+    "[.elements[] | select(.text == \"closed elsewhere\")] | length == 1 and all(.path | contains(\"/ask-ses_000000000020FixtureFixture/\"))",
     "all(.elements[]; .key != \"chat-option-once-attention:session:00000000-0000-4000-8000-000000000001:ses_000000000020FixtureFixture\")"
   ],
   "settings": {

@@ -34,7 +34,7 @@ const MAX_LINES: usize = 12;
 /// Up to four choices with no more letters than this stand in one control.
 const SHORT_WORDS: usize = 32;
 
-const CLOSED: &str = "Closed elsewhere. Your answer was not sent.";
+pub(crate) const CLOSED: &str = "Closed elsewhere. Your answer was not sent.";
 
 pub(crate) enum Form {
     Reading(Job<Result<AttentionUiMessages, Error>>),
@@ -177,6 +177,14 @@ pub(crate) fn view(
             Some((ui.node(&form), dock.or(stopped)))
         }
     }
+}
+
+/// The words that the answer to this one was not sent. Only once they were on screen it can be let go.
+pub(crate) fn tells_closed(words: El, ask: &AskKey) -> El {
+    let key = ask.clone();
+    words
+        .key(format!("attention-closed-{}", ask.1))
+        .on_mount(move |app: &mut App, _: &mut Tx| app[&ATTENTION].told(&key))
 }
 
 /// Why the form could not be read, with a button that reads it again.
@@ -334,7 +342,11 @@ impl Ui<'_> {
         } else {
             p.destructive_foreground
         };
-        text(why).font(TEXT_XS).color(tone).wrap()
+        let reason = text(why).font(TEXT_XS).color(tone).wrap();
+        match self.is_closed {
+            true => tells_closed(reason, self.ask),
+            false => reason,
+        }
     }
 
     /// A field with several lines.
