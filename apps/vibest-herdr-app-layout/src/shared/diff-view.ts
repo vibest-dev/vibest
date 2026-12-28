@@ -48,7 +48,7 @@ const diffRow = (t: Theme, row: DiffRow, numbers: number, marked = false): Eleme
       .w_full()
       .px(CONTROL_INSET_X)
       .line_height(LINE_HEIGHT)
-      .bg(t.selected)
+      .bg(t.hover)
       .font_medium()
       .text_color(t.foreground)
 
