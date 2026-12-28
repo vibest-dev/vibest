@@ -2,8 +2,8 @@
 //! sidebar and the panel slide as the sidebar of OpenCode's desktop app does, under a button that stays in its place
 //! (packages/desktop/apps/desktop/src/shell/view/{sidebar,sidebar/peek_chrome}.rs at 43d7c61db, MIT).
 //!
-//! The window's page: the sidebar on the left and rounded panes on the chrome beside it, which are a page of one pane, or
-//! a project's conversation and its panel.
+//! The window's page: the sidebar on the left and rounded panes on the chrome beside it, which are a page of one pane, a
+//! project's conversation and its panel, or a bot's and what it does by itself.
 //!
 //! While something slides, only the edge it shares with the page moves, and what stands at the page's other edge stays
 //! where it is. So nothing here takes its new width at once: text that breaks at that width does, where it is drawn.
@@ -36,7 +36,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let window = cx.window_size().0;
-    let is_open = store.sidebar_open();
+    let is_open = store.sidebar_open(window);
     let Widths { sidebar: wide, .. } = share_out(window, (reveal::width(app), is_open), share(store));
     let drawer = (is_open || reveal::is_out(app)).then(|| drawer(app, cx, &k, wide));
     let page = col()
@@ -63,7 +63,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(room("sidebar", if is_open { sidebar_room(wide) } else { 0. }))
         .child(page);
     // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
-    let shell = el()
+    let shell = reveal::measured(el())
         .w_full()
         .h_full()
         .fill(p.sidebar)
@@ -89,8 +89,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// The sidebar, which stands on the window's own ground beside the page, or floats over the page while it is hidden.
 fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
-    let is_open = app[&STORE].sidebar_open();
     let window = cx.window_size().0;
+    let is_open = app[&STORE].sidebar_open(window);
     // Beside the page its rows stand a gap from the window and from the page, and it reaches into both gaps.
     let rim = if is_open { RIM } else { 0. };
     let edge = divider("sidebar-edge")
@@ -147,10 +147,10 @@ fn sidebar_toggle(cx: &Cx<App>, is_open: bool) -> El {
 }
 
 /// The button at the other end that hides and shows the panel.
-fn panel_toggle(cx: &Cx<App>, mode: PanelMode) -> El {
-    let (glyph, label) = match mode {
-        PanelMode::Hidden => (&icons::PANEL_RIGHT, "Show panel"),
-        _ => (&icons::PANEL_RIGHT_SHOWN, "Hide panel"),
+fn panel_toggle(cx: &Cx<App>, is_shown: bool) -> El {
+    let (glyph, label) = match is_shown {
+        false => (&icons::PANEL_RIGHT, "Show panel"),
+        true => (&icons::PANEL_RIGHT_SHOWN, "Hide panel"),
     };
     let toggle = toggle(cx, "toggle-panel", glyph, label, "panel.toggle");
     toggle.pin(None, Some(BAR_PAD), Some(EDGE), None)
@@ -167,8 +167,7 @@ fn toggle(cx: &Cx<App>, key: &'static str, glyph: &'static Icon, label: &str, ru
 
 /// The conversation's part of its room beside the panel, and its least width; None for a page of one pane.
 fn share(store: &Store) -> Option<(f32, f32)> {
-    let is_split = store.project().is_some() && store.panel_mode() == PanelMode::Split;
-    is_split.then(|| store.main_share())
+    store.has_side().then(|| store.main_share())
 }
 
 /// The name of a page. The projects beside each other are one, whichever of them is in use.
@@ -212,23 +211,28 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let page = row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
     // Another page or project is there at once.
     let page = at_once(page.key(page_key(store)));
-    let Some(project) = store.project().and(store.group()) else {
+    let bot = store.bot_pane().and_then(|pane| store.bot(pane));
+    let Some(group) = bot.or(store.project().and(store.group())) else {
         return page;
     };
-    let page = page.child(panel_toggle(cx, mode));
+    let is_open = store.has_side();
+    let page = page.child(panel_toggle(cx, is_open || is_full));
     if is_full {
         return page;
     }
-    let sidebar = (store.sidebar_width(), store.sidebar_open());
+    let sidebar = (store.sidebar_width(), store.sidebar_open(window));
     let widths = share_out(window, sidebar, Some(store.main_share()));
     let (main, wide) = (widths.main, widths.panel);
+    let contents = match bot {
+        Some(bot) => pane(&k, vibest_feature_hub::beside(app, cx, bar(), bot)).w(wide),
+        None => hears_clicks(vibest_feature_project::places(app, cx, bar(), panel_page).w(wide)),
+    };
+    let of = el().key(format!("panel-of-{}", group.key)).h_full();
     let panel = row()
         .pin(Some(0.0), Some(0.0), None, Some(0.0))
         .pl(PANE_GAP)
-        .child(at_once(el().key(format!("panel-of-{}", project.key)).h_full().child(
-            hears_clicks(vibest_feature_project::places(app, cx, bar(), panel_page).w(wide)),
-        )));
-    let edge = (mode == PanelMode::Split).then(|| {
+        .child(at_once(of.child(contents)));
+    let edge = is_open.then(|| {
         divider("panel-edge")
             .w(PANE_HANDLE)
             .pin(None, Some(0.), Some(wide - OVERHANG), None)
@@ -239,7 +243,7 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
                 }
             })
     });
-    page.child(sliding("panel", mode == PanelMode::Split, PANE_GAP + wide, panel))
+    page.child(sliding("panel", is_open, PANE_GAP + wide, panel))
         .children(edge)
 }
 
@@ -301,7 +305,7 @@ fn dragged(drag: &mut Drag, width: f32) -> Option<f32> {
 /// they stand over the banner above it.
 fn first_bar(app: &App, cx: &Cx<App>) -> El {
     let store = &app[&STORE];
-    match store.sidebar_open() || store.snapshot().problem.is_some() {
+    match store.sidebar_open(cx.window_size().0) || store.snapshot().problem.is_some() {
         true => bar(),
         false => bar().pl(beside_toggle(cx)),
     }

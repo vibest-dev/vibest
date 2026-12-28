@@ -106,6 +106,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         follow: vibest_feature_chat::follow_asked,
     };
     vibest_feature_hub::join(&mut app, asking);
+    vibest_feature_chat::join(&mut app, vibest_feature_hub::question);
     vibest_feature_sidebar::join(
         &mut app,
         vibest_feature_sidebar::Rows {

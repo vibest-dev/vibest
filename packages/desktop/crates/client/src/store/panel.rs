@@ -23,6 +23,9 @@ pub const SIDEBAR_MAX: f32 = 400.;
 /// The conversation's part of the room it has with the panel, until the person drags it.
 pub const MAIN_SHARE: f32 = 0.5;
 
+/// Under this name it is kept whether what a bot does by itself stands beside its conversation.
+const BOT_SIDE: &str = "botSide";
+
 /// A folder of a project on one of its machines. None on a machine whose files cannot be read.
 fn folder_in(group: &ProjectGroup, page: &StartPlace, folder: &str) -> Option<Place> {
     let place = place_in(group, None, None, Some(page))?.place;
@@ -144,10 +147,6 @@ impl Store {
             return (self.main_share, 0.);
         };
         (split.share, self.least(split))
-    }
-
-    pub fn sidebar_open(&self) -> bool {
-        self.sidebar.open
     }
 
     pub fn sidebar_width(&self) -> f32 {
@@ -319,8 +318,26 @@ impl Store {
         }
     }
 
-    pub fn toggle_sidebar(&mut self) {
-        self.sidebar.open = !self.sidebar.open;
+    /// Whether something stands on the right of the conversation: the panel of a project, or what a bot does by itself.
+    /// Each is open or closed for itself, and a bot begins without it.
+    pub fn has_side(&self) -> bool {
+        match self.page {
+            Page::Bot { .. } => self.kept(BOT_SIDE).unwrap_or(false),
+            _ => self.project().is_some() && self.panel_mode == PanelMode::Split,
+        }
+    }
+
+    /// Opens the right side of the page, or closes it.
+    pub fn toggle_side(&mut self) {
+        if matches!(self.page, Page::Bot { .. }) {
+            let is_open = self.has_side();
+            self.keep(BOT_SIDE, !is_open);
+        } else {
+            self.set_panel_mode(match self.panel_mode {
+                PanelMode::Hidden => PanelMode::Split,
+                _ => PanelMode::Hidden,
+            });
+        }
     }
 
     pub fn set_sidebar_width(&mut self, width: f32) {

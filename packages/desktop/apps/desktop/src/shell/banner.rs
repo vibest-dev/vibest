@@ -69,7 +69,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>) -> Option<El> {
     let banner = card(app, snapshot.problem.as_ref()?, start, &cx.kit());
     let banner = row().key("banner").w_full().pb(EDGE).child(banner);
     // With the sidebar hidden the traffic lights and the button beside them stand over the banner.
-    Some(match store.sidebar_open() {
+    Some(match store.sidebar_open(cx.window_size().0) {
         true => banner,
         false => banner.pl(beside_toggle(cx)),
     })

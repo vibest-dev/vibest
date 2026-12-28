@@ -27,6 +27,7 @@ use vibest_kernel::Builder;
 
 pub use asking::{follow as follow_asked, view as asked_card};
 pub use attach::drops;
+pub use bot::join;
 pub use conversation::view;
 pub use field::{choose, keep_unsent, task};
 pub use stories::STORIES;
@@ -36,4 +37,5 @@ pub fn register(app: &mut Builder) {
     model::register(app);
     request::register(app);
     conversation::register(app);
+    app.slot(&bot::FORM);
 }

@@ -8,6 +8,11 @@ impl Client {
         self.list("/api/attention", &[], target).await
     }
 
+    /// Also what was resolved, the last one first.
+    pub async fn attention_all(&self, target: &Target) -> Result<Vec<AttentionInfo>, Error> {
+        self.list("/api/attention", &[("resolved", "true")], target).await
+    }
+
     pub async fn attention_resolve(
         &self,
         target: &Target,

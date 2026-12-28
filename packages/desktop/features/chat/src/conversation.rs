@@ -168,7 +168,10 @@ fn follow(app: &mut App, pane: &RowId) -> bool {
     page.is_read = true;
     page.is_cut_off = store.is_cut_off(pane);
     let is_new = match store.bot(pane) {
-        Some(bot) => page.lay_bot(bot::rows(chat, &bot.name, store.writes_back(pane), now())),
+        Some(bot) => {
+            let questions = store.questions(pane);
+            page.lay_bot(bot::rows(chat, &bot.name, &questions, store.writes_back(pane), now()))
+        }
         None => page.lay(chat, store.chat_live(pane), store.doing(pane)),
     };
     let wants_older = page.wants_older(chat);

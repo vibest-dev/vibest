@@ -23,6 +23,8 @@ pub struct Reveal {
     is_resized: bool,
     /// It was hidden with the pointer at the edge, which has to leave that once before the sidebar comes.
     waits: bool,
+    /// How wide the window is, which says whether the sidebar has room beside the page.
+    window: f32,
 }
 
 impl Default for Reveal {
@@ -32,6 +34,7 @@ impl Default for Reveal {
             width: None,
             is_resized: false,
             waits: false,
+            window: f32::INFINITY,
         }
     }
 }
@@ -46,8 +49,17 @@ pub fn width(app: &App) -> f32 {
     app[&REVEAL].width.unwrap_or(app[&STORE].sidebar_width())
 }
 
+/// Has the sidebar know how wide the window is.
+pub fn measured(window: El) -> El {
+    window.on_layout(|app: &mut App, [_, _, width, _]| app[&REVEAL].window = width)
+}
+
+fn is_open(app: &App) -> bool {
+    app[&STORE].sidebar_open(app[&REVEAL].window)
+}
+
 pub fn resize(app: &mut App, width: f32) {
-    match app[&STORE].sidebar_open() {
+    match is_open(app) {
         true => app[&STORE].set_sidebar_width(width),
         false => app[&REVEAL].width = Some(width),
     }
@@ -59,8 +71,10 @@ pub fn hold(app: &mut App, is_resized: bool) {
 
 /// Shows the sidebar beside the page, as wide as it was over it, or hides it.
 pub fn toggle(app: &mut App, tx: &mut Tx) {
+    let window = app[&REVEAL].window;
     let next = Reveal {
         waits: tx.is_hovered(EDGE),
+        window,
         ..Reveal::default()
     };
     let over = std::mem::replace(&mut app[&REVEAL], next);
@@ -68,7 +82,7 @@ pub fn toggle(app: &mut App, tx: &mut Tx) {
     if let Some(width) = over.width {
         store.set_sidebar_width(width);
     }
-    store.toggle_sidebar();
+    store.toggle_sidebar(window);
     tx.animated();
 }
 
@@ -86,7 +100,7 @@ pub fn heard(part: El) -> El {
 }
 
 pub fn follow(app: &mut App, now: f64, tx: &mut Tx) -> bool {
-    if app[&STORE].sidebar_open() {
+    if is_open(app) {
         return false;
     }
     if app[&REVEAL].waits && !tx.is_hovered(EDGE) {

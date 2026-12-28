@@ -1,10 +1,38 @@
-//! When something was said to a bot or by it. A conversation of messages says that only after a pause.
+//! What the conversation with a bot has beside its messages: when something was said, which a conversation of messages
+//! says only after a pause, and what the bot asks.
 
 use jiff::{Timestamp, tz::TimeZone};
 
 /// So long nothing was said, in milliseconds, before a message stands under its time.
 const PAUSE: i64 = 5 * 60_000;
 const WEEK: i64 = 7;
+
+/// What a bot asked the person in Attention. It stands in its conversation too, also once it was answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    /// Its environment and its id.
+    pub key: (String, String),
+    pub text: String,
+    pub at: i64,
+    pub is_open: bool,
+}
+
+/// The words of a message without the question they answer: vibestd puts that before them for the bot, in a line of its
+/// own.
+pub fn without_question(text: &str) -> &str {
+    let is_question = |line: &str| {
+        let line = line.strip_prefix("Re: ").unwrap_or_default();
+        let line = match line.starts_with("att_") {
+            true => line.split_once(' ').map_or("", |(_, summary)| summary),
+            false => line,
+        };
+        line.len() > 1 && line.starts_with('"') && line.ends_with('"')
+    };
+    match text.split_once('\n') {
+        Some((line, words)) if is_question(line) => words,
+        _ => text,
+    }
+}
 
 /// What stands above a message that was sent `at` that time; None soon after the one `before`. The first one of a day
 /// other than today says the day too: "09:04", "Monday 18:20" within a week, else "3 February 18:20".
@@ -39,6 +67,16 @@ fn time_in(zone: &TimeZone, before: Option<i64>, at: i64, now: i64) -> Option<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_shows_without_the_question_before_it() {
+        for answer in ["Re: \"Start it?\"\nYes, now.", "Re: att_01 \"Start it?\"\nYes, now."] {
+            assert_eq!(without_question(answer), "Yes, now.");
+        }
+        for said in ["Re: the shop\nStart it.", "Yes, now.", "\"Start it?\"\nYes"] {
+            assert_eq!(without_question(said), said);
+        }
+    }
 
     #[test]
     fn a_message_says_its_time_after_a_pause_and_the_day_once() {

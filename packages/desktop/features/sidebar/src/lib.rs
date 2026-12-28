@@ -157,7 +157,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
     };
     // Over the page it stands off the window's edge itself.
-    let top = if store.sidebar_open() { PANE_GAP } else { 0. };
+    let top = if store.sidebar_open(window.0) { PANE_GAP } else { 0. };
     col()
         .w_full()
         .h_full()

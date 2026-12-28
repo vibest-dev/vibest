@@ -117,7 +117,7 @@ pub fn pane(app: &App, cx: &mut Cx<App>, key: &RowId, size: (f32, f32)) -> El {
         return room;
     };
     let store = &app[&STORE];
-    let beside_it = (store.sidebar_open(), store.panel_mode());
+    let beside_it = (store.sidebar_open(cx.window_size().0), store.panel_mode());
     let is_covered = store.is_chat(key);
     let draw = if is_covered { crate::cover } else { crate::view };
     let terminal = pane.id.as_ref().map(|id| draw(app, cx, id, size, beside_it));

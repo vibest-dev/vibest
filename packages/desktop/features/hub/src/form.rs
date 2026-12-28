@@ -154,18 +154,7 @@ pub(crate) fn view(
         Some(Form::Summary) => None,
         Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
         Some(Form::Filled(filled)) => {
-            let is_sending = sending(app, ask);
-            let ui = Ui {
-                app,
-                ask,
-                project_id,
-                fields: &filled.fields,
-                missed: filled.missed.as_deref().filter(|_| !is_kept && away.is_none()),
-                is_sending,
-                is_closed: is_kept && !is_sending,
-                away,
-                k,
-            };
+            let ui = Ui::new(app, ask, project_id, filled, is_kept, away, k);
             let (form, dock) = split(filled.drawn());
             // Without its buttons only the field of an answer is left.
             let dock = dock.filter(|dock| away.is_none() || dock.field.is_some());
@@ -177,6 +166,36 @@ pub(crate) fn view(
             Some((ui.node(&form), dock.or(stopped)))
         }
     }
+}
+
+/// The form of a question in the conversation with a bot: what it says and asks, and under that its buttons. Words that
+/// are written in the conversation answer it too.
+pub(crate) fn question(
+    app: &App,
+    ask: &AskKey,
+    project_id: &str,
+    away: Option<&str>,
+    k: &Kit,
+) -> (Option<El>, Option<El>) {
+    let Some(Form::Filled(filled)) = app[&ATTENTION].forms.get(ask) else {
+        let words = view(app, ask, project_id, false, away, k).map(|(words, _)| words);
+        return (words, None);
+    };
+    let ui = Ui::new(app, ask, project_id, filled, false, away, k);
+    let (form, dock) = split(filled.drawn());
+    let (field, buttons) = dock.map(|dock| (dock.field, dock.buttons)).unwrap_or_default();
+    let is_empty = matches!(&form, Drawn::Stack { children, .. } if children.is_empty());
+    let says = (!is_empty).then(|| ui.node(&form));
+    let asks = field.map(|field| ui.node(&Drawn::Field(field)));
+    let has_words = says.is_some() || asks.is_some();
+    let words = has_words.then(|| col().w_full().gap(SPACING_3).children(says).children(asks));
+    let why = buttons.iter().find_map(|button| ui.missed(button));
+    let why = away.or(why.map(|blocked| blocked.why.as_str()));
+    let shown = buttons.iter().filter(|_| away.is_none());
+    let shown = shown.map(|button| ui.button(button, ControlSize::Regular));
+    let shown: Vec<El> = shown.chain(why.map(|why| ui.reason(why))).collect();
+    let buttons = (!shown.is_empty()).then(|| row().w_full().flex_wrap().center_y().gap(INLINE_GAP).children(shown));
+    (words, buttons)
 }
 
 /// The words that the answer to this one was not sent. Only once they were on screen it can be let go.
@@ -268,7 +287,30 @@ struct Ui<'a> {
     k: &'a Kit,
 }
 
-impl Ui<'_> {
+impl<'a> Ui<'a> {
+    fn new(
+        app: &'a App,
+        ask: &'a AskKey,
+        project_id: &'a str,
+        filled: &'a Filled,
+        is_kept: bool,
+        away: Option<&'a str>,
+        k: &'a Kit,
+    ) -> Self {
+        let is_sending = sending(app, ask);
+        Self {
+            app,
+            ask,
+            project_id,
+            fields: &filled.fields,
+            missed: filled.missed.as_deref().filter(|_| !is_kept && away.is_none()),
+            is_sending,
+            is_closed: is_kept && !is_sending,
+            away,
+            k,
+        }
+    }
+
     fn name(&self, id: &str) -> String {
         format!("att-{}-{id}", self.ask.1)
     }

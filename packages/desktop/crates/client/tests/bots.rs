@@ -27,6 +27,8 @@ const AGENT: &str = "ses_2ab7c0315001Qm4RtY8uIoPaSd";
 const CHAT: &str = "/api/experimental/session/ses_2ab7c0b07001JunoJunoJunoJu";
 const SEND: &str = "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/send";
 const SEEN: &str = "POST /api/session/ses_2ab7c0b07001JunoJunoJunoJu/mark-seen";
+const RESOLVE: &str = "POST /api/attention/resolve";
+const ASKED: &str = "GET /api/attention 00000000-0000-4000-8000-000000000001";
 
 /// The store with the page of the bot open and its conversation read.
 async fn opened(change: impl FnOnce(&mut Value)) -> (FakeVibestd, Store, Arc<Notify>, RowId) {
@@ -91,6 +93,67 @@ async fn what_the_person_writes_goes_into_the_turn_of_the_bot() {
         (&sent["text"], &sent["delivery"]),
         (&json!("And the shop?"), &json!("steer"))
     );
+}
+
+#[tokio::test]
+async fn words_answer_the_one_question_that_a_bot_waits_with() {
+    let asks = |fixture: &mut Value| {
+        let question = |id: &str, at: i64, resolved_at: Value| {
+            json!({ "attentionId": id, "projectId": "prj_2ab7c0000002JunoJunoJunoJu", "sessionId": ID, "issueId": null,
+                "summary": "Shall I merge it?", "ui": null, "createdAt": at, "updatedAt": at, "resolvedAt": resolved_at })
+        };
+        let open = question("att_000000000002FixtureFixture", 9, Value::Null);
+        let over = question("att_000000000001FixtureFixture", 5, json!(6));
+        fixture["answers"][ASKED] = json!({ "data": [open], "cursor": {} });
+        fixture["answers"][format!("{ASKED} prj_2ab7c0000002JunoJunoJunoJu")] =
+            json!({ "data": [open, over], "cursor": {} });
+    };
+    let (vibestd, mut store, woken, pane) = opened(asks).await;
+    let open = |store: &Store| -> Vec<bool> { store.questions(&pane).iter().map(|each| each.is_open).collect() };
+    shows(&mut store, &woken, |store| open(store) == [false, true]).await;
+
+    let letter = Letter {
+        text: "Not yet.".into(),
+        files: vec![],
+    };
+    store.send_chat(&Field::Message { row: pane.clone() }, letter).unwrap();
+    shows(&mut store, &woken, |store| open(store) == [false, false]).await;
+    let sent = vibestd.asked(RESOLVE).pop().unwrap().body.unwrap();
+    assert_eq!(
+        (&sent["attentionId"], &sent["message"]),
+        (&json!("att_000000000002FixtureFixture"), &json!("Not yet."))
+    );
+    assert!(vibestd.asked(SEND).is_empty(), "it goes once");
+}
+
+#[tokio::test]
+async fn what_stands_beside_a_bot_is_opened_and_closed_for_itself() {
+    let (_, mut store, _, _) = opened(|_| {}).await;
+    assert!(!store.has_side(), "closed at first");
+    store.toggle_side();
+    assert!(store.has_side());
+    store.open_session(LOCAL, AGENT);
+    let project = store.has_side();
+    store.toggle_side();
+    assert_eq!(store.has_side(), !project);
+    store.open_session(LOCAL, ID);
+    assert!(store.has_side(), "as it was left");
+    let saved = store.saved();
+    let (_, mut again, _, _) = opened(|_| {}).await;
+    again.restore(saved);
+    assert!(again.has_side(), "also after a restart");
+}
+
+#[tokio::test]
+async fn a_narrow_window_has_room_for_the_sidebar_or_the_right_side() {
+    let (_, mut store, _, _) = opened(|_| {}).await;
+    assert!(store.sidebar_open(900.));
+    store.toggle_side();
+    assert!(store.sidebar_open(1200.) && !store.sidebar_open(900.));
+    store.toggle_sidebar(900.);
+    assert!(store.sidebar_open(900.) && !store.has_side());
+    store.toggle_sidebar(900.);
+    assert!(!store.sidebar_open(900.) && !store.has_side());
 }
 
 #[tokio::test]

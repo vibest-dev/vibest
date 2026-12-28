@@ -42,8 +42,8 @@ pub fn sidebar_room(sidebar: f32) -> f32 {
 /// own, None for a page of one pane. The conversation alone takes the sidebar's room when that is hidden, so that the
 /// panel stays as it is.
 ///
-/// The sidebar gives way first, down to its least width. Below that the conversation and the panel get narrower than
-/// their own least widths, in the ratio of these.
+/// The sidebar gives way first, down to its least width, and then goes (`Store::sidebar_open`). Below that the
+/// conversation and the panel get narrower than their own least widths, in the ratio of these.
 pub fn share_out(window: f32, (chosen, is_open): (f32, bool), share: Option<(f32, f32)>) -> Widths {
     let (least, gap) = match share {
         Some(_) => (MAIN_MIN + PANEL_MIN, PANE_GAP),
@@ -55,7 +55,7 @@ pub fn share_out(window: f32, (chosen, is_open): (f32, bool), share: Option<(f32
     let beside = (inside - sidebar_room(sidebar)).max(0.);
     let room = if is_open { beside } else { inside };
     let panel = share.map_or(0., |(share, main)| {
-        let shrunk = (beside / least).min(1.);
+        let shrunk = (room / least).min(1.);
         let wanted = ((1. - share) * beside).min((beside - main).max(PANEL_KEEPS));
         wanted.max(PANEL_MIN * shrunk).min(room - MAIN_MIN * shrunk)
     });
@@ -72,6 +72,21 @@ pub(super) fn minimum(side: Side) -> f32 {
 }
 
 impl Store {
+    /// Whether the sidebar stands beside the page in a window this wide. Where the conversation and the right side have
+    /// not their least widths beside it, it goes, and comes back when the right side closes.
+    pub fn sidebar_open(&self, window: f32) -> bool {
+        let beside = window - 3. * PANE_GAP - sidebar_room(SIDEBAR_MIN);
+        self.sidebar.open && (!self.has_side() || beside >= MAIN_MIN + PANEL_MIN)
+    }
+
+    /// Hides the sidebar, or shows it: where there is room for one of them only, in place of the right side.
+    pub fn toggle_sidebar(&mut self, window: f32) {
+        self.sidebar.open = !self.sidebar_open(window);
+        if self.sidebar.open && !self.sidebar_open(window) {
+            self.toggle_side();
+        }
+    }
+
     /// A fresh shell or agent takes half the focused leaf in the current room.
     pub fn can_split(&self, side: Side, room: (f32, f32)) -> bool {
         if self.shown_key().is_none() || self.panel_mode.is_full() {
@@ -92,7 +107,8 @@ impl Store {
         if matches!(source,Item::Row(row) if row==target) {
             // The row already has the keyboard: the command opens a new shell next to it.
             let panel = (self.panel_mode != PanelMode::Hidden).then(|| self.main_share());
-            let width = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel).main;
+            let sidebar = (self.sidebar_width(), self.sidebar_open(window.0));
+            let width = share_out(window.0, sidebar, panel).main;
             return self.can_split(side, (width, window.1 - PANE_GAP * 2.));
         }
         self.landing(source, target, Some(side), window, minimum(side))
@@ -103,12 +119,9 @@ impl Store {
     pub(super) fn middle(&self, split: Option<&Split>, window: (f32, f32)) -> [f32; 4] {
         let share = split.map_or((self.main_share, 0.), |split| (split.share, self.least(split)));
         let panel = (self.panel_mode != PanelMode::Hidden).then_some(share);
-        let room = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel);
-        let sidebar = if self.sidebar_open() {
-            sidebar_room(room.sidebar)
-        } else {
-            0.
-        };
+        let is_open = self.sidebar_open(window.0);
+        let room = share_out(window.0, (self.sidebar_width(), is_open), panel);
+        let sidebar = if is_open { sidebar_room(room.sidebar) } else { 0. };
         [sidebar + PANE_GAP, PANE_GAP, room.main, window.1 - PANE_GAP * 2.]
     }
 
@@ -164,6 +177,14 @@ mod tests {
         assert_eq!((narrow.sidebar, narrow.main, narrow.panel), (252., 320., 364.));
         let alone = share_out(1200., (300., false), None);
         assert_eq!((alone.main, alone.panel), (1188., 0.));
+    }
+
+    #[test]
+    fn a_window_without_room_for_the_sidebar_gives_the_others_their_least_widths() {
+        let gone = share_out(860., (300., false), Some((0.5, 0.)));
+        assert_eq!((gone.main, gone.panel), (478., 364.));
+        let least = share_out(642., (300., false), Some((0.5, 0.)));
+        assert_eq!((least.main.round(), least.panel.round()), (292., 332.));
     }
 
     #[test]

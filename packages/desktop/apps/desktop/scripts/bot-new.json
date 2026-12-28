@@ -19,7 +19,7 @@
   "expect": [
     "any(.elements[]; (.text // \"\") | contains(\"Knows all your projects\"))",
     "any(.elements[]; (.text // \"\") | contains(\"Juno\"))",
-    "all(.elements[]; .key != \"toggle-panel\")",
+    "any(.elements[]; .key == \"toggle-panel\" and .label == \"Show panel\")",
     "all(.elements[]; .key != \"chat-writes\")",
     "all(.elements[]; .key // \"\" | (startswith(\"pane-terminal-\") or startswith(\"chat-runs-\") or startswith(\"chat-context-\")) | not)"
   ],

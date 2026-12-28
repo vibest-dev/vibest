@@ -1,12 +1,13 @@
 //! The conversation with a bot: only messages, as with a person. The bot's stand on the left and those of the person on the
-//! right, with their time after a pause. What it does meanwhile is not shown: three dots while it writes back, and one
-//! line when it cannot.
+//! right, with their time after a pause. What it asks in Attention is a message too, with its buttons under it until it is
+//! answered. What it does meanwhile is not shown: three dots while it writes back, and one line when it cannot.
 
 use rune::{Align, El, Tx, col, text};
-use vibest_api::types::{SessionIdleOutcome, VibestUiMessageRole as Role};
-use vibest_client::store::STORE;
-use vibest_kernel::App;
-use vibest_state::bot::time_above;
+use rune_kit::Kit;
+use vibest_api::types::{SessionIdleOutcome, VibestUiMessage, VibestUiMessageRole as Role};
+use vibest_client::store::{AskKey, STORE};
+use vibest_kernel::{App, Slot};
+use vibest_state::bot::{Question, time_above, without_question};
 use vibest_state::chat::{Chat, ended};
 use vibest_state::model::millis;
 use vibest_ui::parts::{pill, writing_mark};
@@ -23,6 +24,15 @@ use crate::turns::{File, Item, Message, Sender, items_of};
 const WIDTH: f32 = 0.8;
 const WIDEST: f32 = 520.0;
 
+/// Draws what an open question asks and the buttons that answer it: Attention has them.
+type Form = fn(&App, &AskKey, &Kit) -> (Option<El>, Option<El>);
+
+pub static FORM: Slot<Option<Form>> = Slot::new();
+
+pub fn join(app: &mut App, form: Form) {
+    app.put(&FORM, Some(form));
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
     /// When what stands below was said.
@@ -33,6 +43,8 @@ pub enum Line {
         from: Option<String>,
         /// It follows another one of the same side.
         is_next: bool,
+        /// The question in Attention that it is, until that is answered.
+        asks: Option<AskKey>,
     },
     Writes,
     /// Why no answer came.
@@ -42,8 +54,9 @@ pub enum Line {
     },
 }
 
-/// The lines of the conversation with the bot of this `name`; whether it `writes` back now.
-pub fn rows(chat: &Chat, name: &str, writes: bool, now: i64) -> Vec<Row> {
+/// The lines of the conversation with the bot of this `name`, with the `questions` it asked among them, the oldest first;
+/// whether it `writes` back now.
+pub fn rows(chat: &Chat, name: &str, questions: &[Question], writes: bool, now: i64) -> Vec<Row> {
     let row = |key: String, line: Line| Row {
         key,
         is_inside: false,
@@ -52,7 +65,10 @@ pub fn rows(chat: &Chat, name: &str, writes: bool, now: i64) -> Vec<Row> {
     let mut rows: Vec<Row> = vec![];
     // When the last message was sent, and whether the person waits for an answer.
     let (mut before, mut is_asked) = (None, false);
-    let mut say = |rows: &mut Vec<Row>, item: Item, at: Option<i64>, is_person: bool| {
+    let mut say = |rows: &mut Vec<Row>, mut item: Item, at: Option<i64>, is_person: bool, asks: Option<AskKey>| {
+        if let Item::Message(message) = &mut item {
+            message.text = without_question(&message.text).into();
+        }
         let time = at.and_then(|at| time_above(before, at, now));
         before = at.or(before);
         rows.extend(time.map(|time| row(format!("time-{}", item.id()), Line::Time(time))));
@@ -61,9 +77,30 @@ pub fn rows(chat: &Chat, name: &str, writes: bool, now: i64) -> Vec<Row> {
             matches!(rows.last(), Some(Row { line: Of::Bot(Line::Says { from: last, .. }), .. }) if *last == from);
         let key = item.id().into();
         let item = Box::new(item);
-        rows.push(row(key, Line::Says { item, from, is_next }));
+        rows.push(row(
+            key,
+            Line::Says {
+                item,
+                from,
+                is_next,
+                asks,
+            },
+        ));
+    };
+    let time_of = |message: &VibestUiMessage| message.metadata.time.as_ref().map(|time| millis(time) as i64);
+    // What it asked before the first message that was read stands there once that part is read.
+    let since = chat.messages.first().filter(|_| chat.has_older()).and_then(time_of);
+    let mut asked = questions.iter().filter(|asked| Some(asked.at) >= since).peekable();
+    let question = |asked: &Question| Item::Text {
+        id: asked.key.1.clone(),
+        text: asked.text.clone(),
     };
     for message in &chat.messages {
+        let at = time_of(message);
+        while let Some(asked) = asked.next_if(|asked| Some(asked.at) <= at) {
+            let key = asked.is_open.then(|| asked.key.clone());
+            say(&mut rows, question(asked), Some(asked.at), false, key);
+        }
         if let Some(end) = ended(message) {
             let is_over = matches!(
                 end.outcome,
@@ -80,10 +117,13 @@ pub fn rows(chat: &Chat, name: &str, writes: bool, now: i64) -> Vec<Row> {
         }
         let is_person = message.role == Role::User;
         is_asked |= is_person;
-        let at = message.metadata.time.as_ref().map(|time| millis(time) as i64);
         for item in items_of(message) {
-            say(&mut rows, item, at, is_person);
+            say(&mut rows, item, at, is_person, None);
         }
+    }
+    for asked in asked {
+        let key = asked.is_open.then(|| asked.key.clone());
+        say(&mut rows, question(asked), Some(asked.at), false, key);
     }
     // What was sent from another window or a phone and the bot takes next.
     for waits in chat.waiting.iter().filter(|each| each.failed.is_none()) {
@@ -95,7 +135,7 @@ pub fn rows(chat: &Chat, name: &str, writes: bool, now: i64) -> Vec<Row> {
             sent_at: Some(waits.time.created),
             is_on_its_way: true,
         });
-        say(&mut rows, item, Some(waits.time.created), true);
+        say(&mut rows, item, Some(waits.time.created), true, None);
     }
     let last = rows.len().saturating_sub(1);
     for (at, row) in rows.iter_mut().enumerate() {
@@ -117,7 +157,16 @@ impl Drawing<'_> {
                 let time = quiet(time).w_full().align(Align::Center);
                 page.pt(SPACING_6).pb(SPACING_2).child(time)
             }
-            Line::Says { item, from, is_next } => {
+            Line::Says {
+                item,
+                from,
+                is_next,
+                asks,
+            } => {
+                let form = self.app[&FORM].zip(asks.as_ref());
+                let (form, buttons) = form
+                    .map(|(form, asks)| form(self.app, asks, self.k))
+                    .unwrap_or_default();
                 let page = page
                     .key(format!("chat-message-{key}"))
                     .role("group")
@@ -128,10 +177,12 @@ impl Drawing<'_> {
                 } else {
                     page.items_start()
                 };
-                page.children(self.said(key, item, from.is_none()))
+                page.gap(SPACING_1_5)
+                    .children(self.said(key, item, from.is_none(), form))
+                    .children(buttons)
             }
             Line::Writes => {
-                let dots = self.bubble(false, writing_mark(p).h(TEXT_SM_PROSE.line_height));
+                let dots = self.bubble(false).child(writing_mark(p).h(TEXT_SM_PROSE.line_height));
                 let dots = dots.key("chat-writes").role("status").label("Writing");
                 page.pt(SPACING_3).items_start().child(dots)
             }
@@ -150,8 +201,8 @@ impl Drawing<'_> {
         }
     }
 
-    /// The files of a message, and under them its words.
-    fn said(&self, key: &str, item: &Item, is_person: bool) -> Vec<El> {
+    /// The files of a message, and under them its words, with the form of what it asks.
+    fn said(&self, key: &str, item: &Item, is_person: bool, form: Option<El>) -> Vec<El> {
         let none: &[File] = &[];
         let (files, said) = match item {
             Item::Message(message) => {
@@ -169,11 +220,15 @@ impl Drawing<'_> {
             true => files.justify_end(),
             false => files,
         });
-        let said = said.map(|said| self.bubble(is_person, said));
+        let said = said.map(|said| {
+            let bubble = self.bubble(is_person);
+            let bubble = if form.is_some() { bubble.w_full() } else { bubble };
+            bubble.gap(SPACING_2).child(said).children(form)
+        });
         files.into_iter().chain(said).collect()
     }
 
-    fn bubble(&self, is_person: bool, contents: El) -> El {
+    fn bubble(&self, is_person: bool) -> El {
         let fill = if is_person { self.p.primary } else { self.p.selected };
         col()
             .max_w(WIDEST.min(self.width * WIDTH))
@@ -181,7 +236,6 @@ impl Drawing<'_> {
             .py(SPACING_2)
             .radius(RADIUS_2XL)
             .fill(fill)
-            .child(contents)
     }
 }
 
@@ -220,7 +274,11 @@ mod tests {
     }
 
     fn lines(chat: &Chat, writes: bool) -> Vec<Line> {
-        let rows = rows(chat, "Juno", writes, 1_800_000_000_000);
+        lines_with(chat, &[], writes)
+    }
+
+    fn lines_with(chat: &Chat, questions: &[Question], writes: bool) -> Vec<Line> {
+        let rows = rows(chat, "Juno", questions, writes, 1_800_000_000_000);
         let bots = rows.into_iter().filter_map(|row| match row.line {
             Of::Bot(line) => Some(line),
             _ => None,
@@ -257,6 +315,45 @@ mod tests {
                 "time",
                 "Juno",
                 "writes"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_question_stands_where_it_was_asked_and_keeps_its_buttons_until_it_is_answered() {
+        let question = |id: &str, at: i64, is_open: bool| Question {
+            key: ("here".into(), id.into()),
+            text: "Shall I merge it?".into(),
+            at,
+            is_open,
+        };
+        let questions = [
+            question("att_1", 1_799_998_900_000, false),
+            question("att_2", 1_799_999_100_000, true),
+        ];
+        let mut answer = asked();
+        let text = "Re: \"Shall I merge it?\"\nAnd the shop?";
+        answer["metadata"]["delivered"][0]["text"] = json!(text);
+        answer["parts"][0]["text"] = json!(text);
+        let said = lines_with(&chat(&[answer]), &questions, false).into_iter();
+        let said = said.filter_map(|line| match line {
+            Line::Says { item, asks, .. } => Some((item, asks)),
+            _ => None,
+        });
+        let said: Vec<(String, bool)> = said
+            .map(|(item, asks)| match *item {
+                Item::Message(message) => (message.text, asks.is_some()),
+                Item::Text { text, .. } => (text, asks.is_some()),
+                _ => unreachable!("only words are said here"),
+            })
+            .collect();
+        let last = said[said.len() - 3..].iter().map(|(text, asks)| (text.as_str(), *asks));
+        assert_eq!(
+            last.collect::<Vec<_>>(),
+            [
+                ("Shall I merge it?", false),
+                ("And the shop?", false),
+                ("Shall I merge it?", true)
             ]
         );
     }

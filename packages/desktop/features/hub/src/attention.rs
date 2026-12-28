@@ -191,6 +191,16 @@ impl Attention {
                 known.waits(store, each);
             }
         }
+        // What the bot on screen asks stands in its conversation, each with its form.
+        let bot = store.bot_pane().map(|pane| store.questions(pane));
+        let is_asked = |key: &AskKey| bot.iter().flatten().any(|asked| asked.is_open && asked.key == *key);
+        for each in &waiting {
+            let key = waiting_key(each);
+            if is_asked(&key) {
+                read_form(&mut self.forms, store, each);
+                self.known.entry(key).or_insert_with(|| Known::new(store, each));
+            }
+        }
         let forms = &self.forms;
         self.known
             .retain(|key, known| !known.is_closed || known.has_unsent(forms.get(key)));
@@ -215,14 +225,7 @@ impl Attention {
         // One that follows another that went was not opened.
         choice.is_open &= selected == Some(&key);
         choice.key = Some(key.clone());
-        if let Waiting::Item(ask) = next
-            && asks_form(ask.ask.info)
-            && !is_away(store, ask)
-            && !self.forms.contains_key(&key)
-        {
-            let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
-            self.forms.insert(key.clone(), form);
-        }
+        read_form(&mut self.forms, store, next);
         let fresh = Known::new(store, next);
         self.known.entry(key).or_insert(fresh);
     }
@@ -245,6 +248,19 @@ impl Attention {
             .start(async move { client.attention_resolve(&to, &input).await });
         let ask = ask.clone();
         self.sent.push(Sent { ask, what, job });
+    }
+}
+
+/// Reads the form of an item that is shown, the first time.
+fn read_form(forms: &mut HashMap<AskKey, Form>, store: &Store, shown: &Waiting) {
+    let key = waiting_key(shown);
+    if let Waiting::Item(ask) = shown
+        && asks_form(ask.ask.info)
+        && !is_away(store, ask)
+        && !forms.contains_key(&key)
+    {
+        let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
+        forms.insert(key, form);
     }
 }
 
@@ -274,6 +290,19 @@ fn why_away(store: &Store, ask: &OpenAsk) -> Option<String> {
     let machine = is_disconnected(state, on).then(|| environment_place(state, on).label)?;
     let machine = machine.unwrap_or_else(|| HERE.into());
     Some(format!("{machine} is disconnected. Answer when it is back."))
+}
+
+/// What an open question of a bot has in its conversation: what its form says and asks, and the buttons that answer it.
+/// Neither where the summary says it all.
+pub fn question(app: &App, ask: &AskKey, k: &Kit) -> (Option<El>, Option<El>) {
+    let store = &app[&STORE];
+    let asks = store.open_asks();
+    let open = asks.iter().find(|open| key_of(open) == *ask);
+    let Some(open) = open.filter(|open| asks_form(open.ask.info)) else {
+        return (None, None);
+    };
+    let away = why_away(store, open);
+    form::question(app, ask, open.ask.info.project_id.as_str(), away.as_deref(), k)
 }
 
 /// Whether the item is on its way to vibestd.
@@ -357,7 +386,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let store = &app[&STORE];
     let (listed, shown) = app[&ATTENTION].listed(&Place::Page, store, true);
     let selected = shown.as_ref().map(waiting_key);
-    let bar = match store.sidebar_open() {
+    let bar = match store.sidebar_open(cx.window_size().0) {
         true => bar.pl(PAGE_X),
         false => bar,
     };

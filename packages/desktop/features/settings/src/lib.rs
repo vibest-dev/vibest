@@ -102,7 +102,7 @@ fn is_shown(app: &App, page: &str) -> bool {
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let bar = match app[&STORE].sidebar_open() {
+    let bar = match app[&STORE].sidebar_open(cx.window_size().0) {
         true => bar.pl(PAGE_X),
         false => bar,
     };

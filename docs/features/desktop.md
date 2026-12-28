@@ -8,9 +8,10 @@ works with vibest 0.0.6 or later; how it is built and tried is in its [README](.
 
 One window: the sidebar with the sessions of each project, the panels that show them, and the project's right side. The
 sidebar and the right side hide, the right side can fill the window, and a drag changes their widths. In a narrow window
-first the sidebar gives way, then the conversation and the right side, and every button stays inside. Closing the window
-hides it and quitting ends the app; both leave every terminal and agent running. The next start shows the same page,
-sessions, panels and widths.
+first the sidebar gets narrower, then it goes and comes back when the right side is hidden or the window is wider; to show
+it there hides the right side. After that the conversation and the right side give way, and every button stays inside.
+Closing the window hides it and quitting ends the app; both leave every terminal and agent running. The next start shows
+the same page, sessions, panels and widths.
 
 The app has two shortcuts of its own: Cmd+B shows or hides the sidebar, and Cmd+Shift+B shows or hides the panel.
 Both are in View and work while typing in a field or terminal. Shortcuts are fixed. The standard Mac keys work too:
@@ -74,14 +75,21 @@ colour, or archives it on every machine it is on. With live sessions it asks fir
 
 A bot is one conversation above all projects. Bots stand above Pinned and Projects in the sidebar, each with its
 face and name; without one there is no such heading. The row says "Needs you" while the bot waits for an answer, and has a dot
-while something it wrote was not read. A press opens the conversation. It has no terminal, no panel beside it and no
-button for one, and going back to a project shows that one as it was left.
+while something it wrote was not read. A press opens the conversation. It has no terminal and no button for one. Going back
+to a project shows that one as it was left.
 
 Only messages show there, the bot's on the left and yours on the right, with their time after a pause. What the bot does
 meanwhile is not told: three dots stand there while it works on a message of yours, and none while an agent or an
 automation woke it. A message goes into the turn that runs. When no answer comes, one line says why, "Juno cannot answer:
 Claude's limit is used up until 14:00.", with "Try again" under it until something else is said. A permission is asked for
 above the field, as an agent asks, and in Attention. The name of a conversation in what it writes is a link to it.
+
+What a bot asks in Attention is a message too, with its buttons under it. A button answers it, and so do words written in
+the conversation while it is the only open question. It is the same item in both places: answered in one, it is answered
+in the other. Then it stays among the messages without its buttons.
+
+The right side of a bot has what the bot does by itself: when, what, and the next time, each with a switch that pauses it.
+To add or change one, tell the bot. It is hidden at first, and stays shown or hidden apart from the panel of the projects.
 
 A bot is no project: the pages that list projects, sessions and agents leave it out, and so does the Herdr layout.
 

@@ -1,12 +1,14 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
 //! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
-//! itself. The tab Attention of a project's panel is that page for one project.
+//! itself. The tab Attention of a project's panel is that page for one project; beside a bot stands what that one does by
+//! itself, and a question of it is answered in its conversation.
 
 #![forbid(unsafe_code)]
 
 mod attention;
 mod automation;
+mod bot;
 mod form;
 
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
@@ -31,7 +33,8 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::{bot_face, project_tile};
 
-pub use attention::{show_ask, tab};
+pub use attention::{question, show_ask, tab};
+pub use bot::beside;
 
 const PAGE_X: f32 = SPACING_4;
 const LIST_WIDTH: f32 = SIZE_LIST;
@@ -79,18 +82,19 @@ pub fn register(app: &mut Builder) {
 /// The page Attention or Automation under the window's first bar.
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     match app[&STORE].page() {
-        Page::Automation => automation::view(app, &cx.kit(), bar),
+        Page::Automation => automation::view(app, cx, bar),
         _ => attention::view(app, cx, bar),
     }
 }
 
 /// The page Automation: its title level with the traffic lights, its one-line description, which machines could not say
 /// their part of its list, then its body.
-fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, body: El, k: &Kit) -> El {
+fn page(app: &App, cx: &Cx<App>, bar: El, (title, description): (&str, &str), list: &List, body: El) -> El {
+    let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let title = text(title).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
-    let bar = match store.sidebar_open() {
+    let bar = match store.sidebar_open(cx.window_size().0) {
         true => bar.pl(PAGE_X),
         false => bar,
     };

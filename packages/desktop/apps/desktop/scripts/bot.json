@@ -16,7 +16,7 @@
     "any(.elements[]; (.text // \"\") | contains(\"Nice. Please start with the gift cards.\"))",
     "all(.elements[]; (.text // \"\") | contains(\"vibest:ses_\") | not)",
     "all(.elements[]; .key != \"chat-try-again\")",
-    "all(.elements[]; .key != \"toggle-panel\")",
+    "any(.elements[]; .key == \"toggle-panel\" and .label == \"Show panel\")",
     "all(.elements[]; .key != \"chat-writes\")",
     "all(.elements[]; .key // \"\" | (startswith(\"pane-terminal-\") or startswith(\"chat-runs-\") or startswith(\"chat-context-\")) | not)"
   ],

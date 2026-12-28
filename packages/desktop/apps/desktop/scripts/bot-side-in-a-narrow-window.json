@@ -1,0 +1,140 @@
+{
+  "fixture": "crates/state/fixtures/bot.json",
+  "answers": {
+    "GET /api/automation 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "automationId": "aut_2ab7c0a00001JunoJunoJunoJu",
+          "name": "Say what happened over night",
+          "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+          },
+          "timeZone": "Europe/Berlin",
+          "failures": 0,
+          "createdAt": 1799856000000,
+          "updatedAt": 1799856000000,
+          "trigger": {
+            "type": "cron",
+            "cron": "0 9 * * 1-5"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "Say what happened over night"
+          },
+          "target": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+          },
+          "status": "active",
+          "nextDueAt": 1800061200000,
+          "runCount": 2,
+          "lastRunAt": 1799974800000,
+          "lastOutcome": "fired"
+        },
+        {
+          "automationId": "aut_2ab7c0a00002JunoJunoJunoJu",
+          "name": "Look for broken links in the shop",
+          "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+          "actor": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+          },
+          "timeZone": "Europe/Berlin",
+          "failures": 0,
+          "createdAt": 1799856000000,
+          "updatedAt": 1799856000000,
+          "trigger": {
+            "type": "every",
+            "every": "12h"
+          },
+          "action": {
+            "type": "prompt",
+            "prompt": "Look for broken links in the shop"
+          },
+          "target": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+          },
+          "status": "paused",
+          "nextDueAt": null,
+          "runCount": 2,
+          "lastRunAt": 1799974800000,
+          "lastOutcome": "fired"
+        }
+      ],
+      "cursor": {}
+    },
+    "POST /api/automation/aut_2ab7c0a00001JunoJunoJunoJu/pause": {
+      "automationId": "aut_2ab7c0a00001JunoJunoJunoJu",
+      "name": "Say what happened over night",
+      "projectId": "prj_2ab7c0000002JunoJunoJunoJu",
+      "actor": {
+        "type": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+      },
+      "timeZone": "Europe/Berlin",
+      "failures": 0,
+      "createdAt": 1799856000000,
+      "updatedAt": 1799856000000,
+      "trigger": {
+        "type": "cron",
+        "cron": "0 9 * * 1-5"
+      },
+      "action": {
+        "type": "prompt",
+        "prompt": "Say what happened over night"
+      },
+      "target": {
+        "type": "session",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c0b07001JunoJunoJunoJu"
+      },
+      "status": "paused",
+      "nextDueAt": 1800061200000,
+      "runCount": 2,
+      "lastRunAt": 1799974800000,
+      "lastOutcome": "fired"
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu"
+    },
+    {
+      "t": 1.1,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.6,
+      "type": "resize",
+      "dw": -300,
+      "dh": 0,
+      "dur": 0.1
+    },
+    {
+      "t": 2.8,
+      "menu": "sidebar.toggle"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"panel\" and .rect[2] == 0)",
+    "any(.elements[]; .key == \"bot-row-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")",
+    "any(.elements[]; .key == \"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0b07001JunoJunoJunoJu\")"
+  ],
+  "frames": {
+    "2.4": [
+      "any(.elements[]; .key == \"panel\" and .rect[2] >= 364)",
+      "any(.elements[]; .key == \"main\" and .rect[2] >= 320)",
+      "any(.elements[]; .key == \"toggle-sidebar\" and .label == \"Show sidebar\")"
+    ]
+  }
+}
