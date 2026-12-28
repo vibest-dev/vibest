@@ -117,9 +117,9 @@ func TestProjectCreateAddMoveAndArchiveMatchContract(t *testing.T) {
 		t.Fatalf("archive request %+v", req)
 	}
 
-	out, located := h.mockScript(t, []string{"project", "archive", "."}, reply("403 Forbidden",
-		`{"_tag":"Forbidden","method":"project.locate","message":"/home/sam/notes is in no project","action":"Run vibest project add . to make it one.","actionBy":"caller"}`))
-	configWant(t, out, 1, "", "Forbidden: /home/sam/notes is in no project\nNext: Run vibest project add . to make it one.\n")
+	out, located := h.mockScript(t, []string{"project", "archive", "."}, reply("422 Unprocessable Entity",
+		`{"_tag":"NotInRepository","path":"/home/sam/notes","message":"/home/sam/notes is in no project","action":"Run vibest project add . to make it one.","actionBy":"caller"}`))
+	configWant(t, out, 1, "", "ProjectNotFound: /home/sam/notes is in no project\nNext: Run vibest project add . to make it one.\n")
 	if len(located) != 1 || located[0].Headers[sock.HeaderDirectory] != canonical {
 		t.Fatalf("locate request %+v", located)
 	}

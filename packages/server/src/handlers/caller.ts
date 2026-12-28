@@ -124,20 +124,20 @@ export const make = Effect.gen(function* () {
       ),
     )
 
-  const inNoProject = (method: string, directory: string) =>
+  const inNoProject = (directory: string) =>
     Effect.gen(function* () {
       const c = yield* Caller
       const folder = Predicate.isTagged(c, "Cli") && c.directory === directory ? "." : directory
 
-      const { message, action } = yield* folderAt(directory).pipe(
-        Effect.as({
-          message: `${directory} is in no project`,
-          action: `Run vibest project add ${folder} to make it one.`,
+      return yield* folderAt(directory).pipe(
+        Effect.match({
+          onFailure: ({ message, action }) => ({ message, action }),
+          onSuccess: () => ({
+            message: `${directory} is in no project`,
+            action: `Run vibest project add ${folder} to make it one.`,
+          }),
         }),
-        Effect.catch((refused) => Effect.succeed(refused)),
       )
-
-      return yield* new Forbidden({ method, message, action })
     })
 
   const callProject = Effect.flatMap(Caller, (c) => {
@@ -169,7 +169,8 @@ export const make = Effect.gen(function* () {
       if (found !== undefined) return found
       const c = yield* Caller
 
-      if (Predicate.isTagged(c, "Cli") && c.directory !== undefined) return yield* inNoProject(method, c.directory)
+      if (Predicate.isTagged(c, "Cli") && c.directory !== undefined)
+        return yield* new Forbidden({ method, ...(yield* inNoProject(c.directory)) })
 
       return yield* new Forbidden({
         method,

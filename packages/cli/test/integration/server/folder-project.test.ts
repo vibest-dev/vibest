@@ -37,6 +37,8 @@ describe("a project that is not a git repository", () => {
     "a folder is a project with no repositories, its subfolders belong to it, and it stays the same project after git init",
     Effect.gen(function* () {
       const { folder, notes } = yield* folderWithNotes
+      assert.strictEqual(failureTag(yield* Effect.exit(locate(notes))), "NotInRepository")
+
       const added = yield* add(folder)
       assert.strictEqual(added.directory, folder)
       assert.deepStrictEqual(added.repositories, [])
@@ -66,17 +68,17 @@ describe("a project that is not a git repository", () => {
           [DIRECTORY_HEADER]: directory,
         }).pipe(Effect.flip, Effect.map(renderError))
 
-      const archived = withHeaders(raw["server.project"]["project.locate"]({ query: { directory: folder } }), {
+      const located = withHeaders(raw["server.project"]["project.locate"]({ query: { directory: folder } }), {
         ...cliHeaders(),
         [DIRECTORY_HEADER]: folder,
       }).pipe(Effect.flip, Effect.map(renderError))
 
-      const inNone = `Forbidden: ${folder} is in no project\nNext: Run vibest project add . to make it one.`
-      assert.strictEqual(yield* create(folder), inNone)
-      assert.strictEqual(yield* archived, inNone)
+      const inNone = `${folder} is in no project\nNext: Run vibest project add . to make it one.`
+      assert.strictEqual(yield* create(folder), `Forbidden: ${inNone}`)
+      assert.strictEqual(yield* located, `NotInRepository: ${inNone}`)
       assert.strictEqual(
         renderError(yield* Effect.flip(locate(folder))),
-        `Forbidden: ${folder} is in no project\nNext: Run vibest project add ${folder} to make it one.`,
+        `NotInRepository: ${folder} is in no project\nNext: Run vibest project add ${folder} to make it one.`,
       )
       assert.include(yield* create("/"), "Forbidden: / cannot be a project")
       yield* fs.makeDirectory(`${folder}/.git`)
@@ -153,7 +155,7 @@ describe("a project that is not a git repository", () => {
       const { folder, notes } = yield* folderWithNotes
       const { projectId } = yield* add(folder)
       yield* (yield* projects)["project.archive"]({ params: { projectId }, payload: {} })
-      assert.strictEqual(failureTag(yield* Effect.exit(locate(notes))), "Forbidden")
+      assert.strictEqual(failureTag(yield* Effect.exit(locate(notes))), "NotInRepository")
       assert.strictEqual((yield* add(notes)).directory, notes)
       assert.strictEqual((yield* add(folder)).projectId, projectId)
     }),
