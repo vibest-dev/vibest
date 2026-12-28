@@ -72,7 +72,8 @@ sudo ip netns exec pc sh -c "nohup tailscaled --state=$dir/pc.state --socket=$di
 sleep 3
 sudo tailscale --socket="$dir/pc.sock" up --login-server=http://10.200.0.1:8080 --auth-key="$key" --accept-dns=false --hostname=computer --timeout=60s
 pc=$(sudo tailscale --socket="$dir/pc.sock" ip -4)
-tailscale ping --c 5 "$pc"
+for _ in $(seq 20); do tailscale ping --c 3 "$pc" && break; sleep 2; done
+tailscale ping --c 1 "$pc"
 
 me=$(id -u)
 for table in iptables ip6tables; do sudo "$table" -A OUTPUT -m owner --uid-owner "$me" -p udp --dport 53 -j ACCEPT; done
