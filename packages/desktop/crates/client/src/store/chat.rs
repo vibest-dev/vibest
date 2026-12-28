@@ -21,9 +21,8 @@ use vibest_state::composer::Letter;
 use vibest_state::fresh::Fresh;
 use vibest_state::live::Live;
 use vibest_state::model::{AgentStatus, HERE_WITHIN, environment_down, environment_place, is_disconnected};
-use vibest_state::watch::News;
+use vibest_state::news::News;
 
-use super::asked::asks_of;
 use super::chat_controls::{Running, letter_of};
 use super::chat_live::files_of;
 use super::{Event, Store};
@@ -42,8 +41,6 @@ pub(super) struct Reading {
     /// None until the first page came, or did not.
     pub(super) chat: Option<Chat>,
     pub(super) running: Running,
-    /// What the agent asks.
-    asks: Fresh,
     /// The vibestd that is too old to know the calls of a chat.
     pub(super) too_old: Option<Older>,
     /// The whole steps that were opened, by the `ref` of the step.
@@ -164,7 +161,8 @@ impl Store {
 
     /// What the agent in a pane does, for the line at the end of its conversation.
     pub fn doing(&self, pane: &RowId) -> Option<Doing> {
-        self.chat(pane)?.doing(agent_status(&self.groups, pane)?)
+        let status = agent_status(&self.groups, pane)?;
+        self.chat(pane)?.doing(status, self.known_asked(pane))
     }
 
     /// Reads the conversation of the session in a pane, and follows it until `hide_chat`.
@@ -362,7 +360,7 @@ impl Store {
         self.replies.get(&(field.to_owned(), ask.to_owned())).copied()
     }
 
-    /// Answers from a field what the agent asks. When its terminal was faster, what it asks now says so.
+    /// Answers from a field what the agent asks. vibestd tells when that is over, also when its terminal was faster.
     pub fn reply(&mut self, field: &Field, ask: &str, reply: Reply) {
         let Some(pane) = field.row().cloned() else { return };
         let Some((client, target, session_id)) = self.session_call(&pane) else {
@@ -395,7 +393,6 @@ impl Store {
                     }
                 }
             }
-            store.read_asks(&pane);
         };
         self.after(answer, take).detach();
     }
@@ -458,7 +455,6 @@ impl Store {
                             store.read_chat(pane);
                         }
                     }),
-                    Ok(News::Asked(of)) if of == pane => Box::new(Self::read_asks),
                     Ok(News::Context(of, usage)) if of == pane => {
                         Box::new(move |store: &mut Self, pane: &RowId| store.take_usage(pane, usage))
                     }
@@ -484,7 +480,6 @@ impl Store {
 
     fn read_all(&mut self, pane: &RowId) {
         self.refresh_chat(pane);
-        self.read_asks(pane);
         self.read_runs(pane);
     }
 
@@ -559,19 +554,6 @@ impl Store {
         if self.reading_mut(pane).is_some_and(has_more) {
             self.read_newer_chat(pane);
         }
-    }
-
-    fn read_asks(&mut self, pane: &RowId) {
-        self.read_again(
-            pane,
-            |reading| &mut reading.asks,
-            |client, target, session_id| async move { asks_of(&client, &target, &session_id).await },
-            |reading, asks| {
-                if let Some(chat) = &mut reading.chat {
-                    chat.take_asks(asks);
-                }
-            },
-        );
     }
 
     /// Reads something of a conversation that may be another now, one read at a time.

@@ -2,8 +2,9 @@
 //!
 //! What needs the person, over all projects: the list of the page Attention, and the command that goes to the next.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
+use vibest_state::Session;
 use vibest_state::focus::{Needed, Waiting, needed, waiting};
 use vibest_state::identity::ProjectKey;
 
@@ -25,7 +26,8 @@ impl Store {
     pub fn waiting(&self) -> Vec<Waiting<'_, '_>> {
         // An agent whose item was answered here waits no more, also before vibestd says so.
         let asks = open_asks(&self.snapshot, &self.groups);
-        let mut all = waiting(&self.snapshot.state, &self.groups, &asks);
+        let has_question = |session: &Session| !self.all_asked(&session.key()).is_empty();
+        let mut all = waiting(&self.snapshot.state, &self.groups, &asks, has_question);
         all.retain(|each| match each {
             Waiting::Item(ask) => !self.answered.contains(&ask_key(ask.ask.environment_id, ask.ask.info)),
             Waiting::Agent { .. } => true,
@@ -33,12 +35,16 @@ impl Store {
         all
     }
 
-    pub(super) fn count_waiting(&self) -> BTreeMap<ProjectKey, usize> {
-        let mut count = BTreeMap::new();
+    /// Works out how many stand there and which agents do, once for each change and not on every frame.
+    pub(super) fn follow_waiting(&mut self) {
+        let (mut count, mut agents) = (BTreeMap::new(), HashSet::new());
         for each in self.waiting() {
             *count.entry(each.group().key.clone()).or_default() += 1;
+            if let Waiting::Agent { session, .. } = each {
+                agents.insert(session.key());
+            }
         }
-        count
+        (self.attention, self.waiting_agents) = (count, agents);
     }
 
     /// How many stand on the page Attention.

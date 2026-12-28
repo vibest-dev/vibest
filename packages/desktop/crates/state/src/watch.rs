@@ -3,8 +3,8 @@
 use std::collections::{HashMap, HashSet};
 
 use vibest_api::types::{
-    EnvironmentInfo, EnvironmentInfoStatus, Event, IssueInfo, ProjectInfo, SessionContextUsage, SessionGit,
-    SessionInfo, SessionState, SessionStatus,
+    EnvironmentInfo, EnvironmentInfoStatus, Event, IssueInfo, ProjectInfo, SessionGit, SessionInfo, SessionState,
+    SessionStatus,
 };
 
 use crate::harness::{harness_changed, without_harness_list};
@@ -442,83 +442,6 @@ pub fn environment_of(event: &Event) -> &str {
     )
 }
 
-/// What is to be read again of the conversations.
-#[derive(Clone, Debug, PartialEq)]
-pub enum News {
-    /// What waits for the session with this pane.
-    Waits(RowId),
-    /// The same: a message waits that was sent with this request, and has this number.
-    Queued(RowId, String, i64),
-    /// The same, if something waits: a message went to its agent, or a turn of it ended.
-    Taken(RowId),
-    /// What the agent in this pane asks.
-    Asked(RowId),
-    /// How full its context is, as the event has it.
-    Context(RowId, Option<SessionContextUsage>),
-    /// The commands of its program.
-    Commands(RowId),
-    /// All of this machine: it connected, and what happened before is not known.
-    Connected(String),
-    /// What can change the workflow runs a session started: an agent it started changed, or a message for it came.
-    Runs {
-        environment_id: String,
-        creator_session_id: String,
-        /// The agent that changed; None for a message.
-        session_id: Option<String>,
-    },
-}
-
-/// What an event says of workflow runs, which vibestd does not announce.
-pub fn runs_news_of(event: &Event) -> Option<News> {
-    match event {
-        Event::SessionUpdated(e) => Some(News::Runs {
-            environment_id: e.data.session.environment_id.to_string(),
-            creator_session_id: e.data.session.parent_session_id.as_deref()?.to_string(),
-            session_id: Some(e.data.session.session_id.to_string()),
-        }),
-        Event::SessionInboxEnqueued(e) => Some(News::Runs {
-            environment_id: environment_of(event).to_string(),
-            creator_session_id: e.data.session_id.to_string(),
-            session_id: None,
-        }),
-        _ => None,
-    }
-}
-
-/// What an event says of the conversations. That one has more messages is told on the stream of its session only.
-pub fn news_of(event: &Event) -> Option<News> {
-    let pane = |session_id: &str| RowId::session(environment_of(event), session_id);
-    let (news, session_id): (fn(RowId) -> News, &str) = match event {
-        Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
-        Event::PermissionAsked(e) => (News::Asked, &e.data.session_id),
-        Event::PermissionReplied(e) => (News::Asked, &e.data.session_id),
-        Event::FormCreated(e) => (News::Asked, &e.data.session_id),
-        Event::FormReplied(e) => (News::Asked, &e.data.session_id),
-        Event::FormCancelled(e) => (News::Asked, &e.data.session_id),
-        Event::SessionUsageUpdated(e) => {
-            return Some(News::Context(pane(&e.data.session_id), e.data.usage));
-        }
-        Event::CommandUpdated(e) => (News::Commands, &e.data.session_id),
-        Event::SessionInboxEnqueued(e) => {
-            let Some(request) = &e.data.request_id else {
-                return Some(News::Waits(pane(&e.data.session_id)));
-            };
-            let number = e.data.message_id.get() as i64;
-            return Some(News::Queued(pane(&e.data.session_id), request.to_string(), number));
-        }
-        Event::SessionInboxDeliveryChanged(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxFailed(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxDropped(e) => (News::Waits, &e.data.session_id),
-        Event::SessionInboxDelivered(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionCompleted(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionFailed(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionInterrupted(e) => (News::Taken, &e.data.session_id),
-        Event::SessionExecutionUnresolved(e) => (News::Taken, &e.data.session_id),
-        _ => return None,
-    };
-    Some(news(pane(session_id)))
-}
-
 /// Whether an event changes this list.
 fn changes(event: &Event, list: &List) -> bool {
     match list {
@@ -611,20 +534,6 @@ mod tests {
             "environmentId": "00000000-0000-4000-8000-000000000001", "data": data,
         }))
         .unwrap()
-    }
-
-    #[test]
-    fn a_message_that_waits_is_told_by_its_request_and_its_number() {
-        let queued = json!({
-            "type": "session.inbox.enqueued", "eventId": "evt_000000000001FixtureFixture", "createdAt": 1,
-            "environmentId": "00000000-0000-4000-8000-000000000001",
-            "durable": { "aggregateId": "ses_1", "seq": 1, "version": 4 },
-            "data": { "sessionId": "ses_1", "messageId": 10, "requestId": "desktop-9-1", "sender": { "type": "user" },
-                "text": "Go on", "delivery": "queue", "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001" },
-        });
-        let pane = RowId::session("00000000-0000-4000-8000-000000000001", "ses_1");
-        let news = news_of(&serde_json::from_value(queued).unwrap());
-        assert_eq!(news, Some(News::Queued(pane, "desktop-9-1".into(), 10)));
     }
 
     #[test]

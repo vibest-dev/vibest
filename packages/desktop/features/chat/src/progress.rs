@@ -75,7 +75,7 @@ pub fn view(app: &App, pane: &RowId, width: f32, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let mut groups = store.groups().iter();
     let (group, main) = groups.find_map(|group| Some((group, session_in(&group.tops, pane)?)))?;
-    if store.chat(pane).is_some_and(|chat| !chat.asks.is_empty()) {
+    if store.asked(pane).is_some() {
         return None;
     }
     let todo = app[&CHATS].pages.get(pane).and_then(|page| page.todo.as_ref());

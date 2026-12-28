@@ -1,111 +1,161 @@
-//! What the agents ask that wait in their terminals, for the page Attention. It is read only while that is on screen.
+//! What the agents ask that wait for the person, for their conversations and for the page Attention. vibestd tells every
+//! question and every answer as it comes. The list of an agent is read when it is shown, once after each connect.
 
 use tokio::sync::broadcast::error::RecvError;
-use vibest_api::{Client, Target};
 use vibest_state::asked::{Ask, asks};
-use vibest_state::focus::Waiting;
 use vibest_state::fresh::Fresh;
 use vibest_state::identity::RowId;
 use vibest_state::model::is_disconnected;
-use vibest_state::watch::News;
+use vibest_state::news::News;
 
 use super::{Change, Store};
 
-/// What an agent asks, as it was read last.
-#[derive(Default)]
+/// What an agent asks.
 pub(super) struct Asked {
     asks: Vec<Ask>,
+    /// Whether vibestd was heard on it.
+    is_known: bool,
+    /// The list, as it was read.
     fresh: Fresh,
 }
 
+impl Default for Asked {
+    fn default() -> Self {
+        let mut fresh = Fresh::default();
+        fresh.changed();
+        Self {
+            asks: vec![],
+            is_known: false,
+            fresh,
+        }
+    }
+}
+
+impl Asked {
+    fn ask(&mut self, ask: Ask) {
+        self.fresh.told();
+        self.is_known = true;
+        match self.asks.iter_mut().find(|each| each.id() == ask.id()) {
+            // The list had it already, or it is asked once more with other choices.
+            Some(same) => *same = ask,
+            None => self.asks.push(ask),
+        }
+    }
+
+    fn answered(&mut self, ask: &str) {
+        self.fresh.told();
+        self.asks.retain(|each| each.id() != ask);
+    }
+}
+
 impl Store {
-    /// What the agent in a pane asks; None until it was read, and when its harness does not tell it.
+    /// What the agent in a pane asks; None until that is known, and when its harness does not tell it.
     pub fn asked(&self, pane: &RowId) -> Option<&Ask> {
         self.all_asked(pane).first()
     }
 
     /// All of it, the oldest first.
     pub fn all_asked(&self, pane: &RowId) -> &[Ask] {
-        self.asked.get(pane).map_or(&[], |asked| &asked.asks)
+        self.known_asked(pane).unwrap_or_default()
+    }
+
+    /// The same; None as long as vibestd was not heard on it.
+    pub(super) fn known_asked(&self, pane: &RowId) -> Option<&[Ask]> {
+        let asked = self.asked.get(pane).filter(|asked| asked.is_known)?;
+        Some(&asked.asks)
+    }
+
+    /// The same for the page Attention, where an agent that waits no more asks nothing. A machine that is away says
+    /// nothing: what its agents asked stays as it was, not closed.
+    pub fn still_asked(&self, pane: &RowId) -> &[Ask] {
+        let is_away = is_disconnected(&self.snapshot.state, pane.environment_id());
+        match is_away || self.waiting_agents.contains(pane) {
+            true => self.all_asked(pane),
+            false => &[],
+        }
     }
 
     /// Whether `read_asked` has something to do.
     pub fn has_unread_asked(&self) -> bool {
         let is_unread = |pane: &RowId| self.asked.get(pane).is_none_or(|asked| asked.fresh.is_wanted());
-        let panes = self.waiting_panes();
-        // What an agent that waits no more has asked is to be forgotten.
-        panes.iter().any(is_unread) || self.asked.keys().any(|pane| !self.keeps_asked(&panes, pane))
+        self.waiting_agents.iter().any(is_unread)
     }
 
-    /// Reads what the agents ask that wait now, where it is new.
+    /// Reads what the agents ask that wait now, where it was not read yet.
     pub fn read_asked(&mut self) {
-        let panes = self.waiting_panes();
-        let gone = self.asked.keys().filter(|pane| !self.keeps_asked(&panes, pane));
-        for pane in gone.cloned().collect::<Vec<_>>() {
-            self.asked.remove(&pane);
+        for pane in self.waiting_agents.clone() {
+            self.read_asks(&pane);
         }
-        for pane in panes {
-            let asked = self.asked.entry(pane.clone()).or_insert_with(|| {
-                let mut asked = Asked::default();
-                asked.fresh.changed();
-                asked
-            });
-            if !asked.fresh.begin() {
-                continue;
+    }
+
+    /// Reads what the agent in a pane asks, unless it was read since its machine connected.
+    pub(super) fn read_asks(&mut self, pane: &RowId) {
+        let Some((client, target, session_id)) = self.session_call(pane) else {
+            return;
+        };
+        if !self.asked.entry(pane.clone()).or_default().fresh.begin() {
+            return;
+        }
+        let answer = async move {
+            let permissions = client.session_permission_list(&target, &session_id);
+            let forms = client.session_form_list(&target, &session_id);
+            let (permissions, forms) = tokio::try_join!(permissions, forms).ok()?;
+            Some(asks(permissions, forms))
+        };
+        let pane = pane.clone();
+        let take = move |store: &mut Self, asks: Option<Vec<Ask>>| {
+            let Some(asked) = store.asked.get_mut(&pane) else {
+                return;
+            };
+            if !asked.fresh.end() {
+                return store.read_asks(&pane);
             }
-            let Some((client, target, session_id)) = self.session_call(&pane) else {
-                continue;
-            };
-            let answer = async move { asks_of(&client, &target, &session_id).await };
-            let take = move |store: &mut Self, asks: Option<Vec<Ask>>| {
-                let Some(asked) = store.asked.get_mut(&pane) else {
-                    return;
-                };
-                // An old answer is not shown, and one that did not come leaves what is there.
-                let is_new = asked.fresh.end();
-                if let Some(asks) = asks.filter(|_| is_new) {
-                    asked.asks = asks;
-                }
-            };
-            self.after(answer, take).detach();
+            asked.is_known = true;
+            // One that did not come leaves what is there.
+            if let Some(asks) = asks {
+                asked.asks = asks;
+                store.follow_waiting();
+            }
+        };
+        self.after(answer, take).detach();
+    }
+
+    /// Takes what vibestd told of an agent. One that has an item in Attention stands there with its question too.
+    fn hear(&mut self, pane: RowId, heard: impl FnOnce(&mut Asked)) {
+        heard(self.asked.entry(pane).or_default());
+        self.follow_waiting();
+    }
+
+    /// Has the lists of these agents read again: now in the conversations on screen, else when they are shown.
+    fn ask_again(&mut self, of: impl Fn(&RowId) -> bool) {
+        for (_, asked) in self.asked.iter_mut().filter(|(pane, _)| of(pane)) {
+            asked.fresh.changed();
+        }
+        let shown: Vec<_> = self.shown_chats().cloned().collect();
+        for pane in shown {
+            self.read_asks(&pane);
         }
     }
 
-    /// A machine that is away says nothing: what its agents asked stays as it was, not closed.
-    fn keeps_asked(&self, panes: &[RowId], pane: &RowId) -> bool {
-        let is_away = is_disconnected(&self.snapshot.state, pane.environment_id());
-        is_away || panes.iter().any(|waiting| waiting == pane)
-    }
-
-    fn waiting_panes(&self) -> Vec<RowId> {
-        let waiting = self.waiting().into_iter();
-        let agents = waiting.filter_map(|each| match each {
-            Waiting::Agent { session, .. } => Some(session.key()),
-            Waiting::Item(_) => None,
-        });
-        agents.collect()
-    }
-
-    /// Hears when what an agent asks has changed.
+    /// Hears what the agents ask, and what was answered.
     pub(super) fn hear_asked(&self) {
         let (mut news, change) = (self.news.subscribe(), self.change.clone());
         self.work.follow(|wake| {
             Box::pin(async move {
                 loop {
-                    let has_changed: Box<dyn Fn(&RowId) -> bool + Send> = match news.recv().await {
-                        Ok(News::Asked(of)) => Box::new(move |pane| *pane == of),
-                        Ok(News::Connected(on)) => Box::new(move |pane| pane.environment_id() == on),
+                    let hear: Change = match news.recv().await {
+                        Ok(News::Asked(pane, ask)) => Box::new(move |store| store.hear(pane, |asked| asked.ask(ask))),
+                        Ok(News::Answered(pane, ask)) => {
+                            Box::new(move |store| store.hear(pane, |asked| asked.answered(&ask)))
+                        }
+                        Ok(News::Connected(on)) => {
+                            Box::new(move |store| store.ask_again(|pane| pane.environment_id() == on))
+                        }
                         Ok(_) => continue,
-                        Err(RecvError::Lagged(_)) => Box::new(|_| true),
+                        Err(RecvError::Lagged(_)) => Box::new(|store| store.ask_again(|_| true)),
                         Err(RecvError::Closed) => return,
                     };
-                    let forget: Change = Box::new(move |store| {
-                        let asked = store.asked.iter_mut();
-                        for (_, asked) in asked.filter(|(pane, _)| has_changed(pane)) {
-                            asked.fresh.changed();
-                        }
-                    });
-                    if change.send(forget).await.is_err() {
+                    if change.send(hear).await.is_err() {
                         return;
                     }
                     wake();
@@ -113,12 +163,4 @@ impl Store {
             })
         });
     }
-}
-
-/// All that an agent asks; None when it could not be read.
-pub(super) async fn asks_of(client: &Client, target: &Target, session_id: &str) -> Option<Vec<Ask>> {
-    let permissions = client.session_permission_list(target, session_id);
-    let forms = client.session_form_list(target, session_id);
-    let (permissions, forms) = tokio::try_join!(permissions, forms).ok()?;
-    Some(asks(permissions, forms))
 }

@@ -294,12 +294,7 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
             let store = &app[&STORE];
             match event.key {
                 // The card over the field gives the keyboard back with Escape.
-                Key::Tab
-                    if hears
-                        .row()
-                        .and_then(|row| store.chat(row))
-                        .is_some_and(|chat| !chat.asks.is_empty()) =>
-                {
+                Key::Tab if hears.row().is_some_and(|row| store.asked(row).is_some()) => {
                     tx.focus(request::entry(app, &hears), true);
                     true
                 }

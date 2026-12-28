@@ -67,6 +67,16 @@
         "eventId": "evt_0000000000a1FixtureFixture",
         "createdAt": 1799999999000,
         "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      {
+        "type": "permission.replied",
+        "data": {
+          "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "requestId": "req_1"
+        },
+        "eventId": "evt_0000000000a2FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
       }
     ]
   },
