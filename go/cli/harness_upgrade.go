@@ -133,7 +133,11 @@ func (u harnessUpgrader) upgrade(id string, sessions int) (harnessUpgradeRow, er
 	}
 	if unknown := info.Upgrade.Unknown; unknown != nil {
 		row.State, row.Method, row.Path, row.Fix = "manual", new("unknown"), &unknown.Path, unknown.Fix
-		u.say(id + ": not upgraded: vibest cannot tell how " + unknown.Path + " was installed, so it ran nothing. Fix: " + unknown.Fix)
+		why := "vibest cannot tell how " + unknown.Path + " was installed, so it ran nothing. Fix: " + unknown.Fix
+		if outdated := info.Status.Outdated; outdated != nil && outdated.Message == unknown.Fix {
+			why = unknown.Fix
+		}
+		u.say(id + ": not upgraded: " + why)
 		return row, nil
 	}
 	plan := *info.Upgrade.Run
@@ -171,7 +175,7 @@ func (u harnessUpgrader) upgrade(id string, sessions int) (harnessUpgradeRow, er
 		u.say(id + ": failed: " + outdated.Message)
 		return row, nil
 	}
-	if after.MinVersion != nil && after.Version == nil {
+	if after.Version == nil {
 		row.State, row.Fix = "failed", "fix what "+plan.Argv[0]+" said above, then "+again
 		if tooOld := info.Status.Outdated; tooOld != nil {
 			row.Fix = tooOld.Message

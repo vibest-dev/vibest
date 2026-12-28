@@ -225,14 +225,17 @@ the plan on `harness.get` and `harness.list` as `upgrade`: `{ type: "run", metho
 `{ type: "unknown", path, fix }`; a missing harness has none. The first matching installer wins: mise (except node),
 bun, pnpm, npm, Homebrew formula or cask, then the harness’s own updater. For bun, pnpm and npm, Vibest prefers the
 executable beside the install and otherwise looks on `PATH`. npm runs with `--engine-strict`: it refuses a version that does not
-run on the Node.js in use, and the installed one stays. An install of Pi's deprecated package `@mariozechner/pi-coding-agent` gets
-`@earendil-works/pi-coding-agent` instead, for npm with `--force`, which it needs to replace another package's command.
+run on the Node.js in use. An install of Pi's deprecated package `@mariozechner/pi-coding-agent` gets
+`@earendil-works/pi-coding-agent` instead, for npm with `--force`, which it needs to replace another package's command. bun, and npm with `--force`, do not look at the
+Node.js in use, so vibestd does it first: when a harness below its minimum version lies in a `node_modules` folder and the `node` on vibestd's
+`PATH` is older than `version.node` (22.19.0 for Pi), its plan is `unknown` with the message of [H15](#h15-a-harness-older-than-its-minimum-version-cannot-start) as the fix. `vibest harness upgrade` then
+prints `<id>: not upgraded: <message>`, runs nothing, and the installed one stays.
 
 Anything else is `unknown`: vibest runs nothing and its fix is the harness's own update command, or "Update <path> with
 the tool that installed it". `vibest harness upgrade <harness>` prints the version and path, `Running: <command>`, runs
 the plan's argv with its env in its directory (the vibest home) in this terminal with no timeout, then reads the harness again:
 `<id> upgraded: <before> → <after>`, `<id>: already <version>`, `not upgraded` with the fix, or `failed` with the
-installer's exit code. A harness that is still below its minimum version ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)), or has one and gives no version any more, is `failed` too. When the version changed and sessions on the harness are running, it says they keep the
+installer's exit code. A harness that is still below its minimum version ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)), or gives no version any more, is `failed` too. When the version changed and sessions on the harness are running, it says they keep the
 version they started with until they end; it restarts nothing. With no harness it upgrades every installed one in `harness ls` order, goes
 on after a failure, and ends with `N upgraded, N already current, N not upgraded`. `--json` prints one
 `HarnessUpgrade` object (`ok`, `harnesses[]` with `id`, `state`, `method`, `path`, `command`, `before`, `after`,
