@@ -183,10 +183,9 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): stri
 
   for (const union of [schema.oneOf, schema.anyOf]) {
     if (Array.isArray(union) && union.length > 0)
-      return union
-        .filter((entry) => !isNonFinite(entry))
-        .map((entry) => renderSchema(entry, ctx))
-        .join(" | ")
+      return [...new Set(union.filter((entry) => !isNonFinite(entry)).map((entry) => renderSchema(entry, ctx)))].join(
+        " | ",
+      )
   }
 
   if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
