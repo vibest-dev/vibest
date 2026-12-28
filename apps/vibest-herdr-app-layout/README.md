@@ -12,7 +12,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   shows as one project. A project with two or more running conversations holds them as rows: its program, its name and
   its status. Click the project's name to fold or unfold it, and a row to open that conversation. A folded project keeps
   the row you are in, and its own status is the most urgent one of the rows it hides. A project with one conversation or
-  none is a single line: click it to open it. A row speaks for its helpers too. Right-click a row for the menu of its
+  none is a single line: click it to open it. A row speaks for the agents it started too. Right-click a row for the menu of its
   agent; the menu of a single line has both the agent's and the project's items. The agent of a machine that is away
   stays, dimmed, and says why it does not open. It shows no status, in the sidebar or on the Agents page: nobody knows
   what it does now. Hover a project for its **+**; a project without a conversation always shows it. Rest
@@ -25,12 +25,12 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
 - **Pinned** above the projects, once something is pinned; it stays in place while the lists scroll. Pin and Unpin are in the row's menu, and the pin is herdr's own,
   so every herdr window shows it and it ends with the terminal. A pinned conversation leaves its project; a project whose
   only conversation is pinned moves there as a whole, and one whose conversations are all pinned stays as a plain line
-  that opens the project. Pinned helpers stay in the Agents panel only.
+  that opens the project. Pinned agents that another agent started stay in the Agents panel only.
 - **Spaces** under them: plain herdr spaces for quick terminals.
 - **The name** at the top: the program and the name of the conversation in the middle. A window Herdr opens over it to peek at another agent leaves the name as it is. After the name stands the computer it runs on, when it is not this one; the start page shows it beside the folder. The start page says "New session" there,
   with a × that closes it. When an agent stops, its row leaves the sidebar. Stopping the open project's last conversation
   shows its start page. A conversation handed to another program stays selected, and the middle says "Starting…" until
-  that program's terminal opens. A helper started from another computer counts under its starter.
+  that program's terminal opens. An agent started from another computer counts under its starter.
 - **The middle**: the conversation's terminal, or the project start page where you pick a harness and a
   role. The role button shows the default role, which a plugin can still change, or the one you picked, and lists every
   role with its description; a pick holds for that session only. "Start with a task…"
@@ -78,7 +78,7 @@ vibest's raw error text.
 - `cmd-w` closes New session, a closable panel tab, a tab in a plain space or a project's terminal. It closes the panel tab when your last
   click was in the right panel. Closing New session returns to the project's previous conversation or, if none is
   running, its Overview. It does not close a running top-level session, nor anything
-  behind a helper opened from Agents or behind a panel that fills the window.
+  behind an agent opened from Agents or behind a panel that fills the window.
 - `cmd-shift-w` closes a pane in a plain space or a non-session pane.
 - `cmd-shift-b` shows or hides the right panel of a project. In full screen it leaves full screen. It does nothing on
   Attention, Automation and a plain space, which do not show that panel.
@@ -140,7 +140,9 @@ read.
 Stopping an agent does not delete its session. To reopen a stopped local root conversation, run
 `vibest ls --stopped` in an hc terminal in the project directory, then `vibest --resume <id>`. With
 `--harness <harness>` another harness goes on with its task, messages and replies so far. To read its latest
-reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its start page.
+reply without restarting it, use `vibest result <id>`. Opening a project with no running conversations shows its
+start page, which also lists under "Earlier" the last five root conversations that have ended and are not archived; a
+press reopens one.
 
 The terminal area and right panel are separate rounded cards with a 4 px gap. The native layout follows
 `PANE_CARD` and `PANE_SPLIT` in `src/shared/tokens.ts`. The panel tab bar has no line below it. The selected tab has
@@ -244,7 +246,7 @@ Overview, Files, Changes and PRs read git, folders and GitHub only while their t
 repositories on this machine changed meanwhile. When a tab or the window comes back, whatever is due or has changed is
 read at once. Overview keeps the last branch and numbers of each folder and shows them until git has answered again.
 
-Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed helpers stay with their starters.
+Attention lists open items and agent requests separately, newest first within each project. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
 
 Attention keeps the final answer field and buttons in view, explains a blocked answer and lets you retry a failed
 form load. An answer resumes a stopped session. If someone else closes the item, your unsent draft stays until you
@@ -257,8 +259,8 @@ as a code block, which keeps them. In a single line, two spaces after a full sto
 A body stays one view, so Select All takes all of it. Below it is one **Copy code** button for each top-level code
 block; a block in a list or a quote has none. The blocks of the shown item are kept until its text changes.
 
-Agents groups helpers under their starters, with waiting branches first, then pinned agents. Fold a branch to see
-how many helpers are under it and how many need you. Failed helpers show why they stopped. Right-click a row for its session menu.
+Agents groups agents under their starters, with waiting branches first, then pinned agents. Fold a branch to see
+how many agents are under it and how many need you. Failed agents show why they stopped. Right-click a row for its session menu.
 
 The Agents panel reads the shown project's issues, project info (`issue.list`, `project.current`) and notes when the
 shown project changes, one of the panel's own tabs is opened, the project itself changes, or the connection to vibestd

@@ -18,10 +18,11 @@ use vibest_state::live::Writing;
 use vibest_state::model::AgentStatus;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{EDGE, INLINE_GAP, SPACING_3, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SPACING_3, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Page, view};
+use crate::progress;
 use crate::request::put;
 use crate::waiting;
 
@@ -457,6 +458,32 @@ fn waits(app: &mut App) {
     });
 }
 
+/// The line over the field, as wide as the field in two chats side by side.
+fn progress_line(app: &mut App) {
+    works(app);
+    show(app, |app, cx, _| {
+        let (k, size) = (cx.kit(), cx.window_size());
+        let p = k.ext::<Palette>();
+        let todo = app[&CHATS].pages.get(&pane()).and_then(|page| page.todo.as_ref());
+        let each = [126.0_f32, 210.0].map(|width| {
+            let agents = ("3 agents · 2 working".to_string(), Some("1 needs you".to_string()));
+            col()
+                .key(format!("frame-{width}"))
+                .w(width)
+                .border(BORDER_LINE, p.border)
+                .children(progress::line(
+                    &RowId::session(MACHINE, &width.to_string()),
+                    Some(agents),
+                    todo,
+                    width,
+                    &k,
+                ))
+        });
+        let all = col().gap(SPACING_3).children(each);
+        el().size(size.0, size.1).child(all.padding(SPACING_3))
+    });
+}
+
 /// Turns that are folded, with one, three and twenty pictures in their steps.
 fn pictures(app: &mut App) {
     let turns = [(1, 1), (2, 3), (3, 20)];
@@ -669,6 +696,7 @@ pub const STORIES: &[Story] = &[
         });
     }),
     ("chat-waits", waits),
+    ("chat-progress", progress_line),
     ("chat-writes", writes),
     ("chat-path", path),
     ("chat-long", long),

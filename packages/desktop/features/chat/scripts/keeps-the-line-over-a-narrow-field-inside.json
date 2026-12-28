@@ -1,0 +1,13 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "chat-progress",
+  "events": [],
+  "expect": [
+    "(first(.elements[] | select(.key == \"frame-126\")) | .rect) as $frame | [.elements[] | select(.rect[1] >= $frame[1] and .rect[1] + .rect[3] <= $frame[1] + $frame[3])] | length > 3 and all(.[]; .rect[0] >= $frame[0] and .rect[0] + .rect[2] <= $frame[0] + $frame[2])",
+    "(first(.elements[] | select(.key == \"frame-210\")) | .rect) as $frame | [.elements[] | select(.rect[1] >= $frame[1] and .rect[1] + .rect[3] <= $frame[1] + $frame[3])] | length > 3 and all(.[]; .rect[0] >= $frame[0] and .rect[0] + .rect[2] <= $frame[0] + $frame[2])",
+    "any(.elements[]; .text == \"2 of 3\")",
+    "any(.elements[]; .text == \"· 2 of 3\")",
+    "[.elements[] | select(.text == \"Cover a wait of zero\") | .rect[2]] | length == 1 and .[0] > 60",
+    "(first(.elements[] | select(.key == \"chat-helpers-session:00000000-0000-4000-8000-000000000001:126\")) | .rect[2]) > 22 and (first(.elements[] | select(.key == \"chat-helpers-session:00000000-0000-4000-8000-000000000001:210\")) | .rect[2]) > 22 and (first(.elements[] | select(.key == \"chat-helpers-session:00000000-0000-4000-8000-000000000001:210\")) | .rect[2]) < 60"
+  ]
+}

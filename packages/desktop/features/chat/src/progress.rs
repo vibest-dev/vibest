@@ -1,6 +1,6 @@
-//! The quiet line above the field of a main agent: what its helpers do, and the to-do it is at.
+//! The quiet line above the field of a main agent: what the agents it started do, and the to-do it is at.
 
-use rune::{El, Icon, Tx, icon, row, text};
+use rune::{El, Icon, Span, Tx, icon, rich, row, text};
 use rune_kit::Kit;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -19,6 +19,9 @@ use crate::cards::Card;
 use crate::conversation::{CHATS, show_step};
 use crate::rows::worked_key;
 use crate::turns::{Item, Message, Sender, StepState, Turn};
+
+/// So much sooner than the to-do what the agents do gives way.
+const AGENTS_SHRINK: f32 = 1_000_000.0;
 
 /// The to-do an agent is at: "Run the tests · 2 of 5" follows the name of the step while one is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,50 +71,79 @@ pub fn todo(turns: &[Turn]) -> Option<Todo> {
 }
 
 /// None while there is nothing to say, while the agent asks something itself, and for a helper.
-pub fn view(app: &App, pane: &RowId, k: &Kit) -> Option<El> {
-    let (p, store) = (&k.ext::<Palette>(), &app[&STORE]);
+pub fn view(app: &App, pane: &RowId, width: f32, k: &Kit) -> Option<El> {
+    let store = &app[&STORE];
     let mut groups = store.groups().iter();
     let (group, main) = groups.find_map(|group| Some((group, session_in(&group.tops, pane)?)))?;
     if store.chat(pane).is_some_and(|chat| !chat.asks.is_empty()) {
         return None;
     }
-    let say = |words: String| {
-        text(words)
-            .font(TEXT_XS)
-            .color(p.muted_foreground)
-            .group_color(p.foreground)
+    let todo = app[&CHATS].pages.get(pane).and_then(|page| page.todo.as_ref());
+    line(pane, helpers_at_work(group, main), todo, width, k)
+}
+
+/// The line, no wider than `width`. Where there is no room for all of it, what the agents do is cut first and the name of
+/// the to-do next. The icons and the place in the list stay.
+pub fn line(
+    pane: &RowId,
+    agents: Option<(String, Option<String>)>,
+    todo: Option<&Todo>,
+    width: f32,
+    k: &Kit,
+) -> Option<El> {
+    if agents.is_none() && todo.is_none() {
+        return None;
+    }
+    let p = &k.ext::<Palette>();
+    let quiet = |words: El| words.font(TEXT_XS).color(p.muted_foreground).group_color(p.foreground);
+    let wide = |words: &str| text::measure(words, &[], TEXT_XS, None).0.ceil();
+    let (mark, cut) = (SIZE_ICON_SM + INLINE_GAP, wide("…"));
+    let place = todo.map(|todo| format!("· {}", todo.place)).unwrap_or_default();
+    let kept = todo.map_or(0.0, |_| mark + wide(&place));
+    let gap = if agents.is_some() && todo.is_some() {
+        SPACING_3
+    } else {
+        0.0
     };
-    let helpers = helpers_at_work(group, main).map(|(words, need)| {
-        let need = need.map(|need| text(format!("· {need}")).font(TEXT_XS).color(p.blocked));
+    let room = width - 2.0 * CONTROL_INSET_X - gap - kept;
+    let least = agents.as_ref().map_or(0.0, |_| mark + cut);
+    let agents = agents.map(|(words, need)| {
+        let all = need.iter().fold(words.clone(), |all, need| format!("{all} · {need}"));
+        let need = need.map(|_| Span::new(words.len(), all.len()).color(p.blocked));
+        let said = quiet(rich(all.clone(), need.into_iter().collect())).truncate();
+        let has_words = room >= least;
         part(format!("chat-helpers-{pane}"), &icons::LAYERS, p)
-            .child(row().gap(INLINE_GAP_TIGHT).child(say(words)).children(need))
+            .label(all)
+            .shrink_by(AGENTS_SHRINK)
+            .min_w(if has_words { least } else { SIZE_ICON_SM })
+            .children(has_words.then_some(said))
             .on_press(|app: &mut App| app[&STORE].show_tab(PanelTab::Agents))
     });
-    let todo = app[&CHATS].pages.get(pane).and_then(|page| page.todo.as_ref());
     let todo = todo.map(|todo| {
+        let has_name = room >= least + cut + INLINE_GAP_TIGHT;
+        let name = has_name.then(|| quiet(text(todo.what.clone())).truncate());
         let words = row()
             .gap(INLINE_GAP_TIGHT)
             .shrink()
             .min_w(0.0)
-            .child(say(todo.what.clone()).truncate().shrink().min_w(0.0))
-            .child(say(format!("· {}", todo.place)));
+            .children(name)
+            .child(quiet(text(if has_name { place.clone() } else { todo.place.clone() })));
         let (pane, step) = (pane.to_owned(), todo.clone());
         part(format!("chat-todo-{pane}"), &icons::VIEW_LIST, p)
+            .label(format!("{} {place}", todo.what))
             .shrink()
-            .min_w(0.0)
+            .min_w(kept)
             .child(words)
             .on_press(move |app: &mut App, tx: &mut Tx| show_step(app, &pane, &step.step, step.folded.as_deref(), tx))
     });
-    (helpers.is_some() || todo.is_some()).then(|| {
-        row()
-            .key(format!("chat-progress-{pane}"))
-            .transition(fade())
-            .w_full()
-            .px(CONTROL_INSET_X)
-            .gap(SPACING_3)
-            .children(helpers)
-            .children(todo)
-    })
+    let line = row()
+        .key(format!("chat-progress-{pane}"))
+        .transition(fade())
+        .w_full()
+        .clip_x()
+        .px(CONTROL_INSET_X)
+        .gap(SPACING_3);
+    Some(line.children(agents).children(todo))
 }
 
 /// A quiet part of a line over the field, which keeps the keyboard when it is pressed.

@@ -403,8 +403,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"3 helpers · 2 working\")",
-    "any(.elements[]; .text == \"· 1 needs you\")",
+    "any(.elements[]; .text == \"3 agents · 2 working · 1 needs you\")",
     "any(.elements[]; .key == \"agents\")",
     "any(.elements[]; .key == \"input\" and .focused)"
   ]

@@ -78,6 +78,7 @@ import {
 import { startPlace, startPlaces } from "./start-places.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
+import type { Payload } from "./vibest-api.ts"
 import { launch, linkIssue } from "./vibest-source.ts"
 import { SIGNAL } from "./view-state-slots.ts"
 import { viewState } from "./view-state.ts"
@@ -253,30 +254,16 @@ export const openHandoff = ({ environmentId, sessionId }: SessionRef): void => {
 
 export const takeStartTask = (request: StartRequest): void => setStart({ ...request, task: undefined })
 
-export const startTop = async (
-  request: StartRequest,
-  chosen: { readonly harness: string; readonly agent?: string },
-  prompt: string,
-  issue?: StartIssue,
-): Promise<void> => {
+const launchTop = async (request: StartRequest, payload: Payload<"session.launch">): Promise<SessionRef | null> => {
   const place = startPlace(request)
 
-  if (!place) return
+  if (!place) return null
 
   const attempt = Math.random()
 
   setStart({ ...request, fresh: true, launched: null, attempt })
 
-  const launched = await launch(
-    place.projectId,
-    { ...chosen, runtime: "hc", focus: false, harnessSession: "new", ...(prompt !== "" && { prompt }) },
-    place.environmentId,
-  )
-
-  if (launched !== null && issue) {
-    linkIssue(issue, launched).catch(() => notify({ title: "Couldn't link the session to its issue", level: "error" }))
-  }
-
+  const launched = await launch(place.projectId, payload, place.environmentId)
   const current = startRequest()
 
   if (
@@ -286,6 +273,31 @@ export const startTop = async (
     current.environmentId === launched.environmentId
   )
     setStart({ ...current, launched, attempt: undefined })
+
+  return launched
+}
+
+export const startTop = async (
+  request: StartRequest,
+  chosen: { readonly harness: string; readonly agent?: string },
+  prompt: string,
+  issue?: StartIssue,
+): Promise<void> => {
+  const launched = await launchTop(request, {
+    ...chosen,
+    runtime: "hc",
+    focus: false,
+    harnessSession: "new",
+    ...(prompt !== "" && { prompt }),
+  })
+
+  if (launched !== null && issue) {
+    linkIssue(issue, launched).catch(() => notify({ title: "Couldn't link the session to its issue", level: "error" }))
+  }
+}
+
+export const resumeTop = async (request: StartRequest, sessionId: string): Promise<void> => {
+  await launchTop(request, { sessionId, runtime: "hc", focus: false })
 }
 
 const paneOf = (terminal: string): PaneInfo | undefined => panes().find((p) => p.terminal === terminal)
