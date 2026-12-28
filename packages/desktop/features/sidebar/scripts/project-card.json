@@ -15,6 +15,6 @@
   "expect": [
     "any(.elements[]; .text == \"/work/cards\")",
     "all(.elements[]; .text != \"/work/focus\")",
-    "[.elements[] | select(.rect[0] > 260 and .rect[0] < 560 and (.text // \"\" | test(\"^(cards|This .*|New session)$\"))) | .rect[0]] | length == 3 and (unique | length) == 1"
+    "[.elements[] | select(.rect[0] > 260 and .rect[0] < 560 and (.text // \"\" | test(\"^(cards|This .*)$\"))) | .rect[0]] | length == 2 and (unique | length) == 1"
   ]
 }

@@ -41,6 +41,6 @@
   "expect": [
     "any(.elements[]; .key == \"attention\" and .itemSelected)",
     "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")",
-    "any(.elements[]; .key == \"start-with-task\")"
+    "any(.elements[]; .key == \"new-session-menu-github.com/acme/vibest-menu\")"
   ]
 }
