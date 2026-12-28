@@ -121,21 +121,29 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
     let home = store.cores().home().unwrap_or_default();
     let folder = here.map(|member| short_path(&member.project.project.directory, &home.to_string_lossy()));
     let quiet = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground).truncate();
+    let words = row()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .gap(INLINE_GAP)
+        .items_baseline()
+        .child(text(group.label.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground))
+        .children(group.machine.as_deref().map(quiet))
+        .children(folder.map(|folder| quiet(&folder).grow(1.0).shrink().min_w(0.0)));
+    let tile = project_tile(
+        app,
+        &group.name,
+        store.project_color(group),
+        store.favicon(group),
+        SIZE_TILE,
+    );
     row()
         .w_full()
         .pb(INLINE_GAP_TIGHT)
         .gap(INLINE_GAP)
         .center_y()
-        .child(project_tile(
-            app,
-            &group.name,
-            store.project_color(group),
-            store.favicon(group),
-            SIZE_TILE,
-        ))
-        .child(text(group.label.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground))
-        .children(group.machine.as_deref().map(quiet))
-        .children(folder.map(|folder| quiet(&folder).grow(1.0).shrink().min_w(0.0)))
+        .child(tile)
+        .child(words)
 }
 
 /// A button that says what is chosen and opens the menu to choose another.
