@@ -25,7 +25,7 @@ pub struct IssueSearch {
     here: Option<IssuesView>,
     /// How many times more of a group was asked for.
     more: HashMap<IssueStatus, usize>,
-    /// The groups a click opened or folded during this search; those without one are the project's.
+    /// The groups a click opened or folded while the list is narrowed; else they are the project's.
     flipped: HashSet<String>,
     /// The words and the statuses the other projects were left with.
     left: HashMap<(String, String), (String, HashSet<IssueStatus>)>,
@@ -76,17 +76,17 @@ impl IssueSearch {
     }
 
     pub fn filter(&self, columns: usize, panel: &PanelState) -> IssueFilter {
-        let query = self.query.trim().to_string();
-        IssueFilter {
-            flipped: match query.is_empty() {
-                true => panel.flipped.iter().cloned().collect(),
-                false => self.flipped.clone(),
-            },
-            query,
+        let mut filter = IssueFilter {
+            flipped: self.flipped.clone(),
+            query: self.query.trim().to_string(),
             statuses: self.statuses.clone(),
             view: self.view(columns, panel),
             more: self.more.clone(),
+        };
+        if !filter.is_narrowed() {
+            filter.flipped = panel.flipped.iter().cloned().collect();
         }
+        filter
     }
 
     pub fn search(&mut self, query: &str) {
@@ -100,6 +100,7 @@ impl IssueSearch {
         if !self.statuses.remove(&status) {
             self.statuses.insert(status);
         }
+        self.flipped.clear();
         self.hit = 0;
         self.first = 0;
     }
@@ -120,10 +121,11 @@ impl IssueSearch {
         self.first = self.first.clamp(earliest, at);
     }
 
-    /// Folds or opens a group: during a search for as long as that lasts, else for the project.
+    /// Folds or opens a group: of a narrowed list for as long as that lasts, else for the project.
     pub fn toggle(&mut self, status: IssueStatus, panel: &mut PanelState) {
-        let key = self.filter(self.columns, panel).key(status);
-        if !self.query.trim().is_empty() {
+        let filter = self.filter(self.columns, panel);
+        let key = filter.key(status);
+        if filter.is_narrowed() {
             if !self.flipped.remove(&key) {
                 self.flipped.insert(key);
             }

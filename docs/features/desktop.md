@@ -233,10 +233,11 @@ item in Attention.
 
 Attention lists what waits for you in this project, on all its machines: its icon and its number stand beside Overview.
 It is the page [Attention](#attention-and-automation) for one project, with the same items, agents and answers. In a
-narrow panel a click shows the item in place of the list, with a button that leads back; from 720 points on both stand
-side by side. After an answer the list is there again. What you wrote and did not send is there in both places. The same
-goes for an agent whose conversation stands beside it: answer it there, and what you wrote here is not lost. A project
-whose panel was arranged before there was this tab gets it once.
+narrow panel a click shows the item in place of the list, with a button that leads back, and a single item is shown at
+once; from 720 points on both stand side by side. After an answer the list is there again, unless only one is left. What
+you wrote and did not send is there in both places. The same goes for an agent whose conversation stands beside it:
+answer it there, and what you wrote here is not lost. A project whose panel was arranged before there was this tab gets
+it once.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
@@ -247,11 +248,12 @@ The second line of a card names the agent's issues, the open ones first and the 
 the rest; then its branch, cut with "…" or left out where little room is left; and always its computer when that is another.
 
 Issues shows a list by status in a narrow panel and a board where three whole columns fit; a button changes between them
-from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and a
-click brings one back. In each status an issue whose agent needs you or failed comes first, then the one that changed last.
-A card or row has the whole title up to three lines, the agents that work, need you or failed, how many files and links
-there are, and a pull request with its state. The search finds an issue by its number, its title, the path of a file, the
-number of a pull request and the name of an agent that is not archived.
+from two columns on. Columns that are out of sight, and Done and Canceled, stand above the board with their number, and
+a click brings one back. A search or a filter by status shows what it finds, in those two as well. In each status an
+issue whose agent needs you or failed comes first, then the one that changed last. A card or row has the whole title up
+to three lines, the agents that work, need you or failed, how many files and links there are, and a pull request with
+its state. The search finds an issue by its number, its title, the path of a file, the number of a pull request and the
+name of an agent that is not archived.
 
 A click opens the issue in a tab of its own, a preview as a file is, with every agent, file, pull request and link, each to
 be opened from there but an archived agent; the agents that ended are folded. An issue on an agent and in Attention leads
@@ -274,12 +276,13 @@ drag puts a file into a terminal or the Finder. Library shows the files that age
 folder of vibest, the newest five on top.
 
 Changes shows what is staged, unstaged and committed on a branch or in a worktree, and follows the terminal that has the
-keyboard. The files stand beside the change, as in Files: a drag on the edge makes their list wider, and a button hides
-it. Long lines wrap here and in a pull request. When the pane is too narrow for code beside the line numbers, a scroll
-bar shows how far the lines go to the right. A change shows its lines with colours, hidden ones open with a click, and a
-file can be marked as seen. A picture shows as it is now. What is staged is committed with a message. Comments on lines
-go in one message to the agent whose changes are open; once sent, their list folds to one line with their number. When git
-refuses something, the page says what git said.
+keyboard. Its branch opens a menu of the others, where there is one to choose. The files stand beside the change, as in
+Files: a drag on the edge makes their list wider, and a button hides it. Long lines wrap here and in a pull request.
+When the pane is too narrow for code beside the line numbers, a scroll bar shows how far the lines go to the right. A
+change shows its lines with colours, hidden ones open with a click, and a file can be marked as seen. A picture shows as
+it is now. What is staged is committed with a message. Comments on lines go in one message to the agent whose changes
+are open; once sent, their list folds to one line with their number. When git refuses something, the page says what git
+said.
 
 A second button has the agent of the changes finish them, with its own texts: "Commit, push and open a pull request", and
 "Commit and push" once the branch has one. Without changes it says "Push and open a pull request" or "Push", and shows the

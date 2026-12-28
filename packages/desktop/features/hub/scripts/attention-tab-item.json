@@ -182,11 +182,10 @@
   "expect": [
     "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
     "any(.elements[]; .key == \"attention-back\")",
-    "any(.elements[]; .key == \"attention-open-att_000000000002FixtureFixture\")",
+    "all(.elements[]; .key != \"attention-open-att_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-note\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-change\")",
     "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")",
-    "all(.elements[]; .key != \"ask-att_000000000003FixtureFixture\")",
-    "(first(.elements[] | select(.key == \"attention-back\") | .rect[0])) < (first(.elements[] | select(.key == \"attention-open-att_000000000002FixtureFixture\") | .rect[0]))"
+    "all(.elements[]; .key != \"ask-att_000000000003FixtureFixture\")"
   ]
 }

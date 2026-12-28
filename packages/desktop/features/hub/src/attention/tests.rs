@@ -256,7 +256,7 @@ async fn leaving_the_page_lets_go_of_a_request_it_said_was_closed() {
 }
 
 #[tokio::test]
-async fn the_tab_of_a_project_has_the_form_of_the_page_and_shows_its_list_after_an_answer() {
+async fn the_tab_of_a_project_has_the_form_of_the_page_and_shows_the_single_request_left_after_an_answer() {
     let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
     let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
     let vibestd = focus();
@@ -277,9 +277,14 @@ async fn the_tab_of_a_project_has_the_form_of_the_page_and_shows_its_list_after_
     assert!(shown.choices[&tab].is_open);
     assert_eq!(reply(&shown, &key), "Use main.");
 
+    // The way back holds only until a request is opened again.
+    shown.back();
+    shown.follow(&store);
+    shown.select(tab.clone(), key.clone());
+    shown.follow(&store);
     shown.forms.remove(&key);
     store.answered(key);
     shown.follow(&store);
     assert_eq!(shown.current(), Some(&other));
-    assert!(!shown.choices[&tab].is_open);
+    assert!(shown.choices[&tab].is_open);
 }

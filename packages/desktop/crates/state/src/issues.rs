@@ -370,9 +370,15 @@ impl IssueFilter {
         }
     }
 
-    /// Whether a status's group is folded: one that is over is, except in a search, and a click turns it round.
+    /// Whether the person looks for something, with words or with statuses: what is found is shown, and what a click folds
+    /// then does not stay with the project.
+    pub fn is_narrowed(&self) -> bool {
+        !self.query.is_empty() || !self.statuses.is_empty()
+    }
+
+    /// Whether a status's group is folded: one that is over is, unless the list is narrowed, and a click turns it round.
     fn folds(&self, status: IssueStatus) -> bool {
-        (self.query.is_empty() && is_closed_issue(status)) != self.flipped.contains(&self.key(status))
+        (!self.is_narrowed() && is_closed_issue(status)) != self.flipped.contains(&self.key(status))
     }
 }
 
