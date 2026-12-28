@@ -1,6 +1,8 @@
 import { AttentionStore } from "@vibest/core/attention/store"
 import { AttentionUi } from "@vibest/core/attention/ui"
 import { Automation, AutomationStore } from "@vibest/core/automation"
+import { BotHome } from "@vibest/core/bot/home"
+import { BotRuntime } from "@vibest/core/bot/runtime"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
@@ -128,6 +130,8 @@ export const services = LayerNode.group([
   Update.node,
   Session.node,
   Integration.node,
+  BotHome.node,
+  BotRuntime.node,
   Inbound.node,
   SessionLaunch.node,
   Load.node,

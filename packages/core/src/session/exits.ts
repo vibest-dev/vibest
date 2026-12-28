@@ -2,7 +2,15 @@ import { sessionLabel, type SessionId } from "@vibest/schema/id"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
 
-import { type SessionRow, harnessIdOf, runtimeOf, terminalOf, exitedAt, executionStateOf } from "../database/rows.ts"
+import {
+  type SessionRow,
+  harnessIdOf,
+  runtimeOf,
+  terminalOf,
+  exitedAt,
+  executionStateOf,
+  isBot,
+} from "../database/rows.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import type { Runtime } from "../runtime/registry.ts"
@@ -18,7 +26,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
-  const { notice, closeWithNotice, recount } = yield* Launcher.Service
+  const { notice, closeWithNotice, inherited, recount } = yield* Launcher.Service
   const screen = yield* Screen.Service
 
   const lastScreen = (h: Runtime, session: SessionRow, execution: number | undefined) =>
@@ -68,6 +76,19 @@ export const make = Effect.gen(function* () {
     const taken = yield* inboxStore.claimed(session.id)
 
     if (taken.length > 0) yield* inboxStore.returnClaimed(session.id, taken)
+    const process = session.process?.id
+
+    const endedWithVibestd =
+      isBot(session) &&
+      process !== undefined &&
+      inherited(session.id, process) &&
+      (yield* sessionStore.executionTaken(session.id))
+
+    if (endedWithVibestd) {
+      yield* sessionStore.endProcess(session.id, "restart", process)
+
+      return
+    }
 
     if (announce) yield* announceExit(h, session, execution)
 

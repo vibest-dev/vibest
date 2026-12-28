@@ -5,7 +5,7 @@ import { Context, Duration, Effect, Layer, Schedule, Schema } from "effect"
 
 import { App } from "../app.ts"
 import { Bus } from "../bus.ts"
-import { archived, executionStateOf, exitedAt, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
+import { archived, executionStateOf, exitedAt, isBot, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
 import { Dispatch } from "../dispatch/dispatch.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import { InboxStore } from "../inbox/store.ts"
@@ -72,6 +72,7 @@ export const make = Effect.gen(function* () {
         (row) =>
           (all || (pulls(harnesses.find(row.choice.harness)) && !current(row.process?.integration ?? undefined))) &&
           !archived(row) &&
+          !isBot(row) &&
           exitedAt(row) === null &&
           (row.process?.placedAt ?? null) !== null &&
           terminalOf(row) !== null,
