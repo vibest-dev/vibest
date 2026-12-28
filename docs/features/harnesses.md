@@ -68,7 +68,7 @@ Without any config, `vibest harness ls` lists all five integrations. A binary mi
 its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
 ([D2](server.md#d2-starting-the-server)); on the first miss Vibest reads it again and keeps it. A lookup by name, such as `vibest harness models <harness>` or the start of a session, reads it again
 when the harness is missing, too old or does not start ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)), and looks once more: a new
-install, or the newer Node.js a harness needs, works without restarting vibestd, and the harness opens with the `PATH` it was checked with. So does bare `vibest` once before it says that no coding agent can start (S69). Remove a definition with `-vibest.harness-<id>` in `plugins`.
+install, or the newer Node.js a harness needs, works without restarting vibestd, and the harness opens with the `PATH` it was checked with; once that `PATH` has changed, its version is read again. `vibest harness ls` and `vibest doctor` read the `PATH` again in the same three cases, bare `vibest` once before it says that no coding agent can start (S69). Remove a definition with `-vibest.harness-<id>` in `plugins`.
 
 ## H9. Antigravity (agy)
 

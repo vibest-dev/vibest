@@ -177,6 +177,26 @@ describe("harness lookup", () => {
     }).pipe(Effect.provide(w.layer))
   })
 
+  it.effect("looks again at a harness that started once the login shell's PATH has another Node.js", () => {
+    const w = world([{ ...late, id: "absent", binary: "absent" }, late])
+    w.install("/usr/bin")
+    w.loginPath("/usr/bin:/bin")
+    w.answer((_, path) =>
+      path.startsWith("/old/bin:") ? { stderr: "Node.js v18.19.1\n", exitCode: 1 } : { stdout: "late 1.2.0\n" },
+    )
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      yield* startable("late", null)
+
+      w.loginPath("/old/bin:/usr/bin:/bin")
+      yield* harnessGet("absent")
+      assert.strictEqual(yield* harness.path, "/old/bin:/usr/bin:/bin")
+      assert.strictEqual(yield* harness.pathOf("late"), "/usr/bin:/bin", "it opens with the PATH it was checked with")
+      assert.strictEqual((yield* harnessList)[1]!.status.type, "outdated")
+    }).pipe(Effect.provide(w.layer))
+  })
+
   it.effect("answers another variable of the login shell from the one start that read its PATH", () => {
     const w = world()
     w.loginVariable("CLAUDE_CONFIG_DIR=/home/work = claude")

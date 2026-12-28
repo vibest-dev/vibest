@@ -205,6 +205,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) => {
     available: (id) => Effect.succeed(onPath(id)),
     lookUp: check,
     path: Effect.succeed(options.path ?? "/usr/bin:/bin"),
+    pathOf: () => Effect.succeed(options.path ?? "/usr/bin:/bin"),
     loginEnv: () => Effect.succeed(undefined),
     plugin: (id) =>
       (options.hooked ?? (options.harnesses ?? HARNESSES).map((h) => h.id)).includes(id)

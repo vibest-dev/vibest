@@ -123,6 +123,7 @@ export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
   readonly lookUp: (id: string) => Effect.Effect<Checked>
   readonly path: Effect.Effect<string>
+  readonly pathOf: (id: string) => Effect.Effect<string>
   readonly loginEnv: (name: string) => Effect.Effect<string | undefined>
   readonly check: (id: string) => Effect.Effect<Checked>
   readonly upgrade: (id: string, status: HarnessStatus) => Effect.Effect<HarnessUpgradePlan | undefined>
@@ -382,14 +383,14 @@ export const make = Effect.gen(function* () {
       return `${found}:${mtime ?? ""}`
     })
 
-  const current = new Map<string, { readonly stamp: string; readonly version: string }>()
+  const current = new Map<string, { readonly stamp: string; readonly path: string; readonly version: string }>()
 
   const versions = yield* Cache.makeWith(
-    (binary: string) =>
+    ([binary, dirs]: readonly [binary: string, dirs: string]) =>
       Host.capture(binary, ["--version"], {
         stdin: "ignore",
         cwd: userHome,
-        env: { HOME: userHome, PATH: runPath },
+        env: { HOME: userHome, PATH: dirs },
         extendEnv: true,
         timeout: VERSION_TIMEOUT,
       }).pipe(
@@ -407,15 +408,17 @@ export const make = Effect.gen(function* () {
     const stamp = yield* stampOf(definition.binary)
 
     if (stamp === "") return MISSING
+    const dirs = runPath
     const binary = stamp.slice(0, stamp.lastIndexOf(":"))
     const known = current.get(id)
 
-    if (known?.stamp === stamp) return { onPath: true, version: known.version, fails: false }
+    if (known?.stamp === stamp && known.path === dirs) return { onPath: true, version: known.version, fails: false }
     current.delete(id)
-    const found = yield* Cache.get(versions, binary)
+    const found = yield* Cache.get(versions, [binary, dirs])
     const { version } = found
 
-    if (version !== undefined && !isOutdated(version, definition.version?.min)) current.set(id, { stamp, version })
+    if (version !== undefined && !isOutdated(version, definition.version?.min))
+      current.set(id, { stamp, path: dirs, version })
 
     return { onPath: true, ...found }
   })
@@ -435,7 +438,7 @@ export const make = Effect.gen(function* () {
     if (version?.node === undefined) return false
     const node = yield* located("node")
 
-    return node !== undefined && isOutdated((yield* Cache.get(versions, node)).version, version.node)
+    return node !== undefined && isOutdated((yield* Cache.get(versions, [node, runPath])).version, version.node)
   })
 
   const upgrade = Effect.fn("Harness.upgrade")(function* (id: string, status: HarnessStatus) {
@@ -514,6 +517,7 @@ export const make = Effect.gen(function* () {
     ),
     lookUp,
     path: Effect.sync(() => runPath),
+    pathOf: (id) => Effect.sync(() => current.get(id)?.path ?? runPath),
     loginEnv,
     check,
     upgrade,

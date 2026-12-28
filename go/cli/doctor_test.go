@@ -269,6 +269,7 @@ func TestDoctorQueriesServerFormatsAllSectionsAndExits1OnIssues(t *testing.T) {
 	routes := map[string]string{
 		"GET /api/server/ping":                                      `{"protocol":` + sock.Protocol + `,"version":"` + version + `","pid":7777,"instance":"inst_doc","capabilities":{"agents":true},"update":{"checked":1,"latest":"99.0.0","checking":false}}`,
 		"GET /api/harness":                                          `{"data":[{"harnessId":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"harnessId":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run vibest harness upgrade pi","update":["vibest","harness","upgrade","pi"]},"listing":{"type":"pending"}},{"harnessId":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no_list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}},{"harnessId":"agy","binary":"agy","status":{"type":"missing","message":"agy is not on PATH"},"listing":{"type":"pending"}}],"cursor":{}}`,
+		"GET /api/harness/pi":                                       "{}",
 		"GET /api/harness/claude/model":                             `{"data":[{"modelId":"sonnet","name":"Sonnet","default":true}],"cursor":{}}`,
 		"POST /api/experimental/runtime/doctor":                     `{"data":[{"runtime":"hc","status":"online","name":"herdr-core 0.1.22","checks":[]},{"runtime":"rex","status":"offline","reason":"no answer","name":"rex","checks":[{"ok":false,"message":"no Rex server answers","fix":"open Rex"}]}],"cursor":{}}`,
 		"GET /api/experimental/server/concurrency":                  `{"max":3,"problems":["rules with harness or agent are not supported yet; it is not applied"],"unsupported":[]}`,
@@ -450,6 +451,27 @@ func TestDoctorCountsMissingHarnessesAsOneIssueUntilOneIsInstalled(t *testing.T)
 		}
 		if len(report.Issues) != 1 || report.Issues[0] != c.issue {
 			t.Fatalf("%+v", report.Issues)
+		}
+	}
+}
+
+func TestDoctorSeesAHarnessThatOnlyANewLoginPathHas(t *testing.T) {
+	const listing = `,"listing":{"type":"listed","listedAt":1}}],"cursor":{}}`
+	for _, before := range []string{notOnPath, outdated} {
+		pi := before
+		client := userClient(startScriptedServer(t, testkit.TempDir(t), func(_, path, _ string) (int, string) {
+			switch path {
+			case "/api/harness/pi":
+				pi = available
+			case "/api/harness/pi/model":
+				return 200, `{"data":[{"modelId":"m","name":"M","default":true}],"cursor":{}}`
+			}
+			return 200, `{"data":[{"harnessId":"pi","binary":"pi","status":` + pi + listing
+		}))
+		report := newDoctorReport(unitHome)
+		report.checkHarnesses(client, nil, true)
+		if got := strings.Join(report.harnessLines, "\n"); got != "- pi: ready (1 model, default m)" {
+			t.Fatal(got)
 		}
 	}
 }
