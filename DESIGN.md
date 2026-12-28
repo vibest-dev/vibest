@@ -360,8 +360,9 @@ The steps of `spacing`, and nothing between them.
 - The pane frame (`pane.frame`) is `1` between panes and around the window. Its resize handle spans `2` across the gap.
   Sidebar rows and cards leave `1.5` on both sides. What stands in a pane begins `2` from its edge; words, and all of a page to
   read, begin `4`.
-- `1` between icon buttons, tabs, and rows with a fill; `2` between buttons with words, between an icon or a box and its words,
-  and between cards; `4` between parts, `6` between groups of a page.
+- `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
+  icon or a box and its words, and between cards side by side; `4` between parts, `6` between groups of a page. Buttons with
+  words that have no room go to the next line whole.
 - A page of one thing, such as an issue, a pull request or a run, begins with a bar as high as `toolbar`; its title and the facts
   about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
@@ -430,8 +431,8 @@ the 50 % that Rune's kit fixes.
   `xs`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
-- **Card.** `card` with a line, no shadow. The heading over it begins where its words do, not at its line. Cards in a column stand `1` from it and from each other. In the chat its words begin `3`
-  from the line at the sides, as in a field.
+- **Card.** `card` with a line, no shadow. The heading over it begins where its words do, not at its line. In a column
+  it stands `1` from the edges. In the chat its words begin `3` from the line at the sides, as in a field.
 - **Badge.** Tint and word of one colour, optional icon. The state of an agent is a coloured word without a ground.
 - **Key cap.** On `accent`, without a line.
 - **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a

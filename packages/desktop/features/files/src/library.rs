@@ -20,8 +20,8 @@ use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{chevron, file_badge, file_glyph, icon_button, icon_place, list_row, unread_tone};
 use vibest_ui::style::{
-    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SPACING_3, SPACING_4,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SPACING_3,
+    SPACING_4, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -106,7 +106,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         row()
             .key("library-recent")
             .w_full()
-            .gap(SPACING_3)
+            .gap(GAP)
             .pb(INLINE_GAP)
             .scroll_x()
             .children(cards)
