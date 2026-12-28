@@ -135,14 +135,12 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
     };
     let list = column("list", col().gap(SECTION_GAP).children(list));
     // The words of the rows stand on the line of the page, their ground around them.
-    let list = match detail {
-        None => list.grow(1.0).shrink().mx(-LIST_ROW_PADDING),
-        Some(_) => list.w(LIST_WIDTH).ml(-LIST_ROW_PADDING),
+    let (list, both) = match detail {
+        None => (list.grow(1.0).shrink(), row().mx(-LIST_ROW_PADDING)),
+        Some(_) => (list.w(LIST_WIDTH), row().ml(-LIST_ROW_PADDING)),
     };
     let detail = detail.map(|detail| column("detail", readable(col().child(detail))).grow(1.0).shrink());
-    row()
-        .w_full()
-        .grow(1.0)
+    both.grow(1.0)
         .shrink()
         .min_h(0.0)
         .gap(PART_GAP)

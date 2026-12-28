@@ -90,6 +90,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         let says = text(says).font(TEXT_XS).color(tone).wrap().w_full();
         says.key("start-says")
     });
+    // The words of its buttons stand on the line of the page, their ground around them.
     let choices = row()
         .ml(-BUTTON_XS_PADDING)
         .gap(INLINE_GAP_TIGHT)
@@ -97,10 +98,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         .children(role_picker(app, group, &k))
         .children(machine_picker(app, group, at, &k));
     let chats = app[&PANES].chats;
-    let page = col().px(SPACING_4).center().child(
+    let page = col().px(SPACING_4 - BUTTON_XS_PADDING).center().child(
         col()
             .w_full()
-            .max_w(SIZE_READ)
+            .max_w(SIZE_READ + 2.0 * BUTTON_XS_PADDING)
+            .px(BUTTON_XS_PADDING)
             .gap(INLINE_GAP)
             .child(heading(app, group, at, &p))
             .children(chats.map(|chats| (chats.task)(app, cx, &key)))

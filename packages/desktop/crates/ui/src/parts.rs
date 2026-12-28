@@ -412,21 +412,22 @@ pub fn themed(color: ThemeColor, p: &Palette) -> Color {
     }
 }
 
-/// A file's kind before its name: its letters, or a sign for a picture and for settings.
+/// As wide as the letters of a Markdown file, the widest there are.
+const FILE_MARK: f32 = 19.0;
+
+/// A file's kind before its name: its letters, or a sign for a picture and for settings. It takes the place of an icon,
+/// out of which the widest letters reach on both sides.
 pub fn file_glyph(path: &str, p: &Palette) -> El {
     let visual = file_visual(path);
+    let room = row().w(FILE_MARK).mx((SIZE_ICON - FILE_MARK) / 2.0).center();
     let color = themed(visual.color, p);
-    icon_place(match (visual.kind, visual.badge) {
+    room.child(match (visual.kind, visual.badge) {
         (FileVisualKind::File, _) => icon(&icons::FILE, SIZE_ICON_SM).color(p.muted_foreground),
         (_, None) => icon(&icons::IMAGE, SIZE_ICON_SM).color(color),
         (_, Some("CFG")) => icon(&icons::MENU, SIZE_ICON_SM).color(color),
-        // Those of a Markdown file are wider than the place.
-        (_, Some(letters)) => text(letters).font(TEXT_XS_MEDIUM).color(color).shrink_by(0.0),
+        (_, Some(letters)) => text(letters).font(TEXT_XS_MEDIUM).color(color),
     })
 }
-
-/// As wide as the letters of a Markdown file, the widest there are.
-const FILE_MARK: f32 = 19.0;
 
 /// How wide the badges of files are at least, so that the names after them begin in one line.
 const FILE_BADGE: f32 = FILE_MARK + 2.0 * BADGE_PADDING;

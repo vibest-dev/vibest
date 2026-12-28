@@ -86,7 +86,10 @@ impl Cards<'_> {
                 .padding(CARD_PADDING)
                 .gap(SPACING_0_5)
                 .child(
+                    // As wide as the card, for the ground of the button reaches into its padding.
                     row()
+                        .mx(-CARD_PADDING)
+                        .px(CARD_PADDING)
                         .h(TEXT_SM.line_height)
                         .center_y()
                         .gap(INLINE_GAP)
