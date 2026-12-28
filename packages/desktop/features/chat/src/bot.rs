@@ -4,7 +4,7 @@
 
 use rune::{Align, El, Tx, col, text};
 use rune_kit::Kit;
-use vibest_api::types::{SessionIdleOutcome, VibestUiMessage, VibestUiMessageRole as Role};
+use vibest_api::types::{SessionIdleOutcome, SessionInboxItem, VibestUiMessage, VibestUiMessageRole as Role};
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::{App, Slot};
 use vibest_state::bot::{Question, time_above, without_question};
@@ -125,8 +125,10 @@ pub fn rows(chat: &Chat, name: &str, questions: &[Question], writes: bool, now: 
         let key = asked.is_open.then(|| asked.key.clone());
         say(&mut rows, question(asked), Some(asked.at), false, key);
     }
-    // What was sent from another window or a phone and the bot takes next.
-    for waits in chat.waiting.iter().filter(|each| each.failed.is_none()) {
+    // What was sent from another window or a phone and the bot takes next. What an agent or an automation wakes it with is
+    // no message to the person.
+    let is_said = |each: &&SessionInboxItem| each.failed.is_none() && Sender::from(&each.sender) == Sender::Person;
+    for waits in chat.waiting.iter().filter(is_said) {
         let item = Item::Message(Message {
             id: format!("message-{}", waits.id),
             from: Sender::Person,
@@ -356,6 +358,28 @@ mod tests {
                 ("Shall I merge it?", true)
             ]
         );
+    }
+
+    #[test]
+    fn what_wakes_the_bot_is_not_shown_while_it_waits() {
+        let waits = |id: i64, sender: Value, text: &str| {
+            json!({ "id": id, "type": "user", "payload": { "text": text, "files": [] }, "delivery": "queue", "sender": sender,
+                "time": { "created": 1_799_999_000_000_i64 } })
+        };
+        let juno =
+            json!({ "type": "session", "environmentId": "here", "sessionId": ID, "agent": "juno", "title": "Juno" });
+        let mut chat = chat(&[]);
+        chat.take_inbox(vec![
+            serde_json::from_value(waits(95, juno, "Tell the user what happened over night.")).unwrap(),
+            serde_json::from_value(waits(96, json!({ "type": "user" }), "And the shop?")).unwrap(),
+        ]);
+        let said = lines(&chat, false).into_iter().filter_map(|line| match line {
+            Line::Says { item, .. } => Some(*item),
+            _ => None,
+        });
+        let own = said.filter(|item| matches!(item, Item::Message(message) if message.is_on_its_way));
+        let own: Vec<Item> = own.collect();
+        assert!(matches!(own.as_slice(), [Item::Message(message)] if message.text == "And the shop?"));
     }
 
     #[test]

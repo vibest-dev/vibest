@@ -74,7 +74,7 @@ colour, or archives it on every machine it is on. With live sessions it asks fir
 ## Bots
 
 A bot is one conversation above all projects. Bots stand above Pinned and Projects in the sidebar, each with its
-face and name; without one there is no such heading. The row says "Needs you" while the bot waits for an answer, and has a dot
+face and name, in at most a quarter of its height, and then scroll; without one there is no such heading. The row says "Needs you" while the bot waits for an answer, and has a dot
 while something it wrote was not read. A press opens the conversation. It has no terminal and no button for one. Going back
 to a project shows that one as it was left.
 

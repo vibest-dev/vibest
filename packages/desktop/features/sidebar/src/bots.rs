@@ -1,6 +1,6 @@
 //! The bots, above the projects: what is said to them is about all projects.
 
-use rune::{El, Tx, col, el, text};
+use rune::{El, ScrollSpec, Tx, col, el, text};
 use rune_kit::Kit;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::App;
@@ -12,6 +12,8 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::bot_face;
 
 use super::{PAD, RIM, ROW, ROW_GAP, name};
+
+const MOST_OF_THE_SIDEBAR: f32 = 0.25;
 
 pub fn view(app: &App, k: &Kit) -> Option<El> {
     let p = k.ext::<Palette>();
@@ -26,8 +28,10 @@ pub fn view(app: &App, k: &Kit) -> Option<El> {
             .label("Bots")
             .w_full()
             .px(RIM)
+            .max_h_frac(MOST_OF_THE_SIDEBAR)
             .gap(ROW_GAP)
             .pb(INLINE_GAP - ROW_GAP)
+            .scroll(ScrollSpec::default())
             .child(heading)
             .children(bots.iter().filter_map(|bot| bot_row(app, bot, k)))
     })
