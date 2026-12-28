@@ -267,7 +267,7 @@ export default class PanelTabs extends View {
               .child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.foreground)),
           ),
       )
-      .tooltip(label)
+      .map((el) => h_flex().id(`panel-tab-wrap-${tab}`).flex_none().tooltip(title).child(el))
   }
 
   strip(tabs: readonly Element[]): Element {

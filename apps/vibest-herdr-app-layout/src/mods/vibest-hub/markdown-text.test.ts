@@ -37,22 +37,15 @@ describe("code blocks", () => {
 
 describe("plain text", () => {
   it("escapes what Markdown would read as markup", () => {
-    expect(plainSource("Fix *_a_* in <b> #1 \n- x\n")).toBe("Fix \\*\\_a\\_\\* in \\<b\\> \\#1\\\n\\- x")
-    expect(plainSource(" 1. C:\\a & 你好 ")).toBe("1\\. C\\:\\\\a \\& 你好")
+    expect(plainSource("Fix *_a_* in <b> #1\n- x\n")).toBe("Fix \\*\\_a\\_\\* in \\<b\\> \\#1\\\n\\- x")
+    expect(plainSource("1. C:\\a & 你好")).toBe("1\\. C\\:\\\\a \\& 你好")
+    expect(plainSource(F + "\n&#32;")).toBe("\\`\\`\\`\\\n\\&\\#32\\;")
   })
 
-  it("leaves one line with two spaces after a full stop as text", () => {
-    expect(plainSource(" Done.  Go on? ")).toBe("Done\\.  Go on\\?")
-  })
+  it("keeps spaces, tabs and blank lines as text, without a code block", () => {
+    const source = plainSource("\nserver:\r\n  port:  1 \n\n\t- a\tb\n")
 
-  it("puts text whose spaces Markdown would fold in a code block", () => {
-    const text = "Use this config?\nserver:\n  port: 8080"
-
-    expect(codeBlocks(plainSource(text))).toEqual([text])
-    expect(codeBlocks(plainSource("a  b\nc"))).toEqual(["a  b\nc"])
-    expect(codeBlocks(plainSource("a\nb  c"))).toEqual(["a\nb  c"])
-    expect(codeBlocks(plainSource("a\tb"))).toEqual(["a\tb"])
-    expect(codeBlocks(plainSource("  a:\n    b"))).toEqual(["  a:\n    b"])
-    expect(codeBlocks(plainSource("\ta\n" + F))).toEqual(["\ta\n" + F])
+    expect(source).toBe("server\\:\\\n&#32;&#32;port\\:  1&#32;\\\n\\\n&#9;\\- a\tb")
+    expect(codeBlocks(source)).toEqual([])
   })
 })

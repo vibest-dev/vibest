@@ -1,6 +1,5 @@
-import { fenced } from "@vibest/state/automations"
 import type { VibestAttention } from "@vibest/state/project-focus"
-import { h_flex, TextView, v_flex } from "gpui-base"
+import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 
 import { actionPill } from "../../shared/card.ts"
@@ -207,10 +206,12 @@ export const drawnUi = (
           .child(
             ui.closed
               ? frame
+                  .py(INLINE_GAP)
+                  .min_h(FIELD_HEIGHT)
                   .max_h(LONG_FIELD_HEIGHT)
                   .id(at(d.id))
                   .overflow_y_scroll()
-                  .child(TextView.markdown(at(d.id + "-draft"), fenced(words)).selectable(true))
+                  .child(plain(at(d.id + "-draft"), words))
               : d.long
                 ? frame
                     .py(INLINE_GAP)
