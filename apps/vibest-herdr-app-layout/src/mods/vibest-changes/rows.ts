@@ -1,6 +1,13 @@
 import { changeTotals } from "@vibest/state/branch"
 import type { ChangedFile } from "@vibest/state/changed-files"
-import { type FileGroup, type GroupKind, keptSelection } from "@vibest/state/changes"
+import {
+  type FileGroup,
+  type GroupKind,
+  hunkLines,
+  keptSelection,
+  newFileLines,
+  shownLines,
+} from "@vibest/state/changes"
 
 export interface GroupRow {
   readonly group: FileGroup
@@ -18,12 +25,22 @@ export type ChangeRow = GroupRow | FileRow
 export const changeRowKey = (row: ChangeRow): string =>
   "group" in row ? row.group.kind : `${row.kind}:${row.file.path}`
 
-export const keptFile = (groups: readonly FileGroup[], open: FileRow | null): FileRow | null => {
+export const keptFile = (
+  groups: readonly FileGroup[],
+  open: { readonly kind: GroupKind; readonly file: Pick<ChangedFile, "path"> } | null,
+): FileRow | null => {
   const kept = keptSelection(groups, open && { group: open.kind, path: open.file.path })
   const file = groups.find((g) => g.kind === kept?.group)?.files.find((f) => f.path === kept?.path)
 
   return kept && file ? { kind: kept.group, file } : null
 }
+
+export const rowLines = async (
+  { file }: FileRow,
+  readFile: () => Promise<string | null>,
+  readDiff: () => Promise<string>,
+): Promise<string[]> =>
+  shownLines(file.fresh ? newFileLines(await readFile()) : hunkLines(await readDiff(), file.binary))
 
 export const changeRows = (groups: readonly FileGroup[], folded: ReadonlySet<GroupKind>): readonly ChangeRow[] =>
   groups.flatMap((group): ChangeRow[] => {

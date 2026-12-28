@@ -1,22 +1,13 @@
 import type { ChangedFile } from "@vibest/state/changed-files"
 import type { BranchOption, Diff, GroupKind } from "@vibest/state/changes"
-import {
-  Checkbox,
-  h_flex,
-  h_resizable,
-  Popover,
-  resizable_panel,
-  Textarea,
-  type TextareaState,
-  v_flex,
-} from "gpui-base"
+import { Checkbox, h_flex, h_resizable, Popover, resizable_panel, type TextareaState, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { actionPill, chevron } from "../../shared/card.ts"
 import { fileLine, lineCounts } from "../../shared/changed-file.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
-import { diffView } from "../../shared/diff-view.ts"
+import { type DiffLines, diffView } from "../../shared/diff-view.ts"
 import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { menuLabel, menuRow, menuSeparator } from "../../shared/menu.ts"
 import type { RowList } from "../../shared/row-list.ts"
@@ -24,13 +15,13 @@ import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_Y,
-  CLEAR,
   CONTROL_INSET_X,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
+import { type CommentsUi, commentsView, hasComments, textBox } from "./comments-view.ts"
 import { LIST_MIN_W } from "./list-room.ts"
 import type { ChangeRow, FileRow, GroupRow } from "./rows.ts"
 
@@ -52,6 +43,8 @@ export interface ChangesUi {
   readonly noBase: boolean
   readonly open: FileRow | null
   readonly diff: Diff
+  readonly lines: DiffLines
+  readonly comments: CommentsUi
   readonly listShown: boolean
   readonly list: { readonly size: number; readonly max: number }
   readonly resize: (width: number, cx: Context) => void
@@ -261,7 +254,7 @@ const openDiff = (t: Theme, ui: ChangesUi): Element => {
     .size_full()
     .min_w(0)
     .when(file !== undefined, (el) => el.child(fileHeader(t, file!)))
-    .child(diffView(t, `changes-diff-${ui.open?.kind}-${file?.path}`, ui.diff))
+    .child(diffView(t, `changes-diff-${ui.open?.kind}-${file?.path}`, ui.diff, ui.lines))
 }
 
 const commitLabel = (ui: ChangesUi): string => {
@@ -274,26 +267,7 @@ const commitBox = (t: Theme, ui: ChangesUi): Element =>
   h_flex()
     .gap(INLINE_GAP)
     .items_center()
-    .child(
-      div()
-        .flex_1()
-        .min_w(0)
-        .px(CONTROL_INSET_X)
-        .py(INLINE_GAP_TIGHT)
-        .rounded(RADIUS)
-        .border_1()
-        .border_color(t.border)
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(
-          Textarea.new(ui.message)
-            .accessibility_label("Commit message")
-            .w_full()
-            .border_0()
-            .bg(CLEAR)
-            .text_size(BODY)
-            .text_color(t.foreground),
-        ),
-    )
+    .child(textBox(t, ui.message, "Commit message"))
     .child(
       actionPill(
         t,
@@ -325,6 +299,7 @@ const foot = (t: Theme, ui: ChangesUi): Element =>
     .py(CARD_INSET_Y)
     .border_t(1)
     .border_color(t.border)
+    .when(hasComments(ui.comments), (el) => el.child(commentsView(t, ui.comments)))
     .when(ui.refused !== null, (el) => el.child(commitRefused(t, ui.refused!)))
     .when(ui.toCommit !== null, (el) => el.child(commitBox(t, ui)))
     .when(ui.next !== null, (el) => {
@@ -408,5 +383,5 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
       ),
     )
     .when(hasFiles && !ui.listShown, (el) => el.child(div().flex_1().min_h(0).size_full().child(openDiff(t, ui))))
-    .when(ui.toCommit !== null || ui.next !== null, (el) => el.child(foot(t, ui)))
+    .when(hasComments(ui.comments) || ui.toCommit !== null || ui.next !== null, (el) => el.child(foot(t, ui)))
 }

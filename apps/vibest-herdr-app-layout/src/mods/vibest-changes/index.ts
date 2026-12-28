@@ -6,7 +6,6 @@ import {
   fileGroups,
   filesToCommit,
   type GroupKind,
-  hunkLines,
   newFileLines,
   nextTarget,
   type RepositoryBranches,
@@ -15,29 +14,34 @@ import {
   shownLines,
   type Target,
 } from "@vibest/state/changes"
+import { type Comment, type FileDiff, lineLabel, reviewed, reviewKey } from "@vibest/state/comments"
 import { baseName, type BranchPull, type ChangesNext, changesNext } from "@vibest/state/finish"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { githubRepositories } from "@vibest/state/github-pull"
 import { branchTask } from "@vibest/state/start"
+import type { VibestSession } from "@vibest/state/vibest-model"
 import { type OwnerSession, parseWorktrees, type Place } from "@vibest/state/worktrees"
 import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } from "herdr"
 
-import { ASKED, Errands } from "../../shared/errands.ts"
+import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
 import { git, READ, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
 import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { RowList } from "../../shared/row-list.ts"
-import { startWithTask } from "../../shared/session-ui.ts"
+import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
+import { sendMessage, SharedVibestState, worktreeOwners } from "../../shared/vibest-source.ts"
 import { worktreePlace } from "../../shared/worktree-place.ts"
+import { Commenting } from "./commenting.ts"
+import type { CommentsUi } from "./comments-view.ts"
 import { commitRefusal } from "./commit.ts"
 import { ListFold, listRoom } from "./list-room.ts"
-import { type ChangeRow, changeRowKey, changeRows, type FileRow, keptFile } from "./rows.ts"
+import { type ChangeRow, changeRowKey, changeRows, type FileRow, keptFile, rowLines } from "./rows.ts"
+import { sendRefusal } from "./send-comments.ts"
 import { changesView } from "./view.ts"
 
 const CHILD = "changes"
@@ -88,6 +92,7 @@ export default class Changes extends View {
   open: FileRow | null = null
   base: string | null = null
   diff: Diff = diffOf([])
+  commenting: Commenting
   folded = new Set<GroupKind>()
   loading = false
   error: string | null = null
@@ -111,14 +116,9 @@ export default class Changes extends View {
     this.message.on("submit", (e, submitted) => {
       if (!e.shift) this.commit(submitted)
     })
-    this.message.on("focus", () => {
-      this.writing = true
-      setPanelFocus(CHILD, true)
-    })
-    this.message.on("blur", () => {
-      this.writing = false
-      setPanelFocus(CHILD, this.rowList.focused)
-    })
+    this.message.on("focus", () => this.typing(true))
+    this.message.on("blur", () => this.typing(false))
+    this.commenting = new Commenting((on) => this.typing(on))
 
     if (checking()) return
 
@@ -127,9 +127,15 @@ export default class Changes extends View {
     })
   }
 
+  typing(on: boolean): void {
+    this.writing = on
+    setPanelFocus(CHILD, on || this.rowList.focused)
+  }
+
   close(): void {
     this.unwatch()
     this.message.release()
+    this.commenting.words.release()
     this.rowList.close()
     setPanelFocus(CHILD, false)
   }
@@ -154,6 +160,7 @@ export default class Changes extends View {
     this.unwatch()
     this.lists = []
     this.shown = null
+    this.commenting.show(null)
     this.setGroups([])
     this.open = null
     this.setLines([])
@@ -222,6 +229,7 @@ export default class Changes extends View {
 
         this.lists = lists
         this.shown = { key: branch.key, ...where, commits: commits?.range ?? null, unpushed: unpushed.trim() !== "0" }
+        this.commenting.show(this.reviewKey())
         this.setGroups(
           fileGroups(
             staged,
@@ -268,28 +276,41 @@ export default class Changes extends View {
     return group === "commits" ? (this.shown?.commits ?? []) : []
   }
 
+  readLines({ path, on }: Shown, row: FileRow): Promise<string[]> {
+    return rowLines(
+      row,
+      () => readTextFile(`${path}/${row.file.path}`, { on }),
+      () =>
+        git(path, on, [
+          "diff",
+          ...this.against(row.kind),
+          "--no-ext-diff",
+          "--no-textconv",
+          "--no-color",
+          "--",
+          row.file.path,
+        ]),
+    )
+  }
+
+  fileDiffs(shown: Shown, path: string): Promise<FileDiff[]> {
+    const rows = this.groups.flatMap(({ kind, files }) =>
+      files.filter((file) => file.path === path).map((file) => ({ kind, file })),
+    )
+
+    return Promise.all(rows.map(async (row) => ({ group: row.kind, lines: await this.readLines(shown, row) })))
+  }
+
   async load(open: FileRow, target: Target): Promise<void> {
-    const shown = this.shown
-    const { file } = open
+    if (this.shown === null) return
 
-    if (shown === null) return
+    const lines = await this.readLines(this.shown, open).catch((error) => {
+      if (open.file.fresh) return shownLines(newFileLines(null))
 
-    const lines = file.fresh
-      ? newFileLines(await readTextFile(`${shown.path}/${file.path}`, { on: shown.on }).catch((): null => null))
-      : hunkLines(
-          await git(shown.path, shown.on, [
-            "diff",
-            ...this.against(open.kind),
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-color",
-            "--",
-            file.path,
-          ]),
-          file.binary,
-        )
+      throw error
+    })
 
-    if (this.target === target && this.open === open) this.setLines(shownLines(lines))
+    if (this.target === target && this.open === open) this.setLines(lines)
   }
 
   watch(path: string, on: string | null): void {
@@ -321,6 +342,7 @@ export default class Changes extends View {
   }
 
   setLines(lines: readonly string[]): void {
+    this.commenting.look(this.open && { file: { group: this.open.kind, path: this.open.file.path }, lines })
     this.diff = diffOf(diffRows(lines))
   }
 
@@ -486,15 +508,102 @@ export default class Changes extends View {
 
     if (next === null || place === null) return
 
-    if (next.kind === "show") {
-      showPanelPull(next.pull.url, place.on)
-    } else {
-      const worktrees = this.lists.flatMap((list) => list.worktrees.map((tree) => tree.path))
-      const folder = this.worktree()?.tree.path ?? null
+    if (next.kind === "show") showPanelPull(next.pull.url, place.on)
+    else this.errands.ask(next.errand, this.feed.state, this.errandPlace(place), this.cx)
 
-      this.errands.ask(next.errand, this.feed.state, { place, worktrees, folder }, this.cx)
+    cx.notify()
+  }
+
+  errandPlace(place: ErrandPlace["place"]): ErrandPlace {
+    return {
+      place,
+      worktrees: this.lists.flatMap((list) => list.worktrees.map((tree) => tree.path)),
+      folder: this.worktree()?.tree.path ?? null,
     }
+  }
 
+  reviewKey(): string | null {
+    const { target, shown } = this
+
+    return target && shown && reviewKey(target.place.environmentId, this.lists, shown.key)
+  }
+
+  worker(): VibestSession | null {
+    const place = worktreePlace(this.feed.state)
+
+    return place && workerAt(this.feed.state, this.errandPlace(place))
+  }
+
+  commentsUi(): CommentsUi {
+    const worker = this.worker()
+    const { commenting } = this
+    const { comments, writing } = commenting.review
+
+    const label = (comment: Comment): string => `${comment.file.path}, ${lineLabel(commenting.place(comment).line)}`
+
+    return {
+      comments: comments.map((comment) => ({ comment, label: label(comment) })),
+      writing: writing && label(writing.comment),
+      words: commenting.words,
+      unfolded: commenting.unfolded,
+      agent: worker && (worker.session.title || worker.session.sessionId),
+      sending: commenting.sending,
+      unfold: (cx) => {
+        commenting.unfolded = !commenting.unfolded
+        cx.notify()
+      },
+      edit: (comment, cx) => {
+        const row = keptFile(this.groups, { kind: comment.file.group, file: comment.file })
+
+        if (row?.file.path === comment.file.path) this.pickFile(row, cx)
+        commenting.write(comment)
+        cx.notify()
+      },
+      keep: (cx) => {
+        commenting.keep()
+        cx.notify()
+      },
+      cancel: (cx) => {
+        commenting.cancel()
+        cx.notify()
+      },
+      send: (cx) => this.sendComments(cx),
+    }
+  }
+
+  sendComments(cx: Context): void {
+    const { commenting, shown } = this
+    const key = this.reviewKey()
+    const worker = this.worker()
+    const { chosen } = panelProject(this.feed.state)
+
+    if (shown === null || key === null || worker === null || chosen === null || commenting.sending) return
+
+    const comments = commenting.keep()
+
+    if (comments.length === 0) return
+
+    const { name } = reviewed(this.lists, shown.key)
+
+    commenting.sending = true
+    this.cx.spawn(async (task) => {
+      const refused = await sendRefusal(
+        name,
+        shown.path,
+        comments,
+        (path) => this.fileDiffs(shown, path),
+        async (message) => {
+          await sendMessage(worker.session, message)
+          commenting.went(key, comments)
+          showSession(worker, chosen.group)
+        },
+      )
+
+      if (refused !== null) notify({ title: refused, level: "error" })
+
+      commenting.sending = false
+      task.notify()
+    })
     cx.notify()
   }
 
@@ -568,6 +677,14 @@ export default class Changes extends View {
       noBase: this.shown !== null && this.base === null,
       open: this.open,
       diff: this.diff,
+      lines: {
+        ...this.commenting.marks(),
+        press: (index, cx) => {
+          this.commenting.press(index)
+          cx.notify()
+        },
+      },
+      comments: this.commentsUi(),
       folded: this.folded,
       listShown: this.fold.shown(readPanel().changesListHidden !== true),
       toCommit: filesToCommit(this.groups),
