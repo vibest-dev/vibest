@@ -66,7 +66,7 @@ for file; do
     for theme in light dark; do
       out=$whole-$frame-$theme
       echo "$out"
-      drawn --fixture "$whole.fixture.json" --at "$frame" --theme "$theme" --script "$file" || { failed=1; continue; }
+      drawn --fixture "$whole.fixture.json" ${scene:+--scene "$scene"} --at "$frame" --theme "$theme" --script "$file" || { failed=1; continue; }
       expected "$out.tree.json" < <(jq -r --arg frame "$frame" '.frames[$frame][]' "$file")
       faultless "$out.tree.json"
     done
