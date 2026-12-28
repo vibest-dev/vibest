@@ -418,7 +418,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .max_h(room)
                 .padding(INLINE_GAP_TIGHT)
                 .scroll(ScrollSpec::default())
-                .children(owner.map(|owner| owner.px(SPACING_1_5).py(INLINE_GAP_TIGHT)))
+                .children(owner.map(|owner| owner.px(SIDEBAR_MENU_BUTTON_PADDING).py(INLINE_GAP_TIGHT)))
                 .child(rows::panes(store, item, &k));
             (CARD_WIDTH, body, None)
         }
