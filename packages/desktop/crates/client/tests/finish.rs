@@ -222,7 +222,7 @@ async fn the_open_pull_requests_are_shown_also_when_github_does_not_answer_for_t
         }
     });
     let (mut store, woken) = store_running(&vibestd(), exec).await;
-    store.open(Page::Project("github.com/me/shop".into()));
+    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
     store.show_tab(PanelTab::Prs);
     let item = Some(store.panel().focused().active());
     let mut pulls = PullsPage::default();
