@@ -80,6 +80,12 @@ describe("a project that is not a git repository", () => {
         renderError(yield* Effect.flip(locate(folder))),
         `NotInRepository: ${folder} is in no project\nNext: Run vibest project add ${folder} to make it one.`,
       )
+      const spaced = `${folder}/My Notes`
+      yield* fs.makeDirectory(spaced)
+      assert.strictEqual(
+        renderError(yield* Effect.flip(locate(spaced))),
+        `NotInRepository: ${spaced} is in no project\nNext: Run vibest project add '${spaced}' to make it one.`,
+      )
       assert.include(yield* create("/"), "Forbidden: / cannot be a project")
       yield* fs.makeDirectory(`${folder}/.git`)
       assert.notInclude(yield* create(folder), "vibest project add")

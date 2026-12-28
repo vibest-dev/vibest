@@ -28,6 +28,7 @@ import type { ActionBy } from "@vibest/schema/error"
 import type { SessionActor, UserActor } from "@vibest/schema/event"
 import { PROJECT_HEADER } from "@vibest/schema/headers"
 import { SessionId } from "@vibest/schema/id"
+import { shellQuote } from "@vibest/schema/layout"
 import { Project, ProjectNotFound } from "@vibest/schema/project"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate } from "effect"
 
@@ -127,7 +128,7 @@ export const make = Effect.gen(function* () {
   const inNoProject = (directory: string) =>
     Effect.gen(function* () {
       const c = yield* Caller
-      const folder = Predicate.isTagged(c, "Cli") && c.directory === directory ? "." : directory
+      const folder = shellQuote(Predicate.isTagged(c, "Cli") && c.directory === directory ? "." : directory)
 
       return yield* folderAt(directory).pipe(
         Effect.match({
