@@ -301,7 +301,7 @@ impl Ui<'_> {
         let typed = typed.map(|written| Typed {
             cx: self.cx,
             id: &self.ask.1,
-            words: written.text.text_with_preedit().into_owned(),
+            words: written.text.text_with_preedit(),
         });
         let field = field.as_ref().and_then(|field| {
             let words = [field.label.as_str(), field.placeholder.as_str()];

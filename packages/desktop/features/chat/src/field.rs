@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, TextStyle, Tx, col, el, row};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, col, el, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use serde_json::{Value, json};
 use vibest_client::attached::Adding;
@@ -30,8 +30,7 @@ const TASK_ROWS: usize = 2;
 const WORDS_MIN: f32 = 1.0 / 3.0;
 /// In a narrower field the words stand over the buttons, as on the start page.
 const NARROW: f32 = 380.0;
-/// The line of the words as they are measured, and the kit's inset of a text on both sides of them.
-const MEASURED_LINE: f32 = 20.0;
+/// The kit's inset of a text, on both sides of it.
 const TEXT_INSET: f32 = 8.0;
 
 /// What was written for a conversation and not sent.
@@ -260,32 +259,17 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
 
 /// Whether the words need a second line between the buttons. What an input method is still composing counts.
 fn wraps(app: &App, cx: &Cx<App>, pane: &Field) -> bool {
-    let draft = app[&DRAFTS].by_pane.get(pane);
-    draft.is_some_and(|draft| {
-        let words = draft.edit.text_with_preedit();
-        lines::wraps(cx, &name("frame", pane), &words, measured_style(&cx.kit()))
-    })
-}
-
-fn measured_style(k: &Kit) -> TextStyle {
-    TextStyle {
-        line_height: MEASURED_LINE,
-        ..k.ty.ui
-    }
-}
-
-/// What tells `wraps` how high the words are between the buttons.
-fn measure(cx: &Cx<App>, pane: &Field, edit: &TextEdit, k: &Kit) -> Option<El> {
-    if pane.project().is_some() {
-        return None;
-    }
+    let Some(draft) = app[&DRAFTS].by_pane.get(pane) else {
+        return false;
+    };
     let frame = name("frame", pane);
-    let [wide, _] = cx.layout_size(&frame)?;
-    let beside = |part: &str| cx.layout_size_in(&frame, part).map(|[wide, _]| wide + INLINE_GAP_TIGHT);
-    let inside = wide - 2.0 * (COMPOSER_PADDING + BORDER_LINE);
-    let between = inside - ["add", "runs", "go"].into_iter().filter_map(beside).sum::<f32>();
-    let between = between.max(inside * WORDS_MIN) - 2.0 * TEXT_INSET;
-    lines::measure(&edit.text_with_preedit(), between, measured_style(k))
+    let between = cx.layout_size(&frame).map(|[wide, _]| {
+        let beside = |part: &str| cx.layout_size_in(&frame, part).map(|[wide, _]| wide + INLINE_GAP_TIGHT);
+        let inside = wide - 2.0 * (COMPOSER_PADDING + BORDER_LINE);
+        let between = inside - ["add", "runs", "go"].into_iter().filter_map(beside).sum::<f32>();
+        between.max(inside * WORDS_MIN) - 2.0 * TEXT_INSET
+    });
+    lines::wraps(&draft.edit.text_with_preedit(), between, cx.kit().ty.ui)
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
@@ -403,8 +387,7 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .border(BORDER_LINE, if draft.is_over { p.ring } else { p.border })
         .fill(p.raised)
         .children(files.map(|files| files.pt(COMPOSER_PADDING)))
-        .child(body.key("body"))
-        .children(measure(cx, pane, &draft.edit, k));
+        .child(body.key("body"));
     k.elevate(field, &k.elevation.raised)
 }
 

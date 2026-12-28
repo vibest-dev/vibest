@@ -6,6 +6,7 @@
 //! right the selected one, with its issue, the session that asks and its text, over whose end the answer floats. The tab
 //! Attention of a project has the same for that one alone.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, spacer, text};
@@ -663,7 +664,7 @@ fn without_form(app: &App, ask: &OpenAsk, k: &Kit) -> El {
 pub(crate) struct Typed<'a> {
     pub cx: &'a Cx<App>,
     pub id: &'a str,
-    pub words: String,
+    pub words: Cow<'a, str>,
 }
 
 /// What stands over the end of the text: a field or words, and the buttons beside it, or under it where there is no
@@ -671,15 +672,12 @@ pub(crate) struct Typed<'a> {
 pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, typed: Option<Typed>, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let frame = typed.as_ref().map(|typed| format!("attention-frame-{}", typed.id));
-    let is_tall = typed
-        .as_ref()
-        .zip(frame.as_deref())
-        .is_some_and(|(typed, frame)| lines::wraps(typed.cx, frame, &typed.words, TEXT_SM));
-    let measure = typed.zip(frame.as_deref()).and_then(|(typed, frame)| {
-        let [wide, _] = typed.cx.layout_size(frame)?;
-        let [buttons, _] = typed.cx.layout_size_in(frame, "buttons")?;
-        let between = wide - 2.0 * BORDER_LINE - COMPOSER_PADDING - INLINE_GAP - buttons;
-        lines::measure(&typed.words, between - 2.0 * INPUT_PADDING, TEXT_SM)
+    let is_tall = typed.zip(frame.as_deref()).is_some_and(|(typed, frame)| {
+        let between = typed.cx.layout_size(frame).and_then(|[wide, _]| {
+            let [buttons, _] = typed.cx.layout_size_in(frame, "buttons")?;
+            Some(wide - 2.0 * BORDER_LINE - COMPOSER_PADDING - INLINE_GAP - buttons - 2.0 * INPUT_PADDING)
+        });
+        lines::wraps(&typed.words, between, TEXT_SM)
     });
     let first = first.map(|first| {
         let first = readable(el().grow(1.0).min_w(0.0).child(first));
@@ -714,8 +712,7 @@ pub(crate) fn floating(first: Option<El>, buttons: Vec<El>, is_wrong: bool, type
         .border(BORDER_LINE, if is_wrong { p.destructive_foreground } else { p.border })
         .fill(p.raised)
         .children(first)
-        .child(buttons)
-        .children(measure);
+        .child(buttons);
     let answer = match frame {
         Some(frame) => answer.key(frame),
         None => answer,
