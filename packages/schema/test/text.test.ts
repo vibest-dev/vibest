@@ -68,7 +68,7 @@ describe("Text.cut", () => {
 
   it("a notice from vibest shows its whole first line, so what it tells the reader to run is never cut", () => {
     const notice =
-      "ses_d579ddc9affeRj8AIT0t2qmFVd (Find build and test steps) failed to start pi: pi 0.84.2 is too old (requires >= 0.84.3). Update Node.js first if it is older than 22.19. Run vibest harness upgrade pi"
+      "ses_d579ddc9affeRj8AIT0t2qmFVd (Find build and test steps) failed to start pi: pi 0.84.2 is too old (requires >= 0.84.3). If node -v is below 22.19, update Node.js first: https://nodejs.org. Then run vibest harness upgrade pi"
 
     assert.strictEqual(formatDelivery([{ sender: { type: "vibest" }, text: notice }]), `Message from Vibest\n${notice}`)
     assert.strictEqual(
