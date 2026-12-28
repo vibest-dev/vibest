@@ -1,0 +1,125 @@
+docs/features/sessions.md
+  s_a59b7ce4168991::t_3742a9c103cd54 83
+  s_a59b7ce4168991::t_7fa4d35bf6fd0b 330
+packages/desktop/crates/state/src/asked.rs
+  s_a59b7ce4168991::t_c230b01f5781ad 246
+  s_a59b7ce4168991::t_61a4bf58a1f3c6 247-249,253,285
+packages/desktop/crates/state/tests/agent_tree.rs
+  s_a59b7ce4168991::t_ba03f3cad66135 128
+  s_a59b7ce4168991::t_d290077d5b1f57 125
+  s_a59b7ce4168991::t_baa4fffe83ac61 127
+packages/desktop/features/hub/scripts/attention-asks-helper.json
+  s_a59b7ce4168991::t_faf8d3af0f591f 36
+docs/features/project.md
+  s_a59b7ce4168991::t_bce1d1ecf49baf 114
+apps/vibest-herdr-app-layout/README.md
+  s_a59b7ce4168991::t_618dba31f31de2 28
+  s_a59b7ce4168991::t_06aeea25a2dbac 15
+  s_a59b7ce4168991::t_54d9ca874fa047 81
+  s_a59b7ce4168991::t_c38078ab4ce334 260
+  s_a59b7ce4168991::t_c26a9ffba1bff7 261
+  s_a59b7ce4168991::t_f559bb4c43979d 247
+  s_a59b7ce4168991::t_c0877b55380049 33
+packages/desktop/crates/state/tests/waiting.rs
+  s_a59b7ce4168991::t_1f9e201e6e856f 194
+  s_a59b7ce4168991::t_ca1dbeae559b83 185
+docs/features/desktop.md
+  s_a59b7ce4168991::t_0a7ecf0b9f0bd1 131-132
+  s_a59b7ce4168991::t_1be845d5209247 172
+  s_a59b7ce4168991::t_553d41e0e75154 87
+  s_a59b7ce4168991::t_da650ddddfbd57 247
+  s_a59b7ce4168991::t_8ef60d4286e6c3 98
+  s_a59b7ce4168991::t_b7f335f5b6c9ec 130
+  s_a59b7ce4168991::t_7fd584f09bf9d7 193
+  s_a59b7ce4168991::t_369ffb3561233b 91
+  s_a59b7ce4168991::t_2c3323ac4dc150 90
+  s_a59b7ce4168991::t_987733cf88b01e 234
+  s_a59b7ce4168991::t_0de6e32e4d4aea 88
+  s_a59b7ce4168991::t_45d6c83e1b8497 99
+  s_a59b7ce4168991::t_3427adc872afd4 59
+  s_a59b7ce4168991::t_a71f65d64660a3 92
+  s_a59b7ce4168991::t_b17b1138bfdb38 248
+  s_a59b7ce4168991::t_770167cf5e212c 171
+  s_a59b7ce4168991::t_6c16db2eddf0cb 235-236
+docs/features/herdr-core.md
+  s_a59b7ce4168991::t_5f53f8a38ce30c 12
+  s_a59b7ce4168991::t_2dcfa1ccdcada6 13
+packages/desktop/crates/state/src/agent_tree.rs
+  s_a59b7ce4168991::t_9178fe55e94f89 105
+  s_a59b7ce4168991::t_6c5631444fbe6e 100
+  s_a59b7ce4168991::t_b591e0a09dbe57 106
+packages/desktop/features/chat/scripts/leads-to-the-helpers.json
+  s_a59b7ce4168991::t_e4064e6371e40b 406
+packages/desktop/features/panes/src/commands.rs
+  s_a59b7ce4168991::t_0930e176111eef 101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.3",
+  "base_commit_sha": "aee524399f71e0224042ef4d76b6dba0d63ceb8d",
+  "prompts": {},
+  "sessions": {
+    "s_a59b7ce4168991": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0235e323-80ca-4fa9-8e8c-5b43807a311d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "oxwen11 <iamoxwen@gmail.com>"
+    }
+  },
+  "trace_turns": {
+    "t_045702696b3bfb": 62,
+    "t_06aeea25a2dbac": 62,
+    "t_0930e176111eef": 62,
+    "t_0a7ecf0b9f0bd1": 62,
+    "t_0de6e32e4d4aea": 62,
+    "t_1be845d5209247": 62,
+    "t_1f9e201e6e856f": 62,
+    "t_2a238312f6be62": 62,
+    "t_2b8de16166ed73": 62,
+    "t_2c3323ac4dc150": 62,
+    "t_3427adc872afd4": 62,
+    "t_369ffb3561233b": 62,
+    "t_3742a9c103cd54": 62,
+    "t_37ce9ac652abd0": 62,
+    "t_45d6c83e1b8497": 62,
+    "t_4aef3b88be6f80": 62,
+    "t_539e134f28bf56": 62,
+    "t_54d9ca874fa047": 62,
+    "t_553d41e0e75154": 62,
+    "t_5f53f8a38ce30c": 62,
+    "t_618dba31f31de2": 62,
+    "t_6c16db2eddf0cb": 62,
+    "t_6c5631444fbe6e": 62,
+    "t_7230b957a9d572": 62,
+    "t_770167cf5e212c": 62,
+    "t_7fa4d35bf6fd0b": 62,
+    "t_7fd584f09bf9d7": 62,
+    "t_8ef60d4286e6c3": 62,
+    "t_9178fe55e94f89": 62,
+    "t_987733cf88b01e": 62,
+    "t_9d8bb35c6edd5a": 62,
+    "t_a523b43c8e29bd": 62,
+    "t_a71f65d64660a3": 62,
+    "t_b17b1138bfdb38": 62,
+    "t_b472dbab2f198a": 62,
+    "t_b591e0a09dbe57": 62,
+    "t_b7f335f5b6c9ec": 62,
+    "t_ba03f3cad66135": 62,
+    "t_baa4fffe83ac61": 62,
+    "t_bce1d1ecf49baf": 62,
+    "t_bd5fbb2f8e348a": 62,
+    "t_c0877b55380049": 62,
+    "t_c230b01f5781ad": 62,
+    "t_c26a9ffba1bff7": 62,
+    "t_c38078ab4ce334": 62,
+    "t_ca1dbeae559b83": 62,
+    "t_d290077d5b1f57": 62,
+    "t_da650ddddfbd57": 62,
+    "t_de48b7b7b879f7": 62,
+    "t_e4064e6371e40b": 62,
+    "t_f559bb4c43979d": 62,
+    "t_faf8d3af0f591f": 62
+  }
+}
