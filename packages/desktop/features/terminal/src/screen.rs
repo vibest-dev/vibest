@@ -8,7 +8,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Span, Tx, el, rich, row, text};
+use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Tx, el, row, text};
 use rune_kit::Kit;
 use vibest_kernel::App;
 use vibest_terminal::bidi::{bidi_row, bidi_visual_runs};
@@ -22,7 +22,7 @@ use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
 use crate::metrics::Metrics;
-use crate::rows::{grid_row, rgb};
+use crate::rows::{grid_row, line, rgb, width};
 use crate::{Pane, Settings, send};
 
 const SCROLLBAR_W: f32 = 8.0;
@@ -376,13 +376,13 @@ pub(crate) fn preedit(
     layout: &Layout,
     (column, row): (u16, u16),
 ) -> El {
-    let (cell_w, cell_h) = layout.metrics.cell;
-    let style = layout.metrics.style;
-    let advance = |text: &str| rune::text::advance(text, style);
+    let metrics = &layout.metrics;
+    let (cell_w, cell_h) = metrics.cell;
     let caret = preedit
         .cursor
-        .map(|(start, _)| advance(preedit.text.get(..start).unwrap_or(&preedit.text)));
-    let width = advance(&preedit.text).max(cell_w) + 1.0;
+        .map(|(start, _)| width(preedit.text.get(..start).unwrap_or(&preedit.text), metrics));
+    let long = width(&preedit.text, metrics);
+    let width = long.max(cell_w) + 1.0;
     let x = f32::from(column) * cell_w;
     let end = f32::from(layout.fit.cols) * cell_w;
     // A long composition stays on screen with its caret.
@@ -391,14 +391,15 @@ pub(crate) fn preedit(
     } else {
         (end - 2.0 - caret.unwrap_or(width)).min(0.0)
     };
-    let mut span = Span::new(0, preedit.text.len()).color(colors.text);
-    span.underline = Some(colors.text);
+    // Lower than the underline of a cell, which touches the feet of a Chinese character.
+    let under = Shape::new().rect([0.0, cell_h - 2.0 * metrics.thick, long, metrics.thick], colors.text);
     el().key("preedit")
         .absolute(layout.origin.0 + x, layout.origin.1 + f32::from(row) * cell_h)
         .size(width, cell_h)
         .fill(rgb(screen.frame.bg))
         .inert()
-        .child(rich(preedit.text.clone(), vec![span]).font(style))
+        .shape(under)
+        .child(line(&preedit.text, metrics, colors.text))
         .children(caret.map(|at| el().absolute(at, 0.0).size(1.0, cell_h).fill(colors.cursor)))
 }
 
