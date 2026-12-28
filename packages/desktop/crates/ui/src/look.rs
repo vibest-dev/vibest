@@ -3,7 +3,7 @@
 //!
 //! How the interface looks: the person's colours, fonts and zoom on every control of Rune's kit.
 
-use rune::{Color, ColorScheme, Cx, El, Icon, Shadow, Spring, Tx};
+use rune::{Color, ColorScheme, Cx, El, Icon, Shadow, Spring, Tx, el};
 use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, CheckboxMetrics, FieldMetrics, FocusRingMetrics,
     IconButtonLook, IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus,
@@ -14,14 +14,15 @@ use vibest_kernel::{App, Slot};
 
 use crate::icons;
 use crate::motion;
+use crate::parts::icon_place;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
     BUTTON_ICON_XS_ICON, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_SM_HEIGHT,
     BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED,
     CHECKBOX_ROUNDED, CHECKBOX_SIZE, INLINE_GAP, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, KBD_HEIGHT, KBD_PADDING,
-    KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING, MENU_POPUP_ROUNDED,
-    OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS,
-    SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING, SEGMENTED_CONTROL_PADDING,
+    KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_PADDING, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING,
+    MENU_POPUP_ROUNDED, OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM,
+    RADIUS_XL, RADIUS_XS, SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING, SEGMENTED_CONTROL_PADDING,
     SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED,
     TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED,
     TOOLTIP_TYPOGRAPHY, shadow_control, shadow_float,
@@ -135,6 +136,53 @@ pub fn for_list(k: &Kit) -> Kit {
     k.ring = Some(|c| c.border_muted);
     k.elevation.floating.push(line(k.c.border_muted));
     k
+}
+
+/// Gives every row of the menus and lists of choices that are open the same room at both ends, and their words one line.
+/// The kit has no setting for either: it has 12 before the words of a row and 6 after them, an icon moves only the words
+/// of its own row, and the line between two groups runs from edge to edge.
+pub fn even_menus(over: &mut [El]) {
+    for part in over {
+        if part.key_ref() == Some("rows") {
+            let mut contents = vec![];
+            even_rows(&mut part.children, &mut contents);
+            if contents.iter().any(|content| has_icon(content)) {
+                for content in contents {
+                    let icon = if has_icon(content) {
+                        content.children.remove(0)
+                    } else {
+                        el()
+                    };
+                    content.children.insert(0, icon_place(icon));
+                }
+            }
+        } else {
+            even_menus(&mut part.children);
+        }
+    }
+}
+
+/// Also collects what each row of a menu shows, its icon and its words.
+fn even_rows<'a>(rows: &'a mut [El], contents: &mut Vec<&'a mut El>) {
+    for row in rows {
+        let role = row.role_name();
+        if role == "separator" {
+            row.set_ml(MENU_ITEM_PADDING);
+            row.set_mr(MENU_ITEM_PADDING);
+        } else if role == "option" || role.starts_with("menuitem") {
+            row.set_px(MENU_ITEM_PADDING);
+            contents.extend(row.children.iter_mut().find(|part| part.key_ref() == Some("content")));
+        } else if row.key_ref().is_some_and(|key| key.starts_with("label")) {
+            row.set_px(MENU_ITEM_PADDING);
+        } else {
+            even_rows(&mut row.children, contents);
+        }
+    }
+}
+
+fn has_icon(content: &El) -> bool {
+    let first = content.children.first();
+    first.is_some_and(|first| !matches!(first.key_ref(), Some("label" | "text")))
 }
 
 fn line(color: Color) -> Shadow {
