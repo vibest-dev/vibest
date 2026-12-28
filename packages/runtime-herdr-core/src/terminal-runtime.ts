@@ -465,7 +465,11 @@ export const make = (options: {
         Effect.catch(() =>
           Effect.map(startFix, (fix) =>
             report("herdr-core", [
-              { ok: false, text: fix === HC_INSTALL ? "hc is not installed" : "herdr-core is not running", fix },
+              {
+                ok: false,
+                text: fix === HC_INSTALL ? "herdr-core is not installed" : "herdr-core is not running",
+                fix,
+              },
             ]),
           ),
         ),

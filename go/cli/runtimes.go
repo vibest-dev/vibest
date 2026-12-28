@@ -246,6 +246,9 @@ func runInstallerScript(script []byte, env HostEnv) error {
 }
 
 func installHC(client *api.Client, ui Ui, env HostEnv) (string, error) {
+	if _, err := exec.LookPath("curl"); err != nil {
+		return "", errors.New(launchFailed("vibest opens agents in terminals of herdr-core, and installing it needs curl. Install curl (Ubuntu, Debian: sudo apt install curl), then run vibest again"))
+	}
 	prompt := "vibest opens agents in terminals of herdr-core, which is not installed. Install it now?"
 	if !ui.AskConfirm(prompt, true) {
 		return "", errors.New(launchFailed(noRuntimeHelp))

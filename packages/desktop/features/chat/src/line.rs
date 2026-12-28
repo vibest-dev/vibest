@@ -266,15 +266,16 @@ impl Drawing<'_> {
         Some(text(time).font(TEXT_XS).color(self.p.muted_foreground))
     }
 
-    /// A message of another agent: who sent it leads to that session.
+    /// A message of an agent: who sent it leads to that session, but not from a reminder that this one set for itself.
     fn agents_message(&self, key: &str, message: &Message, (machine, id): (&str, &str), title: &str) -> El {
         let p = self.p;
         let mut sessions = self.app[&STORE].snapshot().state.sessions.iter();
         let session = sessions.find(|session| session.is(machine, id));
         let harness = session.map_or("", |session| session.session.harness.as_str());
         let name = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
+        let is_own = *self.pane == RowId::session(machine, id);
         let name = match session {
-            Some(session) => {
+            Some(session) if !is_own => {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
                 row()
                     .key(format!("chat-sender-{key}"))
@@ -285,15 +286,15 @@ impl Drawing<'_> {
                     .on_press(move |app: &mut App| app[&STORE].open_session(&machine, &id))
                     .child(name)
             }
-            None => name,
+            _ => name,
         };
-        let to_whom = text("to this agent").font(TEXT_SM).color(p.muted_foreground);
+        let to_whom = (!is_own).then(|| text("to this agent").font(TEXT_SM).color(p.muted_foreground));
         let head = row()
             .w_full()
             .gap(INLINE_GAP)
             .center_y()
             .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
-            .child(keeps_first(name, [to_whom]).gap(INLINE_GAP).grow(1.0))
+            .child(keeps_first(name, to_whom).gap(INLINE_GAP).grow(1.0))
             .children(self.time(message));
         let card = framed(col(), p)
             .w_full()

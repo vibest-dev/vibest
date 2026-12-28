@@ -17,6 +17,10 @@ herdr-app: Apache License 2.0
   Files of the terminal. Each one names its source and says what vibest changed at its top. herdr-app has no NOTICE file.
   Some of crates/ui's icons and themes, which are listed in the LICENSES.md files of its assets.
 
+Hugeicons: MIT
+  https://hugeicons.com, @hugeicons/core-free-icons 4.5.2
+  The icons of the interface. Their notice is beside them: crates/ui/assets/icons/LICENSE-Hugeicons.txt.
+
 The fonts have their notices beside them, in apps/desktop/assets/fonts.
 
 Ghostty (libghostty-vt): MIT
