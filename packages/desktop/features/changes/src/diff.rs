@@ -148,7 +148,10 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         ),
     };
     let lines = remember_lines(lines, read.key().as_str());
-    let words = words.map(|(words, tone)| note(text(words).font(TEXT_XS).color(tone).wrap().w_full()).key("diff-note"));
+    let words = words.map(|(words, tone)| {
+        let words = text(words).font(TEXT_XS).color(tone).wrap().w_full();
+        at_once(note(words).key("diff-note"))
+    });
     // It ends the lines, or stands in their place.
     let (instead, after) = match shown.diff.files().is_empty() {
         true => (words, None),

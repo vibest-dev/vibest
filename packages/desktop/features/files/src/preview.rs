@@ -226,7 +226,9 @@ fn follow(app: &mut App, id: PageId, link: &str, tx: &mut Tx) {
 pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
     let files = &app[&PAGE][id];
     let part = || col().w_full().grow(1.0).shrink().min_h(0.0);
-    let sheet = part().key(files.preview.sheet()).child(content(app, id, cx, k, p));
+    let sheet = part()
+        .key(files.preview.sheet())
+        .child(at_once(content(app, id, cx, k, p)));
     let sheet = until_turned(at_once(sheet), files.page.preview().is_late());
     let find = &files.preview.find;
     let bar = (find.is_open && is_code(app, id)).then(|| find::view(id, find, k, p));
