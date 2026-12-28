@@ -38,6 +38,25 @@ const PROGRAM: &str = concat!(
     "\r\n  README.md\r\n\x1b[48;5;31m  src\x1b[K\x1b[48;5;24m\r\n  tests\x1b[?25l",
 );
 
+/// Uploads four colours as picture 31, 16 cells wide and 4 high.
+const PICTURE: &str = concat!(
+    "\x1b_Ga=T,U=1,i=31,c=16,r=4,f=100,q=2;",
+    "iVBORw0KGgoAAAANSUhEUgAAAUAAAACgAgMAAAAAzV0PAAAADFBMVEXmPDw8tFo8bubwyCj6HuHjAAAATklEQVR42u3MQREAMAgDsJrEJCY3C31ziYAk",
+    "pSlFKBQKhUKhUCgUCoVCoVAoFAqFQqHwWLilVxIKhUKhUCgUCoVCoVAoFAqFQqFQKDwWfuW06Gk/375QAAAAAElFTkSuQmCC",
+    "\x1b\\",
+);
+
+/// The frame that Claude Code draws around the cells of a picture.
+fn framed(picture: u8) -> String {
+    let line = "\u{2500}".repeat(16);
+    let rows = ['\u{305}', '\u{30d}', '\u{30e}', '\u{310}'].map(|row| {
+        let after = "\u{10eeee}".repeat(15);
+        format!("\u{2502}\x1b[38;5;{picture}m\u{10eeee}{row}{after}\x1b[39m\u{2502}\r\n")
+    });
+    let rows = rows.concat();
+    format!("\u{256d}{line}\u{256e}\r\n{rows}\u{2570}{line}\u{256f}\r\n")
+}
+
 /// Shows one terminal over the window, with the keyboard.
 fn play(app: &mut App, output: &str) {
     let look = app[&TERMINALS].settings.look(&DARK);
@@ -95,6 +114,13 @@ fn not_live(app: &mut App) {
 pub const STORIES: &[Story] = &[
     ("terminal", |app| play(app, SHELL)),
     ("terminal-program", |app| play(app, PROGRAM)),
+    ("terminal-pictures", |app| {
+        let (sent, missing) = (framed(31), framed(32));
+        play(
+            app,
+            &format!("{PICTURE}Sent\r\n{sent}Sent before the window attached\r\n{missing}"),
+        );
+    }),
     ("terminal-history", history),
     ("terminal-narrow", narrow),
     ("terminal-not-live", not_live),

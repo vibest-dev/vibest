@@ -8,7 +8,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Tx, el, row, text};
+use rune::{Color, Cursor, Drag, El, LineCap, Phase, Pixels, Shape, Tx, el, icon, row, text};
 use rune_kit::Kit;
 use vibest_kernel::App;
 use vibest_terminal::bidi::{bidi_row, bidi_visual_runs};
@@ -16,8 +16,9 @@ use vibest_terminal::padding::{GridEdge, padding_runs};
 use vibest_terminal::pointer::Scroll;
 use vibest_terminal::session::{Command, Fit, Image, Screen, Scrolled, Status};
 use vibest_terminal::vt::{Cell, CursorShape, Frame, Placement};
+use vibest_ui::icons;
 use vibest_ui::parts::pill;
-use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, RADIUS_MD, SPACING_1, SPACING_2, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, RADIUS_MD, SIZE_ICON, SPACING_1, SPACING_2, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 use crate::input::Preedit;
@@ -28,8 +29,8 @@ use crate::{Pane, Settings, send};
 const SCROLLBAR_W: f32 = 8.0;
 const THUMB: f32 = 4.0;
 
-/// A picture and where it is.
-type Picture = (Placement, Pixels);
+/// A picture and where it is; None when it is not here.
+type Picture = (Placement, Option<Pixels>);
 
 /// Where a pane of this size has its grid.
 #[derive(Clone, Copy, PartialEq)]
@@ -107,8 +108,12 @@ pub(crate) fn screen(
     let pictures = pictures(pane, &screen);
     let picture = |(placement, pixels): &Picture| {
         let [x, y, w, h] = placement.pixel_geometry(cell_w, cell_h, metrics.scale);
-        let picture = el().absolute(left + x, top + y).size(w, h);
-        picture.inert().pixels(pixels)
+        let picture = el().absolute(left + x, top + y).size(w, h).inert();
+        let Some(pixels) = pixels else {
+            let sign = icon(&icons::IMAGE, SIZE_ICON.min(w).min(h)).color(colors.muted);
+            return picture.center().child(sign.key("missing-picture"));
+        };
+        picture.pixels(pixels)
     };
     let over_text = |picture: &&Picture| picture.0.z >= 0 || picture.0.cell_pixels.is_some();
 
@@ -172,6 +177,10 @@ fn pictures(pane: &Pane, screen: &Screen) -> Vec<Picture> {
     let last = std::mem::take(&mut *kept);
     let mut drawn = vec![];
     for (placement, image) in &screen.images {
+        let Some(image) = image else {
+            drawn.push((placement.clone(), None));
+            continue;
+        };
         let known = |kept: &[(Arc<Image>, Pixels)]| {
             let same = kept.iter().find(|(known, _)| Arc::ptr_eq(known, image));
             same.map(|(_, pixels)| pixels.clone())
@@ -181,7 +190,7 @@ fn pictures(pane: &Pane, screen: &Screen) -> Vec<Picture> {
             Pixels::from_rgba(image.width, image.height, image.rgba.clone())
         });
         kept.push((image.clone(), pixels.clone()));
-        drawn.push((placement.clone(), pixels));
+        drawn.push((placement.clone(), Some(pixels)));
     }
     drawn
 }

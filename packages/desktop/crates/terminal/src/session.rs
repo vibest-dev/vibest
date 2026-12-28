@@ -68,8 +68,9 @@ pub struct Screen {
     pub cols: u16,
     pub rows: u16,
     pub frame: Frame,
-    /// The pictures on it, the lowest one first.
-    pub images: Vec<(Placement, Arc<Image>)>,
+    /// The pictures on it, the lowest one first. None stands for one that is not here: herdr-core does not send again what
+    /// a program showed before this window attached.
+    pub images: Vec<(Placement, Option<Arc<Image>>)>,
     /// The colour a program that fills the screen gives the pixels around it.
     pub padding: Option<Rgb>,
     pub scrolled: Scrolled,
