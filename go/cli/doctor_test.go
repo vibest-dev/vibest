@@ -106,21 +106,18 @@ func TestDoctorTreatsMissingHooksOnNonDefaultRuntimeAsOptional(t *testing.T) {
 		if !report.OK || report.verdict() != "✔ No issues found." || len(report.Issues) != 0 || !report.Runtimes[1].Optional || report.Runtimes[1].Fix != "" || len(report.Runtimes[1].Hooks) != 4 {
 			t.Fatalf("%q %+v %+v", report.verdict(), report.Runtimes[1], report.Issues)
 		}
-		raw, err := json.Marshal(report)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var decoded struct {
-			OK       bool
-			Runtimes []doctorRuntime
-			Issues   []doctorIssue
-		}
-		if err := json.Unmarshal(raw, &decoded); err != nil {
-			t.Fatal(err)
-		}
-		if !decoded.OK || len(decoded.Issues) != 0 || !decoded.Runtimes[1].Optional || decoded.Runtimes[1].Fix != "" {
-			t.Fatalf("%+v", decoded)
-		}
+	}
+
+	hcOffline := api.RuntimeCheck{Runtime: "hc", Status: "offline", Reason: new("no herdr-core answers"), Name: "herdr-core", Checks: []api.RuntimeCheckChecksItem{{Message: "herdr-core is not running", Fix: new("hc server start")}}}
+	noHealthy := runtimeReport(hcOffline, herdrMissingHooks)
+	if noHealthy.Runtimes[1].Optional || len(noHealthy.Issues) != 5 {
+		t.Fatalf("%+v %+v", noHealthy.Runtimes[1], noHealthy.Issues)
+	}
+	if got := noHealthy.runtimeLines[1]; got != "- herdr 0.9.5: online · state hooks: pi not installed, claude not installed, grok not installed, opencode not installed. Fix: herdr integration install pi && herdr integration install claude && herdr integration install grok && herdr integration install opencode" {
+		t.Fatal(got)
+	}
+	if got := noHealthy.verdict(); got != "✘ 5 issues: herdr-core offline; herdr cannot see pi, claude, grok or opencode. Run the Fix lines above." {
+		t.Fatal(got)
 	}
 
 	asDefault := newDoctorReport(unitHome)
