@@ -267,17 +267,17 @@ export const drawnUi = (
 
   const { body, dock } = splitAnswer(tree)
 
-  const awayDock =
-    dock && ui.away && dock.kind === "column" ? dock.children.filter((child) => child.kind === "field") : null
+  const awayFields =
+    dock !== null && ui.away && dock.kind === "column" ? dock.children.filter((child) => child.kind === "field") : null
 
   const drawnDock =
     dock === null
       ? null
-      : awayDock === null
-        ? node(dock)
-        : awayDock.length === 0
+      : dock.kind === "column" && awayFields !== null
+        ? awayFields.length === 0
           ? null
-          : node({ ...dock, children: awayDock })
+          : node({ ...dock, children: awayFields })
+        : node(dock)
 
   return { body: node(body), dock: drawnDock }
 }

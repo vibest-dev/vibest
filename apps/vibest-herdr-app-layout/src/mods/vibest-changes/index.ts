@@ -314,9 +314,13 @@ export default class Changes extends View {
   }
 
   readDiff({ path, on, commits }: Shown, group: GroupKind, files: readonly string[]): Promise<string> {
-    const against = { staged: ["--cached"], unstaged: [], commits: commits ?? [] }[group]
+    const byGroup: Readonly<Record<GroupKind, readonly string[]>> = {
+      staged: ["--cached"],
+      unstaged: [],
+      commits: commits ?? [],
+    }
 
-    return git(path, on, ["-c", "core.quotepath=false", "diff", ...against, ...PATCH, "--", ...files])
+    return git(path, on, ["-c", "core.quotepath=false", "diff", ...byGroup[group], ...PATCH, "--", ...files])
   }
 
   readText(shown: Shown, row: FileRow): Promise<RowText> {
