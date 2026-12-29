@@ -134,7 +134,10 @@
     }
   ],
   "frames": {
-    "1.1": ["any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\" and .rect[3] > 400)"],
+    "1.1": [
+      "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-more-att_000000000002FixtureFixture\")"
+    ],
     "1.8": [
       "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-go\")",
       "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
@@ -144,9 +147,8 @@
   },
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
-    "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\" and .rect[3] > 400)",
-    "first(.elements[] | select(.key == \"overview\") | .rect[1]) as $top | first(.elements[] | select(.key == \"overview-ask-att_000000000002FixtureFixture\") | .rect[1]) as $card | ($card >= $top and $card - $top < 60)",
-    "first(.elements[] | select(.key == \"overview\") | .rect[1]) as $top | first(.elements[] | select(.key == \"overview-context\") | .rect[1]) < $top",
+    "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"attention-more-att_000000000002FixtureFixture\")",
     "first(.elements[] | select(.key == \"panel-bar\") | .rect) as $bar | first(.elements[] | select(.key == \"tab-overview\") | .rect) as $tab | ($tab[1] - $bar[1] - 6 | fabs) < 0.1 and (($bar[1] + $bar[3]) - ($tab[1] + $tab[3]) - ($tab[1] - $bar[1]) | fabs) < 0.1",
     "first(.elements[] | select(.key == \"panel-bar\") | .rect) as $bar | first(.elements[] | select(.key == \"tab-agents\") | .rect) as $tab | ($tab[1] - $bar[1] - 6 | fabs) < 0.1 and (($bar[1] + $bar[3]) - ($tab[1] + $tab[3]) - ($tab[1] - $bar[1]) | fabs) < 0.1",
     "first(.elements[] | select(.key == \"panel-bar\") | .rect) as $bar | first(.elements[] | select(.key == \"overview\") | .rect) as $page | ($page[1] - ($bar[1] + $bar[3]) | fabs) < 0.1"

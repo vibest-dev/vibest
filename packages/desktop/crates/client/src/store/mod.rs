@@ -74,7 +74,7 @@ use crate::work::{Job, Work};
 pub use launch::Beside;
 use launch::Task;
 pub use needs::Next;
-pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
+pub use panel::{MAIN_SHARE, PullFile, PullOpen, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 pub use reviews::{doc_review_key, pull_review_key};
 pub use seen::PaneId;

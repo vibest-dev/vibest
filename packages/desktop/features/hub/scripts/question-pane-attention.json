@@ -1,0 +1,247 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/issue 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 13,
+          "title": "Pay with Apple Pay",
+          "status": "blocked",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_00000000001fFixtureFixture"
+            }
+          ],
+          "artifacts": ["artifacts/prices.md"],
+          "createdAt": 1,
+          "updatedAt": 1799999900000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Add Apple Pay to checkout?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "issueId": null,
+          "summary": "Keep shuffled deck between rounds?",
+          "ui": null,
+          "createdAt": 1799999980000,
+          "updatedAt": 1799999980000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "where": ["checkout"],
+              "phone": true,
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "where", "phone", "note", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "**38 of 100 people** who reach the card form leave without paying. On an iPhone it is every second one. Apple Pay skips that form, because the name, the address and the card come from the phone.\n\n**What changes**\n\n- **One button**, only where Apple Pay works: Safari on iPhone, iPad and Mac. Nobody else sees it.\n- **The address comes from the phone**, so the delivery price updates as soon as the sheet opens.\n- **The same Stripe account**, with one domain file in `public/.well-known`.\n\n**What stays**\n\n- Cards and SEPA stay where they are today.\n- Orders without a valid delivery country fall back to the form."
+              },
+              {
+                "id": "where",
+                "component": "ChoicePicker",
+                "label": "Where should the button stand?",
+                "value": {
+                  "@path": "/where"
+                },
+                "options": [
+                  {
+                    "label": "Only at checkout",
+                    "value": "checkout"
+                  },
+                  {
+                    "label": "On the cart page too",
+                    "value": "cart"
+                  }
+                ]
+              },
+              {
+                "id": "phone",
+                "component": "CheckBox",
+                "label": "Ask for a phone number for the carrier",
+                "value": {
+                  "@path": "/phone"
+                }
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "Any adjustment"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["build", "skip"]
+              },
+              {
+                "id": "build-label",
+                "component": "Text",
+                "text": "Build it"
+              },
+              {
+                "id": "build",
+                "component": "Button",
+                "child": "build-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Build Apple Pay."
+                  }
+                }
+              },
+              {
+                "id": "skip-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "skip",
+                "component": "Button",
+                "child": "skip-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["files", "/home/project/artifacts/prices.md"],
+      "stdout": "# Payments plan\n\nApple Pay uses the existing Stripe merchant account.\n\n- Express button on Safari\n- Cards and SEPA stay intact\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 312,
+      "dh": 185,
+      "dur": 0.1
+    },
+    {
+      "t": 0.3,
+      "type": "tap",
+      "key": "attention",
+      "wait_s": 2
+    },
+    {
+      "t": 0.65,
+      "type": "tap",
+      "key": "ask-att_000000000003FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 1.15,
+      "type": "tap",
+      "key": "attention-more-att_000000000003FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 1.8,
+      "type": "resize",
+      "dw": 688,
+      "dh": 295,
+      "dur": 0.1
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "ev-doc-prices.md",
+      "wait_s": 2
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "attention-ev-back"
+    },
+    {
+      "t": 3.5,
+      "type": "tap",
+      "key": "att-att_000000000003FixtureFixture-build",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "1.5": [
+      "any(.elements[]; .key == \"attention-list\")",
+      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-more-att_000000000003FixtureFixture\" and .label == \"Show less\")",
+      "first(.elements[] | select(.key == \"asks\") | .rect[2]) <= 761"
+    ],
+    "2.1": [
+      "any(.elements[]; .key == \"attention-list\")",
+      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")",
+      "first(.elements[] | select(.key == \"asks\") | .rect[2]) <= 761",
+      "first(.elements[] | select(.key == \"question-pane-att_000000000003FixtureFixture\") | .rect[2]) <= 785"
+    ],
+    "2.8": [
+      "any(.elements[]; .key == \"attention-ev-back\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Apple Pay uses the existing Stripe\"))",
+      "all(.elements[]; .key != \"attention-list\")",
+      "any(.elements[]; .key == \"question-pane-att_000000000003FixtureFixture\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"attention-list\")",
+    "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .text == \"1 left\")"
+  ]
+}

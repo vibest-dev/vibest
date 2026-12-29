@@ -9,7 +9,7 @@ use rune::text::advance;
 use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, icon, row, text};
 use rune_kit::Kit;
 use vibest_client::live::now;
-use vibest_client::prose_files::scope_project;
+use vibest_client::prose_files::{scope_hub, scope_project};
 use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Section};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
@@ -19,7 +19,7 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
 use vibest_state::start::pull_task;
 use vibest_ui::beside::{PageEdge, back_button, list_button};
-use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon};
+use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon_sized};
 use vibest_ui::feedback::copy_bar_button;
 use vibest_ui::icons;
 use vibest_ui::markdown_files::{self, Layout};
@@ -27,8 +27,9 @@ use vibest_ui::motion::at_once;
 use vibest_ui::parts::{badge, icon_button, icon_place, list_line, pill};
 use vibest_ui::prose::{self, markdown, readable, selectable};
 use vibest_ui::style::{
-    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR,
-    SPACING_1_5, TAB_HEIGHT, TAB_ROUNDED, TAB_TYPOGRAPHY, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BADGE_ICON, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM,
+    SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT, TAB_ROUNDED, TAB_TYPOGRAPHY, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_XS,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
@@ -36,7 +37,7 @@ use vibest_ui::theme::Palette;
 use crate::comments;
 use crate::diff::file_line;
 use crate::list::AGE;
-use crate::{PULLS, PageId, next, notice_tone, with_page};
+use crate::{PageId, Target, next, with_target};
 
 pub fn scope(url: &str) -> String {
     format!("pull-{url}")
@@ -50,12 +51,32 @@ pub fn section_key(section: Section) -> String {
     format!("pull-section-{section:?}")
 }
 
+pub(crate) enum PullBar {
+    Edge(Option<PageEdge>),
+    Leading(El),
+}
+
 pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, edge: Option<PageEdge>, k: &Rc<Kit>, p: &Palette) -> El {
-    let page = app[&PULLS][id].page.page();
+    view_target(app, cx, Target::Page(id), pull, PullBar::Edge(edge), k, p)
+}
+
+pub(crate) fn view_target(
+    app: &App,
+    cx: &Cx<App>,
+    target: Target,
+    pull: &Pull,
+    pull_bar: PullBar,
+    k: &Rc<Kit>,
+    p: &Palette,
+) -> El {
+    let page = target.pulls(app).page.page();
     let detail = page.and_then(|page| page.detail.value.as_ref());
     let state = detail.map_or(pull.tab.state, |detail| detail.state);
     let notice = page.map_or("", |page| page.detail.notice.as_str());
-    let bar = comments::bar(app, id, k, p);
+    let comment_bar = match target {
+        Target::Page(id) => comments::bar(app, id, k, p),
+        Target::Slot(_) => None,
+    };
     let body = col()
         .w_full()
         .grow(1.0)
@@ -63,26 +84,26 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, edge: Option<PageE
         .min_h(0.0)
         .gap(INLINE_GAP)
         .px(EDGE)
-        .pb(if bar.is_some() { 0.0 } else { EDGE });
+        .pb(if comment_bar.is_some() { 0.0 } else { EDGE });
     let shell = col().key(scope(&pull.url)).w_full().grow(1.0).shrink().min_h(0.0);
     let head = col()
         .w_full()
         .gap(INLINE_GAP_TIGHT)
-        .child(header(app, id, pull, state, detail, edge, k, p));
+        .child(header(app, target, pull, state, detail, pull_bar, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let (words, tone) = match notice {
             "" => ("Loading pull request…", p.muted_foreground),
-            notice => (notice, notice_tone(app, notice, p)),
+            notice => (notice, target.notice_tone(app, notice, p)),
         };
         // The parts are there for the keyboard before what is in them.
         let shown = page.map(|page| page.section).unwrap_or_default();
         return shell
             .child(
                 body.child(head)
-                    .child(tabs(cx, id, None, shown, p))
+                    .child(tabs(cx, target, None, shown, p))
                     .child(line(words, tone).key("pull-note")),
             )
-            .children(bar);
+            .children(comment_bar);
     };
     let title = text(detail.title.as_str()).font(TEXT_BASE_SEMIBOLD).color(p.foreground);
     let author = detail.author.as_deref();
@@ -103,30 +124,38 @@ pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, edge: Option<PageE
     shell
         .child(
             body.child(head.child(title).child(branches))
-                .children((!notice.is_empty()).then(|| line(notice, notice_tone(app, notice, p)).key("pull-notice")))
-                .children(next::line(app, id, page, k, p))
-                .child(tabs(cx, id, Some(detail), page.section, p))
-                .child(at_once(part(app, id, pull, page, detail, room, k))),
+                .children(
+                    (!notice.is_empty()).then(|| line(notice, target.notice_tone(app, notice, p)).key("pull-notice")),
+                )
+                .children(next::line(app, target, page, k, p))
+                .child(tabs(cx, target, Some(detail), page.section, p))
+                .child(at_once(part(app, target, pull, page, detail, room, k))),
         )
-        .children(bar)
+        .children(comment_bar)
 }
 
 #[allow(clippy::too_many_arguments)]
 fn header(
     app: &App,
-    id: PageId,
+    target: Target,
     pull: &Pull,
     state: PullState,
     detail: Option<&PullDetail>,
-    edge: Option<PageEdge>,
+    bar: PullBar,
     k: &Kit,
     p: &Palette,
 ) -> El {
-    let back = (edge == Some(PageEdge::Back)).then(|| {
-        back_button()
-            .on_press(|app: &mut App| app[&STORE].change_panel(|panel| panel.lists.back(PanelTab::Prs)))
-            .build(k)
-            .key("pull-back")
+    let (edge, leading) = match bar {
+        PullBar::Edge(edge) => (edge, None),
+        PullBar::Leading(el) => (None, Some(el)),
+    };
+    let back = leading.or_else(|| {
+        (edge == Some(PageEdge::Back)).then(|| {
+            back_button()
+                .on_press(|app: &mut App| app[&STORE].change_panel(|panel| panel.lists.back(PanelTab::Prs)))
+                .build(k)
+                .key("pull-back")
+        })
     });
     let toggle = match edge {
         Some(PageEdge::ListToggle(shown)) => Some(
@@ -137,17 +166,29 @@ fn header(
         ),
         _ => None,
     };
-    let badge = badge(pull_icon(state, p), state.label(), pull_color(state, p), k);
+    let badge = badge(
+        pull_icon_sized(state, BADGE_ICON, p),
+        state.label(),
+        pull_color(state, p),
+        k,
+    );
     let url = pull.url.clone();
     let open = icon_button(&icons::EXTERNAL_LINK, "Open on GitHub", false)
         .on_press(move |app: &mut App, tx: &mut Tx| prose::open_url(app, url.as_str(), tx));
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh", false)
-        .on_press(move |app: &mut App| with_page(app, id, PullsPage::refresh_page));
+        .on_press(move |app: &mut App| with_target(app, target, PullsPage::refresh_page));
+    let project_env = target.project_env(app);
     let start = detail.map(|detail| {
         let name = format!("#{} {}", pull.tab.number, detail.title);
         let task = pull_task(pull.tab.number, &detail.title, &detail.head);
+        let project_env = project_env.clone();
         pill("Start an agent", false)
-            .on_press(move |app: &mut App| app[&STORE].open_start_with(name.clone(), task.clone(), None))
+            .on_press(move |app: &mut App| match &project_env {
+                Some((project, env_id)) => {
+                    app[&STORE].open_start_in(project.clone(), env_id, name.clone(), task.clone(), None);
+                }
+                None => app[&STORE].open_start_with(name.clone(), task.clone(), None),
+            })
             .build(k)
             .key("pull-start-agent")
     });
@@ -221,7 +262,7 @@ fn counts(section: Section, detail: &PullDetail, p: &Palette) -> Vec<(String, Te
 
 /// The names of the five parts, and what is in them. Left and right go through them. A cut number says another one, so in
 /// a narrow row counts go before it scrolls.
-fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
+fn tabs(cx: &Cx<App>, target: Target, detail: Option<&PullDetail>, shown: Section, p: &Palette) -> El {
     let counts = |section| detail.map_or(vec![], |detail| counts(section, detail, p));
     let wide = |section| {
         let counts = counts(section).into_iter();
@@ -233,14 +274,14 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
     let all = each.iter().sum::<f32>() + INLINE_GAP_TIGHT * (each.len() - 1) as f32;
     // Until the row was drawn once it has all of them.
     let room = cx
-        .layout_size(&id.key(SECTION_ROW))
+        .layout_size(&target.key(SECTION_ROW))
         .map_or(f32::INFINITY, |[room, _]| room);
     let out = &FIRST_OUT[..too_many(room, all, FIRST_OUT.map(wide))];
     let tabs = SECTIONS.map(|section| {
         let is_on = section == shown;
         let name = text(format!("{section:?}"))
             .font(TAB_TYPOGRAPHY)
-            .key(id.key(&section_key(section)));
+            .key(target.key(&section_key(section)));
         let counts = (!out.contains(&section)).then(|| counts(section));
         let counts = counts.into_iter().flatten();
         let tab = row()
@@ -257,20 +298,20 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
             .child(name.color(if is_on { p.foreground } else { p.muted_foreground }))
             .children(counts.map(|(words, style, color)| text(words).font(style).color(color)))
             .on_press(move |app: &mut App, tx: &mut Tx| {
-                with_page(app, id, |page, store| page.show_section(store, section));
-                tx.scroll_into_view_in(id.key(SECTION_ROW), section_key(section));
+                with_target(app, target, |page, store| page.show_section(store, section));
+                tx.scroll_into_view_in(target.key(SECTION_ROW), section_key(section));
             });
         let tab = match is_on {
             true => tab.fill(p.selected),
             false => tab.hover_fill(p.accent),
         };
         match section == Section::Changes && detail.is_some_and(|detail| !detail.files.is_empty()) {
-            true => vibest_ui::hover::trigger(tab, id.key(&section_key(section)), 0.3, 0.3),
+            true => vibest_ui::hover::trigger(tab, target.key(&section_key(section)), 0.3, 0.3),
             false => tab,
         }
     });
     let row = row()
-        .key(id.key(SECTION_ROW))
+        .key(target.key(SECTION_ROW))
         .role("tablist")
         .label("Pull request")
         .focus_group()
@@ -281,25 +322,36 @@ fn tabs(cx: &Cx<App>, id: PageId, detail: Option<&PullDetail>, shown: Section, p
     col().w_full().pl(CONTROL_INSET_X).child(row)
 }
 
-fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail, room: [f32; 2], k: &Rc<Kit>) -> El {
+fn part(
+    app: &App,
+    target: Target,
+    pull: &Pull,
+    page: &PullPage,
+    detail: &PullDetail,
+    room: [f32; 2],
+    k: &Rc<Kit>,
+) -> El {
     let p = k.ext::<Palette>();
     let p: &Palette = &p;
     let number = pull.tab.number;
-    let pulls = &app[&PULLS][id];
+    let pulls = target.pulls(app);
     if page.section == Section::Changes && !pulls.diff.files().is_empty() {
         let (settings, palette) = (app[&FILES].settings(), p.clone());
         let diff = diff_view(
             app,
             k,
-            move |app| &app[&PULLS][id].diff,
-            move |app| &mut app[&PULLS][id].diff,
+            move |app| &target.pulls(app).diff,
+            move |app| &mut target.pulls_mut(app).diff,
             |view| {
                 let view = view
-                    .key(id.key(&format!("pull-diff-{number}")))
+                    .key(target.key(&format!("pull-diff-{number}")))
                     .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
                     .header_height(LIST_ROW_HEIGHT)
-                    .file_header(move |app: &App, at, is_folded| file_line(app, id, at, is_folded, &palette));
-                comments::on_lines(view, id, pulls, k)
+                    .file_header(move |app: &App, at, is_folded| file_line(app, target, at, is_folded, &palette));
+                match target {
+                    Target::Page(id) => comments::on_lines(view, id, pulls, k),
+                    Target::Slot(_) => view,
+                }
             },
         );
         let diff = vibest_ui::reading::remember_lines(diff, "prs");
@@ -307,11 +359,18 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
     }
     let missing = match &page.patch {
         Patch::Missing => Some(line("Cannot preview this diff", p.muted_foreground)),
-        Patch::Failed(why) => Some(line(&format!("Can't read this diff. {why}"), notice_tone(app, why, p))),
+        Patch::Failed(why) => Some(line(
+            &format!("Can't read this diff. {why}"),
+            target.notice_tone(app, why, p),
+        )),
         _ => None,
     };
     let missing = missing.map(|line| line.key("pull-missing"));
     let empty = |words: &str| (vec![line(words, p.muted_foreground)], None);
+    let scope = pulls.page.pull_project_id().map_or_else(
+        || scope_project(&app[&STORE]),
+        |(env, proj)| scope_hub(&app[&STORE], env, proj, None),
+    );
     let markdown = |name: String, words: &str| {
         let drawn = markdown(app, &name, words, k);
         markdown_files::attach(
@@ -319,7 +378,7 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
             drawn,
             &name,
             words,
-            scope_project(&app[&STORE]),
+            scope.clone(),
             Layout {
                 text_width: (room[0] - 2.0 * CONTROL_INSET_X).max(160.0),
                 pane_height: room[1],
@@ -334,7 +393,7 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
     let (rows, more): (Vec<El>, Option<String>) = match page.section {
         Section::Description if detail.body.trim().is_empty() => empty("No description provided."),
         Section::Description => {
-            let words = markdown(id.key(&format!("pull-body-{number}")), &detail.body);
+            let words = markdown(target.key(&format!("pull-body-{number}")), &detail.body);
             (vec![col().w_full().px(CONTROL_INSET_X).child(words)], None)
         }
         Section::Changes if matches!(page.patch, Patch::Unread | Patch::Reading(_)) => empty("Loading changes…"),
@@ -365,7 +424,7 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         Section::Reviews => {
             let reviews = detail.reviews.iter().enumerate().map(|(at, each)| {
                 let words = (!each.body.trim().is_empty())
-                    .then(|| markdown(id.key(&format!("pull-review-{number}-{at}")), &each.body));
+                    .then(|| markdown(target.key(&format!("pull-review-{number}-{at}")), &each.body));
                 review(each, p).key(format!("pull-review-{at}")).children(words)
             });
             (
@@ -383,7 +442,7 @@ fn part(app: &App, id: PageId, pull: &Pull, page: &PullPage, detail: &PullDetail
         .children(rows)
         .children(more.map(|more| cut(&more, p.muted_foreground)));
     let part = readable(part);
-    let key = id.key(&format!("pull-{number}-{:?}", page.section));
+    let key = target.key(&format!("pull-{number}-{:?}", page.section));
     k.scroll_bar(vibest_ui::reading::remember(part, "prs", &key))
 }
 
