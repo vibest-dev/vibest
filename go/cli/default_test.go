@@ -57,8 +57,12 @@ func TestResolveRunningHandlesMoveCancelEOFAndNonInteractive(t *testing.T) {
 	if moved, err := resolveRunning(nil, nil, newScriptedUI(false, "")); moved != nil || err != nil {
 		t.Fatalf("none: %v %v", moved, err)
 	}
-	if moved, err := resolveRunning(running, nil, newScriptedUI(true, "1\n")); err != nil || moved == nil || *moved != "sess-1" {
+	moveUI := newScriptedUI(true, "1\n")
+	if moved, err := resolveRunning(running, nil, moveUI); err != nil || moved == nil || *moved != "sess-1" {
 		t.Fatalf("move: %v %v", moved, err)
+	}
+	if asked := moveUI.asked.String(); !strings.HasPrefix(asked, "This conversation (sess-1, claude) is open in herdr w1:p1.\n") {
+		t.Fatalf("prompt: %q", asked)
 	}
 	for harness, says := range map[string]bool{"claude": false, "pi": true} {
 		ui := newScriptedUI(true, "1\n")

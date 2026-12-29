@@ -148,7 +148,7 @@ func resolveRunning(running *api.EntryAttachedRunning, harness *string, ui Ui) (
 		return nil, errors.New(launchFailed("not starting: " + whereRunning + ". Exit it there first, or run vibest --resume " + running.SessionId + " on an interactive terminal to move it here"))
 	}
 	choices := []string{"Move it to this terminal", "Cancel"}
-	prompt := "Session " + running.SessionId + " (" + running.Harness + ") runs in " + running.Location + "."
+	prompt := "This conversation (" + running.SessionId + ", " + running.Harness + ") is open in " + running.Location + "."
 	if harness != nil && *harness != running.Harness {
 		prompt += " " + *harness + " continues it with this session's task, messages and replies so far."
 	}
