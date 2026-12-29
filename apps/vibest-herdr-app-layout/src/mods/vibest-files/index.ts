@@ -28,6 +28,7 @@ import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared
 import { searchContents } from "../../shared/git-search.ts"
 import { CHROME_ICON, EMPTY_STATE_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
+import { LATE_MS, untilTurned } from "../../shared/page-turn.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -62,6 +63,14 @@ const emptyLoaded = (message = ""): Loaded => ({
   message,
 })
 
+interface Page {
+  readonly key: string
+  readonly file: PanelFile | null
+  readonly loaded: Loaded
+}
+
+const NO_PAGE: Page = { key: "", file: null, loaded: emptyLoaded() }
+
 const dirOf = (relPath: string): string => {
   const slash = relPath.lastIndexOf("/")
 
@@ -95,12 +104,12 @@ export default class Files extends View {
   contents = false
   search: ContentSearch
   goTo: (ContentHit & { readonly keepsField: boolean }) | null = null
-  path = ""
   crumbs = new Breadcrumbs()
   mdSource = false
   softWrap = true
   key = ""
-  loaded: Loaded = emptyLoaded()
+  page = NO_PAGE
+  late = false
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.folder = new Folder()
@@ -113,11 +122,11 @@ export default class Files extends View {
     this.contents = false
     this.search = new ContentSearch((cwd, on, words, roots) => searchContents(exec, cwd, on, words, roots))
     this.goTo = null
-    this.path = ""
     this.mdSource = false
     this.softWrap = true
     this.key = ""
-    this.loaded = emptyLoaded()
+    this.page = NO_PAGE
+    this.late = false
 
     this.filterInput = this.input("")
 
@@ -177,7 +186,7 @@ export default class Files extends View {
     this.inputFocused = false
     this.editorFocused = false
     setPanelFocus("files", false)
-    this.loaded.state?.release()
+    this.page.loaded.state?.release()
     this.filterInput.release()
     this.handle.release()
     this.tree.close()
@@ -212,9 +221,11 @@ export default class Files extends View {
     this.mdSource = !this.mdSource
     updatePanel({ mdSource: this.mdSource })
 
-    if (this.mdSource && this.loaded.state === null && this.loaded.rawText !== null) {
-      this.loaded.state = this.attachEditor(
-        editorState(file.path, this.loaded.rawText, {
+    const { loaded } = this.page
+
+    if (this.mdSource && loaded.state === null && loaded.rawText !== null) {
+      loaded.state = this.attachEditor(
+        editorState(file.path, loaded.rawText, {
           softWrap: this.softWrap,
           languageOverride: "markdown",
         }),
@@ -226,7 +237,7 @@ export default class Files extends View {
 
   toggleSoftWrap(cx: Context): void {
     this.softWrap = !this.softWrap
-    this.loaded.state?.set_soft_wrap(this.softWrap)
+    this.page.loaded.state?.set_soft_wrap(this.softWrap)
     cx.notify()
   }
 
@@ -236,85 +247,73 @@ export default class Files extends View {
     if (key === this.key || checking()) return
 
     this.key = key
-    this.path = file?.path ?? ""
     this.crumbs.menu = null
-    this.editorFocused = false
-    this.loaded.state?.release()
 
-    if (file === null) {
-      this.loaded = emptyLoaded()
-
-      return
-    }
+    if (file === null) return this.turn(NO_PAGE)
 
     this.folder.reveal(file.path, cx)
 
-    if (isImageFile(file.path)) {
-      const loaded = emptyLoaded("Loading image…")
+    const isImage = isImageFile(file.path)
 
-      this.loaded = loaded
-      const relCache = previewCachePath(file)
-      const dest = `${appHome()}/${relCache}`
+    if (this.page.file === null || isImage)
+      this.turn({ key, file, loaded: emptyLoaded(isImage ? "Loading image…" : "Loading file…") })
 
-      cx.spawn(async (spawned) => {
-        try {
-          const failure = await copyPreview(exec, file, dest)
+    cx.timer.after(LATE_MS, (later) => {
+      if (this.key !== key || this.page.key === key) return
 
-          if (this.loaded !== loaded) return
-
-          loaded.message = failure
-
-          if (failure === "") loaded.imagePath = relCache
-        } catch {
-          if (this.loaded === loaded) loaded.message = "Unable to load image preview"
-        } finally {
-          spawned.notify()
-        }
-      })
-
-      return
-    }
-
-    const loaded = emptyLoaded("Loading file…")
-
-    this.loaded = loaded
+      this.late = true
+      later.notify()
+    })
 
     cx.spawn(async (spawned) => {
-      try {
-        const text = await readTextFile(file.path, { on: file.on })
+      const loaded = isImage ? await this.readImage(file) : await this.readText(file)
 
-        if (this.loaded !== loaded) return
+      if (this.key === key) this.turn({ key, file, loaded })
+      else loaded.state?.release()
 
-        if (text === null) {
-          loaded.message = "This file is no longer available"
-        } else if (text.includes("\0")) {
-          loaded.message = "Binary file · no text preview"
-        } else if (isMarkdown(file.path)) {
-          loaded.rawText = text
-          loaded.markdown = markdownDocument(text).body
-          loaded.message = ""
-
-          if (this.mdSource) {
-            loaded.state = this.attachEditor(
-              editorState(file.path, text, {
-                softWrap: this.softWrap,
-                languageOverride: "markdown",
-              }),
-            )
-          }
-        } else {
-          loaded.rawText = text
-          loaded.message = ""
-          loaded.state = this.attachEditor(editorState(file.path, text, { softWrap: this.softWrap }))
-        }
-
-        this.showLine()
-      } catch {
-        if (this.loaded === loaded) loaded.message = "Cannot preview this file (binary, too large, or unreadable)"
-      } finally {
-        spawned.notify()
-      }
+      spawned.notify()
     })
+  }
+
+  turn(page: Page): void {
+    this.page.loaded.state?.release()
+    this.editorFocused = false
+    this.late = false
+    this.page = page
+    this.showLine()
+  }
+
+  async readImage(file: PanelFile): Promise<Loaded> {
+    const cached = previewCachePath(file)
+
+    try {
+      const message = await copyPreview(exec, file, `${appHome()}/${cached}`)
+
+      return { ...emptyLoaded(message), imagePath: message === "" ? cached : null }
+    } catch {
+      return emptyLoaded("Unable to load image preview")
+    }
+  }
+
+  async readText(file: PanelFile): Promise<Loaded> {
+    try {
+      const text = await readTextFile(file.path, { on: file.on })
+
+      if (text === null) return emptyLoaded("This file is no longer available")
+
+      if (text.includes("\0")) return emptyLoaded("Binary file · no text preview")
+
+      const markdown = isMarkdown(file.path) ? markdownDocument(text).body : null
+
+      const state =
+        markdown === null || this.mdSource
+          ? this.attachEditor(editorState(file.path, text, { softWrap: this.softWrap }))
+          : null
+
+      return { ...emptyLoaded(), rawText: text, markdown, state }
+    } catch {
+      return emptyLoaded("Cannot preview this file (binary, too large, or unreadable)")
+    }
   }
 
   openHit(hit: ContentHit, cx: Context, keep: boolean, keepsField: boolean): void {
@@ -347,9 +346,10 @@ export default class Files extends View {
   }
 
   showLine(): void {
-    const { state, rawText } = this.loaded
+    const { file, loaded } = this.page
+    const { state, rawText } = loaded
 
-    if (!this.goTo || this.path !== this.goTo.path || state === null || rawText === null) return
+    if (!this.goTo || file?.path !== this.goTo.path || state === null || rawText === null) return
 
     state.set_selected_range(hitRange(rawText, this.goTo))
 
@@ -392,8 +392,9 @@ export default class Files extends View {
 
   toolbar(file: PanelFile | null, treeVisible: boolean, t: Theme): Element {
     const folder = this.folder
-    const isMd = file !== null && isMarkdown(file.path) && this.loaded.rawText !== null
-    const hasEditor = this.loaded.state !== null && (!isMd || this.mdSource)
+    const { loaded } = this.page
+    const isMd = file !== null && isMarkdown(file.path) && loaded.rawText !== null
+    const hasEditor = loaded.state !== null && (!isMd || this.mdSource)
     const machine = file ? file.on : folder.where.on
     const git = hasRepositories(panelProject().member)
 
@@ -856,13 +857,13 @@ export default class Files extends View {
       .child(readable("file-hint", "Pick or filter a file on the right").text_size(META))
   }
 
-  viewer(file: PanelFile | null, t: Theme): Element {
+  viewer({ key, file, loaded }: Page, t: Theme): Element {
     if (file === null) return this.emptyViewer(t)
 
-    const shown = this.loaded.imagePath
+    const shown = loaded.imagePath
 
     if (shown !== null) {
-      return button(`image-${this.key}`, "Open image")
+      return button(`image-${key}`, "Open image")
         .size_full()
         .p(12)
         .flex()
@@ -881,23 +882,23 @@ export default class Files extends View {
         .child(image(shown).max_w_full().max_h_full())
     }
 
-    if (this.loaded.markdown !== null && !this.mdSource) {
-      return markdownView(`file-${this.key}`, this.loaded.markdown, t.foreground, terminalFontSize())
+    if (loaded.markdown !== null && !this.mdSource) {
+      return markdownView(`file-${key}`, loaded.markdown, t.foreground, terminalFontSize())
     }
 
-    if (this.loaded.state !== null) {
+    if (loaded.state !== null) {
       return div()
         .size_full()
         .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
         .child(
-          Editor.new(this.loaded.state)
+          Editor.new(loaded.state)
             .font_family(terminalFont() || "JetBrains Mono")
             .text_size(terminalFontSize())
             .size_full(),
         )
     }
 
-    return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_color(t.dim).child(this.loaded.message)
+    return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_color(t.dim).child(loaded.message)
   }
 
   render(cx: Context): Element {
@@ -929,12 +930,15 @@ export default class Files extends View {
 
       const action = consumeFilesAction()
 
-      if (action === "files-toggle-md" && file !== null)
-        cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdownMode(file, spawned)))
+      const shown = this.page.file
+
+      if (action === "files-toggle-md" && shown !== null)
+        cx.spawn((spawned) => spawned.sleep(0).then(() => this.toggleMarkdownMode(shown, spawned)))
       else if (action === "files-toggle-wrap") this.toggleSoftWrap(cx)
     }
 
     const treeVisible = panel.filesTreeOpen || file === null
+    const viewer = untilTurned(this.viewer(this.page, t), this.late)
 
     return v_flex()
       .id("files")
@@ -961,16 +965,16 @@ export default class Files extends View {
           keyed.notify()
         }
       })
-      .child(this.toolbar(file, treeVisible, t))
+      .child(this.toolbar(this.page.file, treeVisible, t))
       .when(treeVisible, (el) =>
         el.child(
           h_resizable("vibest-files-body")
             .flex_1()
             .min_h(0)
-            .child(resizable_panel().child(this.viewer(file, t)))
+            .child(resizable_panel().child(viewer))
             .child(resizable_panel().size(211).size_range(176, 420).child(this.treePanel(t, file))),
         ),
       )
-      .when(!treeVisible, (el) => el.child(div().flex_1().min_h(0).size_full().child(this.viewer(file, t))))
+      .when(!treeVisible, (el) => el.child(div().flex_1().min_h(0).size_full().child(viewer)))
   }
 }

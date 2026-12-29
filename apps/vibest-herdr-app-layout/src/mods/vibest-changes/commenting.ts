@@ -4,11 +4,15 @@ import {
   type Comment,
   commentOn,
   commentPlace,
+  followSeen,
+  isSeen,
   keepWriting,
   type Line,
   NO_REVIEW,
   type Review,
+  type Seen,
   startWriting,
+  toggleSeen,
   withoutSent,
   writeText,
 } from "@vibest/state/comments"
@@ -19,6 +23,8 @@ import type { LineMarks } from "../../shared/diff-view.ts"
 const WORDS_ROWS = 8
 
 const reviews = new Map<string, Review>()
+
+export const seenIn = (key: string): readonly Seen[] => (reviews.get(key) ?? NO_REVIEW).seen
 
 export interface ShownFile {
   readonly file: Selection
@@ -76,6 +82,18 @@ export class Commenting {
     this.key = key
     this.unfolded = false
     this.put(this.review)
+  }
+
+  isSeen(file: Selection): boolean {
+    return isSeen(this.review, file)
+  }
+
+  toggleSeen(file: Selection, version: string): void {
+    if (this.key !== null) reviews.set(this.key, toggleSeen(this.review, file, version))
+  }
+
+  followSeen(judged: readonly Seen[], now: readonly Seen[]): void {
+    if (this.key !== null) reviews.set(this.key, followSeen(this.review, judged, now))
   }
 
   look(shown: ShownFile | null): void {
