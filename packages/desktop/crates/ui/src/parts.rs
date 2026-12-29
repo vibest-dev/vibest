@@ -44,15 +44,19 @@ pub fn sidebar_row(p: &Palette) -> El {
         .press_fill(p.selected)
 }
 
-/// Filled as in other lists, but stronger in the dark. It looks the same with the pointer on it.
+/// A small pane in the light, a stronger fill in the dark. It looks the same with the pointer on it.
 pub fn sidebar_selected(line: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
-    let fill = if k.dark {
-        p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK)
+    if k.dark {
+        let fill = p.accent.alpha(OPACITY_SIDEBAR_ACTIVE_DARK);
+        line.fill(fill).hover_fill(fill)
     } else {
-        p.selected
-    };
-    line.fill(fill).hover_fill(fill)
+        let s = shadow_pane();
+        line.fill(p.background)
+            .hover_fill(p.background)
+            .outline(BORDER_PANE, 0., p.pane_border)
+            .shadow(s.y, s.blur, s.color)
+    }
 }
 
 /// Between two traffic lights.

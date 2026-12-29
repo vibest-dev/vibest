@@ -421,8 +421,9 @@ the 50 % that Rune's kit fixes.
   light and `selected` in dark, no line.
 - **Row of the sidebar.** 4 points apart, 6 around open groups. Tile, or an icon in the place of one, then the name. State words
   end on one line at the right, also inside an open group. Every name is `sm`: the arrow and the indented rows say what is a
-  group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses `selected` in
-  light and 12% white in dark.
+  group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. In light the current row is a small
+  pane: `background`, with the line (`pane_border`, `borders.pane`) and the `pane` shadow; a list leaves it room for
+  that shadow. In dark it is 12% white.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** The words of all rows begin on one line: where one row has an icon, the others keep its place. The line between
@@ -449,7 +450,7 @@ the 50 % that Rune's kit fixes.
 - Do take a size, colour or text style from here. A number in a view is only for its own measure, such as a column's width: a
   test of the desktop client refuses any other.
 - Do add a value here first when none fits, with its reason.
-- Don't mark what is chosen in any other way than by its fill.
+- Don't mark what is chosen in any other way than by its fill. Only the current row of the sidebar has a line and a shadow.
 - Don't use colour for decoration, or `link` for a state.
 - Don't put a card in a card, or a line around something that is filled.
 - Don't blur what is behind a float.

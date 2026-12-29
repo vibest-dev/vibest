@@ -31,7 +31,6 @@ use vibest_ui::{icons, motion};
 
 use super::{banner, reveal};
 use vibest_client::store::widths::{Widths, share_out, sidebar_room};
-use vibest_feature_sidebar::RIM;
 
 /// The pointer can catch the divider on either lip of the gap.
 const OVERHANG: f32 = (PANE_HANDLE - PANE_GAP) / 2.;
@@ -97,7 +96,7 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
     let is_open = app[&STORE].sidebar_open();
     let window = cx.window_size().0;
     // Beside the page its rows stand a gap from the window and from the page, and it reaches into both gaps.
-    let rim = if is_open { RIM } else { 0. };
+    let rim = if is_open { vibest_feature_sidebar::rim(true) } else { 0. };
     let edge = divider("sidebar-edge")
         .w(PANE_HANDLE)
         .absolute(rim + wide - OVERHANG, 0.)

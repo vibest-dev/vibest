@@ -5,7 +5,7 @@ use super::{
     projects::{open_menu, tile, toggle},
 };
 use rune::{Color, El, GrowthSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Kit, over};
+use rune_kit::Kit;
 use std::rc::Rc;
 use vibest_client::store::sidebar::{Row, Section, item_key, project_key};
 use vibest_client::store::{Page, STORE, Store};
@@ -319,22 +319,14 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         used.as_ref() == Some(item)
     };
     let why = store.why_still(row);
-    // On this fill `dim` is too faint, and a ring in the colour of a card is a white line.
-    let on_grey = selected && !k.dark;
-    let ink = if why.is_some() && !on_grey {
+    let ink = if why.is_some() {
         p.dim
-    } else if selected && why.is_none() {
+    } else if selected {
         p.foreground
     } else {
         p.muted_foreground
     };
-    let ring = if on_grey {
-        over(p.selected, p.sidebar)
-    } else if selected {
-        p.card
-    } else {
-        p.sidebar
-    };
+    let ring = if selected { p.card } else { p.sidebar };
     let (icons, title) = if matches!(kind, Line::Row(Row::Mixed(_))) {
         let projects = store.item_projects(item);
         let names = projects
