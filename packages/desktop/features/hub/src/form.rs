@@ -21,7 +21,7 @@ use vibest_client::a2ui::{
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_ui::parts::{pill, segmented};
+use vibest_ui::parts::{pill, refused, segmented};
 use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -524,15 +524,14 @@ impl Ui<'_> {
 
     /// A control with its label over it, and under it what is wrong with it.
     fn labelled(&self, label: &str, error: Option<&str>, control: El) -> El {
-        let error = error.filter(|error| !error.is_empty());
-        match (label, error) {
-            ("", None) => control,
-            ("", _) => Field::new().control(control).error_opt(error).build(self.k),
-            _ => Field::new()
-                .label(label)
-                .control(control)
-                .error_opt(error)
-                .build(self.k),
+        let field = match label {
+            "" => Field::new(),
+            _ => Field::new().label(label),
+        };
+        match error.filter(|error| !error.is_empty()) {
+            Some(error) => refused(field, control, error, self.k),
+            None if label.is_empty() => control,
+            None => field.control(control).build(self.k),
         }
     }
 }

@@ -6,9 +6,9 @@
 use std::f32::consts::FRAC_PI_2;
 
 use rune::text::advance;
-use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, TextStyle, Tx, col, el, icon, row, text};
+use rune::{Align, Chrome, Color, Cursor, Cx, Cycle, El, Icon, LiveRegion, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{
-    Badge, Button, ButtonSkin, ButtonVariant, IconButton, IconButtonVariant, Kit, MenuItem, SegmentedControl,
+    Badge, Button, ButtonSkin, ButtonVariant, Field, IconButton, IconButtonVariant, Kit, MenuItem, SegmentedControl,
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
@@ -302,6 +302,22 @@ pub fn step_tone(state: StepState, p: &Palette) -> Color {
         None if state == StepState::Failed => p.destructive_foreground,
         None => p.muted_foreground,
     }
+}
+
+/// A field and under it what explains it. The kit draws that on lines of 11, too tight for more than one.
+pub fn hinted(field: Field, control: El, hint: &str, k: &Kit) -> El {
+    let words = text(hint).font(TEXT_XS).color(k.ext::<Palette>().muted_foreground);
+    let words = words.wrap().w_full().key("hint").a11y_hidden();
+    field.control(control).build(k).description(hint).child(words)
+}
+
+/// A field and under it what is wrong with it, for which the kit has lines of 11 too. A screen reader says it as it
+/// appears, and again with the control.
+pub fn refused(field: Field, control: El, why: &str, k: &Kit) -> El {
+    let words = text(why).font(TEXT_XS).color(k.ext::<Palette>().destructive_foreground);
+    let words = words.wrap().w_full().key("error").live_region(LiveRegion::Assertive);
+    let control = control.append_control_description(why);
+    field.control(control).build(k).child(words)
 }
 
 /// A page with nothing to show: what it is, and what to do about it.

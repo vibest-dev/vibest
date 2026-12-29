@@ -45,13 +45,40 @@
           "createSurface": {
             "surfaceId": "attention",
             "dataModel": {
-              "tell": []
+              "tell": [],
+              "else": ""
             },
             "components": [
               {
                 "id": "root",
                 "component": "Card",
-                "child": "tell"
+                "child": "column"
+              },
+              {
+                "id": "column",
+                "component": "Column",
+                "children": ["tell", "else"]
+              },
+              {
+                "id": "else",
+                "component": "TextField",
+                "label": "Who else",
+                "value": {
+                  "@path": "/else"
+                },
+                "@checks": [
+                  {
+                    "condition": {
+                      "@call": "required",
+                      "args": {
+                        "value": {
+                          "@path": "/else"
+                        }
+                      }
+                    },
+                    "message": "Write who else should hear of it: somebody who uses the release, somebody who wrote about it, or that the team is enough."
+                  }
+                ]
               },
               {
                 "id": "tell",
@@ -112,6 +139,8 @@
   ],
   "expect": [
     "(first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-tell-0\")) | .fill) == (first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-tell-1\")) | .fill)",
-    "(first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-tell-0\")) | .fill) != (first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-tell-2\")) | .fill)"
+    "(first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-tell-0\")) | .fill) != (first(.elements[] | select(.key == \"att-att_000000000002FixtureFixture-tell-2\")) | .fill)",
+    "any(.elements[]; ((.text // \"\") | startswith(\"Write who else\")) and .textStyle.size == 12 and .textStyle.weight == 400 and .rect[3] == 32)",
+    "any(.accessibility | recurse(.children[]?); .role == \"text-input\" and .name == \"Who else\" and ((.description // \"\") | contains(\"Write who else\")))"
   ]
 }
