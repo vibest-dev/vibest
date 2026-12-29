@@ -45,8 +45,13 @@ pub fn section_key(section: Section) -> String {
     format!("pull-section-{section:?}")
 }
 
+pub(crate) enum PullBar {
+    Edge(Option<PageEdge>),
+    Leading(El),
+}
+
 pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, edge: Option<PageEdge>, k: &Kit, p: &Palette) -> El {
-    view_target(app, cx, Target::Page(id), pull, edge, None, k, p)
+    view_target(app, cx, Target::Page(id), pull, PullBar::Edge(edge), k, p)
 }
 
 pub(crate) fn view_target(
@@ -54,8 +59,7 @@ pub(crate) fn view_target(
     cx: &Cx<App>,
     target: Target,
     pull: &Pull,
-    edge: Option<PageEdge>,
-    leading: Option<El>,
+    bar: PullBar,
     k: &Kit,
     p: &Palette,
 ) -> El {
@@ -73,7 +77,7 @@ pub(crate) fn view_target(
     let head = col()
         .w_full()
         .gap(INLINE_GAP_TIGHT)
-        .child(header(app, target, pull, state, detail, edge, leading, k, p));
+        .child(header(app, target, pull, state, detail, bar, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let (words, tone) = match notice {
             "" => ("Loading pull request…", p.muted_foreground),
@@ -116,11 +120,14 @@ fn header(
     pull: &Pull,
     state: PullState,
     detail: Option<&PullDetail>,
-    edge: Option<PageEdge>,
-    leading: Option<El>,
+    bar: PullBar,
     k: &Kit,
     p: &Palette,
 ) -> El {
+    let (edge, leading) = match bar {
+        PullBar::Edge(edge) => (edge, None),
+        PullBar::Leading(el) => (None, Some(el)),
+    };
     let back = leading.or_else(|| {
         (edge == Some(PageEdge::Back)).then(|| {
             back_button()

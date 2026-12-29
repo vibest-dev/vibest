@@ -124,7 +124,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
             .build(&k)
             .key("attention-ev-close-right"),
     };
-    let body = page::view_target(app, cx, Target::Slot(slot), pull, None, Some(close), &k, &p);
+    let body = page::view_target(app, cx, Target::Slot(slot), pull, page::PullBar::Leading(close), &k, &p);
     at_once(
         col()
             .key(format!("hub-pull-{slot}"))
