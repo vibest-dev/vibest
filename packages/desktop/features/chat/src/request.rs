@@ -625,6 +625,7 @@ impl Drawn<'_> {
         let first = first.map(|line| text(line).font(TEXT_SM).color(self.p.muted_foreground).truncate());
         let pane = self.pane.to_owned();
         let read = Button::new("Read plan")
+            .control_size(rune_kit::ControlSize::Small)
             .variant(ButtonVariant::GhostMuted)
             .on_press(move |app: &mut App| app[&CARDS].plan = Some(pane.clone()))
             .build(self.k)

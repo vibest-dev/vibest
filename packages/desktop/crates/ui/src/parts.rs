@@ -227,7 +227,7 @@ pub fn icon_button(glyph: &'static Icon, label: &str, on: bool) -> IconButton {
 
 /// A small button beside other things: an outline, or solid ink on paper for the one that is meant to be pressed.
 pub fn pill(label: impl Into<String>, primary: bool) -> Button {
-    let button = Button::new(label);
+    let button = Button::new(label).control_size(ControlSize::Small);
     if primary {
         solid(button)
     } else {

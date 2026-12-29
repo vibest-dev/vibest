@@ -153,7 +153,7 @@ fn group(label: &str, k: &Kit, parts: Vec<El>) -> El {
 fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let sizes = [
-        ("Beside text", ControlSize::Regular),
+        ("Beside text", ControlSize::Small),
         ("Alone", ControlSize::Large),
         ("In a dialog", ControlSize::ExtraLarge),
     ];
@@ -162,12 +162,21 @@ fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             "Kinds",
             &k,
             vec![
-                Button::new("Outlined").build(&k),
-                solid(Button::new("Solid")).build(&k),
-                danger(Button::new("Delete"), &k).build(&k),
-                Button::new("Ghost").variant(ButtonVariant::Ghost).build(&k),
-                Button::new("Ghost muted").variant(ButtonVariant::GhostMuted).build(&k),
-                Button::new("With an icon").icon(&icons::PLUS).build(&k),
+                Button::new("Outlined").control_size(ControlSize::Small).build(&k),
+                solid(Button::new("Solid").control_size(ControlSize::Small)).build(&k),
+                danger(Button::new("Delete").control_size(ControlSize::Small), &k).build(&k),
+                Button::new("Ghost")
+                    .control_size(ControlSize::Small)
+                    .variant(ButtonVariant::Ghost)
+                    .build(&k),
+                Button::new("Ghost muted")
+                    .control_size(ControlSize::Small)
+                    .variant(ButtonVariant::GhostMuted)
+                    .build(&k),
+                Button::new("With an icon")
+                    .control_size(ControlSize::Small)
+                    .icon(&icons::PLUS)
+                    .build(&k),
                 pill("Off", false).disabled(true).build(&k),
                 pill("Off, solid", true).disabled(true).build(&k),
             ],

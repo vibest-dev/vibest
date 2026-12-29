@@ -85,8 +85,8 @@ impl Palette {
             terminal_selection: color,
             terminal_cursor: color,
             pane_border: own(Color::srgba(0x00000018), Color::srgba(0xffffff24)),
-            ring: own(Color::srgb(0x8f8f8f), Color::srgb(0x737373)),
-            destructive: own(Color::srgb(0xc10007), Color::srgb(0xff6467)),
+            ring: own(Color::srgb(0xa1a1a1), Color::srgb(0x737373)),
+            destructive: own(Color::srgb(0xfb2c36), Color::srgb(0xfb414a)),
             destructive_foreground: own(Color::srgb(0xc10007), Color::srgb(0xff6467)),
         }
     }

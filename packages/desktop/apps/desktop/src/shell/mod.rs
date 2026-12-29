@@ -259,7 +259,7 @@ fn follow_files(app: &mut App, tx: &mut Tx) -> bool {
         },
         zoom: settings.zoom as f32,
         sans: settings.interface_font.clone(),
-        mono: settings.terminal_font.clone(),
+        mono: look::CODE.into(),
         light: files.light().clone(),
         dark: files.dark().clone(),
     };

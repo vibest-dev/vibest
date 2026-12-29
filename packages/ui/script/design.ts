@@ -154,19 +154,32 @@ const float = (text: string) => {
 const textStyle = ({ fontFamily, fontSize = "", fontWeight = "", lineHeight = "" }: Token["fields"]) =>
   `TextStyle::new(${float(fontSize)}, ${float(fontWeight)}).lh(${float(lineHeight)})${fontFamily?.endsWith("Mono") ? ".mono()" : ""}`
 
-const shadow = (name: string, text: string) => {
-  const [, x = "", y = "", blur = "", color = ""] = /^(\S+) (\S+) (\S+) #([\da-f]{8})$/.exec(text) ?? []
+const layer = (text: string, indent: string) => {
+  const [, x = "", y = "", blur = "", spread, color = ""] =
+    /^(\S+) (\S+) (\S+)(?: (\S+))? #([\da-f]{8})$/.exec(text) ?? []
 
-  return `pub fn shadow_${name}() -> Shadow {
-    Shadow {
-        x: ${float(x)},
-        y: ${float(y)},
-        blur: ${float(blur)},
-        color: Color::srgba(0x${color}),
-        ..Shadow::default()
-    }
+  const fields = [
+    `x: ${float(x)}`,
+    `y: ${float(y)}`,
+    `blur: ${float(blur)}`,
+    ...(spread === undefined ? [] : [`spread: ${float(spread)}`]),
+    `color: Color::srgba(0x${color})`,
+    "..Shadow::default()",
+  ]
+
+  const lines = fields.map((field) => `${indent}    ${field}${field.startsWith("..") ? "" : ","}\n`)
+
+  return `Shadow {\n${lines.join("")}${indent}}`
 }
-`
+
+const shadow = (name: string, text: string) => {
+  const [first = "", ...more] = text.split(", ")
+
+  if (more.length === 0) return `pub fn shadow_${name}() -> Shadow {\n    ${layer(first, "    ")}\n}\n`
+
+  const layers = [first, ...more].map((one) => `        ${layer(one, "        ")},\n`)
+
+  return `pub fn shadow_${name}() -> [Shadow; ${layers.length}] {\n    [\n${layers.join("")}    ]\n}\n`
 }
 
 const sizes = (all: Tokens) => {

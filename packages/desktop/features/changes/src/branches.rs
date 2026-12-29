@@ -12,8 +12,8 @@ use vibest_ui::icons;
 use vibest_ui::look::for_menu;
 use vibest_ui::parts::{icon_place, menu_note};
 use vibest_ui::style::{
-    BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER,
-    TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_TYPOGRAPHY, INLINE_GAP_TIGHT, SIZE_ICON_SM,
+    SIZE_POPOVER, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -33,7 +33,7 @@ pub fn button(changes: &Changes, k: &Kit, p: &Palette) -> El {
         let name = text(option.name.as_str()).font(TEXT_XS).color(p.muted_foreground);
         name.truncate().shrink_by(BRANCH_SHRINK).min_w(0.0)
     });
-    let title_text = text(title).font(TEXT_SM_MEDIUM).color(p.foreground);
+    let title_text = text(title).font(BUTTON_XS_TYPOGRAPHY).color(p.foreground);
     let line = row()
         .key("changes-branch")
         .h(BUTTON_XS_HEIGHT)

@@ -4,7 +4,7 @@
 //! The start page of a project: what to ask an agent, which one, in which role, and on which machine.
 
 use rune::{Cx, El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
@@ -174,7 +174,7 @@ fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, 
 
 fn harness_picker(app: &App, group: &ProjectGroup, chosen: Option<&str>, k: &Kit) -> El {
     let name = chosen.map_or("Choose a program", harness_label);
-    let button = Button::new(name);
+    let button = Button::new(name).control_size(ControlSize::Small);
     let button = match chosen {
         Some(harness) => button.leading(apps::tile(row_of(harness), SIZE_ICON, None, k)),
         None => button,
@@ -205,7 +205,7 @@ fn role_picker(app: &App, group: &ProjectGroup, k: &Kit) -> Option<El> {
         MenuOf::Role,
         "start-role",
         &label,
-        Button::new(name),
+        Button::new(name).control_size(ControlSize::Small),
         k,
     ))
 }
@@ -240,7 +240,9 @@ fn machine_picker(app: &App, group: &ProjectGroup, at: &StartPlace, k: &Kit) -> 
     let name = new_menu::machine_label(here);
     let label = format!("Choose machine: {name}");
     let kind = app[&STORE].machine_kind(&here.environment_id);
-    let button = Button::new(name).icon(machine_icon(kind));
+    let button = Button::new(name)
+        .control_size(ControlSize::Small)
+        .icon(machine_icon(kind));
     Some(picker(app, group, MenuOf::Machine, "start-place", &label, button, k))
 }
 

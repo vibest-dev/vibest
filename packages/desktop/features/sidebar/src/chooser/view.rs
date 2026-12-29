@@ -16,9 +16,10 @@ use vibest_ui::dialog::large;
 use vibest_ui::parts::{faded, icon_button, machine_icon, solid};
 use vibest_ui::style::{
     BORDER_FOCUS, BORDER_LINE, BUTTON_SM_PADDING, DIALOG_POPUP_PADDING, DIALOG_POPUP_ROUNDED, DIALOG_POPUP_TITLE,
-    INLINE_GAP, INPUT_HEIGHT, KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED, KBD_TYPOGRAPHY, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
-    LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_TINT_DARK, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_0_5, SPACING_1,
-    SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, SPACING_6, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    DIALOG_POPUP_WIDTH, INLINE_GAP, INPUT_HEIGHT, KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED, KBD_TYPOGRAPHY,
+    LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, OPACITY_DISABLED, OPACITY_TINT_DARK, SIZE_ICON_SM,
+    SIZE_TILE_SM, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, SPACING_6, TEXT_SM,
+    TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -31,7 +32,6 @@ use super::{
 };
 use crate::projects;
 
-const DIALOG_WIDTH: f32 = 640.0;
 const DIALOG_HEIGHT: f32 = 656.0;
 const HOST_MAX_WIDTH: f32 = 260.0;
 const GO_MAX_WIDTH: f32 = 310.0;
@@ -44,7 +44,7 @@ pub(super) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let (win_w, win_h) = cx.window_size();
-    let width = DIALOG_WIDTH.min((win_w - 2.0 * SPACING_4).max(320.0));
+    let width = DIALOG_POPUP_WIDTH.min((win_w - 2.0 * SPACING_4).max(320.0));
     let height = DIALOG_HEIGHT.min((win_h - 2.0 * SPACING_4).max(360.0));
 
     let hosts = current_hosts(app, chooser.story.as_ref());

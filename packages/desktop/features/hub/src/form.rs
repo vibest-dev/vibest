@@ -334,7 +334,7 @@ impl Ui<'_> {
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
         let size = if self.inline {
-            ControlSize::Regular
+            ControlSize::Small
         } else {
             ControlSize::Large
         };
@@ -445,7 +445,7 @@ impl Ui<'_> {
             Drawn::Button(button) => row()
                 .gap(INLINE_GAP)
                 .center_y()
-                .child(self.button(button, ControlSize::Regular))
+                .child(self.button(button, ControlSize::Small))
                 .children(self.missed(button).map(|blocked| self.reason(&blocked.why))),
             Drawn::Field(field) => {
                 let error = field.error.as_deref().filter(|error| !error.is_empty());

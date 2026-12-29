@@ -12,7 +12,7 @@ use rune::{
     Align, Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row,
     text,
 };
-use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
 use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
@@ -585,6 +585,7 @@ fn to_end(pane: &RowId, has_new: bool, k: &Kit) -> El {
     let down = |ink| icon(&icons::ARROW_DOWN, SIZE_ICON_SM).color(ink);
     let button = match has_new {
         true => Button::new("New")
+            .control_size(ControlSize::Small)
             .variant(ButtonVariant::Ghost)
             .leading_with(down)
             .on_press(press)

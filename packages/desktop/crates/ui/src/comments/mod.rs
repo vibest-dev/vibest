@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use rune::{Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, icon, row, text};
 use rune_kit::diff::{Annotation, DiffState, LineRef, Side as DiffSide};
-use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, Menu, MenuItem, MenuState, TextArea};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, Menu, MenuItem, MenuState, TextArea};
 use vibest_kernel::App;
 use vibest_state::automations::ago;
 use vibest_state::comments::{Anchor, Comment, Line, Place, Review, Side};
@@ -347,6 +347,7 @@ pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
         let folds_text = folds_label.clone();
         let toggle_list = view.actions.toggle_list.clone();
         let folds = Button::new(folds_label)
+            .control_size(ControlSize::Small)
             .variant(ButtonVariant::GhostMuted)
             .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
             .label_with(move |font, ink| text(folds_text).font(font).color(ink).truncate().shrink().min_w(0.0))
@@ -449,6 +450,7 @@ fn agent_button(view: &CommentBar<'_>, k: &Kit) -> El {
     let said: Vec<&str> = said.into_iter().flatten().collect();
     let words = said.join(" · ");
     let button = Button::new(words.clone())
+        .control_size(ControlSize::Small)
         .variant(ButtonVariant::GhostMuted)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
         .label_with(move |font, ink| text(words).font(font).color(ink).truncate().shrink().min_w(0.0))

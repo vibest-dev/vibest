@@ -32,6 +32,8 @@ use crate::theme::{DARK, LIGHT, Palette};
 /// The interface's font and the terminal's; apps/desktop has their files.
 pub const SANS: &str = "Geist";
 pub const MONO: &str = "JetBrains Mono";
+/// Code in the interface's own text; a terminal keeps [`MONO`].
+pub const CODE: &str = "Paper Mono";
 /// Also in the app, for whoever chooses it.
 pub const GEIST_MONO: &str = "Geist Mono";
 
@@ -61,7 +63,7 @@ impl Default for Look {
             mode: ColorScheme::System,
             zoom: 1.0,
             sans: SANS.into(),
-            mono: MONO.into(),
+            mono: CODE.into(),
             light: LIGHT.clone(),
             dark: DARK.clone(),
         }
@@ -235,7 +237,11 @@ fn kit(p: &Palette) -> Kit {
     (k.radius.xs, k.radius.sm) = (RADIUS_XS, RADIUS_SM);
     (k.radius.md, k.radius.lg, k.radius.xl) = (MENU_POPUP_ROUNDED, RADIUS_LG, RADIUS_XL);
     let e = &mut k.elevation;
-    (e.floating, e.overlay, e.md) = (vec![shadow_float()], vec![shadow_float()], vec![shadow_float()]);
+    (e.floating, e.overlay, e.md) = (
+        shadow_float().to_vec(),
+        shadow_float().to_vec(),
+        shadow_float().to_vec(),
+    );
     // An outlined button and a field: their line, and a small shadow.
     e.button_neutral = vec![line(p.input), shadow_control()];
     (k.ty.ui, k.ty.ui_medium, k.ty.ui_compact) = (TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM);

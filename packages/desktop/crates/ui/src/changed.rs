@@ -12,7 +12,7 @@ use vibest_state::changes::FileStatus;
 use vibest_state::pulls::PullState;
 
 use crate::icons;
-use crate::look::or_mono;
+use crate::look::{CODE, MONO, or_mono};
 use crate::style::{BORDER_LINE, INLINE_GAP, LIST_ROW_HEIGHT, SIZE_ICON_SM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM};
 use crate::theme::Palette;
 
@@ -84,6 +84,7 @@ pub fn pull_icon(state: PullState, p: &Palette) -> El {
 
 /// The text of a file and of its changes: the terminal's font, as large as the person has it there.
 pub fn code_font(family: &str, size: f32) -> TextStyle {
+    let family = if family == MONO { CODE } else { family };
     let family = Family::try_intern(&or_mono(family)).unwrap_or(Family::Mono);
     let lines = TEXT_SM_MONO.line_height / TEXT_SM_MONO.size;
     TextStyle::new(size, TEXT_SM_MONO.weight)

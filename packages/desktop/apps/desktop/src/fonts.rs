@@ -1,7 +1,7 @@
 //! The app's own fonts (assets/fonts).
 
 /// The families of [`FACES`]: the interface's text, then code's and the terminal's.
-pub const FAMILIES: (&str, &str) = ("Geist", "JetBrains Mono");
+pub const FAMILIES: (&str, &str) = ("Geist", "Paper Mono");
 
 pub static FACES: &[&[u8]] = &[
     include_bytes!("../assets/fonts/Geist-Regular.ttf"),
@@ -9,6 +9,7 @@ pub static FACES: &[&[u8]] = &[
     include_bytes!("../assets/fonts/Geist-SemiBold.ttf"),
     include_bytes!("../assets/fonts/Geist-Bold.ttf"),
     include_bytes!("../assets/fonts/Geist-Italic.ttf"),
+    include_bytes!("../assets/fonts/PaperMono-Regular.ttf"),
     include_bytes!("../assets/fonts/JetBrainsMono-Variable.ttf"),
     include_bytes!("../assets/fonts/JetBrainsMono-Italic-Variable.ttf"),
     include_bytes!("../assets/fonts/GeistMono-Regular.ttf"),

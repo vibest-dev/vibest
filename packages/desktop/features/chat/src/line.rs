@@ -7,7 +7,7 @@ use std::rc::Rc;
 use vibest_state::identity::{Field, RowId};
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Kit, Markdown};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_session;
 use vibest_client::store::STORE;
@@ -362,6 +362,7 @@ impl Drawing<'_> {
         let more = is_long.then(|| {
             let (pane, of) = (self.pane.to_owned(), key.to_owned());
             Button::new(if is_open { "Show less" } else { "Show all" })
+                .control_size(ControlSize::Small)
                 .variant(ButtonVariant::GhostMuted)
                 .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx))
                 .build(self.k)

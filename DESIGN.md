@@ -10,28 +10,28 @@ colors:
   light:
     background: "#ffffff" # follows
     canvas: "#fafafa" # ours
-    sidebar: "#f4f4f4" # differs: the rows on it are lighter than it
+    sidebar: "#fafafa" # follows
     card: "#ffffff" # follows
     popover: "#ffffff" # follows
     raised: "#ffffff" # ours
     accent: "#0000000a" # follows
-    selected: "#0000000f" # differs from accent: what is chosen must not look like what is under the pointer
+    selected: "#0000000a" # follows accent
     border: "#00000014" # follows
     pane_border: "#00000018" # ours
     input: "#0000001a" # follows
-    ring: "#8f8f8f" # differs: an empty checkbox needs 3:1 on a pane
+    ring: "#a1a1a1" # follows
     foreground: "#262626" # follows
     muted_foreground: "#686868" # follows
     dim: "#737373" # ours
     primary: "#262626" # follows
     primary_foreground: "#fafafa" # follows
-    destructive: "#c10007" # differs: the words on it need 4.5:1
+    destructive: "#fb2c36" # follows
     destructive_foreground: "#c10007" # follows
     link: "#0969da" # ours
     link_foreground: "#ffffff" # ours
     working: "#1447e6" # ours, follows info-foreground
-    blocked: "#ba3e0c" # ours, differs from warning-foreground: 4.5:1 on a chosen row too
-    done: "#007650" # ours, differs from success-foreground: 4.5:1 on the sidebar
+    blocked: "#bb4d00" # ours, follows warning-foreground
+    done: "#007a55" # ours, follows success-foreground
     idle: "#71717b" # ours
     unknown: "#9f9fa9" # ours
     issue: # ours
@@ -70,22 +70,22 @@ colors:
     popover: "#1d1d1d" # follows
     raised: "#1d1d1d" # ours
     accent: "#ffffff0a" # follows
-    selected: "#ffffff14" # differs from accent: what is chosen must not look like what is under the pointer
+    selected: "#ffffff0a" # follows accent
     border: "#ffffff0f" # follows
     pane_border: "#ffffff24" # ours
     input: "#ffffff14" # follows
     ring: "#737373" # follows
     foreground: "#f5f5f5" # follows
-    muted_foreground: "#999999" # differs: 4.5:1 on a chosen row too
+    muted_foreground: "#818181" # follows
     dim: "#8a8a8a" # ours
     primary: "#f5f5f5" # follows
     primary_foreground: "#262626" # follows
-    destructive: "#ff6467" # differs: the words on it need 4.5:1
+    destructive: "#fb414a" # follows
     destructive_foreground: "#ff6467" # follows
     link: "#2f81f7" # ours
     link_foreground: "#ffffff" # ours
     working: "#51a2ff" # ours, follows info-foreground
-    blocked: "#ffb86a" # ours, differs from warning-foreground: the orange of the light one, not a yellow
+    blocked: "#ffb900" # ours, follows warning-foreground
     done: "#00d492" # ours, follows success-foreground
     idle: "#a1a1a1" # ours
     unknown: "#737373" # ours
@@ -122,9 +122,10 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
-  sm_mono: { fontFamily: JetBrains Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # differs: the font of the Herdr app
-  sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
+  sm_mono: { fontFamily: Paper Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
+  sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
+  xl_semibold: { fontFamily: Geist, fontSize: 20px, fontWeight: 600, lineHeight: 28px } # follows
 rounded:
   xs: 4px # follows checkbox.rounded
   sm: 6px # follows
@@ -161,7 +162,7 @@ shadows:
   pane: "0 2px 12px #00000016" # ours
   control: "0 1px 2px #0000000d" # follows button.shadow
   row: "0 1px 4px #0000002e" # ours
-  float: "0 8px 16px #0000000f" # differs from menu-popup.shadow: one layer in place of two
+  float: "0 10px 15px -3px #0000000d, 0 4px 6px -4px #0000000d" # follows menu-popup.shadow
 opacity:
   disabled: 0.64 # follows button.disabled
   scrim: 0.32 # follows dialog-backdrop.scrim
@@ -180,7 +181,7 @@ components:
     rounded: "{rounded.md}" # follows
     padding: "{spacing.2}" # follows
     icon: "{spacing.size.icon_sm}" # follows
-    typography: "{typography.sm_medium}" # differs: words on a button have one size
+    typography: "{typography.xs_medium}" # follows
   button-sm:
     height: 28px # follows
     rounded: "{rounded.lg}" # follows button.rounded
@@ -195,7 +196,7 @@ components:
   button-icon-xs:
     size: 24px # follows
     rounded: "{rounded.md}" # follows
-    icon: "{spacing.size.icon}" # differs: no words beside it say what it does
+    icon: "{spacing.size.icon_sm}" # follows
   tab:
     height: 28px # ours
     minWidth: 128px # ours
@@ -210,7 +211,7 @@ components:
     rounded: "{rounded.lg}" # follows
     padding: "{spacing.0.5}" # follows
   segmented-control-item:
-    height: 24px # differs: it stands in a row of tabs
+    height: 26px # follows
     rounded: "{rounded.md}" # follows
     padding: "{spacing.2}" # follows
     typography: "{typography.sm_medium}" # follows
@@ -221,9 +222,9 @@ components:
     padding: "{spacing.2}" # ours
     typography: "{typography.sm}" # ours
   sidebar-menu-button:
-    height: 36px # differs: room for a project tile
-    rounded: "{rounded.lg}" # differs: follows the group around it
-    padding: 9px # differs: half a tile
+    height: 32px # follows
+    rounded: "{rounded.lg}" # follows
+    padding: "{spacing.2}" # follows
     typography: "{typography.sm}" # follows
   menu-popup:
     rounded: "{rounded.lg}" # follows
@@ -234,11 +235,11 @@ components:
     padding: "{spacing.2}" # follows
     typography: "{typography.sm}" # follows
   dialog-popup:
-    width: 400px # differs: ours ask one sentence
+    width: 512px # follows
     top: 70px # ours
     rounded: "{rounded.2xl}" # follows
-    padding: "{spacing.4}" # differs: ours ask one sentence
-    title: "{typography.base_semibold}" # differs: ours ask one sentence
+    padding: "{spacing.6}" # follows
+    title: "{typography.xl_semibold}" # follows
   command-popup:
     width: 576px # follows
     rounded: "{rounded.2xl}" # follows
@@ -260,12 +261,12 @@ components:
     thumb: 16px # follows
     padding: 1px # follows
   card:
-    rounded: "{rounded.lg}" # differs: no card is rounder than its pane
-    padding: "{spacing.2}" # differs: a pane is narrow
+    rounded: "{rounded.2xl}" # follows
+    padding: "{spacing.6}" # follows
   badge:
-    height: 20px # differs: it stands beside words of 14
+    height: 18px # follows
     rounded: "{rounded.sm}" # follows
-    padding: "{spacing.1.5}" # differs: its icon stands at the edge
+    padding: "{spacing.1}" # follows
     typography: "{typography.xs_medium}" # follows
   kbd:
     height: 20px # follows
@@ -341,7 +342,7 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and JetBrains Mono for code. Three questions decide the size of a text, the first that is answered with yes. The page it is
+Geist, and Paper Mono for code; a terminal keeps JetBrains Mono. Three questions decide the size of a text, the first that is answered with yes. The page it is
 on never changes the answer, and the name of a thing is the strongest word of its row.
 
 1. Does it say what the whole page or window is? 16. The sentence right under it is 14.
@@ -352,9 +353,10 @@ on never changes the answer, and the name of a thing is the strongest word of it
 | Rank          | Style           | Size / line | Weight | Colour                                                          | On                                                                                                            |
 | ------------- | --------------- | ----------- | ------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Title         | `base_semibold` | 16 / 24     | 600    | `foreground`                                                    | page, also one about a question; dialog, item, issue, pull request, empty page; the first heading of Markdown |
+| Dialog title  | `xl_semibold`   | 20 / 28     | 600    | `foreground`                                                    | title of a dialog                                                                                             |
 | Text          | `sm`            | 14 / 20     | 400    | `foreground`, or `muted_foreground`                             | name of a thing; text of a dialog, a banner, an empty page; an error or a reason that stands alone            |
 | Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                                                    | words of a button, tab, title of a card or a message, the text of a question an agent asks                    |
-| Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                                                    | answers and Markdown; its other headings and what is bold are 600                                             |
+| Several lines | `sm_prose`      | 14 / 20     | 400    | `foreground`                                                    | answers and Markdown; its other headings and what is bold are 600                                             |
 | Code          | `sm_mono`       | 14 / 20     | 400    | `foreground`                                                    | code, a diff and a terminal, beside text of 14                                                                |
 | Explanation   | `xs`            | 12 / 16     | 400    | `muted_foreground`, that of an error, `foreground` in a tooltip | line under a setting, a field, a choice, a menu row, a machine, a button; tooltip                             |
 | Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state                        | age, machine, count, folder, number, state in a word, who asked or started it                                 |
