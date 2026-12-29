@@ -1,8 +1,3 @@
-import type { VibestAttention } from "@vibest/state/project-focus"
-import { h_flex, v_flex } from "gpui-base"
-import { type Context, div, type Element } from "gpui-kit"
-
-import { askKey } from "./attention-selection.ts"
 import {
   type Choice,
   chosen,
@@ -15,7 +10,12 @@ import {
   setAt,
   splitAnswer,
   type Surface,
-} from "./attention-ui.ts"
+} from "@vibest/a2ui/surface"
+import type { VibestAttention } from "@vibest/state/project-focus"
+import { h_flex, v_flex } from "gpui-base"
+import { type Context, div, type Element } from "gpui-kit"
+
+import { askKey } from "./attention-selection.ts"
 import { actionPill } from "./card.ts"
 import type { Inputs } from "./inputs.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"

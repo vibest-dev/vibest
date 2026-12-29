@@ -1,0 +1,162 @@
+import { isAsking, type OpenAsk, type VibestAttention } from "@vibest/state/project-focus"
+import type { ProjectGroup } from "@vibest/state/project-groups"
+import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
+import {
+  environmentPlace,
+  failureOf,
+  sessionKey,
+  shownStatus,
+  type VibestEnvironment,
+  type VibestSession,
+  type WatchedState,
+} from "@vibest/state/vibest-model"
+
+import { isAway } from "./computer-state.ts"
+import { harnessName } from "./marks.tsx"
+
+export interface AgentLine {
+  readonly session: VibestSession
+  readonly text: string
+  readonly place: string
+  readonly helpers: number
+}
+
+export interface AwayComputer {
+  readonly environment: VibestEnvironment
+  readonly agents: readonly AgentLine[]
+  readonly asks: readonly OpenAsk[]
+}
+
+export interface Home {
+  readonly all: readonly AgentLine[]
+  readonly asks: readonly OpenAsk[]
+  readonly needsYou: readonly AgentLine[]
+  readonly waiting: readonly AgentLine[]
+  readonly loose: readonly OpenAsk[]
+  readonly working: readonly AgentLine[]
+  readonly finished: readonly AgentLine[]
+  readonly earlier: readonly AgentLine[]
+  readonly away: readonly AwayComputer[]
+}
+
+export const waitingIn = ({ asks, waiting }: Home): number => asks.length + waiting.length
+
+export const needYou = (count: number): string => (count === 1 ? "1 needs you" : `${count} need you`)
+
+const MARKS = /[*`]|^#+\s|^[-*]\s/g
+
+export const firstLine = (text: string | null | undefined): string =>
+  (text ?? "")
+    .split("\n")
+    .map((line) => line.replace(MARKS, "").trim())
+    .find((line) => line !== "") ?? ""
+
+export const lineOf = (agent: VibestSession, ask?: VibestAttention, reply?: string): string => {
+  const { execution, task, harness } = agent.session
+  const status = shownStatus(agent)
+
+  if (ask !== undefined) return ask.summary
+
+  if (isAsking(agent)) return "Waiting for your answer"
+
+  if (status === "error") return firstLine(failureOf(agent.session)) || "Stopped with an error"
+
+  const said = status === "working" ? [task, reply] : [execution?.summary, reply, task]
+
+  return said.map(firstLine).find((line) => line !== "") ?? harnessName(harness)
+}
+
+export const askKey = (ask: VibestAttention): string => `${ask.environmentId}:${ask.sessionId}`
+
+export const recent = (a: AgentLine, b: AgentLine): number =>
+  (b.session.session.activeAt ?? 0) - (a.session.session.activeAt ?? 0)
+
+export const inboxOfAgent = (agent: VibestSession): InboxGroup => (isAsking(agent) ? "needs-you" : agentInbox(agent))
+
+export const inboxOf = ({ session, helpers }: AgentLine): InboxGroup => {
+  const inbox = inboxOfAgent(session)
+
+  return inbox === "idle" && helpers > 0 ? "working" : inbox
+}
+
+export const placeIn = (state: WatchedState, group: ProjectGroup, environmentId: string): string => {
+  const computer = state.environments.length > 1 ? environmentPlace(state, environmentId).label : null
+
+  return computer === null ? group.label : `${group.label} · ${computer}`
+}
+
+export const homeOf = (
+  state: WatchedState,
+  groups: readonly ProjectGroup[],
+  open: readonly OpenAsk[],
+  unsent: ReadonlySet<string>,
+): Home => {
+  const listed = new Map(state.sessions.map((each) => [sessionKey(each.session), each]))
+  const asks = new Map(open.map(({ ask }) => [askKey(ask), ask]))
+  const newest = [...open].sort((a, b) => b.ask.updatedAt - a.ask.updatedAt)
+  const replies = new Map(state.replies.map((each) => [sessionKey(each), each.reply.reply]))
+  const away = state.environments.filter(isAway)
+  const awayIds = new Set(away.map(({ environmentId }) => environmentId))
+
+  const parentOf = ({ session }: VibestSession): VibestSession | undefined =>
+    session.parentSessionId === null
+      ? undefined
+      : listed.get(sessionKey({ environmentId: session.environmentId, sessionId: session.parentSessionId }))
+
+  const helpers = new Map<string, number>()
+
+  for (const each of state.sessions) {
+    if (inboxOfAgent(each) !== "working") continue
+
+    for (let parent = parentOf(each); parent !== undefined; parent = parentOf(parent)) {
+      const key = sessionKey(parent.session)
+
+      helpers.set(key, (helpers.get(key) ?? 0) + 1)
+    }
+  }
+
+  const lines = groups.flatMap((group) =>
+    group.sessions.map((session): AgentLine => {
+      const key = sessionKey(session.session)
+
+      return {
+        session,
+        text: lineOf(session, asks.get(key), replies.get(key)),
+        place: placeIn(state, group, session.session.environmentId),
+        helpers: helpers.get(key) ?? 0,
+      }
+    }),
+  )
+
+  const isUnsent = ({ session }: AgentLine): boolean => unsent.has(session.session.sessionId)
+  const isShown = (line: AgentLine): boolean => parentOf(line.session) === undefined || isUnsent(line)
+  const unsentFirst = (a: AgentLine, b: AgentLine): number => Number(isUnsent(b)) - Number(isUnsent(a)) || recent(a, b)
+  const here = lines.filter(({ session }) => !awayIds.has(session.session.environmentId)).sort(recent)
+  const shown = here.filter(isShown)
+  const asking = ({ session }: AgentLine): boolean => asks.has(sessionKey(session.session))
+
+  const quiet = (inbox: InboxGroup): readonly AgentLine[] =>
+    shown.filter((line) => !asking(line) && inboxOf(line) === inbox)
+
+  const needsYou = here.filter((line) => inboxOf(line) === "needs-you" || asking(line))
+  const live = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
+
+  return {
+    all: [...lines].sort(recent),
+    asks: live,
+    needsYou,
+    waiting: needsYou.filter((line) => !asking(line)),
+    loose: live.filter(({ ask }) => !listed.has(askKey(ask))),
+    working: quiet("working"),
+    finished: quiet("done"),
+    earlier: [...quiet("idle")].sort(unsentFirst),
+    away: away.map((environment) => ({
+      environment,
+      agents: lines
+        .filter(({ session }) => session.session.environmentId === environment.environmentId)
+        .filter(isShown)
+        .sort(unsentFirst),
+      asks: newest.filter(({ ask }) => ask.environmentId === environment.environmentId),
+    })),
+  }
+}

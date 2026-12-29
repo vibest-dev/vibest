@@ -1,7 +1,5 @@
-import { VibestApi } from "@vibest/protocol/api"
 import { Cause, Clock, Deferred, Duration, Effect, Exit, Option, Predicate, Queue, Schema, Stream } from "effect"
 import { HttpClient, HttpClientError, type HttpClientRequest } from "effect/http"
-import { HttpApiClient } from "effect/http-api"
 import * as Socket from "effect/socket/Socket"
 
 import {
@@ -54,7 +52,7 @@ interface PendingStream {
   readonly queue: Queue.Queue<Uint8Array, Cause.Done | HttpClientError.HttpClientError>
 }
 
-export const pipeHttpClient = (socket: Socket.Socket) =>
+export const pipeHttpClient = (socket: Socket.Socket, ended: () => void = () => undefined) =>
   Effect.gen(function* () {
     const reader = yield* socket.reader
     const writer = yield* socket.writer
@@ -74,7 +72,12 @@ export const pipeHttpClient = (socket: Socket.Socket) =>
       })
 
     const failAll = (err: Error) => {
-      if (closedError === undefined) closedError = err
+      if (closedError === undefined) {
+        closedError = err
+
+        ended()
+      }
+
       Deferred.doneUnsafe(handshake, Exit.fail(err))
 
       for (const [id, entry] of streams) {
@@ -279,8 +282,3 @@ export const pipeHttpClient = (socket: Socket.Socket) =>
   })
 
 export const PIPE_BASE = "http://vibest"
-
-export const connectPipe = (socket: Socket.Socket) =>
-  pipeHttpClient(socket).pipe(
-    Effect.flatMap((httpClient) => HttpApiClient.makeWith(VibestApi, { httpClient, baseUrl: PIPE_BASE })),
-  )

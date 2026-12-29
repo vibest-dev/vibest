@@ -34,6 +34,7 @@ import { CodeModeHandler } from "./handlers/codemode.ts"
 import { CommandHandler } from "./handlers/command.ts"
 import { CredentialHandler } from "./handlers/credential.ts"
 import { DebugHandler } from "./handlers/debug.ts"
+import { DeviceHandler } from "./handlers/device.ts"
 import { EnvironmentHandler } from "./handlers/environment.ts"
 import { EventHandler } from "./handlers/event.ts"
 import { FsHandler } from "./handlers/fs.ts"
@@ -96,6 +97,7 @@ export const handlersCore = Layer.mergeAll(
   AttentionHandler,
   UsageHandler,
   EnvironmentHandler,
+  DeviceHandler,
   RemoteHandler,
   EventHandler,
   DebugHandler,
