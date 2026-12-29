@@ -10,7 +10,9 @@ use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{file_glyph, icon_button, segmented};
-use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, SPACING_4, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{
+    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TOOLBAR, SPACING_0_5, SPACING_4, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 
@@ -129,6 +131,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
         .grow(1.0)
         .shrink()
         .min_w(0.0)
+        .pl(SPACING_0_5)
         .gap(INLINE_GAP)
         .center_y()
         .child(file_glyph(path, &p))

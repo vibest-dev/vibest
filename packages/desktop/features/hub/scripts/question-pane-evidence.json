@@ -203,8 +203,9 @@
   ],
   "frames": {
     "1.8": [
-      "any(.elements[]; .key == \"question-quick-look\")",
-      "first(.elements[] | select(.key == \"question-quick-look\") | .rect) as $ql | first(.elements[] | select(.key == \"attention-answer-att_000000000002FixtureFixture\") | .rect) as $ans | ($ql[0] + $ql[2] <= $ans[0] + 1) or ($ql[1] + $ql[3] <= $ans[1] + 1)"
+      "any(.elements[]; .key == \"question-quick-look-card\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Live carrier lookup\"))",
+      "first(.elements[] | select(.key == \"question-quick-look-card\") | .rect) as $ql | first(.elements[] | select(.key == \"attention-answer-att_000000000002FixtureFixture\") | .rect) as $ans | ($ql[0] + $ql[2] <= $ans[0] + 1) or ($ql[1] + $ql[3] <= $ans[1] + 1)"
     ],
     "2.5": [
       "any(.elements[]; .key == \"tab-library\" and .itemSelected)",

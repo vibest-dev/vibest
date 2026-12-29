@@ -276,20 +276,22 @@ pub(super) fn view(app: &App, cx: &Cx<App>, place: &Place, upper_w: f32, panel_h
 
     let answer = answer.map(|answer| col().key(ans_key).w_full().pt(SPACING_1).shrink_by(0.0).child(answer));
 
-    let body = col()
-        .key(format!("question-pane-{id}"))
-        .w_full()
-        .shrink()
-        .min_w(0.0)
-        .min_h(0.0)
-        .px(SPACING_3)
-        .py(SPACING_2)
-        .gap(SPACING_2)
-        .child(head)
-        .child(facts)
-        .children(middle)
-        .children(look)
-        .children(answer);
+    let body = motion::at_once(
+        col()
+            .key(format!("question-pane-{id}"))
+            .w_full()
+            .shrink()
+            .min_w(0.0)
+            .min_h(0.0)
+            .px(SPACING_3)
+            .py(SPACING_2)
+            .gap(SPACING_2)
+            .child(head)
+            .child(facts)
+            .children(middle)
+            .children(look)
+            .children(answer),
+    );
 
     let inner = if is_page {
         col()

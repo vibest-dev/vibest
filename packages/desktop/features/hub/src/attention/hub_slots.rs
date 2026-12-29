@@ -15,7 +15,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{file_glyph, icon_button, unread_tone};
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
-    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_4, TEXT_SM,
+    BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_0_5, SPACING_4, TEXT_SM,
 };
 use vibest_ui::theme::Palette;
 
@@ -268,6 +268,7 @@ fn note_pane(
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
+                .pl(SPACING_0_5)
                 .gap(INLINE_GAP)
                 .center_y()
                 .child(sign)
