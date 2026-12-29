@@ -17,7 +17,7 @@ import { useState } from "react"
 import { ScrollView, StyleSheet, View } from "react-native"
 
 import { AttachmentStrip, AttachSheet } from "../chat/attachments.tsx"
-import { Choices, modelsFailed } from "../chat/settings-sheet.tsx"
+import { Choices, MANY_CHOICES, modelsFailed } from "../chat/settings-sheet.tsx"
 import { HeaderActions } from "../header-actions"
 import { Icon, ICONS } from "../icon.tsx"
 import { HarnessGlyph, HarnessIcon, harnessName, ProjectMark } from "../marks.tsx"
@@ -68,6 +68,34 @@ const whyNot = (error: Error, host: string): string =>
   Predicate.isTagged(error, "NoRuntime") || Predicate.isTagged(error, "RuntimeUnreachable")
     ? `The terminal service isn't running on ${host}. Run \`vibest\` there, then try again.`
     : `Your task is still here. Try again, or look at ${host} in Settings.`
+
+function Project({ name, title, onPress }: { name: string; title: string; onPress: (() => void) | null }) {
+  const label = `Project: ${name}`
+  const mark = <ProjectMark name={name} size={20} />
+
+  if (onPress === null) {
+    return (
+      <View accessibilityLabel={label} accessible style={styles.program}>
+        {mark}
+        <Txt kind="label" numberOfLines={1}>
+          {title}
+        </Txt>
+      </View>
+    )
+  }
+
+  return (
+    <Chip
+      label={label}
+      leading={mark}
+      onPress={onPress}
+      testID="project"
+      trailing={<Icon name={ICONS.dropdown} size={16} />}
+    >
+      {title}
+    </Chip>
+  )
+}
 
 function Program({ id, onPress }: { id: string; onPress: (() => void) | null }) {
   const name = harnessName(id)
@@ -220,8 +248,10 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
 
   const { projectId } = place.member.project.project
   const computer = environmentPlace(state, environmentId).label
-  const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the environment"
+  const host = state.environments.find((each) => each.environmentId === environmentId)?.name ?? "the machine"
   const ready = harness !== null && (prompt !== "" || files.length > 0) && large === null && online
+  const canPickRole = (roles.data?.length ?? 0) > 1
+  const canPickModel = setting.options.length > 1
 
   return (
     <>
@@ -279,16 +309,11 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             showsHorizontalScrollIndicator={false}
             style={styles.bleed}
           >
-            <Chip
-              disabled={places.length === 0}
-              label={`Project: ${place.group.label}`}
-              leading={<ProjectMark name={place.group.label} size={20} />}
-              onPress={() => setOpen("project")}
-              testID="project"
-              trailing={<Icon name={ICONS.dropdown} size={16} />}
-            >
-              {computer === null ? place.group.label : `${place.group.label} · ${computer}`}
-            </Chip>
+            <Project
+              name={place.group.label}
+              onPress={places.length <= 1 ? null : () => setOpen("project")}
+              title={computer === null ? place.group.label : `${place.group.label} · ${computer}`}
+            />
             {harness === null ? null : (
               <Program id={harness.id} onPress={programs.length === 1 ? null : () => setOpen("program")} />
             )}
@@ -315,20 +340,18 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             footer={harness !== null && missing === "failed" ? modelsFailed(harnessName(harness.id)) : undefined}
           >
             <ListRow
-              chevron
+              chevron={canPickRole}
               detail={role?.agentId ?? "None"}
-              disabled={roles.data === undefined || roles.data.length === 0}
               leading={<RowIcon name={ICONS.role} />}
-              onPress={() => setOpen("role")}
+              onPress={canPickRole ? () => setOpen("role") : undefined}
               testID="role"
               title="Role"
             />
             <ListRow
-              chevron
+              chevron={canPickModel}
               detail={setting.value ?? "Default"}
-              disabled={setting.options.length === 0}
               leading={<RowIcon name={ICONS.model} />}
-              onPress={() => setOpen("model")}
+              onPress={canPickModel ? () => setOpen("model") : undefined}
               testID="model"
               title="Model"
             />
@@ -353,7 +376,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             ))}
           </Section>
         </Sheet>
-        <Sheet onClose={close} open={open === "project"} tall title="Project">
+        <Sheet onClose={close} open={open === "project"} tall={places.length > MANY_CHOICES} title="Project">
           <Section inset={MARK_ROW_INSET}>
             {places.map((each) => {
               const { environmentId: where, project } = each.member
@@ -375,7 +398,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
             })}
           </Section>
         </Sheet>
-        <Sheet onClose={close} open={open === "role"} tall title="Role">
+        <Sheet onClose={close} open={open === "role"} tall={(roles.data?.length ?? 0) > MANY_CHOICES} title="Role">
           <Section inset={ICON_ROW_INSET}>
             {(roles.data ?? []).map((each) => (
               <ListRow
@@ -405,8 +428,8 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
         <Sheet
           onClose={close}
           open={open === "model"}
-          tall="whole"
-          title={harness === null ? "" : harnessName(harness.id)}
+          tall={setting.options.length > MANY_CHOICES ? "whole" : false}
+          title="Model"
         >
           <Choices
             onChoose={(to) => {
@@ -414,6 +437,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
               close()
             }}
             setting={setting}
+            titled={false}
           />
         </Sheet>
         <AttachSheet

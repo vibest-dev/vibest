@@ -64,7 +64,7 @@ export const triggerLabel = (trigger: typeof Automation.Trigger.Encoded): string
 export const STATUS_TEXT = new Map<HubAutomation["status"], string>([
   ["active", "Active"],
   ["paused", "Paused"],
-  ["done", "Done"],
+  ["done", "Finished"],
 ])
 
 export const ago = (at: number, now: number): string => {

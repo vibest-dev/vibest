@@ -17,6 +17,9 @@ const AROUND = 2 * Math.PI * RADIUS
 
 export function ContextRing({ fill: { percent }, onPress }: { fill: Fill; onPress: () => void }) {
   const theme = useTheme()
+
+  if (percent <= 0) return null
+
   const color = percent >= NEARLY ? theme.warning : theme.mutedForeground
 
   return (
@@ -27,11 +30,9 @@ export function ContextRing({ fill: { percent }, onPress }: { fill: Fill; onPres
       onPress={onPress}
       style={styles.ring}
     >
-      {percent < NEARLY ? null : (
-        <Txt color={color} kind="small" maxFontSizeMultiplier={1.4} style={styles.number}>
-          {percent}%
-        </Txt>
-      )}
+      <Txt color={color} kind="small" maxFontSizeMultiplier={1.4} style={styles.number}>
+        {percent}%
+      </Txt>
       <Svg height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE}>
         <Circle cx={SIZE / 2} cy={SIZE / 2} fill="none" r={RADIUS} stroke={theme.separator} strokeWidth={WIDTH} />
         <Circle

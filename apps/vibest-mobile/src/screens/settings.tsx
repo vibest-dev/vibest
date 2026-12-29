@@ -24,8 +24,8 @@ const APPEARANCES: readonly { readonly id: Preferences["appearance"]; readonly l
 
 const WAYS: Readonly<Record<Way, string | undefined>> = {
   direct: undefined,
-  through: "Through another environment",
-  signed_out: "Phone signed out, connected through another environment",
+  through: "Through another machine",
+  signed_out: "Phone signed out, connected through another machine",
 }
 
 function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment) {
@@ -56,11 +56,7 @@ export function SettingsScreen() {
 
   return (
     <Screen>
-      <Section
-        footer={demo ? "The demo runs on this phone alone." : undefined}
-        inset={ICON_ROW_INSET}
-        title="Environments"
-      >
+      <Section footer={demo ? "The demo runs on this phone alone." : undefined} inset={ICON_ROW_INSET} title="Machines">
         {environments.map((environment) => (
           <EnvironmentRow key={environment.environmentId} {...environment} />
         ))}
@@ -69,11 +65,11 @@ export function SettingsScreen() {
             leading={<RowIcon color={theme.tint} name={ICONS.add} />}
             onPress={() => router.push(CONNECT)}
             testID="add-computer"
-            title="Add an environment"
+            title="Add a machine"
           />
         )}
       </Section>
-      <Section bare footer="The size of the text follows the system." title="Appearance">
+      <Section bare title="Appearance">
         <Segment
           onChange={(id) => {
             const next = APPEARANCES.find((each) => each.id === id)?.id ?? "system"
@@ -89,7 +85,7 @@ export function SettingsScreen() {
         <ListRow
           leading={<RowIcon name={demo ? ICONS.leave : ICONS.demo} />}
           onPress={() => void (demo ? leaveDemo() : showDemo())}
-          subtitle={demo ? undefined : "Made-up environments and agents. Yours come back when you leave it."}
+          subtitle={demo ? undefined : "Made-up machines and agents. Yours come back when you leave it."}
           testID="demo"
           title={demo ? "Leave the demo" : "Show the demo"}
         />

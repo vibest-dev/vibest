@@ -37,5 +37,5 @@ export function Nothing({
 
   if (standing !== "away" && (loading || standing === "connecting")) return <Loading />
 
-  return <EmptyState icon={icon} text="The environment has to answer first." title={`${what} can't be shown now`} />
+  return <EmptyState icon={icon} text="The machine has to answer first." title={`${what} can't be shown now`} />
 }

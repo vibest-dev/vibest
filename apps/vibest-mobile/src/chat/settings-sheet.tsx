@@ -8,21 +8,23 @@ import { Sheet } from "../sheet.tsx"
 import { space, useTheme } from "../theme.ts"
 import { Field, ListRow, Section, tap, Txt } from "../ui.tsx"
 
-const MANY = 8
+export const MANY_CHOICES = 8
 
 const thousands = (tokens: number) => `${Math.round(tokens / 1000)}K`
 
 export function Choices({
   setting: { label, value, options },
   onChoose,
+  titled = true,
 }: {
   setting: Setting
   onChoose: AgentChat["change"]
+  titled?: boolean
 }) {
   const theme = useTheme()
   const [query, setQuery] = useState("")
   const [all, setAll] = useState(false)
-  const many = options.length > MANY
+  const many = options.length > MANY_CHOICES
   const things = `${label.toLowerCase()}s`
   const wanted = query.toLowerCase().split(" ")
   const folded = many && !all && query === ""
@@ -41,7 +43,7 @@ export function Choices({
   }
 
   return (
-    <Section title={label}>
+    <Section title={titled ? label : undefined}>
       {many ? (
         <View style={styles.around}>
           <View style={[styles.search, { backgroundColor: theme.fill }]}>
@@ -54,7 +56,12 @@ export function Choices({
       ) : null}
       {options.length === 0 ? <ListRow title={value ?? "Not chosen"} /> : null}
       {shown.map((option) => (
-        <ListRow checked={option.current} key={option.label} onPress={() => choose(option)} title={option.label} />
+        <ListRow
+          checked={option.current}
+          key={`${option.model.providerId ?? ""}:${option.model.id}:${option.model.variant ?? ""}`}
+          onPress={() => choose(option)}
+          title={option.label}
+        />
       ))}
       {folded ? (
         <ListRow
@@ -98,8 +105,10 @@ export function SettingsSheet({
   const name = harnessName(harness)
   const note = noteOf(chat, name)
 
+  const whole = settings.some(({ options }) => options.length > MANY_CHOICES)
+
   return (
-    <Sheet onClose={onClose} open={open} tall="whole" title={name}>
+    <Sheet onClose={onClose} open={open} tall={whole ? "whole" : false} title={name}>
       {settings.map((setting) => (
         <Choices key={setting.label} onChoose={chat.change} setting={setting} />
       ))}

@@ -778,4 +778,28 @@ describe("the conversation of an agent", () => {
     await user.click(await button("Stop"))
     expect(await screen.findByText(/^Stopped after/)).toBeTruthy()
   })
+
+  it("hides an empty context ring, labels a non-zero ring inline, and drops a sole-model menu", async () => {
+    let readUsage = false
+
+    open(DEMO.chats.markdown, {
+      contextUsage: async () => {
+        readUsage = true
+
+        return { window: { measured: 0, limit: 200_000 } }
+      },
+      models: async () => [{ modelId: "glm-5.4", name: "GLM 5.4", default: true, provider: "zai" }],
+    })
+    await screen.findByText(/^GLM 5\.4/)
+    await waitFor(() => expect(readUsage).toBe(true))
+    expect(screen.queryByLabelText(/^Context /)).toBeNull()
+    expect(screen.queryByTestId("settings")).toBeNull()
+    cleanup()
+
+    open(DEMO.chats.markdown, {
+      contextUsage: async () => ({ window: { measured: 50_000, limit: 200_000 } }),
+    })
+    expect(await screen.findByText("25%")).toBeTruthy()
+    expect(screen.getByLabelText("Context 25 percent full")).toBeTruthy()
+  })
 })

@@ -115,8 +115,9 @@ export function AgentRow({
   const { title, environmentId, projectId, sessionId, harness, activeAt } = session.session
   const link = useRowLink(agentHref(environmentId, projectId, sessionId))
   const status = shownStatus(session)
-  const tone = old ? "idle" : toneOf(isAsking(session) && status !== "error" ? "blocked" : status)
-  const waits = !old && inboxOf(line) === "needs-you"
+  const asking = line.asking === true
+  const tone = old ? "idle" : toneOf((isAsking(session) || asking) && status !== "error" ? "blocked" : status)
+  const waits = !old && (asking || inboxOf(line) === "needs-you")
   const unsent = firstLine(useUnsentText(sessionId, DRAFTS))
   const draft = !waits && unsent !== ""
 

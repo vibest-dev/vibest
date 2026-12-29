@@ -19,19 +19,25 @@ export const useRouter = () => router
 
 interface Options {
   readonly headerSearchBarOptions?: {
+    readonly placeholder?: string
     readonly onChangeText: (event: { nativeEvent: { text: string } }) => void
   }
 }
 
 interface Search {
+  placeholder: string | undefined
   type: (text: string) => void
 }
 
-export const search: Search = { type: () => undefined }
+export const search: Search = { placeholder: undefined, type: () => undefined }
 
 const navigation = {
-  setOptions: ({ headerSearchBarOptions: bar }: Options) => {
-    if (bar !== undefined) search.type = (text) => bar.onChangeText({ nativeEvent: { text } })
+  setOptions: (options: Options) => {
+    if (!("headerSearchBarOptions" in options)) return
+    const bar = options.headerSearchBarOptions
+
+    search.placeholder = bar?.placeholder
+    search.type = bar === undefined ? () => undefined : (text) => bar.onChangeText({ nativeEvent: { text } })
   },
 }
 
