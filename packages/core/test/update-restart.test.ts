@@ -16,8 +16,9 @@ import { Update } from "@vibest/core/session/update"
 import { Environment } from "@vibest/schema/environment"
 import { SessionId } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
-import { Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 
 const ROOT = SessionId.make("ses_aaaaaaaaaaaa0000000000000A")
 const CHILD = SessionId.make("ses_bbbbbbbbbbbb0000000000000B")
@@ -110,6 +111,52 @@ describe("Update.restart", () => {
         )
         assert.deepStrictEqual(yield* Reopened, [CHILD])
       }).pipe(Effect.provide(layer)),
+  )
+
+  it.effect("restarting and reopening an idle session leaves active_at at its last turn", () =>
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const project = yield* projectOf("update-idle")
+      yield* TestClock.setTime(1_000)
+      yield* store.insertSession(
+        session(CHILD, { harnessId: PULLING_PI.id, harnessSessionId: "conv-child", createdAt: 1_000 }),
+        project,
+      )
+      yield* store.patchLive(CHILD, { pid: 102 })
+
+      yield* TestClock.adjust("1 minute")
+      const turnAt = yield* Clock.currentTimeMillis
+      const { execution } = yield* store.startExecution(CHILD, turnAt)
+      yield* store.closeExecution(CHILD, execution, "completed")
+      assert.strictEqual((yield* store.getSession(CHILD))?.lastActiveAt, turnAt)
+
+      yield* TestClock.adjust("5 minutes")
+      const reopenedAt = yield* Clock.currentTimeMillis
+      yield* (yield* Update.Service).restart([CHILD], undefined)
+
+      const restarted = store.getSession(CHILD).pipe(
+        Effect.map((row) => row?.process?.endReason === "restart"),
+        Effect.tap(() => Effect.yieldNow),
+      )
+
+      yield* Effect.repeat(restarted, { until: (done) => done })
+
+      yield* store.startProcess(CHILD, { harness: PULLING_PI.id, runtime: "herdr", resume: "conv-child" })
+      yield* store.placeProcess(CHILD, { id: "w1:p2" })
+      yield* store.noteIntegration(CHILD, { version: "9.9.9", protocol: PROTOCOL })
+      yield* store.patchLive(CHILD, { pid: 202, ready: reopenedAt })
+      yield* store.patchLive(CHILD, { pid: 203 })
+
+      const afterRestart = yield* store.getSession(CHILD)
+      assert.strictEqual(afterRestart?.process?.readyAt, reopenedAt)
+      assert.strictEqual(afterRestart?.lastActiveAt, turnAt)
+
+      yield* TestClock.adjust("1 minute")
+      const nextTurnAt = yield* Clock.currentTimeMillis
+      const next = yield* store.startExecution(CHILD, nextTurnAt)
+      yield* store.closeExecution(CHILD, next.execution, "completed")
+      assert.strictEqual((yield* store.getSession(CHILD))?.lastActiveAt, nextTurnAt)
+    }).pipe(Effect.provide(layer)),
   )
 })
 

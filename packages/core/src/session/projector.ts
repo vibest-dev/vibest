@@ -109,77 +109,65 @@ export const layer = Layer.effectDiscard(
         }),
       )
 
-    yield* bus.project(
-      ProcessEvent.Started,
-      active((event) => {
-        const { data } = event
+    yield* bus.project(ProcessEvent.Started, (event) => {
+      const { data } = event
 
-        const live = sql<{ n: number }>`SELECT count(*) AS n FROM process
+      const live = sql<{ n: number }>`SELECT count(*) AS n FROM process
           WHERE session_id = ${data.sessionId} AND ended_at IS NULL`.pipe(
-          Effect.flatMap(([row]) =>
-            (row?.n ?? 0) > (data.candidate === true ? 1 : 0)
-              ? Effect.die(new Error(`${data.sessionId} already has a live process`))
-              : Effect.void,
-          ),
-        )
+        Effect.flatMap(([row]) =>
+          (row?.n ?? 0) > (data.candidate === true ? 1 : 0)
+            ? Effect.die(new Error(`${data.sessionId} already has a live process`))
+            : Effect.void,
+        ),
+      )
 
-        return Effect.andThen(
-          live,
-          Effect.andThen(
-            sql`INSERT INTO process (id, session_id, harness, provider, model, routing, harness_session_id, runtime, terminal,
+      return Effect.andThen(
+        live,
+        Effect.andThen(
+          sql`INSERT INTO process (id, session_id, harness, provider, model, routing, harness_session_id, runtime, terminal,
               pid, started_at, placed_at)
             VALUES (${data.processId}, ${data.sessionId}, ${data.harness}, ${data.provider ?? null}, ${data.model ?? null},
               ${data.routing === undefined ? null : JSON.stringify(data.routing)}, ${data.harnessSessionId ?? null}, ${data.runtime},
               ${data.terminal === undefined ? null : canonicalTarget(data.terminal)}, ${data.pid ?? null}, ${event.created}, ${data.terminal === undefined ? null : event.created})`,
-            data.candidate === true
-              ? Effect.void
-              : Effect.asVoid(sql`UPDATE session SET process_id = ${data.processId} WHERE id = ${data.sessionId}`),
-          ),
-        )
-      }),
-    )
-    yield* bus.project(
-      ProcessEvent.Updated,
-      active((event) => {
-        const { data } = event
+          data.candidate === true
+            ? Effect.void
+            : Effect.asVoid(sql`UPDATE session SET process_id = ${data.processId} WHERE id = ${data.sessionId}`),
+        ),
+      )
+    })
+    yield* bus.project(ProcessEvent.Updated, (event) => {
+      const { data } = event
 
-        return sql`UPDATE process SET terminal = ${data.terminal === undefined ? sql`terminal` : canonicalTarget(data.terminal)},
+      return sql`UPDATE process SET terminal = ${data.terminal === undefined ? sql`terminal` : canonicalTarget(data.terminal)},
             placed_at = ${data.terminal === undefined ? sql`placed_at` : sql`coalesce(placed_at, ${event.created})`},
             pid = coalesce(${data.pid ?? null}, pid),
             harness_session_id = coalesce(${data.harnessSessionId ?? null}, harness_session_id),
             integration_version = coalesce(${data.integration?.version ?? null}, integration_version),
             integration_protocol = coalesce(${data.integration?.protocol ?? null}, integration_protocol)
           WHERE session_id = ${data.sessionId} AND id = ${data.processId}`
-      }),
-    )
-    yield* bus.project(
-      ProcessEvent.Ready,
-      active((event) => {
-        const { integration } = event.data
+    })
+    yield* bus.project(ProcessEvent.Ready, (event) => {
+      const { integration } = event.data
 
-        return sql`UPDATE process SET ready_at = ${event.created}, pid = coalesce(${event.data.pid ?? null}, pid),
+      return sql`UPDATE process SET ready_at = ${event.created}, pid = coalesce(${event.data.pid ?? null}, pid),
             integration_version = ${integration === undefined ? sql`integration_version` : integration.version},
             integration_protocol = ${integration === undefined ? sql`integration_protocol` : integration.protocol}
           WHERE session_id = ${event.data.sessionId} AND id = ${event.data.processId}`
-      }),
-    )
+    })
 
     for (const definition of [ProcessEvent.Ended, ProcessEvent.HistoricalEnded])
-      yield* bus.project(
-        definition,
-        active((event) =>
-          Effect.gen(function* () {
-            const { processId, reason, sessionId } = event.data
-            yield* sql`UPDATE process SET ended_at = ${event.created}, end_reason = ${reason}
+      yield* bus.project(definition, (event) =>
+        Effect.gen(function* () {
+          const { processId, reason, sessionId } = event.data
+          yield* sql`UPDATE process SET ended_at = ${event.created}, end_reason = ${reason}
             WHERE session_id = ${sessionId} AND id = ${processId} AND ended_at IS NULL`
 
-            if (reason !== "launch_failed") return
-            yield* sql`UPDATE session SET process_id = coalesce((SELECT max(id) FROM process WHERE session_id = ${sessionId}
+          if (reason !== "launch_failed") return
+          yield* sql`UPDATE session SET process_id = coalesce((SELECT max(id) FROM process WHERE session_id = ${sessionId}
               AND NOT (terminal IS NULL AND end_reason = 'launch_failed')), process_id)
             WHERE id = ${sessionId}
               AND EXISTS (SELECT 1 FROM process WHERE session_id = ${sessionId} AND id = ${processId} AND terminal IS NULL)`
-          }),
-        ),
+        }),
       )
 
     const openEnded = (session: string, execution: number) =>
