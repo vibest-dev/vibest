@@ -35,7 +35,7 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, notify, panes, readTextFile, watchFolder } from "herdr"
 
 import { applyChangesSignal, type ChangesTarget, resolveChangesPlace } from "../../shared/changes-target.ts"
-import { commentCard, type CommentsUi } from "../../shared/comments-ui.ts"
+import { type CommentsUi, diffLinesUi } from "../../shared/comments-ui.ts"
 import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
 import { commitRange, git, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
@@ -626,12 +626,13 @@ export default class Changes extends View {
     const { chosen, groups, sessions } = panelProject(state)
     const worker = this.worker()
     const focus = focusedVibestSession(groups, sessions, panes())
+    const openSession = focus !== null && chosen !== null && focus.group.key === chosen.group.key ? focus.session : null
     const openSessionKey = focus === null ? null : sessionKey(focus.session.session)
 
-    return this.commenting.controller.ui({
+    return this.commenting.ui({
       state,
       sessions: chosen?.group.sessions ?? [],
-      fallbackAgent: worker,
+      fallbackAgent: worker ?? openSession,
       openSessionKey,
       placeOf: (comment) => this.commenting.place(comment).place,
       onOpen: (comment, cx) => {
@@ -642,7 +643,7 @@ export default class Changes extends View {
         const found = this.commenting.review.comments.find((each) => each.id === id)
 
         if (found) this.openCommentFile(found, cx)
-        this.commenting.controller.edit(id)
+        this.commenting.edit(id)
         cx.notify()
       },
       onSend: (agent, cx) => this.sendComments(agent, cx),
@@ -753,11 +754,10 @@ export default class Changes extends View {
 
     const t = themeColors()
     const comments = this.commentsUi()
-    const rawMarks = this.commenting.marks()
 
-    const noteElements = new Map(
-      [...rawMarks.notes].map(([row, items]) => [row, items.map((item) => commentCard(t, item, false, comments))]),
-    )
+    const lines = diffLinesUi(t, comments, this.commenting.marks(), (index, cx) => {
+      if (this.commenting.press(index)) cx.notify()
+    })
 
     return changesView(t, {
       list: listRoom(this.fold.width),
@@ -776,14 +776,7 @@ export default class Changes extends View {
       late: this.late,
       isSeen: (row) => this.commenting.isSeen(selection(row)),
       toggleSeen: (cx) => this.toggleSeen(cx),
-      lines: {
-        marked: rawMarks.marked,
-        notes: noteElements,
-        press: (index, cx) => {
-          this.commenting.press(index)
-          cx.notify()
-        },
-      },
+      lines,
       comments,
       folded: this.folded,
       listShown: this.fold.shown(readPanel().changesListHidden !== true),

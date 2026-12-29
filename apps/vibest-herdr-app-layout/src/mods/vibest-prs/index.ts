@@ -2,7 +2,6 @@ import {
   type Comment,
   commentOnDiff,
   commentPlaceInDiff,
-  commentsMessage,
   type LinePlace,
   pullAgent,
   pullDiffLayout,
@@ -41,7 +40,7 @@ import {
   RecentListOpen,
   WIDE_LIST_ROWS,
 } from "../../shared/beside.ts"
-import { commentCard, type CommentsUi } from "../../shared/comments-ui.ts"
+import { type CommentsUi, diffLinesUi } from "../../shared/comments-ui.ts"
 import type { DiffLines } from "../../shared/diff-view.ts"
 import { ASKED, Errands, workerAt } from "../../shared/errands.ts"
 import { GitHub, GitHubNotice, type GitHubPlace, type PullNow } from "../../shared/github.ts"
@@ -58,6 +57,7 @@ import {
 import { panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
 import { ReviewController } from "../../shared/review-controller.ts"
+import { sendPullComments } from "../../shared/send-comments.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { sendMessage, SharedVibestState } from "../../shared/vibest-source.ts"
@@ -271,39 +271,31 @@ export default class PullRequests extends View {
 
     if (went.length === 0) return
 
+    const fallback = page.patch && !page.patch.reading ? page.patch.files : []
+
     this.reviews.sending = true
     this.cx.spawn(async (task) => {
-      try {
-        let files = page.patch && !page.patch.reading ? page.patch.files : null
-
-        if (files === null) {
-          const raw = await this.github.diff(github, repository, detail.number)
-          const layout = pullDiffLayout(raw)
-
-          page.patch = {
-            reading: false,
-            diff: layout.diff.rows.length > 0 ? layout.diff : null,
-            files: layout.files,
+      const refused = await sendPullComments(
+        { number: detail.number, title: detail.title, head: detail.head },
+        went,
+        () => this.github.diff(github, repository, detail.number),
+        fallback,
+        async (message, fresh) => {
+          if (fresh !== null) {
+            page.patch = {
+              reading: false,
+              diff: fresh.diff.rows.length > 0 ? fresh.diff : null,
+              files: fresh.files,
+            }
           }
-          files = layout.files
-        }
 
-        const placed = went.map((comment) => ({
-          comment,
-          place: this.placeInFiles(comment, files, true),
-        }))
+          await sendMessage(agent.session, message)
+          this.reviews.sent(reviewKey, went)
+          showSession(agent, chosen.group)
+        },
+      )
 
-        const message = commentsMessage(
-          { kind: "pull", number: detail.number, title: detail.title, head: detail.head },
-          placed,
-        )
-
-        await sendMessage(agent.session, message)
-        this.reviews.sent(reviewKey, went)
-        showSession(agent, chosen.group)
-      } catch {
-        notify({ title: "Couldn't send the comments", level: "error" })
-      }
+      if (refused !== null) notify({ title: refused, level: "error" })
 
       this.reviews.sending = false
       task.notify()
@@ -329,14 +321,15 @@ export default class PullRequests extends View {
     const reviewKey = pullReviewKey(url)
 
     this.reviews.show(reviewKey)
+    const branch = page.feed.value?.isCrossRepository ? "" : detail.head
     const worktrees = page.feed.value?.worktrees ?? []
-    const tree = worktrees.find((each) => each.branch === detail.head)
+    const tree = branch === "" ? undefined : worktrees.find((each) => each.branch === branch)
 
     const worker = tree
       ? workerAt(state, { place, worktrees: worktrees.map((each) => each.path), folder: tree.path })
       : null
 
-    const fallbackAgent = chosen ? pullAgent(chosen.group, detail.head, worker) : null
+    const fallbackAgent = chosen ? pullAgent(chosen.group, branch, worker) : null
     const focus = focusedVibestSession(groups, sessions, panes())
     const openSessionKey = focus === null ? null : sessionKey(focus.session.session)
     const loaded = page.patch !== null && !page.patch.reading
@@ -366,50 +359,17 @@ export default class PullRequests extends View {
       return { comments, lines: undefined }
     }
 
-    const { comments: saved, writing } = this.reviews.review
-    const notes = new Map<number, Element[]>()
+    const rowOf = (comment: Comment) => this.flatRowOf(comment, files)
 
-    for (const comment of saved) {
-      if (writing?.id === comment.id) continue
+    const createAt = (index: number): Comment | null => {
+      const at = pullLineAt(files, index)
 
-      const hit = this.flatRowOf(comment, files)
-
-      if (hit === null) continue
-
-      const list = notes.get(hit.row) ?? []
-
-      list.push(commentCard(t, { comment, place: hit.place }, false, comments))
-      notes.set(hit.row, list)
+      return at === null ? null : commentOnDiff(at.file.path, at.file.lines, at.lineIndex)
     }
 
-    const marked = writing === null ? null : (this.flatRowOf(writing, files)?.row ?? null)
-
-    const lines: DiffLines = {
-      marked,
-      notes,
-      press: (index, cx) => {
-        const kept = this.reviews.keep()
-        const existing = kept.find((each) => this.flatRowOf(each, files)?.row === index)
-
-        if (existing !== undefined) {
-          this.reviews.edit(existing.id)
-          cx.notify()
-
-          return
-        }
-
-        const at = pullLineAt(files, index)
-
-        if (at === null) return
-
-        const created = commentOnDiff(at.file.path, at.file.lines, at.lineIndex)
-
-        if (created !== null) {
-          this.reviews.write(created)
-          cx.notify()
-        }
-      },
-    }
+    const lines = diffLinesUi(t, comments, this.reviews.lineMarks(rowOf), (index, cx) => {
+      if (this.reviews.pressLine(index, { rowOf, createAt })) cx.notify()
+    })
 
     return { comments, lines }
   }
