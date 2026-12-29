@@ -83,13 +83,11 @@ const go = async (theme: string) => {
     })
     let at = [0, 0, 0, 0]
     // The place of the page in the window: what the layer of comments covers.
-    const button = async () => press(await byKey("page-comment"))
+    const button = async () => press(await find((n) => n.key?.startsWith("page-comment-") === true && n.name === "Comment", "the button"))
     const inPage = (x: number, y: number) => [frame[0]! + at[0]! + x, frame[1]! + at[1]! + y] as const
-    await step("live", async () => { await byKey("page-comment"); await Bun.sleep(2500) })
+    await step("live", async () => { await find((n) => n.key?.startsWith("page-comment-") === true && n.name === "Comment", "the button"); await Bun.sleep(2500) })
     await step("place", async () => {
-      await button()
-      at = (await find((n) => n.name === "Comments on the page", "the layer")).bounds!
-      await button()
+      at = (await find((n) => n.name === "Page" && n.role === "group", "the page")).bounds!
       return at
     })
     await dump("tree")
@@ -107,7 +105,11 @@ const go = async (theme: string) => {
     const words = async (text: string) => { await byKey("page-comment-card"); await act("type", text); await picture("written"); await press(await byKey("page-comment-keep")) }
     await step("point", async () => { await act("click", ...inPage(264, 266)); await words("Say how many people it is for.") })
     await step("second", async () => { await act("click", ...inPage(80, 120)); await words("Say how long the trial is.") })
-    const marks = async () => (await nodes()).filter((n) => /^page-mark-\d/.test(n.key ?? "")).map((n) => [n.key, n.name, n.bounds?.map(Math.round)])
+    const tool = async (name: string) => press(await byKey("page-tool-" + name))
+    await step("box", async () => { await tool("Box"); await act("drag", ...inPage(190, 200), ...inPage(380, 380)); await words("Set this plan apart from the others.") })
+    await step("arrow", async () => { await tool("Arrow"); await act("drag", ...inPage(420, 60), ...inPage(110, 78)); await words("Make this larger.") })
+    await step("pen", async () => { await tool("Pen"); await act("drag", ...inPage(30, 430), ...inPage(200, 445), ...inPage(400, 430)); await words("Leave this row out.") })
+    const marks = async () => (await nodes()).filter((n) => /^page-marks.*-mark-\d/.test(n.key ?? "")).map((n) => [n.key, n.name, n.bounds?.map(Math.round)])
     await step("scroll while commenting", async () => { const before = await marks(); await act("wheel", ...inPage(200, 300), -10, 6); await Bun.sleep(400); return [before, await marks()] })
     await step("follow", async () => {
       await button()
@@ -116,10 +118,10 @@ const go = async (theme: string) => {
       await scroll
       return await marks()
     })
-    await step("number", async () => { await press(await byKey("page-mark-1")); await byKey("page-comment-card") })
+    await step("number", async () => { await press(await find((n) => /-mark-1$/.test(n.key ?? ""), "number 1")); await byKey("page-comment-card") })
     await step("closed", async () => { await act("key", KEY.escape) })
-    await step("sent", async () => { await press(await byKey("page-send")); await find((n) => /at it/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10); return await marks() })
-    await step("answered", async () => { await find((n) => /answered/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "an answered mark", 60); await Bun.sleep(3000); return await marks() })
+    await step("sent", async () => { await press(await byKey("page-send")); await find((n) => /Working/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10); return await marks() })
+    await step("answered", async () => { await find((n) => /Answered/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "an answered mark", 60); await Bun.sleep(3000); return await marks() })
     await step("link", async () => { await act("wheel", ...inPage(200, 300), 40, 10); await act("click", ...inPage(88, 44)); await Bun.sleep(1500) })
     await fs.copyFile(path.join(work, "asked.txt"), path.join(dir, "asked.txt")).catch(() => {})
   } catch (error) {
