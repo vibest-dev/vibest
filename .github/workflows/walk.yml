@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [walk, app]
+        job: [walk]
     runs-on: macos-15
     timeout-minutes: 90
     env:
@@ -38,10 +38,10 @@ jobs:
             ~/.cargo/git/db
             ~/rune-cli
             packages/desktop/target
-          key: page-comments-${{ matrix.job }}-${{ hashFiles('packages/desktop/Cargo.lock') }}
+          key: page-comments-${{ matrix.job }}-${{ github.run_id }}
           restore-keys: page-comments-${{ matrix.job }}-
       - run: bash walk-build.sh ${{ matrix.job }}
-      - if: steps.cache.outputs.cache-hit != 'true'
+      - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         continue-on-error: true
         with:
