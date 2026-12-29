@@ -1,0 +1,137 @@
+// Comments on a live page in the running client, with the real mouse and keys, once in light and once in dark. Every step
+// leaves a picture of the screen, and a step that fails does not end the walk.
+import fs from "node:fs/promises"
+import path from "node:path"
+
+const root = path.resolve(import.meta.dirname, "../..")
+const out = path.join(root, "walk-out")
+const work = "/private/tmp/dg/walk/work"
+const sock = "/tmp/walk.sock"
+type Node = { role?: string; key?: string; name?: string; value?: string; states?: Array<string>; bounds?: Array<number>; children?: Array<Node> }
+
+const run = async (argv: Array<string>, cwd = root) => {
+  const p = Bun.spawn(argv, { cwd, stdout: "pipe", stderr: "pipe" })
+  const [stdout, stderr] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()]
+  if ((await p.exited) !== 0) throw new Error(`${argv.join(" ").slice(0, 200)}: ${stderr.slice(0, 600)}${stdout.slice(0, 300)}`)
+  return stdout
+}
+const act = (...args: Array<string | number>) => run(["act", ...args.map(String)])
+const inspect = (action: string, ...args: Array<string>) => run(["rune", "inspect", action, "--socket", sock, ...args], work)
+const nodes = async () => {
+  const all: Array<Node> = []
+  const walk = (n: Node) => { all.push(n); n.children?.forEach(walk) }
+  walk(JSON.parse(await inspect("tree", "--compact")).tree.accessibility)
+  return all
+}
+const send = async (...events: Array<object>) => { await inspect("input", "--compact", JSON.stringify(events)); await Bun.sleep(400) }
+const tap = (key: string) => send({ type: "tap", key })
+const KEY = { tab: 48, enter: 36, escape: 53, a: 0, c: 8, v: 9 }
+
+let bad = 0
+const go = async (theme: string) => {
+  const dir = path.join(out, theme)
+  await fs.mkdir(dir, { recursive: true })
+  await fs.rm(sock, { force: true })
+  const log = (...words: Array<unknown>) => { console.log(theme, ...words); return fs.appendFile(path.join(dir, "log.txt"), words.map((w) => typeof w === "string" ? w : JSON.stringify(w)).join(" ") + "\n") }
+  let count = 0
+  let frame = [0, 0, 1280, 800]
+  const picture = async (name: string) => {
+    const file = `${String(++count).padStart(2, "0")}-${name}.png`
+    await run(["screencapture", "-x", "-R", frame.join(","), path.join(dir, file)]).catch((error) => log(String(error)))
+  }
+  const dump = async (name: string) => fs.writeFile(path.join(dir, name + ".tsv"), (await nodes()).map((n) => [n.role, n.key, n.name, n.value, n.states?.join(" "), n.bounds?.map(Math.round).join(",")].map((x) => x ?? "").join("\t")).join("\n"))
+  const find = async (is: (n: Node) => boolean, what: string, seconds = 20) => {
+    for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
+      const found = (await nodes()).find(is)
+      if (found !== undefined) return found
+      if (Date.now() > end) throw new Error("not there: " + what)
+    }
+  }
+  const byKey = (key: string, seconds?: number) => find((n) => n.key === key, key, seconds)
+  const byName = (name: string, seconds?: number) => find((n) => n.name === name, name, seconds)
+  const middle = (n: Node) => { const [x = 0, y = 0, w = 0, h = 0] = n.bounds ?? []; return [frame[0]! + x + w / 2, frame[1]! + y + h / 2] as const }
+  const press = async (n: Node) => { await act("click", ...middle(n)); await Bun.sleep(500) }
+  const step = async (name: string, what: () => Promise<unknown>) => {
+    try { const said = await what(); await log("ok  ", name, said ?? "") } catch (error) { bad++; await log("FAIL", name, String(error)); await dump("tree-" + name.replaceAll(" ", "-")).catch(() => {}) }
+    await picture(name.replaceAll(" ", "-"))
+  }
+  const slot = Bun.spawn(["bun", "acceptance/walk/walk.ts", "walk"], {
+    cwd: root, stdout: Bun.file(path.join(dir, "slot.log")), stderr: Bun.file(path.join(dir, "slot-errors.log")),
+  })
+  let client: Bun.Subprocess | undefined
+  try {
+    for (let i = 0; !(await fs.readFile(path.join(dir, "slot.log"), "utf8").catch(() => "")).includes("ready"); i++) {
+      if (i > 240 || slot.exitCode !== null) throw new Error(await fs.readFile(path.join(dir, "slot-errors.log"), "utf8"))
+      await Bun.sleep(500)
+    }
+    client = Bun.spawn(["env", "-i", "bash", "-c",
+      `. ${work}/env.sh; cd ${work}; exec ${root}/packages/desktop/target/debug/vibest-desktop --inspect-socket ${sock} --size 1280x800 --theme ${theme}`],
+      { stdout: Bun.file(path.join(dir, "client.log")), stderr: Bun.file(path.join(dir, "client-errors.log")) })
+    await (async () => { for (let i = 0; ; i++) { if (await nodes().then((all) => all.some((n) => n.key === "input"), () => false)) return; if (i > 120) throw new Error("no start page: " + (await fs.readFile(path.join(dir, "client-errors.log"), "utf8")).slice(-800)); await Bun.sleep(500) } })()
+    frame = (await act("window", client.pid)).trim().split(" ").map(Number)
+    await log("window", frame)
+    await tap("input")
+    await send({ type: "type", text: "Where is the page?" })
+    await send({ type: "key", name: "Enter" })
+    await Bun.sleep(9000)
+    await step("files", async () => {
+      await tap("panel-add-button")
+      await press(await find((n) => n.name === "Files" && /item/i.test(n.role ?? ""), "Files in the menu"))
+      const folder = await find((n) => n.name === "site", "the folder")
+      await press(folder)
+      await press(await byName("pricing.html"))
+    })
+    let at = [0, 0, 0, 0]
+    // The place of the page in the window: what the layer of comments covers.
+    const button = async () => press(await byKey("page-comment"))
+    const inPage = (x: number, y: number) => [frame[0]! + at[0]! + x, frame[1]! + at[1]! + y] as const
+    await step("live", async () => { await byKey("page-comment"); await Bun.sleep(2500) })
+    await step("place", async () => {
+      await button()
+      at = (await find((n) => n.name === "Comments on the page", "the layer")).bounds!
+      await button()
+      return at
+    })
+    await dump("tree")
+    await step("typing", async () => { await act("click", ...inPage(80, 162)); await act("type", "Ann"); await act("key", KEY.tab); await act("type", "ann@x.org") })
+    await step("copy and paste", async () => { await act("key", KEY.a, "cmd"); await act("key", KEY.c, "cmd"); await act("key", KEY.v, "cmd"); await act("key", KEY.v, "cmd") })
+    await step("enter", async () => { await act("key", KEY.enter) })
+    await step("tab out", async () => {
+      const seen: Array<string> = []
+      for (let i = 0; i < 14; i++) { await act("key", KEY.tab); await Bun.sleep(150); seen.push((await nodes()).find((n) => n.states?.includes("focused"))?.key ?? "-") }
+      return seen
+    })
+    await step("scroll", async () => { await act("wheel", ...inPage(200, 300), -20, 15) })
+    await step("scroll back", async () => { await act("wheel", ...inPage(200, 300), 30, 15) })
+    await step("over", async () => { await button(); await act("move", ...inPage(260, 260)); await act("move", ...inPage(264, 266)); await Bun.sleep(500) })
+    const words = async (text: string) => { await byKey("page-comment-card"); await act("type", text); await picture("written"); await press(await byKey("page-comment-keep")) }
+    await step("point", async () => { await act("click", ...inPage(264, 266)); await words("Say how many people it is for.") })
+    await step("second", async () => { await act("click", ...inPage(80, 120)); await words("Say how long the trial is.") })
+    const marks = async () => (await nodes()).filter((n) => /^page-mark-\d/.test(n.key ?? "")).map((n) => [n.key, n.name, n.bounds?.map(Math.round)])
+    await step("scroll while commenting", async () => { const before = await marks(); await act("wheel", ...inPage(200, 300), -10, 6); await Bun.sleep(400); return [before, await marks()] })
+    await step("follow", async () => {
+      await button()
+      const scroll = act("wheel", ...inPage(200, 300), 6, 60)
+      for (let i = 0; i < 8; i++) await picture("following")
+      await scroll
+      return await marks()
+    })
+    await step("number", async () => { await press(await byKey("page-mark-1")); await byKey("page-comment-card") })
+    await step("closed", async () => { await act("key", KEY.escape) })
+    await step("sent", async () => { await press(await byKey("page-send")); await find((n) => /at it/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "a mark at work", 10); return await marks() })
+    await step("answered", async () => { await find((n) => /answered/.test(n.name ?? "") && /^page-mark/.test(n.key ?? ""), "an answered mark", 60); await Bun.sleep(3000); return await marks() })
+    await step("link", async () => { await act("wheel", ...inPage(200, 300), 40, 10); await act("click", ...inPage(88, 44)); await Bun.sleep(1500) })
+    await fs.copyFile(path.join(work, "asked.txt"), path.join(dir, "asked.txt")).catch(() => {})
+  } catch (error) {
+    bad++
+    await log("FAIL", String(error))
+    await picture("end")
+  } finally {
+    client?.kill()
+    await client?.exited
+    slot.kill("SIGTERM")
+    await slot.exited
+  }
+}
+for (const theme of ["light", "dark"]) await go(theme)
+process.exit(bad === 0 ? 0 : 1)

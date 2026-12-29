@@ -1,0 +1,8 @@
+:root { color-scheme: light dark; font: 15px/1.5 system-ui; }
+body { margin: 0; padding: 24px; background: light-dark(#fff, #16181d); color: light-dark(#1b1f27, #e8eaf0); }
+header { position: sticky; top: 0; padding: 8px 0; background: inherit; }
+input, button { font: inherit; padding: 4px 8px; }
+#plans { display: flex; gap: 12px; margin: 24px 0; }
+article { flex: 1; padding: 12px; border: 1px solid light-dark(#d5d9e2, #3a3f4b); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 6px; border-top: 1px solid #8884; }
+#more p { min-height: 60px; } footer { position: fixed; right: 8px; bottom: 8px; font: 12px ui-monospace; opacity: .8; }
