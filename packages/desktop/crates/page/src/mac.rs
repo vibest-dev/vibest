@@ -318,13 +318,19 @@ impl Page {
         }
     }
 
-    /// Shows this file of the folder, also again.
+    /// Shows this file of the folder.
     pub fn open(&self, path: &str) {
         let url = address(path);
         self.shared.showing.borrow_mut().clone_from(&url);
         if self.shared.is_ready.get() {
             load(&self.view, &url);
         }
+    }
+
+    /// Loads the page again, and stays where it is scrolled to.
+    pub fn reload(&self) {
+        // SAFETY: a plain call on a live object, on the main thread.
+        unsafe { self.view.reload() };
     }
 
     /// Gives the page a file it asked for, with its path; None when there is none.

@@ -13,6 +13,8 @@ impl Page {
 
     pub fn open(&self, _: &str) {}
 
+    pub fn reload(&self) {}
+
     pub fn answer(&self, _: u64, _: Option<(&str, &[u8])>) {}
 
     pub fn has_events(&self) -> bool {
