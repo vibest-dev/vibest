@@ -59,6 +59,8 @@ pub(crate) struct Metrics {
     pub strike_thick: f32,
     /// The files of the font itself: regular, bold, and both in italics.
     pub faces: [u64; 4],
+    /// The font, and after it the two that macOS has stand in for the symbols a font of fixed width lacks.
+    pub symbols: Family,
 }
 
 impl Metrics {
@@ -92,6 +94,10 @@ impl Metrics {
             let letters = rune::text::layout("M", &[], style, None);
             letters.glyph_runs().next().map_or(0, |run| run.font().id())
         });
+        let symbols = match font.family {
+            Family::Named(name) => Family::try_intern(&format!("{name}, Menlo, Hiragino Sans")),
+            _ => None,
+        };
         let width = cell.width / scale;
         let advance = rune::text::advance("MMMMMMMMMM", style) / 10.0;
         let metrics = Self {
@@ -105,6 +111,7 @@ impl Metrics {
             strike: cell.strike / scale,
             strike_thick: cell.strike_thick / scale,
             faces,
+            symbols: symbols.unwrap_or(font.family),
         };
         Self {
             style: metrics.stand_on(metrics.style, metrics.baseline),

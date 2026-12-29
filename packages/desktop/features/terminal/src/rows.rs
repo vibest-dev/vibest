@@ -283,7 +283,11 @@ fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, wide: bool, nex
         style.size = (cell_w * room / (x1 - x0)).min(cell_h * 0.72 / (y1 - y0));
         return metrics.stand_on(style, (cell_h + (y0 + y1) * style.size) / 2.0);
     }
-    let width = letters.size().0;
+    // Rune would look in the font of the system's own menus first.
+    if text.starts_with(|c| ('\u{2000}'..='\u{2BFF}').contains(&c)) {
+        style.family = metrics.symbols;
+    }
+    let width = rune::text::advance(text, style);
     if width <= cell_w {
         return style;
     }
