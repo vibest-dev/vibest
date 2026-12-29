@@ -5,6 +5,7 @@
 
 use rune::{Cx, El, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem};
+use vibest_client::cores::Fix;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
@@ -15,7 +16,7 @@ use vibest_state::project_page::StartPlace;
 use vibest_state::start::short_path;
 use vibest_ui::apps::{self, harness_label, row_of};
 use vibest_ui::icons;
-use vibest_ui::parts::machine_icon;
+use vibest_ui::parts::{machine_icon, pill};
 use vibest_ui::style::{
     BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE,
     SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
@@ -58,8 +59,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
     let p = k.ext::<Palette>();
     let view = harness_view(&store.snapshot().state, &at.environment_id);
     let chosen = store.start_harness(&group.key);
-    let refused = store
-        .start_refusal(&group.key)
+    let is_local = store.snapshot().state.local_environment_id.as_deref() == Some(at.environment_id.as_str());
+    let refusal = store.start_refusal(&group.key, &at.environment_id);
+    let core_fix = refusal.filter(|_| is_local).and_then(|(_, why)| Fix::of_message(why));
+    let refused = refusal
+        .filter(|_| core_fix.is_none())
         .map(|(harness, why)| format!("Couldn't start {}: {why}", harness_label(harness)));
     let failed = view.failed.then(|| {
         let state = &store.snapshot().state;
@@ -84,25 +88,29 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         None => None,
     };
     let problem = refused.or(failed);
-    let says = match (problem, status) {
-        (Some(problem), _) => Some(
-            text(problem)
-                .font(TEXT_SM)
-                .color(p.destructive_foreground)
-                .wrap()
-                .w_full()
-                .key("start-says"),
-        ),
-        (None, Some(status)) => Some(
-            text(status)
-                .font(TEXT_SM)
-                .color(p.muted_foreground)
-                .wrap()
-                .w_full()
-                .key("start-says"),
-        ),
-        (None, None) if missing_here => Some(no_agent::notice("start-says", &k)),
-        (None, None) => None,
+    let says = if let Some(fix) = core_fix {
+        Some(core_notice(store, fix, &k, &p))
+    } else {
+        match (problem, status) {
+            (Some(problem), _) => Some(
+                text(problem)
+                    .font(TEXT_SM)
+                    .color(p.destructive_foreground)
+                    .wrap()
+                    .w_full()
+                    .key("start-says"),
+            ),
+            (None, Some(status)) => Some(
+                text(status)
+                    .font(TEXT_SM)
+                    .color(p.muted_foreground)
+                    .wrap()
+                    .w_full()
+                    .key("start-says"),
+            ),
+            (None, None) if missing_here => Some(no_agent::notice("start-says", &k)),
+            (None, None) => None,
+        }
     };
     // The words of its buttons stand on the line of the page, their ground around them.
     let choices = row()
@@ -128,6 +136,41 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         Some(chats) => (chats.drops)(page, &key),
         None => page,
     }
+}
+
+/// One plain line when local herdr-core is missing, stopped or outdated, with the button to fix it.
+fn core_notice(store: &Store, fix: Fix, k: &Kit, p: &Palette) -> El {
+    if let Some(fixing) = store.core_fixing() {
+        return text(fixing.doing())
+            .font(TEXT_SM)
+            .color(p.muted_foreground)
+            .wrap()
+            .w_full()
+            .key("start-says");
+    }
+    let action = store.cores().can_fix().then(|| {
+        pill(fix.label(), false)
+            .on_press(move |app: &mut App| {
+                app[&STORE].fix_core(fix);
+            })
+            .build(k)
+            .key("start-fix-core")
+    });
+    row()
+        .key("start-says")
+        .w_full()
+        .flex_wrap()
+        .center_y()
+        .gap(INLINE_GAP)
+        .child(
+            text(fix.missing_line())
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .shrink()
+                .min_w(0.0),
+        )
+        .children(action)
 }
 
 /// The project, and the folder the session starts in.

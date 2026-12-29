@@ -15,7 +15,8 @@ use vibest_state::start::{chosen_harness, names, with_task};
 
 use super::Store;
 use super::chat::files;
-use super::launch::Task;
+use super::launch::{StartRefusal, Task};
+use crate::cores::Fix;
 
 impl Store {
     /// What the field of the start page in use is kept under.
@@ -121,10 +122,29 @@ impl Store {
         Some(words)
     }
 
-    /// Why the harness that was started last from the start page of a project did not.
-    pub fn start_refusal(&self, project: &ProjectKey) -> Option<(&str, &str)> {
-        let (harness, why) = self.start_page(project)?.refused.as_ref()?;
-        Some((harness.as_str(), why.as_str()))
+    /// Why the harness that was started last on `environment_id` from the start page of a project did not.
+    pub fn start_refusal(&self, project: &ProjectKey, environment_id: &str) -> Option<(&str, &str)> {
+        let refused = self.start_page(project)?.refused.as_ref()?;
+        (refused.environment_id == environment_id).then_some((refused.harness.as_str(), refused.why.as_str()))
+    }
+
+    /// Clears local herdr-core launch refusals once herdr-core answers again.
+    pub(super) fn clear_core_refusals(&mut self) -> bool {
+        let Some(local) = self.snapshot.state.local_environment_id.as_deref() else {
+            return false;
+        };
+        let mut cleared = false;
+        for start in &mut self.starts {
+            if start
+                .refused
+                .as_ref()
+                .is_some_and(|refused| refused.environment_id == local && Fix::of_message(&refused.why).is_some())
+            {
+                start.refused = None;
+                cleared = true;
+            }
+        }
+        cleared
     }
 
     /// Starts an agent with what is in the field of a start page, linked to the issue that it was begun for. It comes
@@ -166,7 +186,11 @@ impl Store {
                 }
                 Err(error) => {
                     if let Some(start) = store.start_mut(&project) {
-                        start.refused = Some((harness, error.message()));
+                        start.refused = Some(StartRefusal {
+                            environment_id: on,
+                            harness,
+                            why: error.message(),
+                        });
                     }
                     store.returned.push((Field::Start { project }, letter));
                 }

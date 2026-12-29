@@ -32,8 +32,15 @@ pub(super) struct Start {
     pub(super) task: Option<Task>,
     /// The name of the tab it gives way to, when that is not its session's title.
     pub(super) name: Option<String>,
-    /// The harness that did not start here, and why.
-    pub(super) refused: Option<(String, String)>,
+    /// The computer, harness and reason of the last failed start here.
+    pub(super) refused: Option<StartRefusal>,
+}
+
+/// Why a harness did not start on a specific computer from a start page.
+pub(super) struct StartRefusal {
+    pub(super) environment_id: String,
+    pub(super) harness: String,
+    pub(super) why: String,
 }
 
 /// What a start page begins with.

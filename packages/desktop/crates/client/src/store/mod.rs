@@ -12,6 +12,7 @@ mod asked;
 mod chat;
 mod chat_controls;
 mod chat_live;
+mod cores;
 mod drafts;
 pub mod drops;
 mod errands;
@@ -66,7 +67,7 @@ use vibest_state::start::Chosen;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
 use vibest_state::watch::{List, pending_environments, reading, why_unread};
 
-use crate::cores::{Cores, Refusal};
+use crate::cores::{Cores, Fix, Refusal};
 use crate::exec::Exec;
 use crate::live::Snapshot;
 use crate::saved::{self, Saved};
@@ -128,6 +129,8 @@ pub enum Event {
     TerminalOpened(RowId),
     /// herdr-core on this computer answers: what was said to help with it goes.
     CoreAnswers,
+    /// Installing, starting or updating herdr-core on this computer finished.
+    CoreFixed { fix: Fix, result: Result<String, String> },
     /// A link led to a file in the panel: a look into a terminal would cover it, and closes.
     LinkOpened,
     /// Something the person asked for did not work.
@@ -154,6 +157,7 @@ pub struct Store {
     events: Vec<Event>,
     client: Client,
     cores: Cores,
+    core_fix: cores::CoreFix,
     exec: Exec,
     page: Page,
     groups: Vec<ProjectGroup>,
@@ -279,6 +283,7 @@ impl Store {
             events: vec![],
             client,
             cores,
+            core_fix: cores::CoreFix::default(),
             exec,
             page: Page::Home,
             groups: vec![],
