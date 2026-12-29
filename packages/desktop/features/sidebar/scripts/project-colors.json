@@ -12,6 +12,9 @@
       "key": "project-menu-color"
     }
   ],
+  "frames": {
+    "1.3": ["any(.elements[]; .text == \"Usual color\")"]
+  },
   "expect": [
     "any(.elements[]; .key == \"project-menu-teal\")",
     "any(.elements[]; .key == \"project-menu-orange\")",

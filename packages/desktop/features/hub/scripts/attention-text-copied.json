@@ -69,7 +69,7 @@
               {
                 "id": "text",
                 "component": "Text",
-                "text": "The release is cut from main, and every check of the last night passed on all machines.\n\nThe notes are written already, so nothing else has to happen before the tag goes out.\n\n```sh\ngit tag v1.2.3\ngit push origin v1.2.3\n```\n"
+                "text": "The release is cut from main, and every check passed on all machines.\n\nThe notes are written already, so nothing else has to happen before the tag goes out.\n\n```sh\ngit tag v1.2.3\ngit push origin v1.2.3\n```\n"
               },
               {
                 "id": "note",

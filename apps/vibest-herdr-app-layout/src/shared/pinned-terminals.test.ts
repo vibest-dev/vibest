@@ -63,7 +63,7 @@ const pinnedRows = (terminals: Terminal[]): string[] =>
     state,
     groups,
     tabs,
-    openProjects: [],
+    foldedProjects: [],
     terminals: [],
     pinnedTerminals: pinnedTerminals(terminals),
     selected: null,

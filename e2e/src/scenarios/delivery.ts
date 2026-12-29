@@ -356,7 +356,7 @@ const sendChecks: ReadonlyArray<Check> = [
         const socket = w.herdrSocket(session)
         target = await runSub(w, m.repo, session, held.url, "pi-send-killed-b", ask("held"))
         await until("the subagent's execution held", () => held.held() > 0, 60_000)
-        await w.ok(["send", entryId, "--", "send-now"], { cwd: m.repo })
+        await w.ok(["send", entryId, "--", "send-now"], { cwd: m.repo, env: { VIBEST_SESSION_ID: target } })
         await until("the send pending", () => sendsFrom(w, entryId, target).some((r) => r.status === "pending"), 60_000)
         const runtime = row<{ r: string }>(w, `SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, target)!.r
         const pane = ((JSON.parse(runtime) as { id?: string }).id ?? "").split("/")[1] ?? ""

@@ -84,12 +84,15 @@ describe("errors", () => {
     assert.notMatch(error.action, /[a-f0-9]{16,}/)
   })
 
-  it("vibestd's own failures print the same two lines as the Go CLI: Tag: message, then Next or Next (the user)", () => {
+  it("vibestd's own failures print the same lines as the Go CLI: Tag: message, then Next or Next (the user) when non-empty", () => {
     for (const line of fs.readFileSync(GO_ERRORS, "utf8").trim().split("\n")) {
       const body = Schema.decodeUnknownSync(Rendered)(JSON.parse(line).body)
       const next = body.actionBy === "user" ? "Next (the user)" : "Next"
 
-      assert.strictEqual(renderError(body), `${body._tag}: ${body.message}\n${next}: ${body.action}`)
+      const want =
+        body.action === "" ? `${body._tag}: ${body.message}` : `${body._tag}: ${body.message}\n${next}: ${body.action}`
+
+      assert.strictEqual(renderError(body), want)
     }
   })
 })

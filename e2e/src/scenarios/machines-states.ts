@@ -94,10 +94,7 @@ const checks: ReadonlyArray<Check> = [
           },
           60_000,
         )
-        await failed(
-          ["harness", "ls", "--environment", s.bId],
-          `${s.bId} is unreachable: a different vibestd answers there`,
-        )
+        await failed(["harness", "ls", "--environment", s.bId], `mb is unreachable: a different vibestd answers there`)
       } finally {
         await s?.stop()
       }

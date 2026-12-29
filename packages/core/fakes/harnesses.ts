@@ -198,10 +198,14 @@ export const harnessLayer = (options: HarnessStandIn = {}) => {
       ...(options.models ?? []).map((model) => ({ model, default: false })),
     ])
 
+  const onPath = (id: string) => !(options.missingBinary ?? []).includes(id)
+  const check = (id: string) => Effect.succeed({ onPath: onPath(id), version: options.versions?.[id], fails: false })
+
   return Layer.succeed(Harness.Service, {
-    available: (id) => Effect.succeed(!(options.missingBinary ?? []).includes(id)),
-    lookUp: (id) => Effect.succeed(!(options.missingBinary ?? []).includes(id)),
+    available: (id) => Effect.succeed(onPath(id)),
+    lookUp: check,
     path: Effect.succeed(options.path ?? "/usr/bin:/bin"),
+    followLoginShell: () => Effect.forkDetach(Effect.void),
     loginEnv: () => Effect.succeed(undefined),
     plugin: (id) =>
       (options.hooked ?? (options.harnesses ?? HARNESSES).map((h) => h.id)).includes(id)
@@ -214,7 +218,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) => {
           ),
     setup: () => Effect.succeed(undefined),
     install: () => Effect.void,
-    version: (id) => Effect.succeed(options.versions?.[id]),
+    check,
     upgrade: () => Effect.succeed(undefined),
     seen: () => Effect.void,
     setVariants: () => Effect.void,

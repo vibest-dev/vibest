@@ -58,7 +58,7 @@ export class InvalidWorkflowOutput extends GuidedError<InvalidWorkflowOutput>()(
   "InvalidWorkflowOutput",
   { message: Schema.String },
   422,
-  () => ({ action: "Correct it and submit it again; nothing was stored." }),
+  () => ({ action: "" }),
 ) {}
 
 export class NoOpenWorkflowStep extends GuidedError<NoOpenWorkflowStep>()("NoOpenWorkflowStep", {}, 409, () => ({
@@ -70,7 +70,7 @@ export class InvalidWorkflow extends GuidedError<InvalidWorkflow>()(
   "InvalidWorkflow",
   { codeFile: Schema.String, message: Schema.String },
   422,
-  (e) => ({ action: `Correct ${e.codeFile} and run it again; nothing was started.` }),
+  () => ({ action: "" }),
 ) {}
 
 export class WorkflowRunNotFound extends GuidedError<WorkflowRunNotFound>()(

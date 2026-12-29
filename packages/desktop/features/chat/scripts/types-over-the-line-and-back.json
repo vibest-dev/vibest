@@ -1,0 +1,139 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "Write the release notes today"
+    },
+    {
+      "t": 5,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.1,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.2,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.3,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.4,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.5,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.6,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.7,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.8,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 5.9,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.1,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.2,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.3,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.4,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.5,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.6,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.7,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.8,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 6.9,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 7,
+      "type": "key",
+      "name": "Backspace"
+    },
+    {
+      "t": 7.1,
+      "type": "key",
+      "name": "Backspace"
+    }
+  ],
+  "expect": [
+    "def r(k): first(.elements[] | select(.key == k + \"-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect); r(\"chat-field\") as $f | r(\"chat-add\") as $a | r(\"chat-button\") as $b | $f[0] >= $a[0] + $a[2] and $f[0] + $f[2] <= $b[0] and $f[3] < 48",
+    "any(.elements[]; .focused and .text == \"Write t\")"
+  ],
+  "frames": {
+    "4.5": [
+      "def r(k): first(.elements[] | select(.key == k + \"-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect); r(\"chat-field\") as $f | r(\"chat-add\") as $a | r(\"chat-button\") as $b | r(\"chat-frame\") as $w | $f[1] + $f[3] <= $a[1] and $f[2] > $w[2] - 24 and ($a[1] - $b[1] | fabs) < 8 and $f[3] < 48"
+    ]
+  }
+}

@@ -120,6 +120,7 @@ func userClient(socket string) *api.Client {
 func hostEnvIn(dir, releasesURL string) HostEnv {
 	return HostEnv{
 		Home:        filepath.Join(dir, ".vibest"),
+		ConfigDir:   filepath.Join(dir, ".config"),
 		PathEnv:     "/usr/bin:/bin",
 		BinDir:      filepath.Join(dir, ".local/bin"),
 		HCVersion:   "0.1.22",
@@ -197,6 +198,19 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 	want := "Installing herdr-core…\nherdr-core is installed and running. Add " + env.BinDir + " to your PATH to run hc directly."
 	if strings.Join(ui.stdout, "\n") != want || len(ui.stderr) != 0 {
 		t.Fatalf("stdout %q, stderr %q", ui.stdout, ui.stderr)
+	}
+}
+
+func TestWithoutCurlNothingIsAskedOrInstalled(t *testing.T) {
+	dir := testkit.TempDir(t)
+	t.Setenv("PATH", dir)
+	ui := newScriptedUI(true, "\n")
+	_, err := chooseRuntime(userClient(startScriptedServer(t, dir, hcOffline)), ui, hostEnvIn(dir, "http://127.0.0.1:1"))
+	if err == nil || !strings.Contains(err.Error(), "installing it needs curl") {
+		t.Fatalf("%v", err)
+	}
+	if ui.asked.String() != "" || len(ui.stdout) != 0 {
+		t.Fatalf("asked %q, printed %q", ui.asked.String(), ui.stdout)
 	}
 }
 

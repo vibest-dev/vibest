@@ -17,7 +17,9 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, over};
 use vibest_kernel::{App, Slot};
 
 use crate::parts::{icon_button, written};
-use crate::style::{SPACING_1, SPACING_1_5, TAB_HEIGHT, TAB_MAX_WIDTH, TAB_MIN_WIDTH, TAB_PADDING, TAB_ROUNDED};
+use crate::style::{
+    SPACING_1, SPACING_1_5, TAB_HEIGHT, TAB_MAX_WIDTH, TAB_MIN_WIDTH, TAB_PADDING, TAB_ROUNDED, TEXT_XS,
+};
 use crate::theme::Palette;
 use crate::{icons, motion};
 
@@ -377,17 +379,16 @@ impl Unseen {
     pub fn combined_button(&self, name: &str, k: &Kit) -> Option<El> {
         let (before, after) = self.counts();
         let count = before + after;
-        lists(Button::new(count.to_string()), name, "out of sight", count, k)
+        lists(count.to_string(), name, "out of sight", count, k)
     }
 
     /// The buttons before and after the row, `name`-before and `name`-after; None where every tab shows.
     pub fn buttons(&self, name: &str, k: &Kit) -> [Option<El>; 2] {
         let (before, after) = self.counts();
-        let left = Button::new(format!("‹ {before}"));
-        let right = Button::new(format!("{after} ›"));
+        let (left, right) = (format!("{name}-before"), format!("{name}-after"));
         [
-            lists(left, &format!("{name}-before"), "before these", before, k),
-            lists(right, &format!("{name}-after"), "after these", after, k),
+            lists(format!("‹ {before}"), &left, "before these", before, k),
+            lists(format!("{after} ›"), &right, "after these", after, k),
         ]
     }
 }
@@ -403,10 +404,11 @@ pub fn too_many(room: f32, mut wide: f32, parts: impl IntoIterator<Item = f32>) 
 }
 
 /// A button that lists tabs which do not show in the row; None when there are none.
-pub fn lists(button: Button, name: &str, which: &str, count: usize, k: &Kit) -> Option<El> {
+fn lists(says: String, name: &str, which: &str, count: usize, k: &Kit) -> Option<El> {
     let named = format!("{count} {} {which}", if count == 1 { "tab" } else { "tabs" });
+    let button = Button::new(says.clone()).label_with(move |_, ink| text(says).font(TEXT_XS).color(ink));
     let button = button.variant(ButtonVariant::GhostMuted);
-    let button = button.control_size(ControlSize::Small).help(format!("Tabs {which}"));
+    let button = button.help(format!("Tabs {which}"));
     (count > 0).then(|| button.build(k).key(name).label(named))
 }
 

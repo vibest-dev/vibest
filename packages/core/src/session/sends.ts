@@ -147,7 +147,7 @@ export const make = Effect.gen(function* () {
   const relay = Effect.fn("Sends.relay")(function* (to: string, text: string, sender: Actor, request?: string) {
     const target = yield* sessionStore.sessionIdentity(to)
 
-    if (target === undefined) return yield* new SessionNotFound({ sessionId: to, message: `no session ${to}` })
+    if (target === undefined) return yield* new SessionNotFound({ sessionId: to, message: `No session ${to} here` })
     const session = yield* sessionStore.getSession(target.id)
 
     if (session !== undefined && !archived(session)) {

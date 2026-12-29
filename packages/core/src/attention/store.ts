@@ -103,7 +103,7 @@ export const make = Effect.gen(function* () {
     if (item.sessionId === null) return yield* invalid(`${item.attentionId} names no session to answer`)
 
     if (!Schema.is(Session.Id)(item.sessionId))
-      return yield* new SessionNotFound({ sessionId: item.sessionId, message: `no session ${item.sessionId}` })
+      return yield* new SessionNotFound({ sessionId: item.sessionId, message: `No session ${item.sessionId} here` })
 
     return { ...item, sessionId: item.sessionId }
   })

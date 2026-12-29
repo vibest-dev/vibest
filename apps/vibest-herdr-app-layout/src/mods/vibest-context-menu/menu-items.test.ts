@@ -58,8 +58,10 @@ const labels = (items: readonly ContextMenuItem[]): string[] =>
 
 describe("vibest-context-menu items", () => {
   it("builds project sidebar menu items with macOS Finder, closable extra tabs, and archive action", () => {
-    expect(labels(projectContextItems({ group, closableCount: 2, isMac: true }))).toEqual([
-      "New session…",
+    const macItems = projectContextItems({ group, closableCount: 2, isMac: true })
+
+    expect(labels(macItems)).toEqual([
+      "Start with a task…",
       "Open a space here",
       "---",
       "Copy path",
@@ -68,9 +70,14 @@ describe("vibest-context-menu items", () => {
       "---",
       "Archive project",
     ])
+    expect(macItems[0]).toMatchObject({
+      kind: "action",
+      icon: "square-pen",
+      action: { kind: "start-task", projectKey: group.key, environmentId: null },
+    })
 
     expect(labels(projectContextItems({ group, closableCount: 0, isMac: false }))).toEqual([
-      "New session…",
+      "Start with a task…",
       "Open a space here",
       "---",
       "Copy path",
@@ -96,7 +103,7 @@ describe("vibest-context-menu items", () => {
     expect(labels(topLevel)).toEqual(["Copy session ID", "---", "Hand off…", "Stop session", "---", "Archive"])
 
     expect(labels(projectContextItems({ group, closableCount: 0, isMac: false, agent: topLevel }))).toEqual([
-      "New session…",
+      "Start with a task…",
       "Open a space here",
       "---",
       "Copy session ID",

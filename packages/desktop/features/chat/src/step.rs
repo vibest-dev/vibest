@@ -27,7 +27,7 @@ use vibest_ui::theme::Palette;
 
 use crate::cards::{Card, Question, Todo, text_of};
 use crate::conversation::head_key;
-use crate::line::{self, Drawing, Strip, framed, markdown};
+use crate::line::{self, Drawing, Strip, framed, markdown, single_line};
 use crate::turns::{Step, StepState};
 
 /// The most room a text and a diff take before they scroll.
@@ -102,10 +102,17 @@ impl Drawing<'_> {
         let p = self.p;
         let words = words(step);
         let part = |words: &str, tone| text(words).font(TEXT_SM).color(tone).truncate();
-        let object = part(words.object, p.foreground).font(if words.is_code { TEXT_SM_MONO } else { TEXT_SM });
+        let whole = step.title.as_str();
+        let object = part(words.object, p.foreground)
+            .font(if words.is_code { TEXT_SM_MONO } else { TEXT_SM })
+            .help_when_truncated(whole);
         // Where there is no room for all of it, the folder goes before the name is cut.
         let verb = (!words.verb.is_empty()).then(|| part(words.verb, p.muted_foreground).shrink_by(0.0));
-        let folder = (!words.folder.is_empty()).then(|| part(words.folder, p.muted_foreground).shrink_by(1000.0));
+        let folder = (!words.folder.is_empty()).then(|| {
+            part(words.folder, p.muted_foreground)
+                .help_when_truncated(whole)
+                .shrink_by(1000.0)
+        });
         let strip = Strip {
             key,
             glyph: words.glyph,
@@ -157,7 +164,7 @@ impl Drawing<'_> {
     /// What an opened line shows; None while that is read.
     fn shown(&self, step: &Step) -> Option<El> {
         let p = self.p;
-        let nothing = || text("No output").font(TEXT_XS).color(p.muted_foreground);
+        let nothing = || text("No output").font(TEXT_SM).color(p.muted_foreground);
         let read = self.page.shown.get(&step.part).filter(|shown| shown.is_read());
         Some(match step.card.as_ref()? {
             Card::Questions { asked, response } => {
@@ -202,7 +209,7 @@ impl Drawing<'_> {
             ring: p.background,
             waits: false,
         });
-        let title = text(title).font(TEXT_SM_MEDIUM).color(p.foreground).truncate();
+        let title = single_line(title).font(TEXT_SM_MEDIUM).color(p.foreground);
         let card = framed(row(), p)
             .key(head_key(key))
             .w_full()
@@ -241,6 +248,14 @@ fn below(asked: &Question, is_over: bool) -> String {
 
 /// What a request is about, in a frame.
 pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
+    output_in(name, said, true, k)
+}
+
+pub fn output_inline(name: &str, said: &AnsiLog, k: &Kit) -> El {
+    output_in(name, said, false, k)
+}
+
+fn output_in(name: &str, said: &AnsiLog, bounded: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let said = AnsiLogView::new(said)
         .style(TEXT_SM_MONO)
@@ -248,10 +263,11 @@ pub fn output(name: &str, said: &AnsiLog, k: &Kit) -> El {
         .plain()
         .pad_x(0.0)
         .pad_y(0.0)
-        .max_height(OUTPUT_MAX)
-        .stick_bottom(true)
-        .scroll_bar()
         .label("Output");
+    let said = match bounded {
+        true => said.max_height(OUTPUT_MAX).stick_bottom(true).scroll_bar(),
+        false => said,
+    };
     let frame = framed(col(), &p)
         .w_full()
         .fill(p.canvas)

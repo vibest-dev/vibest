@@ -63,15 +63,19 @@ func TestEveryDeclaredErrorRendersItsGuidanceAndNamesRealCommands(t *testing.T) 
 		body, _ := sample.Get("body")
 		code, _ := status.(interface{ Int64() (int64, error) }).Int64()
 		tagged, ok := api.TaggedErrorFromObject(int(code), body.(*sock.Object))
-		if !ok || tagged.Message == "" || tagged.Action == "" {
+		if !ok || tagged.Message == "" {
 			t.Errorf("%s: not a guided error", line)
 			continue
 		}
-		next := "\nNext: "
-		if tagged.ActionBy == "user" {
-			next = "\nNext (the user): "
+		want := tagged.Tag + ": " + tagged.Message
+		if tagged.Action != "" {
+			next := "\nNext: "
+			if tagged.ActionBy == "user" {
+				next = "\nNext (the user): "
+			}
+			want += next + tagged.Action
 		}
-		if want := tagged.Tag + ": " + tagged.Message + next + tagged.Action; tagged.Error() != want {
+		if tagged.Error() != want {
 			t.Errorf("%s renders %q, want %q", tagged.Tag, tagged.Error(), want)
 		}
 		for _, match := range namedCommand.FindAllStringSubmatch(tagged.Action, -1) {

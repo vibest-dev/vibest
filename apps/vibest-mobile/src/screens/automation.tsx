@@ -12,7 +12,10 @@ import {
   fenced,
   hasFailed,
   type HubAutomation,
+  outputOf,
+  recipientOf,
   runCounts,
+  runningName,
   STATUS_TEXT,
   targetText,
   triggerLabel,
@@ -38,12 +41,6 @@ import { Button, EmptyState, ListRow, MARK_ROW_INSET, Screen, Section, StaleBann
 const FEW = 3
 
 const SENDS_TO = "Sends to "
-
-const receiverId = ({ target, actor }: HubAutomation): string | undefined => {
-  if (target?.type === "send") return target.sessionId
-
-  return target === undefined && actor.type === "session" ? actor.sessionId : undefined
-}
 
 const toneOf = (automation: HubAutomation, now: number): ToneName => {
   if (hasFailed(automation, now)) return "error"
@@ -180,9 +177,10 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
   }
 
   const group = projectFinder(groups)(item)
-  const target = targetText(item, creatorOf(item, group), group)
+  const recipient = recipientOf(item)
+  const target = targetText(item, recipient && runningName(group, recipient), creatorOf(item, group))
   const receiver = target?.startsWith(SENDS_TO) ? target.slice(SENDS_TO.length) : null
-  const receipt = receiver !== null && item.lastOutput === `Sent prompt to ${receiverId(item)}`
+  const output = outputOf(item)
   const ran = item.status !== "active" && item.lastRunAt !== undefined && !hasFailed(item, now)
 
   return (
@@ -210,10 +208,10 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
           <Markdown text={item.action.type === "prompt" ? item.action.prompt : fenced(item.action.code, "js")} />
         </View>
       </Section>
-      {item.lastOutput === undefined || receipt ? null : (
+      {output === null ? null : (
         <Section title="Last output">
           <View style={styles.block}>
-            <Txt>{item.lastOutput}</Txt>
+            <Txt>{output}</Txt>
           </View>
         </Section>
       )}

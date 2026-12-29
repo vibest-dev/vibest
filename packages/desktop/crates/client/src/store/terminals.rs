@@ -202,19 +202,37 @@ impl Store {
             // Ctrl-C ends the line, not the shell that waits for it.
             params["line"] = format!("trap : INT; {line}; exec \"${{SHELL:-/bin/sh}}\" -l").into();
         }
+        let is_local = place.machine.is_none();
         let environment_id = place.environment_id.clone();
         self.opens();
-        self.ask("terminal.run", params, NOT_OPENED, move |store, record| {
-            store.opening = false;
-            if let Some(address) = record["address"].as_str() {
-                if std::mem::take(&mut store.given_up) {
-                    return store.kill(address, false);
-                }
-                let key = RowId::terminal(&environment_id, address);
-                store.events.push(Event::TerminalOpened(key.clone()));
-                show(store, key);
+        let cores = self.cores.clone();
+        let answer = async move {
+            if is_local && let Some(path) = cores.local_path().await {
+                params["env"] = json!({ "PATH": path });
             }
-        });
+            cores.ask("terminal.run", params).await
+        };
+        let take = move |store: &mut Self, answer| match answer {
+            Ok(record) => {
+                store.events.push(Event::CoreAnswers);
+                store.heard.change(|terminals| {
+                    terminals.put(&record);
+                    true
+                });
+                store.take_terminals();
+                store.opening = false;
+                if let Some(address) = record["address"].as_str() {
+                    if std::mem::take(&mut store.given_up) {
+                        return store.kill(address, false);
+                    }
+                    let key = RowId::terminal(&environment_id, address);
+                    store.events.push(Event::TerminalOpened(key.clone()));
+                    show(store, key);
+                }
+            }
+            Err(refusal) => store.fail(NOT_OPENED, refusal),
+        };
+        self.after(answer, take).detach();
     }
 
     /// Opens a shell beside the pane with the keyboard, on its machine and in its folder.

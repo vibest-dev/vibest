@@ -10,7 +10,6 @@
 #![forbid(unsafe_code)]
 
 mod commands;
-mod draw;
 mod find;
 pub mod herdr_core;
 mod ime;
@@ -20,6 +19,7 @@ mod metrics;
 pub mod panes;
 mod rows;
 mod screen;
+mod sprites;
 mod still;
 pub mod stories;
 

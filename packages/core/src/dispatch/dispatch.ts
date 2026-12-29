@@ -37,6 +37,8 @@ import {
   type SessionRow,
   harnessIdOf,
   limitText,
+  GOES_ON,
+  goesOnAt,
   localSessionOf,
   runtimeOf,
   archived,
@@ -84,7 +86,7 @@ export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectI
     const id = yield* sessionStore.resolveSession(ref)
     const row = yield* sessionStore.getSession(id)
 
-    if (row === undefined) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
+    if (row === undefined) return yield* new SessionNotFound({ sessionId: id, message: `No session ${id} here` })
 
     if (row.projectId !== projectId) return yield* new LinkRefused({ message: `${id} belongs to another project` })
 
@@ -170,13 +172,14 @@ export const make = Effect.gen(function* () {
         yield* sessionStore.closeExecution(id, execution, "failed", { failure: limit?.failure })
 
       const text = `${sessionLabel(session)} failed to start ${session.choice.harness}: ${limit === undefined ? error : limitText(limit.failure, limit.about)}`
+      const goesOn = goesOnAt(limit?.failure.resetAt, yield* Clock.currentTimeMillis) === undefined ? "" : GOES_ON
 
       if ((yield* inboxStore.untakenTask(id)) !== undefined)
-        yield* sessionStore.endUnstarted(id, text, undefined, error || undefined)
+        yield* sessionStore.endUnstarted(id, text + goesOn, undefined, error || undefined)
       else {
         const handed = process === undefined ? [] : yield* inboxStore.handedTo(id, process)
         const rows = [...handed, ...(yield* inboxStore.pendingInbox(id))]
-        yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}`)
+        yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}${goesOn}`)
       }
 
       if (process !== undefined) yield* sessionStore.endProcess(id, "launch_failed", process)
@@ -325,7 +328,13 @@ export const make = Effect.gen(function* () {
 
   const directoryOf = (input: RunInput, id: string) =>
     Effect.gen(function* () {
-      const refuse = (why: string) => new SessionNotFound({ sessionId: id, message: `--worktree ${id}: ${why}` })
+      const refuse = (why: string) =>
+        new SessionNotFound({
+          sessionId: id,
+          message: `--worktree ${id}: ${why}`,
+          action: "Run vibest ls --stopped and use a listed session id.",
+        })
+
       const p = isSessionId(id) ? yield* sessionStore.getSession(id) : undefined
 
       if (!p) return yield* refuse(`no session ${id}`)
@@ -374,7 +383,11 @@ export const make = Effect.gen(function* () {
       const splitId = input.split
 
       const refuseSplit = (why: string) =>
-        new SessionNotFound({ sessionId: splitId ?? "", message: `--split ${splitId}: ${why}` })
+        new SessionNotFound({
+          sessionId: splitId ?? "",
+          message: `--split ${splitId}: ${why}`,
+          action: "Run vibest ls --stopped and use a listed session id.",
+        })
 
       const splitFrom = isSessionId(splitId) ? yield* sessionStore.getSession(splitId) : undefined
 

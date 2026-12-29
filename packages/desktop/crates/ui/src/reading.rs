@@ -49,6 +49,16 @@ fn keep(app: &mut App, name: &Name, position: Option<Position>) {
     }
 }
 
+/// Clears a remembered scroll position before jumping the viewport to a specific element.
+pub fn forget(app: &mut App, owner: impl Into<Owner>, key: &str) {
+    keep(app, &(owner.into(), key.to_owned()), None);
+}
+
+/// Whether the viewport was last scrolled past its top edge.
+pub fn is_scrolled(app: &App, owner: impl Into<Owner>, key: &str) -> bool {
+    matches!(kept(app, &(owner.into(), key.to_owned())), Some(Position::Offset([_, y])) if y > 0.5)
+}
+
 pub fn remember(viewport: El, owner: impl Into<Owner>, key: &str) -> El {
     let name = (owner.into(), key.to_owned());
     let (lookup, target) = (name.clone(), key.to_owned());

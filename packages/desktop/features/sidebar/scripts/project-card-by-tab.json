@@ -1,0 +1,28 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "move",
+      "key": "project-h/idle"
+    },
+    {
+      "t": 0.8,
+      "focus_key": "new-session-h/idle"
+    },
+    {
+      "t": 1.2,
+      "type": "key",
+      "name": "Tab"
+    },
+    {
+      "t": 1.6,
+      "type": "key",
+      "name": "Tab"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"start-with-task-h/idle\" and .focused)",
+    "[.accessibility | recurse(.children[]?) | .name] | index(\"New agent\") + 1 == index(\"New terminal\") and index(\"New terminal\") + 1 == index(\"Start with a task\")"
+  ]
+}

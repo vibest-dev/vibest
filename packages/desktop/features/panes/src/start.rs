@@ -4,7 +4,7 @@
 //! The start page of a project: what to ask an agent, which one, in which role, and on which machine.
 
 use rune::{Cx, El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem};
+use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
@@ -18,12 +18,12 @@ use vibest_ui::icons;
 use vibest_ui::parts::machine_icon;
 use vibest_ui::style::{
     BUTTON_XS_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE, SPACING_4,
-    TEXT_LG_SEMIBOLD, TEXT_XS,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-use crate::{MenuOf, PANES, focus, new_menu, opens};
+use crate::{MenuOf, PANES, focus, new_menu, no_agent, opens};
 
 /// Reads what there is to choose from, and gives the keyboard to the start page of the project in use as it comes on
 /// screen.
@@ -70,10 +70,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
             None => "Couldn't load harnesses".to_string(),
         }
     });
+    let missing_here = no_agent::missing_here(&store.snapshot().state, &at.environment_id);
     let status = match store.starting_in(&group.key) {
         Some(harness) => Some(format!("Starting {}…", harness_label(harness))),
         None if view.loading => Some("Loading harnesses…".into()),
-        None if chosen.is_none() && !view.harnesses.is_empty() => {
+        None if chosen.is_none() && !view.harnesses.is_empty() && !missing_here => {
             let programs = view.harnesses.iter().map(|h| harness_label(&h.id)).collect::<Vec<_>>();
             Some(format!(
                 "Install one of these programs and sign in to it: {}.",
@@ -82,14 +83,27 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
         }
         None => None,
     };
-    let (says, tone) = match refused.or(failed) {
-        Some(problem) => (Some(problem), p.destructive_foreground),
-        None => (status, p.muted_foreground),
+    let problem = refused.or(failed);
+    let says = match (problem, status) {
+        (Some(problem), _) => Some(
+            text(problem)
+                .font(TEXT_SM)
+                .color(p.destructive_foreground)
+                .wrap()
+                .w_full()
+                .key("start-says"),
+        ),
+        (None, Some(status)) => Some(
+            text(status)
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .wrap()
+                .w_full()
+                .key("start-says"),
+        ),
+        (None, None) if missing_here => Some(no_agent::notice("start-says", &k)),
+        (None, None) => None,
     };
-    let says = says.map(|says| {
-        let says = text(says).font(TEXT_XS).color(tone).wrap().w_full();
-        says.key("start-says")
-    });
     // The words of its buttons stand on the line of the page, their ground around them.
     let choices = row()
         .ml(-BUTTON_XS_PADDING)
@@ -130,7 +144,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
         .min_w(0.0)
         .gap(INLINE_GAP)
         .items_baseline()
-        .child(text(group.label.as_str()).font(TEXT_LG_SEMIBOLD).color(p.foreground))
+        .child(text(group.label.as_str()).font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .children(group.machine.as_deref().map(quiet))
         .children(folder.map(|folder| quiet(&folder).grow(1.0).shrink().min_w(0.0)));
     let tile = project_tile(
@@ -153,7 +167,6 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
 fn picker(app: &App, group: &ProjectGroup, of: MenuOf, name: &str, label: &str, button: Button, k: &Kit) -> El {
     let button = button
         .variant(ButtonVariant::GhostMuted)
-        .control_size(ControlSize::Small)
         .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
         .build(k);
     opens(app, &group.key, of, button.key(name).label(label), k)

@@ -11,8 +11,6 @@ pub const TEXT_SM_MEDIUM: TextStyle = TextStyle::new(14.0, 500.0).lh(20.0);
 pub const TEXT_SM_MONO: TextStyle = TextStyle::new(14.0, 400.0).lh(20.0).mono();
 pub const TEXT_SM_PROSE: TextStyle = TextStyle::new(14.0, 400.0).lh(22.0);
 pub const TEXT_BASE_SEMIBOLD: TextStyle = TextStyle::new(16.0, 600.0).lh(24.0);
-pub const TEXT_LG_SEMIBOLD: TextStyle = TextStyle::new(18.0, 600.0).lh(24.0);
-pub const TEXT_XL_SEMIBOLD: TextStyle = TextStyle::new(20.0, 600.0).lh(28.0);
 pub const RADIUS_XS: f32 = 4.0;
 pub const RADIUS_SM: f32 = 6.0;
 pub const RADIUS_MD: f32 = 8.0;
@@ -46,6 +44,7 @@ pub const OPACITY_SCRIM: f32 = 0.32;
 pub const OPACITY_TINT_LIGHT: f32 = 0.08;
 pub const OPACITY_TINT_DARK: f32 = 0.16;
 pub const OPACITY_SIDEBAR_ACTIVE_DARK: f32 = 0.12;
+pub const OPACITY_SIDEBAR_HOVER_LIGHT: f32 = 0.67;
 pub const PANE_GAP: f32 = SPACING_1_5;
 pub const PANE_HANDLE: f32 = SPACING_2;
 pub const PANE_ROUNDED: f32 = 12.0;
@@ -53,7 +52,7 @@ pub const BUTTON_XS_HEIGHT: f32 = 24.0;
 pub const BUTTON_XS_ROUNDED: f32 = RADIUS_MD;
 pub const BUTTON_XS_PADDING: f32 = SPACING_2;
 pub const BUTTON_XS_ICON: f32 = SIZE_ICON_SM;
-pub const BUTTON_XS_TYPOGRAPHY: TextStyle = TEXT_XS_MEDIUM;
+pub const BUTTON_XS_TYPOGRAPHY: TextStyle = TEXT_SM_MEDIUM;
 pub const BUTTON_SM_HEIGHT: f32 = 28.0;
 pub const BUTTON_SM_ROUNDED: f32 = RADIUS_LG;
 pub const BUTTON_SM_PADDING: f32 = 10.0;
@@ -93,7 +92,7 @@ pub const MENU_POPUP_ROUNDED: f32 = RADIUS_LG;
 pub const MENU_POPUP_PADDING: f32 = SPACING_1;
 pub const MENU_ITEM_HEIGHT: f32 = 28.0;
 pub const MENU_ITEM_ROUNDED: f32 = RADIUS_SM;
-pub const MENU_ITEM_PADDING: f32 = 12.0;
+pub const MENU_ITEM_PADDING: f32 = SPACING_2;
 pub const MENU_ITEM_TYPOGRAPHY: TextStyle = TEXT_SM;
 pub const DIALOG_POPUP_WIDTH: f32 = 400.0;
 pub const DIALOG_POPUP_TOP: f32 = 70.0;
@@ -147,6 +146,16 @@ pub fn shadow_control() -> Shadow {
         y: 1.0,
         blur: 2.0,
         color: Color::srgba(0x0000000d),
+        ..Shadow::default()
+    }
+}
+
+pub fn shadow_row() -> Shadow {
+    Shadow {
+        x: 0.0,
+        y: 1.0,
+        blur: 4.0,
+        color: Color::srgba(0x0000002e),
         ..Shadow::default()
     }
 }

@@ -12,12 +12,7 @@ export class InvalidRequest extends GuidedError<InvalidRequest>()(
     field: Schema.optional(Schema.String),
   },
   400,
-  (e) => ({
-    action:
-      e.field === undefined
-        ? "Fix the request as the message says and send it again; nothing was done."
-        : `Fix ${e.field} as the message says and send the call again; nothing was done.`,
-  }),
+  () => ({ action: "" }),
 ) {}
 
 export class Forbidden extends GuidedError<Forbidden>()(
@@ -28,10 +23,7 @@ export class Forbidden extends GuidedError<Forbidden>()(
   },
   403,
   (e) => ({
-    action:
-      e.actionBy === "user"
-        ? `Ask the user to run it; ${e.method} refused the call and nothing was done.`
-        : `Change the call as the message says; ${e.method} refuses it as sent and nothing was done.`,
+    action: e.actionBy === "user" ? `Ask the user to run it; ${e.method} refused the call and nothing was done.` : "",
   }),
 ) {}
 

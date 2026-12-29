@@ -13,8 +13,8 @@ import { harnessVisual } from "../../shared/harness-visual.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { newTop, startRequest, startTop } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { addProject, SharedVibestState } from "../../shared/vibest-source.ts"
-import { INSTALL_LINE } from "./install-line.ts"
+import { addProject, SharedVibestState, vibestHome } from "../../shared/vibest-source.ts"
+import { viewState } from "../../shared/view-state.ts"
 import { Awaited, type Folder, nothingLeftToSay, offeredHarnesses, projectFirst, startFirst } from "./start.ts"
 import { type ProgramView, VibestProgram } from "./vibest-program.ts"
 import { firstPageView, type PageShown, popupView, terminalBar } from "./view.ts"
@@ -24,7 +24,7 @@ interface FirstStartProps {
   readonly terminalTitle?: string
 }
 
-const vibestProgram = new VibestProgram(exec)
+const vibestProgram = new VibestProgram(exec, vibestHome)
 
 const programView = (cx: AsyncContext): ProgramView => ({
   notify: () => cx.notify(),
@@ -82,8 +82,8 @@ export default class FirstStartView extends View {
     if (overlay) closeOverlay(overlay)
   }
 
-  copy(cx: Context): void {
-    cx.write_to_clipboard(INSTALL_LINE)
+  copy(line: string, cx: Context): void {
+    cx.write_to_clipboard(line)
     this.copied = true
     cx.notify()
   }
@@ -175,14 +175,15 @@ export default class FirstStartView extends View {
         failed: vibestProgram.failed,
         copied: this.copied,
         start: () => vibestProgram.start(this.programView),
-        copy: (cx) => this.copy(cx),
+        copy: (line, cx) => this.copy(line, cx),
       },
       harnesses: { ...offeredHarnesses(list.harnesses), loading: list.loading, failed: list.failed },
       chooseFolder: () => run("vibest-sidebar.add-project"),
       fix: runFix,
+      openUpdate: () => run("vibest-sidebar.open-update"),
     }
 
-    if (!overlay) return firstPageView(t, shown)
+    if (!overlay) return firstPageView(t, viewState.vibestUpdate.get()?.open ? { ...shown, page: null } : shown)
 
     const folder = this.folder ?? this.projectFolder()
     const chosen = chosenHarness(list.harnesses, this.picked)

@@ -7,6 +7,7 @@ use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::identity::{Field, RowId};
 use vibest_state::runs::{Offer, Runs};
 use vibest_ui::choose::{Choice, Choices};
+use vibest_ui::look::for_menu;
 use vibest_ui::parts::menu_note;
 use vibest_ui::style::{
     BUTTON_SM_HEIGHT, CONTROL_INSET_X, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_ICON_SM, TEXT_SM,
@@ -15,7 +16,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{choose, icons};
 
 use crate::field::{self, name};
-use crate::line::keeps_first;
+use crate::line::{keeps_first, single_line};
 
 /// In a narrower field the button is its arrow alone: a letter or two of the model say nothing.
 const WORDS_FROM: f32 = 160.0;
@@ -41,12 +42,7 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
         return None;
     }
     let model = runs.model.as_deref().unwrap_or("Model");
-    let model = text(model)
-        .font(TEXT_SM)
-        .color(p.foreground)
-        .truncate()
-        .shrink()
-        .min_w(0.0);
+    let model = single_line(model).font(TEXT_SM).color(p.foreground).shrink().min_w(0.0);
     let effort = runs
         .effort
         .as_deref()
@@ -68,7 +64,7 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
     let trigger = words
         .children((is_arrow != Some(true)).then_some(says))
         .key(name("runs", pane))
-        .label(format!("Model and effort: {}", said(&runs)))
+        .label(said(&runs))
         .focusable(true)
         .hover_fill(p.accent)
         .child(icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(p.muted_foreground));
@@ -84,7 +80,10 @@ pub fn button(app: &App, cx: &Cx<App>, pane: &Field, k: &Kit, p: &Palette) -> Op
 fn said(runs: &Runs) -> String {
     let parts = [runs.model.as_deref(), runs.effort.as_deref()];
     let parts: Vec<&str> = parts.into_iter().flatten().collect();
-    parts.join(", ")
+    if parts.is_empty() {
+        return "Model and effort".into();
+    }
+    format!("Model and effort: {}", parts.join(", "))
 }
 
 fn is_open(app: &App, pane: &Field) -> bool {
@@ -110,7 +109,12 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         }
         if is_long {
             let of = pane.clone();
-            let more = MenuItem::new("Other models…").key("chat-models");
+            let label = if offers.models.iter().any(|offer| offer.is_now) {
+                "Other models…"
+            } else {
+                "Choose a model…"
+            };
+            let more = MenuItem::new(label).key("chat-models");
             menu = menu.item(more.on_select(move |app: &mut App| choose_model(app, &of)));
         }
     }
@@ -125,7 +129,8 @@ fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .separator()
             .item(menu_note("Also for the sessions you start later"));
     }
-    menu.open_state(state, state_of).build_overlay(&cx.kit(), over);
+    menu.open_state(state, state_of)
+        .build_overlay(&for_menu(&cx.kit()), over);
 }
 
 fn state_of(app: &mut App) -> &mut MenuState {
@@ -187,4 +192,28 @@ pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
     // Beside it nothing is covered: over it are the model and the button that stops the agent.
     let ring = ring.key(format!("chat-context-{pane}")).help(used.words);
     line.child(ring.help_side(Side::Left))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn runs_with(model: Option<&str>, effort: Option<&str>) -> Runs {
+        Runs {
+            model: model.map(String::from),
+            effort: effort.map(String::from),
+            can_change: true,
+            is_kept: false,
+        }
+    }
+
+    #[test]
+    fn label_omits_empty_place_when_no_model_or_effort_is_known() {
+        assert_eq!(said(&runs_with(None, None)), "Model and effort");
+        assert_eq!(said(&runs_with(Some("GLM 5.4"), None)), "Model and effort: GLM 5.4");
+        assert_eq!(
+            said(&runs_with(Some("GLM 5.4"), Some("High"))),
+            "Model and effort: GLM 5.4, High"
+        );
+    }
 }

@@ -1,8 +1,10 @@
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use vibest_api::types::{ProjectInfo, SessionHandoffInput, SessionInfo, SessionNeeds};
 use vibest_state::Watched;
 use vibest_state::agents::{Statuses, agent_after, agent_order, agent_status};
-use vibest_state::groups::{ProjectGroup, group_agents, main_session, project_groups};
+use vibest_state::groups::{ProjectGroup, agents_under, group_agents, main_session, project_groups};
 use vibest_state::handoff::Handoff;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, mark_away, running_agents, shown_status};
@@ -266,6 +268,29 @@ fn an_agent_that_a_message_starts_again_runs_from_the_queue_on() {
     let mut state = empty_state("");
     sessions_read(&mut state, HERE, std::slice::from_ref(&starts));
     assert_eq!(runs_after(&mut state, &[starts, not_started]), [true, false]);
+}
+
+#[test]
+fn an_agent_that_ended_is_under_the_main_agent_above_it_and_no_other() {
+    let ended = |number, by, active_at: u8| {
+        let mut ended = session(number, Some(by));
+        let mut info = serde_json::to_value(&ended.session).unwrap();
+        info["state"] = "stopped".into();
+        info["activeAt"] = active_at.into();
+        ended.session = serde_json::from_value(info).unwrap();
+        Arc::new(ended)
+    };
+    // 1 started 7. 2 started 3, which runs, and 5, which had started 6.
+    let [mut shop, _] = groups();
+    shop.earlier = vec![ended(7, 1, 9), ended(6, 5, 8), ended(5, 2, 4)];
+    let under = |main: usize| {
+        let (live, ended) = agents_under(&shop, &shop.tops[main]);
+        let live: Vec<_> = live.iter().map(|s| s.id().to_string()).collect();
+        let ended: Vec<_> = ended.iter().map(|s| s.id().to_string()).collect();
+        (live, ended)
+    };
+    assert_eq!(under(0), (vec![], vec![id(7)]));
+    assert_eq!(under(1), (vec![id(3)], vec![id(6), id(5)]));
 }
 
 #[test]

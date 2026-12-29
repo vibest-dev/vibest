@@ -109,8 +109,32 @@
       "type": "tap",
       "key": "df0.g0/inner/expand/Up",
       "wait_s": 2
+    },
+    {
+      "t": 2.2,
+      "type": "wheel",
+      "key": "diff-lines",
+      "dy": -3000
+    },
+    {
+      "t": 2.6,
+      "type": "move",
+      "key": "df0.n41",
+      "wait_s": 2
+    },
+    {
+      "t": 3.4,
+      "type": "wheel",
+      "key": "diff-lines",
+      "dy": 3000
     }
   ],
+  "frames": {
+    "3.0": [
+      "any(.elements[]; (.path | endswith(\"df0.n41/gutter/plus\")) and .opacity == 1)",
+      "any(.elements[]; .path | endswith(\"df0.g1/inner/expand/All\"))"
+    ]
+  },
   "expect": [
     "any(.elements[]; .text // \"\" | test(\"line_(2|3)[0-9]\"))",
     "any(.elements[]; .text == \"19 unchanged lines\")"

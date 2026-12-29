@@ -8,25 +8,29 @@
 //! While something slides, only the edge it shares with the page moves, and what stands at the page's other edge stays
 //! where it is. So nothing here takes its new width at once: text that breaks at that width does, where it is drawn.
 
-use rune::{Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row};
+use rune::{
+    Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row, text,
+};
 use rune_kit::headless::dialog_focus_shield;
 use rune_kit::{Kit, KitCx as _, popover};
+use vibest_client::live::Problem;
 use vibest_client::store::drops::{Landing, Spot};
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_ui::look::FRAME_COVER;
+use vibest_ui::look::{self, FRAME_COVER};
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane};
+use vibest_ui::parts::{
+    DRAWER, bar, beside_lights, beside_toggle, divider, icon_button, is_on_sidebar, pane, working_mark,
+};
 use vibest_ui::split::{Over, hint, lands};
-use vibest_ui::style::{BAR_PAD, EDGE, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR};
+use vibest_ui::style::{BAR_PAD, EDGE, INLINE_GAP, PANE_GAP, PANE_HANDLE, PANE_ROUNDED, SIZE_BAR, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use super::{banner, reveal};
 use vibest_client::store::widths::{Widths, share_out, sidebar_room};
-use vibest_feature_sidebar::RIM;
 
 /// The pointer can catch the divider on either lip of the gap.
 const OVERHANG: f32 = (PANE_HANDLE - PANE_GAP) / 2.;
@@ -62,6 +66,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .motion(motion::PANEL)
         .child(room("sidebar", if is_open { sidebar_room(wide) } else { 0. }))
         .child(page);
+    let zoom = look::look(app).zoom;
+    let zoom = if zoom.is_finite() { zoom.clamp(0.1, 10.0) } else { 1.0 };
+    let top = if cx.titlebar_inset() > 0. {
+        (PANE_GAP + SIZE_BAR) / zoom.min(1.0)
+    } else {
+        0.
+    };
     // On a Mac the material takes the place of its element's fill: what covers it is the fill of an element on it.
     let shell = el()
         .w_full()
@@ -69,9 +80,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .fill(p.sidebar)
         .system_material(SystemMaterial::Sidebar)
         .child(sidebar_toggle(cx, is_open))
-        .child(reveal::edge())
         .children(drawer)
         .child(page);
+    let shell = reveal::watch(app, shell, top, zoom);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
     lands(
@@ -92,7 +103,7 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
     let is_open = app[&STORE].sidebar_open();
     let window = cx.window_size().0;
     // Beside the page its rows stand a gap from the window and from the page, and it reaches into both gaps.
-    let rim = if is_open { RIM } else { 0. };
+    let rim = if is_open { PANE_GAP } else { 0. };
     let edge = divider("sidebar-edge")
         .w(PANE_HANDLE)
         .absolute(rim + wide - OVERHANG, 0.)
@@ -182,6 +193,23 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let mode = store.panel_mode();
     let is_full = store.project().is_some() && mode.is_full();
     let first = first_bar(app, cx).key("main-bar");
+    if store.snapshot().problem == Some(Problem::SettingUp) {
+        let p = k.ext::<Palette>();
+        let body = row()
+            .key("setting-up-vibest")
+            .w_full()
+            .grow(1.0)
+            .shrink()
+            .center()
+            .gap(INLINE_GAP)
+            .child(working_mark(&p))
+            .child(text("Setting up Vibest…").font(TEXT_SM).color(p.muted_foreground));
+        let main = pane(&k, col().w_full().h_full().child(first).child(body))
+            .key("main")
+            .grow(1.0)
+            .shrink();
+        return row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
+    }
     let projects = |cx: &mut Cx<App>, bar: El| {
         let projects = vibest_feature_panes::view(app, cx, bar);
         col().w_full().grow(1.0).shrink().min_h(0.0).child(projects)
@@ -259,7 +287,6 @@ fn hears_clicks(panel: El) -> El {
 /// The page under the panel's tabs.
 fn panel_page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
     match item.page() {
-        PanelTab::Attention => Some(vibest_feature_hub::tab(app, cx)),
         PanelTab::Changes => Some(vibest_feature_changes::view(app, cx)),
         PanelTab::Files => Some(vibest_feature_files::view(app, cx, item)),
         PanelTab::Library => Some(vibest_feature_files::library::view(app, cx)),
@@ -300,7 +327,7 @@ fn dragged(drag: &mut Drag, width: f32) -> Option<f32> {
 /// they stand over the banner above it.
 fn first_bar(app: &App, cx: &Cx<App>) -> El {
     let store = &app[&STORE];
-    match store.sidebar_open() || store.snapshot().problem.is_some() {
+    match store.sidebar_open() || banner::is_shown(app) {
         true => bar(),
         false => bar().pl(beside_toggle(cx)),
     }

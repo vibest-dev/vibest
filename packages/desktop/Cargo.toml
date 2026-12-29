@@ -17,8 +17,6 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e
   "animated",
   "cpu-boot",
   "desktop-shell",
-  "devtools",
-  "json",
   "layer-effects",
   "media",
   "partial-damage",
@@ -32,6 +30,7 @@ rune-host = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d9918
 rune-objc = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", features = [
   "app-kit",
 ] }
+rune-font = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
 rune-core = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", default-features = false }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
 anyhow = "1"
@@ -114,14 +113,9 @@ opt-level = 0
 [profile.dev.package.serde_derive]
 opt-level = 0
 
-# What ships.
+# What ships. Keep codegen-units above 1 (and LTO off): rustc compiled some of Rune wrongly for Apple silicon with
+# codegen-units = 1.
 [profile.release]
-lto = "fat"
-codegen-units = 1
-incremental = false
-
-# The app to look at: the same code, built in a fraction of the time.
-[profile.release-quick]
-inherits = "release"
 lto = false
 codegen-units = 16
+incremental = false

@@ -19,10 +19,11 @@ use rune_kit::{Callout, Kit, KitCx as _, NumberFieldState};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
+use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    EDGE, LIST_ROW_PADDING, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_LG_SEMIBOLD,
+    EDGE, LIST_ROW_PADDING, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_BASE_SEMIBOLD,
     TEXT_SM,
 };
 use vibest_ui::theme::Palette;
@@ -106,10 +107,11 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         true => bar.pl(PAGE_X),
         false => bar,
     };
-    let title = text("Settings").font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
+    let title = text("Settings").font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
     let mistakes = app[&FILES].mistakes();
     let mistakes = (!mistakes.is_empty()).then(|| {
         let callout = Callout::warning()
+            .icon(&icons::WARNING)
             .title("These can't be used, and changes to them are not saved")
             .description(mistakes.join("\n"))
             .wrap_anywhere()

@@ -3,33 +3,42 @@
 //!
 //! How the interface looks: the person's colours, fonts and zoom on every control of Rune's kit.
 
-use rune::{Color, ColorScheme, Cx, El, Shadow, Spring, Tx};
+use rune::{Color, ColorScheme, Cx, El, Icon, Shadow, Spring, Tx, el};
 use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, CheckboxMetrics, FieldMetrics, FocusRingMetrics,
     IconButtonLook, IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus,
     PaletteSeed, PopoverMetrics, PopupRowMetrics, RadioLook, SegmentedLook, SegmentedMetrics, StateColors, SwitchLook,
-    SwitchMetrics, TooltipAppearance, TooltipStyle,
+    SwitchMetrics, TextAreaMetrics, TooltipAppearance, TooltipStyle,
 };
 use vibest_kernel::{App, Slot};
 
+use crate::icons;
 use crate::motion;
+use crate::parts::icon_place;
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
     BUTTON_ICON_XS_ICON, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_SM_HEIGHT,
     BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED,
-    CHECKBOX_ROUNDED, CHECKBOX_SIZE, INLINE_GAP, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, KBD_HEIGHT, KBD_PADDING,
-    KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING, MENU_POPUP_ROUNDED,
-    OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS,
-    SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING, SEGMENTED_CONTROL_PADDING,
-    SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED,
-    TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED,
-    TOOLTIP_TYPOGRAPHY, shadow_control, shadow_float,
+    CHECKBOX_ROUNDED, CHECKBOX_SIZE, INLINE_GAP, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, INPUT_TYPOGRAPHY,
+    KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_PADDING, MENU_ITEM_ROUNDED,
+    MENU_POPUP_PADDING, MENU_POPUP_ROUNDED, OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE,
+    RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS, SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING,
+    SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SPACING_2,
+    SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED, TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS,
+    TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED, TOOLTIP_TYPOGRAPHY, shadow_control, shadow_float,
 };
 use crate::theme::{DARK, LIGHT, Palette};
 
 /// The interface's font and the terminal's; apps/desktop has their files.
 pub const SANS: &str = "Geist";
-pub const MONO: &str = "Geist Mono";
+pub const MONO: &str = "JetBrains Mono";
+/// Also in the app, for whoever chooses it.
+pub const GEIST_MONO: &str = "Geist Mono";
+
+/// The person's font for code and terminals, then the app's own, which shows where theirs is not installed.
+pub fn or_mono(family: &str) -> String {
+    format!("\"{family}\", {MONO}")
+}
 
 /// How much of what is behind the window its frame covers with its own colour. Only a hint shows: over pure white and over
 /// pure black, text in the foreground colour keeps a contrast of 7:1 on it, and muted text 3:1.
@@ -96,7 +105,7 @@ pub fn look(app: &App) -> &Look {
 /// Draws the interface with this look from now on.
 pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
     tx.set_color_scheme(look.mode);
-    tx.set_font_families(look.sans.as_str(), look.mono.as_str());
+    tx.set_font_families(look.sans.as_str(), or_mono(&look.mono).as_str());
     app[&LOOK] = Worn::new(look);
 }
 
@@ -122,6 +131,13 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
     })
 }
 
+/// The kit for a menu. It draws what explains a row, a heading and a key as faint as the words of an empty field.
+pub fn for_menu(k: &Kit) -> Kit {
+    let mut k = k.clone();
+    k.c.text_faint = k.c.text_muted;
+    k
+}
+
 /// The kit for a list in which the pointer or the keys choose a row. That row has the fill of what is chosen; the kit
 /// gives it the fill of what is under the pointer, which is faint in the dark. A light list is as white as what is
 /// chosen, and keeps the other fill.
@@ -136,12 +152,72 @@ pub fn for_list(k: &Kit) -> Kit {
     k
 }
 
+/// Gives every row of the menus and lists of choices that are open the same room at both ends, and their words one line.
+/// The kit has no setting for either: it has 12 before the words of a row and 6 after them, an icon moves only the words
+/// of its own row, and the line between two groups runs from edge to edge.
+pub fn even_menus(over: &mut [El]) {
+    for part in over {
+        if part.key_ref() == Some("rows") {
+            let mut contents = vec![];
+            even_rows(&mut part.children, &mut contents);
+            if contents.iter().any(|content| has_icon(content)) {
+                for content in contents {
+                    let icon = if has_icon(content) {
+                        content.children.remove(0)
+                    } else {
+                        el()
+                    };
+                    content.children.insert(0, icon_place(icon));
+                }
+            }
+        } else {
+            even_menus(&mut part.children);
+        }
+    }
+}
+
+/// Also collects what each row of a menu shows, its icon and its words.
+fn even_rows<'a>(rows: &'a mut [El], contents: &mut Vec<&'a mut El>) {
+    for row in rows {
+        let role = row.role_name();
+        if role == "separator" {
+            row.set_ml(MENU_ITEM_PADDING);
+            row.set_mr(MENU_ITEM_PADDING);
+        } else if role == "option" || role.starts_with("menuitem") {
+            row.set_px(MENU_ITEM_PADDING);
+            contents.extend(row.children.iter_mut().find(|part| part.key_ref() == Some("content")));
+        } else if row.key_ref().is_some_and(|key| key.starts_with("label")) {
+            row.set_px(MENU_ITEM_PADDING);
+        } else {
+            even_rows(&mut row.children, contents);
+        }
+    }
+}
+
+fn has_icon(content: &El) -> bool {
+    let first = content.children.first();
+    first.is_some_and(|first| !matches!(first.key_ref(), Some("label" | "text")))
+}
+
 fn line(color: Color) -> Shadow {
     Shadow {
         spread: BORDER_LINE,
         color,
         inset: true,
         ..Shadow::default()
+    }
+}
+
+/// Our icon for one that the kit does not let us choose: on a number field, under an enlarged picture and in a diff. By
+/// name, since the kit keeps those of a diff to itself.
+pub(crate) fn instead_of(icon: &Icon) -> Option<&'static Icon> {
+    match icon.name {
+        "kit-minus" => Some(&icons::MINUS),
+        "kit-plus" | "kit-diff-plus" => Some(&icons::PLUS),
+        "kit-diff-expand-up" => Some(&icons::CHEVRON_UP),
+        "kit-diff-expand-down" => Some(&icons::CHEVRON_DOWN),
+        "kit-diff-expand-all" => Some(&icons::UNFOLD),
+        _ => None,
     }
 }
 
@@ -173,6 +249,11 @@ fn kit(p: &Palette) -> Kit {
     k.motion.control = Spring::new(motion::BASE, 0.0);
     k.motion.overlay = Spring::new(motion::BASE, 0.0);
     k.motion.disclosure = Spring::new(motion::SLOW, 0.0);
+    // What the kit draws where our icons stand: in a menu, on a select, on a folder of a tree, beside a refusal and under
+    // an enlarged picture.
+    (k.glyph.check_small, k.glyph.caret_right) = (&icons::CHECK, &icons::CHEVRON_RIGHT);
+    (k.glyph.chevron_down, k.glyph.chevron_up) = (&icons::CHEVRON_DOWN, &icons::CHEVRON_UP);
+    (k.glyph.circle_x, k.glyph.close, k.glyph.dash) = (&icons::CIRCLE_X, &icons::X, &icons::MINUS);
 
     let button = |height, padding_x, radius, icon| ButtonMetrics {
         height,
@@ -181,6 +262,11 @@ fn kit(p: &Palette) -> Kit {
         icon,
     };
     let square = |size, radius, icon| IconButtonMetrics { size, radius, icon };
+    // The kit has a lower line for what is written in a field than for what stands in one.
+    k.metrics.text_area = Some(TextAreaMetrics {
+        style: INPUT_TYPOGRAPHY,
+        padding: SPACING_2,
+    });
     let thumb = SwitchMetrics {
         track_width: 2.0 * (SWITCH_THUMB - SWITCH_PADDING),
         track_height: SWITCH_THUMB + 2.0 * SWITCH_PADDING,
@@ -188,8 +274,8 @@ fn kit(p: &Palette) -> Kit {
         knob_height: SWITCH_THUMB,
         inset: SWITCH_PADDING,
     };
-    // DESIGN.md has three sizes for a button and three for an icon alone; the kit's smallest and largest are the one next
-    // to them.
+    // DESIGN.md has three sizes for a button and three for an icon alone; those of the kit that are left are the one next
+    // to them. The kit writes in its small letters on a button below `Regular`, so that is the lowest of ours.
     let small = button(BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_ICON);
     let large = button(BUTTON_HEIGHT, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_ICON);
     let small_icon = square(TAB_CLOSE_SIZE, TAB_CLOSE_ROUNDED, SIZE_ICON_SM);
@@ -199,8 +285,8 @@ fn kit(p: &Palette) -> Kit {
     m.button = Some(BySize {
         mini: small,
         small,
-        regular: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
-        large,
+        regular: small,
+        large: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
         extra_large: large,
     });
     m.icon_button = Some(BySize {
@@ -315,10 +401,16 @@ fn kit(p: &Palette) -> Kit {
     k
 }
 
+/// The grey inside a pane. In the light it is not that of the sidebar, which is darker.
+pub fn quiet_ground(is_dark: bool, p: &Palette) -> Color {
+    if is_dark { p.sidebar } else { p.canvas }
+}
+
 fn colors(k: &mut Kit, p: &Palette) {
     let tint = tint(k.dark);
+    let quiet = quiet_ground(k.dark, p);
     let c = &mut k.c;
-    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, p.sidebar, p.background, p.card);
+    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, quiet, p.background, p.card);
     (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.ring);
     (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
     (c.surface_hover, c.surface_raised_hover) = (p.accent, p.accent);

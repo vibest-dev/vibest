@@ -2,16 +2,17 @@ import { type Actor } from "@vibest/schema/event"
 import { type Delivery, type InboxRow, type InboxStatus, Session } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, Layer } from "effect"
+import { Clock, Context, Duration, Effect, Layer } from "effect"
 import { SecureRandom } from "effect/crypto"
 
-import { Bus } from "../bus.ts"
+import { Bus, InboxDue } from "../bus.ts"
 import { Config } from "../config.ts"
 import { Database } from "../database/database.ts"
-import { type NewInboxRow, pinnedOwner } from "../database/rows.ts"
+import { type NewInboxRow, pinnedOwner, sameEnvironment, sendingSession } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { Projectors } from "../reactor.ts"
-import { nextBatch } from "../runtime/batch.ts"
+import { Harnesses } from "../harness/registry.ts"
+import * as Reactor from "../reactor.ts"
+import { counted, nextBatch, type Pending } from "../runtime/batch.ts"
 import { commandIn, HarnessStates } from "../session/harness-state.ts"
 import { fromOldProcess, isLiveSession, openExecution, wasTaken } from "../session/sql.ts"
 import {
@@ -23,11 +24,14 @@ import {
   inboxIn,
   inboxWhere,
   insertInboxRow,
+  lastTalk,
+  linkedDuring,
   linkTask,
   moveInbox,
   pendingBefore,
   queuedFrom,
   queueSend,
+  repliesTo,
   type Said,
   sendWhere,
   type Sent,
@@ -43,6 +47,8 @@ import {
 
 export * as InboxStore from "./store.ts"
 
+const QUIET = Duration.minutes(5)
+
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const config = yield* Config.Service
@@ -50,6 +56,8 @@ export const make = Effect.gen(function* () {
   const local = yield* pinnedOwner(sql)
   const bus = yield* Bus.Service
   const harnessStates = yield* HarnessStates.Service
+  const harnesses = yield* Harnesses.Service
+  const timers = yield* Reactor.makeTimers()
   const { publish, transaction: tx } = bus
   const now = Clock.currentTimeMillis
 
@@ -86,6 +94,37 @@ export const make = Effect.gen(function* () {
       return rows.map((row) => ({ ...row, command: commandIn(facts, row) }))
     })
 
+  const holding = Effect.fnUntraced(function* (
+    sessionId: string,
+    pending: ReadonlyArray<Pending & { readonly enqueuedAt: number }>,
+  ) {
+    if (!pending.some(counted)) return pending
+    const silentPrompts = harnesses.all.filter(({ promptStartsTurn }) => promptStartsTurn === true).map(({ id }) => id)
+    const talk = yield* lastTalk(sql, sessionId, silentPrompts)
+
+    if (talk === undefined) return pending
+    const replies = yield* repliesTo(sql, sessionId, talk)
+    const away = pending.filter(({ sender }) => sender.type === "session" && !sameEnvironment(sender, local))
+
+    if (away.length > 0) {
+      const linked = yield* linkedDuring(bus, sessionId, talk)
+
+      for (const { id, sender } of away) if (linked.has(sendingSession(sender))) replies.add(id)
+    }
+
+    const waits = (row: Pending) => counted(row) && !replies.has(row.id)
+    const oldest = pending.find(waits)
+
+    if (oldest === undefined) return pending
+    const since = Math.min(oldest.enqueuedAt, talk.endedAt ?? oldest.enqueuedAt)
+    const left = since + Duration.toMillis(QUIET) - (yield* now)
+
+    if (left <= 0) return pending
+    yield* timers.arm(sessionId, Duration.millis(left), publish(InboxDue, { sessionId: Session.Id.make(sessionId) }))
+
+    return pending.map((row) => ({ ...row, held: waits(row) }))
+  })
+
   const steerable = (sessionId: string, execution: number | undefined) =>
     Effect.gen(function* () {
       if (execution === undefined || !(yield* wasTaken(sql, sessionId, execution))) return undefined
@@ -106,9 +145,10 @@ export const make = Effect.gen(function* () {
         if (execution !== undefined || (yield* claimedIds(sql, sessionId)).length > 0) return undefined
       }
 
-      const pending = (yield* waitingFor(sessionId)).filter((r) => mode !== "wake" || r.command === undefined)
+      const waiting = (yield* waitingFor(sessionId)).filter((r) => mode !== "wake" || r.command === undefined)
+      const pending = yield* holding(sessionId, waiting)
 
-      return pending.length === 0 ? undefined : pending
+      return pending.some((row) => row.held !== true) ? pending : undefined
     })
 
   const take = (sessionId: string, rows: ReadonlyArray<{ readonly id: number }>) =>
@@ -189,7 +229,11 @@ export const make = Effect.gen(function* () {
       only: (row: InboxRow) => boolean = () => true,
     ) {
       const { maxMessagesPerTurn } = yield* config.current
-      const pending = yield* findSend(sql, sessionId, "pending").pipe(Effect.orDie)
+
+      const pending = yield* findSend(sql, sessionId, "pending").pipe(
+        Effect.flatMap((rows) => holding(sessionId, rows)),
+        Effect.orDie,
+      )
 
       return nextBatch(pending.filter(only), maxMessagesPerTurn)
     }),
@@ -399,5 +443,13 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Database.node, Config.node, Bus.node, HarnessStates.node, Projectors.node, PlatformNode.secureRandom],
+  deps: [
+    Database.node,
+    Config.node,
+    Bus.node,
+    HarnessStates.node,
+    Harnesses.node,
+    Reactor.Projectors.node,
+    PlatformNode.secureRandom,
+  ],
 })

@@ -116,7 +116,8 @@ Select a request to see who asked, what would run and what else approval allows.
 For a permission, **Yes** allows this call. **No** tells the agent what to do instead. Without words Claude stops its turn, but a Claude subagent goes on.
 An option to allow more appears only when the program offers it. Only a person can approve. The first answer counts;
 if the request closes elsewhere, the unsent draft stays visible until you leave. **Open session** goes to the terminal and
-is the only action when the program or server cannot show the request. An item in Overview opens that exact item in the project's own Attention tab.
+is the only action when the program or server cannot show the request. An item in Overview unfolds in place, with the
+same forms and answers as the page Attention.
 An Agents card shows only its agent's own status. It names as many of the agent's issues as fit, the open ones first and the
 newest first, with a "+3" for the rest, and always its computer when that is another.
 
@@ -153,8 +154,8 @@ issues and sessions. Its `repositories` is `[]`. A subfolder belongs to the near
 there opens that Project; an archived Project counts only in its own directory. A Git repository inside the folder
 stays its own Project. A folder whose direct children are Git repositories is one Project of several repositories
 (S14). Only a folder with no `.git` in it, above it or in a direct child counts as outside Git: where there is
-one and git fails, for example after an Xcode update, vibest refuses with `NotInRepository` and what git said, as in any repository. The home folder and `/` are refused with `ProjectFolderRefused` and nothing is recorded, because every other
-folder would belong to that Project.
+one and git fails, for example after an Xcode update, vibest refuses with `NotInRepository` and what git said, as in any repository; a `.git` that is no repository is named. The home folder and `/` are refused with `ProjectFolderRefused` and nothing is recorded, also when Git repositories lie directly in them, because every other
+folder would belong to that Project. A home folder that is itself a Git repository opens like any other repository.
 
 All its sessions work in the folder itself, and each session's system prompt says so: change only the files your task
 names, run no `git init`, and list the changed files in the report instead of a branch. `vibest run` makes no worktree, copies nothing and runs no

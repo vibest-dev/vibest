@@ -17,6 +17,7 @@ import {
   EnvironmentIncompatible,
   EnvironmentUnavailable,
   EnvironmentNotFound,
+  inFlightAction,
 } from "@vibest/schema/environment"
 import { EventStream } from "@vibest/schema/event-stream"
 import { HEADERS, ENVIRONMENT_ID_HEADER, SESSION_HEADER, VIA_HEADER } from "@vibest/schema/headers"
@@ -282,6 +283,15 @@ export const middleware = (callerOf: CallerOf) =>
           return yield* answer(environmentId, endpoint, response, get)
         })
 
+      const labelFor = (environmentId: Environment.Id) =>
+        Effect.map(remoteStore.environments, (rows) => {
+          const row = rows.find((r) => r.environmentId === environmentId)
+
+          if (row === undefined || row.name.trim() === "") return environmentId
+
+          return rows.some((r) => r.name === row.name && r.environmentId !== environmentId) ? environmentId : row.name
+        })
+
       return (effect) =>
         Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest
@@ -334,12 +344,15 @@ export const middleware = (callerOf: CallerOf) =>
                   Effect.timeoutOrElse({
                     duration: "3 seconds",
                     orElse: () =>
-                      Effect.fail(
-                        new EnvironmentUnavailable({
-                          environmentId,
-                          status: "connected",
-                          message: `${environmentId} did not answer in 3 s`,
-                        }),
+                      Effect.flatMap(labelFor(environmentId), (who) =>
+                        Effect.fail(
+                          new EnvironmentUnavailable({
+                            environmentId,
+                            status: "connected",
+                            message: `${who} did not answer in 3 s`,
+                            action: inFlightAction(who),
+                          }),
+                        ),
                       ),
                   }),
                 )

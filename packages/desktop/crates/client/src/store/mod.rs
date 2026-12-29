@@ -31,6 +31,7 @@ pub mod sidebar;
 mod start_page;
 mod tabs;
 mod terminals;
+mod update;
 pub mod widths;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -54,7 +55,7 @@ use vibest_state::groups::{
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::news::News;
-use vibest_state::panel_state::{PanelState, Panels};
+use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions};
@@ -76,6 +77,7 @@ pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, ask_key, open_asks, session_of};
 pub use seen::PaneId;
 pub use terminals::{Closing, Renaming};
+pub use update::VibestUpdate;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -218,6 +220,7 @@ pub struct Store {
     visible: bool,
     /// Whether this computer has the vibest command; looked up when the person starts vibest.
     pub(crate) is_installed: bool,
+    update: VibestUpdate,
     /// What the programs of the terminals of a played fixture wrote, by address.
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
@@ -309,6 +312,7 @@ impl Store {
             colors: BTreeMap::new(),
             visible: true,
             is_installed: true,
+            update: VibestUpdate::default(),
             recorded: None,
             pictures: HashMap::new(),
             kept: Saved::new(),
@@ -412,7 +416,6 @@ impl Store {
         read(&mut saved, "splits", &mut self.splits);
         read(&mut saved, "presenting", &mut self.presenting);
         self.panels = saved::by_project(&mut saved, "panels");
-        self.panels.values_mut().for_each(PanelState::add_attention);
         self.colors = saved::by_project(&mut saved, "projectColors");
         read(&mut saved, "panelMode", &mut self.panel_mode);
         read(&mut saved, "mainShare", &mut self.main_share);

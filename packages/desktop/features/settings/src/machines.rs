@@ -18,6 +18,7 @@ use vibest_state::machine_links::{
 use vibest_state::model::{HERE, is_connected};
 use vibest_ui::dialog::confirm;
 use vibest_ui::feedback::copy_button;
+use vibest_ui::look::for_menu;
 use vibest_ui::messages;
 use vibest_ui::parts::{icon_button, machine_icon, pill};
 use vibest_ui::style::INLINE_GAP;
@@ -185,7 +186,7 @@ pub fn open_icons(app: &App, k: &Kit, over: &mut Vec<El>) {
         menu.item(item.on_select(move |app: &mut App| app[&STORE].choose_machine_kind(&of, kind)))
     });
     menu.open_state(&machines.icons, |app: &mut App| &mut app[&MACHINES].icons)
-        .build_overlay(k, over);
+        .build_overlay(&for_menu(k), over);
 }
 
 /// Where the machine is, how it is doing, and what helps.

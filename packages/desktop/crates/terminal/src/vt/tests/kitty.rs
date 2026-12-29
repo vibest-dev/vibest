@@ -168,7 +168,30 @@ fn kitty_placeholders_without_images_never_draw_text_or_decorations() {
     let frame = vt.frame();
     let c = &frame.rows[0][0];
     assert!(c.text.is_empty() && c.underline.is_none() && !c.strike);
-    assert!(vt.placements().is_empty());
+}
+
+#[test]
+fn kitty_placeholders_without_their_image_are_one_place_until_it_comes() {
+    let mut vt = engine(20, 6);
+    vt.resize(20, 6, 8, 8);
+    vt.write(b"\x1b[38;5;7m");
+    for row in 0..4 {
+        vt.write(b"  ");
+        for col in 0..8 {
+            vt.write(placeholder(row, col, None).as_bytes());
+        }
+        vt.write(b"\r\n");
+    }
+    let place = |p: &Placement| (p.image, p.col, p.row, p.width, p.height);
+    let p = vt.placements();
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert_eq!((place(&p[0]), p[0].generation), ((7, 2, 0, 64, 32), None));
+
+    virtual_image(&mut vt, 7, 0);
+    let p = vt.placements();
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert_eq!(place(&p[0]), (7, 2, 0, 64, 32));
+    assert!(p[0].generation.is_some());
 }
 
 #[test]
@@ -193,7 +216,7 @@ fn kitty_placeholder_cache_tracks_writes_resize_and_viewport() {
     vt.scroll_viewport(-2);
     assert_eq!(vt.placements().len(), 1);
     vt.write(b"\x1b_Ga=d,d=I,i=7,q=2\x1b\\");
-    assert!(vt.placements().is_empty());
+    assert_eq!(vt.placements()[0].generation, None);
 }
 
 #[test]

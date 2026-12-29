@@ -10,7 +10,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// What gives an element a corner or a distance.
+/// What gives an element a corner or a distance, and a text the height of its lines.
 const DISTANCES: &[&str] = &[
     "Transition::offset(",
     ".radius(",
@@ -23,6 +23,7 @@ const DISTANCES: &[&str] = &[
     ".pb(",
     ".pl(",
     ".pr(",
+    ".lh(",
 ];
 
 /// What a view may make of its own, and where.
@@ -31,6 +32,8 @@ const ALLOWED: &[(&str, &str)] = &[
     ("features/terminal/src/rows.rs", "Color::srgb_u8"),
     // The person's own font of the terminal.
     ("features/terminal/src/metrics.rs", "TextStyle::new"),
+    ("features/terminal/src/metrics.rs", "TextStyle {"),
+    ("features/terminal/src/rows.rs", "TextStyle {"),
     // In place of a project's colour that cannot be read, which does not happen.
     ("features/sidebar/src/projects.rs", "Color::BLACK"),
 ];
@@ -73,7 +76,17 @@ fn colors_and_styles(code: &str) -> Vec<String> {
         let names = uses.map(|rest| rest.split(|part: char| !is_part(part)).next().unwrap_or_default());
         names.map(|name| format!("{kind}{name}")).collect::<Vec<_>>()
     };
-    ["Color::", "TextStyle::"].iter().flat_map(made).collect()
+    let mut found: Vec<_> = ["Color::", "TextStyle::"].iter().flat_map(made).collect();
+    // A style of the design with another size. After an arrow it is what a function gives.
+    let mut before = code.split("TextStyle {").collect::<Vec<_>>();
+    before.pop();
+    found.extend(
+        before
+            .iter()
+            .filter(|each| !each.ends_with("-> "))
+            .map(|_| "TextStyle {".to_owned()),
+    );
+    found
 }
 
 fn code_in(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -104,8 +117,9 @@ fn a_distance_of_a_view_is_told_from_one_of_the_design() {
 
 #[test]
 fn a_colour_and_a_text_style_are_found_whatever_they_are_made_of() {
-    let code = "Color::srgb(0) Color::srgb_u8(255, 0, 0) TextStyle::new(SIZE, WEIGHT) p.border TEXT_SM";
-    let own = ["Color::srgb", "Color::srgb_u8", "TextStyle::new"];
+    let code = "Color::srgb(0) Color::srgb_u8(255, 0, 0) TextStyle::new(SIZE, WEIGHT) p.border TEXT_SM \
+                fn font() -> TextStyle { TextStyle { size: SIZE, ..TEXT_SM } }";
+    let own = ["Color::srgb", "Color::srgb_u8", "TextStyle::new", "TextStyle {"];
     assert_eq!(colors_and_styles(code), own);
 }
 

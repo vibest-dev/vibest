@@ -351,5 +351,5 @@ export class ConfigError extends GuidedError<ConfigError>()(
     message: Schema.String,
   },
   400,
-  () => ({ action: "Fix the MCP server's settings as the message says, then retry; nothing was saved." }),
+  () => ({ action: "" }),
 ) {}

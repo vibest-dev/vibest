@@ -21,7 +21,7 @@ use vibest_ui::icons;
 use vibest_ui::parts::{file_glyph, file_words, icon_button, list_row, ringed, segmented};
 use vibest_ui::style::{
     BORDER_FOCUS, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING,
-    LIST_ROW_ROUNDED, SIZE_TOOLBAR, SPACING_4, TEXT_SM, TEXT_XS,
+    LIST_ROW_ROUNDED, SIZE_TOOLBAR, SPACING_4, TEXT_SM, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -279,12 +279,12 @@ fn modes(id: PageId, tree: &FileTree, k: &Kit) -> El {
 
 fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -> El {
     let title = match tree.searching {
-        false => row()
-            .grow(1.0)
-            .shrink()
-            .min_w(0.0)
-            .pl(LIST_ROW_PADDING)
-            .child(text("workspace").font(TEXT_XS).color(p.muted_foreground).truncate()),
+        false => row().grow(1.0).shrink().min_w(0.0).pl(LIST_ROW_PADDING).child(
+            text("workspace")
+                .font(TEXT_XS_MEDIUM)
+                .color(p.muted_foreground)
+                .truncate(),
+        ),
         true => {
             let close =
                 icon_button(&icons::X, "Close search", false).on_press(move |app: &mut App| end_search(app, id));

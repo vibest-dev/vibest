@@ -181,7 +181,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
         const session = yield* sessionStore.getSession(id)
 
-        if (!session) return yield* new SessionNotFound({ sessionId: id, message: `no session ${id}` })
+        if (!session) return yield* new SessionNotFound({ sessionId: id, message: `No session ${id} here` })
 
         const manager = yield* sessionStore.nearestAlive(id)
 
@@ -222,7 +222,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const first = candidates[0] ?? refs[0]!
 
-          return yield* new SessionNotFound({ sessionId: first.sessionId, message: `no session ${first.sessionId}` })
+          return yield* new SessionNotFound({
+            sessionId: first.sessionId,
+            message: `No session ${first.sessionId} here`,
+          })
         }
 
         return (yield* scope(method)).id

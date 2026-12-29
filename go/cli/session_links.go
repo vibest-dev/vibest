@@ -61,7 +61,7 @@ func environmentOf(caller CallerContext, id string, known api.EnvironmentListRes
 			return each.EnvironmentID, nil
 		}
 	}
-	return "", bridgeError(guidance("SessionNotFound", "no session "+id+" here or on a connected computer", "Run `vibest ls --stopped` and use a listed session id.", "caller"))
+	return "", bridgeError(guidance("SessionNotFound", "No session "+id+" here or on a connected computer", "Run vibest ls --stopped and use a listed session id.", "caller"))
 }
 
 func sessionCommand() *Command {

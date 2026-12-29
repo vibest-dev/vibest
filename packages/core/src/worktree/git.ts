@@ -10,6 +10,7 @@ import {
   Layer,
   Path,
   type PlatformError,
+  Predicate,
   Schema,
   Semaphore,
   Stream,
@@ -108,7 +109,7 @@ export const layer = Layer.effect(
         behind ? command.pipe(gitSemaphore.withPermit, background.withPermit) : gitSemaphore.withPermit(command),
       )
 
-    const gitRaw = (
+    const runGit = (
       cwd: string,
       args: ReadonlyArray<string>,
       { input, ok = [0], index }: { input?: string; ok?: ReadonlyArray<number>; index?: string } = {},
@@ -128,8 +129,12 @@ export const layer = Layer.effect(
                 ? Effect.succeed(run.stdout)
                 : Effect.fail(new GitError({ args, message: run.stderr.trim() || `exit ${run.exitCode}` })),
           ),
-          Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
         ),
+      )
+
+    const gitRaw = (...[cwd, args, options]: Parameters<typeof runGit>) =>
+      runGit(cwd, args, options).pipe(
+        Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args, message: e.message }))),
       )
 
     const git = (cwd: string, ...args: string[]) => gitRaw(cwd, args).pipe(Effect.map((out) => out.trim()))
@@ -202,19 +207,36 @@ export const layer = Layer.effect(
         Effect.catchTag("PlatformError", (e) => Effect.fail(new GitError({ args: ["read-tree"], message: e.message }))),
       )
 
+    const refuse = (path: string, message: string, action = "") => new NotInRepository({ path, message, action })
+
+    const whyNoCheckout = Effect.fn("Git.whyNoCheckout")(function* (
+      dir: string,
+      e: GitError | PlatformError.PlatformError,
+    ) {
+      yield* fs.readDirectory(dir)
+
+      if (Predicate.isTagged(e, "PlatformError") && Predicate.isTagged(e.reason, "NotFound"))
+        return yield* refuse(dir, "Git is not installed", "Install Git, then run it again.")
+
+      if (!e.message.startsWith("fatal: not a git repository"))
+        return yield* refuse(dir, `Git failed in ${dir}: ${e.message.replace(/^fatal: /, "")}`)
+      const leftover = path.join(dir, ".git")
+
+      if (yield* fs.exists(leftover))
+        return yield* refuse(
+          dir,
+          `Git says ${leftover} is not a repository`,
+          "Repair it, or move it away to use the folder without Git.",
+        )
+
+      return yield* new NotInRepository({ path: dir })
+    })
+
     const revParseCheckout = (dir: string) =>
-      git(dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir").pipe(
-        Effect.mapError(
-          (e) =>
-            new NotInRepository({
-              path: dir,
-              ...(!e.message.startsWith("fatal: not a git repository") && {
-                action: `Git failed there: ${e.message}\nRepair git, then run it again; nothing was done.`,
-              }),
-            }),
-        ),
+      runGit(dir, ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"]).pipe(
+        Effect.catch((e) => whyNoCheckout(dir, e)),
         Effect.map((out) => {
-          const [top = "", gitDir, common = ""] = out.split("\n")
+          const [top = "", gitDir, common = ""] = out.trim().split("\n")
           const isMain = gitDir !== "" && gitDir === common
 
           return { mainCheckout: isMain ? top : path.dirname(common), isMainCheckout: isMain }
@@ -241,14 +263,19 @@ export const layer = Layer.effect(
         })
     }
 
-    const inspect: Interface["inspect"] = Effect.fn("Git.inspect")(function* (dir) {
-      const cwd = yield* gitDirectory(dir).pipe(Effect.catchTag("PlatformError", (e) => Effect.die(e)))
+    const inspect: Interface["inspect"] = Effect.fn("Git.inspect")(
+      function* (dir) {
+        if ((yield* gitDirectory(dir)) === undefined) return yield* refuse(dir, `There is no folder ${dir}`)
+        const checkout = yield* revParseCheckout(dir)
 
-      if (cwd === undefined) return yield* new NotInRepository({ path: dir })
-      const checkout = yield* revParseCheckout(dir)
-
-      return { ...checkout, remoteUrl: remoteReader(checkout.mainCheckout) } satisfies GitInspection
-    })
+        return { ...checkout, remoteUrl: remoteReader(checkout.mainCheckout) } satisfies GitInspection
+      },
+      (effect, dir) =>
+        effect.pipe(
+          Effect.catchReason("PlatformError", "PermissionDenied", () => refuse(dir, `Vibest may not read ${dir}`)),
+          Effect.catchTag("PlatformError", (e) => Effect.die(e)),
+        ),
+    )
 
     return Service.of({
       inspect,

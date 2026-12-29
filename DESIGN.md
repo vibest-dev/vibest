@@ -10,7 +10,7 @@ colors:
   light:
     background: "#ffffff" # follows
     canvas: "#fafafa" # ours
-    sidebar: "#fafafa" # follows
+    sidebar: "#e8e8e8" # differs: the rows on it are lighter than it
     card: "#ffffff" # follows
     popover: "#ffffff" # follows
     raised: "#ffffff" # ours
@@ -31,7 +31,7 @@ colors:
     link_foreground: "#ffffff" # ours
     working: "#1447e6" # ours, follows info-foreground
     blocked: "#ba3e0c" # ours, differs from warning-foreground: 4.5:1 on a chosen row too
-    done: "#007a55" # ours, follows success-foreground
+    done: "#007650" # ours, differs from success-foreground: 4.5:1 on the sidebar
     idle: "#71717b" # ours
     unknown: "#9f9fa9" # ours
     issue: # ours
@@ -122,11 +122,9 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
-  sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
+  sm_mono: { fontFamily: JetBrains Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # differs: the font of the Herdr app
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
-  lg_semibold: { fontFamily: Geist, fontSize: 18px, fontWeight: 600, lineHeight: 24px } # differs: it shares a row with buttons
-  xl_semibold: { fontFamily: Geist, fontSize: 20px, fontWeight: 600, lineHeight: 28px } # follows
 phone: # ours
   title: { fontSize: 20px, fontWeight: 600, lineHeight: 25px }
   text: { fontSize: 17px, fontWeight: 400, lineHeight: 22px }
@@ -170,6 +168,7 @@ borders:
 shadows:
   pane: "0 2px 12px #00000016" # ours
   control: "0 1px 2px #0000000d" # follows button.shadow
+  row: "0 1px 4px #0000002e" # ours
   float: "0 8px 16px #0000000f" # differs from menu-popup.shadow: one layer in place of two
 opacity:
   disabled: 0.64 # follows button.disabled
@@ -177,6 +176,7 @@ opacity:
   tint_light: 0.08 # follows badge.tint-light
   tint_dark: 0.16 # follows badge.tint-dark
   sidebar_active_dark: 0.12 # ours
+  sidebar_hover_light: 0.67 # ours
 components:
   pane:
     gap: "{spacing.1.5}" # ours
@@ -187,7 +187,7 @@ components:
     rounded: "{rounded.md}" # follows
     padding: "{spacing.2}" # follows
     icon: "{spacing.size.icon_sm}" # follows
-    typography: "{typography.xs_medium}" # follows
+    typography: "{typography.sm_medium}" # differs: words on a button have one size
   button-sm:
     height: 28px # follows
     rounded: "{rounded.lg}" # follows button.rounded
@@ -238,7 +238,7 @@ components:
   menu-item:
     height: 28px # follows
     rounded: "{rounded.sm}" # follows
-    padding: 12px # differs: Rune's kit fixes it, and 6 at the end of the row
+    padding: "{spacing.2}" # follows
     typography: "{typography.sm}" # follows
   dialog-popup:
     width: 400px # differs: ours ask one sentence
@@ -291,8 +291,9 @@ components:
 
 # Vibest design
 
-The one place for the look of Vibest. Every value stands once, above. The desktop client reads them; the Herdr layout, the web
-page and the phone app are to follow.
+The one place for the look of Vibest. Every value stands once, above; those of text stand again in the table under Typography,
+and a test compares them. The desktop client reads them, and the phone app those of its text; the Herdr layout, the web page
+and the rest of the phone app are to follow.
 
 - To change a value, change it above and run `pnpm --filter @vibest/ui design`. It writes the constants and the colours of the
   desktop client (`tokens.rs`, `palette.rs`), Vibest's two theme files, and the text sizes of the phone app
@@ -315,7 +316,8 @@ answers to the pointer, what is chosen is filled, what floats has a shadow.
 
 | Name                            | For                                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
-| `sidebar`, `canvas`             | the window behind the panes; the ground of code in a page                            |
+| `sidebar`                       | the window behind the panes and the sidebar                                          |
+| `canvas`                        | the ground of code in a page; in light also what fades a pane without the keyboard   |
 | `background`                    | a pane, the terminal in it, and a field                                              |
 | `card`                          | a card, an outlined button                                                           |
 | `raised`                        | the field that sends a message                                                       |
@@ -348,32 +350,44 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts beside it: counts, ages, the state in a word.
-Two weights in a line at most.
+Geist, and JetBrains Mono for code. Three questions decide the size of a text, the first that is answered with yes. The page it is
+on never changes the answer, and the name of a thing is the strongest word of its row.
 
-- `lg_semibold` once on a page; `base_semibold` for a dialog, a page section with a body, and an empty page; `xl_semibold` for the
-  question an agent asks.
-- `sm_medium` for tabs, buttons that stand alone, the title of a card. It does not mark what is chosen: a name would change its
-  width.
-- `xs_medium` in `muted_foreground` is the heading of every group in a list. One that says a state and names no group has the
-  colour of that state: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
-- `sm_mono` in the chat, the diff and the terminal alike. The short name of a commit is `xs` in Geist Mono, so that what stands
-  after it begins on one line.
-- Markdown looks the same wherever it stands: its first heading `lg_semibold`, its second `base_semibold`, any other as large as
-  the text and as bold as a heading.
+1. Does it say what the whole page or window is? 16. The sentence right under it is 14.
+2. Is it a fact about a thing, or does it explain one, whose name stands right above or beside it? 12, in grey, over as many
+   lines as it needs.
+3. Is it such a name, the words of a button, or a sentence that is read for itself? 14.
+
+| Rank          | Style           | Size / line | Weight | Colour                                                          | On                                                                                                            |
+| ------------- | --------------- | ----------- | ------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Title         | `base_semibold` | 16 / 24     | 600    | `foreground`                                                    | page, also one about a question; dialog, item, issue, pull request, empty page; the first heading of Markdown |
+| Text          | `sm`            | 14 / 20     | 400    | `foreground`, or `muted_foreground`                             | name of a thing; text of a dialog, a banner, an empty page; an error or a reason that stands alone            |
+| Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                                                    | words of a button, tab, title of a card or a message, the text of a question an agent asks                    |
+| Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                                                    | answers and Markdown; its other headings and what is bold are 600                                             |
+| Code          | `sm_mono`       | 14 / 20     | 400    | `foreground`                                                    | code, a diff and a terminal, beside text of 14                                                                |
+| Explanation   | `xs`            | 12 / 16     | 400    | `muted_foreground`, that of an error, `foreground` in a tooltip | line under a setting, a field, a choice, a menu row, a machine, a button; tooltip                             |
+| Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state                        | age, machine, count, folder, number, state in a word, who asked or started it                                 |
+| Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state                        | heading of a group, badge, key cap                                                                            |
+
+- The name of an agent is `sm` on a row of its own, and `xs` where it only says whose something is.
+- Code beside `xs` is `xs` in JetBrains Mono, such as the short name of a commit.
+- A heading that says a state has its colour: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
+- Words that find no room get fewer, or an icon with a tooltip; they do not get smaller.
+- A weight does not mark what is chosen: a name would change its width. Two weights in a line at most.
 
 ### On the phone
 
-The phone app has three sizes of its own, `phone` above, in the system's font. They are larger because a phone is read at arm's
-length, where 14 is small: iOS sets text at 17, and 20 and 15 stand to it as 16 and 12 stand to 14.
+The phone app asks the same questions and has the same ranks, in the system's font and in sizes of its own, `phone` above. They
+are larger because a phone is read at arm's length, where 14 is small: iOS sets text at 17, and 20 and 15 stand to it as 16 and
+12 stand to 14.
 
-| Size | Says                                                                              | Styles                                                                                                  |
-| ---- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 20   | what the whole page or dialog is                                                  | `title`; also the first heading of Markdown                                                             |
-| 17   | a name, the words of a button, an answer, a sentence that is read for itself      | `text`; `label` for a button, the title of a card and the text of a question; `prose` for several lines |
-| 15   | what explains the name beside or above it, or states a fact about it, in the grey | `small`; `group` for the heading of a group and a badge                                                 |
+| Size | For                            | Styles                                                                    |
+| ---- | ------------------------------ | ------------------------------------------------------------------------- |
+| 20   | Title                          | `title`                                                                   |
+| 17   | Text, Label, Several lines     | `text`, `label`, `prose`                                                  |
+| 15   | Explanation, Fact, Group, Code | `small` and `group`, both in the grey unless a state has a colour; `code` |
 
-- `code` is 15 too, also inside a sentence: at 17 too little of a line would stand on a phone.
+- `code` is as small as a fact, also inside a sentence: at 17 too little of a line would stand on a phone.
 - All follow the text size the reader has set in the phone. Where there is no room a view limits how far, but never stops it.
 - What the system draws keeps the system's sizes: the bar with the title of a page, the bar of tabs, the switch on iOS. In that
   bar the name of an agent is `label`.
@@ -384,7 +398,7 @@ The steps of `spacing`, and nothing between them.
 
 - There is one gap in the window, `pane.gap`, `1.5`: around it, between panes, and on both sides of the rows and cards of the
   sidebar. The resize handle spans `2` across the gap. While the sidebar floats it has an edge of its own, and its rows stand
-  `0.5` inside that. What stands in a pane begins `2` from its edge; words, and all of a page to read, begin `4`.
+  `1.5` inside that too. What stands in a pane begins `2` from its edge; words, and all of a page to read, begin `4`.
 - `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
   icon or a box and its words, and between cards side by side; `4` between parts, `6` between groups of a page. Buttons with
   words that have no room go to the next line whole.
@@ -392,14 +406,16 @@ The steps of `spacing`, and nothing between them.
   about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
 - The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
-- Words in one row stand on its middle; a fact in `xs` beside a title of `lg_semibold` stands on the title's base line, for there
+- Words in one row stand on its middle; a fact in `xs` beside a title of `base_semibold` stands on the title's base line, for there
   the middle is seen to be another.
-- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. Their line is 2 of 24 points, as Lucide draws them.
+- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. They are of Hugeicons, stroke rounded, and their line is
+  1.4 at 16, which is 2.1 of 24 points.
 - An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`, so the words of
   all rows begin on one line. Where rows with a program's tile stand among them the place is as wide as that tile.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
   chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
   under the pointer hangs out by its padding, so that its word or icon is on the edge.
+- A list beside its content has no line, its edge is dragged, and both begin at the same height.
 
 ## Elevation & Depth
 
@@ -445,13 +461,15 @@ the 50 % that Rune's kit fixes.
   light and `selected` in dark, no line.
 - **Row of the sidebar.** 4 points apart, 6 around open groups. Tile, or an icon in the place of one, then the name. State words
   end on one line at the right, also inside an open group. Every name is `sm`: the arrow and the indented rows say what is a
-  group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. The current row uses `background`
-  with the control shadow in light and 12% white in dark.
+  group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. In light the current row is
+  `background` with the `row` shadow and a black name; a list leaves it room for that shadow. The row under the pointer is
+  `background` at `sidebar_hover_light`, without shadow. Other names are `foreground`, those of ended or unreachable
+  sessions `muted_foreground`; an open group is a `border` line without a fill. In dark the current row is 12% white.
 - **Row of a list.** No gap. Name, folder or fact in `muted_foreground`, counts at the right. Group heading: same height,
   `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
-- **Menu.** Checks at the right because the left has icons, a line between groups, the ending action last in
-  `destructive_foreground`. coss ui has the check at the left, and `2` on both sides of a row where Rune's kit has `3` before it
-  and `1.5` after it.
+- **Menu.** The words of all rows begin on one line: where one row has an icon, the others keep its place. The line between
+  two groups is as wide as the words of a row may be. Checks at the right because the left has icons, the ending action last in
+  `destructive_foreground`. What explains a row, a heading and a key are `muted_foreground`. coss ui has the check at the left.
 - **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right. In a low window what stands above
   the buttons scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
@@ -464,7 +482,7 @@ the 50 % that Rune's kit fixes.
 - **Key cap.** On `accent`, without a line.
 - **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a
   warning, `destructive_foreground` for a failure.
-- **Tooltip.** On `popover` with line and shadow.
+- **Tooltip.** On `popover` with line and shadow. Its words are `foreground`, as in coss ui: no name stands beside them.
 - **Empty page.** `base_semibold`, one line of `sm` in `muted_foreground`, then one button if there is something to do. Centred. A
   list that is only filtered empty says so in one `muted_foreground` line.
 
@@ -473,7 +491,7 @@ the 50 % that Rune's kit fixes.
 - Do take a size, colour or text style from here. A number in a view is only for its own measure, such as a column's width: a
   test of the desktop client refuses any other.
 - Do add a value here first when none fits, with its reason.
-- Don't mark what is chosen in any other way than by its fill.
+- Don't mark what is chosen in any other way than by its fill. Only the current row of the sidebar also has a shadow.
 - Don't use colour for decoration, or `link` for a state.
 - Don't put a card in a card, or a line around something that is filled.
 - Don't blur what is behind a float.

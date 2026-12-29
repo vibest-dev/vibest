@@ -18,15 +18,28 @@ export const sameSession = (a: SessionRef, b: SessionRef): boolean =>
 
 export const NOT_CONNECTED = "Not connected to vibest"
 
-export const MODS_OUTDATED = "This layout doesn't match your Vibest"
+export const LAYOUT_TOO_OLD = "This layout is too old"
+
+export const VIBEST_TOO_OLD = "Vibest is too old"
 
 export const REFUSED = "vibest refused the connection"
 
-const CANNOT_WATCH: ReadonlySet<string> = new Set([NOT_CONNECTED, MODS_OUTDATED, REFUSED])
+const CANNOT_WATCH: ReadonlySet<string> = new Set([NOT_CONNECTED, LAYOUT_TOO_OLD, VIBEST_TOO_OLD, REFUSED])
 
 export const cannotWatch = (note: string): boolean => CANNOT_WATCH.has(note)
 
-export const refusalNote = (tag: string): string => (tag === "ProtocolRejected" ? MODS_OUTDATED : REFUSED)
+export const refusalNote = (tag: string, protocol: number, own: number, generation: number | null = null): string => {
+  if (
+    tag !== "ProtocolRejected" ||
+    generation !== null ||
+    !Number.isFinite(protocol) ||
+    protocol <= 0 ||
+    protocol === own
+  )
+    return REFUSED
+
+  return protocol < own ? VIBEST_TOO_OLD : LAYOUT_TOO_OLD
+}
 
 export type Activity = Exclude<AgentStatus, "unknown">
 

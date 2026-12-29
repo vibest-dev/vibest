@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import type { Check } from "@vibest/e2e/check"
+import { startsNoQuiet } from "@vibest/e2e/fake-model"
 import { isolatedCore } from "@vibest/e2e/scenarios/hc"
 import { project } from "@vibest/e2e/scenarios/inbox"
 import { binary, checkout, entryIdInLs, expect, needs, row, rows, SESSIONS, until, type World } from "@vibest/e2e/world"
@@ -296,7 +297,9 @@ const checks: ReadonlyArray<Check> = [
       team(
         w,
         "S62-pipeline",
-        "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+        startsNoQuiet(
+          "Add a shell function add to math.sh in this repository that prints the sum of its two arguments, as a pipeline: first ask a Claude Code agent (vibest run --harness claude) for a short plan, then have an OpenCode agent (vibest run --harness opencode) build it and commit, then ask a reviewer agent (vibest run --agent reviewer) to review what was built. Each reports back to you. When the review is in, tell me in two lines what was built and what the reviewer found.",
+        ),
         async (entry) => {
           await until("three members started", () => childrenOf(w, entry).length === 3, MODEL_WAIT)
           const members = childrenOf(w, entry)
@@ -350,7 +353,9 @@ const checks: ReadonlyArray<Check> = [
       team(
         w,
         "S22-team",
-        "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+        startsNoQuiet(
+          "Start one Pi agent with vibest run to run exactly this shell command and report its output: touch started && sleep 600. If you are told it stopped or failed, look at it with vibest read and tell me in one line what you saw.",
+        ),
         async (entry, expectExit) => {
           const child = await childOf(w, entry)
           await until(

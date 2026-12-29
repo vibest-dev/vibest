@@ -12,13 +12,13 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::composer::{Attached, Letter, mention};
 use vibest_state::identity::{Field, RowId};
-use vibest_ui::icons;
-use vibest_ui::parts::{faded, working_mark};
+use vibest_ui::parts::{faded, working_mark_in};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT,
     RADIUS_MD, SPACING_1,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::{icons, lines};
 
 use crate::conversation::list_key;
 use crate::{attach, commands, model, request, waiting};
@@ -30,6 +30,8 @@ const TASK_ROWS: usize = 2;
 const WORDS_MIN: f32 = 1.0 / 3.0;
 /// In a narrower field the words stand over the buttons, as on the start page.
 const NARROW: f32 = 380.0;
+/// The kit's inset of a text, on both sides of it.
+const TEXT_INSET: f32 = 8.0;
 
 /// What was written for a conversation and not sent.
 #[derive(Default)]
@@ -230,8 +232,9 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
     let p = k.ext::<Palette>();
     let is_narrow = cx.layout_with(&name("frame", pane), |[_, _, wide, _]| wide < NARROW);
     let is_narrow = is_narrow.unwrap_or_default();
+    let is_stacked = is_narrow || wraps(app, cx, pane);
     // Where there is no room for all of it, what is asked and what waits scroll, and so do the words in half of it.
-    let buttons = if is_narrow {
+    let buttons = if is_stacked {
         2.0 * COMPOSER_HEIGHT
     } else {
         COMPOSER_HEIGHT
@@ -249,9 +252,24 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
             col()
                 .w_full()
                 .gap(INLINE_GAP_TIGHT)
-                .child(field(app, cx, pane, is_narrow, words, &k, &p))
+                .child(field(app, cx, pane, is_stacked, words, &k, &p))
                 .child(model::context(app, row_id, &k, &p)),
         )
+}
+
+/// Whether the words need a second line between the buttons. What an input method is still composing counts.
+fn wraps(app: &App, cx: &Cx<App>, pane: &Field) -> bool {
+    let Some(draft) = app[&DRAFTS].by_pane.get(pane) else {
+        return false;
+    };
+    let frame = name("frame", pane);
+    let between = cx.layout_size(&frame).map(|[wide, _]| {
+        let beside = |part: &str| cx.layout_size_in(&frame, part).map(|[wide, _]| wide + INLINE_GAP_TIGHT);
+        let inside = wide - 2.0 * (COMPOSER_PADDING + BORDER_LINE);
+        let between = inside - ["add", "runs", "go"].into_iter().filter_map(beside).sum::<f32>();
+        between.max(inside * WORDS_MIN) - 2.0 * TEXT_INSET
+    });
+    lines::wraps(&draft.edit.text_with_preedit(), between, cx.kit().ty.ui)
 }
 
 /// The words stand over the buttons where it is stacked, else between them. They scroll where they are higher than this.
@@ -314,7 +332,7 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
         .key(name("field", pane));
     let starting = pane.project().and_then(|project| store.starting_in(project));
     let go = match starting {
-        Some(_) => IconButton::from_el(working_mark(p)),
+        Some(_) => IconButton::from_el_with(working_mark_in),
         None => IconButton::new(&icons::ARROW_UP),
     };
     let button = match pane.row().filter(|row| draft.is_empty() && store.is_busy(row)).cloned() {
@@ -357,7 +375,8 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
             .w_full()
             .child(words.w_full())
             .child(line(el().key("between").grow(1.0)).key("buttons")),
-        false => line(words.grow(1.0).shrink().min_w_frac(WORDS_MIN)),
+        // From no width of their own, so that what the agent runs with keeps its width however long they are.
+        false => line(words.w(0.0).grow(1.0).shrink().min_w_frac(WORDS_MIN)),
     };
     let files = attach::files(app, pane, &draft.files, k, p);
     let field = col()

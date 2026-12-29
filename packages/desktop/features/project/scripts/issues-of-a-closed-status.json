@@ -1,0 +1,29 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+    },
+    {
+      "t": 0.85,
+      "type": "tap",
+      "key": "tab-issues"
+    },
+    {
+      "t": 1.35,
+      "type": "tap",
+      "key": "issues-filter-button"
+    },
+    {
+      "t": 1.85,
+      "type": "tap",
+      "key": "issues-filter-item5"
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"issues-done\")",
+    "any(.elements[]; .key // \"\" | startswith(\"issue-iss_000000000006\"))"
+  ]
+}

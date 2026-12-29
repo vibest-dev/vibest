@@ -7,6 +7,7 @@ mod banner;
 mod commands;
 mod place;
 mod reveal;
+mod update;
 mod view;
 
 use std::sync::Arc;
@@ -19,16 +20,23 @@ use vibest_client::start::Started;
 use vibest_client::store::{Event, STORE, Store};
 use vibest_feature_panes::{Chats, Terminals};
 use vibest_feature_terminal::{herdr_core, panes};
-use vibest_kernel::{App, Builder, Slot};
+use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_ui::look::{self, Look};
 
+#[cfg(feature = "tooling")]
 pub use banner::STORIES;
+#[cfg(feature = "tooling")]
+pub use update::STORIES as UPDATE_STORIES;
 pub use view::view;
 
 /// What belongs to the window and is not drawn.
 struct Frame {
     /// Starts vibest on this computer.
     start_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Updates Vibest on this computer the way it was installed and restarts vibestd.
+    update_vibest: Arc<dyn Fn(&Store) + Send + Sync>,
+    /// Wakes a check for newly installed coding agents when none are present.
+    check_harnesses: Arc<dyn Fn() + Send + Sync>,
     /// Writes state.json; None while a fixture is played.
     keeper: Option<Keeper>,
     place: Place,
@@ -47,6 +55,7 @@ static FRAME: Slot<Frame> = Slot::new();
 pub fn register(app: &mut Builder) {
     app.slot(&banner::STARTING)
         .slot(&reveal::REVEAL)
+        .layer(Layer::Dialog, update::draw)
         .on_poll(tick)
         .on_poll(reveal::follow);
     commands::register(app);
@@ -64,7 +73,8 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         &mut app,
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
-            show_ask: vibest_feature_hub::show_ask,
+            waiting: vibest_feature_hub::overview_section,
+            show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
         },
     );
@@ -78,6 +88,8 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         &FRAME,
         Frame {
             start_vibest: started.start_vibest,
+            update_vibest: started.update_vibest,
+            check_harnesses: started.check_harnesses,
             keeper: started.keeper,
             is_first: place.is_none(),
             place: place.unwrap_or_else(place::first),
@@ -119,7 +131,12 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         },
     );
     panes::join(&mut app, vibest_feature_panes::look_into);
-    vibest_feature_alerts::join(&mut app, vibest_feature_panes::close_look);
+    vibest_feature_alerts::join(
+        &mut app,
+        vibest_feature_panes::close_look,
+        vibest_feature_hub::show_session_ask,
+    );
+    let window = reveal::hear_wheel(window, &app);
     window
         .keymap(app.keymap())
         .init(move || app)
@@ -143,7 +160,9 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
 pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
     vibest_feature_terminal::on_window_focus(app, on, tx);
     vibest_feature_alerts::on_window_focus(app, on);
-    if !on {
+    if on {
+        (app[&FRAME].check_harnesses)();
+    } else {
         vibest_feature_chat::keep_unsent(app);
     }
 }

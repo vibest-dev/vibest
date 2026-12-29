@@ -27,14 +27,9 @@
       "key": "project-h/idle"
     },
     {
-      "t": 1.2,
-      "type": "tap",
-      "key": "new-session-h/idle"
-    },
-    {
       "t": 1.7,
       "type": "tap",
-      "key": "new-terminal",
+      "key": "new-terminal-h/idle",
       "hold": 0
     }
   ],

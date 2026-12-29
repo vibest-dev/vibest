@@ -1,8 +1,9 @@
 import { isProjectTab } from "@vibest/state/project-space"
 import { v_flex } from "gpui-base"
-import { type AsyncContext, type Element, type FocusHandle, svg, View } from "gpui-kit"
+import { type AsyncContext, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
 import { closeOverlay, panes, props, terminals } from "herdr"
 
+import { iconPlace } from "../../shared/card.ts"
 import { executeContextAction } from "../../shared/context-menu.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
@@ -75,7 +76,7 @@ export default class VibestContextMenu extends View {
     executeContextAction(item.action)
   }
 
-  row(t: Theme, item: ContextMenuActionItem, index: number, subject?: string): Element {
+  row(t: Theme, item: ContextMenuActionItem, index: number, hasIcons: boolean, subject?: string): Element {
     const active = this.at === index
 
     return menuRow(t, `context-menu-${item.id}`, item.label, active, true, subject)
@@ -95,12 +96,16 @@ export default class VibestContextMenu extends View {
         cx.notify()
       })
       .on_click(() => this.runItem(item))
-      .when(Boolean(item.icon), (el) =>
+      .when(hasIcons, (el) =>
         el.child(
-          svg(icon(item.icon!))
-            .size(INLINE_ICON)
-            .flex_none()
-            .text_color(active ? t.foreground : t.muted),
+          iconPlace(
+            item.icon
+              ? svg(icon(item.icon))
+                  .size(INLINE_ICON)
+                  .flex_none()
+                  .text_color(active ? t.foreground : t.muted)
+              : div(),
+          ),
         ),
       )
       .child(menuLabel(item.label))
@@ -111,6 +116,7 @@ export default class VibestContextMenu extends View {
     const t = themeColors()
     const props = this.menuProps()
     const items = menuItems(props)
+    const hasIcons = items.some((item) => item.kind === "action" && Boolean(item.icon))
 
     if (replacedMenu(props.menu)) this.close()
 
@@ -134,7 +140,9 @@ export default class VibestContextMenu extends View {
       })
       .children(
         items.map((item, idx) =>
-          item.kind === "separator" ? menuSeparator(t, `context-sep-${idx}`) : this.row(t, item, idx, props.subject),
+          item.kind === "separator"
+            ? menuSeparator(t, `context-sep-${idx}`)
+            : this.row(t, item, idx, hasIcons, props.subject),
         ),
       )
   }

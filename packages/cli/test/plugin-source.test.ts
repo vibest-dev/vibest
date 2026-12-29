@@ -3,9 +3,10 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, it } from "@effect/vitest"
+import { Effect, Fiber, Stream } from "effect"
 
 import { makePluginLoader } from "../src/vibestd/plugin-loader.bun.ts"
-import { BUNDLER_TO_ESM, buildCommonJs } from "../src/vibestd/plugin-source.bun.ts"
+import { BUNDLER_TO_ESM, buildCommonJs, watch } from "../src/vibestd/plugin-source.bun.ts"
 
 const write = async (file: string, text: string) => {
   await fs.mkdir(path.dirname(file), { recursive: true })
@@ -36,6 +37,24 @@ it("a dependency is watched in the plugin package until it resolves, even while 
   assert.strictEqual(Bun.resolveSync("e2e-dep", path.dirname(entry)), path.join(installed, "index.js"))
   await fs.rm(dir, { recursive: true })
 })
+
+it.live.skipIf(process.platform !== "linux")(
+  "a watch says to look again and ends when its own folder is moved away",
+  () =>
+    Effect.gen(function* () {
+      const dir = yield* Effect.promise(folder)
+      const watched = path.join(dir, "lib")
+      yield* Effect.promise(() => fs.mkdir(watched))
+      const told = yield* Effect.forkChild(Stream.runCollect(watch(watched)), { startImmediately: true })
+      yield* Effect.sleep("50 millis")
+      yield* Effect.promise(() => fs.writeFile(path.join(watched, "a.ts"), ""))
+      yield* Effect.promise(() => fs.rename(watched, `${watched}.old`))
+      const names = yield* Fiber.join(told)
+      assert.include(names, "a.ts")
+      assert.strictEqual(names.at(-1), "")
+      yield* Effect.promise(() => fs.rm(dir, { recursive: true }))
+    }),
+)
 
 const collected = (refs: ReadonlyArray<WeakRef<object>>) =>
   new Promise<number>((resolve) => {

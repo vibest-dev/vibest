@@ -14,6 +14,7 @@ pub mod drag;
 pub mod feedback;
 pub mod hover;
 pub mod icons;
+pub mod lines;
 pub mod look;
 pub mod messages;
 pub mod motion;
@@ -35,6 +36,7 @@ use vibest_kernel::{Builder, Layer};
 
 /// Adds the look, the questions and the messages to the app.
 pub fn register(app: &mut Builder) {
+    rune::text::set_icon_swap(Some(look::instead_of));
     app.slot(&look::LOOK)
         .slot(&dialog::ASKED)
         .slot(&choose::CHOOSING)

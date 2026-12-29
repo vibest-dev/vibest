@@ -6,11 +6,14 @@ mod fonts;
 mod menu_bar;
 mod shell;
 
+#[cfg(feature = "tooling")]
 use std::path::Path;
 use std::sync::Arc;
+#[cfg(feature = "tooling")]
 use std::time::Duration;
 
 use rune::{AppSpec, Chrome, Cx, El, GpuBackend, KeyboardDispatch, Titlebar, Tx, col};
+#[cfg(feature = "tooling")]
 use rune_kit::KitCx as _;
 use vibest_client::{saved, start};
 use vibest_feature_alerts as alerts;
@@ -19,10 +22,12 @@ use vibest_feature_hub as hub;
 use vibest_feature_settings as settings;
 use vibest_feature_terminal as terminal;
 use vibest_kernel::{App, Builder};
+use vibest_ui::look;
 use vibest_ui::parts::LIGHTS_GAP;
 use vibest_ui::prose::copy_selected;
 use vibest_ui::style::{BAR_PAD, EDGE, PANE_GAP, SIZE_BAR};
-use vibest_ui::{look, stories, tile};
+#[cfg(feature = "tooling")]
+use vibest_ui::{stories, tile};
 
 const TITLEBAR: f32 = PANE_GAP * 2. + BAR_PAD + SIZE_BAR;
 const TRAFFIC_LIGHTS: (f32, f32) = (EDGE + LIGHTS_GAP, (TITLEBAR - Chrome::TRAFFIC_LIGHT) / 2.);
@@ -48,26 +53,37 @@ const PARTS: &[fn(&mut Builder)] = &[
     terminal::panes::register,
 ];
 
+#[cfg(feature = "tooling")]
+fn scenes() -> &'static [stories::Story] {
+    [
+        stories::STORIES,
+        shell::STORIES,
+        shell::UPDATE_STORIES,
+        finder::STORIES,
+        vibest_feature_project::STORIES,
+        vibest_feature_project::WORKFLOW_STORIES,
+        hub::STORIES,
+        settings::STORIES,
+        terminal::stories::STORIES,
+        vibest_feature_chat::STORIES,
+        vibest_feature_panes::STORIES,
+        vibest_feature_files::STORIES,
+    ]
+    .concat()
+    .leak()
+}
+
+#[cfg(not(feature = "tooling"))]
+fn scenes() -> &'static [vibest_ui::stories::Story] {
+    &[]
+}
+
 /// Opens the window, or with one of Rune's flags (`--snap out.png`) draws it to a file and opens none.
 pub fn run() {
     let spec = AppSpec {
         fonts: fonts::FACES,
         families: fonts::FAMILIES,
-        scenes: [
-            stories::STORIES,
-            shell::STORIES,
-            finder::STORIES,
-            vibest_feature_project::STORIES,
-            vibest_feature_project::WORKFLOW_STORIES,
-            hub::STORIES,
-            settings::STORIES,
-            terminal::stories::STORIES,
-            vibest_feature_chat::STORIES,
-            vibest_feature_panes::STORIES,
-            vibest_feature_files::STORIES,
-        ]
-        .concat()
-        .leak(),
+        scenes: scenes(),
         setup: Some(App::start),
         poll: Some(App::poll),
         on_key: Some(shell::on_key),
@@ -75,12 +91,15 @@ pub fn run() {
     };
     let window = rune::App::new(spec);
     let handle = window.handle();
-    let started = fixture(rune::extra_args())
-        .and_then(|fixture| start::start(fixture, Arc::new(move || handle.wake())))
-        .unwrap_or_else(|problem| {
-            eprintln!("vibest-desktop: {problem}");
-            std::process::exit(2);
-        });
+    let wake = Arc::new(move || handle.wake());
+    #[cfg(feature = "tooling")]
+    let started = fixture(rune::extra_args()).and_then(|fixture| start::start(fixture, wake));
+    #[cfg(not(feature = "tooling"))]
+    let started = start::live(wake);
+    let started = started.unwrap_or_else(|problem| {
+        eprintln!("vibest-desktop: {problem}");
+        std::process::exit(2);
+    });
     let window = shell::open(window, started)
         .gpu_backend(GpuBackend::Metal)
         // A key goes to its terminal at once, not with the next picture.
@@ -97,10 +116,11 @@ pub fn run() {
         .reveal_fps(30.0)
         .on_ime(terminal::on_ime)
         .on_focus(shell::on_focus)
-        .settle_ready(Duration::from_secs(5), |app| {
-            terminal::panes::ready(app) && tile::ready(app)
-        })
         .keep_running();
+    #[cfg(feature = "tooling")]
+    let window = window.settle_ready(Duration::from_secs(5), |app| {
+        terminal::panes::ready(app) && tile::ready(app)
+    });
     #[cfg(target_os = "macos")]
     let window = window.on_window(|handle| {
         use rune_objc::app_kit::NSWindowButton;
@@ -118,6 +138,7 @@ pub fn run() {
 }
 
 /// The state fixture to play instead of a vibestd: `--fixture packages/state/fixtures/focus.json`.
+#[cfg(feature = "tooling")]
 fn fixture(args: &[String]) -> Result<Option<&Path>, String> {
     let Some(at) = args.iter().position(|arg| arg == "--fixture") else {
         return Ok(None);
@@ -138,14 +159,22 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         cx.set_titlebar(titlebar);
     }
     look::wear(app, cx, |cx| {
-        let mut over = vec![];
-        let page = match stories::shown(app) {
-            Some(story) => {
-                let page = cx.kit().c.bg_base;
-                col().w_full().h_full().fill(page).child(story(app, cx, &mut over))
-            }
-            None => shell::view(app, cx),
+        #[cfg(feature = "tooling")]
+        let (page, mut over) = {
+            let mut over = vec![];
+            let page = match stories::shown(app) {
+                Some(story) => {
+                    let page = cx.kit().c.bg_base;
+                    col().w_full().h_full().fill(page).child(story(app, cx, &mut over))
+                }
+                None => shell::view(app, cx),
+            };
+            (page, over)
         };
+        #[cfg(not(feature = "tooling"))]
+        let (page, mut over) = (shell::view(app, cx), vec![]);
+        over.extend(app.layers(cx));
+        look::even_menus(&mut over);
         // The keyboard is in a field or list that is clicked or in the pane in front, never in a button or in what comes
         // to stand where the last one was.
         cx.keyboard_focus_only();
@@ -161,6 +190,16 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
             })
             .child(page)
             .children(over)
-            .children(app.layers(cx))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scenes;
+
+    #[test]
+    fn developer_tools_follow_the_tooling_feature() {
+        assert_eq!(!rune::tooling::flags().is_empty(), cfg!(feature = "tooling"));
+        assert_eq!(!scenes().is_empty(), cfg!(feature = "tooling"));
+    }
 }

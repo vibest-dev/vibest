@@ -17,6 +17,7 @@ use vibest_ui::theme::Palette;
 
 use crate::cards::Card;
 use crate::conversation::{CHATS, show_step};
+use crate::line::single_line;
 use crate::rows::worked_key;
 use crate::turns::{Item, Message, Sender, StepState, Turn};
 
@@ -110,7 +111,9 @@ pub fn line(
     let agents = agents.map(|(words, need)| {
         let all = need.iter().fold(words.clone(), |all, need| format!("{all} · {need}"));
         let need = need.map(|_| Span::new(words.len(), all.len()).color(p.blocked));
-        let said = quiet(rich(all.clone(), need.into_iter().collect())).truncate();
+        let said = quiet(rich(all.clone(), need.into_iter().collect()))
+            .truncate()
+            .help_when_truncated(all.clone());
         let has_words = room >= least;
         part(format!("chat-helpers-{pane}"), &icons::LAYERS, p)
             .label(all)
@@ -121,7 +124,7 @@ pub fn line(
     });
     let todo = todo.map(|todo| {
         let has_name = room >= least + cut + INLINE_GAP_TIGHT;
-        let name = has_name.then(|| quiet(text(todo.what.clone())).truncate());
+        let name = has_name.then(|| quiet(single_line(&todo.what)));
         let words = row()
             .gap(INLINE_GAP_TIGHT)
             .shrink()

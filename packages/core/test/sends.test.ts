@@ -16,6 +16,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
 import { Session } from "@vibest/schema/session"
 import { Effect, Fiber, Layer } from "effect"
+import { TestClock } from "effect/testing"
 
 const S = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
 
@@ -107,6 +108,7 @@ it.effect("a command of the person waits like a message, is taken alone, and onl
       { name: "review", text: "the plan" },
       ["/nothing we know"],
     ])
+    yield* TestClock.adjust("6 minutes")
     assert.deepStrictEqual(yield* taken, [["/review"], undefined, undefined])
   }).pipe(Effect.provide(layer)),
 )

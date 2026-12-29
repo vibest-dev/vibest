@@ -102,8 +102,9 @@ The full input list (the owner can also start it from the Actions page):
   publishing adds by default), and the run summary says so. Everything else is the same.
 
 The workflow runs the [release checks](../../rules/release.md) on that commit, waits for the owner's approval
-(environment `release`), then tags the commit and publishes the checked files. Nothing is rebuilt or repacked. Registry reads
-can lag a publish: never verify a new tarball by reading it back. Only the Public Beta alias step reads dist-tags after
+(environment `release`), then tags the commit and publishes the checked files. Nothing is rebuilt or repacked. npm hands
+out a large package only minutes after it took it, so the publish job waits, for up to 45 minutes, until all six platform
+packages can be downloaded, and only then publishes `@vibest/cli`. Only the Public Beta alias step reads dist-tags after
 publishing, before it moves `beta`.
 
 ## 4. Hand the approval to the owner
@@ -123,7 +124,8 @@ Within one run, the publish job tries each npm package up to four times, pausing
 when npm fails for a transient reason (a transparency-log error such as `TLOG_CREATE_ENTRY_ERROR`, a 5xx, a network error,
 or "cannot publish over the previously published version", which a publish that reached the registry but reported an
 error causes); every attempt first keeps a package already on npm with this tarball. Any other failure (authentication, a
-4xx, a different tarball on npm) fails at once.
+4xx, a different tarball on npm) fails at once. When npm still does not hand out a platform package after the 45 minutes,
+re-run the failed job later, as below.
 
 A release that stopped partway is finished by re-running the failed publish job of the same run ("Re-run failed jobs").
 It keeps a tag already on that commit, each package already on npm with the same tarball integrity, and a published GitHub

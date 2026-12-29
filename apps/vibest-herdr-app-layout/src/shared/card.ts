@@ -2,10 +2,19 @@ import { h_flex, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { button } from "./controls.ts"
-import { icon, INLINE_ICON } from "./icon-button.ts"
+import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CARD_INSET_X, CARD_INSET_Y, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, ROW_HEIGHT } from "./tokens.ts"
+import {
+  CARD_INSET_X,
+  CARD_INSET_Y,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  RADIUS,
+  raisedSurface,
+  ROW_HEIGHT,
+} from "./tokens.ts"
 
 type Box = ReturnType<typeof div>
 
@@ -29,10 +38,20 @@ export const card = (
   return raisedSurface(t, row.flex_none().px(CARD_INSET_X).py(CARD_INSET_Y))
 }
 
+export const iconPlace = (sign: Element): Box =>
+  h_flex().w(CHROME_ICON).flex_none().items_center().justify_center().child(sign)
+
 export const chevron = (shown: boolean): Box =>
   svg(icon(shown ? "chevron-down" : "chevron-right"))
     .size(INLINE_ICON)
     .flex_none()
+
+export const countedLabel = (t: Theme, label: string, count: string): Box =>
+  h_flex()
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .child(div().text_size(META).font_medium().text_color(t.muted).child(label))
+    .child(div().text_size(META).text_color(t.dim).child(count))
 
 export const sectionLabel = (text: string, color: Color): Box =>
   h_flex()

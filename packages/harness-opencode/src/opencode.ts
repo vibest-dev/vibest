@@ -68,7 +68,7 @@ export interface ExecutionEvent {
   readonly type: string
   readonly data: {
     readonly sessionID: string
-    readonly error?: { readonly type: string; readonly message: string }
+    readonly error?: { readonly type: string; readonly message: string; readonly retryAfterMs?: number }
     readonly reason?: string
   }
 }

@@ -331,6 +331,53 @@ async fn shows_not_running_and_a_refusal_and_retries_at_once_when_woken() {
     until(&mut snapshots, |s| s.problem == Some(Problem::NotRunning)).await;
 }
 
+#[tokio::test]
+async fn tells_whether_the_app_or_vibest_is_too_old_from_protocol_numbers() {
+    let vibestd = FakeVibestd::default();
+    vibestd.data().streams.extend([
+        Stream::Refused(json!({
+            "_tag": "ProtocolRejected",
+            "protocol": 76,
+            "callerProtocol": "75",
+            "message": "the caller runs an older vibest",
+            "action": "run vibest server restart --agents",
+        })),
+        Stream::Refused(json!({
+            "_tag": "ProtocolRejected",
+            "protocol": 74,
+            "callerProtocol": "75",
+            "message": "vibestd is older",
+            "action": "vibest upgrade",
+        })),
+        Stream::Refused(json!({ "_tag": "ServerStopping", "message": "vibestd is stopping" })),
+        Stream::Refused(json!({
+            "_tag": "ProtocolRejected",
+            "protocol": 75,
+            "callerProtocol": "74",
+            "generation": 44,
+            "message": "generation mismatch",
+            "action": "vibest upgrade",
+        })),
+    ]);
+    let (mut snapshots, wake) = follow(&vibestd, NEVER);
+    until(&mut snapshots, |s| s.problem == Some(Problem::AppTooOld)).await;
+    wake.notify_one();
+    until(&mut snapshots, |s| s.problem == Some(Problem::VibestTooOld)).await;
+    wake.notify_one();
+    // It stops for its update, and is as old as before.
+    let stopping = until(&mut snapshots, |s| matches!(s.problem, Some(Problem::Refused { .. }))).await;
+    assert!(stopping.is_vibest_older);
+    wake.notify_one();
+    let refused = until(&mut snapshots, |s| !s.is_vibest_older).await;
+    assert_eq!(
+        refused.problem,
+        Some(Problem::Refused {
+            message: "generation mismatch".into(),
+            action: Some("vibest upgrade".into()),
+        })
+    );
+}
+
 fn project(n: u32) -> Value {
     json!({
         "projectId": format!("prj_{n:012x}FixtureFixture"),

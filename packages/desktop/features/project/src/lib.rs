@@ -15,9 +15,9 @@ mod workflow_page;
 mod workflow_stories;
 mod workflows;
 
-use rune::{Color, El, ScrollSpec};
+use rune::{Color, Cx, El, ScrollSpec};
 use rune_kit::Kit;
-use vibest_client::store::{AskKey, Page, STORE};
+use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::identity::ProjectKey;
 use vibest_state::model::{Session, is_disconnected};
@@ -70,8 +70,10 @@ pub const STORIES: &[Story] = &[
 pub struct Others {
     /// Opens the menu of an agent where the pointer is in the window.
     pub agent_menu: fn(&mut App, &Session, f32, f32),
-    /// Goes to what an agent asks in Attention.
-    pub show_ask: fn(&mut App, AskKey),
+    /// The "N waiting for you" section of Overview, shared with the page Attention.
+    pub waiting: fn(&App, &Cx<App>) -> Option<El>,
+    /// Opens Overview and scrolls Attention to the top of the visible part.
+    pub show_waiting: fn(&mut App),
     /// The pull requests of the project on screen that GitHub told of.
     pub pulls: fn(&App) -> &[PullRow],
 }
@@ -116,9 +118,13 @@ fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
     }
 }
 
-fn show_ask(app: &mut App, ask: AskKey) {
+fn waiting(app: &App, cx: &Cx<App>) -> Option<El> {
+    (app[&OTHERS]?.waiting)(app, cx)
+}
+
+fn show_waiting(app: &mut App) {
     if let Some(others) = app[&OTHERS] {
-        (others.show_ask)(app, ask);
+        (others.show_waiting)(app);
     }
 }
 

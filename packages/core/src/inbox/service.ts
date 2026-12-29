@@ -6,7 +6,7 @@ import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Duration, Effect, Layer, Option, Predicate, Queue, Random, Scope, Stream } from "effect"
 
-import { Bus } from "../bus.ts"
+import { Bus, InboxDue } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, sendingSession } from "../database/rows.ts"
 import { Harnesses, pulls } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
@@ -162,7 +162,7 @@ export const layer = Layer.effect(
       )
 
     yield* reactor.on(EXECUTION_ENDED, (event) => wake(event.data.sessionId))
-    yield* reactor.on([SessionEvent.InboxEnqueued, SessionEvent.InboxDeliveryChanged], (event) =>
+    yield* reactor.on([SessionEvent.InboxEnqueued, SessionEvent.InboxDeliveryChanged, InboxDue], (event) =>
       wake(event.data.sessionId),
     )
 

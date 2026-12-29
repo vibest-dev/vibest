@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use rune::{El, TextEdit, Tx, col, el, row, text};
+use rune::{Cx, El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{
     ButtonVariant, Checkbox, ControlSize, Field, Kit, RadioGroup, RadioItem, SegmentedControl, TextArea,
     TextAreaMetrics, TextInput,
@@ -21,11 +21,11 @@ use vibest_client::a2ui::{
 use vibest_client::store::{AskKey, Store};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_ui::parts::{pill, segmented};
+use vibest_ui::parts::{pill, refused, segmented};
 use vibest_ui::style::{BORDER_LINE, CARD_ROUNDED, INLINE_GAP, INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use crate::attention::{ATTENTION, floating, resolve, sending};
+use crate::attention::{ATTENTION, Typed, answer_bar, resolve, sending};
 use crate::{PART_GAP, prose};
 
 /// The lines a long field shows, and how many it grows to before it scrolls.
@@ -70,6 +70,10 @@ impl Form {
 
     pub fn has_news(&self) -> bool {
         matches!(self, Self::Reading(job) if job.is_ready())
+    }
+
+    pub fn is_reading(&self) -> bool {
+        matches!(self, Self::Reading(_))
     }
 
     /// Whether it is drawn, or still read.
@@ -137,19 +141,22 @@ impl Filled {
 /// The form of the item that is shown: its text, and the answer that floats over the end of it. None where the summary
 /// stands alone. One of an item that is open no more says so, and sends nothing. So does one whose machine is away, for
 /// which `away` says why; what is written in it stays, and can be gone on with.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn view(
     app: &App,
+    cx: &Cx<App>,
     ask: &AskKey,
     project_id: &str,
     is_kept: bool,
     away: Option<&str>,
+    inline: bool,
     k: &Kit,
 ) -> Option<(El, Option<El>)> {
     let p = k.ext::<Palette>();
     match app[&ATTENTION].forms.get(ask) {
         None | Some(Form::Failed(_)) if away.is_some() => None,
         None | Some(Form::Reading(_)) => {
-            Some((text("Loading the form…").font(TEXT_XS).color(p.muted_foreground), None))
+            Some((text("Loading the form…").font(TEXT_SM).color(p.muted_foreground), None))
         }
         Some(Form::Summary) => None,
         Some(Form::Failed(why)) => Some((failure(ask, why, k), None)),
@@ -157,6 +164,7 @@ pub(crate) fn view(
             let is_sending = sending(app, ask);
             let ui = Ui {
                 app,
+                cx,
                 ask,
                 project_id,
                 fields: &filled.fields,
@@ -164,6 +172,7 @@ pub(crate) fn view(
                 is_sending,
                 is_closed: is_kept && !is_sending,
                 away,
+                inline,
                 k,
             };
             let (form, dock) = split(filled.drawn());
@@ -171,20 +180,28 @@ pub(crate) fn view(
             let dock = dock.filter(|dock| away.is_none() || dock.field.is_some());
             let dock = dock.map(|dock| ui.dock(&dock));
             let stopped = ui.why_stopped().map(|why| {
-                let words = ui.reason(why).w_full().padding(INPUT_PADDING);
-                floating(Some(words), vec![], false, k)
+                let words = match inline {
+                    true => ui.reason(why).w_full(),
+                    false => ui.reason(why).w_full().padding(INPUT_PADDING),
+                };
+                answer_bar(Some(words), vec![], false, None, inline, k)
             });
             Some((ui.node(&form), dock.or(stopped)))
         }
     }
 }
 
-/// The words that the answer to this one was not sent. Only once they were on screen it can be let go.
+/// The words that the answer to this one was not sent. Only once they come into view can it be let go.
 pub(crate) fn tells_closed(words: El, ask: &AskKey) -> El {
     let key = ask.clone();
     words
         .key(format!("attention-closed-{}", ask.1))
-        .on_mount(move |app: &mut App, _: &mut Tx| app[&ATTENTION].told(&key))
+        .on_visible(move |app: &mut App, visible: bool, tx: &mut Tx| {
+            if visible {
+                app[&ATTENTION].told(&key);
+            }
+            tx.live_only();
+        })
 }
 
 /// Why the form could not be read, with a button that reads it again.
@@ -196,8 +213,10 @@ fn failure(ask: &AskKey, why: &str, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .child(
-            small(&format!("Couldn't load the form: {why}"), k)
+            text(format!("Couldn't load the form: {why}"))
+                .font(TEXT_SM)
                 .color(k.ext::<Palette>().destructive_foreground)
+                .wrap()
                 .shrink()
                 .min_w(0.0),
         )
@@ -256,6 +275,7 @@ fn name_of(field: &TextField) -> &str {
 
 struct Ui<'a> {
     app: &'a App,
+    cx: &'a Cx<App>,
     ask: &'a AskKey,
     project_id: &'a str,
     fields: &'a HashMap<String, Written>,
@@ -265,6 +285,8 @@ struct Ui<'a> {
     is_closed: bool,
     /// Why its machine takes no answer now. The buttons are gone until it does.
     away: Option<&'a str>,
+    /// Drawn flat inside an Overview card rather than floating over a scrolling page column.
+    inline: bool,
     k: &'a Kit,
 }
 
@@ -294,6 +316,12 @@ impl Ui<'_> {
         let is_wrong = wrong.is_some() || field.as_ref().is_some_and(|field| about == Some(&field.id));
         let why = missed.map(|blocked| blocked.why.as_str()).or(wrong);
         let why = self.why_stopped().or(why);
+        let typed = field.as_ref().and_then(|field| self.fields.get(&field.id));
+        let typed = typed.map(|written| Typed {
+            cx: self.cx,
+            id: &self.ask.1,
+            words: written.text.text_with_preedit(),
+        });
         let field = field.as_ref().and_then(|field| {
             let words = [field.label.as_str(), field.placeholder.as_str()];
             let words = words.into_iter().filter(|words| !words.is_empty());
@@ -305,10 +333,15 @@ impl Ui<'_> {
                 .plain();
             Some(area.build(&writing(self.k)).key(self.name(&field.id)))
         });
+        let size = if self.inline {
+            ControlSize::Regular
+        } else {
+            ControlSize::Large
+        };
         let buttons = buttons.iter().filter(|_| self.away.is_none());
-        let buttons = buttons.map(|button| self.button(button, ControlSize::Regular));
+        let buttons = buttons.map(|button| self.button(button, size));
         let buttons = why.map(|why| self.reason(why)).into_iter().chain(buttons);
-        floating(field, buttons.collect(), is_wrong, self.k)
+        answer_bar(field, buttons.collect(), is_wrong, typed, self.inline, self.k)
     }
 
     /// A button that answers. One whose condition is not met says so when it is pressed.
@@ -336,13 +369,13 @@ impl Ui<'_> {
 
     fn reason(&self, why: &str) -> El {
         let p = self.k.ext::<Palette>();
-        // One that was closed elsewhere, or whose machine is away, is no fault of what was written.
-        let tone = if self.why_stopped().is_some() {
-            p.blocked
-        } else {
-            p.destructive_foreground
+        // One that was closed elsewhere, or whose machine is away, is no fault of what was written: it says so in place
+        // of an answer, not of a field.
+        let (style, tone) = match self.why_stopped() {
+            Some(_) => (TEXT_SM, p.blocked),
+            None => (TEXT_XS, p.destructive_foreground),
         };
-        let reason = text(why).font(TEXT_XS).color(tone).wrap();
+        let reason = text(why).font(style).color(tone).wrap();
         match self.is_closed {
             true => tells_closed(reason, self.ask),
             false => reason,
@@ -396,7 +429,7 @@ impl Ui<'_> {
                 .padding(SPACING_3)
                 .radius(CARD_ROUNDED)
                 .border(BORDER_LINE, p.border)
-                .fill(p.card)
+                .fill(if self.inline { p.background } else { p.card })
                 .child(self.node(child)),
             Drawn::Divider => el().w_full().h(BORDER_LINE).fill(p.border),
             Drawn::Text {
@@ -412,7 +445,7 @@ impl Ui<'_> {
             Drawn::Button(button) => row()
                 .gap(INLINE_GAP)
                 .center_y()
-                .child(self.button(button, ControlSize::Small))
+                .child(self.button(button, ControlSize::Regular))
                 .children(self.missed(button).map(|blocked| self.reason(&blocked.why))),
             Drawn::Field(field) => {
                 let error = field.error.as_deref().filter(|error| !error.is_empty());
@@ -498,7 +531,10 @@ impl Ui<'_> {
                     }
                     (false, false) => each
                         .fold(RadioGroup::new().key(self.name(id)), |group, (name, each)| {
+                            // The kit draws the words on one line and cuts them.
+                            let words = each.label.clone();
                             let item = RadioItem::new(&each.label, each.on).key(name);
+                            let item = item.label_with(move |style, ink| text(words).font(style).color(ink).wrap());
                             group.item(item.on_select(picks(each)))
                         })
                         .gap(INLINE_GAP)
@@ -513,15 +549,14 @@ impl Ui<'_> {
 
     /// A control with its label over it, and under it what is wrong with it.
     fn labelled(&self, label: &str, error: Option<&str>, control: El) -> El {
-        let error = error.filter(|error| !error.is_empty());
-        match (label, error) {
-            ("", None) => control,
-            ("", _) => Field::new().control(control).error_opt(error).build(self.k),
-            _ => Field::new()
-                .label(label)
-                .control(control)
-                .error_opt(error)
-                .build(self.k),
+        let field = match label {
+            "" => Field::new(),
+            _ => Field::new().label(label),
+        };
+        match error.filter(|error| !error.is_empty()) {
+            Some(error) => refused(field, control, error, self.k),
+            None if label.is_empty() => control,
+            None => field.control(control).build(self.k),
         }
     }
 }

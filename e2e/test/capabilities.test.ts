@@ -77,6 +77,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "S94",
     "Git.startCommit in packages/core/test/git.test.ts, worktree-group.test.ts, machines-remote.test.ts and go/cli/core_run_test.go",
   ],
+  [
+    "S100",
+    "packages/core/test/quiet-while-talking.test.ts, packages/cli/test/integration/sessions/typed-pickup.test.ts and sessions-take.test.ts",
+  ],
   ["H10", "agent tier"],
   ["H11", "agent tier"],
   ["H12", "agent tier"],

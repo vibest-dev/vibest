@@ -59,7 +59,7 @@ fi
 target="${os}-${cpu}${abi}"
 
 if [ -n "$from" ]; then
-  url=file://$(cd "$from" && pwd)
+  url=file://$(cd "$from" && pwd | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g')
 else
   source=${releases:-https://github.com/vibest-dev/vibest/releases}
   source=${source%/}
@@ -193,9 +193,11 @@ case "$running" in
 esac
 
 echo "vibest $version installed: $bin/vibest"
+on_path=1
 case ":$PATH:" in
   *":$bin:"*) ;;
   *)
+    on_path=""
     dir=$bin
     case "$bin" in "$HOME"/*) dir="\$HOME${bin#"$HOME"}" ;; esac
     paste="echo 'export PATH=\"$dir:\$PATH\"' >>"
@@ -207,10 +209,16 @@ case ":$PATH:" in
       *) paste="" ;;
     esac
     if [ -n "$paste" ]; then
-      printf 'To run vibest, paste this line and open a new terminal:\n\n  %s\n\n' "$paste"
+      printf 'Paste this line and open a new terminal:\n\n  %s\n\n' "$paste"
     else
       echo "Add $bin to your PATH to run vibest."
     fi
     ;;
 esac
-if [ -z "$previous$linked" ]; then echo "Run vibest in the folder you want to work in."; fi
+if [ -z "$previous$linked" ]; then
+  if [ -n "$on_path" ]; then
+    echo "Run vibest in the folder you want to work in."
+  else
+    echo "Then run vibest in the folder you want to work in."
+  fi
+fi
