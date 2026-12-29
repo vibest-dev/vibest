@@ -144,7 +144,7 @@ describe("vibest-context-menu items", () => {
     })
   })
 
-  it("separates session actions from project actions in one-line project menu", () => {
+  it("orders one-line project menu with layout session actions between Pin and Color and archives together", () => {
     const macOneLine = projectContextItems({
       group,
       isMac: true,
@@ -167,11 +167,10 @@ describe("vibest-context-menu items", () => {
       "Stop session",
       "Copy session ID",
       "---",
-      "Archive session",
-      "---",
       "Color",
       "Open in Finder",
       "---",
+      "Archive session",
       "Archive project",
     ])
     expect(macOneLine[0]).toMatchObject({
@@ -203,14 +202,13 @@ describe("vibest-context-menu items", () => {
       "Stop session",
       "Copy session ID",
       "---",
-      "Archive session",
-      "---",
       "Color",
       "Copy path",
       "---",
+      "Archive session",
       "Archive project",
     ])
-    expect(remoteOneLine[10]).toMatchObject({
+    expect(remoteOneLine[8]).toMatchObject({
       kind: "action",
       icon: "folder",
       action: { kind: "copy-text", text: "/remote/vibest" },
@@ -236,12 +234,11 @@ describe("vibest-context-menu items", () => {
       "---",
       "Copy session ID",
       "---",
-      "Archive session",
-      "Close session",
-      "---",
       "Color",
       "Copy path",
       "---",
+      "Archive session",
+      "Close session",
       "Archive project",
     ])
     expectDistinctIcons(linuxStopped)
