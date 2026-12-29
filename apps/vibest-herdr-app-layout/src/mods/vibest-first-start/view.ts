@@ -212,7 +212,6 @@ export const firstPageView = (t: Theme, shown: PageShown): Element =>
     .gap(INLINE_GAP_TIGHT)
     .items_center()
     .justify_center()
-    .bg(t.background)
     .text_size(BODY)
     .children(pageContent(t, shown))
 

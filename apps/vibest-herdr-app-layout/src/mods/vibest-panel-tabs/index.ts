@@ -228,7 +228,7 @@ export default class PanelTabs extends View {
         h_flex()
           .flex_initial()
           .min_w(0)
-          .gap(3)
+          .gap(6)
           .items_center()
           .child(
             div()
@@ -417,7 +417,6 @@ export default class PanelTabs extends View {
       .gap(GAP)
       .items_center()
       .overflow_hidden()
-      .bg(t.background)
       .id("panel-tabs")
       .track_focus(this.handle)
       .on_mouse_down("left", (_e, cx) => {

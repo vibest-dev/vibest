@@ -672,7 +672,6 @@ export default class Hub extends View {
 
     return v_flex()
       .size_full()
-      .bg(t.background)
       .child(
         h_flex()
           .flex_none()

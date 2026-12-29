@@ -424,7 +424,6 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
     .px(PANEL_INSET)
     .pb(PANEL_INSET)
     .gap(SECTION_GAP)
-    .bg(t.background)
     .text_size(BODY)
     .text_color(t.foreground)
 

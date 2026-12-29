@@ -64,7 +64,6 @@ export const topbarView = (
     .pt(win.pad)
     .gap(4)
     .items_center()
-    .bg(t.background)
     .text_size(BODY)
     .when(state.sidebarHidden, (el) => el.child(showSidebarButton(t, "toggle-sidebar")))
     .when(state.title !== null, (el) => el.child(titleElement(t, state.title!, closeStart)))
