@@ -13,7 +13,8 @@ let isWithCommand = args.last == "cmd"
 func mouse(_ type: CGEventType, _ at: CGPoint) {
   let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!
   event.setIntegerValueField(.mouseEventClickState, value: 1)
-  if isWithCommand { event.flags = .maskCommand }
+  // Without this the Command key of one event stays down for the next.
+  event.flags = isWithCommand ? .maskCommand : []
   event.post(tap: .cghidEventTap)
   rest(40)
 }
@@ -52,6 +53,7 @@ case "type":
       let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)!
       var units = [unit]
       event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &units)
+      event.flags = []
       event.post(tap: .cghidEventTap)
       rest(12)
     }
@@ -71,7 +73,11 @@ case "words":
   let ask = VNRecognizeTextRequest()
   ask.usesLanguageCorrection = false
   try VNImageRequestHandler(url: URL(fileURLWithPath: args[1])).perform([ask])
-  print((ask.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n"))
+  // Every line with its middle, from 0 to 1 from the top left.
+  for line in ask.results ?? [] {
+    let (box, words) = (line.boundingBox, line.topCandidates(1).first?.string ?? "")
+    print(box.midX, 1 - box.midY, words)
+  }
 default: exit(2)
 }
 rest(60)

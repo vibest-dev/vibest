@@ -74,12 +74,28 @@ const go = async (theme: string) => {
     await send({ type: "type", text: "Where is the page?" })
     await send({ type: "key", name: "Enter" })
     await Bun.sleep(9000)
-    await step("from the conversation", async () => { await act("click", frame[0]! + 500, frame[1]! + 552, "cmd"); await byKey("page-host-0", 8) })
+    // What stands on the screen there, line by line: neither a page nor a terminal is in Rune's tree.
+    const lines = async (rect: Array<number>) => {
+      const shot = path.join(dir, "read.png")
+      await run(["screencapture", "-x", "-R", rect.join(","), shot])
+      return (await act("words", shot)).trim().split("\n").map((line) => {
+        const [x, y, ...words] = line.split(" ")
+        return [rect[0]! + Number(x) * rect[2]!, rect[1]! + Number(y) * rect[3]!, words.join(" ")] as const
+      })
+    }
+    await step("from the conversation", async () => {
+      const said = await lines([frame[0]! + 268, frame[1]! + 46, 500, 740])
+      const line = said.find(([, , words]) => /page is in/.test(words))
+      if (line === undefined) throw new Error(JSON.stringify(said))
+      await act("click", line[0] + 40, line[1], "cmd")
+      await byName("Preview", 10)
+      await Bun.sleep(2500)
+    })
     await step("files", async () => {
       await tap("panel-add-button")
       await press(await find((n) => n.name === "Files" && /item/i.test(n.role ?? ""), "Files in the menu"))
-      const folder = await find((n) => n.name === "site", "the folder")
-      await press(folder)
+      const folder = await find((n) => n.name === "site" && /tree/i.test(n.role ?? ""), "the folder")
+      if (folder.states?.includes("collapsed") === true) await press(folder)
       await press(await find((n) => n.name === "pricing.html" && /tree/i.test(n.role ?? ""), "the file in the tree"))
       await press(await byKey("files-toggle-tree"))
     })
@@ -93,16 +109,11 @@ const go = async (theme: string) => {
       return at
     })
     await dump("tree")
-    // What stands on the page, read from the screen: the page is not in Rune's tree.
-    const read = async () => {
-      const shot = path.join(dir, "read.png")
-      await run(["screencapture", "-x", "-R", [...inPage(0, 0), at[2], at[3]].join(","), shot])
-      return (await act("words", shot)).replaceAll("\n", " ")
-    }
-    const y = async () => { const said = await read(); return /y (\d+)/.exec(said)?.[1] ?? said }
-    await step("name", async () => { await act("click", ...inPage(80, 201)); await Bun.sleep(700); await act("type", "Ann"); await Bun.sleep(300) })
+    const read = async () => (await lines([...inPage(0, 0), at[2]!, at[3]!])).map(([, , words]) => words).join(" ")
+    const y = async () => { const said = await read(); return /shut, ?y ?(\d+)/.exec(said)?.[1] ?? said }
+    await step("name", async () => { await act("click", ...inPage(80, 201)); await Bun.sleep(700); await act("type", "Ann"); await Bun.sleep(300); return await read() })
     await step("tab", async () => { await act("key", KEY.tab); await Bun.sleep(500) })
-    await step("typing", async () => { await act("type", "ann@x.org"); await Bun.sleep(200) })
+    await step("typing", async () => { await act("type", "ann@x.org"); await Bun.sleep(200); return await read() })
     await step("copy and paste", async () => { await act("key", KEY.a, "cmd"); await act("key", KEY.c, "cmd"); await act("key", KEY.v, "cmd"); await act("key", KEY.v, "cmd") })
     await step("enter", async () => { await act("key", KEY.enter); await Bun.sleep(300); const said = await read(); if (!/Hello Ann, ?ann@x\.organn@x\.org/.test(said)) throw new Error(said); return "both fields" })
     await step("tab out", async () => {
@@ -159,7 +170,7 @@ const go = async (theme: string) => {
       await tap("attention")
       await Bun.sleep(1500)
       await dump("tree-of-attention")
-      await press(await find((n) => n.name?.includes("pricing.html") === true && /button/i.test(n.role ?? ""), "the page in Attention"))
+      await press(await byKey("ev-doc-pricing.html"))
       await live()
     })
     await step("comment in attention", async () => {
