@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -35,6 +36,7 @@ var (
 
 type HostEnv struct {
 	Home        string
+	ConfigDir   string
 	PathEnv     string
 	BinDir      string
 	HCVersion   string
@@ -61,11 +63,95 @@ func currentHostEnv() HostEnv {
 	}
 	return HostEnv{
 		Home:        homes.Vibest,
+		ConfigDir:   homes.Config,
 		PathEnv:     pathEnv,
 		BinDir:      localBinFrom(installDir, homes.User),
 		HCVersion:   version,
 		ReleasesURL: strings.TrimRight(releases, "/"),
 	}
+}
+
+func hcDefaultDetachKey(configDir string) bool {
+	if configDir == "" {
+		return true
+	}
+	data, err := os.ReadFile(filepath.Join(configDir, "herdr-core", "config.toml"))
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist)
+	}
+	inTable := false
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") {
+			inTable = true
+			continue
+		}
+		if inTable {
+			continue
+		}
+		key, rest, ok := strings.Cut(line, "=")
+		if !ok || strings.TrimSpace(key) != "detach_key" {
+			continue
+		}
+		value, valid := parseTOMLString(strings.TrimSpace(rest))
+		return valid && strings.EqualFold(strings.TrimSpace(value), `ctrl+\`)
+	}
+	return true
+}
+
+func parseTOMLString(raw string) (string, bool) {
+	if strings.HasPrefix(raw, "'") {
+		rest := raw[1:]
+		end := strings.IndexByte(rest, '\'')
+		if end < 0 {
+			return "", false
+		}
+		after := strings.TrimSpace(rest[end+1:])
+		if after != "" && !strings.HasPrefix(after, "#") {
+			return "", false
+		}
+		return rest[:end], true
+	}
+	if !strings.HasPrefix(raw, `"`) {
+		return "", false
+	}
+	var out strings.Builder
+	escaped := false
+	for i := 1; i < len(raw); i++ {
+		ch := raw[i]
+		if escaped {
+			switch ch {
+			case '\\', '"':
+				out.WriteByte(ch)
+			case 'n':
+				out.WriteByte('\n')
+			case 'r':
+				out.WriteByte('\r')
+			case 't':
+				out.WriteByte('\t')
+			default:
+				return "", false
+			}
+			escaped = false
+			continue
+		}
+		if ch == '\\' {
+			escaped = true
+			continue
+		}
+		if ch == '"' {
+			after := strings.TrimSpace(raw[i+1:])
+			if after != "" && !strings.HasPrefix(after, "#") {
+				return "", false
+			}
+			return out.String(), true
+		}
+		out.WriteByte(ch)
+	}
+	return "", false
 }
 
 func runtimeName(kind string) string {

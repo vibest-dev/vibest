@@ -120,6 +120,7 @@ func userClient(socket string) *api.Client {
 func hostEnvIn(dir, releasesURL string) HostEnv {
 	return HostEnv{
 		Home:        filepath.Join(dir, ".vibest"),
+		ConfigDir:   filepath.Join(dir, ".config"),
 		PathEnv:     "/usr/bin:/bin",
 		BinDir:      filepath.Join(dir, ".local/bin"),
 		HCVersion:   "0.1.22",

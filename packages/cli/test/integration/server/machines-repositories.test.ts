@@ -64,8 +64,8 @@ const inboundOn = Effect.gen(function* () {
       .run(newUuid(), "aproj", undefined, { agent: "general", title: "x", start, prompt: "x", requestId: newUuid() })
       .pipe(
         Effect.match({
-          onFailure: (error) => ({ refused: error.message }),
-          onSuccess: () => ({ refused: undefined }),
+          onFailure: (error) => ({ refused: error.message, action: "action" in error ? error.action : undefined }),
+          onSuccess: () => ({ refused: undefined, action: undefined }),
         }),
         Effect.provideService(RepositoryUrl.Service, { hostName: (alias) => Effect.succeed(alias) }),
       )
@@ -116,23 +116,29 @@ describe("Inbound.run for a project of several repositories", () => {
         ])
         assert.isUndefined(b.runs.at(-1)!.commit)
 
-        const lacking = (yield* syncWanted([
+        const lacking = yield* syncWanted([
           ...wanted,
           { folder: "z", repository: "https://example.com/o/z", commit: COMMIT },
-        ])).refused
+        ])
 
-        assert.include(lacking, "has no checkout of https://example.com/o/z")
-        assert.include(lacking, "vibest project add")
+        assert.include(
+          lacking.refused,
+          "has no checkout of https://example.com/o/z: clone it there beside the project's other repositories and run vibest project add in that folder",
+        )
+        assert.strictEqual(lacking.action, "")
 
-        const noCommit = (yield* syncWanted([wanted[0]!, { ...wanted[1]!, commit: "fedcba9" }])).refused
-        assert.include(noCommit, `${first.paths[0]} does not have fedcba9: push it and fetch it there`)
+        const noCommit = yield* syncWanted([wanted[0]!, { ...wanted[1]!, commit: "fedcba9" }])
+        assert.include(noCommit.refused, `${first.paths[0]} does not have fedcba9`)
+        assert.include(noCommit.action, `Push it, run git -C ${first.paths[0]} fetch on `)
+        assert.include(noCommit.action, ", then run it again; no session was started.")
 
         const second = yield* twoRepositories
-        const several = (yield* syncWanted(wanted)).refused
+        const several = yield* syncWanted(wanted)
         assert.include(
-          several,
-          `several projects for ${y}, ${x}: ${first.id} (${first.dir}), ${second.id} (${second.dir}); pass --project`,
+          several.refused,
+          `several projects for ${y}, ${x}: ${first.id} (${first.dir}), ${second.id} (${second.dir}); pass --project <id> to choose one`,
         )
+        assert.strictEqual(several.action, "")
         assert.isUndefined((yield* syncWanted(wanted, second.id.slice(0, 20))).refused)
         assert.strictEqual(b.runs.at(-1)!.root, second.dir)
 
@@ -223,9 +229,10 @@ describe("Inbound.run for a project of several repositories", () => {
         const plain = yield* tempDirectory("vibest-b-plain-")
         const own = yield* both.project([{ path: plain, url: x }], plain)
         const ambiguous = yield* parentProject(both, ["https://host/o/y"])
-        const several = (yield* ambiguous.synced).refused
-        assert.include(several, `several projects for ${x}: ${own.id} (${plain}), `)
-        assert.include(several, `(${ambiguous.parent}); pass --project <id>`)
+        const several = yield* ambiguous.synced
+        assert.include(several.refused, `several projects for ${x}: ${own.id} (${plain}), `)
+        assert.include(several.refused, `(${ambiguous.parent}); pass --project <id> to choose one`)
+        assert.strictEqual(several.action, "")
         assert.lengthOf(both.runs, 0)
 
         const b = yield* inboundOn

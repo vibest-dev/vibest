@@ -329,7 +329,9 @@ export class SessionNotFound extends GuidedError<SessionNotFound>()(
     message: Schema.String,
   },
   404,
-  () => ({ action: "Run `vibest ls --stopped` and use a listed session id." }),
+  () => ({
+    action: "Run vibest ls --stopped and use a listed session id; for another computer add --environment <name>.",
+  }),
 ) {}
 
 export class AmbiguousSession extends GuidedError<AmbiguousSession>()(
@@ -351,7 +353,7 @@ export class ProjectMoveRefused extends GuidedError<ProjectMoveRefused>()(
     message: Schema.String,
   },
   403,
-  () => ({ action: "Do what the message names, then move again; nothing was moved." }),
+  () => ({ action: "" }),
 ) {}
 
 export class RequestConflict extends GuidedError<RequestConflict>()(
@@ -405,7 +407,7 @@ export class HandoffRefused extends GuidedError<HandoffRefused>()(
     message: Schema.String,
   },
   422,
-  () => ({ action: "Do what the message names, then hand off again; the session keeps running where it was." }),
+  () => ({ action: "" }),
 ) {}
 
 export class NotReady extends GuidedError<NotReady>()(

@@ -30,6 +30,7 @@ func connectRun(m *Matches) int {
 type Home struct {
 	User   string
 	Vibest string
+	Config string
 }
 
 var homes Home

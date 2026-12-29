@@ -504,16 +504,12 @@ describe("environment add, ls and rm", () => {
         yield* loadArmed.await
         yield* TestClock.adjust("3 seconds")
         const message = String(yield* Fiber.join(load))
-        assert.include(
-          message,
-          `${b.id} did not answer in 3 s`,
-          "the load request waits 3 s, not the full dial timeout",
-        )
+        assert.include(message, `${MB} did not answer in 3 s`, "the load request waits 3 s, not the full dial timeout")
         yield* TestClock.adjust("26 seconds")
         assert.strictEqual((yield* a.list)[0]?.status, "connecting")
         assert.isUndefined(late.pollUnsafe(), "no failure before 30 s")
         yield* TestClock.adjust("1 second")
-        assert.include(String(yield* Fiber.join(late)), `still connecting to ${b.id}; try again in a moment`)
+        assert.include(String(yield* Fiber.join(late)), `still connecting to ${MB}`)
       }).pipe(Effect.scoped, Effect.provide(services)),
   )
 
@@ -650,7 +646,8 @@ describe("another environment's vibestd runs agents here", () => {
           ),
         )
 
-        assert.include(noCommit.message, `does not have fedcba9: push it and fetch it there`)
+        assert.include(noCommit.message, `does not have fedcba9`)
+        assert.include("action" in noCommit ? noCommit.action : "", `Push it, run git -C ${b.directory} fetch on `)
 
         const noProject = yield* Effect.flip(
           call(
@@ -666,7 +663,8 @@ describe("another environment's vibestd runs agents here", () => {
           ),
         )
 
-        assert.include(noProject.message, "vibest project add")
+        assert.include(noProject.message, "has no checkout of other")
+        assert.include("action" in noProject ? noProject.action : "", "Run vibest project clone other --environment ")
         const runsBefore = b.runs.length
 
         const big = yield* Effect.flip(

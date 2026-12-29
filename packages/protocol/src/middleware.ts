@@ -69,7 +69,9 @@ export class NoSuchSession extends GuidedError<NoSuchSession>()(
     message: Schema.String,
   },
   404,
-  () => ({ action: "Run `vibest ls --stopped` and use a listed session id." }),
+  () => ({
+    action: "Run vibest ls --stopped and use a listed session id; for another computer add --environment <name>.",
+  }),
 ) {}
 
 export class StableCallerMiddleware extends HttpApiMiddleware.Service<StableCallerMiddleware, { provides: Caller }>()(
@@ -87,7 +89,7 @@ export class InvalidRequestError extends GuidedError<InvalidRequestError>()(
     field: Schema.optional(Schema.String),
   },
   400,
-  () => ({ action: "Fix the request as the message says and send it again; nothing was done." }),
+  () => ({ action: "" }),
 ) {}
 
 export class StableSchemaErrorMiddleware extends HttpApiMiddleware.Service<StableSchemaErrorMiddleware>()(

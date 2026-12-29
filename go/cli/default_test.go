@@ -57,8 +57,12 @@ func TestResolveRunningHandlesMoveCancelEOFAndNonInteractive(t *testing.T) {
 	if moved, err := resolveRunning(nil, nil, newScriptedUI(false, "")); moved != nil || err != nil {
 		t.Fatalf("none: %v %v", moved, err)
 	}
-	if moved, err := resolveRunning(running, nil, newScriptedUI(true, "1\n")); err != nil || moved == nil || *moved != "sess-1" {
+	moveUI := newScriptedUI(true, "1\n")
+	if moved, err := resolveRunning(running, nil, moveUI); err != nil || moved == nil || *moved != "sess-1" {
 		t.Fatalf("move: %v %v", moved, err)
+	}
+	if asked := moveUI.asked.String(); !strings.HasPrefix(asked, "This conversation (sess-1, claude) is open in herdr w1:p1.\n") {
+		t.Fatalf("prompt: %q", asked)
 	}
 	for harness, says := range map[string]bool{"claude": false, "pi": true} {
 		ui := newScriptedUI(true, "1\n")
@@ -171,13 +175,62 @@ func TestDefaultAttachToLaunchHandlesDetachAndHCAttachCommand(t *testing.T) {
 	if !anyLine(detachUI.stderr, func(line string) bool { return line == "session: claude" }) {
 		t.Fatalf("%q", detachUI.stderr)
 	}
-	outcome, err = runDefaultWith(userClient(socket), samplePing(""), entryArgs{Agent: new("general")}, newScriptedUI(true, ""), ctx)
+	attachUI := newScriptedUI(true, "")
+	outcome, err = runDefaultWith(userClient(socket), samplePing(""), entryArgs{Agent: new("general")}, attachUI, ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !anyLine(attachUI.stdout, func(line string) bool {
+		return line == `session ses_new is starting in hc t1; Ctrl+\ leaves it running`
+	}) {
+		t.Fatalf("%q", attachUI.stdout)
 	}
 	want := entryOutcome{Exec: true, File: "env", Args: []string{"HC_SOCKET=/s.sock", hcPath, "attach", "t1"}, Env: map[string]string{}}
 	if !reflect.DeepEqual(outcome, want) {
 		t.Fatalf("%+v", outcome)
+	}
+
+	hcConfig := filepath.Join(env.ConfigDir, "herdr-core", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(hcConfig), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		toml string
+		want string
+	}{
+		{"detach_key = \"ctrl+]\"\n", "session ses_new is starting in hc t1"},
+		{"detach_key = 'ctrl+]'\n", "session ses_new is starting in hc t1"},
+		{"detach_key = \"ctrl+\\\\\"\n", `session ses_new is starting in hc t1; Ctrl+\ leaves it running`},
+		{"detach_key = 'ctrl+\\'\n", `session ses_new is starting in hc t1; Ctrl+\ leaves it running`},
+		{"[other]\ndetach_key = \"ctrl+]\"\n", `session ses_new is starting in hc t1; Ctrl+\ leaves it running`},
+	} {
+		if err := os.WriteFile(hcConfig, []byte(tc.toml), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ui := newScriptedUI(true, "")
+		if _, err := runDefaultWith(userClient(socket), samplePing(""), entryArgs{Agent: new("general")}, ui, ctx); err != nil {
+			t.Fatal(err)
+		}
+		if !anyLine(ui.stdout, func(line string) bool { return line == tc.want }) {
+			t.Fatalf("%q: got %q, want %q", tc.toml, ui.stdout, tc.want)
+		}
+	}
+
+	otherSocket := startScriptedServer(t, testkit.TempDir(t), func(_, path, _ string) (int, string) {
+		switch path {
+		case "/api/session/attach":
+			return 200, `{"projectId":"prj_1","directory":"/repo/root","place":{"type":"launch","runtime":"herdr"},"running":null}`
+		case "/api/session/launch":
+			return 200, `{"sessionId":"ses_new","projectId":"prj_1","runtime":"herdr","terminal":{"id":"p1"},"location":"herdr w1:p1","attach":["herdr","attach","p1"]}`
+		}
+		return 404, "{}"
+	})
+	otherUI := newScriptedUI(true, "")
+	if _, err := runDefaultWith(userClient(otherSocket), samplePing(""), entryArgs{Agent: new("general")}, otherUI, ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !anyLine(otherUI.stdout, func(line string) bool { return line == "session ses_new is starting in herdr w1:p1" }) {
+		t.Fatalf("non-hc runtime: %q", otherUI.stdout)
 	}
 }
 

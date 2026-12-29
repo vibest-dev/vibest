@@ -470,7 +470,7 @@ describe("vibest run --environment and remote sessions", () => {
       )
 
       assert.strictEqual(missing._tag, "SessionNotFound")
-      assert.strictEqual(missing.message, "no session ses_deadbeef")
+      assert.strictEqual(missing.message, "No session ses_deadbeef here")
       net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
       yield* net.cutAll("b-host")
       yield* until(
@@ -487,7 +487,7 @@ describe("vibest run --environment and remote sessions", () => {
       )
 
       assert.strictEqual(down._tag, "EnvironmentUnavailable")
-      assert.include(down.message, `${b.id} is unreachable`)
+      assert.include(down.message, `${MB} is unreachable`)
 
       const forwarded = yield* Effect.flip(
         withHeaders(a.raw["server.session"]["session.get"]({ params: { sessionId: there.sessionId } }), {
@@ -497,7 +497,7 @@ describe("vibest run --environment and remote sessions", () => {
       )
 
       assert.strictEqual(forwarded._tag, "EnvironmentUnavailable")
-      assert.include(forwarded.message, `${b.id} is unreachable`)
+      assert.include(forwarded.message, `${MB} is unreachable`)
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 

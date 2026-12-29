@@ -10,11 +10,14 @@ import { EventReaderGroup, knownEvents } from "@vibest/protocol/groups/event"
 import { DefectMiddleware, RemoteCallsMiddleware, SchemaErrorMiddleware } from "@vibest/protocol/middleware"
 import { GENERATION, peerHeaders } from "@vibest/protocol/protocol"
 import {
+  connectedAction,
   type Environment,
+  Name as EnvironmentName,
   EnvironmentIncompatible,
   type EnvironmentStatus,
   EnvironmentUnavailable,
   EnvironmentUpgradeFailed,
+  inFlightAction,
   upgradeAction,
 } from "@vibest/schema/environment"
 import { Layout } from "@vibest/schema/layout"
@@ -183,9 +186,11 @@ const make = Effect.gen(function* () {
           stop: "mismatch",
         })
 
+      const callsMe = savedAs !== undefined && savedAs.trim() !== "" ? EnvironmentName.make(savedAs) : name
+
       const greet = withHeaders(
         client["server.remote"]["remote.hello"]({
-          payload: { environmentId: self.id, name: self.name, callsMe: name },
+          payload: { environmentId: self.id, name: self.name, callsMe },
         }),
         peerHeaders(self.id),
       )
@@ -194,8 +199,10 @@ const make = Effect.gen(function* () {
 
       const { environmentId } = hello
 
-      const unavailable = (message: string, status: EnvironmentStatus = "connecting") =>
-        Effect.fail(new EnvironmentUnavailable({ environmentId, status, message }))
+      const who = savedAs && savedAs.trim() !== "" ? savedAs : name.trim() !== "" ? name : environmentId
+
+      const unavailable = (message: string, status: EnvironmentStatus = "connecting", action = inFlightAction(who)) =>
+        Effect.fail(new EnvironmentUnavailable({ environmentId, status, message, action }))
 
       const rejected = (message: string) =>
         Effect.fail(
@@ -238,11 +245,11 @@ const make = Effect.gen(function* () {
                     environmentId,
                     targetType: address.type,
                     message: `${name}: ${e.message}`,
-                    action: upgradeAction(savedAs ?? environmentId),
+                    action: upgradeAction(who),
                   }),
                 ),
-              ServerStopping: (e) => unavailable(`${name}: ${e.message}`),
-              InvalidCaller: (e) => unavailable(`${name}: ${e.message}`, "connected"),
+              ServerStopping: (e) => unavailable(`${name}: ${e.message}`, "connecting", connectedAction(who)),
+              InvalidCaller: (e) => unavailable(`${name}: ${e.message}`, "connected", inFlightAction(who)),
             }),
           )
 
@@ -259,7 +266,7 @@ const make = Effect.gen(function* () {
               recover(
                 (reason) =>
                   `lost the line to ${name} during the call (${reason}); it may have happened there; check, then retry`,
-              )(e).pipe(Effect.mapError(unrejected)),
+              )(e).pipe(Effect.mapError((err) => unrejected(err, who))),
             ),
           ),
         )

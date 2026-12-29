@@ -20,5 +20,9 @@ func homeFromEnv() cli.Home {
 	if vibest == "" {
 		vibest = filepath.Join(user, ".vibest")
 	}
-	return cli.Home{User: user, Vibest: vibest}
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if config == "" && user != "" {
+		config = filepath.Join(user, ".config")
+	}
+	return cli.Home{User: user, Vibest: vibest, Config: config}
 }

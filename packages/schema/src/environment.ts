@@ -61,6 +61,12 @@ export const loginAction = (environment: string) =>
 export const upgradeAction = (environment: string) =>
   `Update the side the message names (\`vibest upgrade\` here, \`vibest environment upgrade ${environment}\` there).`
 
+export const connectedAction = (environment: string) =>
+  `Run it again once vibest environment ls shows ${environment} as connected.`
+
+export const inFlightAction = (environment: string) =>
+  `The call may already have reached ${environment}. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`
+
 export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>()(
   "EnvironmentUnavailable",
   {
@@ -87,17 +93,10 @@ export class EnvironmentUnavailable extends GuidedError<EnvironmentUnavailable>(
       case "needs_upgrade":
         return { action: `Update ${e.environmentId} (\`vibest environment upgrade ${e.environmentId}\`).` }
       case "connecting":
-        return {
-          action: `Retry in a few seconds; ${e.environmentId} is connecting. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
-        }
       case "unreachable":
-        return {
-          action: `Retry once ${e.environmentId} is reachable. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
-        }
+        return { action: connectedAction(e.environmentId) }
       case "connected":
-        return {
-          action: `The call may already have reached ${e.environmentId}. Check its effect there before retrying a write; \`vibest ls\` shows each environment's status.`,
-        }
+        return { action: inFlightAction(e.environmentId) }
     }
   },
 ) {}
@@ -147,7 +146,7 @@ export class EnvironmentUpgradeFailed extends GuidedError<EnvironmentUpgradeFail
   "EnvironmentUpgradeFailed",
   { message: Schema.String },
   409,
-  () => ({ action: "Fix what the message names, then run `vibest environment upgrade` again." }),
+  () => ({ action: "" }),
 ) {}
 
 export class GuestNotFound extends GuidedError<GuestNotFound>()(
@@ -318,12 +317,11 @@ export const HelloInput = Schema.Struct({
 }).annotate({ identifier: "EnvironmentHelloInput" })
 
 export class NoProject extends GuidedError<NoProject>()("NoProject", { message: Schema.String }, 422, () => ({
-  action:
-    "Name the project or repositories the message asks for (`vibest run --project <id>` or `--with`), then run again; no session was started.",
+  action: "",
 })) {}
 
 export class NoCommit extends GuidedError<NoCommit>()("NoCommit", { message: Schema.String }, 422, () => ({
-  action: "Commit in the repository the message names, then run again; no session was started.",
+  action: "",
 })) {}
 
 export const PROMPT_MAX = 1024 * 1024

@@ -94,7 +94,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
       if (session === undefined || archived(session))
         return yield* new SessionNotFound({
           sessionId: id,
-          message: session === undefined ? `no session ${id}` : `${id} was archived`,
+          message: session === undefined ? `No session ${id} here` : `${id} was archived`,
         })
 
       if (session.parentSessionId === null && !(yield* sessionStore.startedByRemote(id)))
