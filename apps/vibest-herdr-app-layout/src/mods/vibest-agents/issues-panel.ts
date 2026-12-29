@@ -7,13 +7,13 @@ import { h_flex, Input, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { openOverlay } from "herdr"
 
-import { actionPill, chevron } from "../../shared/card.ts"
+import { actionPill, chevron, countedLabel, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, readableLine } from "../../shared/controls.ts"
-import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
-import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -215,16 +215,14 @@ const heading = (t: Theme, g: IssueGroup, ui: InspectorUi): Element => {
     .items_center()
     .rounded(RADIUS)
     .when(!board || g.folded, (el) => el.bg(t.hover))
-    .text_size(SECTION)
     .hover((s) => s.bg(hoverFill(t)))
     .cursor_pointer()
     .on_click((_, cx) => ui.toggleGroup(g.key, cx))
-    .when(!board, (el) => el.child(chevron(!g.folded).text_color(t.dim)))
-    .child(statusIcon(t, g.status))
-    .child(div().font_semibold().text_color(t.foreground).child(issueLabel(g.status)))
-    .child(readable("count", String(g.count)).text_size(META).text_color(t.dim))
+    .when(!board, (el) => el.child(iconPlace(chevron(!g.folded).text_color(t.dim))))
+    .child(iconPlace(statusIcon(t, g.status, INLINE_ICON)))
+    .child(countedLabel(t, issueLabel(g.status), String(g.count)))
     .when(board && !g.folded, (el) =>
-      el.child(div().flex_1()).child(svg(icon("eye")).size(CHROME_ICON).text_color(t.muted)),
+      el.child(div().flex_1()).child(svg(icon("eye")).size(INLINE_ICON).text_color(t.muted)),
     )
 }
 

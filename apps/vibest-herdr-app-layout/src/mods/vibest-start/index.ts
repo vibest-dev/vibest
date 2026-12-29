@@ -522,7 +522,9 @@ export default class Start extends View {
     const where = place === null ? "" : machine === null ? shortPath(place.directory, home()) : place.directory
 
     const toolbar = h_flex()
-      .gap(INLINE_GAP_TIGHT)
+      .ml(-CONTROL_INSET_X)
+      .flex_wrap()
+      .gap(INLINE_GAP)
       .items_center()
       .when(harnesses.length > 0, (el) =>
         el.child(this.harnessPicker(t, harnesses, chosen, place?.environmentId === this.feed.state.localEnvironmentId)),

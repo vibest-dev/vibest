@@ -3,7 +3,7 @@ import type { BranchOption, Diff, GroupKind } from "@vibest/state/changes"
 import { Checkbox, h_flex, h_resizable, Popover, resizable_panel, type TextareaState, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
-import { actionPill, chevron } from "../../shared/card.ts"
+import { actionPill, chevron, iconPlace } from "../../shared/card.ts"
 import { fileLine, lineCounts } from "../../shared/changed-file.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
@@ -191,7 +191,7 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
     listRow(`changes-group-${group.kind}`, controlName(folded ? "Expand" : "Collapse", group.title))
       .tooltip(group.title)
       .text_size(META)
-      .child(chevron(!folded).text_color(t.dim))
+      .child(iconPlace(chevron(!folded).text_color(t.dim)))
       .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
       .child(div().flex_none().text_color(t.dim).child(String(group.files.length)))
       .child(div().flex_1()),
@@ -203,7 +203,7 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
 const fileRow = (t: Theme, { kind, file: f }: FileRow): Element => {
   const row = listRow(`change-${kind}-${f.path}`, controlName("Show diff for", f.path))
     .tooltip(f.path)
-    .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
+    .child(iconPlace(div().text_size(META).text_color(statusColor(t, f.status)).child(f.status)))
 
   return fileLine(t, row, f.path, f.add, f.del)
 }

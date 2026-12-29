@@ -4,12 +4,12 @@ import { relativeTime } from "@vibest/state/vibest-model"
 import { Checkbox, h_flex, Input, type InputState, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { chevron } from "../../shared/card.ts"
+import { chevron, countedLabel, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { PULL_ICONS } from "../../shared/panel-icons.ts"
-import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
@@ -32,7 +32,7 @@ export const lineCounts = (t: Theme, additions: number, deletions: number): Elem
   h_flex()
     .flex_none()
     .gap(INLINE_GAP_TIGHT)
-    .text_size(BODY)
+    .text_size(META)
     .child(div().text_color(t.ansi2).child(`+${additions}`))
     .child(div().text_color(t.ansi1).child(`-${deletions}`))
 
@@ -95,7 +95,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
       ui.open(pull, event.click_count === 2)
       cx.notify()
     })
-    .child(div().w(CHROME_ICON).flex_none().child(pullIcon(t, pull.state)))
+    .child(iconPlace(pullIcon(t, pull.state)))
     .child(
       v_flex()
         .flex_1()
@@ -124,7 +124,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
       div()
         .flex_none()
         .min_w(36)
-        .text_size(BODY)
+        .text_size(META)
         .text_color(t.dim)
         .text_right()
         .child(relativeTime(pull.updatedAt, ui.now)),
@@ -140,14 +140,12 @@ const heading = (t: Theme, ui: PullListUi, group: PullGroup): Element =>
     .items_center()
     .rounded(RADIUS)
     .bg(t.hover)
-    .text_size(SECTION)
     .hover((s) => s.bg(hoverFill(t)))
     .cursor_pointer()
     .on_click((_, cx) => ui.toggleGroup(group.state, cx))
-    .child(chevron(!group.folded).text_color(t.dim))
-    .child(pullIcon(t, group.state))
-    .child(div().font_semibold().text_color(t.foreground).child(PULL_LABELS[group.state]))
-    .child(readable("count", group.count).text_size(META).text_color(t.dim))
+    .child(iconPlace(chevron(!group.folded).text_color(t.dim)))
+    .child(iconPlace(pullIcon(t, group.state)))
+    .child(countedLabel(t, PULL_LABELS[group.state], group.count))
 
 const menuBox = (t: Theme) =>
   v_flex()

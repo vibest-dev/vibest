@@ -21,6 +21,7 @@ import {
 } from "gpui-kit"
 import { appHome, checking, exec, nextCommand, openOverlay, readTextFile } from "herdr"
 
+import { iconPlace } from "../../shared/card.ts"
 import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { fileGlyph } from "../../shared/file-badge.ts"
@@ -520,10 +521,12 @@ export default class Files extends View {
       .text_color(muted ? t.dim : t.foreground)
       .child(
         dir
-          ? svg(icon(folder.open.has(path) ? "chevron-down" : "folder"))
-              .size(INLINE_ICON)
-              .flex_none()
-              .text_color(muted ? t.dim : t.muted)
+          ? iconPlace(
+              svg(icon(folder.open.has(path) ? "chevron-down" : "folder"))
+                .size(INLINE_ICON)
+                .flex_none()
+                .text_color(muted ? t.dim : t.muted),
+            )
           : fileGlyph(t, name),
       )
       .child(div().flex_1().min_w(0).truncate().child(name))
