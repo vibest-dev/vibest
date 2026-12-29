@@ -87,9 +87,7 @@
   inset: 0;
   border-radius: inherit;
   background: var(--agent-surface);
-  box-shadow:
-    var(--agent-edge),
-    var(--shadow-control);
+  box-shadow: var(--agent-edge), var(--shadow-control);
   transform: scale(0);
   opacity: 0;
   transition:
