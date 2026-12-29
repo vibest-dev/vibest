@@ -155,7 +155,9 @@ export const GetStarted = () => (
           <p className="or">Or paste this into the coding agent you already use, also in the Herdr app:</p>
           <CopyLine variant="outline">
             {"Read "}
-            <span>https://raw.githubusercontent.com/</span>
+            <span>https://</span>
+            <wbr />
+            <span>raw.githubusercontent.com/</span>
             <wbr />
             <span>vibest-dev/vibest/main/docs/</span>
             <wbr />

@@ -974,6 +974,12 @@ i.mail {
   animation: var(--was, none) 0.3s var(--at) both;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .work:is(.playing, .paused) .was {
+    display: none;
+  }
+}
+
 @keyframes was {
   to {
     opacity: 0;
