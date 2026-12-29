@@ -133,7 +133,7 @@
     {
       "t": 10.0,
       "type": "tap",
-      "key": "tab-file-:/work/build.log",
+      "key": "build.log",
       "wait_s": 2
     },
     {
