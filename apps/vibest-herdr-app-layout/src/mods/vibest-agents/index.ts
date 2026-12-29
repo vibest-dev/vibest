@@ -135,8 +135,12 @@ export default class Agents extends View {
   readEarlier(group: ProjectGroup, force: boolean): void {
     const members = group.members.filter((m) => mayRead(this.feed.state, this.feed.harnesses, m))
 
-    const liveSig = group.sessions.map((s) => `${sessionKey(s.session)}:${s.session.state}`).join(",")
-    const wanted = `${group.key} ${members.map(memberKeyOf).join(",")} ${liveSig}`
+    const liveIds = group.sessions
+      .map((s) => sessionKey(s.session))
+      .sort()
+      .join(",")
+
+    const wanted = `${group.key} ${members.map(memberKeyOf).sort().join(",")} ${liveIds}`
 
     if (!force && this.earlierRead === wanted) return
 
