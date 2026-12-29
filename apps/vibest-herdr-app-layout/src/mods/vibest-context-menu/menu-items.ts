@@ -1,4 +1,6 @@
 export {
+  agentRowContextItems,
+  type AgentRowInput,
   type ContextMenuAction,
   type ContextMenuActionItem,
   type ContextMenuItem,
@@ -16,6 +18,7 @@ export {
   type PanelTabContextTarget,
   type ProjectContextInput,
   projectContextItems,
+  type SoleSessionInput,
   type TopbarContextTab,
   type TerminalContextInput,
   terminalContextItems,

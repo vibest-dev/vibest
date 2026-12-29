@@ -123,7 +123,7 @@ const agentCard = (
   return card(t, id, `Open agent ${name}`, s.address ? () => peekSession(s) : null, isLight(t) ? t.foreground : t.muted)
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation()
-      openAgentRowMenu(s)
+      openAgentRowMenu(s, group, ui.changesTargetOf(s))
     })
     .ml(item.depth * DEPTH_INSET)
     .text_color(t.muted)

@@ -1,7 +1,6 @@
-import { isProjectTab } from "@vibest/state/project-space"
 import { v_flex } from "gpui-base"
 import { type AsyncContext, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
-import { closeOverlay, panes, props, terminals } from "herdr"
+import { closeOverlay, props, terminals, window } from "herdr"
 
 import { iconPlace } from "../../shared/card.ts"
 import { executeContextAction } from "../../shared/context-menu.ts"
@@ -34,13 +33,13 @@ const terminalMenu = (target: ContextMenuProps["target"]): readonly ContextMenuI
   if (!term) return []
 
   const parent = term.parent ? all.find((t) => t.address === term.parent) : undefined
-  const tab = panes().find((p) => p.pane === target?.pane)?.tab ?? null
 
   return terminalContextItems({
     terminal: term.address,
+    hasSelection: term.selection !== null,
     toProgram: term.labels?.["herdr.right-click"] === "program",
     parentName: parent ? parent.name || parent.address : null,
-    spaceTabId: tab !== null && !isProjectTab(tab) ? tab : null,
+    isMac: window()?.platform === "macos",
   })
 }
 
@@ -70,32 +69,36 @@ export default class VibestContextMenu extends View {
   }
 
   runItem(item: ContextMenuItem | undefined): void {
-    if (!item || item.kind !== "action") return
+    if (!item || item.kind !== "action" || item.disabled) return
 
     this.close()
     executeContextAction(item.action)
   }
 
   row(t: Theme, item: ContextMenuActionItem, index: number, hasIcons: boolean, subject?: string): Element {
-    const active = this.at === index
+    const enabled = !item.disabled
+    const active = enabled && this.at === index
 
-    return menuRow(t, `context-menu-${item.id}`, item.label, active, true, subject)
-      .on_hover((on, cx) => {
-        if (on) {
-          if (this.at === index) return
+    return menuRow(t, `context-menu-${item.id}`, item.label, active, enabled, subject)
+      .when(enabled, (el) =>
+        el
+          .on_hover((on, cx) => {
+            if (on) {
+              if (this.at === index) return
 
-          this.at = index
-          cx.notify()
+              this.at = index
+              cx.notify()
 
-          return
-        }
+              return
+            }
 
-        if (this.at !== index) return
+            if (this.at !== index) return
 
-        this.at = null
-        cx.notify()
-      })
-      .on_click(() => this.runItem(item))
+            this.at = null
+            cx.notify()
+          })
+          .on_click(() => this.runItem(item)),
+      )
       .when(hasIcons, (el) =>
         el.child(
           iconPlace(
@@ -103,7 +106,7 @@ export default class VibestContextMenu extends View {
               ? svg(icon(item.icon))
                   .size(INLINE_ICON)
                   .flex_none()
-                  .text_color(active ? t.foreground : t.muted)
+                  .text_color(!enabled ? t.dim : active ? t.foreground : t.muted)
               : div(),
           ),
         ),

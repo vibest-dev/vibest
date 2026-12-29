@@ -1,7 +1,6 @@
 import { confirmTitle, nameList } from "@vibest/state/confirm-text"
 import { isPinnedTab, PANEL_LABELS } from "@vibest/state/panel-tabs"
 import { agentTree, hasRepositories, type ProjectGroup } from "@vibest/state/project-groups"
-import { entryTabKey, isClosableEntry, projectTabList } from "@vibest/state/project-tabs"
 import {
   archiveNote,
   archivePrompt,
@@ -18,8 +17,9 @@ import {
   type VibestSession,
 } from "@vibest/state/vibest-model"
 import type { AsyncContext } from "gpui-kit"
-import { exec, notify, openOverlay, run, setShared, shared, spaces, terminals, window } from "herdr"
+import { exec, notify, openOverlay, panes, run, setShared, shared, spaces, terminals, window } from "herdr"
 
+import type { ChangesTarget } from "./changes-target.ts"
 import {
   agentRowContextItems,
   type AgentRowInput,
@@ -38,6 +38,7 @@ import {
 } from "./context-menu-items.ts"
 import { controlName, projectName } from "./control-name.ts"
 import { openMenu } from "./menu-overlay.ts"
+import { clearPanelFocus } from "./panel-focus.ts"
 import {
   closePanelItem,
   closeOtherPanelItems,
@@ -47,14 +48,13 @@ import {
   showPanelFile,
 } from "./panel-tabs.ts"
 import { isPinned } from "./pinned-terminals.ts"
-import { readProjectTabs } from "./project-tabs-store.ts"
 import {
   closeCurrentProjectTab,
+  openAgentTerminal,
   openSessionOrStart,
   openHandoff,
   requestNewAgent,
   requestNewTerminal,
-  showTabs,
   startProjectTask,
 } from "./session-ui.ts"
 import { archiveSession, stopSession, VibestdError } from "./vibest-source.ts"
@@ -79,32 +79,74 @@ const openContextMenu = (items: readonly ContextMenuItem[], subject: string): vo
   })
 }
 
-const sessionTerminal = (sessionId: string): AgentRowInput["terminal"] => {
-  const found = terminals().find((t) => t.labels?.["vibest.session"] === sessionId)
+const findSessionTerminal = (
+  all: ReturnType<typeof terminals>,
+  sessionId: string,
+  address: string | null = null,
+): ReturnType<typeof terminals>[number] | undefined =>
+  all.find((t) => (address !== null && t.address === address) || t.labels?.["vibest.session"] === sessionId)
 
-  return found ? { address: found.address, pinned: isPinned(found) } : null
-}
+const terminalEntry = (term: ReturnType<typeof terminals>[number] | undefined): AgentRowInput["terminal"] =>
+  term ? { address: term.address, pinned: isPinned(term) } : null
+
+const sessionTerminal = (sessionId: string): AgentRowInput["terminal"] =>
+  terminalEntry(findSessionTerminal(terminals(), sessionId))
 
 export const openProjectContextMenu = (group: ProjectGroup, loneAgent: SessionRow | null): void => {
-  const list = projectTabList(readProjectTabs(), group.key)
-  const closableCount = loneAgent ? 0 : list.entries.filter(isClosableEntry).length
   const isMac = window()?.platform === "macos"
 
-  const agent =
+  const soleSession =
     loneAgent === null
-      ? []
-      : topbarTabContextItems({ tab: loneAgent, spaceTabCount: 0, terminal: sessionTerminal(loneAgent.sessionId) })
+      ? null
+      : {
+          key: loneAgent.key,
+          environmentId: loneAgent.environmentId,
+          sessionId: loneAgent.sessionId,
+          running: loneAgent.entry.running,
+          closable: loneAgent.closable,
+          terminal: sessionTerminal(loneAgent.sessionId),
+        }
 
-  openContextMenu(projectContextItems({ group, closableCount, isMac, agent }), projectName(group))
+  openContextMenu(projectContextItems({ group, isMac, soleSession }), projectName(group))
 }
 
-export const openAgentRowMenu = (session: VibestSession): void => {
+export const openAgentRowMenu = (
+  session: VibestSession,
+  group?: ProjectGroup,
+  changesTarget: ChangesTarget | null = null,
+): void => {
   const { environmentId, sessionId, title } = session.session
-  const terminal = sessionTerminal(sessionId)
-
+  const all = terminals()
+  const term = findSessionTerminal(all, sessionId, session.address)
+  const terminal = terminalEntry(term)
+  const hasPlace = terminal !== null && panes().some((p) => p.terminal === terminal.address)
   const running = runningInHc(session) && !session.away
 
-  openContextMenu(agentRowContextItems({ environmentId, sessionId, running, terminal }), title || sessionId)
+  let parentName: string | null = null
+
+  if (session.parent !== null && hasPlace && term?.parent) {
+    const parentSession = group?.sessions.find(
+      (p) => p.session.environmentId === environmentId && p.session.sessionId === session.parent,
+    )
+
+    const parentTerm = all.find((t) => t.address === term.parent)
+
+    parentName = parentSession?.session.title || parentTerm?.name || parentTerm?.address || session.parent
+  }
+
+  openContextMenu(
+    agentRowContextItems({
+      projectKey: group?.key ?? "",
+      environmentId,
+      sessionId,
+      running,
+      terminal,
+      hasPlace,
+      changesTarget: session.parent !== null ? changesTarget : null,
+      parentName,
+    }),
+    title || sessionId,
+  )
 }
 
 export const openTopbarTabContextMenu = (tab: TopbarContextTab, title: string, spaceTabCount = 0): void => {
@@ -164,22 +206,40 @@ export const executeContextAction = (action: ContextMenuAction): void => {
     case "handoff-session":
       return openHandoff(action.session)
 
-    case "open-space":
-      showTabs()
-      run("space.new", { folder: action.directory, machine: action.machine })
+    case "peek-session":
+      clearPanelFocus()
+      run("terminal.peek", { terminal: action.terminal })
 
       return
 
     case "start-task":
     case "start-agent":
     case "start-terminal":
+    case "open-session":
     case "stop-session":
     case "archive-session":
     case "copy-text":
     case "open-finder":
     case "close-project-tab":
-    case "close-other-project-tabs":
       queueContextAction(action)
+
+      return
+
+    case "terminal-copy":
+      run("pane.focus", { terminal: action.terminal })
+      run("terminal.copy")
+
+      return
+
+    case "terminal-paste":
+      run("pane.focus", { terminal: action.terminal })
+      run("terminal.paste")
+
+      return
+
+    case "terminal-select-all":
+      run("pane.focus", { terminal: action.terminal })
+      run("terminal.select_all", { terminal: action.terminal })
 
       return
 
@@ -235,7 +295,7 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
 
     case "show-panel-changes":
-      showPanelChanges()
+      showPanelChanges(action.target)
 
       return
 
@@ -461,21 +521,19 @@ export const processContextAction = (
       return
     }
 
+    case "open-session": {
+      const group = groups.find((g) => g.key === action.projectKey)
+      const session = sessions.find((s) => sameSession(s.session, action.session))
+
+      if (group && session) openAgentTerminal(group, session, action.hasPlace, cx)
+
+      return
+    }
+
     case "close-project-tab":
       closeCurrentProjectTab(action.projectKey, action.tabKey, groups, sessions, cx)
 
       return
-
-    case "close-other-project-tabs": {
-      const list = projectTabList(readProjectTabs(), action.projectKey)
-      const closable = list.entries.filter((entry) => isClosableEntry(entry) && entryTabKey(entry) !== action.keepKey)
-
-      for (const entry of closable) {
-        closeCurrentProjectTab(action.projectKey, entryTabKey(entry), groups, sessions, cx)
-      }
-
-      return
-    }
 
     default:
       return
