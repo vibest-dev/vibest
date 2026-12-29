@@ -4,7 +4,7 @@
 //! exactly, as Ghostty does. Font glyphs for these rarely span the whole
 //! cell, so tables get gaps between rows and block art gets seams.
 
-use rune::{Color, LineCap, Shape, ShapeGradient};
+use rune::{Color, LineCap, LineJoin, Shape, ShapeGradient, StrokeStyle};
 
 /// Per direction (up, right, down, left): 0 none, 1 light, 2 heavy, 3 double.
 fn lines(c: char) -> Option<[u8; 4]> {
@@ -327,7 +327,7 @@ fn paint_part(shape: &mut Shape, c: char, cell: Place, color: Color) {
                 let (sin, cos) = (i as f32 / 32.0 * std::f32::consts::TAU).sin_cos();
                 [cx + join * cos, cy + join * sin]
             });
-            drawn.stroke_with(circle.collect::<Vec<_>>(), true, stroke, LineCap::Butt, color)
+            curve(drawn, circle.collect(), true, stroke, color)
         };
         return;
     }
@@ -346,7 +346,7 @@ fn paint_part(shape: &mut Shape, c: char, cell: Place, color: Color) {
             [cx + sx * r, cy],
         );
         path.push([ex, cy]);
-        *shape = std::mem::take(shape).stroke_with(path, false, x1 - x0, LineCap::Butt, color);
+        *shape = curve(std::mem::take(shape), path, false, x1 - x0, color);
         return;
     }
     if let Some((n, heavy, horizontal)) = dashes(c) {
@@ -426,6 +426,12 @@ fn line_width(cell: Place) -> f32 {
     (cell.w / 8.0).round().max(1.0 / cell.scale)
 }
 
+/// A line along a path of short pieces, drawn as one: Rune's plain stroke is pale where every piece has soft ends.
+pub(crate) fn curve(shape: Shape, path: Vec<[f32; 2]>, closed: bool, width: f32, color: Color) -> Shape {
+    let whole = StrokeStyle::new().with_cap(LineCap::Butt).with_join(LineJoin::Miter);
+    shape.stroke_styled(path, closed, width, whole, color)
+}
+
 /// Goes on from the last point of a path along a cubic curve.
 fn curve_to(path: &mut Vec<[f32; 2]>, a: [f32; 2], b: [f32; 2], to: [f32; 2]) {
     let Some(&from) = path.last() else { return };
@@ -477,7 +483,7 @@ fn powerline(shape: Shape, c: char, cell: Place, color: Color) -> Shape {
     if solid {
         shape.fill(path, color)
     } else {
-        shape.stroke_with(path, false, line_width(cell), LineCap::Butt, color)
+        curve(shape, path, false, line_width(cell), color)
     }
 }
 

@@ -9,13 +9,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::text::MeasuredGlyphRun;
-use rune::{Color, GridRow, LineCap, Shape, Span, TextStyle};
+use rune::{Color, GridRow, Shape, Span, TextStyle};
 use rune_font::{FontRef, GlyphId, GlyphScratch, OutlineSink};
 use vibest_terminal::bidi::{bidi_row, bidi_shaping_order};
 use vibest_terminal::vt::{Cell, Rgb, Underline};
 
 use crate::metrics::{Loaded, Metrics};
-use crate::sprites::{Place, is_sprite, paint};
+use crate::sprites::{Place, curve, is_sprite, paint};
 
 /// The rows of the last frame, and what they were drawn with.
 #[derive(Default)]
@@ -193,7 +193,7 @@ fn underline(shape: Shape, kind: Underline, x: f32, w: f32, metrics: &Metrics, c
                 let wave = (at / (9.0 * thick) * std::f32::consts::TAU).sin();
                 [x + at, middle + 0.8 * thick * wave]
             });
-            shape.stroke_with(points.collect::<Vec<_>>(), false, thick, LineCap::Butt, color)
+            curve(shape, points.collect(), false, thick, color)
         }
         Underline::Dotted => {
             // Dots wider than the line and about a dot apart, at least one a cell, as Ghostty draws them.
