@@ -108,11 +108,18 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const watched = useIsFocused() && appOpen
   const archived = session.state === "archived"
 
+  const hasRemote = useLive(
+    ({ projects }) =>
+      projects
+        .find((each) => each.environmentId === environmentId && each.project.projectId === session.projectId)
+        ?.project.repositories.some(({ identity }) => identity !== null) ?? false,
+  )
+
   const conversation = useConversation({ sessionId, environmentId }, status, {
     above,
     watched,
     connected,
-    unpublished: agent.published === false && !archived,
+    unpublished: hasRemote && agent.published === false && !archived,
   })
 
   const { rows, open, toggle, newest, transcript, failed, tooOld, unsupported, loadOlder } = conversation

@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api, SendRequest } from "@vibest/app-api/api"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE } from "@vibest/app-api/demo"
@@ -654,6 +654,34 @@ describe("the conversation of an agent", () => {
     await user.click(await button(PUBLISH))
     expect(screen.queryByRole("button", { name: PUBLISH })).toBeNull()
     expect(await screen.findByText(`Done: ${PUBLISH}`, undefined, SOON)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: PUBLISH })).toBeNull()
+  })
+
+  it("hides Commit, push and open a pull request when the project has no remote", async () => {
+    const app = open(DEMO.chats.long)
+
+    await button(PUBLISH)
+
+    const [mini] = app.fleet.members
+    const state = mini!.live.getSnapshot()
+
+    act(() => {
+      mini!.live.set({
+        ...state,
+        projects: state.projects.map((each) =>
+          each.project.projectId === DEMO.shop
+            ? {
+                ...each,
+                project: {
+                  ...each.project,
+                  repositories: each.project.repositories.map((repo) => ({ ...repo, identity: null })),
+                },
+              }
+            : each,
+        ),
+      })
+    })
+
     expect(screen.queryByRole("button", { name: PUBLISH })).toBeNull()
   })
 

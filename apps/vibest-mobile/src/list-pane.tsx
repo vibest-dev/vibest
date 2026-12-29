@@ -115,7 +115,11 @@ export function ListPane() {
 
   const tab = TABS.find((each) => each.route === route) ?? TABS[0]
   const { List } = tab
-  const showSearch = tab.search !== null && (tab.route !== "projects" || groups.length > 1)
+
+  const showSearch =
+    tab.search !== null &&
+    (tab.route !== "(home)" || home.all.length > 1) &&
+    (tab.route !== "projects" || groups.length > 1)
 
   return (
     <View

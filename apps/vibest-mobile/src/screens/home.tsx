@@ -86,7 +86,8 @@ export function HomeScreen() {
   const router = useRouter()
   const refresh = useRefresh("lists", "attention")
   const now = useNow()
-  const query = useSearch("Search by name")
+  const { home } = useHome()
+  const query = useSearch("Search by name", home.all.length > 1)
   const start = () => router.push(newAgentHref())
 
   return (

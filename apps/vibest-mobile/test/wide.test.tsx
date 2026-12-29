@@ -1,6 +1,6 @@
 import { cleanup, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
+import { DEMO, DEMO_LAPTOP, DEMO_MACHINE } from "@vibest/app-api/demo"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { ListPane } from "../src/list-pane.tsx"
@@ -114,5 +114,18 @@ describe("the list beside a page", () => {
     expect(await screen.findByText(/^\d+ need you$/)).toBeTruthy()
     expect(screen.getByText(/^\d+ working/)).toBeTruthy()
     expect(screen.queryByText("Where should the nightly backups go?")).toBeNull()
+  })
+
+  it("hides search in the list when Agents or Projects has only one item", async () => {
+    const app = mount({}, DEMO_LAPTOP)
+
+    mounted.push(app)
+    app.show(PANE)
+    await screen.findByText("Sync conflicts")
+    expect(screen.queryByLabelText("Search by name")).toBeNull()
+
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Projects" }))
+    await screen.findByTestId("project-notes")
+    expect(screen.queryByLabelText("Search projects")).toBeNull()
   })
 })
