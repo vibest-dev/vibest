@@ -1,0 +1,8 @@
+name: Mac probe
+on: { push: { branches: [walk/mac-probe] } }
+jobs:
+  probe:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy: { fail-fast: false, matrix: { os: [macos-latest, macos-26, macos-15, macos-14] } }
+    steps: [ { run: "sw_vers; uname -m" } ]
