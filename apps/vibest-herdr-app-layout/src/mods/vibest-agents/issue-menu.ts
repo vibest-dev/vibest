@@ -14,7 +14,6 @@ import { startWithTask } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
 import {
-  CONTROL_INSET_X,
   HEADING_HEIGHT,
   INLINE_GAP_TIGHT,
   RADIUS,
