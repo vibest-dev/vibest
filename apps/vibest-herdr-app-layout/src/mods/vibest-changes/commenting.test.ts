@@ -3,19 +3,20 @@ import { expect, it } from "vitest"
 import { Commenting } from "./commenting.ts"
 
 const textarea = () => {
-  const changed: (() => void)[] = []
+  const changed: ((e: Record<string, never>, cx: { notify: () => void }) => void)[] = []
   let text = ""
 
   return {
     set_auto_grow: () => {},
     focus: () => {},
-    on: (event: string, handler: () => void) => {
+    release: () => {},
+    on: (event: string, handler: (e: Record<string, never>, cx: { notify: () => void }) => void) => {
       if (event === "change") changed.push(handler)
     },
     value: () => text,
     set_value: (value: string) => {
       text = value
-      changed.forEach((handler) => handler())
+      changed.forEach((handler) => handler({}, { notify: () => {} }))
     },
   }
 }

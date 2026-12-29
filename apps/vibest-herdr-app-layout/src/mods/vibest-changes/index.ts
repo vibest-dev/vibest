@@ -35,7 +35,7 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, notify, panes, readTextFile, watchFolder } from "herdr"
 
 import { applyChangesSignal, type ChangesTarget, resolveChangesPlace } from "../../shared/changes-target.ts"
-import type { CommentsUi } from "../../shared/comments-ui.ts"
+import { commentCard, type CommentsUi } from "../../shared/comments-ui.ts"
 import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
 import { commitRange, git, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
@@ -153,7 +153,9 @@ export default class Changes extends View {
     })
     this.message.on("focus", () => this.typing(true))
     this.message.on("blur", () => this.typing(false))
-    this.commenting = new Commenting((on) => this.typing(on))
+    this.commenting = new Commenting(TextareaState.new({ placeholder: "What is wrong here?", rows: 2 }), (on) =>
+      this.typing(on),
+    )
 
     if (checking()) return
 
@@ -751,6 +753,11 @@ export default class Changes extends View {
 
     const t = themeColors()
     const comments = this.commentsUi()
+    const rawMarks = this.commenting.marks()
+
+    const noteElements = new Map(
+      [...rawMarks.notes].map(([row, items]) => [row, items.map((item) => commentCard(t, item, false, comments))]),
+    )
 
     return changesView(t, {
       list: listRoom(this.fold.width),
@@ -770,7 +777,8 @@ export default class Changes extends View {
       isSeen: (row) => this.commenting.isSeen(selection(row)),
       toggleSeen: (cx) => this.toggleSeen(cx),
       lines: {
-        ...this.commenting.marks(t, comments),
+        marked: rawMarks.marked,
+        notes: noteElements,
         press: (index, cx) => {
           this.commenting.press(index)
           cx.notify()

@@ -14,7 +14,7 @@ import { fileName, type PanelFile } from "@vibest/state/panel-file"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { VibestSession, VibestState } from "@vibest/state/vibest-model"
-import { Editor, type EditorState, h_flex, type TextViewSelection, v_flex } from "gpui-base"
+import { Editor, type EditorState, h_flex, TextareaState, type TextViewSelection, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, image, type MouseButtonEvent } from "gpui-kit"
 import { appHome, checking, exec, notify, openOverlay, readTextFile } from "herdr"
 
@@ -100,7 +100,7 @@ export class DocViewer {
   init(cx: AsyncContext, onFocus: (focused: boolean) => void): void {
     this.cx = cx
     this.reviews?.release()
-    this.reviews = new ReviewController((on) => {
+    this.reviews = new ReviewController(TextareaState.new({ placeholder: "What is wrong here?", rows: 2 }), (on) => {
       this.commentFocused = on
       onFocus(on || this.editorFocused)
     })
@@ -317,9 +317,9 @@ export class DocViewer {
     if (!this.reviews) return []
 
     const { comments, writing } = this.reviews.review
-    const base = (t.accent ?? t.ansi4).slice(0, 7)
-    const savedColor = `${base}24`
-    const activeColor = `${base}48`
+    const base = (t.accent ?? t.ansi4).slice(1, 7)
+    const savedColor = `#${base}24` as const
+    const activeColor = `#${base}48` as const
     const writingId = writing?.id ?? null
     const highlights: MarkdownHighlight[] = []
 
