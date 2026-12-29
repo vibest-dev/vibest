@@ -1,17 +1,29 @@
 import { Forbidden } from "@vibest/schema/error"
-import { FileNotFound, Files as FilesSchema } from "@vibest/schema/files"
+import { DirectoryNotFound, DirectoryUnreadable, FileNotFound, Files as FilesSchema } from "@vibest/schema/files"
 import { type PageRequest, type Paged, pageOf } from "@vibest/schema/page"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Option, Path, type PlatformError, Stream } from "effect"
+import { Config, Context, Effect, FileSystem, Layer, Option, Path, type PlatformError, Stream } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 
 export * as Files from "./files.ts"
 
+const DIRECTORY_CONCURRENCY = 16
+
+const nameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" })
+
+const compareNames = (a: string, b: string) => nameOrder.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0)
+
 export interface Opened {
   readonly size: number
   readonly modifiedAt: number | undefined
   readonly stream: (offset: number, length: number) => Stream.Stream<Uint8Array, PlatformError.PlatformError>
+}
+
+export interface DirectoryListing {
+  readonly data: ReadonlyArray<FilesSchema.DirectoryEntry>
+  readonly directory: string
+  readonly userHome: string
 }
 
 export interface Interface {
@@ -21,6 +33,9 @@ export interface Interface {
     input: FilesSchema.Find,
     page: PageRequest,
   ) => Effect.Effect<Paged<FilesSchema.Entry>>
+  readonly listDirectories: (
+    directory?: string,
+  ) => Effect.Effect<DirectoryListing, DirectoryNotFound | DirectoryUnreadable>
 }
 
 const ENTRY_TYPES: Partial<Record<FileSystem.File.Type, FilesSchema.Entry["type"]>> = {
@@ -35,6 +50,10 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+    const rawHome = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
+
+    const userHome =
+      rawHome === "" ? "" : yield* fs.realPath(rawHome).pipe(Effect.orElseSucceed(() => path.resolve(rawHome)))
 
     const inside = (root: string, target: string) => {
       const relative = path.relative(root, target)
@@ -50,6 +69,17 @@ export const layer = Layer.effect(
         Effect.catchReason("PlatformError", "NotFound", () => Effect.fail(new FileNotFound({ path: file }))),
         Effect.catchTag("PlatformError", (e) => Effect.die(e)),
       )
+
+    const isFolder = (directory: string, entry: FileSystem.DirectoryEntry) => {
+      if (entry.type === "Directory") return Effect.succeed(true)
+
+      if (entry.type !== "SymbolicLink" && entry.type !== "Unknown") return Effect.succeed(false)
+
+      return fs.stat(path.join(directory, entry.name)).pipe(
+        Effect.map((info) => info.type === "Directory"),
+        Effect.orElseSucceed(() => false),
+      )
+    }
 
     return Service.of({
       read: Effect.fn("Files.read")(function* (directory, file) {
@@ -106,6 +136,45 @@ export const layer = Layer.effect(
         }
 
         return pageOf(found, page.limit, (entry) => [entry.path])
+      }),
+      listDirectories: Effect.fn("Files.listDirectories")(function* (directory) {
+        const target = directory === undefined ? userHome : path.resolve(directory)
+
+        if (target === "") return yield* new DirectoryNotFound({ directory: "" })
+
+        const entries = yield* fs.readDirectoryEntries(target).pipe(
+          Effect.catchReason("PlatformError", "NotFound", () =>
+            Effect.fail(new DirectoryNotFound({ directory: target })),
+          ),
+          Effect.catchReason("PlatformError", "BadResource", () =>
+            Effect.fail(new DirectoryNotFound({ directory: target })),
+          ),
+          Effect.catchReason("PlatformError", "PermissionDenied", () =>
+            Effect.fail(new DirectoryUnreadable({ directory: target })),
+          ),
+          Effect.catchTag("PlatformError", (e) => Effect.die(e)),
+        )
+
+        const inspected = yield* Effect.forEach(
+          entries,
+          (entry) =>
+            Effect.gen(function* () {
+              if (!(yield* isFolder(target, entry))) return undefined
+
+              const repository = yield* fs
+                .exists(path.join(target, entry.name, ".git"))
+                .pipe(Effect.orElseSucceed(() => false))
+
+              return { name: entry.name, repository } satisfies FilesSchema.DirectoryEntry
+            }),
+          { concurrency: DIRECTORY_CONCURRENCY },
+        )
+
+        const data = inspected
+          .flatMap((entry) => (entry === undefined ? [] : [entry]))
+          .toSorted((a, b) => compareNames(a.name, b.name))
+
+        return { data, directory: target, userHome }
       }),
     })
   }),

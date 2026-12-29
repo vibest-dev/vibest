@@ -15,7 +15,7 @@ import { menuHeading, menuHint, menuLabel, menuRow, menuSeparator, menuSurface }
 import { noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { NO_AGENT_REMOTE } from "../../shared/no-agent.ts"
 import { showTabs, type StartPlace } from "../../shared/session-ui.ts"
-import { META } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CLEAR, CONTROL_INSET_X, RADIUS } from "../../shared/tokens.ts"
 import { SharedVibestState } from "../../shared/vibest-source.ts"
@@ -360,7 +360,7 @@ export default class VibestNewMenu extends View {
                 .flex_none()
                 .text_color(active || hovered ? t.foreground : t.dim),
             )
-            .child(div().min_w(0).truncate().text_size(META).child(environmentName(place)))
+            .child(div().min_w(0).truncate().text_size(BODY).font_medium().child(environmentName(place)))
         }),
       )
   }
@@ -424,8 +424,8 @@ export default class VibestNewMenu extends View {
               div()
                 .px(CONTROL_INSET_X)
                 .py(6)
-                .text_size(META)
-                .text_color(this.error ? t.blocked : t.dim)
+                .text_size(BODY)
+                .text_color(this.error ? t.blocked : t.muted)
                 .child(statusLine),
             ),
           ),
@@ -561,8 +561,8 @@ export default class VibestNewMenu extends View {
               div()
                 .px(CONTROL_INSET_X)
                 .py(6)
-                .text_size(META)
-                .text_color(listed.failed ? t.blocked : t.dim)
+                .text_size(BODY)
+                .text_color(listed.failed ? t.blocked : t.muted)
                 .child(statusLine),
             ),
           ),

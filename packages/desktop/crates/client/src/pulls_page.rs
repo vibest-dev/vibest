@@ -171,6 +171,21 @@ struct Shown {
     pull: Option<Pull>,
 }
 
+impl Shown {
+    /// Whether this asks GitHub about the same project, repositories, and pull request,
+    /// ignoring `GitHub.owners`, which changes with every live session in the project.
+    fn same_target(&self, other: &Self) -> bool {
+        self.pull == other.pull
+            && match (&self.project, &other.project) {
+                (None, None) => true,
+                (Some((a_id, a)), Some((b_id, b))) => {
+                    a_id == b_id && a.on == b.on && a.root == b.root && a.repositories == b.repositories
+                }
+                _ => false,
+            }
+    }
+}
+
 /// What GitHub has in one connection.
 type Listed = (Connection, Vec<PullRow>, Loaded);
 
@@ -251,7 +266,10 @@ fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
 impl PullsPage {
     fn is_behind(&self, wanted: Option<&Shown>, watch: PullsWatch) -> bool {
         match wanted {
-            Some(shown) => self.watching != Some(watch) || self.shown != *shown,
+            Some(shown) => match watch {
+                PullsWatch::Once(_) => self.watching != Some(watch) || !self.shown.same_target(shown),
+                PullsWatch::Live => self.watching != Some(watch) || self.shown != *shown,
+            },
             None => self.watching.is_some(),
         }
     }
@@ -353,7 +371,7 @@ impl PullsPage {
             }
             return;
         };
-        let shown_changed = self.shown != shown;
+        let target_changed = !self.shown.same_target(&shown);
         self.shown = shown;
         if was.is_none() && self.shown.project.is_none() {
             // The person may have added a remote since.
@@ -368,7 +386,7 @@ impl PullsPage {
                 if matches!(self.asking, Some(Asking::Resting(_))) {
                     self.asking = None;
                 }
-                if self.asking.is_none() && (was != Some(watch) || shown_changed) {
+                if self.asking.is_none() && (was != Some(watch) || target_changed) {
                     self.ask(store);
                 }
             }

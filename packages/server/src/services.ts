@@ -30,6 +30,7 @@ import { ProjectArchive } from "@vibest/core/project/archive"
 import { ProjectRefresh } from "@vibest/core/project/refresh"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
+import { ProjectSuggestions } from "@vibest/core/project/suggestions"
 import { Credential } from "@vibest/core/provider/credential"
 import { Generate } from "@vibest/core/provider/generate"
 import { Provider } from "@vibest/core/provider/provider"
@@ -112,6 +113,7 @@ export const services = LayerNode.group([
   Generate.node,
   ProjectArchive.node,
   ProjectRefresh.node,
+  ProjectSuggestions.node,
   IssueStore.node,
   AttentionStore.node,
   AttentionUi.node,

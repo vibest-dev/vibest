@@ -5,7 +5,7 @@ import { v_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
 import type { Selected } from "../../shared/session-ui.ts"
-import { META } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { PANEL_INSET, ROW_HEIGHT } from "../../shared/tokens.ts"
 import { agentsBody } from "./agents-panel.ts"
@@ -38,7 +38,7 @@ const inspectorBody = (
 }
 
 const panelNote = (t: Theme, note: string): Element =>
-  div().h(ROW_HEIGHT).px(PANEL_INSET).flex_none().truncate().text_size(META).text_color(t.dim).child(note)
+  div().h(ROW_HEIGHT).px(PANEL_INSET).flex_none().truncate().text_size(BODY).text_color(t.muted).child(note)
 
 export const inspectorView = (
   t: Theme,

@@ -106,7 +106,7 @@ pub struct Page {
     is_away: bool,
     /// Something arrived there since.
     has_new: bool,
-    pub(crate) to_last_reply: bool,
+    pub(crate) to_last_reply: Option<u64>,
 }
 
 pub fn register(app: &mut Builder) {

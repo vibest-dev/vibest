@@ -307,35 +307,32 @@ export class OverviewAttention {
     const openLink = (() => {
       if (!isOpen || disconnected) return null
 
-      if ("agent" in item) {
-        if (this.isBeside(item.agent.session) || !item.agent.address) return null
-
-        return button(`attention-open-${id}`, "Open session")
-          .text_size(META)
+      const openButton = (buttonId: string, open: (cx: Context) => void) =>
+        button(buttonId, "Open session")
+          .text_size(BODY)
+          .font_medium()
           .text_color(t.muted)
           .hover((el) => el.text_color(t.foreground))
           .cursor_pointer()
           .on_click((_e, cx) => {
             cx.stop_propagation()
-            openSessionOrStart(group, { session: item.agent, environmentId: item.environmentId, fresh: false }, cx)
+            open(cx)
           })
           .child("Open session")
+
+      if ("agent" in item) {
+        if (this.isBeside(item.agent.session) || !item.agent.address) return null
+
+        return openButton(`attention-open-${id}`, (cx) =>
+          openSessionOrStart(group, { session: item.agent, environmentId: item.environmentId, fresh: false }, cx),
+        )
       }
 
       if (!info?.target?.session || this.isBeside(info.target.session.session)) return null
 
       const target = info.target
 
-      return button(`attention-open-${item.attentionId}`, "Open session")
-        .text_size(META)
-        .text_color(t.muted)
-        .hover((el) => el.text_color(t.foreground))
-        .cursor_pointer()
-        .on_click((_e, cx) => {
-          cx.stop_propagation()
-          openSessionOrStart(group, target, cx)
-        })
-        .child("Open session")
+      return openButton(`attention-open-${item.attentionId}`, (cx) => openSessionOrStart(group, target, cx))
     })()
 
     const issueLink =

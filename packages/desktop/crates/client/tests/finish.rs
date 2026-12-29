@@ -253,7 +253,9 @@ async fn the_open_pull_requests_are_shown_also_when_github_does_not_answer_for_t
 #[tokio::test]
 async fn overview_reads_pulls_once_without_a_timer_and_again_only_on_change_or_return() {
     let opens = Arc::new(AtomicUsize::new(0));
+    let worktrees = Arc::new(AtomicUsize::new(0));
     let count = opens.clone();
+    let tree_count = worktrees.clone();
     let exec = Exec::fake(move |command| {
         if asks(command, "states: OPEN") {
             count.fetch_add(1, Ordering::Relaxed);
@@ -262,12 +264,14 @@ async fn overview_reads_pulls_once_without_a_timer_and_again_only_on_change_or_r
                 "mergeable": "MERGEABLE", "reviewDecision": null, "commits": { "nodes": [] } });
             replied(&json!({ "pullRequests": { "totalCount": 1, "nodes": [pull] } }))
         } else if is(command, "worktree") {
+            tree_count.fetch_add(1, Ordering::Relaxed);
             tree()
         } else {
             replied(&json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))
         }
     });
-    let (mut store, woken) = store_running(&vibestd(), exec).await;
+    let vibestd = vibestd();
+    let (mut store, woken) = store_running(&vibestd, exec).await;
     store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
     assert_eq!(
         store.review_pulls_key(),
@@ -289,19 +293,72 @@ async fn overview_reads_pulls_once_without_a_timer_and_again_only_on_change_or_r
     }
 
     finish!(PullsWatch::Once(1));
-    assert_eq!(opens.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        (opens.load(Ordering::Relaxed), worktrees.load(Ordering::Relaxed)),
+        (1, 1)
+    );
     assert!(!pulls.is_resting(), "Overview never starts a refresh timer");
     assert!(!pulls.has_news(&store, Some(&tab), PullsWatch::Once(1)));
 
+    // Unrelated live session activity changes GitHub.owners, which must not trigger another read.
+    let owners_before = store.project_place().unwrap().place.owners;
+    vibestd.say(&[json!({
+        "type": "session.updated",
+        "eventId": "evt_000000000098FixtureFixture",
+        "createdAt": 1800000001000i64,
+        "environmentId": LOCAL,
+        "data": {
+            "session": {
+                "environmentId": LOCAL,
+                "sessionId": ID,
+                "projectId": "prj_2ab7c0000001ShopShopShopSh",
+                "parentSessionId": null,
+                "title": "Fix the retry test (renamed)",
+                "agent": "general",
+                "harness": "claude",
+                "provider": null,
+                "model": "claude-opus-5-6",
+                "variant": "high",
+                "runtime": "hc",
+                "directory": SHOP,
+                "terminal": { "runtime": "hc", "target": { "address": "t1" } },
+                "to": [],
+                "task": null,
+                "execution": null,
+                "state": "running",
+                "createdAt": 1799996400000i64,
+                "activeAt": 1800000001000i64
+            }
+        }
+    })]);
+    until(&woken, || {
+        store.poll();
+        store.project_place().unwrap().place.owners != owners_before
+    })
+    .await;
+    assert!(!pulls.has_news(&store, Some(&tab), PullsWatch::Once(1)));
+    pulls.poll(&store, Some(&tab), PullsWatch::Once(1));
+    assert_eq!(
+        (opens.load(Ordering::Relaxed), worktrees.load(Ordering::Relaxed)),
+        (1, 1)
+    );
+    assert!(!pulls.is_resting());
+
     // Rows changed: read once again, still no timer.
     finish!(PullsWatch::Once(2));
-    assert_eq!(opens.load(Ordering::Relaxed), 2);
+    assert_eq!(
+        (opens.load(Ordering::Relaxed), worktrees.load(Ordering::Relaxed)),
+        (2, 2)
+    );
     assert!(!pulls.is_resting());
 
     // Leave Overview, then come back with the same rows: read once on return, still no timer.
     pulls.poll(&store, None, PullsWatch::Once(2));
     assert!(!pulls.is_resting());
     finish!(PullsWatch::Once(2));
-    assert_eq!(opens.load(Ordering::Relaxed), 3);
+    assert_eq!(
+        (opens.load(Ordering::Relaxed), worktrees.load(Ordering::Relaxed)),
+        (3, 3)
+    );
     assert!(!pulls.is_resting());
 }

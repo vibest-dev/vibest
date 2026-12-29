@@ -5,7 +5,7 @@ import type { Element } from "gpui-kit"
 
 import { button, readable } from "../../shared/controls.ts"
 import { markdownView } from "../../shared/file-editor.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { PANEL_INSET } from "../../shared/tokens.ts"
 import { noProject, paneText } from "./panel-parts.ts"
@@ -21,7 +21,7 @@ export const notesBody = (t: Theme, member: ProjectMember | null, bundle: Projec
       .min_h(0)
       .when(bundle.loadFailed, (el) =>
         el.child(
-          readable("notes-failed", LOAD_FAILED).px(PANEL_INSET).pt(PANEL_INSET).text_size(META).text_color(t.dim),
+          readable("notes-failed", LOAD_FAILED).px(PANEL_INSET).pt(PANEL_INSET).text_size(BODY).text_color(t.muted),
         ),
       )
       .child(

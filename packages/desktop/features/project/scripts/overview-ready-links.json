@@ -209,11 +209,54 @@
       "memory": "/home/me/shop/memory",
       "artifacts": "/home/me/shop/artifacts"
     },
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/message": {
+      "data": [
+        {
+          "id": "d1:100",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999760000,
+            "executionId": 1
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Delivery rates are ready."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": null,
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/form": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/context/usage": {
+      "data": {
+        "window": {
+          "measured": 10000,
+          "limit": 200000
+        }
+      }
+    },
     "GET /api/experimental/session/ses_000000000002FixtureFixture/message": {
       "data": [
         {
-          "id": "m2:200",
-          "role": "assistant",
+          "id": "idle:2",
+          "role": "system",
           "metadata": {
             "harness": "pi",
             "time": 1799999280000,
@@ -221,8 +264,32 @@
           },
           "parts": [
             {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999100000,
+                "endedAt": 1799999280000,
+                "files": [],
+                "commands": {
+                  "total": 0,
+                  "failed": 0
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "m2:200",
+          "role": "assistant",
+          "metadata": {
+            "harness": "pi",
+            "time": 1799999279000,
+            "executionId": 2
+          },
+          "parts": [
+            {
               "type": "text",
-              "text": "Discounts now come off before free delivery is counted. A cart of €27 with a €5 code pays for its delivery again."
+              "text": "Checked every cart rule:\n\n- case 1\n- case 2\n- case 3\n- case 4\n- case 5\n- case 6\n- case 7\n- case 8\n- case 9\n- case 10\n- case 11\n- case 12\n- case 13\n- case 14\n- case 15\n- case 16\n- case 17\n- case 18\n- case 19\n- case 20\n- case 21\n- case 22\n- case 23\n- case 24\n- case 25\n- case 26\n- case 27\n- case 28\n- case 29\n- case 30\n\nDiscounts now come off before free delivery is counted. A cart of €27 with a €5 code pays for its delivery again."
             }
           ]
         },
@@ -285,7 +352,7 @@
         }
       ],
       "cursor": {
-        "previous": null,
+        "previous": "newer:m2:200",
         "next": null
       }
     },
@@ -312,6 +379,9 @@
     "GET /api/harness/pi/model": {
       "data": []
     },
+    "POST /api/session/ses_000000000002FixtureFixture/send": {
+      "sessionId": "ses_000000000002FixtureFixture"
+    },
     "POST /api/session/ses_000000000002FixtureFixture/mark-seen": {
       "sessionId": "ses_000000000002FixtureFixture"
     },
@@ -321,6 +391,163 @@
     "POST /api/session/ses_000000000004FixtureFixture/mark-seen": {
       "sessionId": "ses_000000000004FixtureFixture"
     }
+  },
+  "after": {
+    "POST /api/session/ses_000000000002FixtureFixture/send": [
+      {
+        "type": "session.status",
+        "eventId": "evt_000000000010FixtureFixture",
+        "createdAt": 1799999800000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "feat/discounts",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        }
+      }
+    ],
+    "GET /api/experimental/session/ses_000000000001FixtureFixture/message": [
+      {
+        "answers": {
+          "GET /api/experimental/session/ses_000000000002FixtureFixture/message?cursor=newer%3Am2%3A200": {
+            "data": [
+              {
+                "id": "idle:3",
+                "role": "system",
+                "metadata": {
+                  "harness": "pi",
+                  "time": 1799999900000,
+                  "executionId": 3
+                },
+                "parts": [
+                  {
+                    "type": "data-vibest-idle",
+                    "data": {
+                      "outcome": "completed",
+                      "allocatedAt": 1799999800000,
+                      "endedAt": 1799999900000,
+                      "files": [],
+                      "commands": {
+                        "total": 0,
+                        "failed": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "m3:200",
+                "role": "assistant",
+                "metadata": {
+                  "harness": "pi",
+                  "time": 1799999899000,
+                  "executionId": 3
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Checked gift card cases:\n\n- card 1\n- card 2\n- card 3\n- card 4\n- card 5\n- card 6\n- card 7\n- card 8\n- card 9\n- card 10\n- card 11\n- card 12\n- card 13\n- card 14\n- card 15\n- card 16\n- card 17\n- card 18\n- card 19\n- card 20\n\nGift cards now work with free delivery too."
+                  }
+                ]
+              },
+              {
+                "id": "m3:100",
+                "role": "user",
+                "metadata": {
+                  "harness": "pi",
+                  "time": 1799999800000,
+                  "executionId": 3,
+                  "delivered": [
+                    {
+                      "messageId": 3,
+                      "text": "Check gift cards too."
+                    }
+                  ]
+                },
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Check gift cards too."
+                  }
+                ]
+              }
+            ],
+            "cursor": {
+              "previous": "newer:m3:200",
+              "next": null
+            }
+          }
+        }
+      },
+      {
+        "type": "session.updated",
+        "eventId": "evt_000000000011FixtureFixture",
+        "createdAt": 1799999900000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "session": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": null,
+            "title": "Checkout",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/home/me/shop/worktrees/discounts",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t2"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": {
+              "executionId": 3,
+              "outcome": "completed",
+              "summary": "Gift cards now work with free delivery too.",
+              "endedAt": 1799999900000
+            },
+            "state": "running",
+            "needs": "look",
+            "createdAt": 1799997000000,
+            "activeAt": 1799999900000
+          }
+        }
+      },
+      {
+        "type": "session.status",
+        "eventId": "evt_000000000012FixtureFixture",
+        "createdAt": 1799999900000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": {
+          "status": {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000002FixtureFixture",
+            "status": "done",
+            "git": {
+              "type": "known",
+              "branch": "feat/discounts",
+              "pushed": true,
+              "saved": true,
+              "why": ""
+            }
+          }
+        }
+      }
+    ]
   },
   "programs": [
     {
@@ -437,6 +664,44 @@
       "type": "tap",
       "key": "ready-open-00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
       "wait_s": 2
+    },
+    {
+      "t": 6.0,
+      "type": "tap",
+      "key": "chat-field-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+    },
+    {
+      "t": 6.4,
+      "type": "type",
+      "text": "Check gift cards too."
+    },
+    {
+      "t": 6.9,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 7.4,
+      "type": "wheel",
+      "key": "chat-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
+      "dy": 900
+    },
+    {
+      "t": 7.9,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture"
+    },
+    {
+      "t": 8.4,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 9.0,
+      "type": "tap",
+      "key": "ready-open-00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
+      "wait_s": 2
     }
   ],
   "frames": {
@@ -451,13 +716,20 @@
       "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\" and .itemSelected)",
       "any(.elements[]; .role == \"terminal\")",
       "all(.elements[]; .key != \"ready-agent-00000000-0000-4000-8000-000000000001:ses_000000000004FixtureFixture\")"
+    ],
+    "5.6": [
+      "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\" and .itemSelected)",
+      "all(.elements[]; .role != \"terminal\")",
+      "any(.elements[]; (.text // \"\") | contains(\"A cart of €27 with a €5 code pays for its delivery again.\"))",
+      "all(.elements[]; .key != \"overview-to-review\")"
     ]
   },
   "expect": [
     "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\" and .itemSelected)",
     "all(.elements[]; .role != \"terminal\")",
-    "any(.elements[]; (.text // \"\") | contains(\"A cart of €27 with a €5 code pays for its delivery again.\"))",
-    "all(.elements[]; .key != \"overview-to-review\")"
+    "all(.elements[]; .key != \"overview-to-review\")",
+    "all(.elements[]; .key != \"chat-to-end-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
+    "first(.elements[] | select(.key == \"chat-dock-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\") | .rect[1]) as $dock | any(.elements[]; ((.text // \"\") | contains(\"Gift cards now work with free delivery too.\")) and .rect[1] + .rect[3] <= $dock)"
   ]
 }
