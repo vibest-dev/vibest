@@ -15,6 +15,7 @@ resources = [
   "../../THIRD-PARTY-NOTICES",
   "../../crates/ui/assets/icons/LICENSE-Hugeicons.txt",
   "assets/fonts/LICENSE-Geist.txt",
+  "assets/fonts/LICENSE-JetBrainsMono.txt",
   "assets/fonts/LICENSE-SymbolsNerdFont.txt",
 ]
 category = "public.app-category.developer-tools"

@@ -4,7 +4,7 @@
 //! What a pane shows while its terminal is not live: the session's screen as vibestd read it last, why that is, and what
 //! helps.
 
-use rune::{Cx, El, ScrollSpec, col, icon, text};
+use rune::{Color, Cx, El, ScrollSpec, col, icon, row, text};
 use rune_kit::KitCx as _;
 use vibest_api::Target;
 use vibest_client::cores::{Fix, Refusal};
@@ -20,8 +20,8 @@ use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SIZE_TILE_LG, SPACING_4, T
 use vibest_ui::theme::Palette;
 
 use crate::herdr_core::help;
+use crate::metrics::Metrics;
 use crate::panes::Pane;
-use crate::rows::line;
 use crate::{TERMINALS, panes};
 
 const WORDS: f32 = 360.0;
@@ -118,6 +118,38 @@ fn without_session(key: &RowId, store: &Store) -> Refusal {
         None => "This session has ended.".into(),
     };
     why.into()
+}
+
+/// A line of the screen, in which a Chinese character takes two cells as it does on the live one.
+fn line(mut rest: &str, metrics: &Metrics, color: Color) -> El {
+    let mut line = row().h(metrics.cell.1);
+    while let Some(first) = rest.chars().next() {
+        let wide = is_wide(first);
+        let end = rest.find(|c| is_wide(c) != wide).unwrap_or(rest.len());
+        let (words, after) = rest.split_at(end);
+        rest = after;
+        let mut style = metrics.style;
+        if wide {
+            let letters = words.chars().count() as f32;
+            style.tracking = 0.0;
+            style.tracking = 2.0 * metrics.cell.0 - rune::text::advance(words, style) / letters;
+        }
+        line = line.child(text(words.to_owned()).font(style).color(color).shrink_by(0.0));
+    }
+    line
+}
+
+/// Chinese, Japanese and Korean, which take two cells a character.
+fn is_wide(c: char) -> bool {
+    matches!(c,
+        '\u{2E80}'..='\u{303E}'
+        | '\u{3041}'..='\u{A4CF}'
+        | '\u{AC00}'..='\u{D7A3}'
+        | '\u{F900}'..='\u{FAFF}'
+        | '\u{FE30}'..='\u{FE6F}'
+        | '\u{FF01}'..='\u{FF60}'
+        | '\u{FFE0}'..='\u{FFE6}'
+        | '\u{20000}'..='\u{3FFFD}')
 }
 
 /// The screen as it was last read, set as the live terminal sets it, and why it is not live.

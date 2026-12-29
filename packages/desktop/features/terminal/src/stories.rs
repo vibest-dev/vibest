@@ -156,7 +156,6 @@ pub const STORIES: &[Story] = &[
         play(app, SHELL);
         app[&TERMINALS].preedit = Some(Preedit {
             text: "你好 shi jie".into(),
-            cursor: Some((14, 14)),
         });
     }),
 ];

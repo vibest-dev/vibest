@@ -122,7 +122,7 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
-  sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
+  sm_mono: { fontFamily: JetBrains Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # differs: the font of the Herdr app
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
 rounded:
@@ -340,7 +340,7 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and Geist Mono for code. Three questions decide the size of a text, the first that is answered with yes. The page it is
+Geist, and JetBrains Mono for code. Three questions decide the size of a text, the first that is answered with yes. The page it is
 on never changes the answer, and the name of a thing is the strongest word of its row.
 
 1. Does it say what the whole page or window is? 16. The sentence right under it is 14.
@@ -360,7 +360,7 @@ on never changes the answer, and the name of a thing is the strongest word of it
 | Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state                        | heading of a group, badge, key cap                                                                            |
 
 - The name of an agent is `sm` on a row of its own, and `xs` where it only says whose something is.
-- Code beside `xs` is `xs` in Geist Mono, such as the short name of a commit.
+- Code beside `xs` is `xs` in JetBrains Mono, such as the short name of a commit.
 - A heading that says a state has its colour: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
 - Words that find no room get fewer, or an icon with a tooltip; they do not get smaller.
 - A weight does not mark what is chosen: a name would change its width. Two weights in a line at most.
@@ -388,6 +388,7 @@ The steps of `spacing`, and nothing between them.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
   chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
   under the pointer hangs out by its padding, so that its word or icon is on the edge.
+- A list beside its content has no line, its edge is dragged, and both begin at the same height.
 
 ## Elevation & Depth
 

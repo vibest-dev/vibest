@@ -5,7 +5,6 @@ use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab, WorkflowRef};
 use vibest_state::split_layout::Side;
 
 const AGENTS: PanelItem = PanelItem::Tab(PanelTab::Agents);
-const ATTENTION: PanelItem = PanelItem::Tab(PanelTab::Attention);
 const ISSUES: PanelItem = PanelItem::Tab(PanelTab::Issues);
 const OVERVIEW: PanelItem = PanelItem::Tab(PanelTab::Overview);
 
@@ -33,26 +32,58 @@ fn a_saved_row_opens_as_one_place_and_a_new_repository_also_has_prs() {
             .focused()
             .tabs
             .len(),
-        5
+        4
     );
 }
 
 #[test]
-fn a_saved_panel_gets_attention_once_after_overview() {
-    let saved = |panel: &PanelState| -> PanelState {
-        let mut panel: PanelState = serde_json::from_value(json!(panel)).unwrap();
-        panel.add_attention();
-        panel
-    };
-    let old = json!({ "open": ["overview", "agents"], "active": "agents" });
-    let mut old: PanelState = serde_json::from_value(old).unwrap();
-    old.add_attention();
-    assert_eq!(old.focused().tabs, [OVERVIEW, ATTENTION, AGENTS]);
-    assert_eq!(old.focused().active(), &AGENTS);
-    let mut kept = saved(&old);
-    assert_eq!(kept, old);
-    kept.close_item(&ATTENTION);
-    assert_eq!(saved(&kept).focused().tabs, [OVERVIEW, AGENTS]);
+fn a_saved_panel_with_the_attention_tab_comes_back_with_overview() {
+    let single: PanelState = serde_json::from_value(json!({
+        "tree": { "root": { "pane": "0" }, "used": ["0"], "zoomed": false },
+        "places": {
+            "0": { "tabs": ["overview", "attention", "agents"], "selected": 1, "filesTreeOpen": true, "mdSource": false }
+        },
+        "attentionAdded": true
+    }))
+    .unwrap();
+    assert_eq!(single.focused().tabs, [OVERVIEW, AGENTS]);
+    assert_eq!(single.focused().active(), &OVERVIEW);
+
+    let other: PanelState = serde_json::from_value(json!({
+        "tree": { "root": { "pane": "0" }, "used": ["0"], "zoomed": false },
+        "places": {
+            "0": { "tabs": ["overview", "attention", "agents"], "selected": 2, "filesTreeOpen": true, "mdSource": false }
+        }
+    }))
+    .unwrap();
+    assert_eq!(other.focused().tabs, [OVERVIEW, AGENTS]);
+    assert_eq!(other.focused().active(), &AGENTS);
+
+    let split: PanelState = serde_json::from_value(json!({
+        "tree": {
+            "root": { "split": { "axis": "row", "parts": [
+                { "share": 0.5, "node": { "pane": "0" } },
+                { "share": 0.5, "node": { "pane": "1" } }
+            ] } },
+            "used": ["0", "1"],
+            "zoomed": false
+        },
+        "places": {
+            "0": { "tabs": ["overview", "agents"], "selected": 1, "filesTreeOpen": true, "mdSource": false },
+            "1": { "tabs": ["attention"], "selected": 0, "filesTreeOpen": true, "mdSource": false }
+        }
+    }))
+    .unwrap();
+    assert!(!split.layout.tree.is_split());
+    assert_eq!(split.focused().tabs, [OVERVIEW, AGENTS]);
+    assert_eq!(split.focused().active(), &OVERVIEW);
+
+    let old: PanelState = serde_json::from_value(json!({
+        "open": ["overview", "attention", "agents"], "active": "attention"
+    }))
+    .unwrap();
+    assert_eq!(old.focused().tabs, [OVERVIEW, AGENTS]);
+    assert_eq!(old.focused().active(), &OVERVIEW);
 }
 
 #[test]
@@ -73,7 +104,7 @@ fn nested_places_keep_their_selection_on_a_move_zoom_and_restart() {
     assert_eq!(restored.layout.tree.panes().len(), 2);
     restored.layout.move_tab(&OVERVIEW, "1", TabDrop::Row(0));
     restored.layout.move_tab(&ISSUES, FIRST, TabDrop::Row(0));
-    assert_eq!(restored.focused().tabs, [OVERVIEW, ISSUES, ATTENTION]);
+    assert_eq!(restored.focused().tabs, [OVERVIEW, ISSUES]);
     restored.close_item(&AGENTS);
     assert!(!restored.layout.tree.is_split());
 }

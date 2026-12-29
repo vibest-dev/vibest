@@ -7,7 +7,7 @@
           "attentionId": "att_000000000002FixtureFixture",
           "projectId": "prj_00000000000cFixtureFixture",
           "sessionId": "ses_00000000001fFixtureFixture",
-          "issueId": null,
+          "issueId": "iss_000000000004FixtureFixture",
           "summary": "Which branch?",
           "ui": {
             "type": "a2ui",
@@ -143,23 +143,6 @@
           }
         }
       ]
-    },
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/permission": {
-      "data": [
-        {
-          "id": "req_1",
-          "action": "command",
-          "title": "Run the retry test",
-          "detail": "pnpm test retry",
-          "facts": [],
-          "always": null
-        }
-      ],
-      "cursor": {}
-    },
-    "GET /api/experimental/session/ses_000000000020FixtureFixture/form": {
-      "data": [],
-      "cursor": {}
     }
   },
   "events": [
@@ -171,37 +154,25 @@
     {
       "t": 0.85,
       "type": "tap",
-      "key": "tab-attention"
+      "key": "panel-full"
     },
     {
-      "t": 1.1,
+      "t": 1.35,
       "type": "tap",
       "key": "ask-att_000000000002FixtureFixture"
     },
     {
-      "t": 1.6,
+      "t": 1.85,
       "type": "tap",
-      "key": "att-att_000000000002FixtureFixture-change"
-    },
-    {
-      "t": 2.1,
-      "type": "type",
-      "text": "Take beta."
-    },
-    {
-      "t": 3.1,
-      "type": "tap",
-      "key": "attention"
-    },
-    {
-      "t": 3.6,
-      "type": "tap",
-      "key": "ask-att_000000000002FixtureFixture"
+      "key": "attention-issue-att_000000000002FixtureFixture"
     }
   ],
-  "expect": [
-    "all(.elements[]; .key != \"tab-attention\")",
-    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\" and .itemSelected)",
-    "any(.elements[]; .text == \"Take beta.\")"
-  ]
+  "frames": {
+    "1.6": [
+      "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\" and .rect[2] >= 600)",
+      "any(.elements[]; .key == \"attention-issue-att_000000000002FixtureFixture\" and .label == \"I-4\")",
+      "all(.elements[]; .key != \"attention-back\" and .key != \"attention-list-column\")"
+    ]
+  },
+  "expect": ["any(.elements[]; .key == \"page-iss_000000000004FixtureFixture\")"]
 }

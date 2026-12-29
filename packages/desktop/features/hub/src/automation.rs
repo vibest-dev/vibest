@@ -22,6 +22,7 @@ use vibest_state::automations::{
 };
 use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::watch::List;
+use vibest_ui::beside::ListWidth;
 use vibest_ui::parts::{counted_label, icon_button, list_line, pill};
 use vibest_ui::style::{
     INLINE_GAP, LIST_ROW_PADDING, RADIUS_MD, SPACING_0_5, SPACING_2, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
@@ -29,7 +30,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages};
 
-use crate::{empty, heading, line, list_and_detail, note, page, part, prose, scrolled, sheet, tile};
+use crate::{LIST_WIDTH, empty, heading, line, list_and_detail, note, page, part, prose, scrolled, sheet, tile};
 
 /// Code and output scroll past this height (herdr-app vibest-hub CODE_MAX).
 const CODE_MAX: f32 = 420.0;
@@ -46,12 +47,23 @@ type Key = (String, String);
 
 pub(crate) static AUTOMATION: Slot<Automation> = Slot::new();
 
-#[derive(Default)]
 pub(crate) struct Automation {
     selected: Option<Key>,
     /// The sections that show all their rows.
     unfolded: BTreeSet<&'static str>,
     sent: Vec<Sent>,
+    list_width: ListWidth,
+}
+
+impl Default for Automation {
+    fn default() -> Self {
+        Self {
+            selected: None,
+            unfolded: BTreeSet::new(),
+            sent: vec![],
+            list_width: ListWidth::of(LIST_WIDTH),
+        }
+    }
 }
 
 /// What a person does with an automation.
@@ -143,7 +155,15 @@ pub(crate) fn view(app: &App, k: &Kit, bar: El) -> El {
             let sections = automation_sections(all.iter().copied(), now).into_iter();
             let list = sections.map(|section| section_of(app, section, now, k)).collect();
             let detail = chosen.map(|item| detail(app, *item, now, k));
-            list_and_detail("automation", list, detail, k)
+            list_and_detail(
+                "automation",
+                list,
+                detail,
+                "automation-list-edge",
+                app[&AUTOMATION].list_width,
+                |app| &mut app[&AUTOMATION].list_width,
+                k,
+            )
         }
     };
     page(app, bar, (TITLE, ABOUT), &List::Automations, body, k)
@@ -299,7 +319,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
     let last = col()
         .w_full()
         .gap(INLINE_GAP)
-        .child(line(last, &p))
+        .child(line(last, &p).wrap().w_full())
         .child(note(run_counts(info), &p).wrap().w_full())
         .children(output_of(info).map(|output| block("output", output, "")));
     let status = if is_away {

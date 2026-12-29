@@ -1,22 +1,21 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/panel/overview.rs at 90756ef52; changed: Rune's
-//! elements, and what git says is read by crates/client.
+//! elements, what git says is read by crates/client, and what waits is drawn in place with the page Attention.
 //!
 //! The panel's Overview: where the open conversation works, what waits for the person in this project, and the way to its
 //! agents and issues.
 
 use rune::{Color, Cx, El, Icon, Tx, col, icon, row, text};
-use rune_kit::{Kit, KitCx as _};
+use rune_kit::KitCx as _;
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
-use vibest_client::store::{ProjectData, STORE, Store};
+use vibest_client::store::{ProjectData, STORE};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
-use vibest_state::focus::{FocusItem, FocusKind, working_among};
+use vibest_state::focus::{FocusItem, working_among};
 use vibest_state::groups::{ProjectGroup, ProjectMember};
-use vibest_state::model::{HERE, failure, is_disconnected};
+use vibest_state::model::{HERE, is_disconnected};
 use vibest_state::panel_data::{FocusTarget, LOADING, focus_card_target, folder_unavailable};
 use vibest_state::panel_tabs::PanelTab;
-use vibest_ui::apps::harness_label;
 use vibest_ui::changed::line_counts;
 use vibest_ui::parts::{card, pane_text, raised, section_label};
 use vibest_ui::style::{
@@ -26,13 +25,17 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 use vibest_ui::{icons, motion};
 
-use crate::{scrolls, show_ask, unread_tone};
+use crate::{scrolls, unread_tone, waiting};
 
 pub(crate) static CHECKOUT: Slot<Checkout> = Slot::new();
 
-pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let has_news = app[&CHECKOUT].has_news(&app[&STORE]);
     if has_news {
+        let owner = app[&STORE].group().map(|group| group.key.clone());
+        if vibest_ui::reading::is_scrolled(app, owner, "overview") {
+            tx.keep_on_screen("overview-needs-you");
+        }
         let mut checkout = std::mem::take(&mut app[&CHECKOUT]);
         checkout.poll(&app[&STORE]);
         app[&CHECKOUT] = checkout;
@@ -50,10 +53,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let environment_id = data.member.place.environment_id.as_str();
     let disconnected = is_disconnected(&store.snapshot().state, environment_id);
     let focus = &data.focus;
-    let cards = |items: &[FocusItem]| -> Vec<El> {
-        let card = |item: &FocusItem| focus_card(store, item, environment_id, disconnected, &k);
-        items.iter().map(card).collect()
-    };
+    let to_review: Vec<El> = focus.to_review.iter().map(|item| review_card(item, &p)).collect();
     let problem = data.problem.as_ref();
     let page = col()
         .label("Overview")
@@ -68,19 +68,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             problem.wrap().w_full().key("overview-problem")
         }))
         .children(focus_section(
-            "overview-needs-you",
-            &focus.headline,
-            p.blocked,
-            cards(&focus.needs_you),
-        ))
-        .children(focus_section(
             "overview-to-review",
             "Ready to review",
             p.done,
-            cards(&focus.to_review),
+            to_review,
         ))
-        .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p));
-    scrolls(app, "overview", page, &k)
+        .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p))
+        .children(waiting(app, cx));
+    scrolls(app, "overview", page.scroll_anchor(), &k)
 }
 
 /// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch
@@ -176,46 +171,26 @@ fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette)
         .children(details)
 }
 
-/// A click opens an item of Attention there, and an agent that asks in its terminal or its chat, in its tab.
-fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnected: bool, k: &Kit) -> El {
-    let p = &k.ext::<Palette>();
-    let unanswerable = disconnected && item.kind == FocusKind::Attention;
-    let detail = match (unanswerable, item.detail.as_str()) {
-        (true, "") => "disconnected".to_string(),
-        (true, detail) => format!("disconnected · {detail}"),
-        (false, detail) => detail.to_string(),
-    };
-    let has_failed = item.kind == FocusKind::Session && item.session.as_ref().and_then(failure).is_some();
-    let title = match &item.session {
-        // The heading says already that it waits; this says who.
-        Some(waiting) if item.kind == FocusKind::Session && !has_failed => {
-            format!(
-                "{} · {}",
-                harness_label(&waiting.session.harness),
-                waiting.session.title
-            )
-        }
-        _ => item.title.clone(),
-    };
-    let title = text(title).font(TEXT_SM).wrap().w_full();
-    let tone = if has_failed {
-        p.destructive_foreground
-    } else {
-        p.muted_foreground
-    };
-    let detail = (!detail.is_empty()).then(|| text(detail).font(TEXT_XS).color(tone).truncate());
+/// An issue that is ready to review: opens its agent or Issues.
+fn review_card(item: &FocusItem, p: &Palette) -> El {
+    let title = text(item.title.as_str())
+        .font(TEXT_SM)
+        .color(p.foreground)
+        .wrap()
+        .w_full();
+    let detail = (!item.detail.is_empty()).then(|| {
+        text(item.detail.as_str())
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .truncate()
+    });
     let card = card(p)
         .key(format!("focus-{}", item.id))
         .w_full()
         .gap(SPACING_1)
         .transition(motion::fade())
-        .child(title.color(if unanswerable { p.dim } else { p.foreground }))
+        .child(title)
         .children(detail);
-    if item.kind == FocusKind::Attention {
-        let ask = (environment_id.to_string(), item.id.clone());
-        let card = card.hover(p.accent).focusable(true);
-        return card.on_press(move |app: &mut App| show_ask(app, ask.clone()));
-    }
     let Some(target) = focus_card_target(item) else {
         return card;
     };
@@ -223,12 +198,7 @@ fn focus_card(store: &Store, item: &FocusItem, environment_id: &str, disconnecte
         FocusTarget::Session(session) => Some(session.clone()),
         FocusTarget::Issues => None,
     };
-    let recovery = session
-        .as_ref()
-        .filter(|_| item.kind == FocusKind::Session)
-        .and_then(|s| vibest_ui::recovery::recovery(s, store.at_reset(s), k));
-    card.children(recovery)
-        .hover(p.accent)
+    card.hover(p.accent)
         .focusable(true)
         .on_press(move |app: &mut App| match &session {
             Some(session) => app[&STORE].open_session(session.environment_id(), session.id()),
