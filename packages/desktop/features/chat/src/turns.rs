@@ -14,10 +14,7 @@ use vibest_api::types::{
 use vibest_state::chat::{SENT, ended};
 use vibest_state::model::millis;
 
-use crate::cards::{Card, Question, card};
-
-/// How soon after an interrupted question Vibest starts the turn that delivers a custom answer.
-const ANSWER_WINDOW: i64 = 5_000;
+use crate::cards::{Card, card};
 
 /// What follows from one message, or from several that went in together.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,7 +36,7 @@ pub enum Outcome {
     Done,
     /// The person said something more, and it goes on below that.
     Continued,
-    /// Interrupted by Vibest only to deliver the person's answer to its question.
+    /// Interrupted while waiting on a question that has no result.
     Asked,
     Failed,
     Stopped,
@@ -143,8 +140,8 @@ pub struct Step {
 pub enum StepState {
     Running,
     Done,
-    /// Its question was answered by the next message.
-    Answered,
+    /// Its turn ended while this question had no result.
+    Asked,
     Failed,
     /// Its turn was over first.
     Stopped,
@@ -165,8 +162,8 @@ impl Item {
 
 /// The turns of a conversation, the first one first. A turn holds the messages of one execution; one that Vibest did not
 /// start begins with a message of the person, and one that left no message has only its end. `works` says whether the
-/// agent is at it now, and `has_waiting_steer` whether a steered reply from the person is already waiting to follow it.
-pub fn turns(messages: &[VibestUiMessage], works: bool, has_waiting_steer: bool) -> Vec<Turn> {
+/// agent is at it now.
+pub fn turns(messages: &[VibestUiMessage], works: bool) -> Vec<Turn> {
     let ends = messages
         .iter()
         .filter_map(|message| message.metadata.execution_id.zip(ended(message)));
@@ -207,6 +204,17 @@ pub fn turns(messages: &[VibestUiMessage], works: bool, has_waiting_steer: bool)
         if let Some(step) = last.filter(|step| step.state == StepState::Failed && step.exit_code.is_none()) {
             step.state = StepState::Stopped;
         }
+        if let Some(step) = open_question(turn) {
+            step.state = StepState::Asked;
+            if let Some(Card::Questions { asked, .. }) = &mut step.card {
+                for question in asked {
+                    if question.chosen.as_ref().is_some_and(Vec::is_empty) {
+                        question.chosen = None;
+                    }
+                }
+            }
+            turn.outcome = Outcome::Asked;
+        }
     }
     // vibestd says when a turn is over that it knows; any other goes on as long as the agent works. What was sent from
     // here stands below the turn that goes on, and does not end it.
@@ -229,53 +237,17 @@ pub fn turns(messages: &[VibestUiMessage], works: bool, has_waiting_steer: bool)
             }
         }
     }
-    mark_answered_questions(&mut turns, has_waiting_steer);
     turns.into_iter().flat_map(parts).collect()
 }
 
-fn mark_answered_questions(turns: &mut [Turn], has_waiting_steer: bool) {
-    for at in 0..turns.len() {
-        if turns[at].outcome != Outcome::Stopped {
-            continue;
-        }
-        let Some(question_at) = unanswered_question_index(&turns[at]) else {
-            continue;
-        };
-        let Item::Step(step) = &turns[at].items[question_at] else {
-            continue;
-        };
-        let Some(Card::Questions { asked, .. }) = &step.card else {
-            continue;
-        };
-        let answered = match turns.get(at + 1) {
-            Some(next) => answers_question(&turns[at], next, asked),
-            None => has_waiting_steer,
-        };
-        if !answered {
-            continue;
-        }
-        turns[at].outcome = Outcome::Asked;
-        if let Item::Step(step) = &mut turns[at].items[question_at] {
-            step.state = StepState::Answered;
-            if let Some(Card::Questions { asked, .. }) = &mut step.card {
-                for question in asked {
-                    if question.chosen.as_ref().is_some_and(Vec::is_empty) {
-                        question.chosen = None;
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn unanswered_question_index(turn: &Turn) -> Option<usize> {
-    let (at, item) = turn
+/// The last step of an interrupted turn when it is a question with no result.
+fn open_question(turn: &mut Turn) -> Option<&mut Step> {
+    let Item::Step(step) = turn
         .items
-        .iter()
-        .enumerate()
+        .iter_mut()
         .rev()
-        .find(|(_, item)| !matches!(item, Item::Note { .. }))?;
-    let Item::Step(step) = item else {
+        .find(|item| !matches!(item, Item::Note { .. }))?
+    else {
         return None;
     };
     if step.is_own || step.exit_code.is_some() || !matches!(step.state, StepState::Stopped | StepState::Done) {
@@ -283,41 +255,9 @@ fn unanswered_question_index(turn: &Turn) -> Option<usize> {
     }
     match &step.card {
         Some(card @ Card::Questions { asked, response: None }) if !asked.is_empty() && card.answer().is_none() => {
-            Some(at)
+            Some(step)
         }
         _ => None,
-    }
-}
-
-fn answers_question(turn: &Turn, next: &Turn, asked: &[Question]) -> bool {
-    let Some(Item::Message(message)) = next.items.first() else {
-        return false;
-    };
-    if message.from != Sender::Person || !message.id.starts_with("message-") {
-        return false;
-    }
-    if matches_question(&message.text, asked) {
-        return true;
-    }
-    let Some(ended_at) = turn.ended_at else {
-        return false;
-    };
-    let started_at = next.started_at.min(message.sent_at.unwrap_or(next.started_at));
-    let delta = started_at - ended_at;
-    (-1_000..=ANSWER_WINDOW).contains(&delta)
-}
-
-fn matches_question(text: &str, asked: &[Question]) -> bool {
-    let text = text.trim();
-    if text.is_empty() {
-        return false;
-    }
-    match asked {
-        [one] => text
-            .split(", ")
-            .all(|part| one.choices.iter().any(|choice| choice == part)),
-        [first, ..] => text.starts_with(first.words.as_str()),
-        [] => false,
     }
 }
 

@@ -75,7 +75,7 @@ pub struct Page {
     told: usize,
     /// The version of the conversation those were laid out of, and whether the agent worked; None once a line was
     /// opened or folded since.
-    laid: Option<(u64, bool, bool)>,
+    laid: Option<(u64, bool)>,
     /// Goes up when the lines are other ones, for the list.
     version: u64,
     /// It follows the store. A story has pages of its own.
@@ -228,11 +228,10 @@ impl Page {
         let was_last = last(&self.rows);
         let was = self.rows.split_off(self.told);
         let mut is_new = false;
-        let works = doing.is_some() || self.is_cut_off;
-        let laid = Some((chat.version(), works, chat.has_waiting_steer()));
+        let laid = Some((chat.version(), doing.is_some() || self.is_cut_off));
         if self.laid != laid {
             let todo = self.todo.take();
-            let rows = self.told_rows(chat, works, &was);
+            let rows = self.told_rows(chat, laid.is_some_and(|laid| laid.1), &was);
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
@@ -275,7 +274,7 @@ impl Page {
 
     /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
     fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row]) -> Vec<Row> {
-        let turns = turns(&chat.messages, works, chat.has_waiting_steer());
+        let turns = turns(&chat.messages, works);
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         let running = running.map(|turn| turn.id.clone());
         // A turn that ends while the person reads further up does not fold under their eyes.

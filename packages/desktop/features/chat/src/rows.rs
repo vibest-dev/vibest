@@ -87,8 +87,9 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
     let cards = steps.clone().filter_map(|step| step.card.as_ref());
     let answers: Vec<String> = cards.filter_map(Card::answer).collect();
     let steps = steps.count();
+    let open_question = (turn.outcome == Outcome::Asked && after_steps > 0).then(|| after_steps - 1);
     let folds = |at: usize| match &items[at] {
-        Item::Step(step) => !step.is_own,
+        Item::Step(step) => !step.is_own && Some(at) != open_question,
         Item::Reasoning { .. } => true,
         Item::Text { .. } => at < answer_from,
         // The last picture belongs to the answer: it was made for it, or shows how things are now.
@@ -110,13 +111,11 @@ pub fn turn_rows(turn: &Turn, open: impl Fn(&str) -> bool) -> Vec<Row> {
         (Some(word), None) => Some(word.into()),
         (None, took) => took,
     };
-    let lone_question =
-        turn.outcome == Outcome::Asked && steps == 1 && (0..items.len()).filter(|at| folds(*at)).count() == 1;
-    let mut worked = took.filter(|_| steps > 0 && !lone_question).map(|_| {
+    let folded_steps = steps - usize::from(open_question.is_some());
+    let mut worked = took.filter(|_| folded_steps > 0).map(|_| {
         // What the person decided says more than how many steps there were.
         let what = match answers.is_empty() {
-            true if turn.outcome == Outcome::Asked => "Question".into(),
-            true => count(steps, "step", "steps"),
+            true => count(folded_steps, "step", "steps"),
             false => answers.join(", "),
         };
         let title = match &went {
@@ -318,7 +317,7 @@ mod tests {
 
     fn of(messages: &[Value], works: bool) -> Vec<Turn> {
         let messages: Vec<VibestUiMessage> = serde_json::from_value(json!(messages)).unwrap();
-        turns(&messages, works, false)
+        turns(&messages, works)
     }
 
     fn read(messages: &[Value]) -> Vec<Turn> {
@@ -718,7 +717,7 @@ mod tests {
     }
 
     #[test]
-    fn a_question_answered_by_a_following_message_shows_as_a_plain_question_while_a_cancelled_one_stays_stopped() {
+    fn an_interrupted_turn_ending_in_an_open_question_shows_as_a_plain_question() {
         let mut ask = tool("call_14", "other", "Question", "output-error");
         ask["toolName"] = json!("AskQuestion");
         ask["input"] = json!({
@@ -729,45 +728,30 @@ mod tests {
             }]
         });
         let q_meta = json!({ "harness": "grok", "time": 1_000, "executionId": 1 });
-        let asked = [
+        let lone = read(&[
             json!({ "id": "u1", "role": "user", "metadata": q_meta, "parts": [{ "type": "text", "text": "Ask me" }] }),
-            json!({ "id": "a1", "role": "assistant", "metadata": q_meta, "parts": [ask] }),
+            json!({ "id": "a1", "role": "assistant", "metadata": q_meta, "parts": [ask.clone()] }),
             end(3_000, "interrupted"),
-        ];
+        ]);
+        assert_eq!(lone[0].outcome, Outcome::Asked);
+        let lone_rows = turn_rows(&lone[0], |_| false);
+        assert_eq!(keys(&lone_rows), ["u1", "call_14"]);
+        assert!(matches!(&lone_rows[1].line, Line::Item(Item::Step(step)) if step.state == StepState::Asked));
 
-        let cancelled = read(&asked);
-        assert_eq!(cancelled[0].outcome, Outcome::Stopped);
-        let cancelled_rows = turn_rows(&cancelled[0], |_| true);
-        assert_eq!(cancelled_rows[1].line, Line::Worked("Stopped after 3s · 1 step".into()));
-        assert!(matches!(&cancelled_rows[2].line, Line::Item(Item::Step(step)) if step.state == StepState::Stopped));
-
-        let waiting: Vec<VibestUiMessage> = serde_json::from_value(json!(asked)).unwrap();
-        assert_eq!(turns(&waiting, true, true)[0].outcome, Outcome::Asked);
-
-        let reply = |at: i64, text: &str| {
-            let meta = json!({
-                "harness": "grok",
-                "time": at,
-                "executionId": 2,
-                "delivered": [{ "messageId": 7, "text": text }]
-            });
-            let mut both = asked.to_vec();
-            both.push(
-                json!({ "id": "u2", "role": "user", "metadata": meta, "parts": [{ "type": "text", "text": text }] }),
-            );
-            read(&both)
-        };
-
-        let chosen = reply(60_000, "In the cart");
-        assert_eq!(chosen[0].outcome, Outcome::Asked);
-        let chosen_rows = turn_rows(&chosen[0], |_| false);
-        assert_eq!(keys(&chosen_rows), ["u1", "call_14"]);
-        assert!(matches!(&chosen_rows[1].line, Line::Item(Item::Step(step)) if step.state == StepState::Answered));
-
-        let custom = reply(3_500, "On the receipt too.");
-        assert_eq!(custom[0].outcome, Outcome::Asked);
-
-        let later = reply(60_000, "Never mind, run the tests.");
-        assert_eq!(later[0].outcome, Outcome::Stopped);
+        let with_earlier = read(&[
+            json!({ "id": "u1", "role": "user", "metadata": q_meta, "parts": [{ "type": "text", "text": "Ask me" }] }),
+            json!({
+                "id": "a1",
+                "role": "assistant",
+                "metadata": q_meta,
+                "parts": [tool("call_13", "read", "cart.ts", "output-available"), ask]
+            }),
+            end(3_000, "interrupted"),
+        ]);
+        assert_eq!(with_earlier[0].outcome, Outcome::Asked);
+        let earlier_rows = turn_rows(&with_earlier[0], |_| false);
+        assert_eq!(keys(&earlier_rows), ["u1", "turn-1/worked", "call_14"]);
+        assert_eq!(earlier_rows[1].line, Line::Worked("3s · 1 step".into()));
+        assert!(matches!(&earlier_rows[2].line, Line::Item(Item::Step(step)) if step.state == StepState::Asked));
     }
 }
