@@ -319,8 +319,8 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
     let last = col()
         .w_full()
         .gap(INLINE_GAP)
-        .child(line(last, &p))
-        .child(note(run_counts(info), &p))
+        .child(line(last, &p).wrap().w_full())
+        .child(note(run_counts(info), &p).wrap().w_full())
         .children(output_of(info).map(|output| block("output", output, "")));
     let status = if is_away {
         "disconnected"
@@ -359,7 +359,7 @@ fn detail(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &Kit
         .child(part("Last run", last, &p))
         .children(saved)
         .children(creator)
-        .child(note(format!("Created {created} · {id}"), &p))
+        .child(note(format!("Created {created} · {id}"), &p).wrap_anywhere().w_full())
 }
 
 /// What a person can do with it, and the way to the session that created it.

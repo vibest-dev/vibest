@@ -22,13 +22,13 @@ use vibest_state::model::{HERE, environment_place, is_disconnected, millis};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
-use vibest_ui::messages;
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
     INPUT_PADDING, LIST_ROW_PADDING, SIZE_READ, SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6,
     TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XL_SEMIBOLD,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::{messages, reading};
 
 use self::choice::{Choice, Known, Place, chosen, find, key_of, waiting_key};
 use self::item::{answer_key, asked_by, issue_link, item_parts};
@@ -159,20 +159,46 @@ impl Attention {
         self.select(Place::Overview(project), ask);
     }
 
+    /// Whether an item's form is still being fetched from vibestd (or about to be).
+    pub(crate) fn is_reading(&self, store: &Store, ask: &AskKey) -> bool {
+        if self.forms.get(ask).is_some_and(Form::is_reading) {
+            return true;
+        }
+        !self.forms.contains_key(ask)
+            && store.waiting().into_iter().any(|each| match each {
+                Waiting::Item(open) => waiting_key(&each) == *ask && asks_form(open.ask.info) && !is_away(store, &open),
+                Waiting::Agent { .. } => false,
+            })
+    }
+
     pub(crate) fn take_section_scroll(&mut self) -> bool {
         self.scroll_to
             .take_if(|target| matches!(target, ScrollTarget::Section { .. }))
             .is_some()
     }
 
-    pub(crate) fn take_item_scroll(&mut self, ask: &AskKey) -> Option<bool> {
-        let target = self
-            .scroll_to
-            .take_if(|target| matches!(target, ScrollTarget::Item { ask: wanted, .. } if wanted == ask))?;
-        match target {
-            ScrollTarget::Item { to_top, .. } => Some(to_top),
-            ScrollTarget::Section { .. } => None,
+    /// Called when an unfolded card body mounts: returns `Some(to_top)` to scroll now, keeping `scroll_to` armed while
+    /// the form is still loading so the jump runs again once its full height arrives.
+    pub(crate) fn on_item_mount(&mut self, store: &Store, ask: &AskKey) -> Option<bool> {
+        let reading = self.is_reading(store, ask);
+        let ScrollTarget::Item {
+            ask: wanted,
+            to_top,
+            mounted,
+        } = self.scroll_to.as_mut()?
+        else {
+            return None;
+        };
+        if wanted != ask {
+            return None;
         }
+        let to_top = *to_top;
+        if reading {
+            *mounted = true;
+        } else {
+            self.scroll_to = None;
+        }
+        Some(to_top)
     }
 
     /// Lets go of what was closed elsewhere, once the person was told that their words were not sent.
@@ -264,11 +290,11 @@ impl Attention {
                 let from = self.from.take();
                 let is_own = |each: &&Waiting| from.as_ref() == Some(&each.group().key);
                 let own: Vec<Waiting> = listed.iter().filter(is_own).copied().collect();
-                chosen(&own, selected).or(chosen(&listed, selected))
+                chosen(&own, selected).or(chosen(&listed, selected)).copied()
             }
             Place::Overview(_) => {
                 // Only what the person unfolded stays open; answering it leaves the rest folded so nothing jumps.
-                choice.is_open.then(|| find(&listed, selected)).flatten()
+                choice.is_open.then(|| find(&listed, selected)).flatten().copied()
             }
         };
         let Some(next) = next else {
@@ -276,10 +302,10 @@ impl Attention {
             choice.is_open = false;
             return;
         };
-        let key = waiting_key(next);
+        let key = waiting_key(&next);
         choice.key = Some(key.clone());
         choice.is_open = true;
-        if let Waiting::Item(ask) = next
+        if let Waiting::Item(ask) = &next
             && asks_form(ask.ask.info)
             && !is_away(store, ask)
             && !self.forms.contains_key(&key)
@@ -287,7 +313,7 @@ impl Attention {
             let form = Form::read(store, &key, ask.ask.info.project_id.as_str());
             self.forms.insert(key.clone(), form);
         }
-        let fresh = Known::new(store, next);
+        let fresh = Known::new(store, &next);
         self.known.entry(key).or_insert(fresh);
     }
 
@@ -369,9 +395,12 @@ pub fn show_ask(app: &mut App, ask: AskKey) {
                 .get(place)
                 .is_some_and(|choice| choice.is_open && choice.key.as_ref() == Some(&ask))
     });
-    match overview {
-        Some(_) => app[&STORE].show_tab(PanelTab::Overview),
-        None => app[&STORE].open(Page::Attention),
+    match &overview {
+        Some(Place::Overview(project)) => {
+            reading::forget(app, Some(project.clone()), "overview");
+            app[&STORE].show_tab(PanelTab::Overview);
+        }
+        Some(Place::Page) | None => app[&STORE].open(Page::Attention),
     }
     let is_overview = overview.is_some();
     app[&ATTENTION].select(overview.unwrap_or(Place::Page), ask.clone());
@@ -384,15 +413,21 @@ pub fn show_ask(app: &mut App, ask: AskKey) {
     }
 }
 
-/// Opens Overview and scrolls Attention (or the currently unfolded item) to the top of the visible part.
+/// Opens Overview and scrolls Attention (or the currently unfolded item, if it still waits) to the top of the view.
 pub fn show_waiting(app: &mut App) {
     let mounted = app[&STORE].shows(PanelTab::Overview);
     let project = app[&STORE].group().map(|group| group.key.clone());
-    app[&STORE].show_tab(PanelTab::Overview);
-    let open = project.and_then(|key| {
-        let choice = app[&ATTENTION].choices.get(&Place::Overview(key))?;
-        choice.is_open.then(|| choice.key.clone()).flatten()
+    let open = project.as_ref().and_then(|project| {
+        let place = Place::Overview(project.clone());
+        app[&ATTENTION]
+            .listed(&place, &app[&STORE], false)
+            .1
+            .map(|shown| waiting_key(&shown))
     });
+    if let Some(project) = project {
+        reading::forget(app, Some(project), "overview");
+    }
+    app[&STORE].show_tab(PanelTab::Overview);
     app[&ATTENTION].scroll_to = Some(match open {
         Some(ask) => ScrollTarget::Item {
             ask,
@@ -410,7 +445,13 @@ pub fn show_session_ask(app: &mut App, environment_id: &str, session_id: &str) {
         .into_iter()
         .find(|each| match each {
             Waiting::Item(ask) => {
-                ask.ask.environment_id == environment_id && ask.ask.info.session_id.as_deref() == Some(session_id)
+                ask.ask.environment_id == environment_id
+                    && ask
+                        .ask
+                        .info
+                        .session_id
+                        .as_ref()
+                        .is_some_and(|id| id.as_str() == session_id)
             }
             Waiting::Agent { session, .. } => session.is(environment_id, session_id),
         })
@@ -459,14 +500,17 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         agent::follow_cards(app, tx);
         has_changed = true;
     }
-    if matches!(app[&ATTENTION].at, Some(Place::Overview(_)))
-        && let Some(target) = app[&ATTENTION].scroll_to.take_if(|target| match target {
-            ScrollTarget::Section { mounted } | ScrollTarget::Item { mounted, .. } => *mounted,
-        })
-    {
-        match target {
-            ScrollTarget::Section { .. } => inline::scroll_section(tx),
-            ScrollTarget::Item { ask, to_top, .. } => inline::scroll_item(tx, &ask, to_top),
+    if matches!(app[&ATTENTION].at, Some(Place::Overview(_))) {
+        let ready = match &app[&ATTENTION].scroll_to {
+            Some(ScrollTarget::Section { mounted }) => *mounted,
+            Some(ScrollTarget::Item { ask, mounted, .. }) => *mounted && !app[&ATTENTION].is_reading(&app[&STORE], ask),
+            None => false,
+        };
+        if ready && let Some(target) = app[&ATTENTION].scroll_to.take() {
+            match target {
+                ScrollTarget::Section { .. } => inline::scroll_section(tx),
+                ScrollTarget::Item { ask, to_top, .. } => inline::scroll_item(tx, &ask, to_top),
+            }
         }
     }
     has_changed

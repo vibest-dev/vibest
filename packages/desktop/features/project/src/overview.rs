@@ -30,9 +30,13 @@ use crate::{scrolls, unread_tone, waiting};
 
 pub(crate) static CHECKOUT: Slot<Checkout> = Slot::new();
 
-pub(crate) fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
+pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let has_news = app[&CHECKOUT].has_news(&app[&STORE]);
     if has_news {
+        let owner = app[&STORE].group().map(|group| group.key.clone());
+        if vibest_ui::reading::is_scrolled(app, owner, "overview") {
+            tx.keep_on_screen("overview-needs-you");
+        }
         let mut checkout = std::mem::take(&mut app[&CHECKOUT]);
         checkout.poll(&app[&STORE]);
         app[&CHECKOUT] = checkout;
@@ -72,7 +76,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         ))
         .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p))
         .children(waiting(app, cx));
-    scrolls(app, "overview", page, &k)
+    scrolls(app, "overview", page.scroll_anchor(), &k)
 }
 
 /// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch

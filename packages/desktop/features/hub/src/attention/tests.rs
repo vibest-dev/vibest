@@ -294,3 +294,62 @@ async fn overview_shares_forms_with_the_page_switches_without_losing_drafts_and_
     assert!(!shown.choices[&overview].is_open);
     assert_eq!(alone(&shown, &overview, &store), (vec![other], None));
 }
+
+#[tokio::test]
+async fn overview_count_falls_back_to_section_after_open_item_was_answered_on_the_page() {
+    let (first, newer) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
+    let [key, other] = [first, newer].map(|id| (HERE.to_owned(), id.to_owned()));
+    let vibestd = focus();
+    let (mut store, woken) = asking(&vibestd, &json!([ask(first), ask(newer)])).await;
+    let project = ProjectKey::repository("h/focus");
+    let overview = Place::Overview(project.clone());
+    store.open(Page::Project(project.clone()));
+    store.show_tab(PanelTab::Overview);
+    let mut shown = Attention::default();
+    shown.toggle_overview(project.clone(), key.clone());
+    written(&mut shown, &store, &woken, &key).await;
+
+    // Answer the item on the sidebar Attention page while Overview still remembers it as open.
+    store.open(Page::Attention);
+    shown.follow(&store);
+    shown.forms.remove(&key);
+    store.answered(key);
+
+    // Before Overview's follow runs, listed() already sees that the remembered item is gone.
+    store.open(Page::Project(project));
+    assert_eq!(alone(&shown, &overview, &store), (vec![other], None));
+}
+
+#[tokio::test]
+async fn overview_scroll_stays_armed_while_a_form_is_still_loading() {
+    let first = "att_000000000002FixtureFixture";
+    let key = (HERE.to_owned(), first.to_owned());
+    let vibestd = focus();
+    let (mut store, woken) = asking(&vibestd, &json!([ask(first)])).await;
+    let project = ProjectKey::repository("h/focus");
+    store.open(Page::Project(project.clone()));
+    store.show_tab(PanelTab::Overview);
+
+    let mut shown = Attention::default();
+    shown.select(Place::Overview(project), key.clone());
+    shown.scroll_to = Some(ScrollTarget::Item {
+        ask: key.clone(),
+        to_top: true,
+        mounted: false,
+    });
+    assert!(shown.is_reading(&store, &key));
+    assert_eq!(shown.on_item_mount(&store, &key), Some(true));
+    assert!(matches!(
+        shown.scroll_to,
+        Some(ScrollTarget::Item {
+            to_top: true,
+            mounted: true,
+            ..
+        })
+    ));
+
+    written(&mut shown, &store, &woken, &key).await;
+    assert!(!shown.is_reading(&store, &key));
+    assert_eq!(shown.on_item_mount(&store, &key), Some(true));
+    assert!(shown.scroll_to.is_none());
+}

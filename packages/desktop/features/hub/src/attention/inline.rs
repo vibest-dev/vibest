@@ -1,7 +1,7 @@
 //! What waits for the person inside a project's Overview: one card per open item or waiting agent, unfolded in place on
 //! click, using the same form and answer views as the page Attention.
 
-use rune::{Cx, El, Tx, col, el, row, text};
+use rune::{Cx, El, Transition, Tx, col, el, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::model::issue_of;
 use vibest_client::store::{AskKey, STORE};
@@ -18,7 +18,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 
 use super::choice::{Place, waiting_key};
-use super::item::{ItemParts, answer_key, issue_link, item_parts};
+use super::item::{answer_key, issue_link, item_parts};
 use super::list::{resolve_button, row_facts, row_info};
 use super::{ATTENTION, agent};
 use crate::unread;
@@ -90,29 +90,37 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
                 Waiting::Item(ask) => {
                     let is_kept = app[&ATTENTION].known.get(&key).is_some_and(|known| known.is_closed);
                     let parts = item_parts(app, cx, ask, is_kept, true, k);
-                    (parts.open, inline_item_body(&id, parts))
+                    (parts.open, inline_body(&id, parts.words, parts.answer))
                 }
                 Waiting::Agent { session, .. } => {
                     let known = app[&ATTENTION].known.get(&key);
                     let parts = agent::parts(app, cx, session, known, true, k);
-                    (parts.open, agent::inline_body(&id, parts))
+                    (parts.open, inline_body(&id, parts.words, parts.answer))
                 }
             };
             let scrolled = key.clone();
-            let body = col().w_full().child(el().w_full().h(BORDER_LINE).fill(p.border)).child(
-                col()
-                    .key(format!("attention-open-body-{id}"))
-                    .w_full()
-                    .px(CARD_PADDING)
-                    .py(SPACING_3)
-                    .gap(SPACING_3)
-                    .on_mount(move |app: &mut App, tx: &mut Tx| {
-                        if let Some(to_top) = app[&ATTENTION].take_item_scroll(&scrolled) {
-                            scroll_item(tx, &scrolled, to_top);
-                        }
-                    })
-                    .child(contents),
-            );
+            let body = col()
+                .w_full()
+                .transition(Transition::none())
+                .child(el().w_full().h(BORDER_LINE).fill(p.border))
+                .child(
+                    col()
+                        .key(format!("attention-open-body-{id}"))
+                        .w_full()
+                        .px(CARD_PADDING)
+                        .py(SPACING_3)
+                        .gap(SPACING_3)
+                        .transition(Transition::none())
+                        .on_mount(move |app: &mut App, tx: &mut Tx| {
+                            let mut page = std::mem::take(&mut app[&ATTENTION]);
+                            let jump = page.on_item_mount(&app[&STORE], &scrolled);
+                            app[&ATTENTION] = page;
+                            if let Some(to_top) = jump {
+                                scroll_item(tx, &scrolled, to_top);
+                            }
+                        })
+                        .child(contents),
+                );
             (open, Some(body))
         }
     };
@@ -180,11 +188,9 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
         .children(body)
 }
 
-fn inline_item_body(id: &str, parts: ItemParts) -> El {
-    let words = (!parts.words.is_empty()).then(|| readable(col().w_full().gap(SPACING_3).children(parts.words)));
-    let answer = parts
-        .answer
-        .map(|answer| col().key(answer_key(id)).w_full().child(answer));
+fn inline_body(id: &str, words: Vec<El>, answer: Option<El>) -> El {
+    let words = (!words.is_empty()).then(|| readable(col().w_full().gap(SPACING_3).children(words)));
+    let answer = answer.map(|answer| col().key(answer_key(id)).w_full().child(answer));
     col().w_full().gap(SPACING_3).children(words).children(answer)
 }
 

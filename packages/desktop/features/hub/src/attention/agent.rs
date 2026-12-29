@@ -9,8 +9,7 @@ use vibest_state::asked::{Asked, asked};
 use vibest_state::focus;
 use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_ui::prose::readable;
-use vibest_ui::style::{INPUT_PADDING, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD};
+use vibest_ui::style::{INPUT_PADDING, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XL_SEMIBOLD};
 use vibest_ui::theme::Palette;
 
 use super::item::{answer_bar, answer_key, asked_by, open_button, open_link};
@@ -170,13 +169,4 @@ pub(super) fn view(app: &App, cx: &Cx<App>, session: &Session, known: Option<&Kn
         .chain(parts.words)
         .collect();
     (parts.open, column(cx, id, words, parts.answer, k))
-}
-
-/// The body of an unfolded agent card in Overview (its title, quiet line and open link are in the card head).
-pub(super) fn inline_body(id: &str, parts: Parts) -> El {
-    let words = (!parts.words.is_empty()).then(|| readable(col().w_full().gap(SPACING_3).children(parts.words)));
-    let answer = parts
-        .answer
-        .map(|answer| col().key(answer_key(id)).w_full().child(answer));
-    col().w_full().gap(SPACING_3).children(words).children(answer)
 }

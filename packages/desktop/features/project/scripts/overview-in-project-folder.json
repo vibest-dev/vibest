@@ -17,6 +17,7 @@
     "any(.elements[]; .text == \"shop\" and (.path | contains(\"/overview-context/context-project/\")))",
     "all(.elements[]; .key != \"context-folder\")",
     "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 480 | fabs) < 1)",
-    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 8 | fabs) < 0.1)"
+    "all(.elements[]; .key != \"overview-needs-you\")",
+    "first(.elements[] | select(.key == \"panel-bar\") | .rect[0]) as $left | any(.elements[]; .key == \"tab-overview\" and (.rect[0] - $left - 8 | fabs) < 0.1 and .rect[2] == 32)"
   ]
 }

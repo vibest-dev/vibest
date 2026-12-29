@@ -188,7 +188,7 @@ pub fn focus_of(cards: &AgentCards, issues: &[IssueInfo], attention: &[Attention
         })
         .collect();
     let working: Vec<FocusItem> = all
-        .iter()
+        .into_iter()
         .filter(working_quietly)
         .map(|card| agent_item(card, card.session.session.title.clone()))
         .collect();

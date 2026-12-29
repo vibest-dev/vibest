@@ -72,6 +72,10 @@ impl Form {
         matches!(self, Self::Reading(job) if job.is_ready())
     }
 
+    pub fn is_reading(&self) -> bool {
+        matches!(self, Self::Reading(_))
+    }
+
     /// Whether it is drawn, or still read.
     pub fn is_there(&self) -> bool {
         matches!(self, Self::Reading(_) | Self::Filled(_))

@@ -225,6 +225,6 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture\")",
-    "all(.elements[]; .key != \"ask-att_000000000002FixtureFixture\")"
+    "all(.elements[]; .key != \"attention-list\")"
   ]
 }

@@ -54,7 +54,7 @@ use vibest_state::groups::{
 };
 use vibest_state::model::{Session, is_connected};
 use vibest_state::news::News;
-use vibest_state::panel_state::{PanelState, Panels};
+use vibest_state::panel_state::Panels;
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::project_page::StartPlace;
 use vibest_state::project_tabs::{Inventory, LiveSession, LiveSessions};
