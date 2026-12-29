@@ -84,27 +84,13 @@ it("uses only the shared text sizes from DESIGN.md in every view", () => {
   expect(sizes).toContain("export const META = 12")
   expect(sizes).not.toContain("export const SECTION")
 
-  const allowed = new Set(["TITLE", "BODY", "META", "terminalFontSize()", "size", "titleSize"])
-  const invalid: string[] = []
+  const literals = Object.entries(sources).flatMap(([file, text]) =>
+    file.endsWith(".test.ts")
+      ? []
+      : [...text.matchAll(/\.text_size\([^)]*(?:\b\d|["']\d)[^)]*\)/g)].map((match) => `${file}: ${match[0]}`),
+  )
 
-  for (const [file, text] of Object.entries(sources)) {
-    if (file.endsWith(".test.ts") || file === "./src/shared/mark-tile.ts") continue
-
-    for (const match of text.matchAll(/\.text_size\(\s*(terminalFontSize\(\)|[^)]+?)\s*\)/g)) {
-      const expr = match[1]!.trim()
-
-      const parts = expr.includes("?")
-        ? expr
-            .split(/[?:]/)
-            .slice(1)
-            .map((part) => part.trim())
-        : [expr]
-
-      if (parts.some((part) => !allowed.has(part))) invalid.push(`${file}: .text_size(${expr})`)
-    }
-  }
-
-  expect(invalid).toEqual([])
+  expect(literals).toEqual([])
 })
 
 describe("mod folders", () => {

@@ -173,9 +173,13 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
       const id = `${key}-${field.key}`
       const section = v_flex().gap(INLINE_GAP)
 
-      if (field.title) section.child(text(plain(`${id}-title`, field.title)).font_medium())
+      if (field.title) {
+        const heading = plain(`${id}-title`, field.title)
 
-      if (field.description) section.child(explain(plain(`${id}-description`, field.description)))
+        section.child(field.description ? explain(heading).font_medium() : text(heading).font_medium())
+      }
+
+      if (field.description) section.child(text(plain(`${id}-description`, field.description)).font_medium())
 
       for (const [i, option] of (field.options ?? []).entries()) {
         const on = draft.choices.get(field.key)?.includes(option.value) ?? false

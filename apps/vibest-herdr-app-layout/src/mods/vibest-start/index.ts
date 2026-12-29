@@ -636,7 +636,7 @@ export default class Start extends View {
                 .child(note || status),
             ),
           )
-          .when(note === "" && status === "" && isMissingHere, (el) => el.child(noAgentNotice(t, "start-says", BODY)))
+          .when(note === "" && status === "" && isMissingHere, (el) => el.child(noAgentNotice(t, "start-says")))
           .when(!checking() && this.earlier.length > 0, (el) => el.child(this.earlierRows(t))),
       )
   }

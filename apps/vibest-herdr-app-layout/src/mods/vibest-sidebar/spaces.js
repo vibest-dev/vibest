@@ -49,7 +49,7 @@ import {
   sidebarSelectedFill,
   sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
-import { BODY, META } from "../../shared/text-size.ts"
+import { BODY, META, monoFont } from "../../shared/text-size.ts"
 import { isLight } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
@@ -703,7 +703,8 @@ export default class Spaces {
                         .min_w(0)
                         .truncate()
                         .tooltip(login)
-                        .text_size(META)
+                        .font_family(monoFont())
+                        .text_size(BODY)
                         .text_color(t.muted)
                         .child(login),
                     )

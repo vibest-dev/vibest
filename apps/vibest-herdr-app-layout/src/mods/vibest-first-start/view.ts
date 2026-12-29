@@ -143,11 +143,7 @@ const foundHarnesses = (t: Theme, shown: PageShown): Element => {
         .child(harnesses.noneInstalled ? noAgentTitle() : "Coding agents on this computer"),
     )
     .when(harnesses.noneInstalled, (el) =>
-      el.child(
-        div()
-          .px(CARD_INSET_X)
-          .child(noAgentLinks(t, "first-start-install-links", BODY)),
-      ),
+      el.child(div().px(CARD_INSET_X).child(noAgentLinks(t, "first-start-install-links"))),
     )
     .child(
       raisedSurface(t, v_flex().p(INLINE_GAP_TIGHT))
@@ -335,13 +331,7 @@ const popupContent = (t: Theme, shown: PopupShown): Element[] => {
             .child(GIT_HINT),
         ]),
     fieldLabel(t, harnesses.noneInstalled ? noAgentTitle() : "Coding agent"),
-    ...(harnesses.noneInstalled
-      ? [
-          div()
-            .mb(INLINE_GAP_TIGHT)
-            .child(noAgentLinks(t, "popup-install-links", BODY)),
-        ]
-      : []),
+    ...(harnesses.noneInstalled ? [div().mb(INLINE_GAP_TIGHT).child(noAgentLinks(t, "popup-install-links"))] : []),
     harnessField(t, shown),
     popupEnd(
       t,
