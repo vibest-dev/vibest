@@ -314,6 +314,9 @@ jobs:
                     if (metrics.brokenImgs.length > 0) {
                       fail(`${label}: broken images: ${metrics.brokenImgs.join(", ")}`)
                     }
+                    if ((route.path === "/" || route.path === "/getting-started") && !metrics.loadedFonts.some((f) => f.includes("JetBrains Mono"))) {
+                      fail(`${label}: JetBrains Mono font did not load (loaded: ${metrics.loadedFonts.join(", ")})`)
+                    }
                     if (route.path === "/getting-started" && metrics.docCodeSpans > 0) {
                       fail(`${label}: docs pre code still has ${metrics.docCodeSpans} colored span tokens`)
                     }
