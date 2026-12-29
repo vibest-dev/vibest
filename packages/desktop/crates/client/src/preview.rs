@@ -116,19 +116,19 @@ impl Preview {
         }
     }
 
-    pub(crate) fn decoded(&mut self) {
+    pub fn decoded(&mut self) {
         self.next = match self.next.take() {
             Some(Next::Undecoded(bytes)) => Some(Next::Ready(Content::Image(bytes))),
             next => next,
         };
     }
 
-    pub(crate) fn has_news(&self) -> bool {
+    pub fn has_news(&self) -> bool {
         matches!(&self.next, Some(Next::Reading(job)) if job.is_ready()) || self.patience.has_news()
     }
 
     /// Takes what was read. It is on screen after `turn`.
-    pub(crate) fn poll(&mut self) {
+    pub fn poll(&mut self) {
         self.patience.poll();
         let Some(Next::Reading(job)) = &mut self.next else {
             return;
@@ -148,7 +148,7 @@ impl Preview {
     }
 
     /// Reads the file, unless it is the one asked for last.
-    pub(crate) fn show(&mut self, store: &Store, file: Option<&PanelFile>) {
+    pub fn show(&mut self, store: &Store, file: Option<&PanelFile>) {
         if self.wanted.as_ref() == file {
             return;
         }
@@ -184,12 +184,12 @@ impl Preview {
         self.next = reading.map(Next::Reading);
     }
 
-    pub(crate) fn is_ready(&self) -> bool {
+    pub fn is_ready(&self) -> bool {
         matches!(self.next, Some(Next::Ready(_)))
     }
 
     /// Puts what was read on screen. Before it is there, the page says that it is on its way.
-    pub(crate) fn turn(&mut self) {
+    pub fn turn(&mut self) {
         self.is_read = self.is_ready();
         let content = match self.next.take() {
             Some(Next::Ready(content)) => content,

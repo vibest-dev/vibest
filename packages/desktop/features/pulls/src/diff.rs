@@ -9,10 +9,10 @@ use vibest_ui::parts::chevron;
 use vibest_ui::style::{BORDER_LINE, CONTROL_INSET_X, SIZE_ICON, TEXT_SM_MEDIUM};
 use vibest_ui::theme::Palette;
 
-use crate::{PULLS, PageId};
+use crate::Target;
 
-pub fn file_line(app: &App, id: PageId, at: usize, is_folded: bool, p: &Palette) -> El {
-    let diff = &app[&PULLS][id].diff;
+pub fn file_line(app: &App, target: Target, at: usize, is_folded: bool, p: &Palette) -> El {
+    let diff = &target.pulls(app).diff;
     let file = &diff.files()[at];
     let (state, status) = match file.status {
         Became::Added => ("Added", FileStatus::Added),
@@ -41,7 +41,7 @@ pub fn file_line(app: &App, id: PageId, at: usize, is_folded: bool, p: &Palette)
         .focusable(true)
         .expanded(!is_folded)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            let diff = &mut app[&PULLS][id].diff;
+            let diff = &mut target.pulls_mut(app).diff;
             let is_over_lines = diff.sticky_file() == Some(at);
             diff.set_collapsed(at, !is_folded);
             if is_over_lines {
