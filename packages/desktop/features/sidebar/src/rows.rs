@@ -17,8 +17,8 @@ use vibest_state::splits::Item;
 use vibest_ui::parts::{sidebar_row, sidebar_selected, sidebar_selected_ink, status_word};
 use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
-    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
-    SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
+    BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_SIDEBAR_GROUP_LIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD,
+    SIDEBAR_MENU_BUTTON_PADDING, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, hover, icons};
@@ -175,11 +175,12 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
     if grouped {
         let top = if first { RADIUS_LG } else { 0. };
         let bottom = if last { RADIUS_LG } else { 0. };
-        // In the light a fill would take from the rows in it what tells them apart from their ground.
+        // In the light a low-opacity black tints any theme's sidebar (#E9E9E9 on #F4F4F4).
         let edge = if k.dark {
             frame = frame.fill(p.accent);
             p.border.alpha(OPACITY_TINT_LIGHT)
         } else {
+            frame = frame.fill(Color::BLACK.alpha(OPACITY_SIDEBAR_GROUP_LIGHT));
             p.border
         };
         frame = frame.corners([top, top, bottom, bottom]).border_sides(
