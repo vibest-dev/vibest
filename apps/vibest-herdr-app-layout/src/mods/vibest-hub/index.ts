@@ -53,7 +53,6 @@ import { viewState } from "../../shared/view-state.ts"
 import { autoDetail } from "./automation-detail.ts"
 import { automationRow, automationSection, LIST_ROW_Y } from "./automation-list.ts"
 
-const PAGE_TOP = 2
 const PAGE_X = 16
 const LIST_WIDTH = 320
 const LIST_TITLE_MAX = 40
@@ -660,7 +659,6 @@ export default class Hub extends View {
       .min_h(0)
       .justify_center()
       .px(PAGE_X)
-      .pt(PAGE_TOP)
       .child(
         v_flex()
           .w_full()
@@ -682,7 +680,7 @@ export default class Hub extends View {
           .h(BAR_HEIGHT)
           .pl(inset > 0 ? inset : PAGE_X)
           .pr(EDGE)
-          .pt(BAR_PAD)
+          .py(BAR_PAD)
           .items_center()
           .gap(INLINE_GAP * 2)
           .when(sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))

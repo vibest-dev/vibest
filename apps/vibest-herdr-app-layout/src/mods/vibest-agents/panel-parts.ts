@@ -15,6 +15,6 @@ export const statusIcon = (t: Theme, status: VibestIssueStatus, size: number = C
     .text_color(t[issueTone(status)] ?? t.muted)
 
 export const paneText = (t: Theme, text: string): Element =>
-  readable("panel-note", text).p(PANEL_INSET).text_size(BODY).text_color(t.muted)
+  readable("panel-note", text).px(PANEL_INSET).pb(PANEL_INSET).text_size(BODY).text_color(t.muted)
 
 export const noProject = (t: Theme): Element => paneText(t, NO_PROJECT)

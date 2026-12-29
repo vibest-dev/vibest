@@ -362,7 +362,7 @@ export const pullView = (t: Theme, ui: PullUi): Element => {
 
   const header = h_flex()
     .flex_none()
-    .h(HEADING_HEIGHT + PANEL_INSET)
+    .h(HEADING_HEIGHT)
     .pl(ui.edge?.kind === "back" ? 0 : CONTROL_INSET_X)
     .gap(INLINE_GAP)
     .items_center()

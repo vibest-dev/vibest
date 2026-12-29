@@ -50,7 +50,7 @@ import { hitRow, hitRows, pathRow, type Found, type SearchRow, searchKey, takesM
 import { TREE_ROW_H, type TreeRow } from "./rows.ts"
 import { ContentSearch } from "./search.ts"
 
-const TOOLBAR_H = 44
+const TOOLBAR_H = 36
 const TREE_INDENT = 16
 const FILTER_LIMIT = 80
 

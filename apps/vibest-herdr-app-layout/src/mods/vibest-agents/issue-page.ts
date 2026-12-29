@@ -230,7 +230,7 @@ const barShell = (edge: PageEdge | null, t: Theme) =>
   h_flex()
     .flex_none()
     .w_full()
-    .min_h(HEADING_HEIGHT + PANEL_INSET)
+    .min_h(HEADING_HEIGHT)
     .pl(edge?.kind === "back" ? 0 : CONTROL_INSET_X)
     .flex_wrap()
     .gap(INLINE_GAP)

@@ -305,7 +305,8 @@ export const agentsBody = (
     .role("list")
     .flex_1()
     .min_h(0)
-    .p(PANEL_INSET)
+    .px(PANEL_INSET)
+    .pb(PANEL_INSET)
     .gap(CARD_STACK_GAP)
     .overflow_y_scrollbar()
     .when(cards.length === 0 && ui.earlier.length === 0, (el) =>

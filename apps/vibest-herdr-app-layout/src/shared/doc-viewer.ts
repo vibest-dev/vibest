@@ -285,6 +285,7 @@ export class DocViewer {
       .flex_none()
       .h(HEADING_HEIGHT + PANEL_INSET)
       .px(PANEL_INSET)
+      .pb(PANEL_INSET)
       .gap(INLINE_GAP_TIGHT)
       .items_center()
       .border_b(1)
