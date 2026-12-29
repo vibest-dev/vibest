@@ -501,6 +501,19 @@ export default class Agents extends View {
     const theme = themeColors()
     const projectTile = chosen ? this.tiles.tile(chosen.group, null, theme.raised, undefined, CHROME_ICON) : null
 
+    const changesTargetOf = (s: VibestSession) => {
+      const place = changesMemberOf(s)
+
+      return chosen && place
+        ? {
+            projectKey: chosen.group.key,
+            environmentId: place.environmentId,
+            projectId: place.project.project.projectId,
+            directory: s.session.directory,
+          }
+        : null
+    }
+
     const ui: InspectorUi = {
       tab: this.tab,
       agents,
@@ -515,6 +528,7 @@ export default class Agents extends View {
         cx.notify()
       },
       openEarlier: (session) => this.openEarlier(session),
+      changesTargetOf,
       now: this.now,
       flipped,
       library: this.library,
@@ -535,18 +549,11 @@ export default class Agents extends View {
         hovered: this.hoveredReady,
         unfolded: this.unfoldedReady,
         workOf: (s) => this.reviewWork.said(s, changesMemberOf(s)?.machine),
-        hasChanges: (s) => changesMemberOf(s) !== null,
+        hasChanges: (s) => changesTargetOf(s) !== null,
         openChanges: (s) => {
-          const place = changesMemberOf(s)
+          const target = changesTargetOf(s)
 
-          if (chosen && place) {
-            showPanelChanges({
-              projectKey: chosen.group.key,
-              environmentId: place.environmentId,
-              projectId: place.project.project.projectId,
-              directory: s.session.directory,
-            })
-          }
+          if (target) showPanelChanges(target)
         },
         hover: (key, cx) => {
           if (key === this.hoveredReady) return

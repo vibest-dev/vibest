@@ -17,6 +17,8 @@
     "all(.elements[]; .key != \"ask-att_000000000021FixtureFixture\")",
     "all(.elements[]; (.text // \"\") | contains(\"Decisions, reviews and blockers\") | not)",
     "any(.elements[]; .text == \"No session asked this, so there is no one to answer. Resolve it when it is done.\")",
-    "first(.elements[] | select(.key == \"attention-list-column\") | .rect[0]) as $left | [.elements[] | select(.text != null and (.path | contains(\"/attention-list-column/\"))) | .rect[0]] | min == $left + 16"
+    "any(.elements[]; .key == \"question-pane-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .key == \"attention-pane-resolve-att_00000000001fFixtureFixture\" and .label == \"Resolve\")",
+    "first(.elements[] | select(.key == \"attention-list\") | .rect) as $list | first(.elements[] | select(.key == \"question-pane\") | .rect) as $q | $list[1] + $list[3] <= $q[1]"
   ]
 }

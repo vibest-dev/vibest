@@ -460,7 +460,9 @@ export const outboxRows = Effect.flatMap(
 
 export const remotes = Effect.flatMap(
   SqlClient.SqlClient,
-  (sql) => sql<{ id: string; name: string }>`SELECT id, name FROM remote ORDER BY id`,
+  (sql) =>
+    sql<{ id: string; name: string }>`SELECT environment_id AS id, name FROM environment
+      WHERE calls_me IS NOT NULL ORDER BY environment_id`,
 )
 
 export const failureTag = <A, E>(exit: Exit.Exit<A, E>) =>

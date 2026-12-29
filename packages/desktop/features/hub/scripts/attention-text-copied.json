@@ -195,7 +195,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; (.text // \"\") | test(\"on all machines\\\\.\\\\s+The notes are\"))",
+    "any(.elements[]; (.text // \"\") | test(\"machines\\\\.\\\\s+The notes are\"))",
     "any(.elements[]; .role == \"textbox\" and .label == \"What to change\" and .focused)"
   ]
 }

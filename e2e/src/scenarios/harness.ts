@@ -2,8 +2,10 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { entryModel } from "../fake-model.ts"
 import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-info.ts"
 import { expect, type World } from "../world.ts"
+import { piShadow } from "../world/shadow.ts"
 
 const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
 
@@ -59,63 +61,79 @@ const checks: ReadonlyArray<Check> = [
     title:
       "H1 harness ls (from vibestd): one entry per harness, a missing CLI says so; H2 harness models: a non-empty list for each installed harness; harness setup pi answers (pi needs none); H3 doctor: grouped, one line per harness for vibest (binary, plugin, models) and one for herdr seeing its state, then a verdict",
     run: async (w) => {
-      const all = await listed(w)
-      expect(
-        HARNESSES.every((h) => all.some((e) => e.harnessId === h)) && all.length === HARNESSES.length,
-        `entries: ${JSON.stringify(all)}`,
-      )
+      const model = entryModel()
 
-      for (const e of all) {
-        const onPath = Bun.which(e.binary) !== null
-        expect(!usable(e) || onPath, `${e.harnessId}: available but not on PATH`)
+      try {
+        await piShadow(w.config.pi, w.profile, { fake: { baseUrl: model.url } })
+        const all = await listed(w)
+        expect(
+          HARNESSES.every((h) => all.some((e) => e.harnessId === h)) && all.length === HARNESSES.length,
+          `entries: ${JSON.stringify(all)}`,
+        )
 
-        if (!onPath)
+        for (const e of all) {
+          const onPath = Bun.which(e.binary) !== null
+          expect(!usable(e) || onPath, `${e.harnessId}: available but not on PATH`)
+
+          if (!onPath)
+            expect(
+              e.status.type === "missing" && !!whyNot(e)?.includes("not on PATH"),
+              `${e.harnessId}: missing without saying why`,
+            )
+        }
+
+        const installed = all.filter(usable).map((e) => e.harnessId)
+        expect(installed.length > 0, "H2: no harness CLI on PATH")
+
+        for (const h of installed) {
+          const r = (
+            await w.json<{ data: Array<HarnessModel> }>(["harness", "models", h], {
+              timeoutMs: 120_000,
+              unlogged: true,
+            })
+          ).data
+
+          const info = (await listed(w)).find((e) => e.harnessId === h)
           expect(
-            e.status.type === "missing" && !!whyNot(e)?.includes("not on PATH"),
-            `${e.harnessId}: missing without saying why`,
+            r.length > 0 && r.every((m) => m.modelId !== "" && !("harness" in m)),
+            `${h}: ${JSON.stringify(r).slice(0, 300)}`,
           )
-      }
 
-      const installed = all.filter(usable).map((e) => e.harnessId)
-      expect(installed.length > 0, "H2: no harness CLI on PATH")
+          if (h === "pi")
+            expect(
+              r.some((m) => m.provider === "fake" && m.modelId === "m" && m.default),
+              `pi models lack fake/m default: ${JSON.stringify(r).slice(0, 300)}`,
+            )
+          expect(
+            info?.listing.type === "listed" && info.listing.listedAt > 0,
+            `${h}: listing ${JSON.stringify(info?.listing)}`,
+          )
+        }
 
-      for (const h of installed) {
-        const r = (
-          await w.json<{ data: Array<HarnessModel> }>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
-        ).data
-
-        const info = (await listed(w)).find((e) => e.harnessId === h)
+        const setup = await w.vibest(["harness", "setup", "pi"])
         expect(
-          r.length > 0 && r.every((m) => m.modelId !== "" && !("harness" in m)),
-          `${h}: ${JSON.stringify(r).slice(0, 300)}`,
+          setup.code === 0 && !setup.stderr.includes("HarnessNotFound"),
+          `harness setup pi reaches /api/experimental/harness/pi/setup: ${setup.code} ${setup.stderr}`,
         )
+
+        const out = (await w.vibest(["doctor"], { timeoutMs: 120_000 })).stdout
+        const herdr = /^- herdr [^\n]*$/m.exec(out)?.[0] ?? ""
+
+        for (const h of HARNESSES) {
+          expect(new RegExp(`^- ${h}: `, "m").test(out), `no agent line for ${h}:\n${out}`)
+          const vibestCanStartIt = new RegExp(`^- ${h}: ready \\(`, "m").test(out)
+
+          if (vibestCanStartIt)
+            expect(new RegExp(`state hooks: [^\\n]*\\b${h}\\b`).test(herdr), `no herdr hook for ${h}:\n${out}`)
+        }
+
         expect(
-          info?.listing.type === "listed" && info.listing.listedAt > 0,
-          `${h}: listing ${JSON.stringify(info?.listing)}`,
+          herdr !== "" && /\n(✔ No issues found\.|✘ \d+ issues?: .+\.)\n?$/.test(out),
+          `no herdr runtime line or verdict:\n${out}`,
         )
+      } finally {
+        model.stop()
       }
-
-      const setup = await w.vibest(["harness", "setup", "pi"])
-      expect(
-        setup.code === 0 && !setup.stderr.includes("HarnessNotFound"),
-        `harness setup pi reaches /api/experimental/harness/pi/setup: ${setup.code} ${setup.stderr}`,
-      )
-
-      const out = (await w.vibest(["doctor"], { timeoutMs: 120_000 })).stdout
-      const herdr = /^- herdr [^\n]*$/m.exec(out)?.[0] ?? ""
-
-      for (const h of HARNESSES) {
-        expect(new RegExp(`^- ${h}: `, "m").test(out), `no agent line for ${h}:\n${out}`)
-        const vibestCanStartIt = new RegExp(`^- ${h}: ready \\(`, "m").test(out)
-
-        if (vibestCanStartIt)
-          expect(new RegExp(`state hooks: [^\\n]*\\b${h}\\b`).test(herdr), `no herdr hook for ${h}:\n${out}`)
-      }
-
-      expect(
-        herdr !== "" && /\n(✔ No issues found\.|✘ \d+ issues?: .+\.)\n?$/.test(out),
-        `no herdr runtime line or verdict:\n${out}`,
-      )
     },
   },
 ]

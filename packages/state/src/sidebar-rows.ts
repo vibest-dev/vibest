@@ -7,6 +7,7 @@ import {
   type ProjectTabsState,
   type SessionTabEntry,
   sessionTabKey,
+  sessionTabLabel,
 } from "./project-tabs.ts"
 import type { ProjectTerminal } from "./space-tabs.ts"
 import {
@@ -104,7 +105,7 @@ const sessionRows = (
         projectLabel: group.label,
         environmentId: entry.environmentId,
         sessionId: entry.sessionId,
-        title: live?.session.title || entry.title || entry.sessionId,
+        title: sessionTabLabel(entry, live?.session.title),
         label: environmentPlace(state, entry.environmentId).label,
         harness: live?.session.harness ?? null,
         status: live ? projectStatus(withHelpers(started, live), 0) : "idle",

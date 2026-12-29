@@ -381,6 +381,27 @@ export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): v
   showMain(top.address, group, top, cx)
 }
 
+export const openAgentTerminal = (
+  group: ProjectGroup,
+  session: VibestSession,
+  hasPlace: boolean,
+  cx: Context,
+): void => {
+  if (session.address === null) return
+
+  if (session.parent === null && group.tops.includes(session)) {
+    openTop(group, session, cx)
+
+    return
+  }
+
+  clearPanelFocus()
+  leaveFullPanel()
+  showTabs()
+  remember(group.key)
+  run(hasPlace ? "pane.focus" : "terminal.keep", { terminal: session.address })
+}
+
 export const newTop = (
   group: ProjectGroup,
   fresh: boolean,

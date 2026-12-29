@@ -1,6 +1,20 @@
 export type Hex = `#${string}`
 
-export const COLORS: readonly Hex[] = ["#22a99a", "#e3814f", "#5b8def", "#8b7cf6", "#3fae6a", "#d9649a"]
+export interface ProjectColor {
+  readonly name: string
+  readonly color: Hex
+}
+
+export const PROJECT_COLORS: readonly ProjectColor[] = [
+  { name: "Teal", color: "#22a99a" },
+  { name: "Orange", color: "#e3814f" },
+  { name: "Blue", color: "#5b8def" },
+  { name: "Violet", color: "#8b7cf6" },
+  { name: "Green", color: "#3fae6a" },
+  { name: "Pink", color: "#d9649a" },
+]
+
+export const COLORS: readonly Hex[] = PROJECT_COLORS.map((entry) => entry.color)
 const WORD = /[\p{L}\p{N}]+/gu
 const ONE_GLYPH = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]/u
 
@@ -47,6 +61,29 @@ export const chosenMark = (name: string, choice: MarkChoice | undefined): Projec
   const color = choice?.color ?? made.color
 
   return { text: choice?.text || made.text, color, fill: `${color}24` }
+}
+
+export type ProjectMarks = Readonly<Record<string, MarkChoice>>
+
+export const withProjectColor = (marks: ProjectMarks, projectKey: string, color: Hex | null): ProjectMarks => {
+  const existing = marks[projectKey]
+
+  if (color === null) {
+    if (!existing?.color) return marks
+
+    const kept = Object.entries(marks).filter(([key]) => key !== projectKey)
+
+    if (existing.text) kept.push([projectKey, { text: existing.text }])
+
+    return Object.fromEntries(kept)
+  }
+
+  if (existing?.color === color) return marks
+
+  return Object.fromEntries([
+    ...Object.entries(marks).filter(([key]) => key !== projectKey),
+    [projectKey, { ...existing, color }],
+  ])
 }
 
 export const FAVICONS = [
