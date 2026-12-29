@@ -18,10 +18,11 @@ import { type AsyncContext, type Context, div, type Element, image, type MouseBu
 import { appHome, checking, exec, notify, openOverlay, readTextFile } from "herdr"
 
 import { backButton, listToggleButton, type PageEdge } from "./beside.ts"
+import { Breadcrumbs } from "./breadcrumbs.ts"
+import { segmentedControl } from "./card.ts"
 import { type CommentsUi, commentsView, hasComments } from "./comments-ui.ts"
 import { consumeFilesAction, openFileToolbarContextMenu } from "./context-menu.ts"
 import { button } from "./controls.ts"
-import { fileGlyph } from "./file-badge.ts"
 import { editorState, isMarkdown, type Loaded, type MarkdownHighlight, markdownView } from "./file-editor.ts"
 import { iconButton } from "./icon-button.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
@@ -33,7 +34,7 @@ import { sendDocumentComments } from "./send-comments.ts"
 import { showSession } from "./session-ui.ts"
 import { BODY, META, terminalFont, terminalFontSize } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP_TIGHT, PANEL_INSET, TOOLBAR_HEIGHT } from "./tokens.ts"
+import { INLINE_GAP_TIGHT, PANEL_INSET, TOOLBAR_HEIGHT } from "./tokens.ts"
 import { sendMessage } from "./vibest-source.ts"
 
 const emptyLoaded = (message = ""): Loaded => ({
@@ -90,6 +91,7 @@ export class DocViewer {
   private key = ""
   private cx: AsyncContext | null = null
   private reviews: ReviewController | null = null
+  private crumbs = new Breadcrumbs()
   page: DocPage = NO_PAGE
   late = false
   mdSource = false
@@ -195,6 +197,7 @@ export class DocViewer {
     if (key === this.key || checking()) return
 
     this.key = key
+    this.crumbs.menu = null
     this.reviews?.show(file && isMarkdown(file.path) ? docReviewKey(file) : null)
     options.onOpen?.(file)
 
@@ -257,30 +260,9 @@ export class DocViewer {
   }
 
   markdownToggle(t: Theme, idPrefix: string, file: PanelFile, onFocus: (focused: boolean) => void): Element {
-    return h_flex()
-      .flex_none()
-      .items_center()
-      .children(
-        ["Preview", "Source"].map((label) => {
-          const active = this.mdSource === (label === "Source")
-
-          return button(`${idPrefix}-${label}`, label)
-            .selected(active)
-            .h(26)
-            .px(8)
-            .rounded_full()
-            .items_center()
-            .text_size(BODY)
-            .font_medium()
-            .cursor_pointer()
-            .when(active, (row) => row.bg(t.border))
-            .when(!active, (row) => row.text_color(t.muted).hover((s) => s.bg(t.hover)))
-            .on_click((_e, cx) => {
-              if (!active) this.toggleMarkdown(file, cx, onFocus)
-            })
-            .child(label)
-        }),
-      )
+    return segmentedControl(t, idPrefix, ["Preview", "Source"], this.mdSource ? 1 : 0, (index, cx) => {
+      if ((index === 1) !== this.mdSource) this.toggleMarkdown(file, cx, onFocus)
+    })
   }
 
   private onMarkdownSelection(
@@ -493,18 +475,19 @@ export class DocViewer {
     onFocus: (focused: boolean) => void,
     onPress?: (event: MouseButtonEvent, cx: Context) => boolean,
     comments?: DocCommentContext,
+    onOpenFile?: (next: PanelFile) => void,
   ): Element {
     const shown = this.page.file ?? file
     const { loaded } = this.page
     const isMd = isMarkdown(shown.path) && loaded.rawText !== null
     const hasEditor = loaded.state !== null && (!isMd || this.mdSource)
     const rel = relativeFilePath(shown, null) ?? fileName(shown.path)
-    const name = fileName(shown.path)
 
     const header = h_flex()
       .flex_none()
       .h(TOOLBAR_HEIGHT)
-      .px(PANEL_INSET)
+      .pl(edge?.kind === "back" ? PANEL_INSET : 16)
+      .pr(PANEL_INSET)
       .gap(INLINE_GAP_TIGHT)
       .items_center()
       .border_b(1)
@@ -512,19 +495,9 @@ export class DocViewer {
       .when(edge?.kind === "back", (el) =>
         el.child(backButton(t, "library-back", (cx) => edge!.kind === "back" && edge!.onBack(cx))),
       )
-      .child(
-        h_flex()
-          .flex_1()
-          .min_w(0)
-          .px(edge?.kind === "back" ? 0 : CONTROL_INSET_X)
-          .gap(INLINE_GAP_TIGHT)
-          .items_center()
-          .tooltip(rel)
-          .child(fileGlyph(t, shown.path))
-          .child(div().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(name))
-          .when(rel !== name, (el) =>
-            el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(rel)),
-          ),
+      .child(this.crumbs.view(t, shown, null, onOpenFile))
+      .when(shown.on !== null, (el) =>
+        el.child(div().max_w(80).truncate().text_size(META).text_color(t.muted).child(shown.on!)),
       )
       .when(isMd, (el) => el.child(this.markdownToggle(t, "library-doc-md", shown, onFocus)))
       .child(

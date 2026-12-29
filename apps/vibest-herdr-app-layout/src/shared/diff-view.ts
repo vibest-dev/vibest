@@ -4,7 +4,7 @@ import { type Color, type Context, div, type Element, list } from "gpui-kit"
 
 import { button, readableLine } from "./controls.ts"
 import { monoFont, terminalFontSize } from "./text-size.ts"
-import type { Theme } from "./theme-colors.ts"
+import { destructiveColor, type Theme } from "./theme-colors.ts"
 import { CLEAR, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT } from "./tokens.ts"
 
 const LINE_HEIGHT = 20 / 14
@@ -20,8 +20,8 @@ const lineNumber = (t: Theme, value: number | undefined, width: number): Element
     .child(value === undefined ? "" : String(value))
 
 const TINTS: Partial<Record<DiffRow["kind"], (t: Theme) => Color>> = {
-  "+": (t) => `${t.ansi2}18`,
-  "-": (t) => `${t.ansi1}18`,
+  "+": (t) => `${t.done}18`,
+  "-": (t) => `${destructiveColor(t)}18`,
 }
 
 const wrappedLine = (row: DiffRow): Element =>

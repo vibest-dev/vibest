@@ -76,7 +76,7 @@ describe("the list beside a page", () => {
     expect(screen.getByTestId("agent-Benchmarks").getAttribute("aria-selected")).toBe("false")
 
     path.now = `/changes/${DEMO_MACHINE}/${DEMO.specWriter}`
-    await userEvent.setup().type(screen.getByLabelText("Search agents"), "Spec")
+    await userEvent.setup().type(screen.getByLabelText("Search by name"), "Spec")
     expect((await row()).getAttribute("aria-selected")).toBe("true")
   })
 

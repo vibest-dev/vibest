@@ -122,7 +122,11 @@ pub fn run() {
         .keep_running();
     #[cfg(feature = "tooling")]
     let window = window.settle_ready(Duration::from_secs(5), |app| {
-        terminal::panes::ready(app) && tile::ready(app) && app[&PROSE_FILES].ready()
+        terminal::panes::ready(app)
+            && tile::ready(app)
+            && app[&PROSE_FILES].ready()
+            && vibest_feature_chat::ready(app)
+            && shell::ready(app)
     });
     #[cfg(target_os = "macos")]
     let window = window.on_window(|handle| {

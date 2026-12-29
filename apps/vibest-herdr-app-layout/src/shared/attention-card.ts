@@ -20,7 +20,7 @@ import { actionPill } from "./card.ts"
 import type { Inputs } from "./inputs.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { BODY, BODY_LINE, META, META_LINE } from "./text-size.ts"
-import type { Theme } from "./theme-colors.ts"
+import { destructiveColor, type Theme } from "./theme-colors.ts"
 import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS, RADIUS_SMALL } from "./tokens.ts"
 
 export type ShownUi =
@@ -119,7 +119,7 @@ export const drawnUi = (
       .whitespace_normal()
       .text_size(META)
       .line_height(META_LINE)
-      .text_color(t.ansi1)
+      .text_color(destructiveColor(t))
       .child(plain(at(id), text))
 
   const grown = (el: Box, grow: boolean): Box => el.when(grow, (it) => it.flex_1().min_w(0))

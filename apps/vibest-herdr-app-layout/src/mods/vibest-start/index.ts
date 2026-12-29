@@ -38,7 +38,7 @@ import {
   takeStartTask,
 } from "../../shared/session-ui.ts"
 import { BODY, META, TITLE } from "../../shared/text-size.ts"
-import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { destructiveColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_INSET_Y,
@@ -632,7 +632,7 @@ export default class Start extends View {
               div()
                 .id("start-says")
                 .text_size(BODY)
-                .text_color(note === "" ? t.muted : t.blocked)
+                .text_color(note === "" ? t.muted : destructiveColor(t))
                 .child(note || status),
             ),
           )

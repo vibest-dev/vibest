@@ -31,15 +31,19 @@ const runs =
   ({ modelId, provider }: HarnessModel): boolean =>
     modelId === model?.id && (provider === undefined || provider === model.providerId)
 
-export const modelSetting = (model: Model | null, models: readonly HarnessModel[]): Setting => ({
-  label: "Model",
-  value: models.find(runs(model))?.name ?? model?.id ?? null,
-  options: models.map((each) => ({
-    label: [each.provider, each.name].filter(Boolean).join(" / "),
-    current: runs(model)(each),
-    model: { providerId: each.provider ?? null, id: each.modelId },
-  })),
-})
+export const modelSetting = (model: Model | null, models: readonly HarnessModel[]): Setting => {
+  const showProvider = new Set(models.flatMap(({ provider }) => (provider ? [provider] : []))).size > 1
+
+  return {
+    label: "Model",
+    value: models.find(runs(model))?.name ?? model?.id ?? null,
+    options: models.map((each) => ({
+      label: showProvider ? [each.provider, each.name].filter(Boolean).join(" / ") : each.name,
+      current: runs(model)(each),
+      model: { providerId: each.provider ?? null, id: each.modelId },
+    })),
+  }
+}
 
 export const settingsOf = (
   model: ModelChoice | null,

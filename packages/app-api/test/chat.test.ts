@@ -2,7 +2,7 @@ import { Transcript } from "@vibest/schema/transcript"
 import { describe, expect, it } from "vitest"
 
 import { decisionsOn, offersIn, questionsOf } from "../src/asks.ts"
-import { fillOf, refusalOf, settingsOf, tooLarge } from "../src/chat.ts"
+import { fillOf, modelSetting, refusalOf, settingsOf, tooLarge } from "../src/chat.ts"
 import { commandsOf, modelsOf } from "../src/demo-stories.ts"
 import { EMPTY, joined } from "../src/draft.ts"
 import { pictureIn } from "../src/pictures.ts"
@@ -37,6 +37,12 @@ describe("the field of the chat", () => {
     ])
     expect(offered(null)).toEqual([["Model", "glm-5.4", 0]])
     expect(settingsOf(null, modelsOf("grok"), null)).toEqual([])
+    expect(
+      modelSetting({ providerId: "local", id: "local" }, [
+        { modelId: "local", name: "Local", default: true, provider: "local" },
+        { modelId: "local-large", name: "Local Large", default: false, provider: "local" },
+      ]).options.map(({ label }) => label),
+    ).toEqual(["Local", "Local Large"])
   })
 
   it("puts a message that comes back before what was typed since", () => {

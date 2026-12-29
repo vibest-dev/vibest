@@ -3,7 +3,9 @@ import { View } from "react-native"
 
 export const BottomSheetView = ({ children }: { children: ReactNode }) => <View>{children}</View>
 
-export const BottomSheetScrollView = BottomSheetView
+export const BottomSheetScrollView = ({ children }: { children: ReactNode }) => (
+  <View testID="sheet-scroll">{children}</View>
+)
 
 export const useBottomSheet = () => ({ expand: () => undefined })
 

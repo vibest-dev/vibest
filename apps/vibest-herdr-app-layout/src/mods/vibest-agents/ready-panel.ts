@@ -1,5 +1,5 @@
 import type { ChangeTotals } from "@vibest/state/branch"
-import { PULL_LABELS, pullColor } from "@vibest/state/github-pull"
+import { PULL_LABELS } from "@vibest/state/github-pull"
 import { type IssuePull, issuePulls, pullStateOf } from "@vibest/state/issues"
 import { fileName } from "@vibest/state/panel-file"
 import type { VibestIssue } from "@vibest/state/project-focus"
@@ -26,7 +26,7 @@ import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { showPanelPull } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "../../shared/text-size.ts"
-import type { Theme } from "../../shared/theme-colors.ts"
+import { pullToneColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_PART_GAP,
   CARD_STACK_GAP,
@@ -76,7 +76,7 @@ const part = (t: Theme, id: string, label: string) =>
 const pullMark = (t: Theme, pull: IssuePull): Element => {
   const state = pullStateOf(pull)
   const name = state ? PULL_ICONS[state] : "pull-request"
-  const color = state ? pullColor(t, state) : t.muted
+  const color = state ? pullToneColor(t, state) : t.muted
 
   return svg(icon(name)).size(INLINE_ICON).flex_none().text_color(color)
 }
