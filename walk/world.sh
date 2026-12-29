@@ -7,6 +7,10 @@ bin=$HOME/.local/bin box=$HOME/linux-box tools=$HOME/tools
 mkdir -p "$bin" "$tools" "$OUT" "$box/r" "$box/tmp"
 say() { echo "== $* ($SECONDS s)"; }
 
+# It is some time after ten in the morning here, whenever this runs.
+behind=$((10#$(date -u +%H) - 10)); [ $behind -gt 12 ] && behind=$((behind - 24))
+sudo ln -sf "/var/db/timezone/zoneinfo/$(printf 'Etc/GMT%+d' $behind)" /etc/localtime; date
+
 say programs
 npm install --prefix "$tools" --no-audit --no-fund @earendil-works/pi-coding-agent@1.10.0 @opencode/cli@2.5.1 @anthropic-ai/claude-code-darwin-arm64@2.1.358 2>&1 | tail -2
 chmod +x "$tools/node_modules/@anthropic-ai/claude-code-darwin-arm64/claude"
@@ -34,7 +38,7 @@ echo '{"providers":{"local":{"baseUrl":"http://127.0.0.1:8931/v1","apiKey":"none
 echo '{"defaultProvider":"local","defaultModel":"local","quietStartup":true}' > ~/.pi/agent/settings.json
 cp ~/.pi/agent/*.json "$box/.pi/agent/"
 echo '{"providers":{"local":{"name":"Local","package":"@opencode/ai/providers/openai-compatible","settings":{"baseURL":"http://127.0.0.1:8931/v1","apiKey":"none"},"models":{"local":{"name":"Local"}}}},"model":"local/local"}' > ~/.config/opencode/opencode.json
-echo '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:8931","ANTHROPIC_API_KEY":"sk-ant-e2e-fake-0123456789abcdefghijklmnop"},"theme":"auto","disableAutoMode":"disable","permissions":{"allow":["Bash","Read","Edit","Write"],"defaultMode":"default","disableAutoMode":"disable"}}' > ~/.claude/settings.json
+echo '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:8931","ANTHROPIC_API_KEY":"sk-ant-e2e-fake-0123456789abcdefghijklmnop"},"theme":"auto","awaySummaryEnabled":false,"promptSuggestionEnabled":false,"disableAutoMode":"disable","permissions":{"allow":["Bash","Read","Edit","Write"],"defaultMode":"default","disableAutoMode":"disable"}}' > ~/.claude/settings.json
 echo "{\"hasCompletedOnboarding\":true,\"theme\":\"auto\",\"customApiKeyResponses\":{\"approved\":[\"6789abcdefghijklmnop\"],\"rejected\":[]},\"projects\":{\"$HOME\":{\"hasTrustDialogAccepted\":true},\"$HOME/.vibest\":{\"hasTrustDialogAccepted\":true},\"$HOME/Projects/shop\":{\"hasTrustDialogAccepted\":true}}}" > ~/.claude.json
 printf '[models]\ndefault = "local"\n[model.local]\nmodel = "local"\nname = "Local"\nbase_url = "http://127.0.0.1:8931/v1"\napi_key = "none"\napi_backend = "chat_completions"\n' > ~/.grok/config.toml
 echo '{"modelProvider":"gemini"}' > ~/.gemini/antigravity-cli/settings.json

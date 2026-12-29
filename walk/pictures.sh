@@ -35,7 +35,7 @@ open -n "$HOME/Applications/Vibest.app"; sleep 12; place
 picture desktop-0
 press 100 227; press 870 25; picture desktop-terminal
 # The conversation as a chat, not as Claude Code's own terminal.
-press 710 25; sleep 2; picture desktop-light
+press 728 26; sleep 2; picture desktop-light
 look dark; picture desktop-dark
 cp ~/.vibest/desktop/state.json "$OUT/desktop-state.json"
 osascript -e 'tell application "Vibest" to quit' || kill "$pid"

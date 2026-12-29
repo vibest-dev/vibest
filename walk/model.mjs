@@ -119,9 +119,9 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 let count = 0
 const id = (kind) => kind + "_" + ++count
 
-// Waits without letting the program give up; false when it went away.
-const waits = async (res, { hold, wait = 0 }) => {
-  for (let left = wait; (hold || left > 0) && !res.destroyed; left -= 5) { res.write(": wait\n\n"); await sleep(Math.min(5, hold ? 5 : left) * 1000) }
+// Waits without letting the program give up; false when it went away. Antigravity takes no comment lines (beat).
+const waits = async (res, { hold, wait = 0 }, beat = ": wait\n\n") => {
+  for (let left = wait; (hold || left > 0) && !res.destroyed; left -= 5) { res.write(beat); await sleep(Math.min(5, hold ? 5 : left) * 1000) }
   return !res.destroyed
 }
 const words = (say = "") => say.match(/\S+\s*/g) ?? []
@@ -183,7 +183,7 @@ const gemini = async (res, body, stream) => {
   const out = { candidates: [{ index: 0, content: { role: "model", parts }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 80, totalTokenCount: 1280 }, modelVersion: "local" }
   if (!stream) return json(res, out)
   res.writeHead(200, { "content-type": "text/event-stream" })
-  if (await waits(res, answer)) res.end("data: " + JSON.stringify(out) + "\n\n")
+  if (await waits(res, answer, "")) res.end("data: " + JSON.stringify(out) + "\n\n")
 }
 
 const noted = (body, answer) => {
