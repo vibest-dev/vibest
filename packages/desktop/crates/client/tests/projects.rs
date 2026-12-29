@@ -690,7 +690,7 @@ async fn a_project_whose_only_entry_is_a_joined_row_is_one_row_until_separated_o
         store.sidebar_line(&Item::Row(second.clone())),
         Some(project_key(&quiet))
     );
-    assert_eq!(store.item_status(&pair), AgentStatus::Done);
+    assert_eq!(store.item_status(&pair), AgentStatus::Working);
     assert!(store.expanded(&quiet));
 
     store.open(Page::Project(idle));
