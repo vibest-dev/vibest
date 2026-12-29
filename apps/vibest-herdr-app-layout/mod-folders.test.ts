@@ -9,7 +9,7 @@ declare global {
   }
 }
 
-const sources = import.meta.glob(["./src/mods/*/*.ts", "./src/shared/*.ts"], {
+const sources = import.meta.glob(["./src/mods/*/*.{ts,js}", "./src/shared/*.{ts,js}"], {
   query: "?raw",
   import: "default",
   eager: true,
@@ -43,6 +43,7 @@ it("frames the terminal and right panel like the space card, with a draggable ga
   const layout: LayoutNode = JSON.parse(files["./src/layouts/vibest.json"]!)
   const project = findNode(layout, "project-view")
 
+  expect(layout).toMatchObject(PANE_SPLIT)
   expect(project).toMatchObject(PANE_SPLIT)
   expect(project).not.toHaveProperty("border")
   expect(findNode(project, "workspace-main")).toMatchObject(PANE_CARD)
@@ -62,6 +63,19 @@ it("keeps a copy of each mod with shortcuts shown whatever view or panel is hidd
   ])
 })
 
+it("gives the light theme the darker sidebar chrome and 4.5:1 status tones from #1975", () => {
+  const themes = import.meta.glob(["./src/themes/vibest-light.json"], { query: "?raw", import: "default", eager: true })
+  const light = JSON.parse(themes["./src/themes/vibest-light.json"]!)
+
+  expect(light.colors).toMatchObject({
+    canvas: "#fafafa",
+    chrome: "#e8e8e8",
+    border: "#00000014",
+    blocked: "#ba3e0c",
+    done: "#007650",
+  })
+})
+
 describe("mod folders", () => {
   it("gives every mod folder an index.ts entry and a mod.json", () => {
     const withEntry = files.filter((file) => file.endsWith("/index.ts")).map(folderOf)
@@ -77,6 +91,45 @@ describe("mod folders", () => {
     )
 
     expect(crossings).toEqual([])
+  })
+
+  it("has a bundled Hugeicons SVG and license for every short icon name used in the layout", () => {
+    const desktopIcons = Object.keys(
+      import.meta.glob(
+        [
+          "../../packages/desktop/crates/ui/assets/icons/*.svg",
+          "../../packages/desktop/crates/ui/assets/icons/LICENSE-Hugeicons.txt",
+        ],
+        { query: "?raw", import: "default", eager: true },
+      ),
+    )
+
+    expect(desktopIcons.some((file) => file.endsWith("/LICENSE-Hugeicons.txt"))).toBe(true)
+
+    const bundled = new Set(
+      desktopIcons
+        .filter((file) => file.endsWith(".svg"))
+        .map((file) =>
+          file
+            .split("/")
+            .at(-1)!
+            .replace(/\.svg$/, ""),
+        ),
+    )
+
+    const missing: string[] = []
+
+    for (const [file, text] of Object.entries(sources)) {
+      if (file.endsWith(".test.ts")) continue
+
+      for (const match of text.matchAll(/\bicon\(\s*"([a-z0-9_-]+)"\s*\)/g)) {
+        const name = match[1]!
+
+        if (!bundled.has(name)) missing.push(`${file}: ${name}`)
+      }
+    }
+
+    expect(missing).toEqual([])
   })
 
   it("has no import cycles", () => {

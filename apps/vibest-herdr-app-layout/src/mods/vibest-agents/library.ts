@@ -13,19 +13,20 @@ import { LOADING, type ProjectBundle } from "@vibest/state/panel-data"
 import { fileName } from "@vibest/state/panel-file"
 import type { ProjectMember } from "@vibest/state/project-groups"
 import { h_flex, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle } from "gpui-kit"
 import { exec, readTextFile } from "herdr"
 
+import { chevron, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
-import { fileBadge } from "../../shared/file-badge.ts"
+import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
-import { icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
+import { iconButton } from "../../shared/icon-button.ts"
 import { showPanelFile } from "../../shared/panel-tabs.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, panelDivider, RADIUS } from "../../shared/tokens.ts"
+import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { LibraryFiles, type Location } from "./library-files.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
@@ -180,23 +181,15 @@ export class Library {
       .w_full()
       .h(ROW_HEIGHT)
       .flex_none()
-      .pl(10 + depth * 16)
-      .pr(10)
-      .gap(6)
+      .pl(CONTROL_INSET_X + depth * 16)
+      .pr(CONTROL_INSET_X)
+      .gap(INLINE_GAP)
       .items_center()
       .rounded(RADIUS)
       .cursor_pointer()
       .tooltip(entry.path)
-      .when(entry.dir, (row) =>
-        row
-          .child(
-            svg(icon(expanded ? "chevron-down" : "chevron-right"))
-              .size(INLINE_ICON)
-              .text_color(t.dim),
-          )
-          .child(svg(icon("folder")).size(INLINE_ICON).text_color(t.muted)),
-      )
-      .when(!entry.dir, (row) => row.child(fileBadge(t, entry.path, true)))
+      .when(entry.dir, (row) => row.child(iconPlace(chevron(expanded).text_color(t.dim))))
+      .when(!entry.dir, (row) => row.child(fileGlyph(t, entry.path)))
       .child(div().flex_1().min_w(0).truncate().child(fileName(entry.path)))
       .child(metadata(t, entry.dir ? "" : fileSize(entry.size), modifiedDate(entry.modified)))
   }
@@ -231,8 +224,9 @@ export class Library {
       .child(
         h_flex()
           .flex_none()
+          .pl(CONTROL_INSET_X)
           .items_center()
-          .gap(8)
+          .gap(INLINE_GAP)
           .child(
             div()
               .flex_1()
@@ -240,7 +234,7 @@ export class Library {
               .child(recent.length > 0 ? "Recent files" : ""),
           )
           .child(
-            iconButton(t, "library-refresh", "mods/vibest-agents/refresh-cw.svg", "Refresh library", (cx) => {
+            iconButton(t, "library-refresh", "refresh-cw", "Refresh library", (cx) => {
               this.files = undefined
               cx.notify()
             }).tooltip("Refresh library"),

@@ -3,7 +3,7 @@ import type { BranchOption, GroupKind } from "@vibest/state/changes"
 import { Checkbox, h_flex, h_resizable, Popover, resizable_panel, type TextareaState, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
-import { actionPill, chevron } from "../../shared/card.ts"
+import { actionPill, chevron, iconPlace } from "../../shared/card.ts"
 import { fileLine, lineCounts } from "../../shared/changed-file.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, oneLine, readable } from "../../shared/controls.ts"
@@ -19,6 +19,7 @@ import {
   CONTROL_INSET_X,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
+  MENU_PAD,
   PANEL_INSET,
   RADIUS,
 } from "../../shared/tokens.ts"
@@ -122,13 +123,15 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .on_click((_e, cx) => ui.setPickerOpen(!ui.pickerOpen, cx))
     .child(svg(icon("chevron-down")).size(INLINE_ICON).flex_none().text_color(t.dim))
 
+  const hasStart = Boolean(shown?.ref)
+
   const list = v_flex()
     .id("changes-branches")
     .role("menu")
     .w(PICKER_W)
     .max_h(PICKER_MAX_H)
     .overflow_y_scroll()
-    .p(INLINE_GAP_TIGHT)
+    .p(MENU_PAD)
     .gap(2)
     .rounded(RADIUS)
     .border_1()
@@ -138,24 +141,28 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
     .children(
       ui.options.map((option) =>
         Checkbox.new(`changes-branch-${option.key}`)
+          .h_flex()
           .role("menu_item_radio")
           .checked(option.key === shown?.key)
           .accessibility_label([option.title, option.name].filter(Boolean).join(", "))
           .px(CONTROL_INSET_X)
           .py(INLINE_GAP_TIGHT)
+          .gap(INLINE_GAP)
+          .items_center()
           .rounded(RADIUS)
           .cursor_pointer()
           .when(option.key === shown?.key, (el) => el.bg(t.border))
           .hover((s) => s.bg(t.hover))
           .on_change((_checked, cx) => ui.pickBranch(option.key, cx))
+          .when(hasStart, (el) => el.child(iconPlace(div())))
           .child(branchLabel(t, option)),
       ),
     )
-    .when(!!shown?.ref, (el) =>
+    .when(hasStart, (el) =>
       el.child(menuSeparator(t, "changes-start-separator")).child(
         menuRow(t, "changes-start-agent", "Start an agent on", false, true, shown!.ref!)
           .on_click((_e, cx) => ui.startAgent(shown!.ref!, cx))
-          .child(svg(icon("terminal")).size(INLINE_ICON).flex_none().text_color(t.muted))
+          .child(iconPlace(svg(icon("terminal")).size(INLINE_ICON).flex_none().text_color(t.muted)))
           .child(menuLabel(`Start an agent on ${shown!.ref}`)),
       ),
     )
@@ -205,7 +212,7 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
     listRow(`changes-group-${group.kind}`, controlName(folded ? "Expand" : "Collapse", group.title))
       .tooltip(group.title)
       .text_size(META)
-      .child(chevron(!folded).text_color(t.dim))
+      .child(iconPlace(chevron(!folded).text_color(t.dim)))
       .child(div().min_w(0).truncate().font_medium().text_color(t.muted).child(group.title))
       .child(div().flex_none().text_color(t.dim).child(String(group.files.length)))
       .child(div().flex_1()),
@@ -217,7 +224,7 @@ const groupHeader = (t: Theme, ui: ChangesUi, { group, add, del }: GroupRow): El
 const fileRow = (t: Theme, { kind, file: f }: FileRow, isSeen: boolean): Element => {
   const row = listRow(`change-${kind}-${f.path}`, controlName("Show diff for", f.path))
     .tooltip(f.path)
-    .child(div().w(INLINE_ICON).flex_none().text_size(META).text_color(statusColor(t, f.status)).child(f.status))
+    .child(iconPlace(div().text_size(META).text_color(statusColor(t, f.status)).child(f.status)))
 
   const seen = isSeen ? svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.muted) : null
 
@@ -382,20 +389,14 @@ export const changesView = (t: Theme, ui: ChangesUi): Element => {
         )
         .when(ui.hasProject, (el) =>
           el.child(
-            iconButton(
-              t,
-              "changes-refresh",
-              "mods/vibest-agents/refresh-cw.svg",
-              "Refresh changes",
-              ui.refresh,
-            ).tooltip("Refresh changes"),
+            iconButton(t, "changes-refresh", "refresh-cw", "Refresh changes", ui.refresh).tooltip("Refresh changes"),
           ),
         )
         .when(hasFiles, (el) => {
           const label = ui.listShown ? "Hide files" : "Show files"
 
           return el.child(
-            iconButton(t, "changes-toggle-list", "sidebar", label, (cx) => ui.showList(!ui.listShown, cx), {
+            iconButton(t, "changes-toggle-list", "panel-right", label, (cx) => ui.showList(!ui.listShown, cx), {
               on: ui.listShown,
             }).tooltip(label),
           )

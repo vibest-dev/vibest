@@ -2,7 +2,7 @@ import { fileVisual } from "@vibest/state/file-meta"
 import { h_flex } from "gpui-base"
 import { type Color, type Element, svg } from "gpui-kit"
 
-import { INLINE_ICON } from "./icon-button.ts"
+import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
 import { META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { RADIUS_SMALL } from "./tokens.ts"
@@ -12,12 +12,20 @@ export const tint = (hex: Color, alpha: string): Color => (hex.length === 7 ? `$
 export const fileGlyph = (t: Theme, path: string): Element => {
   const visual = fileVisual(path)
 
-  if (visual.kind === "file") return svg("mods/files/file.svg").size(INLINE_ICON).flex_none().text_color(t.muted)
+  if (visual.kind === "file")
+    return h_flex()
+      .w(CHROME_ICON)
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .child(svg(icon("file")).size(INLINE_ICON).flex_none().text_color(t.muted))
+
   const mark = visual.badge === "CFG" ? "≡" : (visual.badge ?? "▧")
 
   return h_flex()
-    .w(INLINE_ICON)
+    .w(CHROME_ICON)
     .flex_none()
+    .items_center()
     .justify_center()
     .text_size(META)
     .font_medium()
@@ -67,5 +75,5 @@ export const fileBadge = (t: Theme, nameOrPath: string, compact = false): Elemen
     .flex_none()
     .items_center()
     .justify_center()
-    .child(svg("mods/files/file.svg").size(INLINE_ICON).flex_none().text_color(color))
+    .child(svg(icon("file")).size(INLINE_ICON).flex_none().text_color(color))
 }

@@ -26,6 +26,7 @@ use vibest_terminal::keyboard;
 use vibest_terminal::place::Place;
 use vibest_terminal::session::{Command, Look, Status, Terminal};
 use vibest_terminal::vt::Rgb;
+use vibest_ui::look::or_mono;
 use vibest_ui::theme::Palette;
 
 use crate::still::{self, Last};
@@ -316,7 +317,7 @@ fn settings(of: &settings::Settings) -> Settings {
     let usual = Settings::default();
     Settings {
         font: Font {
-            family: Family::intern(&of.terminal_font),
+            family: Family::intern(&or_mono(&of.terminal_font)),
             size: of.terminal_font_size as f32,
             weight: of.terminal_font_weight.into(),
             bold: of.terminal_font_weight_bold.into(),

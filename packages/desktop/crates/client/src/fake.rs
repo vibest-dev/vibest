@@ -125,19 +125,7 @@ impl FakeData {
             };
         }
         let calls = [&asked, &project, &environment, &route];
-        let brings = calls.iter().find_map(|call| self.after.get(*call));
-        let (changes, events) = brings
-            .into_iter()
-            .flatten()
-            .cloned()
-            .partition::<Vec<_>, _>(changes_answers);
-        for (call, answer) in changes
-            .iter()
-            .filter_map(|change| change["answers"].as_object())
-            .flatten()
-        {
-            self.answers.insert(call.clone(), answer.clone());
-        }
+        let events = self.comes_after(&calls);
         if let Some(stream) = self.stream.as_mut().filter(|_| !events.is_empty()) {
             stream.try_send(written(&events)).ok();
         }
@@ -165,6 +153,24 @@ impl FakeData {
                 request.method, request.path, request.target
             ),
         }
+    }
+
+    /// Changes the answers as `after` has it for the first of these calls that it knows, and gives its events.
+    pub(crate) fn comes_after(&mut self, calls: &[impl AsRef<str>]) -> Vec<Value> {
+        let brings = calls.iter().find_map(|call| self.after.get(call.as_ref()));
+        let (changes, events) = brings
+            .into_iter()
+            .flatten()
+            .cloned()
+            .partition::<Vec<_>, _>(changes_answers);
+        for (call, answer) in changes
+            .iter()
+            .filter_map(|change| change["answers"].as_object())
+            .flatten()
+        {
+            self.answers.insert(call.clone(), answer.clone());
+        }
+        events
     }
 }
 

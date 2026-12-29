@@ -41,16 +41,19 @@ A bundled `Vibest.app` carries the matching Vibest CLI release (`vibest-darwin-a
 with `install.sh --from` (no click, no network, no changes to `~/.zshrc` or other shell files), starts `vibestd`, and
 opens the home page; agents and terminals opened inside the app find `vibest` on their `PATH`. When Vibest is already
 installed and as new as the app or newer, it is left untouched (and if `vibestd` is stopped, the window offers to start
-it). When Vibest on this Mac is older than the app (either refused by protocol or a lower version while connected over a
-matching protocol), an `install.sh` installation shows “Vibest on this Mac is older than the app.” with an “Update”
-button that installs from the bundle, stops `vibestd` without interrupting running agents, and starts the new `vibestd`
-(while the protocol fits, this banner sits over a working app and blocks nothing); an npm, pnpm or bun installation
-keeps “Vibest on this Mac is too old” with `vibest upgrade` to copy and installs no second copy. When the app is older
-than `vibestd`, the banner shows “This app is too old” and tells you to update the app. When no coding agent is
-installed on this Mac, the home page and start page show “No coding agent found on this Mac” with clickable links to
-install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically once one is installed. When the
-connection drops, what was read stays, and the window catches up by itself: it asks again at once, then every three
-seconds.
+it). When Vibest on this Mac is older than the app, one dialog over the window says “Vibest on this Mac is older than
+the app.”, and its button “Update” brings Vibest to the version of the app the way it was installed: an `install.sh`
+installation gets the release in the bundle, an npm, pnpm or bun installation, and any installation when the app carries
+no bundle, is updated with `vibest upgrade`. No second copy is installed, and an older version never replaces a newer
+one. Running agents go on, `vibestd` is stopped and started, the button reads “Updating…”, and the dialog goes away once
+the app is connected to the new `vibestd`. While the two versions still understand each other, “Later” puts the dialog
+away until the app starts the next time; when `vibestd` refuses the app, the dialog stays until the update is done. When
+an update fails, the dialog says why in one sentence, offers “Update” again and shows `vibest upgrade` to copy. When the
+app is older than `vibestd`, a banner over the page shows “This app is too old” and tells you to update the app. When no
+coding agent is installed on this Mac, the home page and start page show “No coding agent found on this Mac” with
+clickable links to install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically once one is
+installed. When the connection drops, what was read stays, and the window catches up by itself: it asks again at once,
+then every three seconds.
 
 ## Sidebar
 
@@ -228,16 +231,17 @@ Overview stays pinned. Each plus button offers the pages not already open in tha
 or from its menu; empty panes go away. A file or pull request opens where the last preview was put. Double-click the
 preview to keep it. Several files or pull requests can be read at once.
 
-Overview says who waits for you, what is ready, and what is changed on the branch. A click goes to the agent, or to its
-item in Attention.
-
-Attention lists what waits for you in this project, on all its machines: its icon and its number stand beside Overview.
-It is the page [Attention](#attention-and-automation) for one project, with the same items, agents and answers. In a
-narrow panel a click shows the item in place of the list, with a button that leads back, and a single item is shown at
-once; from 720 points on both stand side by side. After an answer the list is there again, unless only one is left. What
-you wrote and did not send is there in both places. The same goes for an agent whose conversation stands beside it:
-answer it there, and what you wrote here is not lost. A project whose panel was arranged before there was this tab gets
-it once.
+Overview shows the project's facts first — name, computer, folder, branch, changes, what is ready to review, and how many
+agents work and issues are open — and puts Attention below them as the last part of the page. When nothing waits, the page
+ends after the facts without an empty section. Overview's icon carries the count of what waits in this project on all its
+machines. Under **N waiting for you** stand every open item of the project and every agent that waits in its terminal, with
+the same forms and answers as the page [Attention](#attention-and-automation). A click on a card unfolds it in place to its
+full width, and a second click on its head folds it again. One item is open at a time; opening another folds the first while
+keeping what was written in it, and answering leaves the rest folded so nothing jumps under the pointer. What you wrote and
+did not send is there in both Overview and Attention. The same goes for an agent whose conversation stands beside Overview:
+answer it there, and what you wrote here is not lost. Opening the notice that somebody needs you, clicking Overview's waiting
+count, or opening an item from the peek of a session brings Overview up and scrolls Attention or that item to the top of the
+visible part. A panel saved with the old Attention tab comes back with Overview.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty

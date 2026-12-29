@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
 //! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
-//! itself. The tab Attention of a project's panel is that page for one project.
+//! itself. Overview of a project shares the item and answer views of Attention in place.
 
 #![forbid(unsafe_code)]
 
@@ -16,8 +16,8 @@ use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_data::LOADING;
-use vibest_state::panel_tabs::PanelTab;
 use vibest_state::watch::{List, is_reading, unread_lines};
+use vibest_ui::beside::{ListWidth, Side, beside};
 use vibest_ui::messages;
 use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
@@ -29,7 +29,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-pub use attention::{show_ask, tab};
+pub use attention::{overview_section, show_ask, show_session_ask, show_waiting};
 
 const PAGE_X: f32 = SPACING_4;
 const LIST_WIDTH: f32 = SIZE_LIST;
@@ -40,9 +40,16 @@ const TILE: f32 = SIZE_TILE;
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
     ("attention", |app| app[&STORE].open(Page::Attention)),
-    ("attention-tab", |app| {
-        app[&STORE].open(Page::Project(ProjectKey::repository("h/focus")));
-        app[&STORE].show_tab(PanelTab::Attention);
+    ("overview-attention", |app| {
+        let project = ProjectKey::repository("h/focus");
+        app[&STORE].open(Page::Project(project.clone()));
+        app[&attention::ATTENTION].open_story(
+            project,
+            (
+                "00000000-0000-4000-8000-000000000001".into(),
+                "att_000000000002FixtureFixture".into(),
+            ),
+        );
     }),
     ("automation", |app| app[&STORE].open(Page::Automation)),
 ];
@@ -51,8 +58,9 @@ pub const STORIES: &[Story] = &[
 /// it, and the app hands it over with [`join`].
 #[derive(Clone, Copy)]
 pub struct Asking {
-    /// The card and its field, of the agent in a pane; None until what it asks is read.
-    pub view: fn(&App, &Cx<App>, &RowId) -> Option<El>,
+    /// The card and its field, of the agent in a pane; None until what it asks is read. `framed` puts it in a raised
+    /// scrollable box for the page Attention; Overview draws it flat inside its card.
+    pub view: fn(&App, &Cx<App>, &RowId, bool) -> Option<El>,
     /// Keeps the card at what was read. The words that were not sent, once what they answer was answered elsewhere.
     pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
 }
@@ -130,7 +138,15 @@ fn empty(app: &App, list: &List, (title, description): (&str, &str), p: &Palette
 }
 
 /// A list beside the item chosen from it; the list has the whole page while none is.
-fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El {
+fn list_and_detail(
+    name: &str,
+    list: Vec<El>,
+    detail: Option<El>,
+    edge: &'static str,
+    width: ListWidth,
+    kept: impl Fn(&mut App) -> &mut ListWidth + 'static,
+    k: &Kit,
+) -> El {
     let column = |part: &str, contents: El| {
         let contents = contents.key(format!("{name}-{part}")).w_full().pb(PAGE_X);
         let contents = contents.grow(1.0).shrink().min_h(0.0);
@@ -140,17 +156,25 @@ fn list_and_detail(name: &str, list: Vec<El>, detail: Option<El>, k: &Kit) -> El
     };
     let list = column("list", col().gap(SECTION_GAP).children(list));
     // The words of the rows stand on the line of the page, their ground around them.
-    let (list, both) = match detail {
-        None => (list.grow(1.0).shrink(), row().mx(-LIST_ROW_PADDING)),
-        Some(_) => (list.w(LIST_WIDTH), row().ml(-LIST_ROW_PADDING)),
-    };
-    let detail = detail.map(|detail| column("detail", readable(col().child(detail))).grow(1.0).shrink());
-    both.grow(1.0)
-        .shrink()
-        .min_h(0.0)
-        .gap(PART_GAP)
-        .child(list)
-        .children(detail)
+    match detail {
+        None => row()
+            .mx(-LIST_ROW_PADDING)
+            .grow(1.0)
+            .shrink()
+            .min_h(0.0)
+            .child(list.grow(1.0).shrink()),
+        Some(detail) => {
+            let detail = column("detail", readable(col().child(detail)));
+            row().ml(-LIST_ROW_PADDING).grow(1.0).shrink().min_h(0.0).child(beside(
+                Side::Left,
+                detail,
+                Some(list),
+                edge,
+                width,
+                kept,
+            ))
+        }
+    }
 }
 
 /// The surface of the chosen item.

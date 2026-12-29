@@ -12,9 +12,9 @@ import { type Context, div, type Element } from "gpui-kit"
 
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
-import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
+import { CONTROL_INSET_X, CLEAR, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
 
 export const LIST_ROW_Y = 8
 const FEW = 3
@@ -40,12 +40,14 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
     triggerLabel(automation.trigger),
   ]
 
+  const factsText = facts.join(" · ")
+
   return button(`automation-${automation.automationId}`, controlName(on ? "Close" : "Show", automation.name))
     .w_full()
     .flex_row()
     .items_center()
-    .gap(CARD_INSET_X)
-    .px(CARD_INSET_X)
+    .gap(INLINE_GAP)
+    .px(CONTROL_INSET_X)
     .py(LIST_ROW_Y)
     .rounded(RADIUS)
     .border(1)
@@ -64,12 +66,22 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
         .gap(2)
         .child(
           div()
+            .id(`automation-name-${automation.automationId}`)
             .truncate()
             .text_size(BODY)
             .text_color(disconnected ? t.dim : t.foreground)
+            .tooltip(automation.name)
             .child(automation.name),
         )
-        .child(div().truncate().text_size(META).text_color(t.dim).child(facts.join(" · "))),
+        .child(
+          div()
+            .id(`automation-facts-${automation.automationId}`)
+            .truncate()
+            .text_size(META)
+            .text_color(t.dim)
+            .tooltip(factsText)
+            .child(factsText),
+        ),
     )
     .child(
       div()
@@ -92,7 +104,7 @@ export const automationSection = (
 
   const toggle = (): Element =>
     button(`automation-fold-${title}`, open ? `Show fewer ${title}` : `Show all ${title}`)
-      .px(CARD_INSET_X)
+      .px(CONTROL_INSET_X)
       .py(LIST_ROW_Y)
       .rounded(RADIUS)
       .text_size(META)
@@ -106,11 +118,11 @@ export const automationSection = (
     .gap(2)
     .child(
       h_flex()
-        .gap(INLINE_GAP)
+        .gap(INLINE_GAP_TIGHT)
         .items_center()
-        .px(CARD_INSET_X)
+        .px(CONTROL_INSET_X)
         .pb(INLINE_GAP_TIGHT)
-        .child(div().text_size(SECTION).font_semibold().text_color(t.foreground).child(title))
+        .child(div().text_size(META).font_medium().text_color(t.muted).child(title))
         .child(div().text_size(META).text_color(t.dim).child(String(items.length))),
     )
     .when(folds && open, (el) => el.child(toggle()))

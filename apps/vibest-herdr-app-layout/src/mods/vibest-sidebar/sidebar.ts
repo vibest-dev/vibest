@@ -111,6 +111,7 @@ export class SidebarView {
             .flex_none()
             .max_h(PINNED_MAX)
             .mt(PINNED_TOP)
+            .pb(4)
             .gap(SIDEBAR_GAP)
             .overflow_y_scroll()
             .track_scroll(scroll.pinned)

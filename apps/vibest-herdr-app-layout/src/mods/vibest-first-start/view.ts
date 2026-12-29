@@ -14,6 +14,7 @@ import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON, harnessRowIcon, icon, iconButton } from "../../shared/icon-button.ts"
 import { appTile } from "../../shared/mark-tile.ts"
 import { menuHint, menuLabel } from "../../shared/menu.ts"
+import { noAgentLinks, noAgentTitle } from "../../shared/no-agent-notice.ts"
 import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { thisComputer } from "../../shared/this-computer.ts"
@@ -135,8 +136,16 @@ const foundHarnesses = (t: Theme, shown: PageShown): Element => {
       div()
         .px(CARD_INSET_X)
         .text_size(META)
-        .text_color(t.dim)
-        .child(harnesses.noneInstalled ? "Install one of these coding agents first" : "Coding agents on this computer"),
+        .text_color(harnesses.noneInstalled ? t.foreground : t.dim)
+        .when(harnesses.noneInstalled, (el) => el.font_medium())
+        .child(harnesses.noneInstalled ? noAgentTitle() : "Coding agents on this computer"),
+    )
+    .when(harnesses.noneInstalled, (el) =>
+      el.child(
+        div()
+          .px(CARD_INSET_X)
+          .child(noAgentLinks(t, "first-start-install-links", META)),
+      ),
     )
     .child(
       raisedSurface(t, v_flex().p(INLINE_GAP_TIGHT))
@@ -310,7 +319,14 @@ const popupContent = (t: Theme, shown: PopupShown): Element[] => {
     fieldLabel(t, "Folder"),
     folderField(t, shown),
     ...(folder?.git ? [] : [div().mt(INLINE_GAP_TIGHT).text_size(META).text_color(t.muted).child(GIT_HINT)]),
-    fieldLabel(t, harnesses.noneInstalled ? "Install one of these coding agents first" : "Coding agent"),
+    fieldLabel(t, harnesses.noneInstalled ? noAgentTitle() : "Coding agent"),
+    ...(harnesses.noneInstalled
+      ? [
+          div()
+            .mb(INLINE_GAP_TIGHT)
+            .child(noAgentLinks(t, "popup-install-links", META)),
+        ]
+      : []),
     harnessField(t, shown),
     popupEnd(
       t,
