@@ -12,15 +12,15 @@ import {
   type VibestState,
 } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { div, type Element } from "gpui-kit"
+import { div, type Element, svg } from "gpui-kit"
 
 import { offlineLine } from "../../shared/away-line.ts"
-import { actionPill, card, chevron, iconPlace } from "../../shared/card.ts"
+import { actionPill, card, chevron, countedLabel, emptyState, iconPlace } from "../../shared/card.ts"
 import { openAgentRowMenu } from "../../shared/context-menu.ts"
 import { sessionName } from "../../shared/control-name.ts"
-import { button, readable, readableLine, oneLine } from "../../shared/controls.ts"
+import { button, oneLine, readable, readableLine } from "../../shared/controls.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { icon, iconButton } from "../../shared/icon-button.ts"
 import { CARD_BORDER } from "../../shared/metrics.ts"
 import { showPanelIssue } from "../../shared/panel-tabs.ts"
 import { peekSession, type Selected } from "../../shared/session-ui.ts"
@@ -42,7 +42,7 @@ import {
 } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
-import { statusIcon } from "./panel-parts.ts"
+import { noProject, statusIcon } from "./panel-parts.ts"
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
   readable("status", statusLabel(status)).flex_none().text_size(META).text_color(agentStatusColor(t, status))
@@ -152,7 +152,9 @@ const agentCard = (
             ).size(18),
           ),
         )
-        .when(item.pinned, (el) => el.child(cardAttribute(t, "Pinned").flex_none()))
+        .when(item.pinned, (el) =>
+          el.child(svg(icon("pin")).size(TAG_ICON).flex_none().text_color(t.muted).tooltip("Pinned")),
+        )
         .when(item.role !== null, (el) => el.child(cardAttribute(t, item.role ?? "").flex_none()))
         .child(div().flex_1())
         .when(!s.away, (el) => el.child(statusText(t, shownStatus(s))))
@@ -277,8 +279,7 @@ const earlierSection = (
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => ui.toggleEarlier(cx))
     .child(iconPlace(chevron(open).text_color(t.muted)))
-    .child(div().text_size(META).font_medium().text_color(t.muted).child("Earlier"))
-    .child(div().text_size(META).text_color(t.muted).child(String(ui.earlier.length)))
+    .child(countedLabel(t, "Earlier", String(ui.earlier.length)))
 
   if (!open) return heading
 
@@ -303,9 +304,18 @@ export const agentsBody = (
   now: number,
   ui: InspectorUi,
 ): Element => {
-  const group = shown?.group
+  if (!group) return noProject(t)
+
   const cards = ui.agents
   const offline = projectOfflineEnvironments(group, state.environments)
+
+  if (cards.length === 0 && ui.earlier.length === 0 && offline.length === 0) {
+    const [title, about] = shown?.top
+      ? ["No agents yet", "Agents that this conversation starts show up here."]
+      : ["No conversation open", "Open a conversation to see its agents."]
+
+    return emptyState(t, "agents-empty", title, about)
+  }
 
   return v_flex()
     .id("agents-list")
@@ -316,16 +326,13 @@ export const agentsBody = (
     .pb(PANEL_INSET)
     .gap(CARD_STACK_GAP)
     .overflow_y_scrollbar()
-    .when(cards.length === 0 && ui.earlier.length === 0, (el) =>
-      el.child(
-        readable(
-          "agents-empty",
-          group ? "Ask your agent to start others. They appear here." : "No vibest projects yet.",
-        )
-          .text_size(BODY)
-          .text_color(t.muted),
-      ),
-    )
+    .when(cards.length === 0 && ui.earlier.length === 0, (el) => {
+      const [title, about] = shown?.top
+        ? ["No agents yet", "Agents that this conversation starts show up here."]
+        : ["No conversation open", "Open a conversation to see its agents."]
+
+      return el.child(emptyState(t, "agents-empty", title, about))
+    })
     .children(cards.map((item) => agentCard(t, item, now, group, ui)))
     .when(ui.earlier.length > 0, (el) => el.child(earlierSection(t, state, now, group, ui)))
     .children(
