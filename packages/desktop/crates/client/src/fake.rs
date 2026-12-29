@@ -129,6 +129,7 @@ impl FakeData {
             };
         }
         let calls = [&asked_environment, &asked, &project, &environment, &route];
+        let known = calls.iter().find_map(|call| self.answers.get(*call)).cloned();
         let events = self.comes_after(&calls);
         if let Some(stream) = self.stream.as_mut().filter(|_| !events.is_empty()) {
             stream.try_send(written(&events)).ok();
@@ -140,11 +141,14 @@ impl FakeData {
                 stream.try_send(written(std::slice::from_ref(event))).ok();
             }
         }
-        let known = calls.iter().find_map(|call| self.answers.get(*call));
         let route = if is_events { asked } else { route };
         // A comment, which nobody hears.
         let quiet = Value::from(": keepalive\n\n");
-        match known.or(is_events.then_some(&quiet)).or(self.otherwise.as_ref()) {
+        match known
+            .as_ref()
+            .or(is_events.then_some(&quiet))
+            .or(self.otherwise.as_ref())
+        {
             Some(Value::String(text)) if is_events || text.starts_with("data: ") => {
                 let (mut stream, body) = Channel::new(WAITING);
                 stream.try_send(Frame::data(text.clone().into())).ok();
@@ -440,5 +444,24 @@ mod tests {
                 ..
             } if tag == "ProtocolRejected"
         ));
+    }
+
+    #[tokio::test]
+    async fn after_answers_takes_effect_on_the_next_call_to_the_same_route() {
+        let vibestd = FakeVibestd::from_state_fixture(&json!({
+            "answers": {
+                "GET /api/harness": { "_tag": "Busy", "message": "try again" }
+            },
+            "after": {
+                "GET /api/harness": [{
+                    "answers": { "GET /api/harness": page(&json!([])) }
+                }]
+            }
+        }));
+        let client = vibestd.client();
+        let first = client.harness_list(&Target::default()).await.unwrap_err();
+        assert_eq!(first.message(), "try again");
+        let second = client.harness_list(&Target::default()).await.unwrap();
+        assert!(second.is_empty());
     }
 }

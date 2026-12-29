@@ -656,10 +656,10 @@ export class ChooserState {
     return { key, fetch }
   }
 
-  showsNear(text: string): boolean {
+  showsNear(text: string, projects: ReadonlySet<string>): boolean {
     const kind = this.kind(text)
 
-    if (kind === "pick") return this.cache()?.suggestions.kind !== "unsupported"
+    if (kind === "pick") return projects.size > 0 && this.cache()?.suggestions.kind !== "unsupported"
 
     return kind === "url"
   }
@@ -928,7 +928,7 @@ export class ChooserState {
 
   list(text: string, projects: ReadonlySet<string>, parents: readonly string[]): ChooserList {
     const kind = this.kind(text)
-    const showsNear = this.showsNear(text)
+    const showsNear = this.showsNear(text, projects)
     const near = showsNear ? this.nearRows(text, projects, parents) : []
     const tree = kind === "find" ? [] : this.treeLines(projects)
     const matches = kind === "find" ? this.findRows(text, projects) : []

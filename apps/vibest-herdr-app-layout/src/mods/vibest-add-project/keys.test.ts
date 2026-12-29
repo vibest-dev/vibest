@@ -15,7 +15,7 @@ const host: HostOption = {
 describe("vibest-add-project keyboard navigation", () => {
   it("steps from likely repos straight to the opened folder, expands/collapses with Left/Right, and jumps by letters", () => {
     const chooser = new ChooserState(true)
-    const projects = new Set<string>()
+    const projects = new Set(["/Users/sam/code/shop"])
 
     chooser.beginHost(host, "/Users/sam/code/shop")
     chooser.onHomeLoaded(

@@ -8,15 +8,21 @@
 
 mod playing;
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use serde_json::json;
 use tokio::sync::Notify;
+use vibest_client::cores::{Cores, Fix};
 use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
-use vibest_client::store::{Page, Store};
+use vibest_client::live::Live;
+use vibest_client::store::{Event, Page, Store};
 use vibest_state::composer::{Attached, Letter};
 use vibest_state::identity::{Field, ProjectKey};
 use vibest_state::panel_tabs::IssueRef;
 use vibest_state::project_tabs::TabEntry;
+use vibest_state::watch::{List, reading, why_unread};
 
 use playing::{store_running, until};
 
@@ -171,4 +177,93 @@ async fn an_agent_starts_in_its_role_with_its_model_the_words_and_the_files() {
     let asked = json!({ "harness": "pi", "model": "grok", "agent": "reviewer", "harnessSession": "new",
         "runtime": "hc", "focus": false, "prompt": "Read this", "files": [{ "name": "a.png", "content": "cG5n" }] });
     assert_eq!(vibestd.asked(LAUNCH)[1].body, Some(asked));
+}
+
+#[tokio::test]
+async fn installing_herdr_core_clears_start_refusal_and_lets_next_start_proceed() {
+    const LAUNCH: &str = "POST /api/session/launch";
+    let vibestd = vibestd_with_pi();
+    let missing = "the runtime hc is offline (no herdr-core answers at /tmp/core.sock (hc is not installed; install it with curl -fsSL https://releases.herdr.dev/core/install.sh | sh))";
+    vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
+    vibestd.data().answers.insert(
+        LAUNCH.into(),
+        json!({ "_tag": "SessionLaunchError", "message": missing }),
+    );
+    let (work, woken) = playing::work();
+    let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+    let news = live.news();
+    tokio::spawn(live.run());
+    let cores = Cores::new(|_| None).played(json!({ "herdr-core.fix": { "result": "0.1.22" } }));
+    let mut store = Store::new(snapshots, vibestd.client(), cores, Exec::played(&json!([])), work);
+    store.follow_news(news);
+    until(&woken, || {
+        if store.has_news() {
+            store.poll();
+        }
+        let state = &store.snapshot().state;
+        let is_here = |on: &&str| state.local_environment_id.as_deref() == Some(*on);
+        let mut unread = reading(state, &List::Earlier).filter(is_here);
+        let has_read = unread.all(|on| why_unread(state, on, List::Sessions).is_some());
+        !store.groups().is_empty() && state.note.is_empty() && has_read
+    })
+    .await;
+
+    let cards = ProjectKey::repository("h/cards");
+    store.open_start(&cards, None);
+    let key = store.start_field().unwrap();
+    until(&woken, || {
+        store.poll();
+        store.start_harness(&cards).is_some()
+    })
+    .await;
+
+    let letter = Letter {
+        text: "Fix it".into(),
+        files: vec![],
+    };
+    store.send_chat(&key, letter.clone()).unwrap();
+    until(&woken, || {
+        store.poll();
+        store.has_returned()
+    })
+    .await;
+    let (_, why) = store.start_refusal(&cards).expect("missing herdr-core refusal");
+    assert_eq!(Fix::of_message(why), Some(Fix::Install));
+    assert_eq!(store.take_returned(), [(key.clone(), letter.clone())]);
+    store.take_events();
+
+    assert!(store.cores().can_fix());
+    assert!(store.fix_core(Fix::Install));
+    assert_eq!(store.core_fixing(), Some(Fix::Install));
+    assert!(!store.fix_core(Fix::Install));
+    until(&woken, || {
+        store.poll();
+        store.core_fixing().is_none()
+    })
+    .await;
+    assert_eq!(store.core_fixed_count(), 1);
+    assert_eq!(store.start_refusal(&cards), None);
+    let events = store.take_events();
+    assert!(events.contains(&Event::TerminalChosen));
+    assert!(events.contains(&Event::CoreFixed {
+        fix: Fix::Install,
+        result: Ok("0.1.22".into()),
+    }));
+
+    let launched = json!({
+        "sessionId": "ses_000000000099FixtureFixture",
+        "projectId": "prj_00000000000bFixtureFixture",
+        "runtime": "hc",
+        "terminal": { "address": "t99" },
+        "location": "t99",
+        "attach": null,
+    });
+    vibestd.data().answers.insert(LAUNCH.into(), launched);
+    store.send_chat(&key, letter).unwrap();
+    until(&woken, || {
+        store.poll();
+        vibestd.asked(LAUNCH).len() == 2
+    })
+    .await;
+    assert_eq!(store.start_refusal(&cards), None);
 }

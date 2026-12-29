@@ -1,0 +1,55 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/project 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/issue 00000000-0000-4000-8000-000000000001": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/project/suggestion": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/fs/directory": {
+      "data": [
+        { "name": "code", "repository": false },
+        { "name": "sample-repo", "repository": true }
+      ],
+      "cursor": {},
+      "directory": "/home/mira",
+      "userHome": "/home/mira"
+    }
+  },
+  "events": [
+    {
+      "t": 0.2,
+      "type": "tap",
+      "key": "add-first-project"
+    }
+  ],
+  "frames": {
+    "0.8": [
+      "any(.elements[]; .key == \"folder-chooser-input\")",
+      "all(.elements[]; .key != \"chooser-near\")",
+      "all(.elements[]; ((.text // \"\") | contains(\"No other repository\") | not))",
+      "any(.elements[]; .key == \"chooser-row-h:/home/mira/sample-repo\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"folder-chooser-input\")",
+    "all(.elements[]; .key != \"chooser-near\")",
+    "all(.elements[]; ((.text // \"\") | contains(\"No other repository\") | not))",
+    "any(.elements[]; .key == \"chooser-row-h:/home/mira/sample-repo\")"
+  ]
+}

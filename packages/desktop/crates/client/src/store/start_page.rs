@@ -16,6 +16,7 @@ use vibest_state::start::{chosen_harness, names, with_task};
 use super::Store;
 use super::chat::files;
 use super::launch::Task;
+use crate::cores::Fix;
 
 impl Store {
     /// What the field of the start page in use is kept under.
@@ -125,6 +126,26 @@ impl Store {
     pub fn start_refusal(&self, project: &ProjectKey) -> Option<(&str, &str)> {
         let (harness, why) = self.start_page(project)?.refused.as_ref()?;
         Some((harness.as_str(), why.as_str()))
+    }
+
+    /// Clears local herdr-core launch refusals once herdr-core answers again.
+    pub(super) fn clear_core_refusals(&mut self) -> bool {
+        let Some(local) = self.snapshot.state.local_environment_id.as_deref() else {
+            return false;
+        };
+        let mut cleared = false;
+        for start in &mut self.starts {
+            if start.place.environment_id == local
+                && start
+                    .refused
+                    .as_ref()
+                    .is_some_and(|(_, why)| Fix::of_message(why).is_some())
+            {
+                start.refused = None;
+                cleared = true;
+            }
+        }
+        cleared
     }
 
     /// Starts an agent with what is in the field of a start page, linked to the issue that it was begun for. It comes

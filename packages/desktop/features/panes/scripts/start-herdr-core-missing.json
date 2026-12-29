@@ -1,0 +1,89 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "herdr-core.fix": {
+      "afterMs": 800,
+      "result": "0.1.22"
+    },
+    "POST /api/session/launch": {
+      "_tag": "SessionLaunchError",
+      "message": "the runtime hc is offline (no herdr-core answers at /Users/me/.local/state/herdr/core.sock (hc is not installed; install it with curl -fsSL https://releases.herdr.dev/core/install.sh | sh))"
+    }
+  },
+  "after": {
+    "POST /api/session/launch": [
+      {
+        "answers": {
+          "POST /api/session/launch": {
+            "sessionId": "ses_000000000099FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "runtime": "hc",
+            "terminal": {
+              "address": "t99"
+            },
+            "location": "t99",
+            "attach": null
+          }
+        }
+      }
+    ]
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 0.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 1.1,
+      "menu": "session.new"
+    },
+    {
+      "t": 1.6,
+      "type": "type",
+      "text": "fix the tests"
+    },
+    {
+      "t": 2.1,
+      "type": "key",
+      "name": "Enter"
+    },
+    {
+      "t": 2.8,
+      "type": "tap",
+      "key": "start-fix-core"
+    },
+    {
+      "t": 4.4,
+      "type": "tap",
+      "key": "start-button-github.com/acme/vibest"
+    }
+  ],
+  "frames": {
+    "2.6": [
+      "any(.elements[]; .text == \"herdr-core is not installed.\")",
+      "any(.elements[]; .key == \"start-fix-core\" and .label == \"Install\")",
+      "all(.elements[]; ((.text // \"\") | contains(\"core.sock\") | not))",
+      "all(.elements[]; ((.text // \"\") | contains(\"curl\") | not))",
+      "any(.elements[]; .text == \"fix the tests\")"
+    ],
+    "3.2": [
+      "any(.elements[]; .key == \"start-says\" and .text == \"Installing herdr-core…\")",
+      "all(.elements[]; .key != \"start-fix-core\")"
+    ],
+    "4.2": [
+      "all(.elements[]; .key != \"start-says\" and .key != \"start-fix-core\")",
+      "any(.elements[]; .text == \"herdr-core 0.1.22 is running\")",
+      "any(.elements[]; .text == \"fix the tests\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"start-page-github.com/acme/vibest\")",
+    "any(.elements[]; .text == \"Starting Pi…\")",
+    "all(.elements[]; .key != \"start-fix-core\")"
+  ]
+}

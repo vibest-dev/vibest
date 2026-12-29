@@ -66,7 +66,7 @@ use vibest_state::start::Chosen;
 use vibest_state::terminal_tabs::{CoreTerminals, Numbers};
 use vibest_state::watch::{List, pending_environments, reading, why_unread};
 
-use crate::cores::{Cores, Refusal};
+use crate::cores::{Cores, Fix, Refusal};
 use crate::exec::Exec;
 use crate::live::Snapshot;
 use crate::saved::{self, Saved};
@@ -128,6 +128,8 @@ pub enum Event {
     TerminalOpened(RowId),
     /// herdr-core on this computer answers: what was said to help with it goes.
     CoreAnswers,
+    /// Installing, starting or updating herdr-core on this computer finished.
+    CoreFixed { fix: Fix, result: Result<String, String> },
     /// A link led to a file in the panel: a look into a terminal would cover it, and closes.
     LinkOpened,
     /// Something the person asked for did not work.
@@ -154,6 +156,10 @@ pub struct Store {
     events: Vec<Event>,
     client: Client,
     cores: Cores,
+    /// The herdr-core fix currently running on this computer, if any.
+    core_fixing: Option<Fix>,
+    /// How many herdr-core fixes have finished since the window opened.
+    core_fixed: u64,
     exec: Exec,
     page: Page,
     groups: Vec<ProjectGroup>,
@@ -279,6 +285,8 @@ impl Store {
             events: vec![],
             client,
             cores,
+            core_fixing: None,
+            core_fixed: 0,
             exec,
             page: Page::Home,
             groups: vec![],
@@ -648,6 +656,37 @@ impl Store {
 
     pub fn cores(&self) -> &Cores {
         &self.cores
+    }
+
+    /// The herdr-core fix currently running on this computer, if any.
+    pub fn core_fixing(&self) -> Option<Fix> {
+        self.core_fixing
+    }
+
+    /// How many herdr-core fixes have finished since the window opened.
+    pub fn core_fixed_count(&self) -> u64 {
+        self.core_fixed
+    }
+
+    /// Installs, starts or updates herdr-core on this computer. Returns whether the action started.
+    pub fn fix_core(&mut self, fix: Fix) -> bool {
+        if self.core_fixing.is_some() {
+            return false;
+        }
+        let Some(work) = self.cores.fix(fix) else {
+            return false;
+        };
+        self.core_fixing = Some(fix);
+        let take = move |store: &mut Self, result: Result<String, String>| {
+            store.core_fixing = None;
+            store.core_fixed += 1;
+            if result.is_ok() && store.clear_core_refusals() && store.start().is_some() {
+                store.events.push(Event::TerminalChosen);
+            }
+            store.events.push(Event::CoreFixed { fix, result });
+        };
+        self.after(work, take).detach();
+        true
     }
 
     pub fn exec(&self) -> &Exec {

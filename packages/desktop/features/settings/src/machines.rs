@@ -49,7 +49,7 @@ pub(crate) struct Machines {
     is_shown: bool,
     core: Option<Core>,
     reading: Option<Job<Core>>,
-    fixing: Option<(Fix, Job<Result<String, String>>)>,
+    seen_fixed: u64,
     /// The version of the newest herdr-core, once the person asked for it.
     newest: Option<String>,
     checking: Option<Job<Result<String, String>>>,
@@ -104,9 +104,10 @@ pub fn page(app: &App, k: &Kit) -> Vec<Group> {
 /// This computer, with its herdr-core and the button that helps it. "Update" is there only for a newer one.
 fn here_row(app: &App, id: &str, k: &Kit) -> Row {
     let machines = &app[&MACHINES];
+    let fixing = app[&STORE].core_fixing();
     let core = machines.core.as_ref().map(|(version, _)| version);
-    let (says, fix) = match (&machines.fixing, core) {
-        (Some((fix, _)), _) => (fix.doing().into(), None),
+    let (says, fix) = match (fixing, core) {
+        (Some(fix), _) => (fix.doing().into(), None),
         (None, Some(Ok(version))) => match machines.newest.as_deref() {
             None => (format!("herdr-core {version}"), None),
             Some(newest) if is_newer(newest, version) => (
@@ -118,7 +119,7 @@ fn here_row(app: &App, id: &str, k: &Kit) -> Row {
         (None, Some(Err(refusal))) => (refusal.why.clone(), Fix::of(refusal)),
         (None, None) => (String::new(), None),
     };
-    let can_check = machines.fixing.is_none() && fix.is_none() && core.is_some_and(Result::is_ok);
+    let can_check = fixing.is_none() && fix.is_none() && core.is_some_and(Result::is_ok);
     let check = can_check.then(|| {
         pill("Check for herdr-core updates", false)
             .disabled(machines.checking.is_some())
@@ -292,10 +293,7 @@ fn ask_remove(app: &mut App, (id, name): Machine) {
 
 /// Installs the herdr-core of this computer, starts it or updates it.
 fn help_core(app: &mut App, fix: Fix) {
-    let store = &app[&STORE];
-    if let Some(job) = store.cores().fix(fix, store.work()) {
-        app[&MACHINES].fixing = Some((fix, job));
-    }
+    app[&STORE].fix_core(fix);
 }
 
 /// Asks which herdr-core is the newest.
@@ -341,18 +339,12 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         }
         has_changed = true;
     }
-    if app[&MACHINES].fixing.as_ref().is_some_and(|(_, job)| job.is_ready()) {
-        if let Some((fix, mut job)) = app[&MACHINES].fixing.take() {
-            match job.take() {
-                Some(Ok(version)) => messages::done(app, format!("herdr-core {version} is running"), tx),
-                Some(Err(why)) => {
-                    let failed = format!("Couldn't {} herdr-core", fix.label().to_lowercase());
-                    messages::failed(app, failed, why, tx);
-                }
-                None => {}
-            }
+    let fixed = app[&STORE].core_fixed_count();
+    if app[&MACHINES].seen_fixed != fixed {
+        app[&MACHINES].seen_fixed = fixed;
+        if app[&MACHINES].is_shown {
+            read_core(app);
         }
-        read_core(app);
         has_changed = true;
     }
     while let Some(at) = app[&MACHINES].asked.iter().position(|asked| asked.job.is_ready()) {
