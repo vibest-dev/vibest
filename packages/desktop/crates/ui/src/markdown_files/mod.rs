@@ -14,7 +14,7 @@ use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
     DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, heading_slug, index, is_external_url,
-    is_line_anchor, resolve_in, same_document_heading,
+    is_line_anchor, same_document_heading,
 };
 use vibest_state::panel_tabs::file_name;
 
@@ -34,7 +34,6 @@ const TABLE_SLOT_LIMIT: usize = 0x18FE;
 /// Client-backed hooks plugged in once when the desktop window starts.
 #[derive(Clone, Copy)]
 pub struct Hooks {
-    pub effective_scope: fn(&App, &Scope) -> Option<Scope>,
     pub image: fn(&App, &Scope, &str, &str) -> ImageFile,
     pub code_paths: fn(&App, &Scope, &[String]) -> HashSet<String>,
     pub open_picture: fn(&mut App, &Scope, &str),
@@ -237,55 +236,53 @@ fn attach_images(
     if refs.is_empty() {
         return drawn;
     }
-    let is_reachable = scope.machine != Machine::Unavailable;
-    let effective = is_reachable
-        .then(|| hooks.and_then(|hooks| (hooks.effective_scope)(app, scope)))
-        .flatten();
     let mut edits = Vec::new();
     let mut block_images: HashMap<String, (Image, String)> = HashMap::new();
     let mut table_slots: Vec<TableSlot> = Vec::new();
     let mut table_counts: HashMap<&str, usize> = HashMap::new();
 
     for img in refs {
-        let is_web_or_outside = is_external_url(&img.src)
-            || effective
-                .as_ref()
-                .is_some_and(|eff| resolve_in(eff.base.as_deref(), &eff.root_refs(), &img.src).is_empty());
-        if is_web_or_outside {
-            if !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
-                edits.push(InputEdit::new(
-                    img.range.start..img.range.start + 2,
-                    link_open(&img.alt, &img.src),
-                ));
-            }
-            continue;
-        }
-        let (Some(_), Some(hooks)) = (&effective, hooks) else {
-            continue;
-        };
-        if let ImageFile::Ready { id, path, bytes } = (hooks.image)(app, scope, &layout.revision, &img.src)
-            && let Some(image) = decode(app, id, bytes)
-            && image.is_ready()
-            && image.error().is_none()
-        {
-            if img.in_table && !img.in_link {
-                if let Some(token) = table_token(table_slots.len()) {
-                    let count = table_counts.entry(img.src.as_str()).or_insert(0);
-                    let nth = *count;
-                    *count += 1;
-                    edits.push(InputEdit::new(img.range.clone(), token));
-                    table_slots.push(TableSlot {
-                        id,
-                        src: img.src.clone(),
-                        name: picture_name(&img.alt, &img.src),
-                        path,
-                        nth,
-                        image,
-                    });
+        let is_outside = if is_external_url(&img.src) {
+            true
+        } else if let Some(hooks) = hooks {
+            match (hooks.image)(app, scope, &layout.revision, &img.src) {
+                ImageFile::Outside => true,
+                ImageFile::Ready { id, path, bytes } => {
+                    if let Some(image) = decode(app, id, bytes)
+                        && image.is_ready()
+                        && image.error().is_none()
+                    {
+                        if img.in_table && !img.in_link {
+                            if let Some(token) = table_token(table_slots.len()) {
+                                let count = table_counts.entry(img.src.as_str()).or_insert(0);
+                                let nth = *count;
+                                *count += 1;
+                                edits.push(InputEdit::new(img.range.clone(), token));
+                                table_slots.push(TableSlot {
+                                    id,
+                                    src: img.src.clone(),
+                                    name: picture_name(&img.alt, &img.src),
+                                    path,
+                                    nth,
+                                    image,
+                                });
+                            }
+                        } else if !img.in_table {
+                            block_images.entry(img.src.clone()).or_insert((image, path));
+                        }
+                    }
+                    false
                 }
-            } else if !img.in_table {
-                block_images.entry(img.src.clone()).or_insert((image, path));
+                ImageFile::Loading | ImageFile::Missing => false,
             }
+        } else {
+            false
+        };
+        if is_outside && !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
+            edits.push(InputEdit::new(
+                img.range.start..img.range.start + 2,
+                link_open(&img.alt, &img.src),
+            ));
         }
     }
 

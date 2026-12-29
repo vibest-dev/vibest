@@ -51,11 +51,11 @@ impl Notes {
         };
         match read {
             Ok(text) => {
-                self.version += 1;
+                self.version = crate::prose_files::next_revision();
                 self.text = Some((project_id, text));
             }
             Err(Error::Api { tag, .. }) if tag == "FileNotFound" => {
-                self.version += 1;
+                self.version = crate::prose_files::next_revision();
                 self.text = Some((project_id, String::new()));
             }
             Err(_) => self.has_failed = true,

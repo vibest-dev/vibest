@@ -88,7 +88,6 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
     vibest_ui::markdown_files::join(
         &mut app,
         vibest_ui::markdown_files::Hooks {
-            effective_scope: |app, scope| app[&PROSE_FILES].effective_scope(&app[&STORE], scope),
             image: |app, scope, revision, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, revision, src),
             code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
             open_picture: |app, scope, path| {

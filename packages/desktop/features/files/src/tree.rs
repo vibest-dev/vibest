@@ -326,12 +326,8 @@ fn header(id: PageId, tree: &FileTree, page: &FilesPage, k: &Kit, p: &Palette) -
             .build(k)
             .key("files-collapse-all")
     });
-    let refresh = icon_button(&icons::REFRESH_CW, "Refresh files", false).on_press(move |app: &mut App| {
-        with_page(app, id, |page, store| {
-            page.change_folder(Folder::refresh);
-            page.search_again(store);
-        })
-    });
+    let refresh = icon_button(&icons::REFRESH_CW, "Refresh files", false)
+        .on_press(move |app: &mut App| with_page(app, id, FilesPage::refresh));
     row()
         .w_full()
         .h(SIZE_TOOLBAR)

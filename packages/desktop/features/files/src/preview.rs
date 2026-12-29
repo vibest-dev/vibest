@@ -255,7 +255,7 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
                     text_width: (room_w - 2.0 * SPACING_4).max(160.0),
                     pane_height: room_h,
                     image_key: format!("file-img-{path}"),
-                    revision: format!("file:{path}#{}", files.page.preview().version()),
+                    revision: format!("file:{path}#{}", files.page.preview().pictures_version()),
                     is_live: false,
                 },
                 k,
