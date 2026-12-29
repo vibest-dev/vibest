@@ -480,11 +480,50 @@ jobs:
                   workControl: document.querySelector(".work .control")?.textContent?.trim(),
                   endHoveredState: document.querySelector('.end .block:not([data-stay])')?.getAttribute("data-state"),
                 }))
-                report.reducedMotion[browserName] = rm
+
+                // Reduced motion + manual Play on step 4: .was must stay display:none (no Claude/Grok overlap)
+                await page.locator('.work .steps input[value="4"]').check({ force: true })
+                await page.locator(".work .control").click()
+                await page.waitForTimeout(150)
+                const rmStep4WasHidden = await page.evaluate(() => {
+                  const wasEls = [...document.querySelectorAll('.work [data-step="4"] .was')]
+                  return wasEls.length > 0 && wasEls.every((el) => getComputedStyle(el).display === "none")
+                })
+
+                // Switch to reduced motion mid-playback during step 4: .was must become display:none and playback pause
+                const ctxMid = await browser.newContext({
+                  viewport: { width: 1440, height: 900 },
+                  reducedMotion: "no-preference",
+                })
+                const pageMid = await ctxMid.newPage()
+                watchPage(pageMid, `${browserName}/reduced-motion-midplay`)
+                await pageMid.goto(`${base}/`, { waitUntil: "networkidle" })
+                await pageMid.evaluate(() => {
+                  document.querySelector('.work .steps input[value="4"]')?.click()
+                  document.querySelector(".work .control")?.click()
+                })
+                await pageMid.waitForTimeout(200)
+                await pageMid.emulateMedia({ reducedMotion: "reduce" })
+                await pageMid.waitForTimeout(150)
+                const midSwitch = await pageMid.evaluate(() => {
+                  const wasEls = [...document.querySelectorAll('.work [data-step="4"] .was')]
+                  return {
+                    paused: document.querySelector(".work")?.classList.contains("paused") ?? false,
+                    wasHidden: wasEls.length > 0 && wasEls.every((el) => getComputedStyle(el).display === "none"),
+                    mailCount: document.querySelectorAll(".mail").length,
+                  }
+                })
+                await ctxMid.close()
+
+                report.reducedMotion[browserName] = { ...rm, rmStep4WasHidden, midSwitch }
                 if (rm.firstPlaying || rm.workPlaying || rm.mailCount > 0) fail(`${browserName}/reduced-motion: animation ran`)
                 if (!rm.allFirstOn || rm.youText !== "Checkout takes 5 seconds. Make it fast.") fail(`${browserName}/reduced-motion: hero not readable`)
                 if (rm.firstControl !== "Play" || rm.workControl !== "Play") fail(`${browserName}/reduced-motion: control label wrong (${rm.firstControl}, ${rm.workControl})`)
                 if (rm.endHoveredState !== "gone") fail(`${browserName}/reduced-motion: end block moved on hover`)
+                if (!rmStep4WasHidden) fail(`${browserName}/reduced-motion: step 4 .was visible when Play pressed by hand`)
+                if (!midSwitch.paused || !midSwitch.wasHidden || midSwitch.mailCount > 0) {
+                  fail(`${browserName}/reduced-motion: mid-playback switch failed (${JSON.stringify(midSwitch)})`)
+                }
                 await ctx.close()
               }
 
@@ -576,7 +615,82 @@ jobs:
                 }
               }
 
-              // 5. Keyboard-only, Clipboard, and Navigation checks
+              // 5. Copy buttons at 390, 820, and 1440 (visible, no text overlap, clicked once)
+              for (const copyViewport of [
+                { width: 390, height: 844 },
+                { width: 820, height: 900 },
+                { width: 1440, height: 900 },
+              ]) {
+                const ctxOpts = { viewport: copyViewport, reducedMotion: "reduce" }
+                if (browserName === "chromium") ctxOpts.permissions = ["clipboard-read", "clipboard-write"]
+                const ctx = await browser.newContext(ctxOpts)
+                const page = await ctx.newPage()
+                watchPage(page, `${browserName}/copy-${copyViewport.width}`)
+                await page.goto(`${base}/`, { waitUntil: "networkidle" })
+                await page.evaluate(() => document.fonts.ready)
+
+                const copyCases = [
+                  { key: "heroCurl", way: null, selector: ".first .copy" },
+                  { key: "getCurl", way: "curl", selector: ".get .curl .copy" },
+                  { key: "getNpm", way: "npm", selector: ".get .npm .copy" },
+                  { key: "getBun", way: "Bun", selector: ".get .bun .copy" },
+                  { key: "agentPrompt", way: null, selector: ".get ol > li:nth-child(1) .line:not(.curl):not(.npm):not(.bun) .copy" },
+                  { key: "openProject", way: null, selector: ".get ol > li:nth-child(2) .copy" },
+                  { key: "firstTask", way: null, selector: ".get ol > li:nth-child(3) .copy" },
+                ]
+
+                for (const item of copyCases) {
+                  if (item.way) {
+                    await page.locator(".get .ways label", { hasText: item.way }).click()
+                  }
+                  const btn = page.locator(item.selector)
+                  await btn.scrollIntoViewIfNeeded()
+                  const geom = await btn.evaluate((button) => {
+                    const line = button.closest("div.line")
+                    const code = line?.querySelector("code")
+                    const bs = getComputedStyle(button)
+                    const br = button.getBoundingClientRect()
+                    const visible = bs.display !== "none" && bs.visibility === "visible" && Number(bs.opacity) > 0 && br.width > 0 && br.height > 0
+                    const inViewport = br.left >= 0 && br.right <= window.innerWidth + 1
+                    const codeScrollOk = code ? code.scrollWidth <= code.clientWidth + 1 : false
+                    let maxTextRight = 0
+                    let overlapsButton = false
+                    if (code) {
+                      for (const span of code.querySelectorAll("span")) {
+                        const sr = span.getBoundingClientRect()
+                        if (sr.right > maxTextRight) maxTextRight = sr.right
+                        if (sr.right > br.left + 1) overlapsButton = true
+                      }
+                      const range = document.createRange()
+                      range.selectNodeContents(code)
+                      for (const rr of range.getClientRects()) {
+                        if (rr.width === 0 || rr.height === 0) continue
+                        if (rr.right > maxTextRight) maxTextRight = rr.right
+                        if (rr.right > br.left + 1) overlapsButton = true
+                      }
+                    }
+                    return { visible, inViewport, codeScrollOk, overlapsButton, maxTextRight, buttonLeft: br.left }
+                  })
+                  if (!geom.visible || !geom.inViewport || !geom.codeScrollOk || geom.overlapsButton) {
+                    fail(`${browserName}/${copyViewport.width}/copy-geom/${item.key}: ${JSON.stringify(geom)}`)
+                  }
+                  await btn.click()
+                  await page.waitForTimeout(60)
+                  const label = (await btn.locator("span").innerText()).trim()
+                  if (label !== "Copied" && label !== "Selected") {
+                    fail(`${browserName}/${copyViewport.width}/copy/${item.key}: unexpected button label ${label}`)
+                  }
+                  if (browserName === "chromium") {
+                    const clip = await page.evaluate(() => navigator.clipboard.readText())
+                    if (clip !== expectedCopies[item.key]) {
+                      fail(`${browserName}/${copyViewport.width}/clipboard/${item.key}: got ${JSON.stringify(clip)}, expected ${JSON.stringify(expectedCopies[item.key])}`)
+                    }
+                  }
+                }
+                await ctx.close()
+              }
+
+              // 6. Keyboard-only and Navigation checks (+ live reading-order text capture in Chromium)
               {
                 const ctxOpts = { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" }
                 if (browserName === "chromium") ctxOpts.permissions = ["clipboard-read", "clipboard-write"]
@@ -584,6 +698,40 @@ jobs:
                 const page = await ctx.newPage()
                 watchPage(page, `${browserName}/interactions`)
                 await page.goto(`${base}/`, { waitUntil: "networkidle" })
+
+                if (browserName === "chromium") {
+                  const readVisible = async () =>
+                    page.evaluate(() => ({
+                      header: document.querySelector("header.top")?.innerText ?? "",
+                      main: document.querySelector("main")?.innerText ?? "",
+                      footer: document.querySelector("footer.foot")?.innerText ?? "",
+                    }))
+                  const defaultText = await readVisible()
+                  const stepTexts = {}
+                  for (const n of ["1", "2", "3", "4", "5", "6"]) {
+                    await page.locator(`.work .steps input[value="${n}"]`).check({ force: true })
+                    stepTexts[n] = await page.evaluate(() => ({
+                      steps: document.querySelector(".work .steps")?.innerText ?? "",
+                      window: document.querySelector(".work .window")?.innerText ?? "",
+                    }))
+                  }
+                  await page.locator('.work .steps input[value="1"]').check({ force: true })
+                  const wayTexts = {}
+                  for (const way of ["curl", "npm", "Bun"]) {
+                    await page.locator(".get .ways label", { hasText: way }).click()
+                    if (way === "curl") {
+                      await page.locator(".get summary").click()
+                    }
+                    wayTexts[way] = await page.evaluate(() => document.querySelector(".get ol > li:nth-child(1)")?.innerText ?? "")
+                    if (way === "curl") {
+                      await page.locator(".get summary").click()
+                    }
+                  }
+                  await page.locator(".get .ways label", { hasText: "curl" }).click()
+                  fs.mkdirSync("/tmp/website-report-dir", { recursive: true })
+                  fs.writeFileSync("/tmp/website-report-dir/built-text.json", JSON.stringify({ defaultText, stepTexts, wayTexts }, null, 2))
+                  fs.copyFileSync(path.join(distDir, "index.html"), "/tmp/website-report-dir/built-index.html")
+                }
 
                 // Keyboard navigation in V
                 await page.locator('.first .block[tabindex="0"]').focus()
@@ -612,37 +760,6 @@ jobs:
                 await page.keyboard.press("Enter")
                 const detailsOpened = await page.evaluate(() => document.querySelector(".get details")?.open ?? false)
 
-                // Copy buttons
-                const copied = {}
-                const clickCopy = async (key, locator) => {
-                  await locator.click()
-                  await page.waitForTimeout(60)
-                  const label = (await locator.locator("span").innerText()).trim()
-                  if (browserName === "chromium") {
-                    const clip = await page.evaluate(() => navigator.clipboard.readText())
-                    copied[key] = { label, clip }
-                    if (clip !== expectedCopies[key]) {
-                      fail(`${browserName}/clipboard/${key}: got ${JSON.stringify(clip)}, expected ${JSON.stringify(expectedCopies[key])}`)
-                    }
-                  } else {
-                    copied[key] = { label }
-                  }
-                  if (label !== "Copied" && label !== "Selected") {
-                    fail(`${browserName}/copy/${key}: unexpected button label ${label}`)
-                  }
-                }
-
-                await clickCopy("heroCurl", page.locator(".first .copy"))
-                await page.locator('.get .ways label', { hasText: "curl" }).click()
-                await clickCopy("getCurl", page.locator(".get .curl .copy"))
-                await page.locator('.get .ways label', { hasText: "npm" }).click()
-                await clickCopy("getNpm", page.locator(".get .npm .copy"))
-                await page.locator('.get .ways label', { hasText: "Bun" }).click()
-                await clickCopy("getBun", page.locator(".get .bun .copy"))
-                await clickCopy("agentPrompt", page.locator(".get ol > li:nth-child(1) .line:not(.curl):not(.npm):not(.bun) .copy"))
-                await clickCopy("openProject", page.locator(".get ol > li:nth-child(2) .copy"))
-                await clickCopy("firstTask", page.locator(".get ol > li:nth-child(3) .copy"))
-
                 // Navigation: Uninstall link -> /getting-started#uninstall, then sidebar -> /install-with-an-agent
                 await page.locator(".asked a", { hasText: "Uninstall" }).click()
                 await page.waitForURL("**/getting-started#uninstall")
@@ -659,7 +776,6 @@ jobs:
                   checkedStep,
                   wayAfterRight,
                   detailsOpened,
-                  copied,
                   docsCurrent,
                   agentDocsCurrent,
                   agentSidebarCurrent,
@@ -682,7 +798,8 @@ jobs:
 
             server.close()
 
-            fs.writeFileSync("/tmp/website-report.json", JSON.stringify(report, null, 2))
+            fs.mkdirSync("/tmp/website-report-dir", { recursive: true })
+            fs.writeFileSync("/tmp/website-report-dir/website-report.json", JSON.stringify(report, null, 2))
             console.log("=== VERIFY REPORT ===")
             console.log(JSON.stringify(report, null, 2))
             if (report.failures.length > 0 || report.externalRequests.length > 0) {
@@ -705,5 +822,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: website-report
-          path: /tmp/website-report.json
+          path: /tmp/website-report-dir
           retention-days: 3
