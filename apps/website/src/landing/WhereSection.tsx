@@ -74,7 +74,7 @@ export const WhereSection = () => (
           <source media="(prefers-color-scheme:dark)" srcSet={desktopDark} />
           <img
             src={desktopLight}
-            alt="The desktop client. The project shop with an agent at work on the left, and a conversation in which you answered where the delivery day should show."
+            alt="The desktop client. The project shop on the left, and a conversation in which you asked for a fast checkout and the agent has started others: Cart, and Payment, which is working."
           />
         </picture>
       </div>
