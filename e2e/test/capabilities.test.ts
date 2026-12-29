@@ -117,7 +117,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["G24", "packages/plugin/test/public.test.ts and packages/core/test/generate.test.ts"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
-  ["M25", "packages/cli/test/integration/server/environment-invite.test.ts and acceptance by hand over real iroh"],
+  [
+    "M25",
+    "packages/cli/test/integration/server/environment-invite.test.ts, phone.test.ts, go/cli/environment_test.go and device_test.go, packages/app-api/test/pairing.test.ts, apps/vibest-mobile/test/connect.test.tsx and acceptance by hand over real iroh",
+  ],
   ["M24", "go/cli/environment_test.go and packages/runtime-herdr-core/test/runtime-herdr-core-errors.test.ts"],
   [
     "M26",

@@ -26,7 +26,7 @@ export const runFixAbovePopup = async (harness: VibestHarness): Promise<void> =>
         children: [
           {
             type: "block",
-            size: { px: 34 },
+            size: { px: 40 },
             content: { mod: "vibest-first-start", props: { terminalTitle: fixCommand(harness) } },
           },
           { type: "block", content: { terminal } },

@@ -236,13 +236,13 @@ describe("Home and Overview", () => {
     const before = { projects: reads("GET /api/project"), attention: reads("GET /api/attention") }
 
     app.drop()
-    await screen.findByText("Reconnecting to vibest…")
+    await screen.findByText("Reconnecting…")
     await waitForConnection(app, 2)
     app.push(connected(2))
 
     await waitFor(() => expect(reads("GET /api/project")).toBe(before.projects + 1))
     await waitFor(() => expect(reads("GET /api/attention")).toBe(before.attention + 1))
-    await waitFor(() => expect(screen.queryByText("Reconnecting to vibest…")).toBeNull())
+    await waitFor(() => expect(screen.queryByText("Reconnecting…")).toBeNull())
   })
 
   it("offers only Dismiss for an item no session asked", async () => {

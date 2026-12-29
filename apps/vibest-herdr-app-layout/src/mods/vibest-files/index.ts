@@ -50,7 +50,7 @@ import { hitRow, hitRows, pathRow, type Found, type SearchRow, searchKey, takesM
 import { TREE_ROW_H, type TreeRow } from "./rows.ts"
 import { ContentSearch } from "./search.ts"
 
-const TOOLBAR_H = 44
+const TOOLBAR_H = 36
 const TREE_INDENT = 16
 const FILTER_LIMIT = 80
 
@@ -741,7 +741,6 @@ export default class Files extends View {
       .size_full()
       .min_h(0)
       .overflow_hidden()
-      .bg(t.background)
       .text_color(t.foreground)
       .text_size(BODY)
       .track_focus(this.handle)

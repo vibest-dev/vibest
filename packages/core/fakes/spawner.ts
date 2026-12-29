@@ -1,4 +1,4 @@
-import { Deferred, Effect, Layer, Predicate, Sink, Stream } from "effect"
+import { Deferred, Effect, Layer, type PlatformError, Predicate, Sink, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 export interface Call {
@@ -41,7 +41,9 @@ const stdinOf = (stdin: Call["stdin"]): Stream.Stream<Uint8Array> => {
   return Predicate.isString(stdin.stream) ? Stream.empty : Stream.orDie(stdin.stream)
 }
 
-export const make = (script: (call: Call) => Process | Effect.Effect<Process>): FakeSpawner => {
+export const make = (
+  script: (call: Call) => Process | Effect.Effect<Process, PlatformError.PlatformError>,
+): FakeSpawner => {
   const calls: Array<Call> = []
   const running = new Set<number>()
   let nextPid = 1000

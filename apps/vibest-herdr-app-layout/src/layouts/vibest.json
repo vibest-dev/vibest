@@ -79,7 +79,7 @@
                       "id": "chat-tabs",
                       "type": "block",
                       "hidden": true,
-                      "size": { "px": 34 },
+                      "size": { "px": 40 },
                       "window_drag": true,
                       "content": { "mod": "vibest-panel-tabs" }
                     },
@@ -87,7 +87,7 @@
                       "id": "topbar",
                       "type": "block",
                       "size": {
-                        "px": 34
+                        "px": 40
                       },
                       "window_drag": true,
                       "content": {
@@ -146,9 +146,10 @@
                   "min": 240,
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8
+                  "radius": 12,
+                  "shadow": "sm"
                 },
                 {
                   "id": "right-panel",
@@ -164,7 +165,7 @@
                       "id": "right-tabs",
                       "type": "block",
                       "size": {
-                        "px": 34
+                        "px": 40
                       },
                       "content": {
                         "mod": "vibest-panel-tabs"
@@ -217,9 +218,10 @@
                   "resizable": false,
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8
+                  "radius": 12,
+                  "shadow": "sm"
                 }
               ],
               "divider": {
@@ -242,15 +244,16 @@
                   "background": "background",
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8,
+                  "radius": 12,
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "space-topbar",
                       "type": "block",
                       "size": {
-                        "px": 34
+                        "px": 40
                       },
                       "window_drag": true,
                       "content": {
@@ -308,9 +311,10 @@
                   "background": "background",
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8,
+                  "radius": 12,
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "first",
@@ -338,9 +342,10 @@
                   "background": "background",
                   "border": {
                     "width": 1,
-                    "color": "border"
+                    "color": "input"
                   },
-                  "radius": 8,
+                  "radius": 12,
+                  "shadow": "sm",
                   "children": [
                     {
                       "id": "hub",

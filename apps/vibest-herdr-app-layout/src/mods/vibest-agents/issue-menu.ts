@@ -8,42 +8,22 @@ import { iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { CHROME_ICON, HIT_BOX, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { menuBox, menuItem } from "../../shared/menu.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { startWithTask } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { hoverOnGround, type Theme } from "../../shared/theme-colors.ts"
-import {
-  CONTROL_INSET_X,
-  HEADING_HEIGHT,
-  INLINE_GAP,
-  INLINE_GAP_TIGHT,
-  MENU_PAD,
-  MENU_ROW_H,
-  RADIUS,
-} from "../../shared/tokens.ts"
+import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
 import type { IssueState } from "./issue-state.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const menu = (t: Theme) =>
-  v_flex()
-    .w(208)
-    .p(MENU_PAD)
-    .rounded(RADIUS)
-    .border_1()
-    .border_color(t.border)
-    .shadow_md()
-    .bg(t.popover)
+  menuBox(t, v_flex().w(208))
     .text_color(t.foreground)
-    .text_size(BODY)
     .on_mouse_down("left", (_, cx) => cx.stop_propagation())
 
 const item = (t: Theme, row: Element) =>
-  row
-    .h(MENU_ROW_H)
-    .px(CONTROL_INSET_X)
-    .gap(INLINE_GAP)
-    .items_center()
-    .rounded(RADIUS)
+  menuItem(row)
     .cursor_pointer()
     .hover((el) => el.bg(t.hover))
 

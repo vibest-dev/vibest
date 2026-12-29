@@ -109,3 +109,31 @@ it("uses the selected owner for the same bare session id, and no target for the 
 
   expect(requestFor({}, "environment.list")).toEqual({ path: "/api/environment", init: { method: "GET", headers: {} } })
 })
+
+it("targets folder listing, project suggestions, project add, and clone to the chosen computer", () => {
+  expect(requestFor({}, "fs.directory.list", { environmentId: MINI })).toEqual({
+    path: "/api/fs/directory",
+    init: { method: "GET", headers: { [ENVIRONMENT_ID_HEADER]: MINI } },
+  })
+  expect(requestFor({}, "fs.directory.list", { environmentId: MINI, query: { directory: "/srv/code" } })).toEqual({
+    path: "/api/fs/directory?directory=%2Fsrv%2Fcode",
+    init: { method: "GET", headers: { [ENVIRONMENT_ID_HEADER]: MINI } },
+  })
+  expect(requestFor({}, "project.suggestion.list", { environmentId: MINI })).toEqual({
+    path: "/api/project/suggestion",
+    init: { method: "GET", headers: { [ENVIRONMENT_ID_HEADER]: MINI } },
+  })
+  expect(
+    requestFor({}, "project.clone", {
+      environmentId: MINI,
+      payload: { url: "https://github.com/org/repo.git", directory: "/srv/code/repo" },
+    }),
+  ).toEqual({
+    path: "/api/project/clone",
+    init: {
+      method: "POST",
+      headers: { [ENVIRONMENT_ID_HEADER]: MINI, "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://github.com/org/repo.git", directory: "/srv/code/repo" }),
+    },
+  })
+})

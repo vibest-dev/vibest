@@ -42,7 +42,9 @@ export const EnvironmentGroup = callerGroup(
     success: Environment.Invited,
     error: [Forbidden, EnvironmentInviteFailed],
   }).pipe(
-    described("Make a one-time code that lets another environment connect to this one", "user", { here: "link" }),
+    described("Make a one-time code that lets a phone or another environment connect to this one", "user", {
+      here: "link",
+    }),
   ),
   HttpApiEndpoint.delete("environment.revoke", "/api/environment/guest/:environmentId", {
     params: Schema.Struct({ environmentId: Environment.Id }),

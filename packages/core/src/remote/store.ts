@@ -18,6 +18,7 @@ import { nearestAlive } from "../session/sql.ts"
 import {
   remoteTransfer,
   deliverableOutbox,
+  readDevices,
   readEnvironments,
   readGuests,
   outboxOf,
@@ -28,7 +29,7 @@ import {
 
 export * as RemoteStore from "./store.ts"
 
-export type { EnvironmentRow, GuestRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.ts"
+export type { DeviceRow, EnvironmentRow, GuestRow, OutboxRow, RemoteScope, RemoteStart } from "./sql.ts"
 
 interface KeyOf {
   readonly environmentId: Environment.Id
@@ -119,6 +120,36 @@ export const make = Effect.gen(function* () {
             return true
           }),
         ).pipe(Effect.orDie),
+    ),
+
+    devices: readDevices(sql).pipe(Effect.orDie),
+
+    addDevice: Effect.fn("RemoteStore.addDevice")((device: { readonly publicKey: string; readonly name: string }) =>
+      tx(
+        Effect.gen(function* () {
+          const known = (yield* readDevices(sql)).find((row) => row.publicKey === device.publicKey)
+          const deviceId = known?.id ?? Environment.Id.make(yield* random.uuidV4())
+          yield* publish(EnvironmentEvent.DeviceAdded, { ...device, deviceId })
+
+          return deviceId
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
+    deviceUsed: Effect.fn("RemoteStore.deviceUsed")((deviceId: Environment.Id) =>
+      tx(publish(EnvironmentEvent.DeviceUsed, { deviceId })).pipe(Effect.asVoid, Effect.orDie),
+    ),
+
+    removeDevice: Effect.fn("RemoteStore.removeDevice")((id: Environment.Id) =>
+      tx(
+        Effect.gen(function* () {
+          const row = (yield* readDevices(sql)).find((device) => device.id === id)
+
+          if (row !== undefined) yield* publish(EnvironmentEvent.DeviceRemoved, { deviceId: id })
+
+          return row
+        }),
+      ).pipe(Effect.orDie),
     ),
 
     removeGuest: Effect.fn("RemoteStore.removeGuest")((id: Environment.Id) =>

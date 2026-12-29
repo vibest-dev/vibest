@@ -257,7 +257,6 @@ export default class PullRequests extends View {
       .id("prs")
       .size_full()
       .min_h(0)
-      .bg(t.background)
       .on_mouse_down("left", (e, cx) => this.onMouseDown(activeList, e, cx))
       .on_size_change((size, cx) => {
         const room = size.width / Number(settings().zoom ?? 1)

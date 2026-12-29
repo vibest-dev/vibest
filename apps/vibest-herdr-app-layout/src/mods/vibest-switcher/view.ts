@@ -57,9 +57,10 @@ const cardView = (t: Theme, ui: SwitcherUi, card: SwitcherCard, index: number): 
     .rounded(RADIUS)
     .border(picked ? 2 : 1)
     .border_color(picked ? t.accent : t.border)
-    .bg(picked ? t.raised : t.popover)
+    .bg(t.popover)
     .cursor_pointer()
     .on_change(() => ui.choose(index))
+    .when(picked, (el) => el.child(div().absolute().top(0).right(0).bottom(0).left(0).rounded(RADIUS).bg(t.selected)))
     .child(
       div()
         .truncate()
