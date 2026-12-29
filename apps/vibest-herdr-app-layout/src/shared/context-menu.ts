@@ -43,8 +43,8 @@ import {
   closeOtherPanelItems,
   readPanel,
   setPanelMode,
+  showPanelChanges,
   showPanelFile,
-  showPanelTab,
 } from "./panel-tabs.ts"
 import { isPinned } from "./pinned-terminals.ts"
 import { readProjectTabs } from "./project-tabs-store.ts"
@@ -234,8 +234,8 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
       return
 
-    case "show-panel-tab":
-      showPanelTab(action.tab)
+    case "show-panel-changes":
+      showPanelChanges()
 
       return
 

@@ -34,7 +34,13 @@ export const parseStatus = (porcelain: string): WorkStatus => {
   }
 }
 
-export const changeTotals = (files: readonly ChangedFile[]) => ({
+export interface ChangeTotals {
+  readonly files: number
+  readonly add: number
+  readonly del: number
+}
+
+export const changeTotals = (files: readonly ChangedFile[]): ChangeTotals => ({
   files: files.length,
   add: files.reduce((n, f) => n + f.add, 0),
   del: files.reduce((n, f) => n + f.del, 0),

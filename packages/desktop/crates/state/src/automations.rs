@@ -225,6 +225,20 @@ pub fn creator_of<'a>(
     })
 }
 
+/// The session that "Open session" opens: the send target when set, otherwise the creator session.
+pub fn session_to_open<'a>(
+    automation: &AutomationInfo,
+    environment_id: &'a str,
+    group: Option<&'a ProjectGroup>,
+) -> Option<&'a Session> {
+    let session_id = match (&automation.target, &automation.actor) {
+        (Some(AutomationTarget::Send(send)), _) => send.session_id.as_str(),
+        (_, AutomationActor::Session(actor)) => actor.session_id.as_str(),
+        _ => return None,
+    };
+    attention_target(group?, environment_id, &automation.project_id, Some(session_id)).session
+}
+
 /// Also of one that has ended.
 fn session_name(group: &ProjectGroup, environment_id: &str, session_id: &str) -> Option<String> {
     let known = group.listed().find(|s| s.is(environment_id, session_id))?;
@@ -285,4 +299,104 @@ pub fn fenced(text: &str, language: &str) -> String {
     let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
     format!("{fence}{language}\n{text}\n{fence}")
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, reason = "test fixture JSON")]
+mod tests {
+    use serde_json::{Value, json};
+    use vibest_api::types::AutomationInfo;
+
+    use super::session_to_open;
+    use crate::groups::project_groups;
+    use crate::model::Session;
+    use crate::watch::{earlier_read, empty_state, projects_read, sessions_read, with_inventory};
+
+    const HERE: &str = "00000000-0000-4000-8000-000000000001";
+    const PROJECT: &str = "prj_000000000001FixtureFixture";
+    const CREATOR: &str = "ses_000000000001FixtureFixture";
+    const TARGET: &str = "ses_000000000002FixtureFixture";
+    const ENDED: &str = "ses_000000000003FixtureFixture";
+
+    fn session_json(id: &str, title: &str, state: &str) -> Value {
+        json!({
+            "sessionId": id, "environmentId": HERE, "projectId": PROJECT, "parentSessionId": null,
+            "title": title, "agent": "general", "harness": "pi", "provider": null,
+            "model": null, "runtime": "hc", "directory": "/work", "to": [], "task": null, "execution": null,
+            "terminal": (state == "running").then(|| json!({ "runtime": "hc", "target": { "address": "t1" } })),
+            "state": state, "needs": null, "createdAt": 1, "activeAt": 1,
+        })
+    }
+
+    fn automation(actor: Value, target: Option<Value>) -> AutomationInfo {
+        let mut value = json!({
+            "automationId": "aut_000000000001FixtureFixture",
+            "name": "Check",
+            "projectId": PROJECT,
+            "actor": actor,
+            "trigger": { "type": "every", "every": "5m" },
+            "timeZone": "UTC",
+            "action": { "type": "prompt", "prompt": "Check." },
+            "status": "active",
+            "runCount": 0,
+            "failures": 0,
+            "createdAt": 1,
+            "updatedAt": 1,
+        });
+        if let Some(target) = target {
+            value["target"] = target;
+        }
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn open_session_prefers_send_target_and_falls_back_to_creator() {
+        let mut state = empty_state("");
+        with_inventory(&mut state, HERE, &[]);
+        let project = json!({ "projectId": PROJECT, "directory": "/work", "archivedAt": null, "repositories": [] });
+        projects_read(&mut state, HERE, &[serde_json::from_value(project).unwrap()], 0);
+        let live = [
+            serde_json::from_value(session_json(CREATOR, "Creator", "running")).unwrap(),
+            serde_json::from_value(session_json(TARGET, "Target", "running")).unwrap(),
+        ];
+        sessions_read(&mut state, HERE, &live);
+        for (index, session) in state.sessions.iter_mut().enumerate() {
+            session.address = Some(format!("t{index}"));
+        }
+        let ended = [serde_json::from_value(session_json(ENDED, "Ended", "stopped")).unwrap()];
+        earlier_read(&mut state, HERE, &ended);
+        let groups = project_groups(&state);
+        let group = Some(&groups[0]);
+
+        let by_session = json!({ "type": "session", "environmentId": HERE, "sessionId": CREATOR });
+        let by_user = json!({ "type": "user" });
+        let to_target = Some(json!({ "type": "send", "sessionId": TARGET }));
+        let to_ended = Some(json!({ "type": "send", "sessionId": ENDED }));
+        let to_run = Some(json!({ "type": "run", "agent": "general" }));
+
+        assert_eq!(
+            session_to_open(&automation(by_session.clone(), to_target.clone()), HERE, group).map(Session::id),
+            Some(TARGET)
+        );
+        assert_eq!(
+            session_to_open(&automation(by_user.clone(), to_target), HERE, group).map(Session::id),
+            Some(TARGET)
+        );
+        assert_eq!(
+            session_to_open(&automation(by_session.clone(), to_ended), HERE, group).map(Session::id),
+            None
+        );
+        assert_eq!(
+            session_to_open(&automation(by_session.clone(), None), HERE, group).map(Session::id),
+            Some(CREATOR)
+        );
+        assert_eq!(
+            session_to_open(&automation(by_user, to_run.clone()), HERE, group).map(Session::id),
+            None
+        );
+        assert_eq!(
+            session_to_open(&automation(by_session, to_run), HERE, group).map(Session::id),
+            Some(CREATOR)
+        );
+    }
 }

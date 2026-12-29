@@ -7,6 +7,8 @@
     reason = "a test reads its fixture, and ends where something is not as it should be"
 )]
 
+#[path = "window/comments.rs"]
+mod comments;
 #[path = "window/pages.rs"]
 mod pages;
 mod playing;
@@ -15,7 +17,8 @@ mod sidebar;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use vibest_state::identity::ProjectKey;
+use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::markdown_files::{Machine, Scope};
 
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -25,15 +28,16 @@ use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::folder::Folder;
 use vibest_client::panel_pages::Pages;
+use vibest_client::prose_files::{scope_session, scope_workflow};
 use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section};
-use vibest_client::store::{Page, STORE, Store};
+use vibest_client::store::{Event, Page, STORE, Store};
 use vibest_kernel::{App, Slot};
 use vibest_state::changes::{Selection, Target};
 use vibest_state::comments::{Line, Lines, Side};
 use vibest_state::file_meta::TreeRoot;
 use vibest_state::model::Session;
 use vibest_state::panel_state::{FIRST, PanelItem, TabDrop};
-use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab};
+use vibest_state::panel_tabs::{FileMark, FilePull, PanelFile, PanelTab, WorkflowRef};
 use vibest_state::pulls::PullState;
 use vibest_state::worktrees::{Place, Repository};
 
@@ -451,27 +455,33 @@ async fn changes_of(store: &mut Store, woken: &Notify) -> ChangesPage {
     store.open(Page::Project(ProjectKey::repository("h/cards")));
     store.show_tab(PanelTab::Changes);
     let mut changes = ChangesPage::default();
-    follow(&mut changes, store, woken, |changes| !changes.patch().is_empty()).await;
+    follow(&mut changes, store, woken, |changes, _| !changes.patch().is_empty()).await;
     changes
 }
 
-async fn follow(changes: &mut ChangesPage, store: &Store, woken: &Notify, is_done: impl Fn(&ChangesPage) -> bool) {
+async fn follow(
+    changes: &mut ChangesPage,
+    store: &mut Store,
+    woken: &Notify,
+    is_done: impl Fn(&ChangesPage, &Store) -> bool,
+) {
     until(woken, || {
+        store.poll();
         changes.poll(store);
-        is_done(changes)
+        is_done(changes, store)
     })
     .await;
 }
 
 /// Comments on the first line of the open file.
-fn comment(changes: &mut ChangesPage, text: &str) {
+fn comment(changes: &mut ChangesPage, store: &mut Store, text: &str) {
     let line = Line {
         side: Side::New,
         number: 1,
     };
-    changes.write_on(Lines { start: line, end: line });
-    changes.keep_words(text);
-    changes.keep_writing();
+    changes.write_on(store, Lines { start: line, end: line });
+    changes.keep_words(store, text);
+    changes.keep_writing(store);
 }
 
 #[tokio::test]
@@ -503,10 +513,13 @@ async fn the_diff_on_screen_stays_until_the_next_one_is_read() {
         ..a.clone()
     };
     changes.toggle(&store, b.clone());
-    changes.poll(&store);
+    changes.poll(&mut store);
     assert!(changes.open() == Some(&b) && changes.shown() == Some(&a));
     assert_eq!(changes.patch(), PATCH);
-    follow(&mut changes, &store, &woken, |changes| changes.shown() == Some(&b)).await;
+    follow(&mut changes, &mut store, &woken, |changes, _| {
+        changes.shown() == Some(&b)
+    })
+    .await;
     assert_eq!(changes.patch(), PATCH.replace("a.rs", "b.rs"));
 }
 
@@ -520,13 +533,16 @@ async fn the_comments_go_to_the_agent_with_their_lines_as_they_are_then() {
     let send = format!("POST /api/session/{}/send", agent.id());
     let ack = json!({ "sessionId": agent.id(), "environmentId": agent.environment_id() });
     vibestd.data().answers.insert(send.clone(), ack);
-    changes.choose_agent(agent.key());
-    comment(&mut changes, "Say what it does.");
+    changes.choose_agent(&mut store, agent.key());
+    comment(&mut changes, &mut store, "Say what it does.");
 
     // The agent writes a line above it, which the page has not read yet.
     repo.lock().unwrap().patch = PATCH.replace("+1,2 @@\n", "+1,3 @@\n+// The start.\n");
-    changes.send_comments(&store);
-    follow(&mut changes, &store, &woken, |changes| !changes.is_sending()).await;
+    changes.send_comments(&mut store);
+    follow(&mut changes, &mut store, &woken, |changes, store| {
+        !changes.is_sending(store)
+    })
+    .await;
     let asked = vibestd.asked(&send);
     assert_eq!(asked.len(), 1);
     let text = asked[0].body.as_ref().unwrap()["text"].as_str().unwrap();
@@ -541,7 +557,7 @@ src/a.rs, line 2:
 Say what it does.
 "
     );
-    assert!(changes.review().unwrap().unsent().is_empty());
+    assert!(changes.review(&store).unwrap().unsent().is_empty());
 }
 
 #[tokio::test]
@@ -640,9 +656,8 @@ async fn comments_and_seen_files_outlive_a_restart() {
     let (repo, exec) = repository();
     let (mut store, woken) = store_running(&vibestd, exec.clone()).await;
     let mut changes = changes_of(&mut store, &woken).await;
-    comment(&mut changes, "Say what it does.");
-    changes.toggle_seen();
-    changes.keep(&mut store);
+    comment(&mut changes, &mut store, "Say what it does.");
+    changes.toggle_seen(&mut store);
 
     // A played vibestd has its events for one window.
     let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
@@ -650,20 +665,122 @@ async fn comments_and_seen_files_outlive_a_restart() {
     after.restore(store.saved());
     let mut changes = changes_of(&mut after, &woken).await;
     let file = changes.open().unwrap().clone();
-    assert_eq!(changes.comments_on(&file), 1);
-    assert!(changes.is_seen(&file));
+    assert_eq!(changes.comments_on(&after, &file), 1);
+    assert!(changes.is_seen(&after, &file));
 
     // They are about their branch alone.
     repo.lock().unwrap().branch = "other";
     changes.refresh(&after);
-    follow(&mut changes, &after, &woken, |changes| changes.review().is_none()).await;
+    follow(&mut changes, &mut after, &woken, |changes, store| {
+        changes.review(store).is_none()
+    })
+    .await;
     // A file that is another one now is not seen any more.
     *repo.lock().unwrap() = Repo {
         branch: "feature",
         patch: PATCH.replace("2222", "3333"),
     };
     changes.refresh(&after);
-    follow(&mut changes, &after, &woken, |changes| changes.review().is_some()).await;
-    assert_eq!(changes.comments_on(&file), 1);
-    assert!(!changes.is_seen(&file));
+    follow(&mut changes, &mut after, &woken, |changes, store| {
+        changes.review(store).is_some()
+    })
+    .await;
+    assert_eq!(changes.comments_on(&after, &file), 1);
+    assert!(!changes.is_seen(&after, &file));
+}
+
+#[tokio::test]
+async fn workflow_and_markdown_links_bind_to_their_machine_and_stay_confined() {
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("machines"));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let exec = Exec::fake(move |command| {
+        count.fetch_add(1, Ordering::SeqCst);
+        if command.argv.get(3).map(String::as_str) == Some("markdown-link")
+            && command.argv.iter().any(|arg| arg == "/work/docs/plan.md")
+        {
+            return Output {
+                code: Some(0),
+                stdout: b"1\0text\0/work/docs/plan.md".to_vec(),
+                ..Output::default()
+            };
+        }
+        Output {
+            code: Some(3),
+            ..Output::default()
+        }
+    });
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    let remote_creator = RowId::session("00000000-0000-4000-8000-000000000002", "ses_000000000004FixtureFixture");
+    until(&woken, || {
+        store.poll();
+        store.session_at(&remote_creator).is_some()
+    })
+    .await;
+    // Focus the local session, then resolve a workflow that ran on mac-mini.
+    store.open(Page::Project(ProjectKey::repository("github.com/acme/vibest")));
+    let run = WorkflowRef {
+        environment_id: "00000000-0000-4000-8000-000000000002".into(),
+        run_id: "wfr_1".into(),
+        creator_session_id: "ses_000000000004FixtureFixture".into(),
+        title: "Checks".into(),
+    };
+    let workflow = scope_workflow(&store, &run);
+    assert_eq!(workflow.machine, Machine::Remote("mini-hc".into()));
+    assert!(workflow.roots.iter().any(|r| r == "/Volumes/SSD/vibest"));
+    assert!(!workflow.roots.iter().any(|r| r == "/Users/me/code/vibest"));
+
+    // An unreachable remote never falls back to local and runs no command.
+    let away = WorkflowRef {
+        environment_id: "00000000-0000-4000-8000-000000000003".into(),
+        run_id: "wfr_2".into(),
+        creator_session_id: "ses_away".into(),
+        title: "Away".into(),
+    };
+    let away_scope = scope_workflow(&store, &away);
+    assert_eq!(away_scope.machine, Machine::Unavailable);
+    assert_eq!(
+        scope_session(
+            &store,
+            &RowId::session("00000000-0000-4000-8000-000000000003", "ses_away")
+        )
+        .machine,
+        Machine::Unavailable
+    );
+
+    calls.store(0, Ordering::SeqCst);
+    store.take_events();
+    store.open_markdown_link(away_scope, "README.md".into());
+    assert!(matches!(store.take_events().as_slice(), [Event::Failed { .. }]));
+
+    // Escaping paths fail closed without calling exec.
+    let local = Scope {
+        machine: Machine::Local,
+        base: Some("/work".into()),
+        roots: vec!["/work".into()],
+        ..Scope::default()
+    };
+    store.open_markdown_link(local.clone(), "../../etc/passwd".into());
+    until(&woken, || {
+        store.poll();
+        !store.take_events().is_empty()
+    })
+    .await;
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+    // A confined link with line numbers opens in Files at those lines.
+    store.open_markdown_link(local, "docs/plan.md:3".into());
+    until(&woken, || {
+        store.poll();
+        store
+            .panel()
+            .focused()
+            .active()
+            .file()
+            .is_some_and(|f| f.path == "/work/docs/plan.md")
+    })
+    .await;
+    let file = store.panel().focused().active().file().unwrap().clone();
+    assert_eq!(store.take_lines(&file), Some(FileMark::Lines(3..=3)));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }

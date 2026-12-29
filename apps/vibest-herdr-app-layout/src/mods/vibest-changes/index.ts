@@ -34,12 +34,13 @@ import { TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, exec, type FolderWatch, notify, readTextFile, watchFolder } from "herdr"
 
+import { applyChangesSignal, type ChangesTarget, resolveChangesPlace } from "../../shared/changes-target.ts"
 import { ASKED, type ErrandPlace, Errands, workerAt } from "../../shared/errands.ts"
-import { git, READ, readChanged } from "../../shared/git-read.ts"
+import { commitRange, git, readChanged } from "../../shared/git-read.ts"
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
 import { LATE_MS } from "../../shared/page-turn.ts"
 import { setPanelFocus } from "../../shared/panel-focus.ts"
-import { panelShows, readPanel, showPanelPull, updatePanel } from "../../shared/panel-tabs.ts"
+import { panelShows, readPanel, showPanelPull, takeChangesTarget, updatePanel } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { showSession, startWithTask } from "../../shared/session-ui.ts"
@@ -111,6 +112,7 @@ export default class Changes extends View {
   feed: SharedVibestState
   target: Target | null = null
   picks = new Map<string, string>()
+  requested = new Map<string, ChangesTarget>()
   pickerOpen = false
   fold = new ListFold()
   history: { key: string; project: string; owners: readonly OwnerSession[] } | null = null
@@ -247,7 +249,7 @@ export default class Changes extends View {
           await git(branch.path, place.on, ["for-each-ref", "--format=%(refname)%09%(symref)", ...BASE_REFS]),
         )
 
-        const commits = base === null ? null : await this.commitRange(where, base, branch.ref ?? "HEAD")
+        const commits = base === null ? null : await commitRange(where.path, where.on, base, branch.ref ?? "HEAD")
         const working = branch.ref === null
 
         const [staged, unstaged, committed, unpushed] = await Promise.all([
@@ -296,21 +298,6 @@ export default class Changes extends View {
         task.notify()
       }
     })
-  }
-
-  async commitRange(
-    { path, on }: Where,
-    compared: string,
-    tip: string,
-  ): Promise<{ readonly count: number; readonly range: readonly [string, string] } | null> {
-    const merged = await exec("git", [...READ, "merge-base", compared, tip], { cwd: path, on })
-
-    if (merged.code !== 0) return null
-
-    const base = merged.stdout.trim()
-    const count = Number(await git(path, on, ["rev-list", "--count", `${base}..${tip}`, "--"]))
-
-    return count > 0 ? { count, range: [base, tip] } : null
   }
 
   readDiff({ path, on, commits }: Shown, group: GroupKind, files: readonly string[]): Promise<string> {
@@ -585,9 +572,17 @@ export default class Changes extends View {
     })
   }
 
+  activePlace() {
+    const { chosen } = panelProject(this.feed.state)
+
+    return resolveChangesPlace(this.feed.state, chosen?.group ?? null, this.requested, () =>
+      worktreePlace(this.feed.state),
+    )
+  }
+
   goOn(cx: Context): void {
     const next = this.next()
-    const place = worktreePlace(this.feed.state)
+    const place = this.activePlace()
 
     if (next === null || place === null) return
 
@@ -612,7 +607,7 @@ export default class Changes extends View {
   }
 
   worker(): VibestSession | null {
-    const place = worktreePlace(this.feed.state)
+    const place = this.activePlace()
 
     return place && workerAt(this.feed.state, this.errandPlace(place))
   }
@@ -739,7 +734,16 @@ export default class Changes extends View {
 
   render(): Element {
     if (!checking()) {
-      this.follow(worktreePlace(this.feed.state))
+      const { chosen } = panelProject(this.feed.state)
+      const signal = panelShows(CHILD) ? takeChangesTarget() : null
+
+      applyChangesSignal(this.requested, chosen?.group.key ?? null, signal)
+
+      const place = this.activePlace()
+
+      if (signal !== null && place !== null) this.picks.delete(place.project)
+
+      this.follow(place)
       setPanelFocus(CHILD, this.rowList.focused || this.writing)
 
       if (this.errands.someEnded(this.feed.state)) this.readAgain()

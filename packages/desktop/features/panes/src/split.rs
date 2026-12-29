@@ -55,7 +55,7 @@ pub fn zoom(app: &mut App, pane: &RowId, tx: &mut Tx) {
 
 pub fn terminal(app: &App, cx: &mut Cx<App>, pane: &RowId, size: (f32, f32)) -> El {
     let is_here = peek::pane(app).as_ref() != Some(pane);
-    let around = is_here.then(|| around(app, pane)).flatten();
+    let around = is_here.then(|| around(app, pane, (TERMINAL_INSET, 0.0))).flatten();
     let body = is_here.then(|| contents(app, cx, pane, size));
     let selected = pane.clone();
     let shown = el().key(format!("pane-{pane}")).children(around).children(body);

@@ -2286,6 +2286,7 @@ dependencies = [
  "rune-kit-core",
  "rune-objc",
  "serde_json",
+ "tokio",
  "vibest-client",
  "vibest-feature-alerts",
  "vibest-feature-changes",
@@ -2479,6 +2480,7 @@ name = "vibest-state"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "rune-markdown",
  "serde",
  "serde_json",
  "unicode-normalization",

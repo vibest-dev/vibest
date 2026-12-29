@@ -8,10 +8,10 @@ use std::rc::Rc;
 
 use rune::{El, col, text};
 use rune_kit::Kit;
-use rune_kit::diff::{Annotation, DiffState, LineRef, Side, parse};
-use vibest_client::changes_page::ChangesPage;
+use rune_kit::diff::{Annotation, DiffState, parse};
 use vibest_client::preview::{Content, Preview};
 use vibest_client::settings::files::FILES;
+use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::changes::{FileStatus, shown_patch};
 use vibest_state::comments::{Line, shown_lines};
@@ -61,14 +61,6 @@ impl Shown {
             self.diff.set_annotations(annotations);
         }
     }
-
-    pub fn is_in_sight(&self, line: LineRef) -> bool {
-        let mut rows = self.diff.visible_rows().filter_map(|row| self.diff.row_meta(row));
-        rows.any(|row| match line.side {
-            Side::Old => row.old_line == Some(line.line),
-            Side::New => row.new_line == Some(line.line),
-        })
-    }
 }
 
 pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
@@ -110,8 +102,8 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
         None
     };
     let path = text(file.path.as_str()).font(TEXT_SM_MEDIUM).color(p.foreground);
-    let seen = icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(open))
-        .on_press(|app: &mut App| with_page(app, |page, _| page.toggle_seen()));
+    let seen = icon_button(&icons::CIRCLE_CHECK, "Seen", page.is_seen(&app[&STORE], open))
+        .on_press(|app: &mut App| with_page(app, |page, store| page.toggle_seen(store)));
     let header = file_head(None, (state, status_color(file.status, p)), selectable(path), p)
         .key("diff-header")
         .px(EDGE + CONTROL_INSET_X)
@@ -131,7 +123,7 @@ pub fn view(app: &App, k: &Rc<Kit>, p: &Palette) -> El {
                     .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32));
                 // The lines after a diff that is cut off are not unchanged.
                 let diff = match shown.more {
-                    0 => diff.on_fetch_text(|app: &mut App, _, _| with_page(app, ChangesPage::ask_whole)),
+                    0 => diff.on_fetch_text(|app: &mut App, _, _| with_page(app, |page, store| page.ask_whole(store))),
                     _ => diff,
                 };
                 comments::on_lines(diff, shown, k)

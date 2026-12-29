@@ -10,7 +10,7 @@ import type { Theme } from "../../shared/theme-colors.ts"
 import { PANEL_INSET, ROW_HEIGHT } from "../../shared/tokens.ts"
 import { agentsBody } from "./agents-panel.ts"
 import type { InspectorUi } from "./inspector-types.ts"
-import { issuesBody } from "./issues-panel.ts"
+import { issueDetailBody, issuesBody } from "./issues-panel.ts"
 import { notesBody } from "./notes-panel.ts"
 import { overviewBody } from "./overview-panel.ts"
 
@@ -23,6 +23,8 @@ const inspectorBody = (
   now: number,
   ui: InspectorUi,
 ): Element => {
+  if (ui.keptIssue !== null) return issueDetailBody(t, ui.keptIssue, bundle, ui, null)
+
   switch (ui.tab) {
     case "overview":
       return overviewBody(t, shown, member, bundle, state, now, ui)
@@ -31,7 +33,14 @@ const inspectorBody = (
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
     case "library":
-      return ui.library.body(t, shown ? fullName(shown.group) : undefined, member, bundle, ui.flipped, ui.toggleGroup)
+      return ui.library.body(t, shown ? fullName(shown.group) : undefined, member, bundle, ui.flipped, ui.toggleGroup, {
+        openDoc: ui.openLibraryDoc,
+        listShown: ui.libraryListShown,
+        width: ui.width,
+        onFocus: ui.onDocFocus,
+        openFile: ui.openListDoc,
+        onPress: ui.onMouseDown,
+      })
     case "notes":
       return notesBody(t, member, bundle)
   }
@@ -55,9 +64,12 @@ export const inspectorView = (
     .min_h(0)
     .bg(t.background)
     .overflow_hidden()
+    .on_size_change((size, cx) => ui.resize(size.width, cx))
     .track_focus(ui.handle)
-    .on_mouse_down("left", (_e, cx) => ui.focusPanel(cx))
+    .on_mouse_down("left", (e, cx) => {
+      ui.onMouseDown(e, cx)
+    })
     .on_key_down((e, cx) => ui.onKeyDown(e, cx))
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
-    .when(ui.tab === "agents" && state.note !== "", (el) => el.child(panelNote(t, state.note)))
+    .when(ui.keptIssue === null && ui.tab === "agents" && state.note !== "", (el) => el.child(panelNote(t, state.note)))
 }

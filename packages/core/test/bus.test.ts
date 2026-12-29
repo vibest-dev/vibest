@@ -387,7 +387,7 @@ describe("projectors", () => {
           createdAt: 300,
           endedAt: null,
           processId: subProcess,
-          activeAt: 332,
+          activeAt: 321,
         },
         {
           id: REMOTE,

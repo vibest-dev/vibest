@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { sidebarHover, sidebarSelectedFill, sidebarSelectedInk } from "./sidebar-row.ts"
+import { sidebarGroupFill, sidebarHover, sidebarSelectedFill, sidebarSelectedInk } from "./sidebar-row.ts"
 import type { Theme } from "./theme-colors.ts"
 import { hoverFill } from "./tokens.ts"
 
@@ -54,6 +54,7 @@ describe("sidebar row theme tokens (#1975)", () => {
     expect(sidebarSelectedFill(light)).toBe("#ffffff")
     expect(sidebarSelectedInk(light)).toBe("#000000")
     expect(sidebarHover(light)).toBe("#ffffffab")
+    expect(sidebarGroupFill(light)).toBe("#0000000b")
     expect(hoverFill(light)).toBe("#00000014")
   })
 
@@ -70,6 +71,7 @@ describe("sidebar row theme tokens (#1975)", () => {
     expect(sidebarSelectedFill(dark)).toBe("#ffffff1f")
     expect(sidebarSelectedInk(dark)).toBe("#e6edf3")
     expect(sidebarHover(dark)).toBe("#ffffff0a")
+    expect(sidebarGroupFill(dark)).toBe("#ffffff0a")
     expect(hoverFill(dark)).toBe("#2e313580")
   })
 })

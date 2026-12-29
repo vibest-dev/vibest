@@ -3,7 +3,8 @@
 //! Asks GitHub about the pull requests of a project, with `gh` where the project is.
 
 use vibest_state::finish::{
-    BranchPull, Errand, PullNext, branch_pull, branch_query, gh_refused, next_query, pull_follow, pull_next,
+    BranchPull, Errand, PullNext, branch_pull, branch_query, gh_refused, next_query, pull_follow, pull_is_fork,
+    pull_next,
 };
 use vibest_state::pulls::{
     Connection, GitHubFolder, GitHubRepository, Loaded, PullDetail, PullRow, detail_query, gh_failed, gh_not_started,
@@ -28,6 +29,7 @@ pub struct GitHub {
 /// A pull request as it is now.
 pub struct PullNow {
     pub detail: PullDetail,
+    pub is_fork: bool,
     pub next: Option<PullNext>,
     pub follow: Option<Errand>,
     /// Those of its repository.
@@ -101,10 +103,16 @@ impl GitHub {
         });
         let detail = pull_detail(&detail?).map_err(|_| UNREADABLE)?;
         // The page shows also when GitHub does not say this.
+        let is_fork = next
+            .as_ref()
+            .ok()
+            .and_then(|reply| pull_is_fork(reply))
+            .unwrap_or(false);
         let follow = next.as_ref().ok().and_then(|reply| pull_follow(reply, &detail));
         let next = next.and_then(|reply| pull_next(&reply, &detail)).unwrap_or_default();
         Ok(PullNow {
             detail,
+            is_fork,
             next,
             follow,
             worktrees,

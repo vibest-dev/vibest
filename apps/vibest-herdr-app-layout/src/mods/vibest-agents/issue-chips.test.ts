@@ -4,7 +4,7 @@ import type { VibestIssue } from "@vibest/state/project-focus"
 import { sessionKey } from "@vibest/state/vibest-model"
 import { expect, it } from "vitest"
 
-import { namedChips, startsOnPress } from "./issue-chips.ts"
+import { namedChips } from "./issue-chips.ts"
 
 const names = (issue: VibestIssue, links: Partial<IssueLinks>) =>
   issueResults(
@@ -43,20 +43,4 @@ it("numbers two sessions of an issue with the same title", () => {
     "Open session Shop for I-42 (1)",
     "Open session Shop for I-42 (2)",
   ])
-})
-
-it("starts an agent on a press only for an open issue with none, on a computer that is here", () => {
-  const rowOf = (issue: VibestIssue) =>
-    issueResults(
-      [issue],
-      { live: new Map(), past: new Map(), headings: new Map() },
-      { query: "", statuses: new Set(), flipped: new Set(["done"]), view: "list" },
-    ).groups.flatMap((group) => group.rows)[0]!
-
-  const agent = sessionOf({ sessionId: "ses_a", title: "Shop" }).session
-
-  expect(startsOnPress(rowOf(issueOf(1, "todo", {})), false)).toBe(true)
-  expect(startsOnPress(rowOf(issueOf(1, "todo", {})), true)).toBe(false)
-  expect(startsOnPress(rowOf(issueOf(1, "done", {})), false)).toBe(false)
-  expect(startsOnPress(rowOf(issueOf(1, "todo", { sessions: [agent] })), false)).toBe(false)
 })
