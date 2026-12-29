@@ -553,8 +553,8 @@ pub fn markdown_in(
     is_live: bool,
     k: &Rc<Kit>,
 ) -> Markdown {
-    let md_key = format!("chat-text-{key}");
-    let drawn = prose::markdown(app, &md_key, words, k)
+    let md_key = format!("chat-text-{pane}-{key}");
+    let drawn = prose::chat_markdown(app, &md_key, words, is_live, k)
         .streaming(is_live)
         .reveal(if is_live { REVEAL } else { 0.0 })
         .stable_block_paths(true);

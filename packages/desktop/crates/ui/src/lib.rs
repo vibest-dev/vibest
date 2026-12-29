@@ -46,6 +46,8 @@ pub fn register(app: &mut Builder) {
         .slot(&messages::MESSAGES)
         .slot(&messages::PLACES)
         .slot(&feedback::COPIED)
+        .slot(&prose::DETAILS)
+        .slot(&prose::WRAPPED)
         .slot(&split::OVER)
         .slot(&reading::POSITIONS)
         .slot(&beside::OPENED)

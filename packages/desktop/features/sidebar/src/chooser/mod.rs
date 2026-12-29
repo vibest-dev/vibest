@@ -14,8 +14,8 @@ use vibest_client::store::STORE;
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::folder_chooser::{
-    Action, ActionVerb, ChooserList, ChooserState, HostOption, InputKind, hosts as state_hosts, is_host_connected,
-    normalize_path, parent_dir, project_parents, tree_key,
+    Action, ActionTarget, ActionVerb, ChooserList, ChooserState, HostOption, InputKind, hosts as state_hosts,
+    is_host_connected, normalize_path, parent_dir, project_parents, tree_key,
 };
 use vibest_state::groups::ProjectGroup;
 use vibest_state::model::Project;
@@ -377,7 +377,7 @@ pub(crate) fn submit(app: &mut App, _tx: &mut Tx) {
 }
 
 fn submit_action(app: &mut App, host_id: String, action: &Action) {
-    let Some(target_dir) = action.target_dir.clone() else {
+    let Some(target) = action.target.clone() else {
         return;
     };
     let Some((url, is_busy)) = app[&CHOOSER].as_ref().map(|c| {
@@ -392,8 +392,8 @@ fn submit_action(app: &mut App, host_id: String, action: &Action) {
         return;
     }
 
-    match action.verb {
-        ActionVerb::Open => {
+    match (action.verb, target) {
+        (ActionVerb::Open, ActionTarget::Dir(target_dir)) => {
             if let Some(group) = project_group_at(app, &host_id, &target_dir) {
                 let key = group.key.clone();
                 app[&CHOOSER] = None;
@@ -402,7 +402,9 @@ fn submit_action(app: &mut App, host_id: String, action: &Action) {
             }
             start_project_add(app, host_id, target_dir);
         }
-        ActionVerb::Add => start_project_add(app, host_id, target_dir),
-        ActionVerb::Clone => start_project_clone(app, host_id, url, target_dir),
+        (ActionVerb::Add, ActionTarget::Dir(target_dir)) => start_project_add(app, host_id, target_dir),
+        (ActionVerb::Clone, ActionTarget::Dir(target_dir)) => start_project_clone(app, host_id, url, Some(target_dir)),
+        (ActionVerb::Clone, ActionTarget::DefaultClone) => start_project_clone(app, host_id, url, None),
+        _ => {}
     }
 }

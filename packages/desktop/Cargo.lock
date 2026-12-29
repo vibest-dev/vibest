@@ -2286,6 +2286,7 @@ dependencies = [
  "rune-kit-core",
  "rune-objc",
  "serde_json",
+ "tokio",
  "vibest-client",
  "vibest-feature-alerts",
  "vibest-feature-changes",
