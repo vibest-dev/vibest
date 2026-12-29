@@ -253,6 +253,12 @@ pub fn is_markdown(path: &str) -> bool {
     extension.is_some_and(|extension| ["md", "markdown", "mdx"].contains(&extension.as_str()))
 }
 
+/// Whether the file is a page, which a Mac shows live.
+pub fn is_html(path: &str) -> bool {
+    let extension = file_name(path).rsplit_once('.').map(|(_, extension)| extension);
+    extension.is_some_and(|extension| extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm"))
+}
+
 pub fn is_image(path: &str) -> bool {
     let extension = file_name(path)
         .rsplit_once('.')

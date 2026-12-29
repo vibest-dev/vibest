@@ -90,7 +90,7 @@ pub fn run() {
         setup: Some(App::start),
         poll: Some(App::poll),
         on_key: Some(shell::on_key),
-        ..AppSpec::without_init("Vibest", saved::FIRST, view)
+        ..AppSpec::without_init("Vibest Prototype", saved::FIRST, view)
     };
     let window = rune::App::new(spec);
     let handle = window.handle();

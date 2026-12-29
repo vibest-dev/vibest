@@ -47,6 +47,7 @@ pub mod mark;
 pub mod markdown_files;
 pub mod model;
 pub mod news;
+pub mod page_comments;
 pub mod panel_data;
 pub mod panel_state;
 pub mod panel_tabs;

@@ -15,7 +15,7 @@ use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::icons;
 use vibest_ui::look::for_menu;
 
-use crate::{Files, PAGE, PageId, open_file};
+use crate::{Files, PAGE, PageId, open_file, web};
 
 pub const ACTIONS: &str = "files-actions";
 
@@ -78,11 +78,11 @@ fn file_actions(app: &App, id: PageId, mut menu: Menu) -> Menu {
     let files = &app[&PAGE][id];
     let is_source = app[&STORE].panel().focused().options.md_source;
     let (is_document, is_text) = match files.page.preview().content() {
-        Content::Text { document, .. } => (document.is_some(), true),
+        Content::Text { document, .. } => (document.is_some() || web::has_page(app, id), true),
         _ => (false, false),
     };
     if is_document {
-        let label = if is_source { "Preview Markdown" } else { "View source" };
+        let label = if is_source { "Preview" } else { "View source" };
         let item = MenuItem::new(label).icon(&icons::FILE_TEXT);
         menu = menu.item(item.on_select(move |app: &mut App| {
             app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = !is_source)

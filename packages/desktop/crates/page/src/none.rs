@@ -1,0 +1,31 @@
+//! Stands in for the page where there is no web view.
+
+use rune::{NativeView, Waker};
+
+use crate::Event;
+
+pub struct Page(());
+
+impl Page {
+    pub fn new(_: &NativeView, _: &str, _: Waker) -> Option<Self> {
+        None
+    }
+
+    pub fn open(&self, _: &str) {}
+
+    pub fn answer(&self, _: u64, _: Option<(&str, &[u8])>) {}
+
+    pub fn has_events(&self) -> bool {
+        false
+    }
+
+    pub fn take_events(&self) -> Vec<Event> {
+        vec![]
+    }
+
+    pub fn run(&self, _: &str) {}
+
+    pub fn picture(&self) {}
+
+    pub fn wear(&self, _: bool, _: f32) {}
+}

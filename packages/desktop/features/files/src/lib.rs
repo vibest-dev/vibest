@@ -14,6 +14,7 @@ mod menu;
 mod path;
 mod preview;
 mod tree;
+mod web;
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -91,6 +92,8 @@ pub fn register(app: &mut Builder) {
         .on_poll(poll)
         .slot(&library::LIBRARY)
         .on_poll(library::poll)
+        .slot(&web::WEB)
+        .on_start(web::start)
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu)
@@ -141,7 +144,8 @@ fn decode(app: &mut App, id: PageId) -> bool {
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    for id in Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]) {
+    let ids = Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]);
+    for id in ids.iter().copied() {
         let item = app[&PAGE].shown(id);
         if app[&PAGE][id].page.has_news(&app[&STORE], item) {
             let item = item.cloned();
@@ -170,7 +174,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         changed |= preview::poll(app, id, tx);
         changed |= comments::poll(app, id, tx);
     }
-    changed
+    changed | web::poll(app, &ids, tx)
 }
 
 fn focused(app: &App) -> Option<PageId> {
@@ -276,6 +280,7 @@ pub(crate) fn document_view(
         .children(back)
         .child(title)
         .children(machine.map(|machine| machine_label(machine, p)))
+        .children(web::button(app, id, k))
         .children(markdown_mode(app, id, k))
         .children(files.page.file().map(|_| actions_button(id, files, k)))
         .children(toggle);
@@ -326,7 +331,7 @@ fn markdown_mode(app: &App, id: PageId, k: &Kit) -> Option<El> {
         .on_pick(|app: &mut App, at, _: &mut Tx| {
             app[&STORE].change_panel(|panel| panel.focused_mut().options.md_source = at == 1)
         });
-    is_document.then(|| segmented(modes, k))
+    (is_document || web::has_page(app, id)).then(|| segmented(modes, k))
 }
 
 fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Palette) -> El {
@@ -385,6 +390,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, k: &Kit, p: &Pal
         .border_sides([0.0, 0.0, BORDER_LINE, 0.0], p.border)
         .child(title)
         .children(machine.map(|machine| machine_label(machine, p)))
+        .children(web::button(app, id, k))
         .children(markdown_mode(app, id, k))
         .children(actions)
         .child(search.key("files-search"))

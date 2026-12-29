@@ -43,6 +43,7 @@ pub mod library_page;
 pub mod live;
 pub mod model;
 pub mod notes;
+pub mod page_files;
 pub mod panel_pages;
 pub mod preview;
 pub mod prose_files;

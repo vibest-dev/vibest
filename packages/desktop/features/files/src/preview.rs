@@ -181,7 +181,7 @@ pub fn shows_text(app: &App) -> bool {
 }
 
 fn is_text(app: &App, id: PageId) -> bool {
-    matches!(app[&PAGE][id].page.preview().content(), Content::Text { .. })
+    matches!(app[&PAGE][id].page.preview().content(), Content::Text { .. }) && !crate::web::is_shown(app, id)
 }
 
 /// Prefer the selected or matching line while it is in view, otherwise the first visible one.
@@ -250,6 +250,9 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
         let words = selectable(text(words).font(TEXT_SM).color(tone).wrap().w_full());
         col().key("file-message").w_full().padding(EDGE).child(words)
     };
+    if let Some(page) = crate::web::view(app, id, cx, k, p) {
+        return page;
+    }
     match files.page.preview().content() {
         Content::Message(words) => message(words, p.muted_foreground),
         Content::Unread(why) => {

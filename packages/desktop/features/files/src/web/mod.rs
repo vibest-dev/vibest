@@ -1,0 +1,567 @@
+//! An HTML file as a live page in place of its source, and the comments a person writes on it. The page itself is in
+//! crates/page, and what stands over it is drawn here: the page has the pointer until the person presses Comment.
+//!
+//! Marks and comments are kept while the app runs, and are written nowhere.
+
+mod view;
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::Arc;
+
+use rune::{NativeView, TextEdit, Tx, Waker};
+use serde::Deserialize;
+use vibest_client::page_files::{PageFiles, folder_of};
+use vibest_client::panel_pages::PageId;
+use vibest_client::preview::{Content, is_html};
+use vibest_client::store::{STORE, Store};
+use vibest_client::work::Job;
+use vibest_kernel::{App, Slot};
+use vibest_page::{Event, Page};
+use vibest_state::composer::{Attached, Letter};
+use vibest_state::identity::RowId;
+use vibest_state::model::Session;
+use vibest_state::page_comments::{About, Noted, Shape, message};
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::PanelFile;
+use vibest_ui::messages;
+
+pub(crate) use self::view::{button, view};
+use crate::PAGE;
+
+const SCRIPT: &str = include_str!("page.js");
+
+/// Where a comment is on its way.
+#[derive(Clone, Debug, PartialEq)]
+enum Stage {
+    Open,
+    Sending,
+    /// The agent has it. It began when it was seen at work, or when its last turn is another than this one.
+    Working {
+        agent: RowId,
+        before: Option<String>,
+        has_begun: bool,
+    },
+    Answered,
+}
+
+struct Mark {
+    number: u32,
+    shape: Shape,
+    /// What was drawn: from the corner of its element, once that is known.
+    points: Vec<[f32; 2]>,
+    /// None until the page said which element it is.
+    about: Option<About>,
+    /// Where the element is in the visible part now; None when it is gone.
+    rect: Option<[f32; 4]>,
+    words: String,
+    picture: Option<Arc<[u8]>>,
+    stage: Stage,
+}
+
+/// The comments on one file, and where its page was.
+#[derive(Default)]
+struct Notes {
+    at: [f32; 2],
+    marks: Vec<Mark>,
+}
+
+/// A page on screen.
+struct Live {
+    file: PanelFile,
+    slot: NativeView,
+    page: Page,
+    files: PageFiles,
+    /// The look and the zoom it has.
+    worn: Cell<Option<(bool, f32)>>,
+    /// It is there, so that where it is scrolled to is where the person left it.
+    is_loaded: bool,
+    problem: Option<String>,
+    is_commenting: bool,
+    /// The element under the pointer.
+    over: Option<[f32; 4]>,
+    /// The comments that wait for a picture, in the order they were asked for.
+    pictured: VecDeque<u32>,
+}
+
+struct Sending {
+    key: Key,
+    numbers: Vec<u32>,
+    agent: RowId,
+    before: Option<String>,
+    job: Job<Result<(), String>>,
+}
+
+/// The machine and the path of a file.
+type Key = (Option<String>, String);
+
+#[derive(Default)]
+pub(crate) struct Webs {
+    waker: Option<Waker>,
+    live: BTreeMap<PageId, Live>,
+    notes: HashMap<Key, Notes>,
+    /// The comment in the field.
+    writing: Option<(PageId, u32)>,
+    words: TextEdit,
+    sending: Vec<Sending>,
+}
+
+pub(crate) static WEB: Slot<Webs> = Slot::new();
+
+/// What our script says.
+#[derive(Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+enum Said {
+    Over { rect: [f32; 4] },
+    Kept { number: u32, about: About, rect: [f32; 4] },
+    Places { at: [f32; 2], marks: Vec<Placed> },
+}
+
+#[derive(Deserialize)]
+struct Placed {
+    number: u32,
+    rect: Option<[f32; 4]>,
+}
+
+pub(crate) fn start(app: &mut App, waker: Waker) {
+    app[&WEB].waker = Some(waker);
+}
+
+fn key(file: &PanelFile) -> Key {
+    (file.on.clone(), file.path.clone())
+}
+
+/// Whether the file on screen has a page to show beside its source.
+pub(crate) fn has_page(app: &App, id: PageId) -> bool {
+    let page = &app[&PAGE][id].page;
+    let is_html = page.file().is_some_and(|file| is_html(&file.path));
+    is_html && cfg!(target_os = "macos") && matches!(page.preview().content(), Content::Text { .. })
+}
+
+pub(crate) fn is_shown(app: &App, id: PageId) -> bool {
+    app[&WEB].live.contains_key(&id)
+}
+
+/// The file whose page is on screen here.
+fn shown(app: &App, id: PageId) -> Option<PanelFile> {
+    let is_source = app[&PAGE].place(&app[&STORE], id).options.md_source;
+    let file = app[&PAGE][id].page.file().filter(|_| !is_source && has_page(app, id));
+    file.cloned()
+}
+
+/// Follows the files on screen, and takes what the pages, the files and the agents say.
+pub(crate) fn poll(app: &mut App, ids: &[PageId], tx: &mut Tx) -> bool {
+    let mut changed = false;
+    if app[&WEB].live.keys().any(|id| !ids.contains(id)) {
+        app[&WEB].live.retain(|id, _| ids.contains(id));
+        changed = true;
+    }
+    for id in ids.iter().copied() {
+        if app[&PAGE].shown(id).is_some() {
+            changed |= follow(app, id);
+        }
+        changed |= hear(app, id, tx);
+    }
+    let webs = &app[&WEB];
+    if webs.sending.iter().any(|sending| sending.job.is_ready()) {
+        sent(app, tx);
+        changed = true;
+    }
+    changed | follow_agents(app)
+}
+
+/// Opens the page of the file on screen, and lets one go that is not there any more.
+fn follow(app: &mut App, id: PageId) -> bool {
+    let wanted = shown(app, id);
+    let has = app[&WEB].live.get(&id).map(|live| &live.file);
+    if match (&wanted, has) {
+        (Some(wanted), Some(has)) => wanted.same(has),
+        (None, None) => true,
+        _ => false,
+    } {
+        return false;
+    }
+    let live = wanted.and_then(|file| {
+        let slot = NativeView::new();
+        let page = Page::new(&slot, SCRIPT, app[&WEB].waker.clone()?)?;
+        page.open(folder_of(&file.path).1);
+        Some(Live {
+            files: PageFiles::new(&app[&STORE], &file),
+            file,
+            slot,
+            page,
+            worn: Cell::new(None),
+            is_loaded: false,
+            problem: None,
+            is_commenting: false,
+            over: None,
+            pictured: VecDeque::new(),
+        })
+    });
+    let webs = &mut app[&WEB];
+    webs.writing.take_if(|(at, _)| *at == id);
+    match live {
+        Some(live) => webs.live.insert(id, live),
+        None => webs.live.remove(&id),
+    };
+    true
+}
+
+fn hear(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
+    let has_news = |live: &Live| live.page.has_events() || live.files.has_news();
+    if !app[&WEB].live.get(&id).is_some_and(has_news) {
+        return false;
+    }
+    let mut links = vec![];
+    {
+        let webs = &mut app[&WEB];
+        let Some(live) = webs.live.get_mut(&id) else {
+            return false;
+        };
+        for (number, path, bytes) in live.files.take() {
+            live.page
+                .answer(number, bytes.as_deref().map(|bytes| (path.as_str(), bytes)));
+        }
+        if live.files.have_changed() {
+            live.is_loaded = false;
+            live.page.open(folder_of(&live.file.path).1);
+        }
+        let notes = webs.notes.entry(key(&live.file)).or_default();
+        for event in live.page.take_events() {
+            match event {
+                Event::Asked { id, path } => live.files.read(id, path),
+                Event::Loaded => live.loaded(notes),
+                Event::Said(words) => {
+                    if let Ok(said) = serde_json::from_str(&words) {
+                        live.hear(said, notes);
+                    }
+                }
+                Event::Link(url) => links.push(url),
+                Event::Pictured(bytes) => {
+                    let number = live.pictured.pop_front();
+                    let mark = notes.marks.iter_mut().find(|mark| Some(mark.number) == number);
+                    if let (Some(mark), Some(bytes)) = (mark, bytes) {
+                        mark.picture = Some(bytes.into());
+                    }
+                }
+                Event::Failed(why) => live.problem = Some(why),
+            }
+        }
+    }
+    for url in links {
+        follow_link(app, id, &url, tx);
+    }
+    true
+}
+
+impl Live {
+    fn loaded(&mut self, notes: &Notes) {
+        self.is_loaded = true;
+        self.over = None;
+        let marks = notes.marks.iter().filter_map(|mark| {
+            let path = &mark.about.as_ref()?.path;
+            Some(serde_json::json!({ "number": mark.number, "path": path }))
+        });
+        let marks = serde_json::Value::from_iter(marks);
+        self.page.run(&format!("vibest.find({marks})"));
+        let [x, y] = notes.at;
+        if (x, y) != (0.0, 0.0) {
+            self.page.run(&format!("vibest.restore({x}, {y})"));
+        }
+    }
+
+    fn hear(&mut self, said: Said, notes: &mut Notes) {
+        match said {
+            Said::Over { rect } => self.over = self.is_commenting.then_some(rect),
+            Said::Kept { number, about, rect } => {
+                let Some(mark) = notes.marks.iter_mut().find(|mark| mark.number == number) else {
+                    return;
+                };
+                for point in &mut mark.points {
+                    *point = [point[0] - rect[0], point[1] - rect[1]];
+                }
+                mark.about = Some(about);
+                mark.rect = Some(rect);
+                self.pictured.push_back(number);
+                self.page.picture();
+            }
+            Said::Places { at, marks } => {
+                if self.is_loaded {
+                    notes.at = at;
+                }
+                for placed in marks {
+                    if let Some(mark) = notes.marks.iter_mut().find(|mark| mark.number == placed.number) {
+                        mark.rect = placed.rect;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A link to another page of the folder opens that file; one to the web opens in the browser.
+fn follow_link(app: &mut App, id: PageId, url: &str, tx: &mut Tx) {
+    if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
+        return vibest_ui::prose::open_url(app, url, tx);
+    }
+    let Some(path) = vibest_page::path_of(url) else { return };
+    let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
+        return;
+    };
+    let file = PanelFile {
+        path: format!("{}{path}", folder_of(&file.path).0),
+        ..file
+    };
+    app[&STORE].open_item(PanelItem::File(file), false);
+}
+
+/// Begins or ends writing comments on the page.
+fn toggle(app: &mut App, id: PageId, tx: &mut Tx) {
+    let Some(live) = app[&WEB].live.get_mut(&id) else {
+        return;
+    };
+    live.is_commenting = !live.is_commenting;
+    live.over = None;
+    match live.is_commenting {
+        true => tx.focus_when_shown(id.key(view::LAYER), false),
+        false => stop_writing(app),
+    }
+}
+
+/// Puts a mark where the person pressed, and opens the field for it.
+fn put(app: &mut App, id: PageId, shape: Shape, points: Vec<[f32; 2]>, place: &[f32], tx: &mut Tx) {
+    keep_writing(app);
+    let webs = &mut app[&WEB];
+    let Some(live) = webs.live.get_mut(&id) else { return };
+    let notes = webs.notes.entry(key(&live.file)).or_default();
+    let number = notes.marks.iter().map(|mark| mark.number).max().unwrap_or(0) + 1;
+    notes.marks.push(Mark {
+        number,
+        shape,
+        points,
+        about: None,
+        rect: None,
+        words: String::new(),
+        picture: None,
+        stage: Stage::Open,
+    });
+    live.over = None;
+    live.page
+        .run(&format!("vibest.keep({number}, {})", serde_json::json!(place)));
+    webs.writing = Some((id, number));
+    webs.words = TextEdit::new("");
+    tx.focus_when_shown(view::WORDS, false);
+}
+
+fn write_on(app: &mut App, id: PageId, number: u32, tx: &mut Tx) {
+    keep_writing(app);
+    let webs = &mut app[&WEB];
+    let Some(mark) = webs.mark_mut(id, number) else { return };
+    let words = TextEdit::new(mark.words.as_str());
+    webs.words = words;
+    webs.writing = Some((id, number));
+    tx.focus_when_shown(view::WORDS, false);
+}
+
+/// Keeps what is in the field. A comment without words is none.
+fn keep_writing(app: &mut App) {
+    let webs = &mut app[&WEB];
+    let Some((id, number)) = webs.writing.take() else {
+        return;
+    };
+    let words = webs.words.text.trim().to_string();
+    if words.is_empty() {
+        webs.remove(id, number);
+    } else if let Some(mark) = webs.mark_mut(id, number).filter(|mark| mark.stage == Stage::Open) {
+        mark.words = words;
+    }
+}
+
+/// Closes the field without keeping what is in it.
+fn stop_writing(app: &mut App) {
+    let webs = &mut app[&WEB];
+    let Some((id, number)) = webs.writing.take() else {
+        return;
+    };
+    if webs.mark_mut(id, number).is_some_and(|mark| mark.words.is_empty()) {
+        webs.remove(id, number);
+    }
+}
+
+impl Webs {
+    fn notes(&self, id: PageId) -> Option<&Notes> {
+        self.notes.get(&key(&self.live.get(&id)?.file))
+    }
+
+    fn mark_mut(&mut self, id: PageId, number: u32) -> Option<&mut Mark> {
+        let notes = self.notes.get_mut(&key(&self.live.get(&id)?.file))?;
+        notes.marks.iter_mut().find(|mark| mark.number == number)
+    }
+
+    fn remove(&mut self, id: PageId, number: u32) {
+        let Some(live) = self.live.get(&id) else { return };
+        live.page.run(&format!("vibest.forget({number})"));
+        if let Some(notes) = self.notes.get_mut(&key(&live.file)) {
+            notes.marks.retain(|mark| mark.number != number);
+        }
+    }
+}
+
+/// The agent that gets the comments: the one of the conversation beside the page, when it is on the machine of the file,
+/// else the one a document has.
+fn agent<'a>(app: &'a App, id: PageId) -> Option<&'a Session> {
+    let page = &app[&PAGE][id].page;
+    let store: &'a Store = &app[&STORE];
+    let of_document = page.agent(store);
+    let here = |session: &&Session| of_document.is_none_or(|agent| agent.environment_id() == session.environment_id());
+    store.session().filter(here).or(of_document)
+}
+
+/// Sends the comments that are open as one ordinary message, with their pictures.
+fn send(app: &mut App, id: PageId) {
+    keep_writing(app);
+    let (Some(agent), Content::Text { text, .. }) = (agent(app, id).cloned(), app[&PAGE][id].page.preview().content())
+    else {
+        return;
+    };
+    let html = text.clone();
+    let webs = &mut app[&WEB];
+    let Some(file) = webs.live.get(&id).map(|live| live.file.clone()) else {
+        return;
+    };
+    let Some(notes) = webs.notes.get_mut(&key(&file)) else {
+        return;
+    };
+    let (mut noted, mut files, mut numbers) = (vec![], vec![], vec![]);
+    for mark in notes.marks.iter().filter(|mark| mark.stage == Stage::Open) {
+        let Some(about) = &mark.about else { continue };
+        let picture = mark.picture.clone().map(|bytes| {
+            let name = format!("comment-{}.png", mark.number);
+            files.push(Attached {
+                name: name.clone(),
+                bytes,
+            });
+            name
+        });
+        noted.push(Noted {
+            shape: mark.shape,
+            about,
+            is_gone: mark.rect.is_none(),
+            picture,
+            said: &mark.words,
+        });
+        numbers.push(mark.number);
+    }
+    if noted.is_empty() {
+        return;
+    }
+    let letter = Letter {
+        text: message(&file.path, &html, &noted),
+        files,
+    };
+    for mark in notes.marks.iter_mut().filter(|mark| numbers.contains(&mark.number)) {
+        mark.stage = Stage::Sending;
+    }
+    let row = agent.key();
+    let sending = Sending {
+        key: key(&file),
+        numbers,
+        before: app[&STORE].last_turn(&row),
+        agent: row,
+        job: app[&STORE].send_with_files(&agent, letter),
+    };
+    app[&WEB].sending.push(sending);
+}
+
+/// Takes the answers to what was sent. What did not go is open again.
+fn sent(app: &mut App, tx: &mut Tx) {
+    let mut problems = vec![];
+    let webs = &mut app[&WEB];
+    webs.sending.retain_mut(|sending| {
+        let Some(answer) = sending.job.take() else { return true };
+        let stage = match answer {
+            Ok(()) => Stage::Working {
+                agent: sending.agent.clone(),
+                before: sending.before.take(),
+                has_begun: false,
+            },
+            Err(why) => {
+                problems.push(why);
+                Stage::Open
+            }
+        };
+        let marks = webs.notes.get_mut(&sending.key).map(|notes| &mut notes.marks);
+        for mark in marks
+            .into_iter()
+            .flatten()
+            .filter(|mark| sending.numbers.contains(&mark.number))
+        {
+            mark.stage = stage.clone();
+        }
+        false
+    });
+    for why in problems {
+        messages::failed(app, "Couldn't send the comments", why, tx);
+    }
+}
+
+/// A comment is answered when the agent that has it ended its turn.
+fn follow_agents(app: &mut App) -> bool {
+    let (webs, store) = (&app[&WEB], &app[&STORE]);
+    let mut turned = vec![];
+    for (key, notes) in &webs.notes {
+        for mark in &notes.marks {
+            let Stage::Working {
+                agent,
+                before,
+                has_begun,
+            } = &mark.stage
+            else {
+                continue;
+            };
+            if store.is_cut_off(agent) {
+                continue;
+            }
+            let is_busy = store.is_busy(agent);
+            let begins = *has_begun || is_busy || store.last_turn(agent) != *before;
+            let stage = match begins && !is_busy {
+                true => Stage::Answered,
+                false => Stage::Working {
+                    agent: agent.clone(),
+                    before: before.clone(),
+                    has_begun: begins,
+                },
+            };
+            if stage != mark.stage {
+                turned.push((key.clone(), mark.number, stage));
+            }
+        }
+    }
+    let changed = !turned.is_empty();
+    for (key, number, stage) in turned {
+        let marks = app[&WEB].notes.get_mut(&key).map(|notes| &mut notes.marks);
+        if let Some(mark) = marks.into_iter().flatten().find(|mark| mark.number == number) {
+            mark.stage = stage;
+        }
+    }
+    changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_script_says_is_read() {
+        let kept = r##"{"t":"kept","number":1,"about":{"path":"#a","tag":"p","nth":0,"count":2,"text":"One"},"rect":[1,2.5,3,4],"view":[5,6]}"##;
+        assert!(matches!(
+            serde_json::from_str(kept).unwrap(),
+            Said::Kept { number: 1, .. }
+        ));
+        let places = r#"{"t":"places","at":[0,20],"marks":[{"number":1,"rect":null}]}"#;
+        assert!(matches!(
+            serde_json::from_str(places).unwrap(),
+            Said::Places { at: [_, 20.0], .. }
+        ));
+    }
+}

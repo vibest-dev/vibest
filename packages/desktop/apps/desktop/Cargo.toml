@@ -8,8 +8,8 @@ publish.workspace = true
 rust-version.workspace = true
 
 [package.metadata.rune.bundle]
-name = "Vibest"
-id = "dev.vibest.desktop"
+name = "Vibest Prototype"
+id = "dev.vibest.desktop.prototype"
 icon = "assets/vibest.icns"
 resources = [
   "../../THIRD-PARTY-NOTICES",

@@ -21,6 +21,7 @@ mod links;
 mod machine_kinds;
 mod mentions;
 mod needs;
+mod page_comments;
 mod panel;
 mod pins;
 mod project;
