@@ -251,10 +251,15 @@ fn heading(note: &str, k: &Kit) -> El {
 fn footer(k: &Kit) -> El {
     let settings = icon_button(&icons::SETTINGS, "Settings", false)
         .on_press(|app: &mut App, _: &mut Tx| app[&STORE].open(Page::Settings));
-    list_line()
-        .h(ROW - ROW_GAP)
-        // The glyph stands under those of the rows.
-        .px(PANE_GAP + PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0)
+    // The glyph stands under those of the rows; the bottom keeps the same room to the edge.
+    let edge = PANE_GAP + PAD - (BUTTON_ICON_XS_SIZE - SIZE_TILE_SM) / 2.0;
+    row()
+        .w_full()
+        .px(edge)
+        .pt(ROW_GAP)
+        .pb(edge)
+        .gap(INLINE_GAP)
+        .center_y()
         .child(settings.build(k).key("settings"))
 }
 
