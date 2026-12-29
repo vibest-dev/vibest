@@ -1,0 +1,55 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "scene": "markdown",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": -400,
+      "dh": 200,
+      "dur": 0.05
+    },
+    {
+      "t": 0.4,
+      "type": "wheel",
+      "key": "markdown-story-scroll",
+      "dx": 0,
+      "dy": -820
+    },
+    {
+      "t": 0.8,
+      "type": "wheel",
+      "key": "story-markdown-code-3-frame",
+      "dx": -2000,
+      "dy": 0
+    },
+    {
+      "t": 1.0,
+      "type": "move",
+      "key": "story-markdown-code-3-frame"
+    },
+    {
+      "t": 1.2,
+      "type": "drag",
+      "key": "story-markdown-code-3-frame",
+      "dx": 338,
+      "dy": 0
+    },
+    {
+      "t": 2.0,
+      "type": "tap",
+      "key": "story-markdown-code-3"
+    }
+  ],
+  "frames": {
+    "1.6": [
+      "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-2-frame/card/scroll-scroll-area/scroll-bar\")) | .rect[2]) == 0",
+      "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-3-frame/card\")) | .rect[2]) >= 750",
+      "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-3-frame/card/scroll-scroll-area/scroll-bar\")) | .rect[2]) >= 740",
+      "first(.elements[] | select(.key == \"story-markdown-code-3\") | .opacity) > 0.9",
+      "first(.elements[] | select(.key == \"story-markdown-code-3\") | .rect) as $btn | first(.elements[] | select((.text // \"\") | contains(\"ui-markdown-*.png\")) | .rect) as $line | $line[0] + $line[2] <= $btn[0] - 4",
+      "any(.elements[]; ((.text // \"\") | contains(\"ui-markdown-*.png\")) and ((.selected // \"\") | contains(\"ui-markdown-*.png\")))"
+    ]
+  },
+  "expect": ["any(.elements[]; .key == \"story-markdown-code-3\" and .help == \"Copied\")"]
+}

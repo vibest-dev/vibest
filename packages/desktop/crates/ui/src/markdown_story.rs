@@ -15,12 +15,12 @@ Long address: https://github.com/vibest-dev/vibest/blob/main/packages/desktop/cr
 
 ## 2. Wide & Narrow Tables
 
-| 模块 | 中文能力 | 渲染位置 | 状态 | 延迟 (ms) | 上下文 | 验证范围 | 负责区域 | 测试脚本 | 滚动方式 | 实现说明 | 关联文件 | 入口与命令 |
-| --- | --- | --- | :---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- |
-| 文档阅读 | 中文能力强 | Files 与 Library | ✅ | 12 | 200k | Files / Library | Preview / Reading | `ui-markdown` | 触控板 / Shift+滚轮 | 宽表格在独立框内横向滚动，页面本身不移动 | `crates/ui/src/prose.rs` | `prose::markdown(app, name, words, k)` |
-| 对话流 | 中文能力 | Conversation | ✅ | 18 | 200k | 流式与计划弹窗 | Virtual Rows / Modal | `chat-long` | 触控板 / 滚动条拖动 | 移除对话里的重复配置，直接继承统一样式 | `features/chat/src/line.rs` | `chat::line::markdown(app, pane, key)` |
-| 审阅页 | 完整支持 | Pull Requests | ⚠️ | 24 | 128k | PR 与工作流 | Description / Review | `pull-reviews` | 独立框内横向滚动 | 长路径、评审表格与工作流输出均可横向滚动 | `features/pulls/src/page.rs` | `gh pr view --json body,reviews` |
-| 提醒项 | 中文能力 | Attention | 🚀 | 9 | 64k | 表单与自动化 | Attention / Automation | `attention-narrow` | 纵向滚轮穿透页面 | 窄列保留四个汉字宽度，避免逐字折行 | `features/hub/src/lib.rs` | `vibest attention ls --issue 803` |
+| 模块 | 中文能力 | 渲染位置 | 状态 | 延迟 (ms) | 上下文 | 验证范围 | 负责区域 | 测试脚本 | 快捷键 | 触发条件 | 滚动方式 | 实现说明 | 关联文件 | 入口与命令 |
+| --- | --- | --- | :---: | ---: | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 文档阅读 | 中文能力强 | Files 与 Library | ✅ | 12 | 200k | Files / Library | Preview / Reading | `ui-markdown` | `Shift+Wheel` | 宽表格超出栏宽 | 触控板 / Shift+滚轮 | 宽表格在独立框内横向滚动，页面本身不移动 | `crates/ui/src/prose.rs` | `prose::markdown(app, name, words, k)` |
+| 对话流 | 中文能力 | Conversation | ✅ | 18 | 200k | 流式与计划弹窗 | Virtual Rows / Modal | `chat-long` | `Trackpad` | 长代码与流式回复 | 触控板 / 滚动条拖动 | 移除对话里的重复配置，直接继承统一样式 | `features/chat/src/line.rs` | `chat::line::markdown(app, pane, key)` |
+| 审阅页 | 完整支持 | Pull Requests | ⚠️ | 24 | 128k | PR 与工作流 | Description / Review | `pull-reviews` | `Scrollbar` | PR 评审与工作流 | 独立框内横向滚动 | 长路径、评审表格与工作流输出均可横向滚动 | `features/pulls/src/page.rs` | `gh pr view --json body,reviews` |
+| 提醒项 | 中文能力 | Attention | 🚀 | 9 | 64k | 表单与自动化 | Attention / Automation | `attention-narrow` | `Wheel` | 表单与提醒内容 | 纵向滚轮穿透页面 | 窄列保留四个汉字宽度，避免逐字折行 | `features/hub/src/lib.rs` | `vibest attention ls --issue 803` |
 
 | Option | Purpose | Default |
 | --- | --- | ---: |

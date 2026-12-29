@@ -8,7 +8,10 @@ use rune_kit::{Kit, Markdown};
 use vibest_kernel::App;
 
 use crate::feedback::{copies, last_copied};
-use crate::style::{BUTTON_ICON_XS_ROUNDED, INLINE_GAP, markdown_look};
+use crate::style::{BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, INLINE_GAP, markdown_look};
+
+/// The room kept past the end of scrolling code so its last letter clears the copy button.
+const CORNER: f32 = BUTTON_ICON_XS_SIZE + 2.0 * INLINE_GAP;
 
 /// A text or drawn Markdown that can be selected. The keyboard stays where it is: a field that gets it back would take
 /// the selection away.
@@ -111,9 +114,22 @@ fn width_of(rect: [f32; 4]) -> f32 {
     rect[2].floor()
 }
 
+/// Leaves room at the end of a scrolling code block so its last letter can scroll clear of the copy button, without
+/// narrowing the card or its scroll bar. A block whose lines fit clear of the button does not scroll.
+fn clear_corner(part: &mut El) {
+    if part.key_ref() == Some("scroll") {
+        if let Some(content) = part.children.first_mut() {
+            content.set_pr(CORNER);
+        }
+        return;
+    }
+    part.children.iter_mut().for_each(clear_corner);
+}
+
 /// A block of code with its button in the upper right corner, which shows while the pointer is on the block. The button
 /// and the code it copies are kept until one of them changes.
-fn with_copy(card: El, name: &str, last_copied: Option<&str>, code: &str, k: &Kit) -> El {
+fn with_copy(mut card: El, name: &str, last_copied: Option<&str>, code: &str, k: &Kit) -> El {
+    clear_corner(&mut card);
     let is_copied = last_copied == Some(name);
     let kept = digest(&("copy-code", name, is_copied, k.dark, k.c.icon_base, k.c.bg_base, code));
     let copy = cached(kept, || {

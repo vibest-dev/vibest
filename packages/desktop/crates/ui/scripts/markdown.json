@@ -82,7 +82,8 @@
       "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | $vp[0] >= 0 and $vp[0] + $vp[2] <= .viewport[0]",
       "first(.elements[] | select((.text // \"\") == \"中文能力强\") | .rect[3]) < 32",
       "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | first(.elements[] | select((.text // \"\") == \"文档阅读\") | .rect) as $first | first(.elements[] | select((.text // \"\") | contains(\"prose::markdown(app, name, words, k)\")) | .rect) as $last | $first[0] >= $vp[0] - 1 and $first[0] + $first[2] <= $vp[0] + $vp[2] + 1 and $last[0] + $last[2] > $vp[0] + $vp[2] + 1",
-      "first(.elements[] | select((.text // \"\") | contains(\"Optimal\")) | .rect) as $narrow | $narrow[0] + $narrow[2] <= .viewport[0]"
+      "first(.elements[] | select((.text // \"\") | contains(\"Optimal\")) | .rect) as $narrow | $narrow[0] + $narrow[2] <= .viewport[0]",
+      "[.elements[] | select(.role == \"table\") | .rect[2]] as [$wide, $short] | $short < 520 and $short < $wide"
     ],
     "1.2": [
       "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | first(.elements[] | select((.text // \"\") == \"文档阅读\") | .rect) as $first | first(.elements[] | select((.text // \"\") | contains(\"prose::markdown(app, name, words, k)\")) | .rect) as $last | $last[0] >= $vp[0] - 1 and $last[0] + $last[2] <= $vp[0] + $vp[2] + 1 and $first[0] < $vp[0]",
@@ -96,6 +97,7 @@
       ".viewport[0] == 1440 and .viewport[1] == 960",
       "first(.elements[] | select((.text // \"\") | contains(\"Regular prose with\")) | .rect[2]) <= 761",
       "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | $vp[0] >= 0 and $vp[2] > 1200 and $vp[0] + $vp[2] <= .viewport[0]",
+      "[.elements[] | select(.role == \"table\") | .rect[2]] as [$wide, $short] | $wide > 1200 and $short < 520",
       "first(.elements[] | select((.text // \"\") == \"中文能力强\") | .rect[3]) < 32",
       "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | first(.elements[] | select((.text // \"\") | contains(\"prose::markdown(app, name, words, k)\")) | .rect) as $last | $last[0] + $last[2] > $vp[0] + $vp[2] + 1"
     ],
