@@ -83,8 +83,7 @@
     "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
     "any(.elements[]; .text == \"Ended\")",
     "all(.elements[]; .text != \"Idle\")",
-    "any(.elements[]; .key == \"tab-menu-copy-id\")",
-    "all(.elements[]; .key != \"tab-menu-stop\")",
+    "all(.elements[]; .key != \"tab-menu-stop\" and .key != \"tab-menu-copy-id\" and .key != \"tab-menu-handoff\")",
     "any(.elements[]; .key == \"tab-menu-archive\")"
   ]
 }

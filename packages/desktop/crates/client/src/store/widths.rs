@@ -89,12 +89,6 @@ impl Store {
         if self.shown_key().is_none() || self.focused_row() != Some(target) || self.panel_mode.is_full() {
             return false;
         }
-        if matches!(source,Item::Row(row) if row==target) {
-            // The row already has the keyboard: the command opens a new shell next to it.
-            let panel = (self.panel_mode != PanelMode::Hidden).then(|| self.main_share());
-            let width = share_out(window.0, (self.sidebar_width(), self.sidebar_open()), panel).main;
-            return self.can_split(side, (width, window.1 - PANE_GAP * 2.));
-        }
         self.landing(source, target, Some(side), window, minimum(side))
             .is_some()
     }

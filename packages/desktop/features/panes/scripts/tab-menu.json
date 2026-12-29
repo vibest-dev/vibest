@@ -12,12 +12,12 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Rename…\")",
     "any(.elements[]; .text == \"Open to the right\")",
     "any(.elements[]; .text == \"Open below\")",
-    "any(.elements[]; .text == \"Put away\")",
-    "any(.elements[]; .text == \"Copy session ID\")",
-    "any(.elements[]; .text == \"Hand off…\")",
-    "any(.elements[]; .text == \"Stop session\")"
+    "any(.elements[]; .text == \"Rename…\")",
+    "any(.elements[]; .text == \"Pin\")",
+    "any(.elements[]; .text == \"Archive\")",
+    "all(.elements[]; .key != \"tab-menu-put-away\" and .key != \"tab-menu-copy-id\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-stop\")",
+    "[.elements[] | select(.key | IN(\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-archive\"]"
   ]
 }

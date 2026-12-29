@@ -39,8 +39,8 @@ use vibest_ui::theme::Palette;
 
 const BOTTOM: f32 = SPACING_4;
 
-/// What can be done with a row, and what takes it away, which stands last.
-type RowMenu = (Vec<MenuEntry>, Vec<MenuEntry>);
+/// Where to see a row, what changes it, and what takes it away.
+type RowMenu = (Vec<MenuEntry>, Vec<MenuEntry>, Vec<MenuEntry>);
 
 #[derive(Clone, Copy)]
 pub struct Rows {

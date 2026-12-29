@@ -31,7 +31,7 @@
   "expect": [
     "any(.elements[]; .key == \"peek-close\")",
     "any(.elements[]; .key == \"peek-stop\")",
-    "any(.elements[]; .text == \"Open as tab\")",
+    "any(.elements[]; .text == \"Open\")",
     "any(.elements[]; .key == \"peek-keep-right\")",
     "any(.elements[]; .key == \"peek-keep-down\")",
     "any(.elements[]; .key == \"peek-back\")",

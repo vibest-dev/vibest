@@ -27,10 +27,10 @@
     }
   ],
   "expect": [
+    "any(.elements[]; .text == \"Look into it\")",
     "any(.elements[]; .text == \"Go to it\")",
     "any(.elements[]; .text == \"Send back to Plan the release\")",
-    "any(.elements[]; .text == \"Copy session ID\")",
-    "any(.elements[]; .text == \"Hand off…\")",
-    "any(.elements[]; .text == \"Stop session\")"
+    "any(.elements[]; .text == \"Archive\")",
+    "all(.elements[]; .key != \"tab-menu-copy-id\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-stop\")"
   ]
 }

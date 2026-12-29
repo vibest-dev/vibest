@@ -63,7 +63,7 @@ impl Command {
     /// The heading it stands under in a list.
     pub fn group(&self) -> &'static str {
         match self.name.split(['.', ':']).next() {
-            Some("session" | "tab") => "Tab",
+            Some("session" | "tab") => "Session",
             Some("pane") => "Pane",
             Some("agent") => "Agent",
             Some("project") => "Project",
