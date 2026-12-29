@@ -348,16 +348,16 @@ on never changes the answer, and the name of a thing is the strongest word of it
    lines as it needs.
 3. Is it such a name, the words of a button, or a sentence that is read for itself? 14.
 
-| Rank          | Style           | Size / line | Weight | Colour                                   | On                                                                                                 |
-| ------------- | --------------- | ----------- | ------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Title         | `base_semibold` | 16 / 24     | 600    | `foreground`                             | page, dialog, item, issue, pull request, question, empty page; the first heading of Markdown       |
-| Text          | `sm`            | 14 / 20     | 400    | `foreground`, or `muted_foreground`      | name of a thing; text of a dialog, a banner, an empty page; an error or a reason that stands alone |
-| Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                             | words of a button, tab, title of a card or a message                                               |
-| Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                             | answers and Markdown; its other headings and what is bold are 600                                  |
-| Code          | `sm_mono`       | 14 / 20     | 400    | `foreground`                             | code, a diff and a terminal, beside text of 14                                                     |
-| Explanation   | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of an error  | line under a setting, a field, a choice, a menu row, a machine, a button; tooltip                  |
-| Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state | age, machine, count, folder, number, state in a word, who asked or started it                      |
-| Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state | heading of a group, badge, key cap                                                                 |
+| Rank          | Style           | Size / line | Weight | Colour                                                          | On                                                                                                            |
+| ------------- | --------------- | ----------- | ------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Title         | `base_semibold` | 16 / 24     | 600    | `foreground`                                                    | page, also one about a question; dialog, item, issue, pull request, empty page; the first heading of Markdown |
+| Text          | `sm`            | 14 / 20     | 400    | `foreground`, or `muted_foreground`                             | name of a thing; text of a dialog, a banner, an empty page; an error or a reason that stands alone            |
+| Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                                                    | words of a button, tab, title of a card or a message, the text of a question an agent asks                    |
+| Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                                                    | answers and Markdown; its other headings and what is bold are 600                                             |
+| Code          | `sm_mono`       | 14 / 20     | 400    | `foreground`                                                    | code, a diff and a terminal, beside text of 14                                                                |
+| Explanation   | `xs`            | 12 / 16     | 400    | `muted_foreground`, that of an error, `foreground` in a tooltip | line under a setting, a field, a choice, a menu row, a machine, a button; tooltip                             |
+| Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state                        | age, machine, count, folder, number, state in a word, who asked or started it                                 |
+| Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state                        | heading of a group, badge, key cap                                                                            |
 
 - The name of an agent is `sm` on a row of its own, and `xs` where it only says whose something is.
 - Code beside `xs` is `xs` in Geist Mono, such as the short name of a commit.
@@ -441,7 +441,7 @@ the 50 % that Rune's kit fixes.
   `xs_medium`, its count `1` after it in `xs`, no fill. The rows of coss ui's table are higher; ours are lists of files and agents, where more must fit.
 - **Menu.** The words of all rows begin on one line: where one row has an icon, the others keep its place. The line between
   two groups is as wide as the words of a row may be. Checks at the right because the left has icons, the ending action last in
-  `destructive_foreground`. coss ui has the check at the left.
+  `destructive_foreground`. What explains a row, a heading and a key are `muted_foreground`. coss ui has the check at the left.
 - **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right. In a low window what stands above
   the buttons scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
@@ -454,7 +454,7 @@ the 50 % that Rune's kit fixes.
 - **Key cap.** On `accent`, without a line.
 - **Message.** At the bottom right, `4` from the window. Its icon has the colour of what happened: `done`, `blocked` for a
   warning, `destructive_foreground` for a failure.
-- **Tooltip.** On `popover` with line and shadow.
+- **Tooltip.** On `popover` with line and shadow. Its words are `foreground`, as in coss ui: no name stands beside them.
 - **Empty page.** `base_semibold`, one line of `sm` in `muted_foreground`, then one button if there is something to do. Centred. A
   list that is only filtered empty says so in one `muted_foreground` line.
 
