@@ -21,7 +21,11 @@ use super::{ProseFiles, scope_document};
 use crate::cores::Cores;
 use crate::exec::{Exec, Output};
 use crate::fake::FakeVibestd;
+use crate::files_page::FilesPage;
+use crate::folder::Folder;
 use crate::live::Live;
+use crate::preview::Content;
+use crate::pulls_page::Asked;
 use crate::store::{Page, Store};
 use crate::work::Work;
 
@@ -62,19 +66,17 @@ fn focus_fixture() -> Value {
 }
 
 async fn store_with(fixture: &Value) -> Store {
+    store_with_exec(fixture, Exec::played(&json!([]))).await.0
+}
+
+async fn store_with_exec(fixture: &Value, exec: Exec) -> (Store, Arc<Notify>) {
     let vibestd = FakeVibestd::from_state_fixture(fixture);
     vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     let (work, woken) = work();
     let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
     let news = live.news();
     tokio::spawn(live.run());
-    let mut store = Store::new(
-        snapshots,
-        vibestd.client(),
-        Cores::new(|_| None),
-        Exec::played(&json!([])),
-        work,
-    );
+    let mut store = Store::new(snapshots, vibestd.client(), Cores::new(|_| None), exec, work);
     store.follow_news(news);
     let ready = async {
         loop {
@@ -94,7 +96,7 @@ async fn store_with(fixture: &Value) -> Store {
     tokio::time::timeout(Duration::from_secs(5), ready)
         .await
         .expect("store ready");
-    store
+    (store, woken)
 }
 
 #[tokio::test]
@@ -372,7 +374,7 @@ async fn unavailable_machine_and_escaping_paths_run_no_commands() {
     };
     assert!(matches!(
         files.lookup_image_with(&client, &exec, &work, &local, "doc:1", "../secret.png"),
-        ImageFile::Missing
+        ImageFile::Outside
     ));
     assert!(
         files
@@ -479,4 +481,190 @@ async fn kept_file_scope_ignores_terminal_home_and_sibling_checkouts() {
         ..PanelFile::default()
     };
     assert!(scope_document(&store, &stray).roots.is_empty());
+}
+
+async fn poll_page_until(
+    page: &mut FilesPage,
+    store: &Store,
+    item: &PanelItem,
+    woken: &Notify,
+    mut done: impl FnMut(&FilesPage) -> bool,
+) {
+    let wait = async {
+        loop {
+            if page.has_news(store, Some(item)) {
+                page.poll(store, Some(item));
+                continue;
+            }
+            if done(page) && !page.preview().is_reading() {
+                break;
+            }
+            woken.notified().await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), wait)
+        .await
+        .expect("files page settled");
+}
+
+async fn load_image(
+    cache: &mut ProseFiles,
+    store: &Store,
+    scope: &Scope,
+    revision: &str,
+    src: &str,
+    woken: &Notify,
+) -> (u64, Arc<[u8]>) {
+    for _ in 0..3 {
+        match cache.lookup_image(store, scope, revision, src) {
+            ImageFile::Loading => settle(cache, woken).await,
+            ImageFile::Ready { id, bytes, .. } => return (id, bytes),
+            other => panic!("expected image {src}, got {other:?}"),
+        }
+    }
+    panic!("image {src} did not settle");
+}
+
+#[tokio::test]
+async fn document_reload_reopen_and_pull_switch_refresh_cached_pictures() {
+    let shot_version = Arc::new(AtomicUsize::new(1));
+    let image_reads = Arc::new(AtomicUsize::new(0));
+    let file_reads = Arc::new(AtomicUsize::new(0));
+    let sv = shot_version.clone();
+    let ir = image_reads.clone();
+    let fr = file_reads.clone();
+    let exec = Exec::fake(move |command| match command.argv.get(3).map(String::as_str) {
+        Some("files") => match command.argv.get(4).map(String::as_str) {
+            Some("/work/cards/report.md") => {
+                fr.fetch_add(1, Ordering::SeqCst);
+                Output {
+                    code: Some(0),
+                    stdout: b"# Report\n\n![Results](shot.png)\n".to_vec(),
+                    ..Output::default()
+                }
+            }
+            Some("/work" | "/work/" | "/work/cards" | "/work/cards/") => Output {
+                code: Some(0),
+                stdout: b"f\0report.md\0f\0shot.png\0".to_vec(),
+                ..Output::default()
+            },
+            _ => Output {
+                code: Some(3),
+                ..Output::default()
+            },
+        },
+        Some("markdown-image") => {
+            ir.fetch_add(1, Ordering::SeqCst);
+            let mut out = b"/work/cards/shot.png\0".to_vec();
+            out.extend_from_slice(format!("PNG_V{}", sv.load(Ordering::SeqCst)).as_bytes());
+            Output {
+                code: Some(0),
+                stdout: out,
+                ..Output::default()
+            }
+        }
+        _ => Output {
+            code: Some(1),
+            ..Output::default()
+        },
+    });
+    let (mut store, woken) = store_with_exec(&focus_fixture(), exec).await;
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
+    let report = PanelFile {
+        path: "/work/cards/report.md".into(),
+        ..PanelFile::default()
+    };
+    let item = PanelItem::File(report.clone());
+    let scope = scope_document(&store, &report);
+    let mut cache = ProseFiles::default();
+
+    // Initial open reads report.md and loads shot.png (v1).
+    let mut page = FilesPage::default();
+    poll_page_until(&mut page, &store, &item, &woken, |page| {
+        matches!(page.preview().content(), Content::Text { document: Some(_), .. })
+            && page.folder().is_some_and(|folder| folder.entries("").is_some())
+    })
+    .await;
+    let v1 = page.preview().pictures_version();
+    let rev1 = format!("file:{}#{v1}", report.path);
+    let (id1, b1) = load_image(&mut cache, &store, &scope, &rev1, "shot.png", &woken).await;
+    assert_eq!(&b1[..], b"PNG_V1");
+    assert_eq!(image_reads.load(Ordering::SeqCst), 1);
+
+    // An unchanged periodic folder refresh re-reads report.md (equal Markdown) without invalidating pictures.
+    let reads_before = file_reads.load(Ordering::SeqCst);
+    page.change_folder(Folder::refresh);
+    poll_page_until(&mut page, &store, &item, &woken, |_| {
+        file_reads.load(Ordering::SeqCst) > reads_before
+    })
+    .await;
+    assert_eq!(page.preview().pictures_version(), v1);
+    assert!(matches!(
+        cache.lookup_image(&store, &scope, &rev1, "shot.png"),
+        ImageFile::Ready { id, .. } if id == id1
+    ));
+    assert_eq!(image_reads.load(Ordering::SeqCst), 1);
+
+    // Overwrite only shot.png and trigger Reload: Markdown text and preview version stay equal, picture refreshes.
+    shot_version.store(2, Ordering::SeqCst);
+    let version_before = page.preview().version();
+    let reads_before = file_reads.load(Ordering::SeqCst);
+    page.refresh(&store);
+    poll_page_until(&mut page, &store, &item, &woken, |_| {
+        file_reads.load(Ordering::SeqCst) > reads_before
+    })
+    .await;
+    let v2 = page.preview().pictures_version();
+    assert_eq!(page.preview().version(), version_before);
+    assert_ne!(v2, v1);
+    let rev2 = format!("file:{}#{v2}", report.path);
+    let (id2, b2) = load_image(&mut cache, &store, &scope, &rev2, "shot.png", &woken).await;
+    assert_eq!(&b2[..], b"PNG_V2");
+    assert_ne!(id2, id1);
+    assert_eq!(image_reads.load(Ordering::SeqCst), 2);
+
+    // Close the page and reopen report.md in a fresh FilesPage::default(): survives page-counter reset.
+    drop(page);
+    shot_version.store(3, Ordering::SeqCst);
+    let mut reopened = FilesPage::default();
+    poll_page_until(&mut reopened, &store, &item, &woken, |page| {
+        matches!(page.preview().content(), Content::Text { document: Some(_), .. })
+            && page.folder().is_some_and(|folder| folder.entries("").is_some())
+    })
+    .await;
+    let v3 = reopened.preview().pictures_version();
+    assert_ne!(v3, v1);
+    assert_ne!(v3, v2);
+    let rev3 = format!("file:{}#{v3}", report.path);
+    let (_, b3) = load_image(&mut cache, &store, &scope, &rev3, "shot.png", &woken).await;
+    assert_eq!(&b3[..], b"PNG_V3");
+    assert_eq!(image_reads.load(Ordering::SeqCst), 3);
+
+    // Restoring a kept sheet re-reads report.md and refreshes shot.png even when Markdown is unchanged.
+    shot_version.store(4, Ordering::SeqCst);
+    let sheet = reopened.sheet();
+    drop(reopened);
+    let mut restored = FilesPage::default();
+    restored.put(sheet);
+    let reads_before = file_reads.load(Ordering::SeqCst);
+    poll_page_until(&mut restored, &store, &item, &woken, |_| {
+        file_reads.load(Ordering::SeqCst) > reads_before
+    })
+    .await;
+    let v4 = restored.preview().pictures_version();
+    assert_ne!(v4, v3);
+    let rev4 = format!("file:{}#{v4}", report.path);
+    let (_, b4) = load_image(&mut cache, &store, &scope, &rev4, "shot.png", &woken).await;
+    assert_eq!(&b4[..], b"PNG_V4");
+    assert_eq!(image_reads.load(Ordering::SeqCst), 4);
+
+    // Selecting PR A -> B -> A resets PullPage::default(), yet Asked::version never collides with earlier A.
+    let mut pr_a1 = Asked::<String>::default();
+    pr_a1.answered(Ok("PR A".into()));
+    let mut pr_b = Asked::<String>::default();
+    pr_b.answered(Ok("PR B".into()));
+    let mut pr_a2 = Asked::<String>::default();
+    pr_a2.answered(Ok("PR A".into()));
+    assert_ne!(pr_a1.version, pr_a2.version);
+    assert!(pr_a1.version < pr_b.version && pr_b.version < pr_a2.version);
 }

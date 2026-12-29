@@ -191,7 +191,6 @@ fn close(app: &mut App, id: PageId) {
 
 fn changed(app: &mut App, id: PageId, tx: &mut Tx) {
     app[&PAGE][id].preview.find.at.set(0);
-    sync_active(app, id);
     step(app, id, 0, tx);
 }
 

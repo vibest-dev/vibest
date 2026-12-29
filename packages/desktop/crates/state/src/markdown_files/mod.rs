@@ -50,7 +50,9 @@ impl Machine {
 pub enum ImageFile {
     /// A file read or project-folder lookup is still in flight.
     Loading,
-    /// Not found on disk, outside allowed roots, unreachable, or not an image.
+    /// Target points outside allowed roots (rendered as a link instead of a picture).
+    Outside,
+    /// Not found on disk, unreachable, or not an image.
     Missing,
     /// Image bytes and verified confined disk path, with a monotonic cache id for UI decode caching.
     Ready { id: u64, path: String, bytes: Arc<[u8]> },

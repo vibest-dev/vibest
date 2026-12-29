@@ -16,7 +16,7 @@ use rune_kit::{Kit, Markdown};
 use vibest_kernel::{App, Slot};
 use vibest_state::markdown_files::{
     DocumentIndex, ImageRef, Machine, Scope, find_text_paths, fit_image, heading_slug, index, is_external_url,
-    is_line_anchor, resolve_in, same_document_heading,
+    is_line_anchor, same_document_heading,
 };
 use vibest_state::panel_tabs::file_name;
 
@@ -36,7 +36,6 @@ const TABLE_SLOT_LIMIT: usize = 0x18FE;
 /// Client-backed hooks plugged in once when the desktop window starts.
 #[derive(Clone, Copy)]
 pub struct Hooks {
-    pub effective_scope: fn(&App, &Scope) -> Option<Scope>,
     pub image: fn(&App, &Scope, &str, &str) -> ImageFile,
     pub code_paths: fn(&App, &Scope, &[String]) -> HashSet<String>,
     pub open_picture: fn(&mut App, &Scope, &str),
@@ -185,21 +184,32 @@ fn attach_inner(
     search: Option<&mut DocumentSearch>,
 ) -> Markdown {
     let tag = digest(&md_key);
+    let for_search = search.is_some();
     let (heading_slugs, search_state) = if layout.is_live {
         (Vec::new(), None)
     } else {
-        let indexed = cached_index(app, words);
+        let (words_key, indexed) = cached_index(app, words);
         if !indexed.headings.is_empty() {
             drawn = drawn.block_keys(indexed.headings.iter().map(|(at, slug)| (*at, heading_key(tag, slug))));
         }
         let hooks = app[&HOOKS];
-        let (next, state) = attach_images(app, drawn, words, &indexed.images, &scope, &layout, hooks);
+        let (next, state) = attach_images(
+            app,
+            drawn,
+            words,
+            words_key,
+            &indexed.images,
+            &scope,
+            &layout,
+            hooks,
+            for_search,
+        );
         drawn = next;
         if let Some(hooks) = hooks {
             drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &scope, hooks, k);
         }
         let slugs = indexed.headings.iter().map(|(_, slug)| slug.clone()).collect();
-        (slugs, Some(state))
+        (slugs, state)
     };
 
     let link_key = (scope.clone(), tag, heading_slugs.clone());
@@ -234,7 +244,7 @@ fn attach_inner(
     drawn
 }
 
-fn cached_index(app: &App, words: &str) -> Arc<DocumentIndex> {
+fn cached_index(app: &App, words: &str) -> (((u64, u64), usize), Arc<DocumentIndex>) {
     let key = (digest(&words), words.len());
     let mut cache = app[&INDEX_CACHE].state.borrow_mut();
     cache.tick += 1;
@@ -243,7 +253,7 @@ fn cached_index(app: &App, words: &str) -> Arc<DocumentIndex> {
         && entry.words.as_ref() == words
     {
         entry.seen = tick;
-        return entry.index.clone();
+        return (key, entry.index.clone());
     }
     if cache.entries.len() >= INDEX_CAP {
         let oldest = cache
@@ -264,7 +274,7 @@ fn cached_index(app: &App, words: &str) -> Arc<DocumentIndex> {
             seen: tick,
         },
     );
-    indexed
+    (key, indexed)
 }
 
 fn attach_file_paths(
@@ -321,19 +331,25 @@ fn attach_file_paths(
     drawn
 }
 
+#[allow(clippy::too_many_arguments)]
 fn attach_images(
     app: &App,
     mut drawn: Markdown,
     words: &str,
+    words_key: ((u64, u64), usize),
     refs: &[ImageRef],
     scope: &Scope,
     layout: &Layout,
     hooks: Option<Hooks>,
-) -> (Markdown, SearchState) {
-    let is_reachable = scope.machine != Machine::Unavailable;
-    let effective = is_reachable
-        .then(|| hooks.and_then(|hooks| (hooks.effective_scope)(app, scope)))
-        .flatten();
+    for_search: bool,
+) -> (Markdown, Option<SearchState>) {
+    if refs.is_empty() {
+        let state = for_search.then(|| SearchState {
+            signature: digest(&(words_key, 0u8)),
+            drawn_images: Vec::new(),
+        });
+        return (drawn, state);
+    }
     let mut edits = Vec::new();
     let mut block_images: HashMap<String, (Image, String)> = HashMap::new();
     let mut drawn_images: Vec<Range<usize>> = Vec::new();
@@ -341,27 +357,19 @@ fn attach_images(
     let mut table_counts: HashMap<&str, usize> = HashMap::new();
 
     for img in refs {
-        let is_web_or_outside = is_external_url(&img.src)
-            || effective
-                .as_ref()
-                .is_some_and(|eff| resolve_in(eff.base.as_deref(), &eff.root_refs(), &img.src).is_empty());
-        if is_web_or_outside {
-            if !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
-                edits.push(InputEdit::new(
-                    img.range.start..img.range.start + 2,
-                    link_open(&img.alt, &img.src),
-                ));
-            }
+        if is_external_url(&img.src) {
+            push_link_edit(&mut edits, words, img);
             continue;
         }
-        if !is_reachable {
+        if scope.machine == Machine::Unavailable {
             push_missing_edits(&mut edits, img);
             continue;
         }
-        let (Some(_), Some(hooks)) = (&effective, hooks) else {
+        let Some(hooks) = hooks else {
             continue;
         };
         match (hooks.image)(app, scope, &layout.revision, &img.src) {
+            ImageFile::Outside => push_link_edit(&mut edits, words, img),
             ImageFile::Loading => {}
             ImageFile::Missing => push_missing_edits(&mut edits, img),
             ImageFile::Ready { id, path, bytes } => match decode(app, id, bytes) {
@@ -392,7 +400,10 @@ fn attach_images(
         }
     }
 
-    let signature = digest(&(digest(&words), words.len(), &edits, &drawn_images));
+    let state = for_search.then(|| SearchState {
+        signature: digest(&(words_key, &edits, &drawn_images)),
+        drawn_images,
+    });
 
     if !edits.is_empty() {
         drawn = drawn.input_transform(edits_transform(words.len(), edits));
@@ -471,13 +482,16 @@ fn attach_images(
         });
     }
 
-    (
-        drawn,
-        SearchState {
-            signature,
-            drawn_images,
-        },
-    )
+    (drawn, state)
+}
+
+fn push_link_edit(edits: &mut Vec<InputEdit>, words: &str, img: &ImageRef) {
+    if !img.in_link && words.get(img.range.start..img.range.start + 2) == Some("![") {
+        edits.push(InputEdit::new(
+            img.range.start..img.range.start + 2,
+            link_open(&img.alt, &img.src),
+        ));
+    }
 }
 
 fn push_missing_edits(edits: &mut Vec<InputEdit>, img: &ImageRef) {

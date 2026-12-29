@@ -117,7 +117,10 @@ impl FilesPage {
         if let Some(search) = &mut self.search {
             search.poll();
         }
-        if self.folder.as_mut().is_some_and(Folder::poll) {
+        let folder_done = self.folder.as_mut().is_some_and(Folder::poll);
+        if self.folder.as_ref().is_some_and(|folder| folder.media_changed) {
+            self.preview.refresh_pictures(store);
+        } else if folder_done {
             self.preview.refresh(store);
         }
         if self.folder.as_ref().is_some_and(|folder| folder.changed) {
@@ -212,6 +215,13 @@ impl FilesPage {
             .as_ref()
             .filter(|asked| asked.root.cwd.is_some() && !self.words.is_empty())
             .map(|asked| Search::start(store, &asked.root, &self.words, self.search.take()));
+    }
+
+    /// Refreshes the open folder, the open file (including embedded pictures), and any content search.
+    pub fn refresh(&mut self, store: &Store) {
+        self.change_folder(Folder::refresh);
+        self.preview.refresh_pictures(store);
+        self.search_again(store);
     }
 
     pub fn change_folder(&mut self, change: impl FnOnce(&mut Folder)) {

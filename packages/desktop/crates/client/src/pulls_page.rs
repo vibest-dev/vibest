@@ -55,7 +55,7 @@ impl<T> Asked<T> {
         self.at = Some(Instant::now());
         match answer {
             Ok(value) => {
-                self.version += 1;
+                self.version = crate::prose_files::next_revision();
                 self.value = Some(value);
                 self.notice.clear();
             }

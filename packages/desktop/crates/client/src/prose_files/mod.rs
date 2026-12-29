@@ -9,6 +9,7 @@ mod tests;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use vibest_api::{Client, Target};
 use vibest_kernel::Slot;
@@ -28,6 +29,13 @@ pub use scopes::{scope_document, scope_hub, scope_notes, scope_project, scope_se
 const IMAGE_CAP: usize = 64;
 const PATH_CAP: usize = 512;
 const FOLDER_CAP: usize = 32;
+
+static NEXT_REVISION: AtomicU64 = AtomicU64::new(1);
+
+/// Returns a process-wide monotonic revision that survives page recreation and tab switches.
+pub fn next_revision() -> u64 {
+    NEXT_REVISION.fetch_add(1, Ordering::Relaxed)
+}
 
 enum FolderEntry {
     Loading(Job<Option<String>>),
@@ -218,17 +226,6 @@ impl ProseFiles {
         changed
     }
 
-    /// Returns the effective `Scope` (with the Vibest project folder applied if known), or `None` when unreachable or
-    /// still fetching the project folder.
-    pub fn effective_scope(&self, store: &Store, scope: &Scope) -> Option<Scope> {
-        if scope.machine == Machine::Unavailable {
-            return None;
-        }
-        self.state
-            .borrow_mut()
-            .resolve_folder(store.client(), store.work(), scope)
-    }
-
     /// Looks up a local picture named in Markdown for `revision`, starting a confined background read if not yet cached.
     pub fn lookup_image(&self, store: &Store, scope: &Scope, revision: &str, src: &str) -> ImageFile {
         self.lookup_image_with(store.client(), store.exec(), store.work(), scope, revision, src)
@@ -254,13 +251,11 @@ impl ProseFiles {
             return ImageFile::Missing;
         };
         let roots = effective.root_refs();
-        if roots.is_empty() {
-            return ImageFile::Missing;
+        let resolved = resolve_in(effective.base.as_deref(), &roots, src);
+        if resolved.is_empty() {
+            return ImageFile::Outside;
         }
-        let candidates: Vec<String> = resolve_in(effective.base.as_deref(), &roots, src)
-            .into_iter()
-            .filter(|path| is_image(path))
-            .collect();
+        let candidates: Vec<String> = resolved.into_iter().filter(|path| is_image(path)).collect();
         if candidates.is_empty() {
             return ImageFile::Missing;
         }
