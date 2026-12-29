@@ -70,6 +70,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
             waiting: vibest_feature_hub::overview_section,
+            show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
         },
     );

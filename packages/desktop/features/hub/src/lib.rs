@@ -29,7 +29,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-pub use attention::{overview_section, show_ask, show_session_ask};
+pub use attention::{overview_section, show_ask, show_session_ask, show_waiting};
 
 const PAGE_X: f32 = SPACING_4;
 const LIST_WIDTH: f32 = SIZE_LIST;

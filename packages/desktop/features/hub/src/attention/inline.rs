@@ -12,8 +12,8 @@ use vibest_ui::motion;
 use vibest_ui::parts::{chevron, raised, section_label};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, SPACING_1, SPACING_3,
-    TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, SPACING_1,
+    SPACING_3, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -56,6 +56,11 @@ pub fn view(app: &App, cx: &Cx<App>) -> Option<El> {
             .key("overview-needs-you")
             .w_full()
             .gap(SPACING_1)
+            .on_mount(|app: &mut App, tx: &mut Tx| {
+                if app[&ATTENTION].take_section_scroll() {
+                    scroll_section(tx);
+                }
+            })
             .children(heading)
             .children(errors)
             .children(cards),
@@ -93,8 +98,6 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
                     (parts.open, agent::inline_body(&id, parts))
                 }
             };
-            let card_key = format!("overview-ask-{id}");
-            let head_key = format!("ask-{id}");
             let scrolled = key.clone();
             let body = col().w_full().child(el().w_full().h(BORDER_LINE).fill(p.border)).child(
                 col()
@@ -104,8 +107,8 @@ fn card(app: &App, cx: &Cx<App>, waiting: &Waiting, is_open: bool, k: &Kit) -> E
                     .py(SPACING_3)
                     .gap(SPACING_3)
                     .on_mount(move |app: &mut App, tx: &mut Tx| {
-                        if app[&ATTENTION].take_scroll(&scrolled) {
-                            scroll_to(tx, &card_key, &head_key);
+                        if let Some(to_top) = app[&ATTENTION].take_item_scroll(&scrolled) {
+                            scroll_item(tx, &scrolled, to_top);
                         }
                     })
                     .child(contents),
@@ -185,11 +188,17 @@ fn inline_item_body(id: &str, parts: ItemParts) -> El {
     col().w_full().gap(SPACING_3).children(words).children(answer)
 }
 
-pub(super) fn scroll_to(tx: &mut Tx, card_key: &str, head_key: &str) {
-    tx.scroll_into_view_in("overview", card_key);
-    tx.scroll_into_view_in("overview", head_key);
+pub(super) fn scroll_section(tx: &mut Tx) {
+    tx.scroll_key_to("overview-needs-you", EDGE);
 }
 
-pub(super) fn scroll_keys(ask: &AskKey) -> (String, String) {
-    (format!("overview-ask-{}", ask.1), format!("ask-{}", ask.1))
+pub(super) fn scroll_item(tx: &mut Tx, ask: &AskKey, to_top: bool) {
+    let card_key = format!("overview-ask-{}", ask.1);
+    if to_top {
+        tx.scroll_key_to(card_key, EDGE);
+    } else {
+        let head_key = format!("ask-{}", ask.1);
+        tx.scroll_into_view_in("overview", card_key);
+        tx.scroll_into_view_in("overview", head_key);
+    }
 }

@@ -64,14 +64,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .color(unread_tone(app, environment_id, &p));
             problem.wrap().w_full().key("overview-problem")
         }))
-        .children(waiting(app, cx))
         .children(focus_section(
             "overview-to-review",
             "Ready to review",
             p.done,
             to_review,
         ))
-        .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p));
+        .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p))
+        .children(waiting(app, cx));
     scrolls(app, "overview", page, &k)
 }
 

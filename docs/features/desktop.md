@@ -228,15 +228,17 @@ Overview stays pinned. Each plus button offers the pages not already open in tha
 or from its menu; empty panes go away. A file or pull request opens where the last preview was put. Double-click the
 preview to keep it. Several files or pull requests can be read at once.
 
-Overview says who waits for you, what is ready, and what is changed on the branch, and its icon carries the count of
-what waits in this project on all its machines. Under **N waiting for you** stand every open item of the project and
-every agent that waits in its terminal, with the same forms and answers as the page
-[Attention](#attention-and-automation). A click on a card unfolds it in place to its full width, and a second click on
-its head folds it again. One item is open at a time; opening another folds the first while keeping what was written in
-it, and answering leaves the rest folded so nothing jumps under the pointer. What you wrote and did not send is there in
-both Overview and Attention. The same goes for an agent whose conversation stands beside Overview: answer it there, and
-what you wrote here is not lost. Opening an item from an issue, an agent, a notice or the Dock brings Overview up with
-that item unfolded and in view. A panel saved with the old Attention tab comes back with Overview.
+Overview shows the project's facts first — name, computer, folder, branch, changes, what is ready to review, and how many
+agents work and issues are open — and puts Attention below them as the last part of the page. When nothing waits, the page
+ends after the facts without an empty section. Overview's icon carries the count of what waits in this project on all its
+machines. Under **N waiting for you** stand every open item of the project and every agent that waits in its terminal, with
+the same forms and answers as the page [Attention](#attention-and-automation). A click on a card unfolds it in place to its
+full width, and a second click on its head folds it again. One item is open at a time; opening another folds the first while
+keeping what was written in it, and answering leaves the rest folded so nothing jumps under the pointer. What you wrote and
+did not send is there in both Overview and Attention. The same goes for an agent whose conversation stands beside Overview:
+answer it there, and what you wrote here is not lost. Opening a notification, clicking Overview's waiting count, or opening
+an item from elsewhere brings Overview up and scrolls Attention or that item to the top of the visible part. A panel saved
+with the old Attention tab comes back with Overview.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty

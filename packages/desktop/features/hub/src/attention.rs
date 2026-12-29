@@ -81,9 +81,16 @@ pub(crate) struct Attention {
     pub forms: HashMap<AskKey, Form>,
     /// The version of the store that what is read was last chosen by.
     followed: Option<u64>,
-    /// An Overview card to scroll into view, and whether it was already open on screen.
-    scroll_to: Option<(AskKey, bool)>,
+    /// Where Overview should scroll once mounted or updated.
+    scroll_to: Option<ScrollTarget>,
     list_width: ListWidth,
+}
+
+enum ScrollTarget {
+    /// Scroll the "N waiting for you" section to the top of Overview.
+    Section { mounted: bool },
+    /// Scroll an unfolded card into view, or straight to the top of Overview when opened from elsewhere.
+    Item { ask: AskKey, to_top: bool, mounted: bool },
 }
 
 impl Default for Attention {
@@ -140,7 +147,11 @@ impl Attention {
             return;
         }
         self.select(place, ask.clone());
-        self.scroll_to = Some((ask, false));
+        self.scroll_to = Some(ScrollTarget::Item {
+            ask,
+            to_top: false,
+            mounted: false,
+        });
     }
 
     /// Opens an item in Overview for a story capture before the project has loaded.
@@ -148,8 +159,20 @@ impl Attention {
         self.select(Place::Overview(project), ask);
     }
 
-    pub(crate) fn take_scroll(&mut self, ask: &AskKey) -> bool {
-        self.scroll_to.take_if(|(wanted, _)| wanted == ask).is_some()
+    pub(crate) fn take_section_scroll(&mut self) -> bool {
+        self.scroll_to
+            .take_if(|target| matches!(target, ScrollTarget::Section { .. }))
+            .is_some()
+    }
+
+    pub(crate) fn take_item_scroll(&mut self, ask: &AskKey) -> Option<bool> {
+        let target = self
+            .scroll_to
+            .take_if(|target| matches!(target, ScrollTarget::Item { ask: wanted, .. } if wanted == ask))?;
+        match target {
+            ScrollTarget::Item { to_top, .. } => Some(to_top),
+            ScrollTarget::Section { .. } => None,
+        }
     }
 
     /// Lets go of what was closed elsewhere, once the person was told that their words were not sent.
@@ -329,9 +352,10 @@ fn is_closed(app: &App, ask: &AskKey) -> bool {
     app[&ATTENTION].known.get(ask).is_some_and(|known| known.is_closed) && !sending(app, ask)
 }
 
-/// Shows an item in Overview of its project while the person is in that one, unfolded and in view, else on the page.
+/// Shows an item in Overview of its project while the person is in that one, unfolded at the top of the view, else on
+/// the page Attention.
 pub fn show_ask(app: &mut App, ask: AskKey) {
-    let store = &mut app[&STORE];
+    let store = &app[&STORE];
     let overview = store.group().map(|group| Place::Overview(group.key.clone()));
     let is_there = |place: &Place| {
         let mut waiting = store.waiting().into_iter();
@@ -352,8 +376,31 @@ pub fn show_ask(app: &mut App, ask: AskKey) {
     let is_overview = overview.is_some();
     app[&ATTENTION].select(overview.unwrap_or(Place::Page), ask.clone());
     if is_overview {
-        app[&ATTENTION].scroll_to = Some((ask, already_open));
+        app[&ATTENTION].scroll_to = Some(ScrollTarget::Item {
+            ask,
+            to_top: true,
+            mounted: already_open,
+        });
     }
+}
+
+/// Opens Overview and scrolls Attention (or the currently unfolded item) to the top of the visible part.
+pub fn show_waiting(app: &mut App) {
+    let mounted = app[&STORE].shows(PanelTab::Overview);
+    let project = app[&STORE].group().map(|group| group.key.clone());
+    app[&STORE].show_tab(PanelTab::Overview);
+    let open = project.and_then(|key| {
+        let choice = app[&ATTENTION].choices.get(&Place::Overview(key))?;
+        choice.is_open.then(|| choice.key.clone()).flatten()
+    });
+    app[&ATTENTION].scroll_to = Some(match open {
+        Some(ask) => ScrollTarget::Item {
+            ask,
+            to_top: true,
+            mounted,
+        },
+        None => ScrollTarget::Section { mounted },
+    });
 }
 
 /// Opens the newest waiting item or request of a session in its project's Overview.
@@ -413,10 +460,14 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         has_changed = true;
     }
     if matches!(app[&ATTENTION].at, Some(Place::Overview(_)))
-        && let Some((ask, _)) = app[&ATTENTION].scroll_to.take_if(|(_, already_open)| *already_open)
+        && let Some(target) = app[&ATTENTION].scroll_to.take_if(|target| match target {
+            ScrollTarget::Section { mounted } | ScrollTarget::Item { mounted, .. } => *mounted,
+        })
     {
-        let (card_key, head_key) = inline::scroll_keys(&ask);
-        inline::scroll_to(tx, &card_key, &head_key);
+        match target {
+            ScrollTarget::Section { .. } => inline::scroll_section(tx),
+            ScrollTarget::Item { ask, to_top, .. } => inline::scroll_item(tx, &ask, to_top),
+        }
     }
     has_changed
 }

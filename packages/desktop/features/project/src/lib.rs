@@ -72,6 +72,8 @@ pub struct Others {
     pub agent_menu: fn(&mut App, &Session, f32, f32),
     /// The "N waiting for you" section of Overview, shared with the page Attention.
     pub waiting: fn(&App, &Cx<App>) -> Option<El>,
+    /// Opens Overview and scrolls Attention to the top of the visible part.
+    pub show_waiting: fn(&mut App),
     /// The pull requests of the project on screen that GitHub told of.
     pub pulls: fn(&App) -> &[PullRow],
 }
@@ -118,6 +120,12 @@ fn open_menu(app: &mut App, session: &Session, x: f32, y: f32) {
 
 fn waiting(app: &App, cx: &Cx<App>) -> Option<El> {
     (app[&OTHERS]?.waiting)(app, cx)
+}
+
+fn show_waiting(app: &mut App) {
+    if let Some(others) = app[&OTHERS] {
+        (others.show_waiting)(app);
+    }
 }
 
 fn pulls(app: &App) -> &[PullRow] {

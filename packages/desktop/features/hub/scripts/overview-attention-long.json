@@ -121,6 +121,16 @@
       "type": "wheel",
       "key": "overview",
       "dy": -600
+    },
+    {
+      "t": 2.0,
+      "type": "tap",
+      "key": "tab-agents"
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "tab-overview"
     }
   ],
   "frames": {
@@ -131,7 +141,9 @@
     ]
   },
   "expect": [
+    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
     "any(.elements[]; .key == \"attention-open-body-att_000000000002FixtureFixture\" and .rect[3] > 400)",
-    "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-go\")"
+    "first(.elements[] | select(.key == \"overview\") | .rect[1]) as $top | first(.elements[] | select(.key == \"overview-ask-att_000000000002FixtureFixture\") | .rect[1]) as $card | ($card >= $top and $card - $top < 60)",
+    "first(.elements[] | select(.key == \"overview\") | .rect[1]) as $top | first(.elements[] | select(.key == \"overview-context\") | .rect[1]) < $top"
   ]
 }

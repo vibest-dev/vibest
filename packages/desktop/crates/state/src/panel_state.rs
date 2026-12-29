@@ -79,11 +79,16 @@ pub type Place = Row<PanelItem, FileView>;
 pub type PanelLayout = Places<PanelItem, FileView>;
 pub type Moved = crate::places::Moved<PanelItem>;
 
-#[derive(Deserialize)]
-#[serde(untagged)]
 enum SavedItem {
     Item(PanelItem),
-    Gone(String),
+    Gone,
+}
+
+impl<'de> Deserialize<'de> for SavedItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(serde_json::from_value(value).map_or(Self::Gone, Self::Item))
+    }
 }
 
 #[derive(Deserialize)]
@@ -115,7 +120,7 @@ impl From<SavedLayout> for PanelLayout {
                 let mut places = BTreeMap::new();
                 let mut empty = vec![];
                 for (id, row) in rows {
-                    let was_gone = matches!(row.tabs.get(row.selected), Some(SavedItem::Gone(_)));
+                    let was_gone = matches!(row.tabs.get(row.selected), Some(SavedItem::Gone));
                     if id == focused && was_gone {
                         focused_gone = true;
                     }
@@ -130,7 +135,7 @@ impl From<SavedLayout> for PanelLayout {
                         .into_iter()
                         .filter_map(|item| match item {
                             SavedItem::Item(item) => Some(item),
-                            SavedItem::Gone(_) => None,
+                            SavedItem::Gone => None,
                         })
                         .collect();
                     if tabs.is_empty() {
@@ -164,7 +169,7 @@ impl From<SavedLayout> for PanelLayout {
                 let mut layout = Self { tree, places };
                 if focused_gone && let Some(id) = layout.place_of(&OVERVIEW).map(str::to_owned) {
                     layout.tree.focus(&id);
-                    layout.focused_mut().selected = 0;
+                    layout.focused_mut().selected = layout.focused().position(&OVERVIEW).unwrap_or_default();
                 }
                 layout
             }
@@ -190,7 +195,7 @@ impl From<SavedLayout> for PanelLayout {
                 };
                 place.selected = match active {
                     Some(SavedItem::Item(item)) => place.position(&item).unwrap_or_default(),
-                    Some(SavedItem::Gone(_)) | None => 0,
+                    Some(SavedItem::Gone) | None => 0,
                 };
                 Self::single(place)
             }

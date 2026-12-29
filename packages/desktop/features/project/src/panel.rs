@@ -442,7 +442,13 @@ fn overview_tab(count: usize, is_on: bool, p: &Palette) -> El {
     let card = row().label(about).help(help);
     let square = Tab {
         key: key(&PanelItem::Tab(tab)),
-        card: card.on_press(move |app: &mut App| app[&STORE].show_tab(tab)),
+        card: card.on_press(move |app: &mut App| {
+            if count > 0 {
+                crate::show_waiting(app);
+            } else {
+                app[&STORE].show_tab(tab);
+            }
+        }),
         parts,
         note: None,
         close: None,

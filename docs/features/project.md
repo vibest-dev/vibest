@@ -121,9 +121,11 @@ same forms and answers as the page Attention.
 An Agents card shows only its agent's own status. It names as many of the agent's issues as fit, the open ones first and the
 newest first, with a "+3" for the rest, and always its computer when that is another.
 
-In herdr-app, Overview's icon shows how much waits in the open project, on all its machines, and Overview lists those
-items and requests under **N waiting for you** with the same forms and answers. Click a card to unfold it in place and
-click its head again to fold it; one item is open at a time, and answering leaves the rest folded. An unsent draft is
+In herdr-app, Overview's icon shows how much waits in the open project, on all its machines. Overview shows the project's
+facts at the top and puts Attention below them under **N waiting for you**, with the same forms and answers as the page
+Attention; when nothing waits, the page ends after the facts. Click a card to unfold it in place and click its head again
+to fold it; one item is open at a time, and answering leaves the rest folded. Opening a notice, clicking Overview's waiting
+count, or opening an item from elsewhere scrolls Attention or that item to the top of the visible part. An unsent draft is
 there in both Overview and Attention. When its item closes elsewhere, Overview lists it as **Closed elsewhere** with your
 words until you have opened it and left.
 
