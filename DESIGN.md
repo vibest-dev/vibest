@@ -122,11 +122,9 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
-  sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
+  sm_mono: { fontFamily: Geist Mono, fontSize: 13px, fontWeight: 400, lineHeight: 20px } # differs: its letters look larger than those of `sm`
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
-  lg_semibold: { fontFamily: Geist, fontSize: 18px, fontWeight: 600, lineHeight: 24px } # differs: it shares a row with buttons
-  xl_semibold: { fontFamily: Geist, fontSize: 20px, fontWeight: 600, lineHeight: 28px } # follows
 rounded:
   xs: 4px # follows checkbox.rounded
   sm: 6px # follows
@@ -179,7 +177,7 @@ components:
     rounded: "{rounded.md}" # follows
     padding: "{spacing.2}" # follows
     icon: "{spacing.size.icon_sm}" # follows
-    typography: "{typography.xs_medium}" # follows
+    typography: "{typography.sm_medium}" # differs: words on a button have one size
   button-sm:
     height: 28px # follows
     rounded: "{rounded.lg}" # follows button.rounded
@@ -339,19 +337,23 @@ theme. A theme whose `selected` equals its `background` is read as if it did not
 
 ## Typography
 
-Geist, and Geist Mono for code. `sm` for everything that is read, `xs` for facts beside it: counts, ages, the state in a word.
-Two weights in a line at most.
+Geist, and Geist Mono for code. What a thing is decides its style, never the page it stands on.
 
-- `lg_semibold` once on a page; `base_semibold` for a dialog, a page section with a body, and an empty page; `xl_semibold` for the
-  question an agent asks.
-- `sm_medium` for tabs, buttons that stand alone, the title of a card. It does not mark what is chosen: a name would change its
-  width.
-- `xs_medium` in `muted_foreground` is the heading of every group in a list. One that says a state and names no group has the
-  colour of that state: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
-- `sm_mono` in the chat, the diff and the terminal alike. The short name of a commit is `xs` in Geist Mono, so that what stands
-  after it begins on one line.
-- Markdown looks the same wherever it stands: its first heading `lg_semibold`, its second `base_semibold`, any other as large as
-  the text and as bold as a heading.
+| Style           | On                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `base_semibold` | the title of a page, dialog, item, issue, pull request, question or empty page; the first heading of Markdown |
+| `sm`            | a name or a title in a list, a menu row, a field, one line to read; an explanation, a reason and an error too |
+| `sm_medium`     | the words of a button, a tab, the title of a card or a message                                                |
+| `sm_prose`      | text of several lines; its other headings are as large and as bold as the first                               |
+| `sm_mono`       | code, paths and terminals beside any of these                                                                 |
+| `xs`            | what is only beside a name: age, machine, count, folder, number, state in a word, who asked or started it     |
+| `xs_medium`     | the heading of a group, a badge, a key cap                                                                    |
+
+- `xs` and `xs_medium` are `muted_foreground`, or the colour of the state they say: "1 waiting for you" is `blocked`, "Ready to
+  review" is `done`. The short name of a commit is `xs` in Geist Mono.
+- The name of an agent is `sm` on a row of its own, and `xs` where it says whose something is.
+- Words that find no room get fewer, or an icon with a tooltip; they do not get smaller.
+- A weight does not mark what is chosen: a name would change its width. Two weights in a line at most.
 
 ## Layout
 
@@ -367,7 +369,7 @@ The steps of `spacing`, and nothing between them.
   about it, in `xs`, follow `1` apart.
 - An icon button stands the same distance from every edge of what holds it: `1` in a tab or a row, `2` in a bar or a card.
 - The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
-- Words in one row stand on its middle; a fact in `xs` beside a title of `lg_semibold` stands on the title's base line, for there
+- Words in one row stand on its middle; a fact in `xs` beside a title of `base_semibold` stands on the title's base line, for there
   the middle is seen to be another.
 - Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. They are of Hugeicons, stroke rounded, and their line is
   1.4 at 16, which is 2.1 of 24 points.
@@ -431,7 +433,7 @@ the 50 % that Rune's kit fixes.
 - **Dialog.** One builder. A title, one sentence in `muted_foreground`, buttons at the right. In a low window what stands above
   the buttons scrolls.
 - **Field.** Line `input`; focus: the same `ring` as every control; wrong: line `destructive_foreground` and the reason below in
-  `xs`. The field of a dialog, a search, a commit and an answer are the same one.
+  `sm`. The field of a dialog, a search, a commit and an answer are the same one.
 - **Composer.** The field that sends, with a `button-sm` inside whose radius is `md`.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `ring` line; that of coss ui is `input`, hardly seen.
 - **Card.** `card` with a line, no shadow. The heading over it begins where its words do, not at its line. In a column
