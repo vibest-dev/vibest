@@ -49,7 +49,7 @@ import {
   sidebarSelectedFill,
   sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
-import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { isLight } from "../../shared/theme-colors.ts"
 import { CLEAR, RADIUS, RADIUS_SMALL } from "../../shared/tokens.ts"
 import { viewState } from "../../shared/view-state.ts"
@@ -453,8 +453,8 @@ export default class Spaces {
         .px(collapsed ? 0 : SIDEBAR_PAD)
         .items_center()
         .when(collapsed, (el) => el.justify_center())
-        .text_size(META)
-        .text_color(t.dim)
+        .text_size(BODY)
+        .text_color(t.muted)
         .child(collapsed ? "…" : "Loading…")
     if (!remote.length) {
       const local = rows.filter((r) => !r.w.machine)
@@ -493,7 +493,8 @@ export default class Spaces {
         .gap(8)
         .items_center()
         .text_size(META)
-        .text_color(t.dim)
+        .font_medium()
+        .text_color(t.muted)
         .when(collapsed, (el) =>
           el
             .mt(4)
@@ -664,8 +665,8 @@ export default class Spaces {
         .gap(8)
         .items_center()
         .rounded(SIDEBAR_RADIUS)
-        .text_size(META)
-        .text_color(t.dim)
+        .text_size(BODY)
+        .text_color(t.muted)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .cursor_pointer()
         .on_click(() => (showTabs(), run("space.new", { machine: m ?? "" })))
@@ -712,7 +713,8 @@ export default class Spaces {
                         .px(4)
                         .py(4)
                         .rounded(RADIUS_SMALL)
-                        .text_size(META)
+                        .text_size(BODY)
+                        .font_medium()
                         .text_color(t.foreground)
                         .bg(t.raised)
                         .cursor_pointer()
@@ -895,9 +897,9 @@ export default class Spaces {
       .items_center()
       .justify_between()
       .text_size(META)
-      .text_color(t.dim)
+      .text_color(t.muted)
       .when(collapsed, (el) => el.pl(0).pr(0).justify_center())
-      .when(!collapsed, (el) => el.child(div().text_size(SECTION).text_color(t.muted).child("Spaces")))
+      .when(!collapsed, (el) => el.child(div().text_size(META).font_medium().text_color(t.muted).child("Spaces")))
       .child(
         button("space-new", "New space")
           .size(HIT_BOX)

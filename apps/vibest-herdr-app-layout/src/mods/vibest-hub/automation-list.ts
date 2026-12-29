@@ -78,7 +78,7 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
             .id(`automation-facts-${automation.automationId}`)
             .truncate()
             .text_size(META)
-            .text_color(t.dim)
+            .text_color(t.muted)
             .tooltip(factsText)
             .child(factsText),
         ),
@@ -87,7 +87,7 @@ export const automationRow = (t: Theme, state: VibestState, view: RowView): Elem
       div()
         .flex_none()
         .text_size(META)
-        .text_color(failed ? t.blocked : t.dim)
+        .text_color(failed ? t.blocked : t.muted)
         .child(disconnected ? "Disconnected" : automationNow(automation, now)),
     )
 }
@@ -107,7 +107,7 @@ export const automationSection = (
       .px(CONTROL_INSET_X)
       .py(LIST_ROW_Y)
       .rounded(RADIUS)
-      .text_size(META)
+      .text_size(BODY)
       .text_color(t.muted)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
@@ -123,7 +123,7 @@ export const automationSection = (
         .px(CONTROL_INSET_X)
         .pb(INLINE_GAP_TIGHT)
         .child(div().text_size(META).font_medium().text_color(t.muted).child(title))
-        .child(div().text_size(META).text_color(t.dim).child(String(items.length))),
+        .child(div().text_size(META).text_color(t.muted).child(String(items.length))),
     )
     .when(folds && open, (el) => el.child(toggle()))
     .children((open ? items : items.slice(0, few)).map(row))

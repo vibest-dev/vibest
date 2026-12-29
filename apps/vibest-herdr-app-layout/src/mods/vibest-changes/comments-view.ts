@@ -78,8 +78,8 @@ const list = (t: Theme, ui: CommentsUi): Element =>
           .cursor_pointer()
           .hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => ui.edit(comment, cx))
-          .child(oneLine(label).text_size(META).text_color(t.dim))
-          .child(oneLine(comment.text).flex_1().text_size(META)),
+          .child(oneLine(label).text_size(META).text_color(t.muted))
+          .child(oneLine(comment.text).flex_1().text_size(BODY)),
       ),
     )
 
@@ -98,14 +98,14 @@ const bar = (t: Theme, ui: CommentsUi): Element =>
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => ui.unfold(cx))
-        .child(chevron(ui.unfolded).text_color(t.dim))
-        .child(div().text_size(META).child(commentCount(ui.comments.length))),
+        .child(chevron(ui.unfolded).text_color(t.muted))
+        .child(div().text_size(BODY).font_medium().child(commentCount(ui.comments.length))),
     )
     .child(div().flex_1())
     .child(
       readableLine("comments-agent", ui.agent ?? NO_AGENT)
-        .text_size(META)
-        .text_color(t.dim),
+        .text_size(BODY)
+        .text_color(t.muted),
     )
     .child(
       actionPill(t, "comments-send", "Send", "Send", ui.writing === null, ui.sending || ui.agent === null, ui.send),

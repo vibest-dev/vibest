@@ -42,7 +42,7 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { panelProject } from "../../shared/project-selection.ts"
 import { RowList } from "../../shared/row-list.ts"
-import { BODY, META, terminalFont, terminalFontSize } from "../../shared/text-size.ts"
+import { BODY, META, terminalFont, terminalFontSize, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { panelDivider, RADIUS } from "../../shared/tokens.ts"
 import { Breadcrumbs } from "./breadcrumbs.ts"
@@ -376,7 +376,8 @@ export default class Files extends View {
             .px(8)
             .rounded_full()
             .items_center()
-            .text_size(META)
+            .text_size(BODY)
+            .font_medium()
             .cursor_pointer()
             .when(active, (el) => el.bg(t.border))
             .when(!active, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover)))
@@ -446,6 +447,7 @@ export default class Files extends View {
                   .rounded_full()
                   .items_center()
                   .text_size(BODY)
+                  .font_medium()
                   .cursor_pointer()
                   .when(active, (row) => row.bg(t.border))
                   .when(!active, (row) => row.text_color(t.muted).hover((s) => s.bg(t.hover)))
@@ -536,7 +538,7 @@ export default class Files extends View {
           div()
             .flex_none()
             .text_size(META)
-            .font_semibold()
+            .font_medium()
             .text_color(markColor(t, mark ?? ""))
             .child(mark ?? ""),
         ),
@@ -599,7 +601,7 @@ export default class Files extends View {
       .child(fileGlyph(t, relPath))
       .child(div().flex_none().child(fileName(relPath)))
       .when(parent !== "", (el) =>
-        el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(parent)),
+        el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(parent)),
       )
       .when(parent === "", (el) => el.child(div().flex_1().min_w(0)))
       .when(Boolean(mark), (el) =>
@@ -607,7 +609,7 @@ export default class Files extends View {
           div()
             .flex_none()
             .text_size(META)
-            .font_semibold()
+            .font_medium()
             .text_color(markColor(t, mark ?? ""))
             .child(mark ?? ""),
         ),
@@ -626,7 +628,7 @@ export default class Files extends View {
     if (rows.length === 0) this.results.restart()
 
     const note = (text: string) =>
-      readable(`files-search-note-${text}`, text).px(ROW_X).py(ROW_Y).text_size(META).text_color(t.dim)
+      readable(`files-search-note-${text}`, text).px(ROW_X).py(ROW_Y).text_size(BODY).text_color(t.muted)
 
     return v_flex()
       .flex_1()
@@ -675,7 +677,9 @@ export default class Files extends View {
           .flex_none()
           .items_center()
           .when(!this.searching, (el) =>
-            el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child("workspace")),
+            el.child(
+              div().flex_1().min_w(0).truncate().text_size(META).font_medium().text_color(t.muted).child("workspace"),
+            ),
           )
           .when(this.searching, (el) =>
             el.child(
@@ -695,7 +699,7 @@ export default class Files extends View {
                     .flex_1()
                     .min_w(0)
                     .h_full()
-                    .text_size(META)
+                    .text_size(BODY)
                     .text_color(t.foreground),
                 )
                 .child(
@@ -754,8 +758,8 @@ export default class Files extends View {
             .flex_none()
             .px(PANE_TEXT_X)
             .py(ROW_Y)
-            .text_size(META)
-            .text_color(t.dim)
+            .text_size(BODY)
+            .text_color(t.muted)
             .child(`File list limited to ${PER_FOLDER} entries per folder and ${TOTAL.toLocaleString("en-US")} total`),
         ),
       )
@@ -796,7 +800,8 @@ export default class Files extends View {
             )
             .child(
               button("files-empty-open-changes", "Open diff")
-                .text_size(META)
+                .text_size(BODY)
+                .font_medium()
                 .text_color(t.accent ?? t.ansi4)
                 .hover((s) => s.text_color(t.foreground))
                 .cursor_pointer()
@@ -823,14 +828,14 @@ export default class Files extends View {
                   .child(fileGlyph(t, item.rel))
                   .child(div().min_w(0).truncate().text_color(t.foreground).child(fileName(item.rel)))
                   .when(parent !== "", (el) =>
-                    el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.dim).child(parent)),
+                    el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(parent)),
                   )
                   .when(parent === "", (el) => el.child(div().flex_1().min_w(0)))
                   .child(
                     div()
                       .flex_none()
                       .text_size(META)
-                      .font_semibold()
+                      .font_medium()
                       .text_color(markColor(t, item.mark))
                       .child(item.mark),
                   )
@@ -841,8 +846,8 @@ export default class Files extends View {
           el.child(
             div()
               .px(8)
-              .text_size(META)
-              .text_color(t.dim)
+              .text_size(BODY)
+              .text_color(t.muted)
               .child(`Showing ${changed.length} of ${counted}; Open diff shows them all`),
           ),
         )
@@ -854,10 +859,10 @@ export default class Files extends View {
       .items_center()
       .justify_center()
       .px(20)
-      .text_color(t.dim)
+      .text_color(t.muted)
       .child(svg(icon("folder")).size(EMPTY_STATE_ICON).text_color(t.muted))
-      .child(div().font_semibold().text_size(BODY).text_color(t.foreground).child(rootLabelOf(cwd)))
-      .child(readable("file-hint", "Pick or filter a file on the right").text_size(META))
+      .child(div().font_semibold().text_size(TITLE).text_color(t.foreground).child(rootLabelOf(cwd)))
+      .child(readable("file-hint", "Pick or filter a file on the right").text_size(BODY))
   }
 
   viewer({ key, file, loaded }: Page, t: Theme): Element {

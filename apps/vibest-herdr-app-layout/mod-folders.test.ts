@@ -76,6 +76,37 @@ it("gives the light theme the darker sidebar chrome and 4.5:1 status tones from 
   })
 })
 
+it("uses only the shared text sizes from DESIGN.md in every view", () => {
+  const sizes = sources["./src/shared/text-size.ts"] ?? ""
+
+  expect(sizes).toContain("export const TITLE = 16")
+  expect(sizes).toContain("export const BODY = 14")
+  expect(sizes).toContain("export const META = 12")
+  expect(sizes).not.toContain("export const SECTION")
+
+  const allowed = new Set(["TITLE", "BODY", "META", "terminalFontSize()", "size", "titleSize"])
+  const invalid: string[] = []
+
+  for (const [file, text] of Object.entries(sources)) {
+    if (file.endsWith(".test.ts") || file === "./src/shared/mark-tile.ts") continue
+
+    for (const match of text.matchAll(/\.text_size\(\s*(terminalFontSize\(\)|[^)]+?)\s*\)/g)) {
+      const expr = match[1]!.trim()
+
+      const parts = expr.includes("?")
+        ? expr
+            .split(/[?:]/)
+            .slice(1)
+            .map((part) => part.trim())
+        : [expr]
+
+      if (parts.some((part) => !allowed.has(part))) invalid.push(`${file}: .text_size(${expr})`)
+    }
+  }
+
+  expect(invalid).toEqual([])
+})
+
 describe("mod folders", () => {
   it("gives every mod folder an index.ts entry and a mod.json", () => {
     const withEntry = files.filter((file) => file.endsWith("/index.ts")).map(folderOf)

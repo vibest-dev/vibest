@@ -17,7 +17,7 @@ import type { Inputs } from "./inputs.ts"
 import { INSTEAD, offers, QuestionAnswer, takesWords } from "./question-answer.ts"
 import { markdown, plain, type ShownBodies } from "./selectable-text.ts"
 import { openSessionOrStart } from "./session-ui.ts"
-import { BODY, META, SECTION } from "./text-size.ts"
+import { BODY, BODY_LINE, META, META_LINE, TITLE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface, SECTION_GAP } from "./tokens.ts"
 import { type SessionAnswer, sessionRequests } from "./vibest-source.ts"
@@ -139,8 +139,14 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
   const more = form ? form.description : item.more
   const closed = isClosed || draft?.status === "closed"
   const disabled = closed || status !== "ready" || draft?.status !== "open"
-  const text = (value: string | Element) => div().text_size(BODY).text_color(t.foreground).child(value)
-  const small = (value: string | Element) => div().text_size(META).text_color(t.muted).child(value)
+
+  const text = (value: string | Element) =>
+    div().whitespace_normal().text_size(BODY).line_height(BODY_LINE).text_color(t.foreground).child(value)
+
+  const quiet = (value: string | Element) => div().whitespace_normal().text_size(BODY).text_color(t.muted).child(value)
+
+  const explain = (value: string | Element) =>
+    div().whitespace_normal().text_size(META).line_height(META_LINE).text_color(t.muted).child(value)
 
   const fieldsCol = v_flex()
     .flex_none()
@@ -153,7 +159,7 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
           .child(markdown(t, bodies, key, "attention-asked-" + key, more!)),
       ),
     )
-    .children(facts.map((fact, i) => text(plain(`attention-fact-${key}-${i}`, fact))))
+    .children(facts.map((fact, i) => explain(plain(`attention-fact-${key}-${i}`, fact))))
 
   const dock = v_flex().flex_none().gap(INLINE_GAP)
   const actions = h_flex().flex_wrap().gap(INLINE_GAP).items_center()
@@ -167,9 +173,9 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
       const id = `${key}-${field.key}`
       const section = v_flex().gap(INLINE_GAP)
 
-      if (field.title) section.child(small(plain(`${id}-title`, field.title)))
+      if (field.title) section.child(text(plain(`${id}-title`, field.title)).font_medium())
 
-      if (field.description) section.child(text(plain(`${id}-description`, field.description)))
+      if (field.description) section.child(explain(plain(`${id}-description`, field.description)))
 
       for (const [i, option] of (field.options ?? []).entries()) {
         const on = draft.choices.get(field.key)?.includes(option.value) ?? false
@@ -179,7 +185,7 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
             .role(single ? "radio_button" : "check_box")
             .checked(on)
             .disabled(disabled)
-            .items_center()
+            .items_start()
             .gap(INLINE_GAP)
             .when(!disabled, (el) =>
               el.cursor_pointer().on_click((_, cx) => {
@@ -187,13 +193,14 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
                 cx.notify()
               }),
             )
-            .child(mark(t, single, on))
+            .child(mark(t, single, on).mt(2))
             .child(
               v_flex()
                 .flex_1()
                 .min_w(0)
+                .gap(2)
                 .child(text(option.label))
-                .when(!!option.description, (el) => el.child(small(option.description!))),
+                .when(!!option.description, (el) => el.child(explain(option.description!))),
             ),
         )
       }
@@ -230,9 +237,9 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
       fieldsCol.child(section)
     }
 
-    if (closed) dock.child(small("Closed elsewhere. Your answer was not sent.").text_color(t.blocked))
+    if (closed) dock.child(quiet("Closed elsewhere. Your answer was not sent.").text_color(t.blocked))
     else {
-      if (draft.error) dock.child(small(plain(`${key}-error`, draft.error)).text_color(t.blocked))
+      if (draft.error) dock.child(quiet(plain(`${key}-error`, draft.error)).text_color(t.blocked))
 
       const plan = draft.planButtons
 
@@ -242,7 +249,7 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
             actionPill(t, `${key}-${value}`, label, label, false, disabled, (cx) => send({ answer: replyAnswer }, cx)),
           )
       } else if (form) {
-        if (missing) dock.child(small("Complete the required fields to answer."))
+        if (missing) dock.child(quiet("Complete the required fields to answer."))
         actions.child(
           actionPill(
             t,
@@ -269,7 +276,8 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
                 .border(1)
                 .border_color(t.border)
                 .bg(t.background)
-                .text_size(META)
+                .text_size(BODY)
+                .font_medium()
                 .text_color(disabled ? t.dim : t.foreground)
                 .when(!disabled, (el) =>
                   el
@@ -283,13 +291,13 @@ export const agentBodyParts = (t: Theme, options: AgentBodyOptions) => {
         }
       }
     }
-  } else if (status === "ready") dock.child(small(isAsking(agent) ? "Answer in the session." : "Go on in the session."))
+  } else if (status === "ready") dock.child(quiet(isAsking(agent) ? "Answer in the session." : "Go on in the session."))
 
   if (status === "failed")
     dock.child(
-      small(plain(`${key}-unread`, "Cannot read this request now. Reopen it to try again.")).text_color(t.blocked),
+      quiet(plain(`${key}-unread`, "Cannot read this request now. Reopen it to try again.")).text_color(t.blocked),
     )
-  else if (status === "loading") dock.child(small("Reading the request…"))
+  else if (status === "loading") dock.child(quiet("Reading the request…"))
 
   if (!isBeside && (!inline || !draft))
     actions.child(
@@ -356,7 +364,7 @@ export const agentDetail = (
     .child(small(who.join(" · ")))
     .child(
       div()
-        .text_size(SECTION)
+        .text_size(TITLE)
         .font_semibold()
         .text_color(t.foreground)
         .child(plain("attention-title-" + key, form?.title ?? summary)),

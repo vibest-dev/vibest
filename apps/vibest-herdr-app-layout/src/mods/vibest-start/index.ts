@@ -262,7 +262,7 @@ export default class Start extends View {
 
     return v_flex()
       .gap(INLINE_GAP_TIGHT)
-      .child(div().px(CONTROL_INSET_X).text_size(META).text_color(t.muted).child("Earlier"))
+      .child(div().px(CONTROL_INSET_X).text_size(META).font_medium().text_color(t.muted).child("Earlier"))
       .child(
         v_flex()
           .h(this.earlier.length * ROW_HEIGHT)
@@ -305,7 +305,7 @@ export default class Start extends View {
         div()
           .flex_none()
           .text_size(META)
-          .text_color(t.dim)
+          .text_color(t.muted)
           .child(`${harnessVisual(session.harness, this.known).label} · ${ago(lastSpoke(session), now)}`),
       )
   }
@@ -447,7 +447,7 @@ export default class Start extends View {
       .justify_center()
       .bg(t.background)
       .when(Date.now() - since >= SAY_STARTING_MS, (el) =>
-        el.child(div().text_size(META).text_color(t.muted).child("Starting…")),
+        el.child(div().text_size(BODY).text_color(t.muted).child("Starting…")),
       )
   }
 
@@ -475,11 +475,11 @@ export default class Start extends View {
             .text_color(t.foreground)
             .child(group ? fullName(group) : ""),
         )
-        .child(div().text_size(META).text_color(t.muted).child("No conversation is running"))
+        .child(div().text_size(BODY).text_color(t.muted).child("No conversation is running"))
         .child(
           div()
-            .text_size(META)
-            .text_color(t.dim)
+            .text_size(BODY)
+            .text_color(t.muted)
             .child("Point at the project in the sidebar, then choose Agent or Terminal."),
         )
         .when(noAgent, (el) => el.child(noAgentCenterNotice(t, "home-no-agent")))
@@ -596,7 +596,7 @@ export default class Start extends View {
                     .min_w(0)
                     .truncate()
                     .text_size(META)
-                    .text_color(t.dim)
+                    .text_color(t.muted)
                     .tooltip(place!.directory)
                     .child(where),
                 ),
@@ -631,12 +631,12 @@ export default class Start extends View {
             el.child(
               div()
                 .id("start-says")
-                .text_size(META)
-                .text_color(note === "" ? t.dim : t.blocked)
+                .text_size(BODY)
+                .text_color(note === "" ? t.muted : t.blocked)
                 .child(note || status),
             ),
           )
-          .when(note === "" && status === "" && isMissingHere, (el) => el.child(noAgentNotice(t, "start-says", META)))
+          .when(note === "" && status === "" && isMissingHere, (el) => el.child(noAgentNotice(t, "start-says", BODY)))
           .when(!checking() && this.earlier.length > 0, (el) => el.child(this.earlierRows(t))),
       )
   }
