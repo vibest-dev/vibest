@@ -14,7 +14,7 @@ use vibest_state::panel_tabs::{PanelFile, PanelTab};
 
 use crate::store::{STORE, Store};
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PageId(usize);
 
 impl PageId {

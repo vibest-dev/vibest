@@ -33,7 +33,7 @@
       "type": "wheel",
       "key": "markdown-story-scroll",
       "dx": 0,
-      "dy": -1400
+      "dy": -2200
     },
     {
       "t": 3.1,
@@ -73,7 +73,7 @@
       "type": "wheel",
       "key": "markdown-story-scroll",
       "dx": 0,
-      "dy": -2000
+      "dy": -2800
     }
   ],
   "frames": {
@@ -83,7 +83,16 @@
       "first(.elements[] | select((.text // \"\") == \"中文能力强\") | .rect[3]) < 32",
       "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | first(.elements[] | select((.text // \"\") == \"文档阅读\") | .rect) as $first | first(.elements[] | select((.text // \"\") | contains(\"prose::markdown(app, name, words, k)\")) | .rect) as $last | $first[0] >= $vp[0] - 1 and $first[0] + $first[2] <= $vp[0] + $vp[2] + 1 and $last[0] + $last[2] > $vp[0] + $vp[2] + 1",
       "first(.elements[] | select((.text // \"\") | contains(\"Optimal\")) | .rect) as $narrow | $narrow[0] + $narrow[2] <= .viewport[0]",
-      "[.elements[] | select(.role == \"table\") | .rect[2]] as [$wide, $short] | $short < 520 and $short < $wide"
+      "[.elements[] | select(.role == \"table\") | .rect[2]] as [$wide, $short] | $short < 520 and $short < $wide",
+      "any(.elements[]; (.text // \"\") == \"Horizontal scroll\\nfor wide blocks\")",
+      "any(.elements[]; (.text // \"\") == \"Note\") and all(.elements[]; ((.text // \"\") | contains(\"[!NOTE]\")) | not)",
+      "all(.elements[]; ((.text // \"\") | contains(\"HTML comment that should never show\")) | not)",
+      "any(.elements[]; ((.text // \"\") | contains(\"<kbd>Shift</kbd>\")) and ((.text // \"\") | contains(\"<column>\")) and ((.text // \"\") | contains(\"<span>raw span text</span>\")))",
+      "any(.elements[]; ((.text // \"\") | contains(\"Raw HTML block paragraph\")))",
+      "any(.elements[]; .key == \"details-summary\" and .role == \"button\") and all(.elements[]; ((.text // \"\") | contains(\"Content inside a details block\")) | not)",
+      "any(.elements[]; ((.text // \"\") | contains(\"Footnotes verify reference linking\")))",
+      "any(.accessibility | recurse(.children[]?); .role == \"link\" and .url == \"https://vibest.sh/docs\")",
+      "first(.elements[] | select((.path // \"\") | endswith(\"story-markdown-code-0-frame/card\")) | .fill) != \"#ffffffff\""
     ],
     "1.2": [
       "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | first(.elements[] | select((.text // \"\") == \"文档阅读\") | .rect) as $first | first(.elements[] | select((.text // \"\") | contains(\"prose::markdown(app, name, words, k)\")) | .rect) as $last | $last[0] >= $vp[0] - 1 and $last[0] + $last[2] <= $vp[0] + $vp[2] + 1 and $first[0] < $vp[0]",

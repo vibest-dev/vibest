@@ -520,6 +520,7 @@ pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, is_live: bool, 
         .streaming(is_live)
         .reveal(if is_live { REVEAL } else { 0.0 })
         .stable_block_paths(true)
+        .on_link_key(pane.clone())
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
 }
 
