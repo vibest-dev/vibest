@@ -1,10 +1,10 @@
 # Render v-film flip on GitHub Actions (Linux x86_64). Never merged.
-# Use: on branch walk/v-film-flip, add this file as .github/workflows/render-flip.yml and copy film files to film/.
+# Use: on branch walk/v-film-flip-2, add this file as .github/workflows/render-flip.yml and copy film files to film/.
 name: Render v-film flip
 
 on:
   push:
-    branches: [walk/v-film-flip]
+    branches: [walk/v-film-flip-2]
   workflow_dispatch:
 
 permissions:
@@ -63,18 +63,14 @@ jobs:
           ffmpeg -v error -xerror -i "$out/flip.mp4" -f null -
 
           # Contact sheet (12 square frames, 4x3 lossless PNG)
-          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,0)+eq(n,30)+eq(n,96)+eq(n,120)+eq(n,180)+eq(n,300)+eq(n,387)+eq(n,390)+eq(n,420)+eq(n,540)+eq(n,597)+eq(n,660)',scale=360:360,tile=4x3:padding=4:color=0xaaa9a1" -frames:v 1 "$out/contact-sheet.png"
+          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,18)+eq(n,51)+eq(n,90)+eq(n,117)+eq(n,138)+eq(n,157)+eq(n,183)+eq(n,237)+eq(n,264)+eq(n,339)+eq(n,420)+eq(n,588)',scale=360:360,tile=4x3:padding=4:color=0xaaa9a1" -frames:v 1 "$out/contact-sheet.png"
 
-          # Full-resolution decoded frames for loop & key moment verification
-          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,0)'" -vsync 0 -frames:v 1 "$out/verify/frame-0.png"
-          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,120)'" -vsync 0 -frames:v 1 "$out/verify/frame-120.png"
-          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,300)'" -vsync 0 -frames:v 1 "$out/verify/frame-300.png"
-          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,390)'" -vsync 0 -frames:v 1 "$out/verify/frame-390.png"
-          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,660)'" -vsync 0 -frames:v 1 "$out/verify/frame-660.png"
-          ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,719)'" -vsync 0 -frames:v 1 "$out/verify/frame-719.png"
+          # Six stills, decoded from the film at full size
+          mkdir -p "$out/stills"
+          for still in 21:hello 135:pi-stairs 154:opencode-door 234:grok-whirl 339:antigravity-lift 588:end; do
+            ffmpeg -v error -i "$out/flip.mp4" -vf "select='eq(n,${still%%:*})'" -frames:v 1 "$out/stills/${still#*:}.png"
+          done
 
-          # Quantitative comparison of decoded first vs last frame + size/stream check
-          ffmpeg -i "$out/verify/frame-0.png" -i "$out/verify/frame-719.png" -lavfi "ssim;psnr" -f null - 2>&1 | grep -E 'SSIM|PSNR' | tee "$out/verify/loop-metrics.txt" || true
           stat -c '%s %n' "$out/flip.mp4" "$out/contact-sheet.png" | tee "$out/verify/sizes.txt"
           sha256sum "$out/flip.mp4" "$out/contact-sheet.png" | tee "$out/verify/sha256.txt"
 
@@ -90,8 +86,8 @@ jobs:
             if (v.codec_name !== "h264" || v.pix_fmt !== "yuv420p") throw new Error("Bad codec/pix_fmt: " + v.codec_name + "/" + v.pix_fmt);
             if (v.r_frame_rate !== "60/1") throw new Error("Bad fps: " + v.r_frame_rate);
             const dur = Number(data.format.duration);
-            if (Math.abs(dur - 12.0) > 0.05) throw new Error("Bad duration: " + dur);
-            if (size >= 15 * 1024 * 1024) throw new Error("Too large: " + size);
+            if (Math.abs(dur - 10.2) > 0.05) throw new Error("Bad duration: " + dur);
+            if (size >= 5 * 1024 * 1024) throw new Error("Too large: " + size);
             console.log("VERIFIED_OK", { width: v.width, height: v.height, fps: v.r_frame_rate, frames: v.nb_frames, duration: dur, codec: v.codec_name, pix_fmt: v.pix_fmt, audioStreams: audios.length, sizeBytes: size });
           ' "$out/verify/ffprobe.json"
 
@@ -101,6 +97,7 @@ jobs:
           path: |
             out/flip.mp4
             out/contact-sheet.png
+            out/stills/
             out/verify/
           if-no-files-found: error
           retention-days: 7
