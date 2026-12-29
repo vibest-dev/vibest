@@ -4,7 +4,7 @@ import type { Program } from "herdr"
 
 import { withControlNames } from "../../shared/control-name.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { MENU_ROW_H } from "../../shared/tokens.ts"
+import { MENU_PAD, MENU_ROW_H } from "../../shared/tokens.ts"
 
 export type KnownAgent = Program & {
   readonly run: readonly string[]
@@ -55,7 +55,7 @@ export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): M
 
 export const MENU_MAX_HEIGHT = 540
 
-const MENU_FRAME = 14
+const MENU_FRAME = 2 * MENU_PAD + 4
 const HEADING = 24
 const SEPARATOR = 9
 const MACHINE_BAR = 34
