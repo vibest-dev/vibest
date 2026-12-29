@@ -122,7 +122,7 @@ typography:
   xs_medium: { fontFamily: Geist, fontSize: 12px, fontWeight: 500, lineHeight: 16px } # follows
   sm: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_medium: { fontFamily: Geist, fontSize: 14px, fontWeight: 500, lineHeight: 20px } # follows
-  sm_mono: { fontFamily: Geist Mono, fontSize: 13px, fontWeight: 400, lineHeight: 20px } # differs: its letters look larger than those of `sm`
+  sm_mono: { fontFamily: Geist Mono, fontSize: 14px, fontWeight: 400, lineHeight: 20px } # follows
   sm_prose: { fontFamily: Geist, fontSize: 14px, fontWeight: 400, lineHeight: 22px } # differs: an answer has many lines
   base_semibold: { fontFamily: Geist, fontSize: 16px, fontWeight: 600, lineHeight: 24px } # follows
 rounded:
@@ -353,7 +353,7 @@ it stands never changes the answer.
 | Text          | `sm`            | 14 / 20     | 400    | `foreground`; `muted_foreground` if it explains | name of a thing in a list, menu row, field, explanation, reason, error                       |
 | Label         | `sm_medium`     | 14 / 20     | 500    | `foreground`                                    | words of a button, tab, title of a card or a message                                         |
 | Several lines | `sm_prose`      | 14 / 22     | 400    | `foreground`                                    | answers and Markdown; its other headings and what is bold are 600                            |
-| Code          | `sm_mono`       | 13 / 20     | 400    | `foreground`                                    | code and a terminal beside text of 14                                                        |
+| Code          | `sm_mono`       | 14 / 20     | 400    | `foreground`                                    | code, a diff and a terminal, beside text of 14                                               |
 | Fact          | `xs`            | 12 / 16     | 400    | `muted_foreground`, or that of the state        | age, machine, count, folder, number, state in a word, who asked or started it                |
 | Group         | `xs_medium`     | 12 / 16     | 500    | `muted_foreground`, or that of the state        | heading of a group, badge, key cap                                                           |
 
