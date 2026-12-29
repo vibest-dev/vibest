@@ -96,14 +96,14 @@ pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, always_visible: bool
     let key = info.key.clone();
     let name = format!("resolve-{}", key.1);
     let (glyph, label) = resolve_action(info.has_form);
-    Some(
+    Some(motion::at_once(
         inline_icon_button(glyph, label, false)
             .on_press(move |app: &mut App| resolve(app, &key, &project_id, None))
             .build(k)
             .key(name)
             .focus_group_item(false)
             .group_opacity(if always_visible { 1.0 } else { 0.0 }, 1.0),
-    )
+    ))
 }
 
 /// The list that the arrows walk through.

@@ -91,7 +91,7 @@
       "any(.elements[]; .text == \"Archive session\")",
       "any(.elements[]; .text == \"Archive project\")",
       "all(.elements[]; .key != \"project-menu-new\" and .key != \"project-menu-copy\" and .key != \"tab-menu-put-away\" and .key != \"tab-menu-stop\" and .key != \"tab-menu-handoff\" and .key != \"tab-menu-copy-id\")",
-      "[.elements[] | select(.key | IN(\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-finder\", \"tab-menu-archive\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"tab-menu-archive\", \"project-menu-color\", \"project-menu-finder\", \"project-menu-archive\"]"
+      "[.elements[] | select(.key | IN(\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-finder\", \"tab-menu-archive\", \"project-menu-archive\")) | [.rect[1], .key]] | sort | map(.[1]) == [\"tab-menu-open-right\", \"tab-menu-open-below\", \"tab-menu-rename\", \"tab-menu-pin\", \"project-menu-color\", \"project-menu-finder\", \"tab-menu-archive\", \"project-menu-archive\"]"
     ],
     "4.2": [
       "any(.elements[]; .text == \"Start with a task…\")",

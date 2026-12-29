@@ -233,22 +233,12 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .placement(Placement::RightStart)
         .gutter(0.)
         .on_close(|app: &mut App| app[&SIDEBAR].menu = None);
-    if let (Some(sole), Some(rows)) = (store.sole_item(&open.project), app[&SIDEBAR].rows) {
+    let (changes, ends) = if let (Some(sole), Some(rows)) = (store.sole_item(&open.project), app[&SIDEBAR].rows) {
         let (places, changes, ends) = (rows.menu)(app, &open.project, &sole, cx.window_size());
-        let has_places = !places.is_empty();
-        let has_row = !changes.is_empty() || !ends.is_empty();
-        if has_places {
-            menu = of_row(menu, places);
-            if has_row {
-                menu = menu.separator();
-            }
+        if !places.is_empty() {
+            menu = of_row(menu, places).separator();
         }
-        if has_row {
-            menu = of_row(of_row(menu, changes), ends);
-        }
-        if has_places || has_row {
-            menu = menu.separator();
-        }
+        (changes, ends)
     } else {
         menu = menu
             .item(action(
@@ -258,6 +248,10 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 |app, project, _| app[&STORE].open_start(project, None),
             ))
             .separator();
+        (vec![], vec![])
+    };
+    if !changes.is_empty() {
+        menu = of_row(menu, changes).separator();
     }
     let colors = MenuItem::new("Color")
         .key("project-menu-color")
@@ -277,8 +271,11 @@ pub fn draw_menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             }
         }));
     }
+    menu = menu.separator();
+    if !ends.is_empty() {
+        menu = of_row(menu, ends).separator();
+    }
     let anchor = menu
-        .separator()
         .item(action(
             "archive",
             &icons::CIRCLE_X,
