@@ -94,6 +94,49 @@ describe("execution lifecycle", () => {
     }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
   )
 
+  it.effect("a late textless start after not_started reopens that execution and clears its failure", () =>
+    Effect.gen(function* () {
+      const db = yield* withSession
+      const first = (yield* db.session.startExecution(S, 10)).execution
+      yield* db.session.closeExecution(S, first, "not_started", { failure: { message: "did not start" } })
+      const missed = (yield* db.session.getSession(S))!
+      assert.isNull(missed.openExecution)
+      assert.strictEqual(missed.lastExecution?.outcome, "not_started")
+      assert.isTrue(missed.needsLook)
+
+      const reopened = yield* db.session.startObserved(S, undefined, 20)
+      assert.strictEqual(reopened, first)
+      const running = (yield* db.session.getSession(S))!
+      assert.strictEqual(running.openExecution?.id, first)
+      assert.isNull(running.lastExecution)
+      assert.isFalse(running.needsLook)
+
+      yield* db.session.endObserved(S, harnessEnd("completed", 30, "late reply"))
+      const reply = yield* db.session.latestReply(S)
+      assert.strictEqual(reply?.executionId, first)
+      assert.strictEqual(reply?.outcome, "completed")
+      assert.strictEqual(reply?.text, "late reply")
+      assert.isNull(reply?.failure)
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
+  )
+
+  it.effect("a late unkeyed end after not_started settles that execution and clears its failure", () =>
+    Effect.gen(function* () {
+      const db = yield* withSession
+      const first = (yield* db.session.startExecution(S, 10)).execution
+      yield* db.session.closeExecution(S, first, "not_started", { failure: { message: "did not start" } })
+      assert.strictEqual(
+        (yield* db.session.endObserved(S, harnessEnd("completed", 25, "ended reply")))?.status,
+        "completed",
+      )
+      const reply = yield* db.session.latestReply(S)
+      assert.strictEqual(reply?.executionId, first)
+      assert.strictEqual(reply?.outcome, "completed")
+      assert.strictEqual(reply?.text, "ended reply")
+      assert.isNull(reply?.failure)
+    }).pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly))),
+  )
+
   it.effect("a stop that is not confirmed is not an interrupt, and a late report stays on the earlier execution", () =>
     Effect.gen(function* () {
       const db = yield* withSession

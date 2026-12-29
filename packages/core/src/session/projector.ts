@@ -200,10 +200,13 @@ export const layer = Layer.effectDiscard(
           const session = event.data.sessionId
           const id = event.data.executionId
           yield* sql`UPDATE execution SET owner = 0 WHERE session_id = ${session} AND id != ${id}
-              AND EXISTS (SELECT 1 FROM execution WHERE session_id = ${session} AND id = ${id} AND started_at IS NULL)`
+              AND EXISTS (SELECT 1 FROM execution WHERE session_id = ${session} AND id = ${id} AND started_at IS NULL
+                AND (outcome IS NULL OR outcome = 'not_started'))`
           yield* sql`UPDATE execution SET started_at = coalesce(started_at, ${event.created}), owner = 1,
+                outcome = null, failure = null, failure_kind = null, ended_at = null,
                 process_id = coalesce(${event.data.processId ?? null}, process_id)
-              WHERE session_id = ${session} AND id = ${id} AND started_at IS NULL`
+              WHERE session_id = ${session} AND id = ${id} AND started_at IS NULL
+                AND (outcome IS NULL OR outcome = 'not_started')`
         }),
       ),
     )
