@@ -20,6 +20,7 @@ mod metrics;
 pub mod panes;
 mod rows;
 mod screen;
+mod sprites;
 mod still;
 pub mod stories;
 

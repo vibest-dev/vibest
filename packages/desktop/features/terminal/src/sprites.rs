@@ -1,8 +1,10 @@
+// From https://github.com/herdrdev/herdr-app at 51704c84ae953579165ea68210111b4cdb20f0fd (src/sprites.rs), Apache-2.0.
+// Changed by vibest: shapes on a terminal's row in place of GPUI's quads and paths.
 //! Box drawing, block and braille characters drawn as shapes that fit their cell
 //! exactly, as Ghostty does. Font glyphs for these rarely span the whole
 //! cell, so tables get gaps between rows and block art gets seams.
 
-use gpui::{Bounds, Hsla, PathBuilder, Pixels, Window, fill, point, px, size};
+use rune::{Color, LineCap, Shape, ShapeGradient};
 
 /// Per direction (up, right, down, left): 0 none, 1 light, 2 heavy, 3 double.
 fn lines(c: char) -> Option<[u8; 4]> {
@@ -71,10 +73,18 @@ fn blocks(c: char) -> Option<(Vec<[f32; 4]>, f32)> {
     let r = |x0: f32, y0: f32, x1: f32, y1: f32| [x0, y0, x1, y1];
     let quads = |ul: bool, ur: bool, ll: bool, lr: bool| {
         let mut v = Vec::new();
-        if ul { v.push(r(0.0, 0.0, 0.5, 0.5)) }
-        if ur { v.push(r(0.5, 0.0, 1.0, 0.5)) }
-        if ll { v.push(r(0.0, 0.5, 0.5, 1.0)) }
-        if lr { v.push(r(0.5, 0.5, 1.0, 1.0)) }
+        if ul {
+            v.push(r(0.0, 0.0, 0.5, 0.5))
+        }
+        if ur {
+            v.push(r(0.5, 0.0, 1.0, 0.5))
+        }
+        if ll {
+            v.push(r(0.0, 0.5, 0.5, 1.0))
+        }
+        if lr {
+            v.push(r(0.5, 0.5, 1.0, 1.0))
+        }
         v
     };
     Some(match c {
@@ -148,7 +158,16 @@ fn braille(c: char, width: i32, height: i32) -> Option<Vec<[i32; 4]>> {
         dot += 1;
     }
     let mut rects = Vec::new();
-    for (bit, col, row) in [(0, 0, 0), (1, 0, 1), (2, 0, 2), (3, 1, 0), (4, 1, 1), (5, 1, 2), (6, 0, 3), (7, 1, 3)] {
+    for (bit, col, row) in [
+        (0, 0, 0),
+        (1, 0, 1),
+        (2, 0, 2),
+        (3, 1, 0),
+        (4, 1, 1),
+        (5, 1, 2),
+        (6, 0, 3),
+        (7, 1, 3),
+    ] {
         if (c as u32) & (1 << bit) != 0 {
             let x = xm + col * (dot + xs);
             let y = ((2 * row + 1) * height - 4 * dot + 4) / 8;
@@ -164,143 +183,177 @@ const RECORD: char = '\u{23FA}';
 
 const BRANCH: std::ops::RangeInclusive<char> = '\u{F5D0}'..='\u{F60D}';
 
-pub fn is_sprite(text: &str) -> bool {
-    let mut chars = text.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c), None) => lines(c).is_some() || blocks(c).is_some() || ('\u{2800}'..='\u{28FF}').contains(&c) || ('\u{E0B0}'..='\u{E0BF}').contains(&c) || BRANCH.contains(&c) || c == RECORD,
-        _ => false,
-    }
+pub(crate) fn is_sprite(c: char) -> bool {
+    matches!(c, '\u{2500}'..='\u{2570}' | '\u{2574}'..='\u{259F}' | '\u{2800}'..='\u{28FF}' | '\u{E0B0}'..='\u{E0BF}')
+        || BRANCH.contains(&c)
+        || c == RECORD
 }
 
-/// Paints `text` (one sprite character) into `cell`, snapped to device pixels.
-pub fn paint(text: &str, cell: Bounds<Pixels>, color: Hsla, window: &mut Window) {
-    let Some(c) = text.chars().next() else { return };
+/// A cell on its row: how far from the row's start, how large, and device pixels a point.
+#[derive(Clone, Copy)]
+pub(crate) struct Place {
+    pub x: f32,
+    pub w: f32,
+    pub h: f32,
+    pub scale: f32,
+}
+
+/// Draws a sprite character into its cell, snapped to device pixels.
+pub(crate) fn paint(shape: &mut Shape, c: char, cell: Place, color: Color) {
     // Kitty branch drawing, in the order of Ghostty's sprite/draw/branch.zig.
     // A junction overlays ordinary box strokes in the same cell.
     const TURNS: [&str; 24] = [
-        "╭", "╮", "╰", "╯", "│╰", "│╭", "╰╭", "│╯", "│╮", "╯╮",
-        "╮─", "╭─", "╭╮", "╯─", "╰─", "╰╯", "│╯╰", "│╮╭",
-        "─╮╯", "─╰╭", "│╯╭", "│╰╮", "─╯╭", "─╰╮",
+        "╭",
+        "╮",
+        "╰",
+        "╯",
+        "│╰",
+        "│╭",
+        "╰╭",
+        "│╯",
+        "│╮",
+        "╯╮",
+        "╮─",
+        "╭─",
+        "╭╮",
+        "╯─",
+        "╰─",
+        "╰╯",
+        "│╯╰",
+        "│╮╭",
+        "─╮╯",
+        "─╰╭",
+        "│╯╭",
+        "│╰╮",
+        "─╯╭",
+        "─╰╮",
     ];
     match c {
-        '\u{F5D0}' => paint_part('─', cell, color, window),
-        '\u{F5D1}' => paint_part('│', cell, color, window),
+        '\u{F5D0}' => paint_part(shape, '─', cell, color),
+        '\u{F5D1}' => paint_part(shape, '│', cell, color),
         '\u{F5D6}'..='\u{F5ED}' => {
             for part in TURNS[c as usize - 0xF5D6].chars() {
-                paint_part(part, cell, color, window);
+                paint_part(shape, part, cell, color);
             }
         }
-        _ => paint_part(c, cell, color, window),
+        _ => paint_part(shape, c, cell, color),
     }
 }
 
-fn paint_part(c: char, cell: Bounds<Pixels>, color: Hsla, window: &mut Window) {
-    let scale = window.scale_factor();
+fn paint_part(shape: &mut Shape, c: char, cell: Place, color: Color) {
+    let Place { x, w, h, scale } = cell;
     let snap = |v: f32| (v * scale).round() / scale;
-    let (x, y, w, h) = (f32::from(cell.origin.x), f32::from(cell.origin.y), f32::from(cell.size.width), f32::from(cell.size.height));
-    let mut rect = |x0: f32, y0: f32, x1: f32, y1: f32, color: Hsla| {
+    let mut rect = |x0: f32, y0: f32, x1: f32, y1: f32, color: Color| {
         let (x0, y0, x1, y1) = (snap(x0), snap(y0), snap(x1), snap(y1));
         if x1 > x0 && y1 > y0 {
-            window.paint_quad(fill(Bounds::new(point(px(x0), px(y0)), size(px(x1 - x0), px(y1 - y0))), color));
+            *shape = std::mem::take(shape).rect([x0, y0, x1 - x0, y1 - y0], color);
         }
     };
 
-    let (dx, dy) = ((x * scale).round(), (y * scale).round());
-    let (dw, dh) = (((x + w) * scale).round() - dx, ((y + h) * scale).round() - dy);
+    let (dw, dh) = ((w * scale).round(), (h * scale).round());
     if let Some(dots) = braille(c, dw as i32, dh as i32) {
-        for [x0, y0, x1, y1] in dots {
-            rect((dx + x0 as f32) / scale, (dy + y0 as f32) / scale,
-                (dx + x1 as f32) / scale, (dy + y1 as f32) / scale, color);
+        for dot in dots {
+            let [x0, y0, x1, y1] = dot.map(|v| v as f32 / scale);
+            rect(x + x0, y0, x + x1, y1, color);
         }
         return;
     }
     if c == RECORD {
         let d = snap((w * 0.62).min(h * 0.5));
-        let (x0, y0) = (snap(x + (w - d) / 2.0), snap(y + (h - d) / 2.0));
-        window.paint_quad(fill(Bounds::new(point(px(x0), px(y0)), size(px(d), px(d))), color).corner_radii(px(d / 2.0)));
+        let at = [snap(x + (w - d) / 2.0), snap((h - d) / 2.0), d, d];
+        *shape = std::mem::take(shape).rounded_rect(at, d / 2.0, color);
         return;
     }
     if ('\u{E0B0}'..='\u{E0BF}').contains(&c) {
-        let line = (w / 8.0).round().max(1.0 / scale);
-        powerline(c, (x, y, w, h), line, color, window);
+        *shape = powerline(std::mem::take(shape), c, cell, color);
         return;
     }
     if let Some((rects, alpha)) = blocks(c) {
-        let mut color = color;
-        color.a *= alpha;
+        let color = color.alpha(color.a * alpha);
         for [x0, y0, x1, y1] in rects {
-            rect(x + x0 * w, y + y0 * h, x + x1 * w, y + y1 * h, color);
+            rect(x + x0 * w, y0 * h, x + x1 * w, y1 * h, color);
         }
         return;
     }
-    let light = (w / 8.0).round().max(1.0 / scale);
-    let (cx, cy) = (snap(x + w / 2.0), snap(y + h / 2.0));
+    let light = line_width(cell);
+    let (cx, cy) = (snap(x + w / 2.0), snap(h / 2.0));
     // Center curves and nodes between the pixel-aligned edges of the solid arms.
     let edges = |v| (snap(v - light / 2.0), snap(v + light / 2.0));
     if matches!(c, '\u{F5D2}'..='\u{F5D5}' | '\u{F5EE}'..='\u{F60D}') {
-        use gpui::{BorderStyle, linear_color_stop, linear_gradient, outline};
-
         let ((x0, x1), (y0, y1)) = (edges(cx), edges(cy));
-        let (left, right, top, bottom) = (snap(x), snap(x + w), snap(y), snap(y + h));
+        let (left, right, top, bottom) = (snap(x), snap(x + w), 0.0, snap(h));
         if c <= '\u{F5D5}' {
-            let angle = [90., 270., 180., 0.][c as usize - 0xF5D2];
-            let bounds = if c <= '\u{F5D3}' {
-                Bounds::new(point(px(left), px(y0)), size(px(right - left), px(y1 - y0)))
-            } else {
-                Bounds::new(point(px(x0), px(top)), size(px(x1 - x0), px(bottom - top)))
+            let (from, to, bounds) = match c {
+                '\u{F5D2}' => ([left, y0], [right, y0], [left, y0, right - left, y1 - y0]),
+                '\u{F5D3}' => ([right, y0], [left, y0], [left, y0, right - left, y1 - y0]),
+                '\u{F5D4}' => ([x0, top], [x0, bottom], [x0, top, x1 - x0, bottom - top]),
+                _ => ([x0, bottom], [x0, top], [x0, top, x1 - x0, bottom - top]),
             };
-            let clear = Hsla { a: 0., ..color };
-            window.paint_quad(fill(bounds, linear_gradient(angle, linear_color_stop(color, 0.), linear_color_stop(clear, 1.))));
+            let fade = ShapeGradient::linear(from, to, [(0.0, color), (1.0, color.alpha(0.0))]);
+            *shape = std::mem::take(shape).rect_gradient(bounds, fade);
             return;
         }
 
         // Each set of arms has a filled node followed by a hollow one.
         const ARMS: [&str; 16] = [
-            "", "r", "l", "rl", "d", "u", "ud", "rd",
-            "dl", "ur", "ul", "urd", "udl", "rdl", "url", "urdl",
+            "", "r", "l", "rl", "d", "u", "ud", "rd", "dl", "ur", "ul", "urd", "udl", "rdl", "url", "urdl",
         ];
         let index = c as usize - 0xF5EE;
         let arms = ARMS[index / 2];
-        let (cx, cy) = ((x0 + x1) / 2., (y0 + y1) / 2.);
+        let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
         let r = (cx - left).min(right - cx).min(cy - top).min(bottom - cy);
-        if r <= 0. { return; }
+        if r <= 0.0 {
+            return;
+        }
         let stroke = x1 - x0;
-        let join = (r - stroke / 2.).max(0.);
-        if arms.contains('u') { rect(x0, top, x1, cy - join, color); }
-        if arms.contains('r') { rect(cx + join, y0, right, y1, color); }
-        if arms.contains('d') { rect(x0, cy + join, x1, bottom, color); }
-        if arms.contains('l') { rect(left, y0, cx - join, y1, color); }
-        let bounds = Bounds::new(point(px(cx - r), px(cy - r)), size(px(2. * r), px(2. * r)));
-        let node = if index % 2 == 0 {
-            fill(bounds, color)
+        let join = (r - stroke / 2.0).max(0.0);
+        if arms.contains('u') {
+            rect(x0, top, x1, cy - join, color);
+        }
+        if arms.contains('r') {
+            rect(cx + join, y0, right, y1, color);
+        }
+        if arms.contains('d') {
+            rect(x0, cy + join, x1, bottom, color);
+        }
+        if arms.contains('l') {
+            rect(left, y0, cx - join, y1, color);
+        }
+        let drawn = std::mem::take(shape);
+        *shape = if index % 2 == 0 {
+            drawn.rounded_rect([cx - r, cy - r, 2.0 * r, 2.0 * r], r, color)
         } else {
-            outline(bounds, color, BorderStyle::Solid).border_widths(px(stroke))
+            let circle = (0..32).map(|i| {
+                let (sin, cos) = (i as f32 / 32.0 * std::f32::consts::TAU).sin_cos();
+                [cx + join * cos, cy + join * sin]
+            });
+            drawn.stroke_with(circle.collect::<Vec<_>>(), true, stroke, LineCap::Butt, color)
         };
-        window.paint_quad(node.corner_radii(px(r)));
         return;
     }
     if let Some((sx, sy)) = arc(c) {
         let ((x0, x1), (y0, y1)) = (edges(cx), edges(cy));
         let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
         let ex = snap(if sx > 0.0 { x + w } else { x });
-        let ey = snap(if sy > 0.0 { y + h } else { y });
+        let ey = snap(if sy > 0.0 { h } else { 0.0 });
         // Keep the turn inside the snapped cell, without doubling back.
         let (r, k) = ((ex - cx).abs().min((ey - cy).abs()), 0.25);
-        let mut path = PathBuilder::stroke(px(x1 - x0));
-        path.move_to(point(px(cx), px(ey)));
-        path.line_to(point(px(cx), px(cy + sy * r)));
-        path.cubic_bezier_to(point(px(cx + sx * r), px(cy)), point(px(cx), px(cy + sy * k * r)), point(px(cx + sx * k * r), px(cy)));
-        path.line_to(point(px(ex), px(cy)));
-        if let Ok(path) = path.build() {
-            window.paint_path(path, color);
-        }
+        let mut path = vec![[cx, ey], [cx, cy + sy * r]];
+        curve_to(
+            &mut path,
+            [cx, cy + sy * k * r],
+            [cx + sx * k * r, cy],
+            [cx + sx * r, cy],
+        );
+        path.push([ex, cy]);
+        *shape = std::mem::take(shape).stroke_with(path, false, x1 - x0, LineCap::Butt, color);
         return;
     }
     if let Some((n, heavy, horizontal)) = dashes(c) {
         // Gaps are at most half the cell. A horizontal line keeps half a gap
         // at each end and a vertical one its gap below, so neighbors tile evenly.
         let t = if heavy { light * 2.0 } else { light };
-        let (len, from) = if horizontal { (w, x) } else { (h, y) };
+        let (len, from) = if horizontal { (w, x) } else { (h, 0.0) };
         let gap = (len / (2.0 * n as f32)).min(light.max(4.0 / scale));
         let dash = (len - gap * n as f32) / n as f32;
         let mut at = from + if horizontal { gap / 2.0 } else { 0.0 };
@@ -329,22 +382,35 @@ fn paint_part(c: char, cell: Bounds<Pixels>, color: Hsla, window: &mut Window) {
         }
     };
     // Arms: (direction, sign along the axis, horizontal?).
-    for (i, sign, horizontal) in [(0usize, -1.0f32, false), (1, 1.0, true), (2, 1.0, false), (3, -1.0, true)] {
+    for (i, sign, horizontal) in [
+        (0usize, -1.0f32, false),
+        (1, 1.0, true),
+        (2, 1.0, false),
+        (3, -1.0, true),
+    ] {
         let k = dirs[i];
         if k == 0 {
             continue;
         }
         // The crossing arms on each side of this arm (up/down for a horizontal arm).
-        let (side_a, side_b) = if horizontal { (dirs[0], dirs[2]) } else { (dirs[3], dirs[1]) };
-        let lines: Vec<(f32, f32, u8, u8)> = if k == 3 {
+        let (side_a, side_b) = if horizontal {
+            (dirs[0], dirs[2])
+        } else {
+            (dirs[3], dirs[1])
+        };
+        let lines = if k == 3 {
             vec![(-light, light, side_a, side_b), (light, light, side_b, side_a)]
         } else {
-            let (a, b) = if side_a >= side_b { (side_a, side_b) } else { (side_b, side_a) };
-            vec![(0.0, thick(k), a, b)]
+            vec![(0.0, thick(k), side_a.max(side_b), side_a.min(side_b))]
         };
         for (off, t, before, after) in lines {
             let near = start(before, after, k == 3);
-            let (c, edge) = if horizontal { (cx, if sign > 0.0 { x + w } else { x }) } else { (cy, if sign > 0.0 { y + h } else { y }) };
+            let (c, edge) = match (horizontal, sign > 0.0) {
+                (true, true) => (cx, x + w),
+                (true, false) => (cx, x),
+                (false, true) => (cy, h),
+                (false, false) => (cy, 0.0),
+            };
             let from = c + sign * near;
             let (a0, a1) = if sign > 0.0 { (from, edge) } else { (edge, from) };
             if horizontal {
@@ -356,47 +422,62 @@ fn paint_part(c: char, cell: Bounds<Pixels>, color: Hsla, window: &mut Window) {
     }
 }
 
+fn line_width(cell: Place) -> f32 {
+    (cell.w / 8.0).round().max(1.0 / cell.scale)
+}
+
+/// Goes on from the last point of a path along a cubic curve.
+fn curve_to(path: &mut Vec<[f32; 2]>, a: [f32; 2], b: [f32; 2], to: [f32; 2]) {
+    let Some(&from) = path.last() else { return };
+    for i in 1..=16 {
+        let t = i as f32 / 16.0;
+        let s = 1.0 - t;
+        let at = |axis: usize| {
+            s * s * s * from[axis] + 3.0 * s * s * t * a[axis] + 3.0 * s * t * t * b[axis] + t * t * t * to[axis]
+        };
+        path.push([at(0), at(1)]);
+    }
+}
+
 /// Nerd Font powerline separators (U+E0B0..E0BF): arrows, half circles and
 /// slants, drawn to fill the cell exactly as Ghostty does. Fonts that have
 /// them rarely match the cell, and fonts that don't fall back to whatever
 /// font has those codes (on Linux, sometimes digits).
-fn powerline(c: char, (x, y, w, h): (f32, f32, f32, f32), line: f32, color: Hsla, window: &mut Window) {
+fn powerline(shape: Shape, c: char, cell: Place, color: Color) -> Shape {
+    let Place { x, w, h, scale } = cell;
     let solid = (c as u32).is_multiple_of(2);
     // A solid shape reaches a device pixel past its cell's sides, so its flat
     // edge meets the neighbor's color without an anti-aliased seam.
-    let ext = if solid { 1.0 / window.scale_factor() } else { 0.0 };
-    let p = |px_: f32, py_: f32| point(px(x + px_ * w + (px_ - 0.5) * 2.0 * ext), px(y + py_ * h));
-    let mut path = if solid { PathBuilder::fill() } else { PathBuilder::stroke(px(line)) };
+    let ext = if solid { 1.0 / scale } else { 0.0 };
+    let p = |px: f32, py: f32| [x + px * w + (px - 0.5) * 2.0 * ext, py * h];
     // Half an ellipse filling the cell: four quarter arcs as cubics.
     const K: f32 = 0.552_284_8;
-    match c {
-        '\u{E0B0}' | '\u{E0B1}' => path.add_polygon(&[p(0.0, 0.0), p(1.0, 0.5), p(0.0, 1.0)], solid),
-        '\u{E0B2}' | '\u{E0B3}' => path.add_polygon(&[p(1.0, 0.0), p(0.0, 0.5), p(1.0, 1.0)], solid),
+    let path = match c {
+        '\u{E0B0}' | '\u{E0B1}' => vec![p(0.0, 0.0), p(1.0, 0.5), p(0.0, 1.0)],
+        '\u{E0B2}' | '\u{E0B3}' => vec![p(1.0, 0.0), p(0.0, 0.5), p(1.0, 1.0)],
         '\u{E0B4}' | '\u{E0B5}' => {
-            path.move_to(p(0.0, 0.0));
-            path.cubic_bezier_to(p(1.0, 0.5), p(K, 0.0), p(1.0, 0.5 - K / 2.0));
-            path.cubic_bezier_to(p(0.0, 1.0), p(1.0, 0.5 + K / 2.0), p(K, 1.0));
-            if solid {
-                path.close();
-            }
+            let mut path = vec![p(0.0, 0.0)];
+            curve_to(&mut path, p(K, 0.0), p(1.0, 0.5 - K / 2.0), p(1.0, 0.5));
+            curve_to(&mut path, p(1.0, 0.5 + K / 2.0), p(K, 1.0), p(0.0, 1.0));
+            path
         }
         '\u{E0B6}' | '\u{E0B7}' => {
-            path.move_to(p(1.0, 0.0));
-            path.cubic_bezier_to(p(0.0, 0.5), p(1.0 - K, 0.0), p(0.0, 0.5 - K / 2.0));
-            path.cubic_bezier_to(p(1.0, 1.0), p(0.0, 0.5 + K / 2.0), p(1.0 - K, 1.0));
-            if solid {
-                path.close();
-            }
+            let mut path = vec![p(1.0, 0.0)];
+            curve_to(&mut path, p(1.0 - K, 0.0), p(0.0, 0.5 - K / 2.0), p(0.0, 0.5));
+            curve_to(&mut path, p(0.0, 0.5 + K / 2.0), p(1.0 - K, 1.0), p(1.0, 1.0));
+            path
         }
-        '\u{E0B8}' => path.add_polygon(&[p(0.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)], true),
-        '\u{E0BA}' => path.add_polygon(&[p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)], true),
-        '\u{E0BC}' => path.add_polygon(&[p(0.0, 0.0), p(1.0, 0.0), p(0.0, 1.0)], true),
-        '\u{E0BE}' => path.add_polygon(&[p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0)], true),
-        '\u{E0B9}' | '\u{E0BF}' => path.add_polygon(&[p(0.0, 0.0), p(1.0, 1.0)], false),
-        _ => path.add_polygon(&[p(0.0, 1.0), p(1.0, 0.0)], false), // E0BB, E0BD
-    }
-    if let Ok(path) = path.build() {
-        window.paint_path(path, color);
+        '\u{E0B8}' => vec![p(0.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)],
+        '\u{E0BA}' => vec![p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)],
+        '\u{E0BC}' => vec![p(0.0, 0.0), p(1.0, 0.0), p(0.0, 1.0)],
+        '\u{E0BE}' => vec![p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0)],
+        '\u{E0B9}' | '\u{E0BF}' => vec![p(0.0, 0.0), p(1.0, 1.0)],
+        _ => vec![p(0.0, 1.0), p(1.0, 0.0)], // E0BB, E0BD
+    };
+    if solid {
+        shape.fill(path, color)
+    } else {
+        shape.stroke_with(path, false, line_width(cell), LineCap::Butt, color)
     }
 }
 
@@ -406,16 +487,18 @@ mod tests {
 
     #[test]
     fn braille_patterns_use_all_eight_bits_and_stay_in_the_cell() {
-        assert!(!is_sprite("\u{27FF}") && !is_sprite("\u{2900}"));
-        assert!(!is_sprite("⠁⠂") && !is_sprite("⠁\u{FE0F}"));
+        assert!(!is_sprite('\u{27FF}') && !is_sprite('\u{2900}'));
         assert_eq!(braille('A', 8, 22), None);
         let positions = [(1, 2), (1, 7), (1, 13), (5, 2), (5, 7), (5, 13), (1, 18), (5, 18)];
         for pattern in 0u32..256 {
             let c = char::from_u32(0x2800 + pattern).unwrap();
-            assert!(is_sprite(&c.to_string()));
-            let expected: Vec<_> = positions.iter().enumerate()
+            assert!(is_sprite(c));
+            let expected: Vec<_> = positions
+                .iter()
+                .enumerate()
                 .filter(|(bit, _)| pattern & (1 << bit) != 0)
-                .map(|(_, &(x, y))| [x, y, x + 2, y + 2]).collect();
+                .map(|(_, &(x, y))| [x, y, x + 2, y + 2])
+                .collect();
             assert_eq!(braille(c, 8, 22).unwrap(), expected);
         }
         for w in 0..80 {
@@ -426,158 +509,18 @@ mod tests {
                     assert_eq!(x1 - x0, y1 - y0);
                 }
                 let dots = braille('⡇', w, h).unwrap();
-                let gaps = [dots[1][1] - dots[0][1], dots[2][1] - dots[1][1], dots[3][1] - dots[2][1], h + dots[0][1] - dots[3][1]];
-                assert!(gaps.iter().max().unwrap() - gaps.iter().min().unwrap() <= 1, "{w}x{h}: {gaps:?}");
+                let gaps = [
+                    dots[1][1] - dots[0][1],
+                    dots[2][1] - dots[1][1],
+                    dots[3][1] - dots[2][1],
+                    h + dots[0][1] - dots[3][1],
+                ];
+                assert!(
+                    gaps.iter().max().unwrap() - gaps.iter().min().unwrap() <= 1,
+                    "{w}x{h}: {gaps:?}"
+                );
             }
         }
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn rendered_braille_matches_device_pixel_layout() {
-        use gpui::{prelude::*, *};
-
-        struct BrailleScene { w: f32, h: f32 }
-        impl Render for BrailleScene {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                let (w, h) = (self.w, self.h);
-                div().size_full().bg(rgb(0)).child(canvas(|_, _, _| {}, move |_, _, window, _| {
-                    for (col, c) in ['⠀', '⠁', '⠂', '⠄', '⠈', '⠐', '⠠', '⡀', '⢀', '⣿'].into_iter().enumerate() {
-                        paint(&c.to_string(), Bounds::new(
-                            point(px(7.3 + col as f32 * w), px(5.7)),
-                            size(px(w), px(h)),
-                        ), rgb(0xffffff).into(), window);
-                    }
-                }).size_full())
-            }
-        }
-        let mut cx = HeadlessAppContext::with_platform(
-            gpui_platform::current_platform(true).text_system(),
-            std::sync::Arc::new(()),
-            gpui_platform::current_headless_renderer,
-        );
-        for (w, h) in [(4.2, 11.), (5.04, 13.2), (8.4, 22.), (10.08, 26.4)] {
-            let handle = cx.open_window(size(px(120.), px(40.)), |_, cx| cx.new(|_| BrailleScene { w, h })).unwrap();
-            cx.update_window(handle.into(), |_, window, cx| {
-                let scale = window.scale_factor();
-                let _ = window.draw(cx);
-                let image = window.render_to_image().unwrap();
-                let snap = |v: f32| (v * scale).round() as i32;
-                for (col, c) in ['⠀', '⠁', '⠂', '⠄', '⠈', '⠐', '⠠', '⡀', '⢀', '⣿'].into_iter().enumerate() {
-                    let (x, y) = (snap(7.3 + col as f32 * w), snap(5.7));
-                    let (dw, dh) = (snap(7.3 + (col + 1) as f32 * w) - x, snap(5.7 + h) - y);
-                    let dots = braille(c, dw, dh).unwrap();
-                    for py in 0..dh {
-                        for px in 0..dw {
-                            let on = dots.iter().any(|&[x0, y0, x1, y1]| x0 <= px && px < x1 && y0 <= py && py < y1);
-                            let actual = image.get_pixel((x + px) as u32, (y + py) as u32).0[0];
-                            assert_eq!(actual, if on { 255 } else { 0 }, "{c}: {w}x{h} at {px},{py}");
-                        }
-                    }
-                }
-            }).unwrap();
-        }
-    }
-
-    #[test]
-    fn branch_sprites_cover_only_single_graph_characters() {
-        for c in '\u{F5D0}'..='\u{F60D}' {
-            assert!(is_sprite(&c.to_string()), "U+{:04X}", c as u32);
-        }
-        for text in ["\u{F5CF}", "\u{F60E}", "\u{F5D0}x"] {
-            assert!(!is_sprite(text));
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn rendered_branches_have_ink_and_mirrored_turns() {
-        use gpui::{prelude::*, *};
-
-        struct Graph;
-        impl Render for Graph {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div().size_full().bg(rgb(0)).child(canvas(|_, _, _| {}, |_, _, window, _| {
-                    for (i, c) in BRANCH.enumerate() {
-                        let at = point(px((i % 16 * 8) as f32), px((i / 16 * 16) as f32));
-                        paint(&c.to_string(), Bounds::new(at, size(px(8.), px(16.))), rgb(0xffffff).into(), window);
-                    }
-                }).size_full())
-            }
-        }
-
-        let mut cx = HeadlessAppContext::with_platform(
-            gpui_platform::current_platform(true).text_system(),
-            std::sync::Arc::new(()),
-            gpui_platform::current_headless_renderer,
-        );
-        let handle = cx.open_window(size(px(128.), px(64.)), |_, cx| cx.new(|_| Graph)).unwrap();
-        cx.update_window(handle.into(), |_, window, cx| {
-            let _ = window.draw(cx);
-            let image = window.render_to_image().unwrap();
-            let (w, h) = (image.width() / 16, image.height() / 4);
-            let ink = |code: u32, x, y| {
-                let i = code - 0xF5D0;
-                image.get_pixel(i % 16 * w + x, i / 16 * h + y).0[0]
-            };
-            const ARMS: [&str; 16] = [
-                "", "r", "l", "rl", "d", "u", "ud", "rd",
-                "dl", "ur", "ul", "urd", "udl", "rdl", "url", "urdl",
-            ];
-            for code in 0xF5D0..=0xF60D {
-                assert!((0..h).any(|y| (0..w).any(|x| ink(code, x, y) > 128)), "U+{code:04X}");
-                if code >= 0xF5EE {
-                    let arms = ARMS[((code - 0xF5EE) / 2) as usize];
-                    assert_eq!(ink(code, w / 2, h / 2) > 128, code % 2 == 0, "U+{code:04X}");
-                    assert_eq!(ink(code, w / 2, 0) > 128, arms.contains('u'), "U+{code:04X} up");
-                    assert_eq!(ink(code, w / 2, h - 1) > 128, arms.contains('d'), "U+{code:04X} down");
-                }
-            }
-            assert!(ink(0xF5D2, 1, h / 2) > ink(0xF5D2, w - 2, h / 2), "F5D2 fades right");
-            assert!(ink(0xF5D3, w - 2, h / 2) > ink(0xF5D3, 1, h / 2), "F5D3 fades left");
-            assert!(ink(0xF5D4, w / 2, 1) > ink(0xF5D4, w / 2, h - 2), "F5D4 fades down");
-            assert!(ink(0xF5D5, w / 2, h - 2) > ink(0xF5D5, w / 2, 1), "F5D5 fades up");
-            for (a, b) in [(0xF5D2, 0xF5D3), (0xF5D6, 0xF5D7), (0xF5DA, 0xF5DD), (0xF5EA, 0xF5EB)] {
-                for y in 0..h {
-                    for x in 0..w {
-                        assert!(ink(a, x, y).abs_diff(ink(b, w - 1 - x, y)) <= 24, "U+{a:04X} at {x},{y}");
-                    }
-                }
-            }
-        }).unwrap();
-
-        struct NodeChecks;
-        impl Render for NodeChecks {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                div().size_full().bg(rgb(0)).child(canvas(|_, _, _| {}, |_, _, window, _| {
-                    // Wide cells (12x6) leave space outside the circle for left/right arm checks.
-                    for (i, c) in ['\u{F5EE}', '\u{F5F0}', '\u{F5F2}', '\u{F5F4}'].into_iter().enumerate() {
-                        paint(&c.to_string(), Bounds::new(point(px((i * 12) as f32), px(0.)), size(px(12.), px(6.))), rgb(0xffffff).into(), window);
-                    }
-                    // Narrow cells (3.5x8) exercise 1-device-pixel strokes at 2x scale.
-                    for (i, c) in ['\u{F60C}', '\u{F60D}'].into_iter().enumerate() {
-                        paint(&c.to_string(), Bounds::new(point(px((i * 4) as f32), px(8.)), size(px(3.5), px(8.))), rgb(0xffffff).into(), window);
-                    }
-                }).size_full())
-            }
-        }
-        let handle = cx.open_window(size(px(48.), px(16.)), |_, cx| cx.new(|_| NodeChecks)).unwrap();
-        cx.update_window(handle.into(), |_, window, cx| {
-            let _ = window.draw(cx);
-            let image = window.render_to_image().unwrap();
-            let scale = image.width() / 48;
-            let px_at = |x, y| image.get_pixel(x, y).0[0] > 128;
-            for (i, (left, right)) in [(false, false), (false, true), (true, false), (true, true)].into_iter().enumerate() {
-                let x0 = (i as u32) * 12 * scale;
-                let mid_y = 3 * scale;
-                assert_eq!(px_at(x0, mid_y), left, "wide node {i} left");
-                assert_eq!(px_at(x0 + 12 * scale - 1, mid_y), right, "wide node {i} right");
-            }
-            // 1px-stroke filled vs hollow node at (0, 8) and (4, 8)
-            let mid_y = 12 * scale;
-            assert!(px_at(2 * scale, mid_y), "1px-stroke filled node center");
-            assert!(!px_at(6 * scale, mid_y), "1px-stroke hollow node center");
-        }).unwrap();
     }
 
     #[test]
@@ -593,6 +536,7 @@ mod tests {
         assert_eq!(lines('╭'), Some([0, 1, 1, 0]));
         assert_eq!(lines('╰'), Some([1, 1, 0, 0]));
         assert_eq!(lines('╱'), None);
+        assert!(!is_sprite('╱'), "the font draws it");
         assert_eq!(lines('╿'), Some([2, 0, 1, 0]));
         for c in ('\u{2500}'..='\u{2570}').chain('\u{2574}'..='\u{257F}') {
             assert!(lines(c).is_some(), "{c} has no entry");
@@ -602,77 +546,13 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn rendered_rounded_corners_join_straight_lines() {
-        use gpui::{prelude::*, *};
-
-        struct BoxScene { w: f32, h: f32 }
-        impl Render for BoxScene {
-            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-                let (w, h) = (self.w, self.h);
-                div().size_full().bg(rgb(0)).child(canvas(|_, _, _| {}, move |_, _, window, _| {
-                    for (row, text) in ["╭─╮", "│ │", "╰─╯"].iter().enumerate() {
-                        for (col, c) in text.chars().enumerate() {
-                            paint(&c.to_string(), Bounds::new(
-                                point(px(7.3 + col as f32 * w), px(5.7 + row as f32 * h)),
-                                size(px(w), px(h)),
-                            ), rgb(0xffffff).into(), window);
-                        }
-                    }
-                }).size_full())
-            }
-        }
-
-        let mut cx = HeadlessAppContext::with_platform(
-            gpui_platform::current_platform(true).text_system(),
-            std::sync::Arc::new(()),
-            gpui_platform::current_headless_renderer,
-        );
-        // The headless platform renders at 2x. Include half-sized cells to
-        // exercise the one-device-pixel strokes used at 14 and 18.2px.
-        for (w, h) in [(4.2, 11.), (5.46, 14.3), (8.4, 22.), (10.92, 28.6), (16., 32.)] {
-            let handle = cx.open_window(size(px(80.), px(120.)), |_, cx| cx.new(|_| BoxScene { w, h })).unwrap();
-            cx.update_window(handle.into(), |_, window, cx| {
-                let scale = window.scale_factor();
-                let _ = window.draw(cx);
-                let image = window.render_to_image().unwrap();
-                let snap = |v: f32| (v * scale).round() as u32;
-                // Compare each arc endpoint with the neighboring solid arm,
-                // including the background on either side of the stroke.
-                for row in [0, 2] {
-                    let cy = snap(5.7 + row as f32 * h + h / 2.);
-                    for boundary in [1, 2] {
-                        let edge = snap(7.3 + boundary as f32 * w);
-                        for y in cy - 3..=cy + 3 {
-                            let a = image.get_pixel(edge - 1, y).0[0];
-                            let b = image.get_pixel(edge, y).0[0];
-                            assert!(a.abs_diff(b) <= 24, "horizontal join: {w}x{h} scale {scale}, row {row}, edge {boundary}, y {y}: {a} != {b}");
-                        }
-                    }
-                }
-                for col in [0, 2] {
-                    let cx = snap(7.3 + col as f32 * w + w / 2.);
-                    for boundary in [1, 2] {
-                        let edge = snap(5.7 + boundary as f32 * h);
-                        for x in cx - 3..=cx + 3 {
-                            let a = image.get_pixel(x, edge - 1).0[0];
-                            let b = image.get_pixel(x, edge).0[0];
-                            assert!(a.abs_diff(b) <= 24, "vertical join: {w}x{h} scale {scale}, col {col}, edge {boundary}, x {x}: {a} != {b}");
-                        }
-                    }
-                }
-            }).unwrap();
-        }
-    }
-
     #[test]
     fn rounded_corners_and_dashes_have_their_own_shapes() {
         for c in ['╭', '╮', '╯', '╰'] {
-            assert!(arc(c).is_some() && is_sprite(&c.to_string()), "{c}");
+            assert!(arc(c).is_some() && is_sprite(c), "{c}");
         }
         for c in ['┄', '┅', '┆', '┇', '┈', '┉', '┊', '┋', '╌', '╍', '╎', '╏'] {
-            assert!(dashes(c).is_some() && is_sprite(&c.to_string()), "{c}");
+            assert!(dashes(c).is_some() && is_sprite(c), "{c}");
         }
         assert_eq!(arc('┌'), None);
         assert_eq!(dashes('─'), None);

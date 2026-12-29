@@ -11,8 +11,9 @@ use rune::{Color, El, GridRow, Shape, Span, TextStyle, row, text};
 use vibest_terminal::bidi::{bidi_row, bidi_shaping_order};
 use vibest_terminal::vt::{Cell, Rgb};
 
-use crate::draw::{draw_cell_art, underline};
+use crate::draw::underline;
 use crate::metrics::{Loaded, Metrics};
+use crate::sprites::{Place, is_sprite, paint};
 
 /// The rows of the last frame, and what they were drawn with.
 #[derive(Default)]
@@ -67,10 +68,17 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
         let color = text_color(cell);
         let mut chars = cell.text.chars();
         let single = chars.next().filter(|_| chars.next().is_none());
-        let x = column as f32 * cell_w;
         let mut columns = 1;
-        if single.is_some_and(|c| draw_cell_art(&mut shape, c, x, cell_w, cell_h, metrics.scale, color)) || blank(cell)
-        {
+        if let Some(c) = single.filter(|&c| is_sprite(c)) {
+            let place = Place {
+                x: column as f32 * cell_w,
+                w: cell_w,
+                h: cell_h,
+                scale: metrics.scale,
+            };
+            paint(&mut shape, c, place, color);
+            line.push(' ');
+        } else if blank(cell) {
             line.push(' ');
         } else if let Some(c) = single.filter(|&c| keeps_to_its_column(c)) {
             let start = line.len();
