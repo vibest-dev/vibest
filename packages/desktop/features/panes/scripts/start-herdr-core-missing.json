@@ -58,6 +58,12 @@
       "key": "start-fix-core"
     },
     {
+      "t": 3.8,
+      "type": "wait",
+      "key": "messages",
+      "wait_s": 5
+    },
+    {
       "t": 4.4,
       "type": "tap",
       "key": "start-button-github.com/acme/vibest"
