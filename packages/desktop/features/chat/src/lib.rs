@@ -12,6 +12,7 @@ mod field;
 mod file;
 mod line;
 mod model;
+mod own_blocks;
 mod progress;
 mod request;
 mod rows;

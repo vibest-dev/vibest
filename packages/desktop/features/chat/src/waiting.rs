@@ -46,6 +46,7 @@ pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, 
             .w_full()
             .shrink()
             .min_h(0.0)
+            .gap(INLINE_GAP_TIGHT)
             .scroll(ScrollSpec::default());
         (!messages.is_empty()).then(|| list.children(rows))
     };
@@ -73,7 +74,7 @@ pub fn list(pane: &RowId, waiting: &[SessionInboxItem], is_open: bool, k: &Kit, 
             }
         })
     });
-    let highest = IN_SIGHT * LIST_ROW_HEIGHT + 2.0 * SPACING_2;
+    let highest = IN_SIGHT * LIST_ROW_HEIGHT + (IN_SIGHT - 1.0) * INLINE_GAP_TIGHT + 2.0 * SPACING_2;
     let opened = is_open.then(|| rows("opened", &others)).flatten();
     let all = col().w_full().shrink().min_h(0.0).gap(INLINE_GAP_TIGHT);
     let all = all.children(line).children(opened.map(|opened| opened.max_h(highest)));
