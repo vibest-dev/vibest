@@ -24,6 +24,7 @@ use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::changes::GroupKind;
 use vibest_ui::beside::{ListWidth, Side, beside, list_button, narrow};
+use vibest_ui::comments::CommentBox;
 use vibest_ui::icons;
 use vibest_ui::messages::{self, failed};
 use vibest_ui::motion::at_once;
@@ -48,7 +49,10 @@ pub(crate) struct Changes {
     list_width: ListWidth,
     branches: MenuState,
     message: TextEdit,
-    comments: comments::Comments,
+    comments: CommentBox,
+    reveal: Option<u64>,
+    review_turn: u64,
+    sent_turn: u64,
 }
 
 pub(crate) static CHANGES: Slot<Changes> = Slot::new();
@@ -62,13 +66,11 @@ pub fn register(app: &mut Builder) {
 }
 
 /// Lets the page follow the store and what is written. The diff and the editor on screen follow the page.
-fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &Store) -> T) -> T {
+fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &mut Store) -> T) -> T {
     let mut page = std::mem::take(&mut app[&CHANGES].page);
-    page.keep_words(app[&CHANGES].comments.words());
-    let said = change(&mut page, &app[&STORE]);
-    if page.is_unkept() {
-        page.keep(&mut app[&STORE]);
-    }
+    let words = app[&CHANGES].comments.words().to_string();
+    page.keep_words(&mut app[&STORE], &words);
+    let said = change(&mut page, &mut app[&STORE]);
     if let Some(open) = page.picture().filter(|open| open.version() != app[&CHANGES].picture.0) {
         let version = open.version();
         let arrived = match open.content() {
@@ -77,10 +79,22 @@ fn with_page<T>(app: &mut App, change: impl FnOnce(&mut ChangesPage, &Store) -> 
         };
         app[&CHANGES].picture = (version, arrived.and_then(|arrived| arrived.image));
     }
+    app[&CHANGES].diff.follow(page.patch());
+    let annotations = comments::annotations(&page, &app[&STORE], &app[&CHANGES].diff);
+    let turn = app[&STORE].review_turn();
+    let sent_turn = app[&STORE].review_sent_turn();
+    let sending = page.is_sending(&app[&STORE]);
+    let writing = page.writing(&app[&STORE]).cloned();
     let changes = &mut app[&CHANGES];
-    changes.comments.follow(&page);
-    changes.diff.follow(page.patch());
-    changes.diff.annotate(comments::annotations(&page, &changes.diff));
+    changes.review_turn = turn;
+    changes.sent_turn = sent_turn;
+    if changes
+        .comments
+        .sync(page.review_key(), turn, sent_turn, sending, writing.as_ref())
+    {
+        changes.reveal = None;
+    }
+    changes.diff.annotate(annotations);
     changes.page = page;
     said
 }
@@ -104,14 +118,15 @@ fn decode(app: &mut App) -> bool {
 }
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    let changes = &app[&CHANGES];
+    let (changes, store) = (&app[&CHANGES], &app[&STORE]);
     let writes = changes
         .page
-        .writing()
+        .writing(store)
         .is_some_and(|comment| comment.text != changes.comments.words());
-    let has_news = writes || changes.page.has_news(&app[&STORE]);
+    let reviews_changed = changes.review_turn != store.review_turn() || changes.sent_turn != store.review_sent_turn();
+    let has_news = writes || reviews_changed || changes.page.has_news(store);
     let news = if has_news {
-        with_page(app, ChangesPage::poll)
+        with_page(app, |page, store| page.poll(store))
     } else {
         vec![]
     };
@@ -123,10 +138,6 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
                     field.replace_text("");
                 }
                 messages::done(app, "Committed", tx);
-            }
-            News::Sent => app[&CHANGES].comments.fold(),
-            News::NotSent(why) => {
-                failed(app, "Couldn't send the comments", why, tx);
             }
             News::Whole(Ok(text)) => {
                 app[&CHANGES].diff.diff.attach_file_text(0, text);
@@ -208,7 +219,7 @@ fn has_list(app: &App) -> bool {
 fn header(app: &App, k: &Kit, p: &Palette) -> El {
     let changes = &app[&CHANGES];
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh changes", false)
-        .on_press(|app: &mut App| with_page(app, ChangesPage::refresh));
+        .on_press(|app: &mut App| with_page(app, |page, store| page.refresh(store)));
     let toggle = changes.page.shown().map(|_| {
         list_button(has_list(app), "files")
             .on_press(|app: &mut App| {

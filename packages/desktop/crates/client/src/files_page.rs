@@ -3,7 +3,9 @@
 //!
 //! What the Files page is about: the open file, the folder it is in, and a folder of its path that is listed.
 
+use vibest_state::comments::{Subject, message};
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, TreeRoot, breadcrumb_menus, tree_root};
+use vibest_state::model::Session;
 use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab};
@@ -11,8 +13,8 @@ use vibest_state::panel_tabs::{PanelFile, PanelTab};
 use crate::content_search::Search;
 use crate::exec::Command;
 use crate::folder::{Folder, PER_FOLDER, list_folder};
-use crate::preview::Preview;
-use crate::store::Store;
+use crate::preview::{Content, Preview, read_file};
+use crate::store::{Store, doc_review_key};
 use crate::work::Job;
 
 #[derive(Clone, PartialEq)]
@@ -227,6 +229,51 @@ impl FilesPage {
 
     pub fn preview(&self) -> &Preview {
         &self.preview
+    }
+
+    /// Key in `Store` reviews for the open document.
+    pub fn review_key(&self) -> Option<String> {
+        self.file().map(doc_review_key)
+    }
+
+    /// The session that gets comments on the open document.
+    pub fn agent<'a>(&self, store: &'a Store) -> Option<&'a Session> {
+        let file = self.file()?;
+        store.document_comment_agent(&doc_review_key(file), file)
+    }
+
+    /// Sends all unsent comments on the open Markdown document to the chosen agent.
+    pub fn send_comments(&self, store: &mut Store) {
+        let Some(file) = self.file().cloned() else { return };
+        let key = doc_review_key(&file);
+        store.keep_writing_comment(&key);
+        let Some(agent) = self.agent(store).cloned() else {
+            return;
+        };
+        let went = store.review(&key).map_or(vec![], |review| review.unsent());
+        if went.is_empty() || store.is_sending_comments(&key) {
+            return;
+        }
+        let loaded = match self.preview.content() {
+            Content::Text {
+                document: Some(doc), ..
+            } => Some(doc.clone()),
+            _ => None,
+        };
+        let exec = store.exec().clone();
+        store.send_comments(key, &agent, async move {
+            let doc = match read_file(&exec, &file).await {
+                Content::Text {
+                    document: Some(doc), ..
+                } => doc,
+                Content::Unread(why) => return Err(why),
+                _ => loaded.unwrap_or_default(),
+            };
+            let placed: Vec<_> = went.iter().map(|comment| comment.place_in_document(&doc)).collect();
+            let refs: Vec<_> = went.iter().zip(placed.iter().map(Option::as_ref)).collect();
+            let text = message(Subject::Document { path: &file.path }, &refs);
+            Ok((went, text))
+        });
     }
 
     /// The path of the file that was opened last in the folder.

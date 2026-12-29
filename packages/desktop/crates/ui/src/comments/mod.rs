@@ -1,0 +1,516 @@
+//! Shared inline comments UI used by Changes, Pull Requests, and Markdown documents: the inline editor, comment cards,
+//! bottom bar with agent picker, diff annotation helpers, and Markdown document highlight/note placement.
+
+pub mod markdown;
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use rune::{Cx, El, Key, KeyEvent, ScrollSpec, TextEdit, TextStyle, Tx, col, icon, row, text};
+use rune_kit::diff::{Annotation, DiffState, LineRef, Side as DiffSide};
+use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, Menu, MenuItem, MenuState, TextArea};
+use vibest_kernel::App;
+use vibest_state::automations::ago;
+use vibest_state::comments::{Anchor, Comment, Line, Place, Review, Side};
+use vibest_state::identity::RowId;
+use vibest_state::model::{HERE, Session, Watched, environment_place};
+
+use crate::apps::{row_of, tile};
+use crate::icons;
+use crate::look::for_menu;
+use crate::parts::{card, icon_button, pill};
+use crate::prose::readable;
+use crate::style::{
+    BORDER_FOCUS, BORDER_LINE, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM,
+    TEXT_XS,
+};
+use crate::theme::Palette;
+
+pub const EDITOR: &str = "comment-editor";
+pub const WORDS: &str = "comment-words";
+pub const BAR: &str = "comments-bar";
+const ROWS: (usize, usize) = (2, 12);
+const MAX_LIST: f32 = 240.0;
+const MAX_AGENT: f32 = 240.0;
+
+/// UI state for the comments editor, list fold, and agent menu in one view.
+#[derive(Default)]
+pub struct CommentBox {
+    pub words: TextEdit,
+    key: String,
+    turn: u64,
+    sent_turn: u64,
+    was_sending: bool,
+    pub unfolded: bool,
+    pub agents: MenuState,
+}
+
+impl CommentBox {
+    pub fn words(&self) -> &str {
+        &self.words.text
+    }
+
+    pub fn fold(&mut self) {
+        self.unfolded = false;
+    }
+
+    /// Syncs the editor buffer with the review in the store, and folds the list once a send completes.
+    /// Returns true if the active comment or review key switched.
+    pub fn sync(&mut self, key: &str, turn: u64, sent_turn: u64, is_sending: bool, writing: Option<&Comment>) -> bool {
+        let mut switched = false;
+        if self.key != key || self.turn != turn {
+            self.key = key.into();
+            self.turn = turn;
+            self.words
+                .replace_text(writing.map_or("", |comment| comment.text.as_str()));
+            switched = true;
+        }
+        if self.was_sending && !is_sending && self.sent_turn != sent_turn {
+            self.unfolded = false;
+        }
+        self.was_sending = is_sending;
+        self.sent_turn = sent_turn;
+        switched
+    }
+}
+
+type EditWords = Rc<dyn Fn(&mut App) -> &mut TextEdit>;
+type Action = Rc<dyn Fn(&mut App)>;
+type ById = Rc<dyn Fn(&mut App, u64)>;
+type ByIdTx = Rc<dyn Fn(&mut App, u64, &mut Tx)>;
+
+/// Callbacks wiring the shared comment UI into a feature's slot and store.
+#[derive(Clone)]
+pub struct CommentActions {
+    pub edit_words: EditWords,
+    pub keep: Action,
+    pub cancel: Action,
+    pub edit: ByIdTx,
+    pub remove: ById,
+    pub open: ByIdTx,
+    pub toggle_list: Action,
+    pub toggle_agents: Action,
+    pub send: Action,
+}
+
+/// Data needed to render the shared comments bar.
+pub struct CommentBar<'a> {
+    pub review: Option<&'a Review>,
+    pub places: &'a HashMap<u64, Place>,
+    pub state: &'a CommentBox,
+    pub code_font: TextStyle,
+    pub agent: Option<(String, Option<String>)>,
+    pub is_sending: bool,
+    pub menu_key: &'a str,
+    pub away_writing: bool,
+    pub actions: &'a CommentActions,
+}
+
+/// One row of the recipient agent menu.
+pub struct AgentOption {
+    pub key: RowId,
+    pub widget: String,
+    pub name: String,
+    pub harness: String,
+    pub hint: Option<String>,
+    pub is_chosen: bool,
+}
+
+pub fn plural(count: usize) -> String {
+    format!("{count} comment{}", if count == 1 { "" } else { "s" })
+}
+
+pub fn line_of(at: LineRef) -> Line {
+    Line {
+        side: match at.side {
+            DiffSide::Old => Side::Old,
+            DiffSide::New => Side::New,
+        },
+        number: at.line as usize,
+    }
+}
+
+pub fn line_ref(line: Line) -> Option<LineRef> {
+    let side = match line.side {
+        Side::Old => DiffSide::Old,
+        Side::New => DiffSide::New,
+    };
+    Some(LineRef::new(side, u32::try_from(line.number).ok()?))
+}
+
+/// Whether a line of a file in a `DiffState` is currently scrolled into sight.
+pub fn is_line_in_sight(diff: &DiffState, file: usize, line: LineRef) -> bool {
+    let mut rows = diff.visible_rows().filter_map(|row| diff.row_meta(row));
+    rows.any(|row| {
+        row.file == file
+            && match line.side {
+                DiffSide::Old => row.old_line == Some(line.line),
+                DiffSide::New => row.new_line == Some(line.line),
+            }
+    })
+}
+
+/// Annotations for every comment (plus a new in-progress comment) that currently maps to a diff line.
+pub fn diff_annotations(
+    review: Option<&Review>,
+    position: impl Fn(&Comment) -> Option<(usize, LineRef)>,
+) -> Vec<Annotation> {
+    let comments = review.map_or(&[][..], |review| review.comments.as_slice());
+    let new = review
+        .and_then(|review| review.writing.as_ref())
+        .filter(|comment| comment.id == 0);
+    comments
+        .iter()
+        .chain(new)
+        .filter_map(|comment| {
+            let (file, at) = position(comment)?;
+            Some(Annotation::new(file, at, comment.id.to_string()))
+        })
+        .collect()
+}
+
+/// Builds the inline element (editor or card) for one diff annotation id.
+pub fn diff_annotation(
+    review: Option<&Review>,
+    places: &HashMap<u64, Place>,
+    state: &CommentBox,
+    code_font: TextStyle,
+    actions: &CommentActions,
+    annotation_id: &str,
+    k: &Kit,
+) -> El {
+    let is = |comment: &&Comment| comment.id.to_string() == annotation_id;
+    if let Some(comment) = review.and_then(|review| review.writing.as_ref()).filter(is) {
+        return editor(comment, places.get(&comment.id), &state.words, code_font, actions, k);
+    }
+    let comments = review.map_or(&[][..], |review| review.comments.as_slice());
+    comments.iter().find(is).map_or_else(col, |comment| {
+        comment_card(comment, places.get(&comment.id), false, code_font, actions, k)
+    })
+}
+
+/// The original lines or quoted passage, shown once the source has changed underneath the comment.
+fn changed_quote(comment: &Comment, place: Option<&Place>, code_font: TextStyle, p: &Palette) -> Option<El> {
+    if place.is_some() {
+        return None;
+    }
+    match &comment.anchor {
+        Anchor::Lines(line) => Some(
+            col().w_full().children(
+                line.marked
+                    .lines()
+                    .map(|line| text(line).font(code_font).color(p.muted_foreground).truncate()),
+            ),
+        ),
+        Anchor::Passage(passage) => Some(
+            col()
+                .w_full()
+                .pl(INLINE_GAP)
+                .border_sides([0.0, 0.0, 0.0, BORDER_FOCUS], p.border)
+                .child(
+                    text(passage.quote.as_str())
+                        .font(TEXT_XS)
+                        .color(p.muted_foreground)
+                        .wrap()
+                        .w_full(),
+                ),
+        ),
+    }
+}
+
+/// The inline comment editor card.
+pub fn editor(
+    comment: &Comment,
+    place: Option<&Place>,
+    words: &TextEdit,
+    code_font: TextStyle,
+    actions: &CommentActions,
+    k: &Kit,
+) -> El {
+    let p = k.ext::<Palette>();
+    let about = comment.location_label(place, true);
+    let edit_words = actions.edit_words.clone();
+    let keep_submit = actions.keep.clone();
+    let cancel_esc = actions.cancel.clone();
+    let cancel_btn = actions.cancel.clone();
+    let keep_btn = actions.keep.clone();
+    let field = TextArea::new(words)
+        .label("Comment")
+        .placeholder("What is wrong here?")
+        .auto_grow(ROWS.0, ROWS.1)
+        .plain()
+        .width(None)
+        .on_edit(move |app: &mut App| (edit_words)(app))
+        .on_submit(move |app: &mut App, _: &mut Tx| (keep_submit)(app))
+        .on_key_preview(move |app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let leaves = event.key == Key::Escape;
+            if leaves {
+                (cancel_esc)(app);
+            }
+            leaves
+        })
+        .build(k);
+    let cancel = pill("Cancel", false).on_press(move |app: &mut App| (cancel_btn)(app));
+    let keep = pill("Comment", true).on_press(move |app: &mut App| (keep_btn)(app));
+    card(&p)
+        .key(EDITOR)
+        .w_full()
+        .preserve_focus_on_press(false)
+        .gap(INLINE_GAP_TIGHT)
+        .child(text(about).font(TEXT_XS).color(p.muted_foreground).truncate())
+        .children(changed_quote(comment, place, code_font, &p))
+        .child(field.key(WORDS).w_full())
+        .child(
+            row()
+                .w_full()
+                .justify_end()
+                .gap(INLINE_GAP)
+                .child(cancel.build(k).key("comment-cancel"))
+                .child(keep.build(k).key("comment-keep")),
+        )
+}
+
+/// A saved comment card, either inline in a diff/document or listed in the bottom bar.
+pub fn comment_card(
+    comment: &Comment,
+    place: Option<&Place>,
+    listed: bool,
+    code_font: TextStyle,
+    actions: &CommentActions,
+    k: &Kit,
+) -> El {
+    let p = k.ext::<Palette>();
+    let number = comment.id;
+    let kind = if listed { "listed" } else { "shown" };
+    let name = |what: &str| format!("{kind}-{what}-{number}");
+    let location = comment.location_label(place, listed);
+    let sent = (!comment.is_unsent()).then(|| text("Sent").font(TEXT_XS).color(p.muted_foreground).key(name("sent")));
+    let edit_fn = actions.edit.clone();
+    let edits = icon_button(&icons::SQUARE_PEN, "Edit", false)
+        .on_press(move |app: &mut App, tx: &mut Tx| (edit_fn)(app, number, tx));
+    let remove_fn = actions.remove.clone();
+    let removes = icon_button(&icons::X, "Remove", false).on_press(move |app: &mut App| (remove_fn)(app, number));
+    let about = text(location.as_str())
+        .font(TEXT_XS)
+        .color(p.muted_foreground)
+        .key(name("lines"));
+    let head = row()
+        .w_full()
+        .gap(INLINE_GAP_TIGHT)
+        .center_y()
+        .child(about.truncate().grow(1.0).shrink().min_w(0.0))
+        .children(sent)
+        .child(edits.build(k).key(name("edit")))
+        .child(removes.build(k).key(name("remove")));
+    let drawn = card(&p)
+        .key(name("comment"))
+        .w_full()
+        .child(head)
+        .children(changed_quote(comment, place, code_font, &p))
+        .child(
+            text(comment.text.as_str())
+                .font(TEXT_SM)
+                .color(p.foreground)
+                .wrap()
+                .w_full(),
+        );
+    if !listed {
+        return readable(drawn).preserve_focus_on_press(false);
+    }
+    let open_fn = actions.open.clone();
+    drawn
+        .label(format!("{location}: {}", comment.text))
+        .focusable(true)
+        .hover_fill(p.accent)
+        .on_press(move |app: &mut App, tx: &mut Tx| (open_fn)(app, number, tx))
+}
+
+/// The bottom bar shared by Changes, Pull Requests, and Markdown documents.
+pub fn bar(view: &CommentBar<'_>, k: &Kit, p: &Palette) -> Option<El> {
+    let comments = view.review.map_or(&[][..], |review| review.comments.as_slice());
+    let writing = view
+        .review
+        .and_then(|review| review.writing.as_ref())
+        .filter(|_| view.away_writing);
+    if comments.is_empty() && writing.is_none() {
+        return None;
+    }
+    let unsent = comments.iter().filter(|comment| comment.is_unsent()).count();
+    let has_writing = view.review.is_some_and(|review| review.writing.is_some());
+    let idle = (unsent == 0 && !has_writing) || view.is_sending || view.agent.is_none();
+    let list = view.state.unfolded.then(|| {
+        col()
+            .key("comments-list")
+            .w_full()
+            .max_h(MAX_LIST)
+            .scroll(ScrollSpec { stick_bottom: false })
+            .gap(INLINE_GAP_TIGHT)
+            .children(comments.iter().map(|comment| {
+                comment_card(
+                    comment,
+                    view.places.get(&comment.id),
+                    true,
+                    view.code_font,
+                    view.actions,
+                    k,
+                )
+            }))
+    });
+    let foot = (!comments.is_empty()).then(|| {
+        let folds_label = match unsent {
+            0 => format!("{} sent", plural(comments.len())),
+            count => plural(count),
+        };
+        let folds_text = folds_label.clone();
+        let toggle_list = view.actions.toggle_list.clone();
+        let folds = Button::new(folds_label)
+            .variant(ButtonVariant::GhostMuted)
+            .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+            .label_with(move |font, ink| text(folds_text).font(font).color(ink).truncate().shrink().min_w(0.0))
+            .on_press(move |app: &mut App| (toggle_list)(app))
+            .build(k)
+            .key("comments")
+            .shrink()
+            .min_w(0.0);
+        let send_fn = view.actions.send.clone();
+        let send = pill("Send", true)
+            .disabled(idle)
+            .on_press(move |app: &mut App| (send_fn)(app));
+        let right = row()
+            .shrink()
+            .min_w(0.0)
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(agent_button(view, k))
+            .child(send.build(k).key("comments-send"));
+        row()
+            .w_full()
+            .gap(INLINE_GAP)
+            .justify_between()
+            .center_y()
+            .child(folds)
+            .child(right)
+    });
+    Some(
+        col()
+            .key(BAR)
+            .w_full()
+            .gap(INLINE_GAP_TIGHT)
+            .px(EDGE)
+            .py(INLINE_GAP_TIGHT)
+            .border_sides([BORDER_LINE, 0.0, 0.0, 0.0], p.border)
+            .children(writing.map(|comment| {
+                editor(
+                    comment,
+                    view.places.get(&comment.id),
+                    &view.state.words,
+                    view.code_font,
+                    view.actions,
+                    k,
+                )
+            }))
+            .children(list)
+            .children(foot),
+    )
+}
+
+/// The name of a session, and its machine when another one of the project has the same name.
+pub fn agent_name(sessions: &[Session], state: &Watched, session: &Session) -> (String, Option<String>) {
+    let title = |session: &Session| match session.session.title.as_str() {
+        "" => session.id().to_string(),
+        title => title.to_string(),
+    };
+    let own = title(session);
+    let same = sessions.iter().filter(|other| title(other) == own).count();
+    let machine = (same > 1).then(|| {
+        let place = environment_place(state, session.environment_id());
+        place.label.unwrap_or_else(|| HERE.into())
+    });
+    (own, machine)
+}
+
+/// Builds menu items for all live sessions of the project.
+pub fn agent_options(
+    sessions: &[Session],
+    state: &Watched,
+    chosen: Option<&RowId>,
+    open: Option<&RowId>,
+    now_ms: i64,
+) -> Vec<AgentOption> {
+    sessions
+        .iter()
+        .map(|session| {
+            let key = session.key();
+            let (name, machine) = agent_name(sessions, state, session);
+            let hint = machine.map(|machine| {
+                let active = ago(session.active_at() as i64, now_ms);
+                let open = if open == Some(&key) { " · Open" } else { "" };
+                format!("{machine} · Active {active}{open}")
+            });
+            AgentOption {
+                is_chosen: chosen == Some(&key),
+                widget: session.widget(),
+                harness: session.session.harness.clone(),
+                key,
+                name,
+                hint,
+            }
+        })
+        .collect()
+}
+
+fn agent_button(view: &CommentBar<'_>, k: &Kit) -> El {
+    let (name, machine) = view.agent.clone().unwrap_or_else(|| ("Choose an agent".into(), None));
+    let said = [Some(name.as_str()), machine.as_deref()];
+    let said: Vec<&str> = said.into_iter().flatten().collect();
+    let words = said.join(" · ");
+    let button = Button::new(words.clone())
+        .variant(ButtonVariant::GhostMuted)
+        .trailing_with(|ink| icon(&icons::CHEVRON_DOWN, SIZE_ICON_SM).color(ink))
+        .label_with(move |font, ink| text(words).font(font).color(ink).truncate().shrink().min_w(0.0))
+        .build(k)
+        .key("comments-agent")
+        .label(format!("Send to: {}", said.join(", ")))
+        .shrink()
+        .min_w(0.0)
+        .max_w(MAX_AGENT);
+    let toggle_agents = view.actions.toggle_agents.clone();
+    Menu::new(view.menu_key)
+        .trigger(button)
+        .open(view.state.agents.is_open())
+        .on_toggle(move |app: &mut App| (toggle_agents)(app))
+        .build_trigger(k)
+        .shrink()
+        .min_w(0.0)
+}
+
+/// Renders the open recipient agent menu overlay.
+pub fn agents_menu(
+    menu_key: &str,
+    state: &MenuState,
+    open_mut: impl Fn(&mut App) -> &mut MenuState + 'static,
+    options: Vec<AgentOption>,
+    choose: impl Fn(&mut App, RowId) + Clone + 'static,
+    cx: &mut Cx<App>,
+    over: &mut Vec<El>,
+) {
+    if !state.is_open() {
+        return;
+    }
+    let k = cx.kit();
+    let mut menu = Menu::new(menu_key).min_width(SIZE_POPOVER).max_width(SIZE_POPOVER);
+    for option in options {
+        let key = option.key;
+        let choose = choose.clone();
+        let item = MenuItem::new(option.name)
+            .key(format!("agent-{}", option.widget))
+            .lead(tile(row_of(&option.harness), SIZE_ICON, None, &k))
+            .checked(option.is_chosen)
+            .on_select(move |app: &mut App| choose(app, key.clone()));
+        menu = menu.item(match option.hint {
+            Some(hint) => item.description(hint),
+            None => item,
+        });
+    }
+    menu.open_state(state, open_mut).build_overlay(&for_menu(&k), over);
+}

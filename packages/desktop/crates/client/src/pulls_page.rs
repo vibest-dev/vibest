@@ -4,6 +4,8 @@
 //! What the PRs page is about: the pull requests of the project on GitHub, the open one, and what GitHub said of them. It
 //! is asked once a minute while the page is on screen.
 
+mod comments;
+
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Arc;
@@ -732,13 +734,23 @@ impl PullsPage {
         self.acting.insert(url, Acting { act, failed, job });
     }
 
-    /// The session that works on the branch of the open pull request; None for one from a fork.
-    pub fn worker<'a>(&self, store: &'a Store, errand: &Errand) -> Option<&'a Session> {
+    /// The session that works on a branch of the open pull request's repository.
+    pub fn branch_worker<'a>(&self, store: &'a Store, branch: &str) -> Option<&'a Session> {
+        if branch.is_empty() {
+            return None;
+        }
         let page = self.page()?;
-        let mut trees = page.worktrees.iter();
-        let tree = trees.find(|tree| errand.branch.is_some() && tree.branch == errand.branch)?;
+        let tree = page
+            .worktrees
+            .iter()
+            .find(|tree| tree.branch.as_deref() == Some(branch))?;
         let folders: Vec<&str> = page.worktrees.iter().map(|tree| tree.path.as_str()).collect();
         store.worker(&store.project_place()?.place.environment_id, &folders, &tree.path)
+    }
+
+    /// The session that works on the branch of the open pull request; None for one from a fork.
+    pub fn worker<'a>(&self, store: &'a Store, errand: &Errand) -> Option<&'a Session> {
+        self.branch_worker(store, errand.branch.as_deref()?)
     }
 
     /// Asks at once for the open pull request, also for a diff that GitHub did not give.

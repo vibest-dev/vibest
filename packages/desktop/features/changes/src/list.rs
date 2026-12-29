@@ -8,7 +8,7 @@ use std::rc::Rc;
 use rune::{El, GrowthSpec, ScrollSpec, col, icon, row, text};
 use rune_kit::Kit;
 use vibest_client::changes_page::ChangesPage;
-use vibest_client::store::STORE;
+use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
 use vibest_state::changes::{ChangedFile, FileGroup, GroupKind, Selection};
 use vibest_ui::changed::{line_counts, status_letter};
@@ -85,7 +85,7 @@ pub fn view(changes: &Changes, rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
             count,
             LIST_ROW_HEIGHT,
             move |_: &App, at| keys[at].key().into(),
-            move |app: &App, at| draw(&app[&CHANGES], &rows[at], alone, &k),
+            move |app: &App, at| draw(&app[&CHANGES], &app[&STORE], &rows[at], alone, &k),
         )
         .whole_rows();
     let list = col()
@@ -99,7 +99,7 @@ pub fn view(changes: &Changes, rows: Vec<Row>, alone: bool, k: &Rc<Kit>) -> El {
     bars.scroll_bar(remember(list, read.as_str(), LIST))
 }
 
-fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
+fn draw(changes: &Changes, store: &Store, row: &Row, alone: bool, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let read = changes.page.read();
     let drawn = match row {
@@ -109,7 +109,7 @@ fn draw(changes: &Changes, row: &Row, alone: bool, k: &Kit) -> El {
         }
         Row::File(selection) => {
             let drawn = read.and_then(|read| read.file(selection));
-            drawn.map(|drawn| file(selection, drawn, &changes.page, alone, &p))
+            drawn.map(|drawn| file(selection, drawn, &changes.page, store, alone, &p))
         }
         Row::NoBase => Some(list_line().child(text(NO_BASE).font(TEXT_SM).color(p.muted_foreground).truncate())),
     };
@@ -159,7 +159,7 @@ fn heading(group: &FileGroup, changes: &Changes, p: &Palette) -> El {
         })
 }
 
-fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bool, p: &Palette) -> El {
+fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, store: &Store, alone: bool, p: &Palette) -> El {
     let is_open = page.open() == Some(selection);
     let toggles = |selection: &Selection| {
         let selection = selection.clone();
@@ -178,7 +178,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
             }
         }
     };
-    let count = page.comments_on(selection);
+    let count = page.comments_on(store, selection);
     let comments = (count > 0).then(|| {
         row()
             .center_y()
@@ -186,7 +186,7 @@ fn file(selection: &Selection, file: &ChangedFile, page: &ChangesPage, alone: bo
             .child(icon(&icons::SQUARE_PEN, SIZE_ICON_SM).color(p.muted_foreground))
             .child(text(count.to_string()).font(TEXT_XS).color(p.muted_foreground))
     });
-    let seen = page.is_seen(selection).then(|| {
+    let seen = page.is_seen(store, selection).then(|| {
         let seen = icon(&icons::CHECK, SIZE_ICON_SM).color(p.muted_foreground);
         seen.key(format!("seen-{:?}-{}", selection.group, selection.path))
     });

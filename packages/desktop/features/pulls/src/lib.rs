@@ -6,11 +6,15 @@
 #![forbid(unsafe_code)]
 
 mod card;
+mod comments;
 mod diff;
 mod filter;
 mod list;
 mod next;
 mod page;
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use rune::{Color, Cx, El, TextEdit, Tx, col, text};
 use rune_kit::diff::{DiffState, parse};
@@ -20,10 +24,12 @@ use vibest_client::panel_pages::{PageId, Pages};
 use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, shows_pulls, watch_for};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::comments::{Line, Place, shown_lines, split_file_patches};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{PullRow, is_no_failure};
 use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, drawn_width, keeps_on_double, narrow_list};
+use vibest_ui::comments::CommentBox;
 use vibest_ui::messages;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::unread_tone;
@@ -41,6 +47,14 @@ pub(crate) struct Pulls {
     /// The diff of the open pull request, and the text it is made of.
     diff: DiffState,
     patch: String,
+    file_patches: Vec<(String, String)>,
+    file_lines: Rc<Vec<HashSet<Line>>>,
+    places: HashMap<u64, Place>,
+    comments: CommentBox,
+    comments_key: String,
+    reveal: Option<u64>,
+    review_turn: u64,
+    sent_turn: u64,
     list_width: ListWidth,
     /// Cached watch mode per store version so idle ticks do not rebuild Overview's review rows.
     watch: Option<(u64, PullsWatch)>,
@@ -54,6 +68,14 @@ impl Default for Pulls {
             filter: MenuState::default(),
             diff: DiffState::default(),
             patch: String::new(),
+            file_patches: vec![],
+            file_lines: Rc::new(vec![]),
+            places: HashMap::new(),
+            comments: CommentBox::default(),
+            comments_key: String::new(),
+            reveal: None,
+            review_turn: 0,
+            sent_turn: 0,
             list_width: ListWidth::of(SIZE_LIST),
             watch: None,
         }
@@ -66,7 +88,8 @@ pub fn register(app: &mut Builder) {
     app.slot(&PULLS)
         .on_poll(poll)
         .layer(Layer::Menu, filter::menu)
-        .layer(Layer::Menu, card::view);
+        .layer(Layer::Menu, card::view)
+        .layer(Layer::Menu, comments::agents);
 }
 
 /// Lets the page follow the store. The search and the diff on screen follow the page.
@@ -79,9 +102,28 @@ fn with_page<T>(app: &mut App, id: PageId, change: impl FnOnce(&mut PullsPage, &
         Some(Patch::Read(patch)) => patch.as_str(),
         _ => "",
     };
-    if pulls.patch != patch {
-        pulls.diff.set_files(parse(patch));
+    let patch_changed = pulls.patch != patch;
+    if patch_changed {
+        let files = parse(patch);
+        let split = split_file_patches(patch);
+        let mut file_patches = Vec::with_capacity(files.len());
+        let mut file_lines = Vec::with_capacity(files.len());
+        for file in &files {
+            let path = file.path().to_string();
+            let section = split
+                .iter()
+                .find(|(each, _)| *each == path)
+                .map_or("", |(_, section)| *section);
+            file_lines.push(shown_lines(section));
+            file_patches.push((path, section.to_string()));
+        }
+        pulls.diff.set_files(files);
+        pulls.file_patches = file_patches;
+        pulls.file_lines = Rc::new(file_lines);
         pulls.patch = patch.into();
+    }
+    if patch_changed {
+        comments::sync(app, id);
     }
     said
 }
@@ -127,6 +169,7 @@ fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             }
             changed = true;
         }
+        changed |= comments::poll(app, id, tx);
     }
     changed
 }
@@ -152,23 +195,15 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
         }
         (Some(_), Some(pull)) if !is_tab => room()
             .key("prs-kept")
-            .px(EDGE)
-            .pb(EDGE)
             .child(page::view(app, cx, id, pull, None, &k, &p)),
         (Some((_, github)), Some(pull)) => {
             if narrow_list(cx, "prs") {
-                room().key("prs-narrow").px(EDGE).pb(EDGE).child(page::view(
-                    app,
-                    cx,
-                    id,
-                    pull,
-                    Some(PageEdge::Back),
-                    &k,
-                    &p,
-                ))
+                room()
+                    .key("prs-narrow")
+                    .child(page::view(app, cx, id, pull, Some(PageEdge::Back), &k, &p))
             } else {
                 let list_shown = app[&STORE].panel().lists.list_shown(PanelTab::Prs);
-                let detail = room().px(EDGE).pb(EDGE).child(page::view(
+                let detail = room().child(page::view(
                     app,
                     cx,
                     id,

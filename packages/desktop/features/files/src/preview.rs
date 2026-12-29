@@ -6,11 +6,14 @@
 use std::ops::{Range, RangeInclusive};
 
 use rune::text::advance;
-use rune::{Color, Cx, El, Image, LineFill, ScrollSpec, TextEdit, TextHighlight, TextStyle, Tx, col, text};
+use rune::{
+    Color, Cx, El, Image, LineFill, ScrollSpec, SelectionChange, TextEdit, TextHighlight, TextStyle, Tx, col, text,
+};
 use rune_kit::Kit;
 use rune_kit::code_editor::{
     CodeEditor, CodeLayoutHandle, FoldRange, SourceAnchor, byte_to_line_col, line_col_to_byte, toggle_fold,
 };
+use rune_kit::markdown::Rendered;
 use vibest_client::content_search::Search;
 use vibest_client::files_page::FilesPage;
 use vibest_client::preview::Content;
@@ -20,6 +23,7 @@ use vibest_kernel::App;
 use vibest_state::content_search::Matches;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
 use vibest_ui::changed::code_font;
+use vibest_ui::comments::markdown::{doc_highlights, insert_doc_notes};
 use vibest_ui::motion::{at_once, until_turned};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::picture;
@@ -28,6 +32,7 @@ use vibest_ui::style::{EDGE, SIZE_ICON_SM, SPACING_1, SPACING_2, SPACING_4, TEXT
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
+use crate::comments;
 use crate::find::{self, Find};
 use crate::{PAGE, PageId};
 
@@ -44,6 +49,7 @@ pub struct Shown {
     version: u64,
     pub(crate) file: Option<PanelFile>,
     pub(crate) code: TextEdit,
+    pub(crate) rendered: Rendered,
     folds: Vec<FoldRange>,
     layout: CodeLayoutHandle,
     pub(crate) image: Option<Image>,
@@ -93,6 +99,13 @@ impl Shown {
         }
         self.version = page.preview().version();
         self.image = image;
+        self.rendered = match page.preview().content() {
+            Content::Text {
+                document: Some(document),
+                ..
+            } => Rendered::new(document),
+            _ => Rendered::default(),
+        };
         if let Content::Text { text, .. } = page.preview().content() {
             let mut folds = folds(text);
             for fold in &mut folds {
@@ -176,7 +189,7 @@ pub fn editor_line(app: &App, cx: &Cx<App>, id: PageId) -> Option<usize> {
 }
 
 /// Whether the file is shown as code.
-fn is_code(app: &App, id: PageId) -> bool {
+pub(crate) fn is_code(app: &App, id: PageId) -> bool {
     match app[&PAGE][id].page.preview().content() {
         Content::Text { document, .. } => document.is_none() || app[&PAGE].place(&app[&STORE], id).options.md_source,
         _ => false,
@@ -238,10 +251,12 @@ pub fn view(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El
     let bar = (find.is_open && is_code(app, id)).then(|| find::view(id, find, k, p));
     col()
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .shrink()
         .min_h(0.0)
         .children(bar)
         .child(part().key(id.key(ROOM)).child(sheet))
+        .children(comments::bar(app, id, k, p))
 }
 
 fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El {
@@ -261,15 +276,25 @@ fn content(app: &App, id: PageId, cx: &mut Cx<App>, k: &Kit, p: &Palette) -> El 
             document: Some(document),
             ..
         } if !is_code(app, id) => {
-            let path = files.page.file().map_or("", |file| file.path.as_str());
-            let words = markdown(app, &format!("file-{path}"), document, k)
+            let md_key = format!("md-{}", files.preview.sheet());
+            let review = files.page.review_key().and_then(|key| app[&STORE].review(&key));
+            let words = markdown(app, &md_key, document, k)
+                .highlights(doc_highlights(review, &files.places, p))
                 .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| follow(app, id, link, tx));
+            let mut built = words.build(k);
+            let (notes, _) = comments::notes(app, id, document, k);
+            insert_doc_notes(&mut built, notes);
+            let md_key_sel = md_key.clone();
+            let doc_el =
+                selectable(built).on_selection_change(move |app: &mut App, change: &SelectionChange, tx: &mut Tx| {
+                    comments::on_selection(app, id, &md_key_sel, change, tx);
+                });
             let page = col()
                 .w_full()
                 .h_full()
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(selectable(words.build(k)));
+                .child(doc_el);
             k.scroll_bar(vibest_ui::reading::remember(
                 page,
                 "files",
