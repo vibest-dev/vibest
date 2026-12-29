@@ -8,11 +8,13 @@ import {
   durationText,
   fenced,
   type HubAutomation,
+  lastRunText,
   nextRun,
   outputOf,
   recipientOf,
   runCounts,
   sessionToOpen,
+  STATUS_TEXT,
   targetText,
   triggerLabel,
   triggerWithZone,
@@ -132,6 +134,15 @@ describe("automation detail text", () => {
   it("counts successful runs, and failures in a row while there are any", () => {
     expect(runCounts(automation({ failures: 1 }))).toBe("0 successful runs · 1 failure in a row")
     expect(runCounts(automation({ runCount: 1 }))).toBe("1 successful run")
+  })
+
+  it("uses Finished for done status and plain words for last run outcomes", () => {
+    expect(STATUS_TEXT.get("done")).toBe("Finished")
+    expect(lastRunText(automation({}), 1000)).toBe("Hasn't run yet")
+    expect(lastRunText(automation({ lastRunAt: 1000, lastOutcome: "fired" }), 1000)).toBe("Ran now")
+    expect(lastRunText(automation({ lastRunAt: 0, lastOutcome: "late" }), 3 * MINUTE)).toBe("Ran 3m ago · late")
+    expect(lastRunText(automation({ lastRunAt: 1000, lastOutcome: "failed" }), 1000)).toBe("now · failed")
+    expect(lastRunText(automation({ lastRunAt: 1000, lastOutcome: "skipped" }), 1000)).toBe("now · skipped")
   })
 
   const creator: Creator = { name: "Triage bugs", opens: null }

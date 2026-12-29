@@ -83,10 +83,7 @@ const PAGE_COPY = new Map<HubPage, PageCopy>([
       description: "Decisions, reviews and blockers your agents are waiting on, in every project.",
     },
   ],
-  [
-    "automation",
-    { title: "Automation", description: "Scheduled and event-driven runs your agents set up, in every project." },
-  ],
+  ["automation", { title: "Automation", description: "Scheduled and event-driven runs in every project." }],
 ])
 
 const STEP_VERB = new Map<AutomationStep, string>([
@@ -549,7 +546,7 @@ export default class Hub extends View {
     if (data.automations.length === 0) {
       return {
         open: null,
-        elements: [emptyState(t, "hub-quiet", "No automations yet.", "Agents create them with vibest automation.")],
+        elements: [emptyState(t, "hub-quiet", "No automations yet.", "Create one with vibest automation.")],
       }
     }
 

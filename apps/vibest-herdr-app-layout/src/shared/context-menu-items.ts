@@ -281,22 +281,19 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
   }
 
   if (soleSession !== null) {
-    const changes: ContextMenuItem[] = [
+    const sessionChanges: ContextMenuItem[] = [
       renameSessionItem(group.key, soleSession.key, soleSession.title, true),
       ...(soleSession.terminal === null ? [] : [pinItem(soleSession.terminal)]),
-      colorItem,
-      ...location,
     ]
 
     const more = sessionMoreItems(soleSession.environmentId, soleSession.sessionId, soleSession.running)
 
-    const ends: ContextMenuItem[] = [
+    const sessionEnds: ContextMenuItem[] = [
       archiveSessionItem(soleSession.environmentId, soleSession.sessionId, true),
       ...(soleSession.closable ? [closeSessionItem(group.key, soleSession.key)] : []),
-      archiveProject,
     ]
 
-    return joinGroups([changes, more, ends])
+    return joinGroups([sessionChanges, more, sessionEnds, [colorItem, ...location], [archiveProject]])
   }
 
   const start: ContextMenuItem[] = [
