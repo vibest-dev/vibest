@@ -2,16 +2,13 @@
 //! has a button that copies it. What is pressed is none of it: names of buttons, tabs, rows and headings stay as they are.
 
 use rune::el::ElFlags;
-use rune::memo::{cached, digest};
+use rune::memo::{cached, digest, layout_with};
 use rune::{El, KeyEvent, Tx, col, row};
 use rune_kit::{Kit, Markdown};
 use vibest_kernel::App;
 
 use crate::feedback::{copies, last_copied};
-use crate::style::{BUTTON_ICON_XS_SIZE, INLINE_GAP, markdown_look};
-
-/// The room that the button takes from the lines of a block of code, so that it lies over none of them.
-const CORNER: f32 = BUTTON_ICON_XS_SIZE + 2.0 * INLINE_GAP;
+use crate::style::{BUTTON_ICON_XS_ROUNDED, INLINE_GAP, markdown_look};
 
 /// A text or drawn Markdown that can be selected. The keyboard stays where it is: a field that gets it back would take
 /// the selection away.
@@ -68,10 +65,18 @@ pub fn copy_selected(_: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 /// Markdown as it stands everywhere. `name` is its key, and its blocks of code go by it.
 pub fn markdown(app: &App, name: &str, words: &str, k: &Kit) -> Markdown {
     let copied = last_copied(app).filter(|copied| copied.starts_with(name));
+    let mut style = markdown_look(k);
+    if words.contains('|')
+        && let Some(width) = layout_with(name, width_of).filter(|&width| width > 0.0)
+    {
+        style = style.text_width(width);
+    }
     let drawn = Markdown::new(words)
         .key(name)
-        .style(markdown_look(k))
+        .style(style)
         .selectable(true)
+        .scroll_wide(true)
+        .wrap_anywhere(true)
         .on_link_tx(|_: &mut App, url: &str, tx: &mut Tx| drop(tx.open_url(url)))
         .code_frame_key((copied.clone(), k.dark));
     let (code, last, kit) = (format!("{name}-code"), copied.clone(), k.clone());
@@ -102,8 +107,12 @@ fn has_patch(words: &str) -> bool {
     })
 }
 
-/// A block of code with its button in the upper right corner, which shows while the pointer is on the block. Its lines
-/// end before that corner. The button and the code it copies are kept until one of them changes.
+fn width_of(rect: [f32; 4]) -> f32 {
+    rect[2].floor()
+}
+
+/// A block of code with its button in the upper right corner, which shows while the pointer is on the block. The button
+/// and the code it copies are kept until one of them changes.
 fn with_copy(card: El, name: &str, last_copied: Option<&str>, code: &str, k: &Kit) -> El {
     let is_copied = last_copied == Some(name);
     let kept = digest(&("copy-code", name, is_copied, k.dark, k.c.icon_base, k.c.bg_base, code));
@@ -111,12 +120,15 @@ fn with_copy(card: El, name: &str, last_copied: Option<&str>, code: &str, k: &Ki
         let code = code.trim_end_matches(['\n', '\r']);
         copies(last_copied, name, "Copy code", code.into(), k)
     });
-    let corner = row().pin(None, Some(INLINE_GAP), Some(INLINE_GAP), None);
+    let corner = row()
+        .pin(None, Some(INLINE_GAP), Some(INLINE_GAP), None)
+        .radius(BUTTON_ICON_XS_ROUNDED)
+        .fill(k.c.layer_01);
     col()
         .key(format!("{name}-frame"))
         .w_full()
         .hover_group()
-        .child(card.pr(CORNER))
+        .child(card)
         .child(corner.group_opacity(0.0, 1.0).child(copy))
 }
 

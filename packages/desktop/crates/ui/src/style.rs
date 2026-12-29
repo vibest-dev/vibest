@@ -2,7 +2,7 @@
 //! which is generated from DESIGN.md at the root of the repository. The zoom changes all of them.
 
 use rune::TextStyle;
-use rune_kit::{Kit, MarkdownStyle};
+use rune_kit::{Kit, MarkdownStyle, ScrollBarStyle, TableShrink};
 
 pub use crate::tokens::*;
 
@@ -27,11 +27,15 @@ pub const TEXT_SM_SEMIBOLD: TextStyle = TextStyle {
 /// heavy to read, Chinese most of all.
 pub fn markdown_look(k: &Kit) -> MarkdownStyle {
     let weight = TEXT_BASE_SEMIBOLD.weight;
+    let bar = ScrollBarStyle::from_kit(k).thumb_only().always_visible();
     let look = MarkdownStyle::from_kit(k)
         .strong_weight(weight)
         .body_font(TEXT_SM_PROSE)
         .code_block_font(TEXT_SM_MONO)
         .inline_code_font(TEXT_SM_MONO.size / TEXT_SM_PROSE.size, TEXT_SM_MONO.weight)
+        .code_scroll_bar(bar)
+        .table_shrink(TableShrink::Optimal)
+        .table_scroll_bar(k.c.border_base, k.c.border_strong)
         .heading_font(1, TEXT_BASE_SEMIBOLD);
     let small = TextStyle {
         weight,

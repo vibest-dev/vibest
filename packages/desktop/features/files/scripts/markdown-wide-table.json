@@ -1,0 +1,88 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "f\u0000README.md\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "f\u0000README.md\u0000"
+    },
+    {
+      "words": ["files", "/work/README.md"],
+      "stdout": "# Model Comparison\n\n| 模型 | 中文能力 | 代码质量 | 响应速度 | 上下文 | 价格 | 适用场景 | 推荐命令 |\n| --- | --- | --- | ---: | ---: | ---: | --- | --- |\n| 模型甲 | 中文能力强 | 优秀 | 14ms | 200k | 低 | 长文档阅读与审阅 | `vibest run --agent review --table-check` |\n| 模型乙 | 中文能力 | 良好 | 22ms | 128k | 中 | 日常编码与排查 | `vibest send --steer session-id -- check` |\n| 模型丙 | 完整支持 | 稳定 | 31ms | 64k | 高 | 复杂架构与诊断 | `gh pr view --json body,reviews --jq '.body'` |\n\n```rust\nlet summary = format!(\"wide code line inside files preview stays scrollable without clipping right border or copy button {value:?}\");\n```\n\nLine 1 below the table.\n\nLine 2 below the table.\n\nLine 3 below the table.\n\nLine 4 below the table.\n\nLine 5 below the table.\n\nLine 6 below the table.\n\nLine 7 below the table.\n\nLine 8 below the table.\n\nLine 9 below the table.\n\nLine 10 below the table.\n\nLine 11 below the table.\n\nLine 12 below the table.\n\nLine 13 below the table.\n\nLine 14 below the table.\n\nLine 15 below the table.\n\nLine 16 below the table.\n\nLine 17 below the table.\n\nLine 18 below the table.\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": ""
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "README.md\u0000"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-h/cards"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-item2",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "README.md",
+      "wait_s": 2
+    },
+    {
+      "t": 2.2,
+      "type": "wheel",
+      "key": "scroll",
+      "dx": 0,
+      "dy": -2400,
+      "shift": true,
+      "precise": false,
+      "wait_s": 2
+    },
+    {
+      "t": 2.4,
+      "type": "move",
+      "key": "scroll"
+    },
+    {
+      "t": 3.0,
+      "type": "wheel",
+      "key": "scroll",
+      "dx": 0,
+      "dy": -600
+    }
+  ],
+  "frames": {
+    "2.7": [
+      "any(.elements[]; .key == \"file-document\")",
+      "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | first(.elements[] | select(.key == \"file-document\") | .rect) as $doc | $vp[0] >= $doc[0] and $vp[0] + $vp[2] <= $doc[0] + $doc[2] + 1",
+      "first(.elements[] | select((.text // \"\") == \"中文能力强\") | .rect[3]) < 32",
+      "first(.elements[] | select(.key == \"scroll\") | .rect) as $vp | first(.elements[] | select((.text // \"\") == \"模型甲\") | .rect) as $first | first(.elements[] | select((.text // \"\") | contains(\"vibest run --agent review --table-check\")) | .rect) as $last | $last[0] >= $vp[0] - 1 and $last[0] + $last[2] <= $vp[0] + $vp[2] + 1 and $first[0] < $vp[0]",
+      "first(.elements[] | select((.text // \"\") == \"Model Comparison\") | .rect) as $h | first(.elements[] | select(.key == \"file-document\") | .rect) as $doc | $h[0] >= $doc[0] and $h[0] <= $doc[0] + 32"
+    ]
+  },
+  "expect": [
+    "first(.elements[] | select((.text // \"\") == \"Model Comparison\") | .rect[1]) as $hy | first(.elements[] | select(.key == \"file-document\") | .rect[1]) as $dy | $hy < $dy"
+  ]
+}

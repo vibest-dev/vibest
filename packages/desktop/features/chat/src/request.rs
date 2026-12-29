@@ -579,7 +579,7 @@ impl Drawn<'_> {
                 let Some(row_id) = self.pane.row() else {
                     return head.into_iter().collect();
                 };
-                let lines = markdown(self.app, row_id, &name, edit, self.p.foreground, false, self.k).build(self.k);
+                let lines = markdown(self.app, row_id, &name, edit, false, self.k).build(self.k);
                 let lines = col().key(name).label("The edit").role("group").w_full().child(lines);
                 Some(if self.framed {
                     self.k
@@ -761,7 +761,7 @@ fn draw_plan(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .key("chat-plan-close"),
         );
     let Some(row_id) = pane.row() else { return };
-    let words = selectable(markdown(app, row_id, "plan", plan, p.foreground, false, &k).build(&k));
+    let words = selectable(markdown(app, row_id, "plan", plan, false, &k).build(&k));
     let words = col().w_full().px(SPACING_4).pb(SPACING_4).child(words);
     let words = col()
         .key("chat-plan-words")
