@@ -57,6 +57,8 @@ pub(crate) struct Metrics {
     pub thick: f32,
     pub strike: f32,
     pub strike_thick: f32,
+    /// The files of the font itself: regular, bold, and both in italics.
+    pub faces: [u64; 4],
 }
 
 impl Metrics {
@@ -75,6 +77,21 @@ impl Metrics {
             || Cell::usual(em),
             |face| Cell::measured(&face, em, font.line_height, font.cell_width),
         );
+        let faces = [
+            (font.weight, false),
+            (font.bold, false),
+            (font.weight, true),
+            (font.bold, true),
+        ];
+        let faces = faces.map(|(weight, italic)| {
+            let style = TextStyle {
+                weight,
+                italic,
+                ..style
+            };
+            let letters = rune::text::layout("M", &[], style, None);
+            letters.glyph_runs().next().map_or(0, |run| run.font().id())
+        });
         let width = cell.width / scale;
         let advance = rune::text::advance("MMMMMMMMMM", style) / 10.0;
         let metrics = Self {
@@ -87,6 +104,7 @@ impl Metrics {
             thick: cell.thick / scale,
             strike: cell.strike / scale,
             strike_thick: cell.strike_thick / scale,
+            faces,
         };
         Self {
             style: metrics.stand_on(metrics.style, metrics.baseline),

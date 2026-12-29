@@ -1,13 +1,16 @@
 // From https://github.com/anomalyco/opencode at 43d7c61db9fb730e2a723efa7477063361112b6d
 // (packages/desktop/features/terminal-surface/src/grid/rows.rs), MIT.
 // Changed by vibest: the rows of our engine, which hands out a row that did not change as the same `Arc`, so the last
-// frame is all there is to keep; fonts, icons and right-to-left rows are drawn as herdr-app draws them.
+// frame is all there is to keep; fonts, icons, underlines and right-to-left rows are drawn as herdr-app draws them
+// (src/terminal.rs in https://github.com/herdrdev/herdr-app at 51704c84ae953579165ea68210111b4cdb20f0fd, Apache-2.0).
 //! The rows of a terminal's screen, shaped once and drawn again while they stay the same.
 
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{Color, El, GridRow, LineCap, Shape, Span, TextStyle, row, text};
+use rune::text::MeasuredGlyphRun;
+use rune::{Color, GridRow, LineCap, Shape, Span, TextStyle};
+use ttf_parser::{Face, GlyphId};
 use vibest_terminal::bidi::{bidi_row, bidi_shaping_order};
 use vibest_terminal::vt::{Cell, Rgb, Underline};
 
@@ -117,11 +120,12 @@ pub(crate) fn grid_row(cells: &[Cell], metrics: &Metrics, right_to_left: bool) -
             if cell.wide {
                 columns = 2;
             }
-            style = if single.is_some_and(is_icon) {
-                icon_style(&text, style, metrics, cells.get(column + 1).is_none_or(blank))
-            } else {
-                fitting(&text, style, columns as f32 * cell_w, letters)
-            };
+            if letters > 1 {
+                let room = letters as f32 * cell_w;
+                style.tracking = (room - rune::text::advance(&text, style)) / letters as f32;
+            } else if !cell.wide {
+                style = borrowed(&text, style, metrics, cells.get(column + 1).is_none_or(blank));
+            }
             pinned.push((column, columns, text, style, color));
             line.extend(std::iter::repeat_n(' ', columns));
         }
@@ -247,83 +251,42 @@ fn is_icon(c: char) -> bool {
     matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{10FFFD}')
 }
 
-/// Chinese, Japanese and Korean, which take two cells a character.
-fn is_cjk(c: char) -> bool {
-    matches!(c,
-        '\u{2E80}'..='\u{303E}'
-        | '\u{3041}'..='\u{A4CF}'
-        | '\u{AC00}'..='\u{D7A3}'
-        | '\u{F900}'..='\u{FAFF}'
-        | '\u{FE30}'..='\u{FE6F}'
-        | '\u{FF01}'..='\u{FF60}'
-        | '\u{FFE0}'..='\u{FFE6}'
-        | '\u{20000}'..='\u{3FFFD}')
-}
-
-/// How much larger a Chinese, Japanese or Korean character gets at most. It is as wide as its size, and its two cells
-/// are 1.2 times that with Geist Mono: as wide as they are it would be too large beside Latin letters, and its lines would
-/// touch.
-const CJK_GROWS: f32 = 1.1;
-
-/// Makes a text of another font fit its cells: smaller when it is too wide, a Chinese one larger when it leaves room, and
-/// several letters spread over them.
-fn fitting(text: &str, mut style: TextStyle, room: f32, letters: usize) -> TextStyle {
-    let advance = rune::text::advance(text, style);
-    let scale = scale(text, advance, room);
-    style.size *= scale;
-    if letters > 1 {
-        style.tracking = (room - advance * scale) / letters as f32;
-    }
-    style
-}
-
-/// An emoji takes two cells too, and keeps its size.
-fn scale(text: &str, advance: f32, room: f32) -> f32 {
-    (room / advance).min(if text.starts_with(is_cjk) { CJK_GROWS } else { 1.0 })
-}
-
-/// A text as the grid sets it, for what is not in the grid: a Chinese character has the size and the cells it has there.
-pub(crate) fn line(words: &str, metrics: &Metrics, color: Color) -> El {
-    let stretch = |(words, style, width): (&str, TextStyle, f32)| {
-        let words = text(words.to_owned()).font(style).color(color);
-        words.w(width).shrink_by(0.0)
-    };
-    row().h(metrics.cell.1).children(stretches(words, metrics).map(stretch))
-}
-
-/// How wide [`line`] sets a text.
-pub(crate) fn width(words: &str, metrics: &Metrics) -> f32 {
-    stretches(words, metrics).map(|(_, _, width)| width).sum()
-}
-
-/// The stretches of Chinese characters and of others, each with its style and its width.
-fn stretches<'a>(mut rest: &'a str, metrics: &Metrics) -> impl Iterator<Item = (&'a str, TextStyle, f32)> {
-    std::iter::from_fn(move || {
-        let is_chinese = is_cjk(rest.chars().next()?);
-        let end = rest.find(|c| is_cjk(c) != is_chinese).unwrap_or(rest.len());
-        let (words, after) = rest.split_at(end);
-        rest = after;
-        if !is_chinese {
-            return Some((words, metrics.style, rune::text::advance(words, metrics.style)));
-        }
-        let letters = words.chars().count();
-        let room = 2.0 * letters as f32 * metrics.cell.0;
-        Some((words, fitting(words, metrics.style.tracking(0.0), room, letters), room))
-    })
-}
-
-/// An icon the terminal's own font does not have is drawn as large as its cell lets it, and larger when the next cell
-/// is free.
-// ponytail: it starts at the left of its cell, since the grid gives no way to move it into the middle.
-fn icon_style(text: &str, mut style: TextStyle, metrics: &Metrics, next_is_free: bool) -> TextStyle {
+/// A character in one cell that another font draws, because the terminal's own lacks it. An icon is as large as its cell
+/// lets it be, and larger when the next cell is free; anything else is smaller when it is wider than its cell.
+// ponytail: an icon starts at the left of its cell, since the grid gives no way to move it into the middle.
+fn borrowed(text: &str, mut style: TextStyle, metrics: &Metrics, next_is_free: bool) -> TextStyle {
     let (cell_w, cell_h) = metrics.cell;
-    let own = (rune::text::advance(text, style) + metrics.style.tracking - cell_w).abs() < 0.1;
-    if let Some(ink) = rune::text::ink(text, style).filter(|_| !own) {
-        let [_, _, w, h] = ink.bounds;
+    let letters = rune::text::layout(text, &[], style, None);
+    let Some(run) = letters
+        .glyph_runs()
+        .next()
+        .filter(|run| !metrics.faces.contains(&run.font().id()))
+    else {
+        return style;
+    };
+    if text.starts_with(is_icon) {
+        let Some([x0, y0, x1, y1]) = outline(run) else {
+            return style;
+        };
         let room = if next_is_free { 2.0 * 0.75 } else { 0.9 };
-        style.size *= (cell_w * room / w.max(1.0)).min(cell_h * 0.72 / h.max(1.0));
+        style.size = (cell_w * room / (x1 - x0)).min(cell_h * 0.72 / (y1 - y0));
+        return metrics.stand_on(style, (cell_h + (y0 + y1) * style.size) / 2.0);
     }
-    style
+    let width = letters.size().0;
+    if width <= cell_w {
+        return style;
+    }
+    style.size *= cell_w / width;
+    metrics.stand_on(style, metrics.baseline)
+}
+
+/// The edges of the first letter's outline, from the point it stands on, for a size of 1.
+fn outline(run: MeasuredGlyphRun<'_>) -> Option<[f32; 4]> {
+    let face = Face::parse(run.font_data(), run.font_index()).ok()?;
+    let letter = u16::try_from(run.glyphs().next()?.id).ok()?;
+    let edges = face.glyph_bounding_box(GlyphId(letter))?;
+    let edges = [edges.x_min, edges.y_min, edges.x_max, edges.y_max];
+    Some(edges.map(|units| f32::from(units) / f32::from(face.units_per_em())))
 }
 
 #[cfg(test)]
@@ -332,45 +295,16 @@ mod tests {
     use crate::metrics::Font;
 
     #[test]
-    fn a_character_of_another_font_fits_its_cells() {
-        // At size 14 two cells of Geist Mono are 17 wide, and a Chinese character 14.
-        assert_eq!(scale("中", 14.0, 17.0), 1.1);
-        assert_eq!(scale("中", 14.0, 15.0), 15.0 / 14.0, "never past its cells");
-        assert_eq!(scale("中", 14.0, 14.0), 1.0, "a font whose letters are half as wide");
-        assert_eq!(scale("中", 17.5, 17.0), 17.0 / 17.5);
-        for other in ["🙂", "\u{F07B}", "→"] {
-            assert_eq!(scale(other, 14.0, 17.0), 1.0, "only Chinese grows");
-            assert_eq!(scale(other, 17.5, 17.0), 17.0 / 17.5);
-        }
-    }
-
-    #[test]
-    fn a_chinese_word_has_one_size_in_the_grid_and_beside_it() {
+    fn a_wide_character_keeps_its_size() {
         let metrics = Metrics::new(&Font::default(), 2.0);
-        let cell = |text: &str, wide| Cell {
+        let wide = |text: &str| Cell {
             text: text.into(),
-            wide,
+            wide: true,
             ..Cell::default()
         };
-        let cells = [
-            cell("a", false),
-            cell("中", true),
-            Cell::default(),
-            cell("文", true),
-            Cell::default(),
-            cell("🙂", true),
-            Cell::default(),
-        ];
+        let cells = [wide("中"), Cell::default(), wide("🙂"), Cell::default()];
         let row = grid_row(&cells, &metrics, false);
-        let large = metrics.style.size * CJK_GROWS;
-        // The Latin letter is not a cell of its own.
         let sizes: Vec<f32> = row.cells.iter().map(|cell| cell.style().size).collect();
-        assert_eq!(sizes[..2], [large, large]);
-        assert!(sizes[2] <= metrics.style.size, "an emoji of two cells keeps its size");
-
-        let beside: Vec<_> = stretches("a中文", &metrics).collect();
-        assert_eq!(beside[0].1, metrics.style);
-        assert_eq!((beside[1].0, beside[1].1.size), ("中文", large));
-        assert_eq!(beside[1].2, 4.0 * metrics.cell.0, "two cells each");
+        assert_eq!(sizes, [metrics.style.size; 2]);
     }
 }
