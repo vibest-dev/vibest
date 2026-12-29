@@ -14,7 +14,7 @@ import {
   projectRoot,
   workspaceGit,
 } from "@vibest/core/project/create"
-import { locateOrFolder, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
+import { locateOrFolder, locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
 import { projectRemotes, rankedRemotes } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionStore } from "@vibest/core/session/store"
@@ -23,7 +23,7 @@ import { Git } from "@vibest/core/worktree/git"
 import { WorktreeLocation } from "@vibest/core/worktree/location"
 import { renderError } from "@vibest/schema/guided-error"
 import { Layout } from "@vibest/schema/layout"
-import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path, PlatformError } from "effect"
+import { ConfigProvider, Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path, PlatformError } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
@@ -570,6 +570,85 @@ layer(database(memorySqlOnly).pipe(Layer.provideMerge(files)))("a refused folder
 
       for (const path of [`${root}/nowhere`, `${root}/README.md`])
         assert.strictEqual(yield* refusal(path, noRepository), `NotInRepository: There is no folder ${path}`)
+    }),
+  )
+
+  it.effect("does not read or run git in subfolders of a folder that is no project", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const projects = yield* ProjectStore.Service
+      const root = yield* fs.realPath(yield* tempDirectory("vibest-no-scan-"))
+      const home = `${root}/home`
+      const parent = `${root}/workspace`
+
+      for (const folder of [
+        `${home}/Desktop`,
+        `${home}/Documents`,
+        `${home}/Downloads`,
+        `${home}/shop/.git`,
+        `${parent}/Documents`,
+        `${parent}/shop/.git`,
+      ])
+        yield* fs.makeDirectory(folder, { recursive: true })
+
+      const forbidden = [
+        `${home}/Desktop`,
+        `${home}/Documents`,
+        `${home}/Downloads`,
+        `${home}/shop`,
+        `${parent}/Documents`,
+        `${parent}/shop`,
+      ]
+
+      const touched: Array<string> = []
+
+      const record = (p: string) => {
+        if (forbidden.some((prefix) => p === prefix || p.startsWith(`${prefix}/`))) touched.push(p)
+      }
+
+      const guardedFs: FileSystem.FileSystem = {
+        ...fs,
+        readDirectory: (p, options) => {
+          record(p)
+
+          return fs.readDirectory(p, options)
+        },
+        stat: (p) => {
+          record(p)
+
+          return fs.stat(p)
+        },
+        exists: (p) => {
+          record(p)
+
+          return fs.exists(p)
+        },
+      }
+
+      const fake = FakeSpawner.make(() => ({
+        exitCode: 128,
+        stderr: "fatal: not a git repository (or any of the parent directories): .git",
+      }))
+
+      const run = <A, E>(effect: Effect.Effect<A, E, Git.Service | FileSystem.FileSystem | Path.Path>) =>
+        effect.pipe(
+          Effect.provide(Git.layer),
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, fake.spawner),
+          Effect.provideService(FileSystem.FileSystem, guardedFs),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        )
+
+      assert.isUndefined(yield* run(locateProject(projects, home)))
+      assert.strictEqual((yield* Effect.flip(run(locateOrFolder(projects, home))))._tag, "ProjectFolderRefused")
+      assert.isUndefined(yield* run(locateProject(projects, parent)))
+      assert.strictEqual((yield* run(locateOrFolder(projects, parent, { searchChildren: false }))).root, parent)
+      assert.deepStrictEqual(touched, [])
+      assert.deepStrictEqual(
+        fake.calls.filter((call) =>
+          forbidden.some((prefix) => call.cwd === prefix || call.cwd?.startsWith(`${prefix}/`)),
+        ),
+        [],
+      )
     }),
   )
 })

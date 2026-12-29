@@ -203,6 +203,37 @@ describe("a project that is not a git repository", () => {
   )
 
   test(
+    "session.list in a folder that is no project does not treat its child repositories as a project until added",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const raw = yield* client
+      const parent = yield* fs.realPath(yield* tempDirectory("vibest-non-project-"))
+      const app = `${parent}/app`
+      const sdk = `${parent}/sdk`
+      yield* fs.makeDirectory(app)
+      yield* fs.makeDirectory(sdk)
+      yield* (yield* FakeGit).repository(app)
+      yield* (yield* FakeGit).repository(sdk)
+
+      const listed = yield* withHeaders(raw["server.session"]["session.list"]({ headers: {}, query: {} }), {
+        ...cliHeaders(),
+        [DIRECTORY_HEADER]: parent,
+      })
+
+      assert.deepStrictEqual(listed.data, [])
+      assert.strictEqual(
+        renderError(yield* Effect.flip(locate(parent))),
+        `NotInRepository: ${parent} is in no project\nNext: Run vibest project add ${parent} to make it one.`,
+      )
+
+      const added = yield* add(parent)
+      assert.strictEqual(added.directory, parent)
+      assert.deepStrictEqual(added.repositories.map((entry) => entry.path).sort(), [app, sdk])
+      assert.strictEqual((yield* locate(parent)).projectId, added.projectId)
+    }),
+  )
+
+  test(
     "project move continues a renamed folder",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

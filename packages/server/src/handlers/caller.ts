@@ -130,7 +130,8 @@ export const make = Effect.gen(function* () {
       const c = yield* Caller
       const folder = shellQuote(Predicate.isTagged(c, "Cli") && c.directory === directory ? "." : directory)
 
-      return yield* folderAt(directory).pipe(
+      return yield* provided(locateOrFolder(projectStore, directory, { searchChildren: false })).pipe(
+        Effect.catchTag("PlatformError", (e) => Effect.die(e)),
         Effect.match({
           onFailure: ({ message, action }) => ({ message, action }),
           onSuccess: () => ({
