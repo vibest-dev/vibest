@@ -19,7 +19,7 @@ export { ProjectPage }
 
 export const ProjectGroup = callerGroup(
   "project",
-  "Projects: open, locate, create, clone, move, archive, list, its folder and search",
+  "Projects: open, locate, create, clone, move, archive, list, suggestions, its folder and search",
   HttpApiEndpoint.post("project.add", "/api/project/location", {
     payload: Project.AddInput,
     success: Project.Info,
@@ -60,6 +60,15 @@ export const ProjectGroup = callerGroup(
     success: ProjectPage,
     error: [Forbidden, InvalidCursor],
   }).pipe(described("List projects", "agent")),
+  HttpApiEndpoint.get("project.suggestion.list", "/api/project/suggestion", {
+    success: Page("ProjectSuggestionPage", Project.Suggestion),
+    error: [Forbidden, EnvironmentNotFound, EnvironmentUnavailable, EnvironmentIncompatible],
+  }).pipe(
+    described("List Git repositories beside existing projects that are not projects yet", "user", {
+      description:
+        "Main checkouts (no linked worktrees) beside this environment's projects and their sibling parent folders, ordered by most recent .git/logs/HEAD change first.",
+    }),
+  ),
   HttpApiEndpoint.get("project.current", "/api/project/current", {
     headers: ProjectHeaders,
     success: Project.Folder,

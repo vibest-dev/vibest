@@ -1,7 +1,7 @@
 //! A terminal panel shows one conversation. The project in the sidebar owns the choices.
 
 use rune::{Cursor, Cx, El, Key, KeyEvent, PointerPress, TextEdit, Tx, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, KitCx as _, MenuEntry, MenuItem, TextInput};
+use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem, TextInput};
 use vibest_client::store::{Renaming, STORE, Store, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
@@ -11,7 +11,7 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::splits::Item;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::icon_button;
+use vibest_ui::parts::{Bar, icon_button};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM,
@@ -51,7 +51,7 @@ pub fn view(
     cx: &mut Cx<App>,
     group: &ProjectGroup,
     leaf: Option<&RowId>,
-    bar: El,
+    bar: Bar,
     wide: f32,
     ends: Vec<El>,
 ) -> El {
@@ -118,7 +118,13 @@ pub fn view(
                 app[&PANES].open_menu(MenuOf::StartTab(at.x, at.y))
             })
     };
-    bar.gap(INLINE_GAP_TIGHT)
+    let lead = if tab.is_some() {
+        SIZE_TILE_SM
+    } else {
+        TEXT_SM.line_height
+    };
+    bar.bare(lead)
+        .gap(INLINE_GAP_TIGHT)
         .child(at_once(moves(title)))
         .children(tab.and_then(|tab| switch(app, &tab.key(), &k)).map(at_once))
         .children(ends.into_iter().map(at_once))
@@ -145,10 +151,9 @@ pub fn back_button(store: &Store, starter: &Session, k: &Kit, go: impl Fn(&mut A
     let title = tab.map_or_else(|| starter.session.title.clone(), |(_, title)| title);
     let button = Button::new(format!("Back to {title}"))
         .variant(ButtonVariant::GhostMuted)
-        .control_size(ControlSize::Small)
         .icon(&icons::CHEVRON_LEFT)
         .help(format!("Back to {title}"))
-        .label_with(move |_, ink| text(title).font(TEXT_XS).color(ink).truncate().shrink().min_w(0.0))
+        .label_with(move |font, ink| text(title).font(font).color(ink).truncate().shrink().min_w(0.0))
         .on_press(move |app: &mut App| go(app));
     button.build(k).shrink().min_w(BUTTON_ICON_XS_SIZE).max_w(BACK_WIDTH)
 }

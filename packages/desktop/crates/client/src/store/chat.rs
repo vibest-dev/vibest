@@ -54,6 +54,8 @@ pub(super) struct Reading {
     pub(super) writes: Option<Job<()>>,
     /// A page is under way.
     is_reading: bool,
+    /// Completed latest-page reads (`Newest` or `Since`), for callers waiting on a refresh.
+    reads: u64,
     /// The messages that came or changed are wanted.
     is_stale: bool,
     /// What waits is wanted, and they with it.
@@ -101,6 +103,17 @@ impl Store {
     /// The conversation of the session in a pane; None until its first page was read.
     pub fn chat(&self, pane: &RowId) -> Option<&Chat> {
         self.reading(pane)?.chat.as_ref()
+    }
+
+    /// How many latest-page reads have finished for this pane's chat.
+    pub fn chat_reads(&self, pane: &RowId) -> u64 {
+        self.reading(pane).map_or(0, |reading| reading.reads)
+    }
+
+    /// Whether this pane's chat is currently reading or waiting to refresh its latest page.
+    pub fn is_chat_reading(&self, pane: &RowId) -> bool {
+        self.reading(pane)
+            .is_some_and(|reading| reading.is_reading || reading.is_stale || reading.wants_inbox || reading.sending > 0)
     }
 
     /// What stands in place of the chat of a session whose Vibest is too old for it.
@@ -484,7 +497,7 @@ impl Store {
     }
 
     /// Reads what waits, and the messages that came or changed.
-    pub(super) fn refresh_chat(&mut self, pane: &RowId) {
+    pub fn refresh_chat(&mut self, pane: &RowId) {
         if let Some(reading) = self.reading_mut(pane) {
             reading.wants_inbox = true;
             self.read_chat(pane);
@@ -628,6 +641,9 @@ impl Reading {
         page: Result<SessionMessagePage, Error>,
     ) -> Vec<String> {
         self.is_reading = false;
+        if !matches!(which, Which::Before(_)) {
+            self.reads += 1;
+        }
         if let Some(inbox) = inbox {
             self.chat.get_or_insert_default().take_inbox(inbox);
         }

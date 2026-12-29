@@ -26,6 +26,7 @@
     "[.elements[] | select(.key? // \"\" | startswith(\"pane-close-\"))] | length == 0",
     "[.elements[] | select(.key? // \"\" | startswith(\"session-row-\"))] | length == 5",
     "any(.elements[]; .key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\" and .itemSelected)",
-    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")"
+    "all(.elements[]; .key != \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture\")",
+    "first(.elements[] | select(.key == \"terminal-panel-github.com/acme/vibest-0\") | .rect) as $pane | first(.elements[] | select(.key == \"-pi\" and (.path | contains(\"panel-header-\"))) | .rect) as $icon | first(.elements[] | select(.key == \"panel-name-session:00000000-0000-4000-8000-000000000001:ses_000000000001FixtureFixture\") | .rect) as $name | ($icon[0] - $pane[0] - 11 | fabs) < 0.1 and ($icon[1] - $pane[1] - 11 | fabs) < 0.1 and ($name[0] - ($icon[0] + $icon[2]) - 8 | fabs) < 0.1"
   ]
 }

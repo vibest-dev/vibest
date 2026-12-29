@@ -6,7 +6,7 @@ use vibest_kernel::App;
 use vibest_state::changes::FileStatus;
 use vibest_ui::changed::{file_head, line_counts, status_color};
 use vibest_ui::parts::chevron;
-use vibest_ui::style::{BORDER_LINE, CONTROL_INSET_X, SIZE_ICON, TEXT_XS_MEDIUM};
+use vibest_ui::style::{BORDER_LINE, CONTROL_INSET_X, SIZE_ICON, TEXT_SM_MEDIUM};
 use vibest_ui::theme::Palette;
 
 use crate::{PULLS, PageId};
@@ -25,7 +25,7 @@ pub fn file_line(app: &App, id: PageId, at: usize, is_folded: bool, p: &Palette)
         (Some(old), Some(new)) if old != new => format!("{old} → {new}"),
         _ => file.path().to_string(),
     };
-    let path = text(path).font(TEXT_XS_MEDIUM).color(p.foreground);
+    let path = text(path).font(TEXT_SM_MEDIUM).color(p.foreground);
     let fold = row().w(SIZE_ICON).center().child(chevron(!is_folded, p));
     // The line under a folded file is there already.
     let is_after_lines = at > 0 && !diff.collapsed(at - 1);

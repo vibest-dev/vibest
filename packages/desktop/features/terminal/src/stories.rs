@@ -7,13 +7,14 @@ use rune_kit::KitCx as _;
 use vibest_client::cores::{Fix, Refusal};
 use vibest_client::store::PanelMode;
 use vibest_kernel::App;
-use vibest_terminal::session::Terminal;
+use vibest_terminal::session::{Screen, Terminal};
 use vibest_ui::stories::{Story, show};
 use vibest_ui::style::SPACING_6;
 use vibest_ui::theme::{DARK, Palette};
 
 use crate::input::Preedit;
 use crate::menu::Asked;
+use crate::screen::notes;
 use crate::{TERMINALS, open, still, view};
 
 const SHELL: &str = concat!(
@@ -86,6 +87,25 @@ fn narrow(app: &mut App) {
     show(app, |app, cx, _| page(app, cx, (190.0, 480.0)));
 }
 
+/// In a pane of the least width beside a conversation, while another window decides its size.
+fn other_size(app: &mut App) {
+    history(app);
+    show(app, |app, cx, _| {
+        let size = (320.0, 220.0);
+        let page = page(app, cx, size);
+        let k = cx.kit();
+        let notes = app[&TERMINALS].open.get("story").map(|pane| {
+            let screen = Screen {
+                other_size: true,
+                ..(*pane.terminal.peek()).clone()
+            };
+            notes("story", &screen, size, 8.0, &k.ext::<Palette>(), &k)
+        });
+        let over = el().absolute(SPACING_6, SPACING_6).size(size.0, size.1);
+        page.child(over.children(notes.into_iter().flatten()))
+    });
+}
+
 /// Panes whose terminals are not live: one with the last screen of its session, one with nothing to show.
 fn not_live(app: &mut App) {
     show(app, |app, cx, _| {
@@ -123,6 +143,7 @@ pub const STORIES: &[Story] = &[
     }),
     ("terminal-history", history),
     ("terminal-narrow", narrow),
+    ("terminal-other-size", other_size),
     ("terminal-not-live", not_live),
     ("terminal-menu", |app| {
         play(app, SHELL);

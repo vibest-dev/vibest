@@ -11,7 +11,7 @@ use vibest_kernel::{App, Slot};
 use vibest_state::panel_data::{LOADING, NO_PROJECT};
 use vibest_ui::parts::{empty_state, pane_text};
 use vibest_ui::prose::{markdown, selectable};
-use vibest_ui::style::{SPACING_2, SPACING_4, TEXT_XS};
+use vibest_ui::style::{SPACING_2, SPACING_4, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use crate::{scrolls, unread_tone};
@@ -52,7 +52,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
     };
     let failed = has_failed.then(|| {
-        let failed = text(LOAD_FAILED).font(TEXT_XS).color(tone);
+        let failed = text(LOAD_FAILED).font(TEXT_SM).color(tone);
         col().px(SPACING_4).pt(SPACING_2).child(selectable(failed))
     });
     let words = markdown(app, &format!("notes-{project_id}"), words, &k).build(&k);

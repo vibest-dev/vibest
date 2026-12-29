@@ -305,7 +305,7 @@ fn a_search_finds_what_nobody_opened_in_columns_that_are_folded() {
         issue(4, "Login page", "done", 40, &[], &[]),
     ]);
     page.search
-        .toggle(vibest_api::types::IssueStatus::Todo, &mut page.panel);
+        .toggle(1, vibest_api::types::IssueStatus::Todo, &mut page.panel);
     assert!(page.shown().iter().all(Vec::is_empty));
     assert_eq!(page.found("login"), [12, 4]);
     assert_eq!(page.found("plan.md"), [12]);
@@ -331,7 +331,7 @@ fn what_is_over_is_folded_and_opens_twenty_at_a_time() {
     };
     assert_eq!(rows(&page), (45, 0));
     page.search
-        .toggle(vibest_api::types::IssueStatus::Done, &mut page.panel);
+        .toggle(1, vibest_api::types::IssueStatus::Done, &mut page.panel);
     assert_eq!(rows(&page), (45, 20));
     page.search.show_more(vibest_api::types::IssueStatus::Done);
     assert_eq!(rows(&page), (45, 40));
@@ -365,7 +365,7 @@ fn a_board_has_only_whole_columns_and_says_what_is_out_of_sight() {
     assert_eq!(names(&page, 9).0, ["in_progress", "todo", "backlog"]);
 
     use vibest_api::types::IssueStatus;
-    page.search.toggle(IssueStatus::Done, &mut page.panel);
+    page.search.toggle(3, IssueStatus::Done, &mut page.panel);
     let at = page.results(3).open_at(IssueStatus::Done).unwrap();
     page.search.bring(at);
     let (shown, away) = names(&page, page.search.first);
@@ -373,6 +373,26 @@ fn a_board_has_only_whole_columns_and_says_what_is_out_of_sight() {
     assert_eq!(away, ["in_review", "blocked", "in_progress"]);
     page.search.bring(0);
     assert_eq!(page.search.first, 0);
+
+    // Folding a group in the side list (1 column) folds only the list without hiding the wide board column.
+    page.search.toggle(1, IssueStatus::Todo, &mut page.panel);
+    assert!(
+        page.results(1)
+            .groups
+            .iter()
+            .find(|group| group.status == IssueStatus::Todo)
+            .unwrap()
+            .folded
+    );
+    assert!(
+        !page
+            .results(3)
+            .groups
+            .iter()
+            .find(|group| group.status == IssueStatus::Todo)
+            .unwrap()
+            .folded
+    );
 }
 
 #[test]

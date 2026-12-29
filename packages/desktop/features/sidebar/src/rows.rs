@@ -14,7 +14,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::machine_links::MachineLinkRow;
 use vibest_state::model::{environment_place, loudest};
 use vibest_state::splits::Item;
-use vibest_ui::parts::{sidebar_row, sidebar_selected, sidebar_selected_ink, status_word};
+use vibest_ui::parts::{sidebar_group_fill, sidebar_row, sidebar_selected, sidebar_selected_ink, status_word};
 use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
@@ -175,22 +175,23 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
     if grouped {
         let top = if first { RADIUS_LG } else { 0. };
         let bottom = if last { RADIUS_LG } else { 0. };
-        // In the light a fill would take from the rows in it what tells them apart from their ground.
         let edge = if k.dark {
-            frame = frame.fill(p.accent);
             p.border.alpha(OPACITY_TINT_LIGHT)
         } else {
             p.border
         };
-        frame = frame.corners([top, top, bottom, bottom]).border_sides(
-            [
-                if first { BORDER_LINE } else { 0. },
-                BORDER_LINE,
-                if last { BORDER_LINE } else { 0. },
-                BORDER_LINE,
-            ],
-            edge,
-        );
+        frame = frame
+            .fill(sidebar_group_fill(k))
+            .corners([top, top, bottom, bottom])
+            .border_sides(
+                [
+                    if first { BORDER_LINE } else { 0. },
+                    BORDER_LINE,
+                    if last { BORDER_LINE } else { 0. },
+                    BORDER_LINE,
+                ],
+                edge,
+            );
         if !first {
             frame = frame.pl(SPACING_4).pr(INSET);
         }
@@ -222,39 +223,57 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     let clicked = project.clone();
     let empty = !framed && alone.is_none() && hidden.is_empty();
     let active = store.group().is_some_and(|g| g.key == project);
-    let without_row = empty && store.sidebar_item().is_none();
-    let is_current = active && (alone.is_some() || without_row || (!framed && store.start().is_some()));
+    let used = store.sidebar_item();
+    let without_row = empty && used.is_none();
+    let is_current = match alone {
+        Some(item) => used.as_ref() == Some(item) || (active && used.is_none()),
+        None => active && (without_row || (!framed && store.start().is_some())),
+    };
     let ink = if is_current {
         sidebar_selected_ink(k)
     } else {
         p.foreground
     };
-    // `dim` is too faint for words on the light sidebar.
-    let faint = if k.dark { p.dim } else { p.muted_foreground };
-    let source = if let Some(item @ Item::Row(row)) = alone {
+    let title = row()
+        .center_y()
+        .grow(1.)
+        .shrink()
+        .min_w(0.)
+        .gap(INLINE_GAP_TIGHT)
+        .child(name(&group.label, &p).color(ink))
+        .children(
+            group
+                .machine
+                .as_ref()
+                .map(|machine| name(machine, &p).font(TEXT_XS).color(p.muted_foreground)),
+        );
+    let source = if let Some(item) = alone {
+        let (_, tab) = store.item_entry(item)?;
+        let row = &tab.row;
         if let Some(field) = (rows.field)(app, row, k) {
             return Some(line.child(field));
         }
-        let chosen = row.clone();
+        let chosen = item.clone();
         let rename = (project.clone(), row.clone());
-        let label = store.item_entry(item)?.1.label();
+        let label = tab.label();
         line = line
-            .child(name(&group.label, &p).color(ink).grow(1.))
-            .label(format!("{} · {label}", group.label))
+            .child(title)
+            .label(format!("{} · {label}", group.full_name()))
             .children(status_word(store.item_status(item), &p))
-            .on_press(move |app: &mut App| app[&STORE].select_tab(&clicked, &chosen))
+            .on_press(move |app: &mut App| match &chosen {
+                Item::Row(row) => app[&STORE].select_tab(&clicked, row),
+                Item::Split { .. } => app[&STORE].show_item(chosen.clone()),
+            })
             .on_double_press(move |app: &mut App, tx: &mut Tx| (rows.edit)(app, &rename.0, &rename.1, tx));
         Moved::Item(item.clone())
     } else if empty {
-        line = line
-            .child(name(&group.label, &p).color(ink).grow(1.))
-            .on_press(move |app: &mut App| {
-                if app[&STORE].group_rows(&clicked).is_empty() {
-                    app[&STORE].open_start(&clicked, None);
-                } else {
-                    app[&STORE].open(Page::Project(clicked.clone()));
-                }
-            });
+        line = line.child(title).on_press(move |app: &mut App| {
+            if app[&STORE].group_rows(&clicked).is_empty() {
+                app[&STORE].open_start(&clicked, None);
+            } else {
+                app[&STORE].open(Page::Project(clicked.clone()));
+            }
+        });
         Moved::Project(project.clone())
     } else {
         let arrow = if store.expanded(&project) {
@@ -262,23 +281,9 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
         } else {
             &icons::CHEVRON_RIGHT
         };
-        let title = row()
-            .center_y()
-            .grow(1.)
-            .shrink()
-            .min_w(0.)
-            .gap(INLINE_GAP_TIGHT)
-            .child(name(&group.label, &p).color(ink))
-            .children(
-                group
-                    .machine
-                    .as_ref()
-                    .map(|machine| name(machine, &p).font(TEXT_XS).color(faint)),
-            )
-            .child(icon(arrow, SIZE_ICON_SM).color(p.dim));
         let summary = loudest(hidden.iter().map(|item| store.item_status(item)));
         line = line
-            .child(title)
+            .child(title.child(icon(arrow, SIZE_ICON_SM).color(p.dim)))
             .children(status_word(summary, &p))
             .on_press(move |app: &mut App| toggle(app, &clicked));
         Moved::Project(project.clone())
@@ -406,10 +411,11 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         } else {
             let split = store.split_of(row)?;
             let project = (store.item_projects(&split.item()).len() > 1).then_some(group.label.as_str());
-            let other = machine
-                .as_deref()
-                .filter(|_| tab.environment_id() != split.anchor.environment_id());
-            project.into_iter().chain(other).collect::<Vec<_>>().join(" · ")
+            project
+                .into_iter()
+                .chain(machine.as_deref())
+                .collect::<Vec<_>>()
+                .join(" · ")
         };
         col()
             .grow(1.)

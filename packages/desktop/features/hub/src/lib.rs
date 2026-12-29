@@ -24,7 +24,7 @@ use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
     CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4,
-    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -85,7 +85,7 @@ pub fn register(app: &mut Builder) {
 /// The page Attention or Automation under the window's first bar.
 pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     match app[&STORE].page() {
-        Page::Automation => automation::view(app, &cx.kit(), bar),
+        Page::Automation => automation::view(app, cx, &cx.kit(), bar),
         _ => attention::view(app, cx, bar),
     }
 }
@@ -95,7 +95,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
 fn page(app: &App, bar: El, (title, description): (&str, &str), list: &List, body: El, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
-    let title = text(title).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
+    let title = text(title).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
     let bar = match store.sidebar_open() {
         true => bar.pl(PAGE_X),
         false => bar,
@@ -139,14 +139,15 @@ fn empty(app: &App, list: &List, (title, description): (&str, &str), p: &Palette
 
 /// A list beside the item chosen from it; the list has the whole page while none is.
 fn list_and_detail(
+    cx: &Cx<App>,
     name: &str,
     list: Vec<El>,
     detail: Option<El>,
     edge: &'static str,
     width: ListWidth,
     kept: impl Fn(&mut App) -> &mut ListWidth + 'static,
-    k: &Kit,
 ) -> El {
+    let k = cx.kit();
     let column = |part: &str, contents: El| {
         let contents = contents.key(format!("{name}-{part}")).w_full().pb(PAGE_X);
         let contents = contents.grow(1.0).shrink().min_h(0.0);
@@ -166,6 +167,7 @@ fn list_and_detail(
         Some(detail) => {
             let detail = column("detail", readable(col().child(detail)));
             row().ml(-LIST_ROW_PADDING).grow(1.0).shrink().min_h(0.0).child(beside(
+                cx,
                 Side::Left,
                 detail,
                 Some(list),
@@ -225,7 +227,7 @@ fn line(words: impl Into<String>, p: &Palette) -> El {
 
 /// The lines of the machines that could not say their part of a list.
 fn unread(lines: Vec<String>, p: &Palette) -> Vec<El> {
-    let line = |why: String| text(why).font(TEXT_XS).color(p.destructive_foreground).wrap().w_full();
+    let line = |why: String| text(why).font(TEXT_SM).color(p.destructive_foreground).wrap().w_full();
     lines.into_iter().map(line).map(selectable).collect()
 }
 

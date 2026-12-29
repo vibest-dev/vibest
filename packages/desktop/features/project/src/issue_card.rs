@@ -12,7 +12,9 @@ use vibest_state::automations::ago;
 use vibest_state::focus::{is_closed_issue, issue_label, waits_for_you};
 use vibest_state::issues::{FoundIn, IssueFound, IssuePull, IssueRow, IssueText};
 use vibest_state::model::{Session, agent_label, millis, relative_time, shown_status, status_label_of};
-use vibest_state::panel_tabs::IssueRef;
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
+use vibest_ui::beside::open_list_item;
 use vibest_ui::changed::pull_icon;
 use vibest_ui::parts::{pill, raised, status_icon, tone, working_mark};
 use vibest_ui::style::{
@@ -38,6 +40,8 @@ pub(crate) struct Cards<'a> {
     pub issues: &'a Issues,
     /// The issue the search stands at.
     pub current: Option<&'a IssueInfo>,
+    /// The issue open beside the list.
+    pub open: Option<&'a IssueRef>,
     pub is_board: bool,
     pub with_age: bool,
     pub k: &'a Kit,
@@ -50,6 +54,7 @@ impl Cards<'_> {
         let issue_id = issue.issue_id.as_str();
         let at = IssueRef::of(self.environment_id, issue);
         let is_current = self.current.is_some_and(|current| current.issue_id == issue.issue_id);
+        let is_open = self.open.is_some_and(|open| open == &at);
         let edited = self.issues.rename.as_ref();
         let edited = edited.filter(|edited| !edited.on_page && edited.at == at);
         let tone = match is_closed_issue(issue.status) {
@@ -126,7 +131,11 @@ impl Cards<'_> {
                     .child(end.child(number).children(self.with_age.then_some(age)))
             }
         };
-        let card = if is_current { card.fill(p.selected) } else { card };
+        let card = if is_open || is_current {
+            card.fill(p.selected)
+        } else {
+            card
+        };
         let secondary = at.clone();
         let card = card
             .key(key(issue_id))
@@ -144,7 +153,18 @@ impl Cards<'_> {
             return card;
         }
         card.focusable(true)
-            .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
+            .a11y_selected(is_open)
+            .focus_selected(is_open)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                let file = PanelFile {
+                    path: at.issue_id.clone(),
+                    issue: Some(at.clone().into()),
+                    ..PanelFile::default()
+                };
+                open_list_item(app, PanelTab::Issues, file, tx, |app, file, _| {
+                    app[&STORE].open_item(PanelItem::File(file), false);
+                });
+            })
     }
 
     fn status_button(&self, at: &IssueRef, status: IssueStatus) -> El {
@@ -175,14 +195,17 @@ impl Cards<'_> {
         let (status, p) = (shown_status(s), self.p);
         let waits = waits_for_you(status);
         let dot = el().size(SIZE_DOT, SIZE_DOT).radius(SIZE_DOT / 2.0);
-        let (mark, ink) = match waits {
-            true => (dot.fill(tone(status, p)), p.foreground),
-            false => (working_mark(p), p.muted_foreground),
+        let mark = match waits {
+            true => dot.fill(tone(status, p)),
+            false => working_mark(p),
         };
         let word = status_label_of(status).filter(|_| waits);
         let word = word.map(|word| text(word).font(TEXT_XS).color(tone(status, p)));
         let title = s.session.title.as_str();
-        let name = text(title).font(TEXT_XS).color(ink).group_color(p.foreground);
+        let name = text(title)
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .group_color(p.foreground);
         let line = row()
             .key(format!("issue-agent-{issue_id}-{}", s.widget()))
             .h(TEXT_SM.line_height)

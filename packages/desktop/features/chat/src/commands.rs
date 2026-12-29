@@ -1,6 +1,6 @@
 //! The list over the field while the name of a command of the agent's program or, after "@", of a file is typed.
 
-use rune::{Cx, El, Key, KeyEvent, Tx};
+use rune::{Cx, El, Key, KeyEvent, Tx, text};
 use rune_kit::list_nav::{NavAction, NavPolicy, page_size};
 use rune_kit::{KitCx as _, PopupItem, PopupList};
 use vibest_client::store::STORE;
@@ -11,7 +11,8 @@ use vibest_state::identity::{Field, RowId};
 use vibest_state::panel_tabs::file_name;
 use vibest_ui::look::for_list;
 use vibest_ui::messages::{self, Kind, Message};
-use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT};
+use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT, TEXT_SM, TEXT_XS};
+use vibest_ui::theme::Palette;
 
 use crate::field::{DRAFTS, Draft, choose, name};
 use crate::line::to_terminal;
@@ -91,8 +92,15 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             continue;
         };
         let at = marked_at(&rows, draft);
+        // The kit draws a name and what is said beside it in one style.
+        let mut k = for_list(&cx.kit());
+        k.ty.ui_compact = TEXT_XS;
+        let ink = k.ext::<Palette>().foreground;
         let items = rows.into_iter().map(|row| {
-            let item = PopupItem::new(row.id, row.label).description(row.about);
+            let name = text(row.label.as_str()).font(TEXT_SM).color(ink).truncate();
+            let item = PopupItem::new(row.id, row.label)
+                .label_with(name)
+                .description(row.about);
             item.disabled(row.is_in_terminal)
         });
         let label = match draft.mention() {
@@ -109,7 +117,7 @@ pub fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .active(at)
             .on_active(move |app: &mut App, at: usize| app[&DRAFTS].of(&marked).at = at)
             .on_choose(move |app: &mut App, id: &str, tx: &mut Tx| fill(app, &chosen, id, tx))
-            .build(&for_list(&cx.kit()), over);
+            .build(&k, over);
         // The kit makes a button of the surface, so that a click beside a row does nothing: here it holds the rows.
         if let Some(list) = over.pop() {
             over.push(list.role("group").label(label));

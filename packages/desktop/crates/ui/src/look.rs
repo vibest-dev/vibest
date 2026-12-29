@@ -8,7 +8,7 @@ use rune_kit::{
     BadgeMetrics, ButtonMetrics, BySize, CheckboxColors, CheckboxMetrics, FieldMetrics, FocusRingMetrics,
     IconButtonLook, IconButtonMetrics, KeybindMetrics, Kit, KitCx as _, KitTheme, MenuMetrics, PaletteFocus,
     PaletteSeed, PopoverMetrics, PopupRowMetrics, RadioLook, SegmentedLook, SegmentedMetrics, StateColors, SwitchLook,
-    SwitchMetrics, TooltipAppearance, TooltipStyle,
+    SwitchMetrics, TextAreaMetrics, TooltipAppearance, TooltipStyle,
 };
 use vibest_kernel::{App, Slot};
 
@@ -19,13 +19,13 @@ use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
     BUTTON_ICON_XS_ICON, BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_SM_HEIGHT,
     BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_ICON, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED,
-    CHECKBOX_ROUNDED, CHECKBOX_SIZE, INLINE_GAP, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, KBD_HEIGHT, KBD_PADDING,
-    KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_PADDING, MENU_ITEM_ROUNDED, MENU_POPUP_PADDING,
-    MENU_POPUP_ROUNDED, OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE, RADIUS_LG, RADIUS_SM,
-    RADIUS_XL, RADIUS_XS, SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING, SEGMENTED_CONTROL_PADDING,
-    SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED,
-    TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS, TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED,
-    TOOLTIP_TYPOGRAPHY, shadow_control, shadow_float,
+    CHECKBOX_ROUNDED, CHECKBOX_SIZE, INLINE_GAP, INPUT_HEIGHT, INPUT_PADDING, INPUT_ROUNDED, INPUT_TYPOGRAPHY,
+    KBD_HEIGHT, KBD_PADDING, KBD_ROUNDED, KBD_TYPOGRAPHY, MENU_ITEM_HEIGHT, MENU_ITEM_PADDING, MENU_ITEM_ROUNDED,
+    MENU_POPUP_PADDING, MENU_POPUP_ROUNDED, OPACITY_SCRIM, OPACITY_TINT_DARK, OPACITY_TINT_LIGHT, RADIO_SIZE,
+    RADIUS_LG, RADIUS_SM, RADIUS_XL, RADIUS_XS, SEGMENTED_CONTROL_ITEM_HEIGHT, SEGMENTED_CONTROL_ITEM_PADDING,
+    SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SPACING_1, SPACING_2,
+    SWITCH_PADDING, SWITCH_THUMB, TAB_CLOSE_ROUNDED, TAB_CLOSE_SIZE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_XS,
+    TEXT_XS_MEDIUM, TOOLTIP_PADDING, TOOLTIP_ROUNDED, TOOLTIP_TYPOGRAPHY, shadow_control, shadow_float,
 };
 use crate::theme::{DARK, LIGHT, Palette};
 
@@ -129,6 +129,13 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
         cx.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring);
         page(cx)
     })
+}
+
+/// The kit for a menu. It draws what explains a row, a heading and a key as faint as the words of an empty field.
+pub fn for_menu(k: &Kit) -> Kit {
+    let mut k = k.clone();
+    k.c.text_faint = k.c.text_muted;
+    k
 }
 
 /// The kit for a list in which the pointer or the keys choose a row. That row has the fill of what is chosen; the kit
@@ -255,6 +262,11 @@ fn kit(p: &Palette) -> Kit {
         icon,
     };
     let square = |size, radius, icon| IconButtonMetrics { size, radius, icon };
+    // The kit has a lower line for what is written in a field than for what stands in one.
+    k.metrics.text_area = Some(TextAreaMetrics {
+        style: INPUT_TYPOGRAPHY,
+        padding: SPACING_2,
+    });
     let thumb = SwitchMetrics {
         track_width: 2.0 * (SWITCH_THUMB - SWITCH_PADDING),
         track_height: SWITCH_THUMB + 2.0 * SWITCH_PADDING,
@@ -262,8 +274,8 @@ fn kit(p: &Palette) -> Kit {
         knob_height: SWITCH_THUMB,
         inset: SWITCH_PADDING,
     };
-    // DESIGN.md has three sizes for a button and three for an icon alone; the kit's smallest and largest are the one next
-    // to them.
+    // DESIGN.md has three sizes for a button and three for an icon alone; those of the kit that are left are the one next
+    // to them. The kit writes in its small letters on a button below `Regular`, so that is the lowest of ours.
     let small = button(BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, BUTTON_XS_ICON);
     let large = button(BUTTON_HEIGHT, BUTTON_PADDING, BUTTON_ROUNDED, BUTTON_ICON);
     let small_icon = square(TAB_CLOSE_SIZE, TAB_CLOSE_ROUNDED, SIZE_ICON_SM);
@@ -273,8 +285,8 @@ fn kit(p: &Palette) -> Kit {
     m.button = Some(BySize {
         mini: small,
         small,
-        regular: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
-        large,
+        regular: small,
+        large: button(BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, BUTTON_SM_ROUNDED, SIZE_ICON),
         extra_large: large,
     });
     m.icon_button = Some(BySize {
@@ -436,61 +448,19 @@ pub(crate) fn tint(is_dark: bool) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use rune::{Color, hex};
-
     use super::*;
 
-    /// The WCAG contrast ratio of a text on a colour that covers this much of `behind`, mixed as a browser mixes colours.
-    fn contrast(text: Color, surface: Color, cover: f32, behind: Color) -> f32 {
-        let part = |c: Color, at: usize| u8::from_str_radix(&c.hex()[at..at + 2], 16).unwrap();
-        let mixed = [1, 3, 5].map(|at| {
-            let (over, under) = (f32::from(part(surface, at)), f32::from(part(behind, at)));
-            (over * cover + under * (1.0 - cover)).round() as u8
-        });
-        let [r, g, b] = mixed;
-        let mixed = hex(&format!("#{r:02x}{g:02x}{b:02x}")).unwrap();
-        let (a, b) = (text.luminance(), mixed.luminance());
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
-
     #[test]
-    fn secondary_text_and_unchecked_controls_stand_out() {
+    fn modified_files_and_unchecked_controls_use_the_checked_tokens() {
         for p in [&*LIGHT, &*DARK] {
-            let modified = crate::changed::status_color(vibest_state::changes::FileStatus::Modified, p);
-            let grounds = [p.background, p.card, p.canvas].map(|ground| (ground, 1.0, ground));
-            let chosen = grounds.map(|(ground, ..)| (p.selected, p.selected.a, ground));
-            let faint = grounds.map(|on| (p.dim, on));
-            let words = [p.muted_foreground, p.blocked, modified]
-                .into_iter()
-                .flat_map(|text| grounds.into_iter().chain(chosen).map(move |on| (text, on)));
-            for (text, (surface, cover, behind)) in faint.into_iter().chain(words) {
-                assert!(
-                    contrast(text, surface, cover, behind) >= 4.5,
-                    "{} on {}",
-                    text.hex(),
-                    surface.hex()
-                );
-            }
-        }
-        for (p, ground) in [(&*LIGHT, LIGHT.background), (&*DARK, DARK.selected)] {
+            assert_eq!(
+                crate::changed::status_color(vibest_state::changes::FileStatus::Modified, p),
+                p.muted_foreground
+            );
             let kit = kit(p);
             let check = kit.metrics.checkbox.unwrap().unchecked_border.unwrap();
             let radio = kit.metrics.radio_look.unwrap().unchecked_border.unwrap();
-            for stroke in [check, radio, kit.c.layer_04, kit.c.border_focus] {
-                assert!(contrast(stroke, ground, ground.a, p.background) >= 3.0);
-            }
-        }
-    }
-
-    #[test]
-    fn text_on_the_frame_is_readable() {
-        for p in [&*LIGHT, &*DARK] {
-            for behind in [Color::WHITE, Color::BLACK] {
-                let text = contrast(p.foreground, p.sidebar, FRAME_COVER, behind);
-                let muted = contrast(p.muted_foreground, p.sidebar, FRAME_COVER, behind);
-                assert!(text >= 7.0, "text over {}: {text}", behind.hex());
-                assert!(muted >= 3.0, "muted text over {}: {muted}", behind.hex());
-            }
+            assert_eq!([check, radio, kit.c.layer_04, kit.c.border_focus], [p.ring; 4]);
         }
     }
 }

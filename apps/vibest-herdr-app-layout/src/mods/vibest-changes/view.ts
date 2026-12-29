@@ -86,7 +86,7 @@ const branchLabel = (t: Theme, option: BranchOption): Element =>
         .child(option.title ?? option.name),
     )
     .when(option.title !== null, (el) =>
-      el.child(div().truncate().text_size(META).text_color(t.dim).child(option.name)),
+      el.child(div().truncate().text_size(META).text_color(t.muted).child(option.name)),
     )
 
 const picker = (t: Theme, ui: ChangesUi): Element => {
@@ -106,7 +106,7 @@ const picker = (t: Theme, ui: ChangesUi): Element => {
           .font_medium(),
       )
       .when(shown?.title != null, (row) =>
-        row.child(oneLine(shown!.name).flex_shrink(BRANCH_SHRINK).text_size(META).text_color(t.dim)),
+        row.child(oneLine(shown!.name).flex_shrink(BRANCH_SHRINK).text_size(META).text_color(t.muted)),
       )
 
   if (shown !== null && shown.ref === null && ui.options.length === 1)
@@ -245,10 +245,16 @@ const fileHeader = (t: Theme, ui: ChangesUi, { row, version }: DiffPage): Elemen
     .items_center()
     .border_b(1)
     .border_color(t.border)
-    .text_size(META)
     .tooltip(file.path)
-    .child(div().flex_none().text_color(statusColor(t, file.status)).child(statusName[file.status]))
-    .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(file.path))
+    .child(
+      div()
+        .flex_none()
+        .text_size(META)
+        .font_medium()
+        .text_color(statusColor(t, file.status))
+        .child(statusName[file.status]),
+    )
+    .child(div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(file.path))
     .when(version !== null, (el) =>
       el.child(
         iconButton(t, "changes-seen", "circle-check", "Seen", ui.toggleSeen, { on: isSeen })
@@ -274,7 +280,7 @@ const fileList = (t: Theme, ui: ChangesUi): Element =>
       }),
     )
     .when(ui.noBase, (el) =>
-      el.child(readable("changes-no-base", NO_BASE).flex_none().p(CONTROL_INSET_X).text_size(META).text_color(t.dim)),
+      el.child(readable("changes-no-base", NO_BASE).flex_none().p(CONTROL_INSET_X).text_size(BODY).text_color(t.muted)),
     )
 
 const openDiff = (t: Theme, ui: ChangesUi): Element => {
@@ -288,8 +294,8 @@ const openDiff = (t: Theme, ui: ChangesUi): Element => {
       readable("diff-hint", "Loading this diff…")
         .px(PANEL_INSET + INLINE_GAP)
         .py(10)
-        .text_size(META)
-        .text_color(t.dim),
+        .text_size(BODY)
+        .text_color(t.muted),
     )
   }
 
@@ -329,7 +335,7 @@ const commitRefused = (t: Theme, why: string): Element =>
     .max_h(REFUSED_MAX_H)
     .overflow_y_scroll()
     .px(CONTROL_INSET_X)
-    .text_size(META)
+    .text_size(BODY)
     .text_color(t.ansi1)
     .whitespace_normal()
     .child(`Commit failed: ${why}`)

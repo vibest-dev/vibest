@@ -12,7 +12,7 @@ use rune::{
     Align, Beat, Cx, El, GrowthSpec, Image, LoopSpec, ScrollSpec, Sequence, Spring, Tx, WakeKey, col, el, icon, row,
     text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
+use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, KitCx as _, popover};
 use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
@@ -62,7 +62,7 @@ pub static CHATS: Slot<Chats> = Slot::new();
 pub struct Chats {
     pub pages: HashMap<RowId, Page>,
     /// The version of the store they were laid out of; None once a line was opened or folded since.
-    seen: Option<u64>,
+    pub(crate) seen: Option<u64>,
     /// When the seconds of what goes on are said again.
     tick: f64,
 }
@@ -106,6 +106,7 @@ pub struct Page {
     is_away: bool,
     /// Something arrived there since.
     has_new: bool,
+    pub(crate) to_last_reply: Option<u64>,
 }
 
 pub fn register(app: &mut Builder) {
@@ -128,6 +129,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         for pane in &shown {
             is_new |= follow(app, pane)
                 | show_opened(app, pane, tx)
+                | crate::show_pending_reply(app, pane, tx)
                 | request::follow(app, &Field::Message { row: pane.clone() }, tx).0;
         }
         let_go(app, &shown);
@@ -600,7 +602,6 @@ fn to_end(pane: &RowId, has_new: bool, k: &Kit) -> El {
     let button = match has_new {
         true => Button::new("New")
             .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
             .leading_with(down)
             .on_press(press)
             .build(k)

@@ -6,10 +6,12 @@ import type { InspectorTab } from "@vibest/state/panel-tabs"
 import { openIssueCount, projectRows } from "@vibest/state/project-focus"
 import { fullName, hasRepositories, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import { sameSession, sessionKey, type SessionRef } from "@vibest/state/vibest-model"
+import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
 import { checking, nextCommand, notify, panes, settings, terminals } from "herdr"
 
 import { readWorkContext } from "../../shared/git-read.ts"
+import { INLINE_ICON } from "../../shared/icon-button.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -22,6 +24,7 @@ import {
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { focusedVibestSession } from "../../shared/project-tabs-store.ts"
+import { ProjectTiles } from "../../shared/project-tile.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { launch, projectSnapshot, projectStoppedSessions, SharedVibestState } from "../../shared/vibest-source.ts"
@@ -30,6 +33,7 @@ import { WorkContextState } from "./context.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
 import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
+import { OverviewAttention } from "./overview-attention.ts"
 import { ProjectReads } from "./project-reads.ts"
 import { inspectorView } from "./view.ts"
 
@@ -44,6 +48,9 @@ export default class Agents extends View {
   library: Library
   work: WorkContextState
   issues: IssueState
+  overviewAttention: OverviewAttention
+  overviewScroll: ScrollHandle
+  tiles: ProjectTiles
   handle: FocusHandle
   reads: ProjectReads
   activeMember: ProjectMember | null
@@ -67,6 +74,9 @@ export default class Agents extends View {
     this.library = new Library(cx.focus_handle())
     this.work = new WorkContextState(readWorkContext)
     this.issues = new IssueState(cx)
+    this.overviewAttention = new OverviewAttention(cx, this.feed)
+    this.overviewScroll = ScrollHandle.new()
+    this.tiles = new ProjectTiles(cx)
     this.reads = new ProjectReads({
       snapshot: projectSnapshot,
       mayRead: (member) => mayRead(this.feed.state, this.feed.harnesses, member),
@@ -106,6 +116,8 @@ export default class Agents extends View {
 
   close(): void {
     setPanelFocus("agents", false)
+    this.overviewAttention.close()
+    this.overviewScroll.release()
     this.issues.close()
     this.library.list.close()
     this.handle.release()
@@ -266,7 +278,11 @@ export default class Agents extends View {
         : []
 
     if (!checking()) {
-      const focused = this.handle.is_focused() || this.library.list.focused || this.issues.inputFocused
+      const focused =
+        this.handle.is_focused() ||
+        this.library.list.focused ||
+        this.issues.inputFocused ||
+        this.overviewAttention.inputFocused
 
       if (showing && bundle && member) {
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused)
@@ -278,7 +294,11 @@ export default class Agents extends View {
       if (panel.badges.issues !== issues) updatePanel({ badges: { ...panel.badges, issues } }, nextKey)
     }
 
-    if (this.tab === "overview" && panelShows("agents")) {
+    const overviewShown = this.tab === "overview" && panelShows("agents")
+
+    if (overviewShown) {
+      if (!checking() && chosen) this.tiles.find([chosen.group])
+
       const focus = focusedVibestSession(groups, sessions, panes())
       const session = focus !== null && focus.group.key === chosen?.group.key ? focus.session : (chosen?.top ?? null)
 
@@ -293,9 +313,14 @@ export default class Agents extends View {
           : null,
         this.cx,
       )
+    } else if (!checking()) {
+      this.overviewAttention.leave()
     }
 
     this.library.follow(tab === "library" ? bundle?.info?.directory : undefined, member?.machine, flipped, this.cx)
+
+    const theme = themeColors()
+    const projectTile = chosen ? this.tiles.tile(chosen.group, null, theme.raised, undefined, INLINE_ICON) : null
 
     const ui: InspectorUi = {
       tab: this.tab,
@@ -318,6 +343,11 @@ export default class Agents extends View {
       attention: viewState.attention
         .get()
         .filter((item) => item.projectId === projectId && item.environmentId === member?.environmentId),
+      groups,
+      projectTile,
+      overviewAttention: this.overviewAttention,
+      overviewScroll: this.overviewScroll,
+      overviewVisible: overviewShown,
       issueFilter,
       issues: this.issues,
       toggleIssuesView: (cx) => {
@@ -357,6 +387,6 @@ export default class Agents extends View {
       },
     }
 
-    return inspectorView(themeColors(), chosen, member, bundle, state, this.now, ui)
+    return inspectorView(theme, chosen, member, bundle, state, this.now, ui)
   }
 }

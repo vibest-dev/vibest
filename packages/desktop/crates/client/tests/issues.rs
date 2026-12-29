@@ -15,7 +15,8 @@ use vibest_client::exec::Exec;
 use vibest_client::fake::FakeVibestd;
 use vibest_client::store::{Event, Page};
 use vibest_state::identity::ProjectKey;
-use vibest_state::panel_tabs::IssueRef;
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::project_tabs::TabEntry;
 
 use playing::{store_running, until};
@@ -82,10 +83,11 @@ async fn a_new_issue_has_its_title_and_opens_its_page() {
     store.create_issue("Cut the film".into());
     until(&woken, || {
         store.poll();
-        store.panel().focused().active().file().is_some()
+        store.panel().lists.open(PanelTab::Issues).is_some()
     })
     .await;
-    let page = store.panel().focused().active().file().unwrap();
+    assert_eq!(store.panel().focused().active(), &PanelItem::Tab(PanelTab::Issues));
+    let page = store.panel().lists.open(PanelTab::Issues).unwrap();
     assert_eq!(page.path, "iss_00000000000aFixtureFixture");
     assert_eq!(page.issue.as_ref().map(|at| at.number), number);
     let asked = vibestd.asked("POST /api/issue");

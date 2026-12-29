@@ -18,7 +18,7 @@ use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_to
 use vibest_ui::prose::{markdown, selectable};
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ, SIZE_TILE_SM,
-    SIZE_TOOLBAR, SPACING_3, SPACING_4, TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
+    SIZE_TOOLBAR, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons};
@@ -153,7 +153,7 @@ impl Page<'_> {
         });
         bar(k)
             .child(step_mark(state, p))
-            .child(text(state.word()).font(TEXT_SM_MEDIUM).color(step_tone(state, p)))
+            .child(text(state.word()).font(TEXT_XS).color(step_tone(state, p)))
             .child(text(run.took(self.now)).font(TEXT_XS).color(p.muted_foreground))
             .child(spacer())
             .children(stop)
@@ -164,7 +164,7 @@ impl Page<'_> {
         let down = environment_down(&self.app[&STORE].snapshot().state, &self.at.environment_id);
         let why = down.or_else(|| self.app[&WORKFLOWS].problem(self.at).map(String::from))?;
         let tone = unread_tone(self.app, &self.at.environment_id, self.p);
-        let why = selectable(text(why).font(TEXT_XS).color(tone).wrap().w_full());
+        let why = selectable(text(why).font(TEXT_SM).color(tone).wrap().w_full());
         Some(row().w_full().px(CONTROL_INSET_X).pb(INLINE_GAP_TIGHT).child(why))
     }
 
@@ -172,7 +172,7 @@ impl Page<'_> {
         let p = self.p;
         let store = &self.app[&STORE];
         let title = text(run.heading())
-            .font(TEXT_LG_SEMIBOLD)
+            .font(TEXT_BASE_SEMIBOLD)
             .color(p.foreground)
             .wrap_anywhere()
             .w_full();
@@ -189,7 +189,7 @@ impl Page<'_> {
             .center_y()
             .radius(RADIUS_MD)
             .children(tile)
-            .child(text(name).font(TEXT_XS).color(p.foreground).truncate());
+            .child(text(name).font(TEXT_XS).color(p.muted_foreground).truncate());
         let who = match open_agent(store, &self.at.environment_id, &run.creator_session_id) {
             Some((environment_id, session_id)) => who
                 .hover_fill(p.accent)
@@ -220,7 +220,7 @@ impl Page<'_> {
     fn result(&self, run: &Run) -> Option<El> {
         let p = self.p;
         let section = col().w_full().px(CONTROL_INSET_X).gap(INLINE_GAP_TIGHT);
-        let note = |words: &str| text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
+        let note = |words: &str| text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full();
         match run.status {
             Status::Running => None,
             Status::Stopped => Some(
@@ -384,13 +384,13 @@ impl Page<'_> {
                     row()
                         .px(CONTROL_INSET_X)
                         .py(INLINE_GAP_TIGHT)
-                        .child(text(began).font(TEXT_XS).color(p.muted_foreground)),
+                        .child(text(began).font(TEXT_XS_MEDIUM).color(p.muted_foreground)),
                 )
                 .children(steps.iter().map(|step| self.step(step)).collect::<Vec<_>>())
         });
         let more = (run.status == Status::Running).then(|| {
             let words = text("More steps appear here as they begin.")
-                .font(TEXT_XS)
+                .font(TEXT_SM)
                 .color(p.muted_foreground);
             let line = row().key("workflow-more").px(CONTROL_INSET_X);
             line.child(words.wrap().w_full())

@@ -157,7 +157,7 @@ fn the_overview_counts_the_working_agents_that_the_page_lists() {
         active: vec![main, helper.clone()],
         finished: vec![],
     };
-    let focus = focus_of(&all, &[], &[]);
+    let focus = focus_of(&all, &[]);
     assert_eq!(focus.working.len(), 2);
     assert_eq!(working_among(&focus, &[idle, blocked, helper]), 1);
     assert_eq!(working_among(&focus, &[]), 0);

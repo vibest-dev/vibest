@@ -2,7 +2,6 @@ import fs from "node:fs"
 import path from "node:path"
 
 import MarkdownIt from "markdown-it"
-import { createHighlighter } from "shiki"
 import type { Doc, Heading } from "virtual:docs"
 import type { Plugin } from "vite"
 
@@ -10,7 +9,6 @@ const repository = "https://github.com/vibest-dev/vibest"
 
 const published = ["getting-started", "install-with-an-agent"]
 
-const languages = ["sh"]
 const virtual = "virtual:docs"
 
 const slugify = (text: string) =>
@@ -20,7 +18,6 @@ const slugify = (text: string) =>
     .replaceAll(" ", "-")
 
 export const docs = (root: string): Plugin => {
-  const highlighter = createHighlighter({ themes: ["github-light", "github-dark"], langs: languages })
   const pages = published.map((page) => ({ page, file: path.join(root, `${page}.md`) }))
 
   const href = (from: string, link: string) => {
@@ -36,18 +33,10 @@ export const docs = (root: string): Plugin => {
       : `${repository}/blob/main/${path.relative(path.dirname(root), file)}${anchor}`
   }
 
-  const render = async (file: string, source: string): Promise<Doc> => {
-    const shiki = await highlighter
-
+  const render = (file: string, source: string): Doc => {
     const md = new MarkdownIt({
       html: false,
       linkify: true,
-      highlight: (code, lang) =>
-        shiki.codeToHtml(code, {
-          lang: languages.includes(lang) ? lang : "text",
-          themes: { light: "github-light", dark: "github-dark" },
-          defaultColor: "light-dark()",
-        }),
     })
 
     const tokens = md.parse(source, {})
@@ -96,10 +85,10 @@ export const docs = (root: string): Plugin => {
 
       return `export const pages = [${entries.join(", ")}]`
     },
-    async transform(source, file) {
+    transform(source, file) {
       if (!pages.some((page) => page.file === file)) return undefined
 
-      return { code: `export default ${JSON.stringify(await render(file, source))}`, map: null }
+      return { code: `export default ${JSON.stringify(render(file, source))}`, map: null }
     },
   }
 }

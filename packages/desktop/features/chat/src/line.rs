@@ -4,10 +4,10 @@
 //! One line of the conversation: a message, the agent's words, what the agent does, or what a turn came to.
 
 use std::rc::Rc;
-use vibest_state::identity::RowId;
+use vibest_state::identity::{Field, RowId};
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, ScrollBarStyle};
+use rune_kit::{Button, ButtonVariant, Kit, Markdown, ScrollBarStyle};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
@@ -28,6 +28,7 @@ use vibest_ui::{icons, messages};
 
 use crate::commands::REFUSED;
 use crate::conversation::{Page, head_key, toggle};
+use crate::field::{self, DRAFTS};
 use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
@@ -134,7 +135,7 @@ impl Drawing<'_> {
             Item::Step(step) => self.step(key, step),
             Item::Note { text: note, .. } => {
                 let rule = || el().grow(1.0).h(BORDER_LINE).fill(p.border);
-                let note = selectable(text(note.as_str()).font(TEXT_XS).color(p.muted_foreground));
+                let note = selectable(text(note.as_str()).font(TEXT_SM).color(p.muted_foreground));
                 let note = row().w_full().gap(SPACING_3).center_y().child(rule()).child(note);
                 note.px(CONTROL_INSET_X).py(SPACING_3).child(rule())
             }
@@ -288,7 +289,7 @@ impl Drawing<'_> {
             }
             _ => name,
         };
-        let to_whom = (!is_own).then(|| text("to this agent").font(TEXT_SM).color(p.muted_foreground));
+        let to_whom = (!is_own).then(|| text("to this agent").font(TEXT_XS).color(p.muted_foreground));
         let head = row()
             .w_full()
             .gap(INLINE_GAP)
@@ -347,7 +348,6 @@ impl Drawing<'_> {
             let (pane, of) = (self.pane.to_owned(), key.to_owned());
             Button::new(if is_open { "Show less" } else { "Show all" })
                 .variant(ButtonVariant::GhostMuted)
-                .control_size(ControlSize::Small)
                 .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, &pane, &of, tx))
                 .build(self.k)
                 .key(head_key(key))
@@ -366,10 +366,40 @@ impl Drawing<'_> {
     fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
         let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground).wrap();
+        let store = &self.app[&STORE];
+        let files_session = (result.files > 0)
+            .then(|| {
+                store
+                    .session_at(self.pane)
+                    .filter(|session| store.has_changes_of(session))
+                    .cloned()
+            })
+            .flatten();
         let files = (result.files > 0).then(|| {
-            let files = say(count(result.files, "file", "files"));
+            let label = count(result.files, "file", "files");
             let counts = line_counts(result.added, result.removed, p);
-            side_by_side([files].into_iter().chain(counts)).gap(INLINE_GAP_TIGHT)
+            match files_session {
+                Some(session) => {
+                    let words = text(label.as_str())
+                        .font(TEXT_XS)
+                        .color(p.muted_foreground)
+                        .group_color(p.foreground);
+                    row()
+                        .key(format!("chat-ended-files-{key}"))
+                        .label(label.as_str())
+                        .help("Open changes")
+                        .h(BUTTON_XS_HEIGHT)
+                        .radius(RADIUS_MD)
+                        .gap(INLINE_GAP_TIGHT)
+                        .center_y()
+                        .hover_group()
+                        .hover_fill(p.accent)
+                        .focusable(true)
+                        .children([words].into_iter().chain(counts))
+                        .on_press(move |app: &mut App| app[&STORE].show_changes_of(&session))
+                }
+                None => side_by_side([say(label)].into_iter().chain(counts)).gap(INLINE_GAP_TIGHT),
+            }
         });
         let failed = (result.failed > 0).then(|| {
             let failed = count(result.failed, "command", "commands");
@@ -405,7 +435,8 @@ impl Drawing<'_> {
         }
     }
 
-    /// What the agent does now. Where only its terminal can answer, a button leads there.
+    /// What the agent does now. Where only its terminal can answer, a button leads there; while a draft replaces the
+    /// field's Stop button with Send, Stop stays here.
     fn now(&self, does: Doing) -> El {
         let p = self.p;
         let session = self.app[&STORE].session_at(self.pane);
@@ -415,11 +446,20 @@ impl Drawing<'_> {
             Doing::Works { .. } => (working_mark(p), p.muted_foreground),
             Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON).color(p.blocked), p.blocked),
         };
-        let to_terminal = (does == Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
+        let pane = Field::Message { row: self.pane.clone() };
+        let has_draft = self.app[&DRAFTS]
+            .by_pane
+            .get(&pane)
+            .is_some_and(|draft| !draft.is_empty());
+        let action = match does {
+            Doing::Works { .. } if has_draft => Some(stop(self.pane, self.k)),
+            Doing::WaitsInTerminal => Some(to_terminal(self.pane, self.k)),
+            _ => None,
+        };
         let words = text(words).font(TEXT_SM).color(tone).wrap().shrink().min_w(0.0);
         let says = row().gap(INLINE_GAP).center_y();
         let says = says.child(row().w(SIZE_ICON).center().child(mark)).child(words);
-        side_by_side([says].into_iter().chain(to_terminal))
+        side_by_side([says].into_iter().chain(action))
             .key(format!("chat-now-{}", self.pane))
             .w_full()
             .min_h(LIST_ROW_HEIGHT)
@@ -440,6 +480,7 @@ pub fn keeps_first(first: El, words: impl IntoIterator<Item = El>) -> El {
     row()
         .h(TEXT_SM.line_height)
         .flex_wrap()
+        .center_y()
         .clip_y()
         .shrink()
         .child(first.shrink())
@@ -459,6 +500,15 @@ pub fn to_terminal(pane: &RowId, k: &Kit) -> El {
         messages::close(app, REFUSED, tx);
     });
     button.build(k).key(format!("chat-to-terminal-{pane}"))
+}
+
+fn stop(pane: &RowId, k: &Kit) -> El {
+    let of = pane.to_owned();
+    let button = pill("Stop", false).on_press(move |app: &mut App, tx: &mut Tx| {
+        app[&STORE].stop_turn(&of);
+        field::choose(&Field::Message { row: of.clone() }, tx);
+    });
+    button.build(k).key(format!("chat-stop-{pane}"))
 }
 
 /// The agent's words. A link leads to its page or its file. Words that are being
@@ -497,6 +547,9 @@ fn is_long(message: &str, lines: usize) -> bool {
 
 /// A page opens in the browser, and a path is a file of the session's folder.
 fn open_link(app: &mut App, pane: &RowId, link: &str, tx: &mut Tx) {
+    if app[&STORE].open_pull(link) {
+        return;
+    }
     if link.contains("://") || link.starts_with("mailto:") {
         return drop(tx.open_url(link));
     }

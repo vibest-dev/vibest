@@ -38,7 +38,7 @@ import {
   sidebarRow,
   sidebarSelectedInk,
 } from "../../shared/sidebar-row.ts"
-import { BODY, META, SECTION } from "../../shared/text-size.ts"
+import { BODY, META } from "../../shared/text-size.ts"
 import { hoverOnGround, isLight, rowText, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP, INLINE_GAP_TIGHT } from "../../shared/tokens.ts"
 import { toolTile } from "../../shared/tool-tile.ts"
@@ -63,7 +63,7 @@ export interface ProjectsUi {
   upgrade(argv: readonly string[]): void
 }
 
-const CARD_WIDTH = 280
+const CARD_WIDTH = 304
 const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const PLACE_MAX = 88
@@ -166,7 +166,7 @@ export class ProjectsView {
             .py(2)
             .items_center()
             .child(this.ui.tiles.tile(pinnedFrom!, null, t.popover, undefined, SIDEBAR_TILE))
-            .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.projectLabel)),
+            .child(div().flex_1().min_w(0).truncate().text_size(BODY).text_color(t.foreground).child(row.projectLabel)),
         ),
       )
       .child(div().child([...this.program(row), environmentName(row)].join(" · ")))
@@ -221,7 +221,7 @@ export class ProjectsView {
           .items_center()
           .justify_center()
           .child(svg(icon(glyph)).size(INLINE_ICON).flex_none().text_color(t.muted))
-          .child(div().text_size(META).child(word)),
+          .child(div().child(word)),
         false,
         false,
         onClick,
@@ -311,10 +311,9 @@ export class ProjectsView {
               h_flex()
                 .gap(8)
                 .items_center()
-                .text_size(META)
-                .child(placed(svg(machineIcon(place.iconMachine)).size(INLINE_ICON).flex_none().text_color(t.dim)))
-                .child(div().flex_none().text_color(t.foreground).child(place.machine))
-                .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(place.folder)),
+                .child(placed(svg(machineIcon(place.iconMachine)).size(INLINE_ICON).flex_none().text_color(t.muted)))
+                .child(div().flex_none().text_size(BODY).text_color(t.foreground).child(place.machine))
+                .child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(place.folder)),
             ),
           )
           .when(agent !== null, (el) =>
@@ -322,10 +321,11 @@ export class ProjectsView {
               h_flex()
                 .gap(8)
                 .items_center()
-                .text_size(META)
                 .child(placed(this.tile(agent!)))
-                .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent!.title))
-                .children(this.program(agent!).map((name) => div().flex_none().text_color(t.dim).child(name))),
+                .child(div().flex_1().min_w(0).truncate().text_size(BODY).text_color(t.foreground).child(agent!.title))
+                .children(
+                  this.program(agent!).map((name) => div().flex_none().text_size(META).text_color(t.muted).child(name)),
+                ),
             ),
           )
           .when((agent?.down ?? null) !== null, (el) =>
@@ -337,7 +337,7 @@ export class ProjectsView {
               .border_t(1)
               .border_color(t.border)
               .text_size(META)
-              .text_color(t.dim)
+              .text_color(t.muted)
               .child([card.agents, ...(active === "" ? [] : [when])].join(" · ")),
           ),
       )
@@ -509,13 +509,8 @@ export class ProjectsView {
         v_flex()
           .flex_1()
           .min_w(0)
-          .child(div().truncate().text_color(t.muted).child(row.name))
-          .child(
-            div()
-              .truncate()
-              .text_color(isLight(t) ? t.muted : t.dim)
-              .child(row.note),
-          ),
+          .child(div().truncate().text_size(BODY).text_color(t.muted).child(row.name))
+          .child(div().truncate().text_size(META).text_color(t.muted).child(row.note)),
       )
       .when(row.login !== null, (el) =>
         el.child(
@@ -552,9 +547,9 @@ export class ProjectsView {
       .flex_none()
       .items_center()
       .text_size(META)
-      .text_color(this.t.dim)
+      .text_color(this.t.muted)
       .gap(8)
-      .child(div().flex_none().text_size(SECTION).text_color(this.t.muted).child(text))
+      .child(div().flex_none().text_size(META).font_medium().text_color(this.t.muted).child(text))
   }
 
   addRow(): Element {

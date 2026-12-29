@@ -26,7 +26,7 @@ use vibest_ui::parts::{
 };
 use vibest_ui::style::{
     CARD_PADDING, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM_MEDIUM, TEXT_XS,
+    SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion};
@@ -73,13 +73,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let offline = project_offline_environments(group, &state.environments);
         let offline = offline.into_iter().filter_map(|id| away(&state.environments, id));
         list = list.children(offline.map(|note| {
-            let note = text(note).font(TEXT_XS).color(p.muted_foreground).truncate();
+            let note = text(note).font(TEXT_SM).color(p.muted_foreground).truncate();
             row().px(LIST_ROW_PADDING).child(note)
         }));
     }
     let note = store.snapshot().note();
     let note = (!note.is_empty()).then(|| {
-        let note = text(note).font(TEXT_XS).color(p.muted_foreground).truncate();
+        let note = text(note).font(TEXT_SM).color(p.muted_foreground).truncate();
         row()
             .h(LIST_ROW_HEIGHT)
             .px(EDGE + LIST_ROW_PADDING)
@@ -146,7 +146,7 @@ fn agent_card(store: &Store, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGro
     } else {
         p.muted_foreground
     };
-    let title = text(s.session.title.as_str()).font(TEXT_SM_MEDIUM).color(title_tone);
+    let title = text(s.session.title.as_str()).font(TEXT_SM).color(title_tone);
     let mark = (status == AgentStatus::Working).then(|| working_mark(p));
     let word = match status_label_of(status) {
         None if !s.is_live() => "Ended",

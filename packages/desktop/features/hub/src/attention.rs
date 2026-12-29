@@ -25,7 +25,7 @@ use vibest_ui::beside::{ListWidth, Side, beside};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
     INPUT_PADDING, LIST_ROW_PADDING, SIZE_READ, SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, SPACING_6,
-    TEXT_LG_SEMIBOLD, TEXT_SM, TEXT_XL_SEMIBOLD,
+    TEXT_BASE_SEMIBOLD,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{messages, reading};
@@ -527,7 +527,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         true => bar.pl(PAGE_X),
         false => bar,
     };
-    let title = text(TITLE).font(TEXT_LG_SEMIBOLD).color(p.foreground).truncate();
+    let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
     let unread = unread(unread_lines(&store.snapshot().state, &List::Attention), &p);
     let list = match listed.is_empty() {
         true => empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p).px(LIST_ROW_PADDING),
@@ -565,6 +565,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     let top = bar.gap(PART_GAP).child(title).child(spacer()).children(open);
     let body = match shown {
         Some(shown) => beside(
+            cx,
             Side::Left,
             shown,
             Some(list),
@@ -605,13 +606,13 @@ fn detail(app: &App, cx: &Cx<App>, ask: &OpenAsk, is_kept: bool, k: &Kit) -> (Op
         p.foreground
     };
     let asker = asker(ask.group, info, on);
-    let issue = issue_of(store.snapshot(), info, on).map(|issue| issue_link(ask, issue, TEXT_SM, &p));
+    let issue = issue_of(store.snapshot(), info, on).map(|issue| issue_link(ask, issue, &p));
     let head = col()
         .w_full()
         .gap(TEXT_GAP)
         .child(
             text(info.summary.to_string())
-                .font(TEXT_XL_SEMIBOLD)
+                .font(TEXT_BASE_SEMIBOLD)
                 .color(tone)
                 .wrap()
                 .w_full(),

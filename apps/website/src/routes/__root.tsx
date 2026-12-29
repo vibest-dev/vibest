@@ -1,24 +1,32 @@
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url"
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router"
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 
+import { Footer } from "../footer"
 import { Nav } from "../nav"
 import { NotFound } from "../not-found"
 
 import css from "../site.css?url"
 
-const Shell = ({ children }: { readonly children: ReactNode }) => (
-  <html lang="en">
-    <head>
-      <HeadContent />
-    </head>
-    <body>
-      <Nav />
-      {children}
-      <Scripts />
-    </body>
-  </html>
-)
+const Shell = ({ children }: { readonly children: ReactNode }) => {
+  useEffect(() => {
+    document.documentElement.classList.add("ready")
+  }, [])
+
+  return (
+    <html lang="en">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        <Nav />
+        {children}
+        <Footer />
+        <Scripts />
+      </body>
+    </html>
+  )
+}
 
 export const Route = createRootRoute({
   head: () => ({

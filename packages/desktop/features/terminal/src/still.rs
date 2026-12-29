@@ -16,7 +16,7 @@ use vibest_state::model::{Session, environment_down, hidden_terminal_note, shown
 use vibest_state::watch::pending_environments;
 use vibest_terminal::session::Status;
 use vibest_ui::icons;
-use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SIZE_TILE_LG, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SIZE_TILE_LG, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use crate::herdr_core::help;
@@ -181,7 +181,7 @@ pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refus
             .border_sides([BORDER_LINE, 0.0, 0.0, 0.0], p.border)
             .child(
                 text(why.why.clone())
-                    .font(TEXT_XS)
+                    .font(TEXT_SM)
                     .color(p.muted_foreground)
                     .wrap_anywhere()
                     .w_full(),
