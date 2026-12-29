@@ -57,7 +57,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let problem = data.problem.as_ref();
     let page = col()
         .label("Overview")
-        .padding(EDGE)
+        .px(EDGE)
+        .pb(EDGE)
         .gap(SPACING_2)
         .child(context_section(app, group, data, disconnected, &p))
         .children(crate::workflows::section(app, &p))

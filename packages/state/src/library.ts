@@ -81,6 +81,12 @@ export const modifiedDate = (time: number): string => {
   return `${months[date.getMonth()]} ${date.getDate()}`
 }
 
+export const fullDate = (time: number): string => {
+  const date = new Date(time)
+
+  return `${months[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`
+}
+
 export const fileSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`
   const unit = bytes < 1024 ** 2 ? 1 : bytes < 1024 ** 3 ? 2 : 3

@@ -4,6 +4,7 @@
 //! What the PRs page is about: the pull requests of the project on GitHub, the open one, and what GitHub said of them. It
 //! is asked once a minute while the page is on screen.
 
+mod comments;
 mod types;
 
 use std::collections::HashMap;
@@ -17,105 +18,17 @@ use vibest_state::issues::has_pull;
 use vibest_state::model::Session;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_state::pulls::{CONNECTIONS, Connection, Loaded, PullDetail, PullRow, PullState, github_pull, pull_agents};
+use vibest_state::pulls::{CONNECTIONS, PullDetail, PullState, github_pull, pull_agents};
 
 use crate::github::{GitHub, PullNow};
 use crate::store::Store;
 use crate::work::Job;
+use types::{Acting, ListAsking, Listed, PageAsking, Refused, Shown};
 pub use types::{Asked, Patch, ProjectPulls, Pull, PullPage, PullUpdate, PullsWatch, SECTIONS, Section, toggle};
 
 pub(super) const REFRESH: Duration = Duration::from_secs(60);
 /// So soon GitHub knows whether a pull request can be merged.
 const SOON: Duration = Duration::from_secs(3);
-
-struct Acting {
-    act: Act,
-    /// Notice title if GitHub refuses after the person moved to another pull request.
-    failed: String,
-    job: Job<Result<Result<PullNow, String>, String>>,
-}
-
-struct Refused {
-    act: Act,
-    why: String,
-}
-
-#[derive(Clone, Default, PartialEq)]
-struct Shown {
-    /// The project on screen for the PRs list, by its `Place.project`; None when it is not on GitHub.
-    project: Option<(String, GitHub)>,
-    /// Exact `(environment_id, project_id, GitHub)` for the opened pull request, which may live on another computer.
-    pull_project: Option<(String, String, GitHub)>,
-    /// Why the opened pull request's exact computer cannot be read right now.
-    pull_unavailable: Option<String>,
-    /// Whether this page owns the list (the PRs tab, not a kept pull request tab).
-    wants_list: bool,
-    /// Whether the open pull request is on screen and should ask GitHub.
-    wants_pull: bool,
-    /// None shows only the list.
-    pull: Option<Pull>,
-    environment_id: Option<String>,
-}
-
-impl Shown {
-    /// Whether this asks GitHub about the same project and repositories for the list,
-    /// ignoring `GitHub.owners` (which changes with live sessions) and any hidden open pull request.
-    fn same_list_target(&self, other: &Self) -> bool {
-        self.wants_list == other.wants_list
-            && self.environment_id == other.environment_id
-            && match (&self.project, &other.project) {
-                (None, None) => true,
-                (Some((a_id, a)), Some((b_id, b))) => {
-                    a_id == b_id && a.on == b.on && a.root == b.root && a.repositories == b.repositories
-                }
-                _ => false,
-            }
-    }
-
-    fn pull_target_key(&self) -> Option<(&str, &str, Option<&str>, &str)> {
-        self.pull_project
-            .as_ref()
-            .map(|(env, proj, github)| (env.as_str(), proj.as_str(), github.on.as_deref(), github.root.as_str()))
-    }
-}
-
-/// What GitHub has in one connection.
-type Listed = (Connection, Vec<PullRow>, Loaded);
-
-enum ListAsking {
-    /// Until the list is asked again.
-    Resting(Job<()>),
-    /// Each connection on its own, so that the open ones do not wait for the others.
-    Running {
-        jobs: Vec<Job<Result<Listed, String>>>,
-        /// Why one of them has no answer.
-        notice: String,
-    },
-}
-
-impl ListAsking {
-    fn is_ready(&self) -> bool {
-        match self {
-            ListAsking::Resting(job) => job.is_ready(),
-            ListAsking::Running { jobs, .. } => jobs.iter().any(Job::is_ready),
-        }
-    }
-}
-
-enum PageAsking {
-    /// Until the open pull request is asked again.
-    Resting(Job<()>),
-    Running(Job<Result<PullNow, String>>),
-}
-
-impl PageAsking {
-    fn is_ready(&self) -> bool {
-        match self {
-            PageAsking::Resting(job) => job.is_ready(),
-            PageAsking::Running(job) => job.is_ready(),
-        }
-    }
-}
 
 #[derive(Default)]
 pub struct PullsPage {
@@ -185,7 +98,7 @@ fn wanted(store: &Store, item: Option<&PanelItem>) -> Option<Shown> {
         Some(Pull {
             repository: github_pull(&file.path)?.repository,
             url: file.path.clone(),
-            tab: file.pull.clone()?,
+            tab: file.pull.as_deref().cloned()?,
         })
     });
     let environment_id = place.as_ref().map(|place| place.place.environment_id.clone());
@@ -605,6 +518,7 @@ impl PullsPage {
         page.detail.answered(answer.map(|now| {
             next_answer = Some((now.detail.url.clone(), now.next.clone()));
             (page.next, page.worktrees) = (now.next, now.worktrees);
+            page.is_fork = now.is_fork;
             page.follow = now.follow;
             now.detail
         }));
@@ -657,6 +571,19 @@ impl PullsPage {
     /// The environment id of the opened pull request, when resolved.
     pub fn pull_environment_id(&self) -> Option<&str> {
         self.shown.pull_project.as_ref().map(|(env, _, _)| env.as_str())
+    }
+
+    /// The exact `(environment_id, project_id)` of the opened pull request, when resolved.
+    pub fn pull_project_id(&self) -> Option<(&str, &str)> {
+        self.shown
+            .pull_project
+            .as_ref()
+            .map(|(env, proj, _)| (env.as_str(), proj.as_str()))
+    }
+
+    /// The GitHub target of the opened pull request, when resolved.
+    pub fn pull_github(&self) -> Option<&GitHub> {
+        self.shown.pull_project.as_ref().map(|(_, _, github)| github)
     }
 
     /// The open pull request; None while the list is shown.
@@ -715,6 +642,35 @@ impl PullsPage {
         self.shown.project.as_ref().and_then(|(_, github)| github.on.as_deref())
     }
 
+    /// The session that works on a branch of the open pull request's repository.
+    pub fn branch_worker<'a>(&self, store: &'a Store, branch: &str) -> Option<&'a Session> {
+        self.branch_worker_in(store, None, branch)
+    }
+
+    fn branch_worker_in<'a>(
+        &self,
+        store: &'a Store,
+        project: Option<&ProjectKey>,
+        branch: &str,
+    ) -> Option<&'a Session> {
+        if branch.is_empty() {
+            return None;
+        }
+        let page = self.page()?;
+        let tree = page
+            .worktrees
+            .iter()
+            .find(|tree| tree.branch.as_deref() == Some(branch))?;
+        let folders: Vec<&str> = page.worktrees.iter().map(|tree| tree.path.as_str()).collect();
+        let env_id = self
+            .shown
+            .pull_project
+            .as_ref()
+            .map(|(env, _, _)| env.as_str())
+            .or(self.shown.environment_id.as_deref())?;
+        store.worker_in(project, env_id, &folders, &tree.path)
+    }
+
     /// The session that works on the branch of the open pull request; None for one from a fork.
     pub fn worker<'a>(&self, store: &'a Store, errand: &Errand) -> Option<&'a Session> {
         self.worker_in(store, None, errand)
@@ -726,17 +682,7 @@ impl PullsPage {
         project: Option<&ProjectKey>,
         errand: &Errand,
     ) -> Option<&'a Session> {
-        let page = self.page()?;
-        let mut trees = page.worktrees.iter();
-        let tree = trees.find(|tree| errand.branch.is_some() && tree.branch == errand.branch)?;
-        let folders: Vec<&str> = page.worktrees.iter().map(|tree| tree.path.as_str()).collect();
-        let env_id = self
-            .shown
-            .pull_project
-            .as_ref()
-            .map(|(env, _, _)| env.as_str())
-            .or(self.shown.environment_id.as_deref())?;
-        store.worker_in(project, env_id, &folders, &tree.path)
+        self.branch_worker_in(store, project, errand.branch.as_deref()?)
     }
 
     /// Asks at once for the open pull request, also for a diff that GitHub did not give.

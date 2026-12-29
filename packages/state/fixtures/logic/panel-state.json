@@ -85,14 +85,7 @@
               }
             }
           ],
-          "preview": {
-            "path": "https://github.com/shop/web/pull/25",
-            "on": null,
-            "pull": {
-              "number": 25,
-              "state": "open"
-            }
-          },
+          "preview": null,
           "active": {
             "path": "https://github.com/shop/web/pull/25",
             "on": null,
@@ -730,15 +723,7 @@
             "shownAt": 100
           }
         ],
-        "preview": {
-          "path": "/repo/a.md",
-          "on": null,
-          "project": {
-            "directory": "/repo",
-            "label": "Demo"
-          },
-          "shownAt": 100
-        },
+        "preview": null,
         "active": {
           "path": "/repo/a.md",
           "on": null,
@@ -808,14 +793,7 @@
             }
           }
         ],
-        "preview": {
-          "path": "https://github.com/shop/web/pull/25",
-          "on": null,
-          "pull": {
-            "number": 25,
-            "state": "open"
-          }
-        },
+        "preview": null,
         "active": {
           "path": "https://github.com/shop/web/pull/25",
           "on": null,
@@ -1011,14 +989,7 @@
             }
           }
         ],
-        "preview": {
-          "path": "https://github.com/shop/web/pull/25",
-          "on": null,
-          "pull": {
-            "number": 25,
-            "state": "open"
-          }
-        },
+        "preview": null,
         "active": {
           "path": "https://github.com/shop/web/pull/25",
           "on": null,
@@ -1057,14 +1028,7 @@
           }
         }
       ],
-      "preview": {
-        "path": "https://github.com/shop/web/pull/25",
-        "on": null,
-        "pull": {
-          "number": 25,
-          "state": "merged"
-        }
-      },
+      "preview": null,
       "active": {
         "path": "https://github.com/shop/web/pull/25",
         "on": null,

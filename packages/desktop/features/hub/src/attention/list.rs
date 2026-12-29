@@ -1,6 +1,6 @@
 //! The rows of the list: what waits, and what was closed elsewhere and still has words of the person.
 
-use rune::{El, col, icon, row, text};
+use rune::{El, Icon, col, icon, row, text};
 use rune_kit::Kit;
 use vibest_client::live::now;
 use vibest_client::model::{AskSection, asker};
@@ -19,7 +19,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion};
 
 use super::choice::Place;
-use super::{ATTENTION, Known, ROW_GAP, TITLE, agent, is_closed, resolve, select_ask, sending, waiting_key};
+use super::{ATTENTION, Known, ROW_GAP, TITLE, agent, asks_form, is_closed, resolve, select_ask, sending, waiting_key};
 
 pub(super) const AGE_WIDTH: f32 = 28.0;
 
@@ -29,6 +29,7 @@ pub(super) struct RowInfo<'a> {
     pub summary: String,
     pub asker: Option<&'a Session>,
     pub project_id: Option<String>,
+    pub has_form: bool,
     pub is_named: bool,
     pub is_away: bool,
     pub is_closed: bool,
@@ -40,13 +41,14 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
     let on = key.0.as_str();
     let is_away = is_disconnected(state, on);
     let is_closed = is_closed(app, &key);
-    let (summary, asker, project_id, is_named) = match waiting {
+    let (summary, asker, project_id, has_form, is_named) = match waiting {
         Waiting::Item(OpenAsk { ask, group }) => {
             let info = ask.info;
             (
                 one_line(info.summary.as_str()),
                 asker(group, info, on),
                 Some(info.project_id.to_string()),
+                asks_form(info),
                 false,
             )
         }
@@ -58,6 +60,7 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
                 one_line(&full),
                 Some(*session),
                 None,
+                false,
                 asked.names_agent && before.is_none(),
             )
         }
@@ -67,13 +70,23 @@ pub(super) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
         summary,
         asker,
         project_id,
+        has_form,
         is_named,
         is_away,
         is_closed,
     }
 }
 
-/// Dismisses an open attention item. An agent waits until it is answered in its terminal.
+/// Icon and label for closing an attention item without answering: items with a form dismiss with a cross,
+/// items without a form resolve with a check.
+pub(super) fn resolve_action(has_form: bool) -> (&'static Icon, &'static str) {
+    match has_form {
+        true => (&icons::X, "Dismiss"),
+        false => (&icons::CHECK, "Resolve"),
+    }
+}
+
+/// Dismisses or resolves an open attention item. An agent waits until it is answered in its terminal.
 pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, always_visible: bool, k: &Kit) -> Option<El> {
     let project_id = info
         .project_id
@@ -82,8 +95,9 @@ pub(super) fn resolve_button(app: &App, info: &RowInfo<'_>, always_visible: bool
         .clone();
     let key = info.key.clone();
     let name = format!("resolve-{}", key.1);
+    let (glyph, label) = resolve_action(info.has_form);
     Some(
-        icon_button(&icons::CHECK, "Resolve", false)
+        icon_button(glyph, label, false)
             .on_press(move |app: &mut App| resolve(app, &key, &project_id, None))
             .build(k)
             .key(name)

@@ -197,6 +197,18 @@ export const workingAmong = (focus: Focus, rows: readonly AgentRow[]): number =>
   return focus.working.filter((item) => listed.has(item.id)).length
 }
 
+export const workingAgentCount = (rows: readonly AgentRow[], attention: readonly VibestAttention[]): number => {
+  const open = attention.filter((ask) => ask.resolvedAt === null && ask.sessionId !== null)
+
+  return rows.filter(
+    ({ session }) =>
+      focusOfStatus[shownStatus(session)] === "working" &&
+      !open.some((ask) =>
+        sameSession({ environmentId: ask.environmentId, sessionId: ask.sessionId! }, session.session),
+      ),
+  ).length
+}
+
 export const focusOf = (
   cards: AgentCards,
   issues: readonly VibestIssue[],

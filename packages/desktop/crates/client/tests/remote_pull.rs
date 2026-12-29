@@ -88,6 +88,16 @@ fn two_computer_vibestd() -> FakeVibestd {
                 }
             },
             {
+                "event": {
+                    "type": "server.connected",
+                    "data": { "stream": "s2" },
+                    "eventId": "evt_000000000002FixtureFixture",
+                    "createdAt": 2,
+                    "environmentId": REMOTE
+                },
+                "now": 1800000000000i64
+            },
+            {
                 "lists": {
                     "environmentId": REMOTE,
                     "projects": [{
@@ -196,12 +206,29 @@ async fn remote_pull_opened_from_overview_reads_diffs_and_acts_on_its_own_comput
         }
     });
 
-    let (mut store, woken) = store_running(&two_computer_vibestd(), exec).await;
-    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
+    let vibestd = two_computer_vibestd();
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    let project = ProjectKey::repository("github.com/me/shop");
+    until(&woken, || {
+        if store.has_news() {
+            store.poll();
+        }
+        store.group_of(&project).is_some_and(|group| {
+            group
+                .members
+                .iter()
+                .any(|m| m.place.environment_id == REMOTE && m.project.id() == REMOTE_PROJ)
+        })
+    })
+    .await;
+    store.open(Page::Project(project));
     assert_eq!(store.project_place().unwrap().place.environment_id, LOCAL);
 
     let opened = store.open_pull_for(REMOTE, REMOTE_PROJ, PULL, false, false, None);
-    assert!(matches!(opened, PullOpen::Opened { was_kept: false, .. }));
+    assert!(
+        matches!(opened, PullOpen::Opened { was_kept: false, .. }),
+        "expected PullOpen::Opened, got {opened:?}"
+    );
 
     let mut pulls = PullsPage::default();
     let item = store.panel().focused().active().clone();

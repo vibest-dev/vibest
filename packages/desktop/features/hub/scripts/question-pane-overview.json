@@ -325,6 +325,7 @@
     "1.1": [
       "any(.elements[]; .key == \"question-pane-att_000000000002FixtureFixture\")",
       "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .key == \"attention-pane-resolve-att_000000000002FixtureFixture\" and .label == \"Dismiss\")",
       "any(.elements[]; .text == \"3 left\")",
       "any(.elements[]; .key == \"ev-doc-prices.md\")",
       "any(.elements[]; .key == \"ev-pic-after.svg\")"

@@ -385,10 +385,10 @@ fn open_evidence_in_project(
             if !right {
                 let probe = PanelItem::File(PanelFile {
                     path: url.clone(),
-                    pull: Some(vibest_state::panel_tabs::FilePull::new(
+                    pull: Some(Box::new(vibest_state::panel_tabs::FilePull::new(
                         0,
                         vibest_state::pulls::PullState::Open,
-                    )),
+                    ))),
                     ..PanelFile::default()
                 });
                 let attention = std::mem::take(&mut app[&ATTENTION]);

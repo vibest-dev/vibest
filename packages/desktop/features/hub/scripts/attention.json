@@ -9,6 +9,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .key == \"resolve-att_00000000001fFixtureFixture\" and .label == \"Resolve\")",
     "any(.elements[]; .key == \"ask-att_000000000020FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000022FixtureFixture\")",
     "any(.elements[]; .key == \"ask-att_000000000023FixtureFixture\")",
@@ -17,6 +18,7 @@
     "all(.elements[]; (.text // \"\") | contains(\"Decisions, reviews and blockers\") | not)",
     "any(.elements[]; .text == \"No session asked this, so there is no one to answer. Resolve it when it is done.\")",
     "any(.elements[]; .key == \"question-pane-att_00000000001fFixtureFixture\")",
+    "any(.elements[]; .key == \"attention-pane-resolve-att_00000000001fFixtureFixture\" and .label == \"Resolve\")",
     "first(.elements[] | select(.key == \"attention-list\") | .rect) as $list | first(.elements[] | select(.key == \"question-pane\") | .rect) as $q | $list[1] + $list[3] <= $q[1]"
   ]
 }

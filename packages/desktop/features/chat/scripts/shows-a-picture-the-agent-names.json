@@ -2,8 +2,8 @@
   "fixture": "crates/state/fixtures/chat.json",
   "programs": [
     {
-      "words": ["files", "/home/me/shop/docs/page.svg"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"400\"><rect width=\"640\" height=\"400\" fill=\"#4a7\"/><circle cx=\"320\" cy=\"200\" r=\"70\" fill=\"#fff\"/></svg>"
+      "words": ["markdown-image", "/home/me/shop/docs/page.svg"],
+      "stdout": "/home/me/shop/docs/page.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"400\"><rect width=\"640\" height=\"400\" fill=\"#4a7\"/><circle cx=\"320\" cy=\"200\" r=\"70\" fill=\"#fff\"/></svg>"
     }
   ],
   "answers": {

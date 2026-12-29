@@ -11,6 +11,7 @@ import {
   type VibestAttention,
   type VibestIssue,
   waitingAgents,
+  workingAgentCount,
 } from "../src/project-focus.ts"
 import { projectStatus } from "../src/project-status.ts"
 import type { VibestSession } from "../src/vibest-model.ts"
@@ -131,6 +132,21 @@ describe("focusOf", () => {
       expect(overview(sessions, []).status).toBe(projectStatus(sessions, 0))
       expect(overview(sessions, [open]).status).toBe(projectStatus(sessions, 1))
     }
+
+    const active = makeSession({ sessionId: "a1", status: "working" })
+    const askedActive = makeSession({ sessionId: "a2", status: "working" })
+    const done = makeSession({ sessionId: "a3", status: "done" })
+
+    expect(
+      workingAgentCount(
+        [
+          { session: active, depth: 0 },
+          { session: askedActive, depth: 1 },
+          { session: done, depth: 1 },
+        ],
+        [{ ...open, sessionId: "a2" }],
+      ),
+    ).toBe(1)
   })
 })
 

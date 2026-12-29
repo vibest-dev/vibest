@@ -21,9 +21,7 @@ use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::parts::pane;
-use vibest_ui::style::{
-    LIST_ROW_PADDING, PANE_GAP, SIZE_READ, SPACING_0_5, SPACING_1, SPACING_2, SPACING_3, TEXT_BASE_SEMIBOLD,
-};
+use vibest_ui::style::{LIST_ROW_PADDING, PANE_GAP, SIZE_READ, SPACING_0_5, SPACING_2, SPACING_3, TEXT_BASE_SEMIBOLD};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::Arriving;
 use vibest_ui::{messages, reading};
@@ -58,7 +56,6 @@ pub(crate) use item::{Typed, answer_bar};
 pub(crate) use quick_look::view as quick_look_view;
 
 const ROW_GAP: f32 = SPACING_0_5;
-const HEAD_PAD: f32 = SPACING_1;
 const LIST_X: f32 = SPACING_2;
 const TEXT_WIDTH: f32 = SIZE_READ;
 const TEXT_GAP: f32 = SPACING_3;
@@ -703,7 +700,6 @@ pub fn attention_view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
                 .shrink()
                 .min_h(0.0)
                 .px(LIST_X)
-                .pt(HEAD_PAD)
                 .pb(PAGE_X)
                 .child(centered)
                 .scroll(ScrollSpec::default());

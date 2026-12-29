@@ -717,26 +717,6 @@ async fn a_picture_of_the_conversation_is_read_alone() {
 }
 
 #[tokio::test]
-async fn a_picture_that_the_agent_names_is_read_from_its_folder() {
-    let vibestd = FakeVibestd::from_state_fixture(&fixture());
-    let exec = Exec::fake(|command| Output {
-        code: Some(0),
-        stdout: command.argv.last().unwrap().as_bytes().into(),
-        ..Output::default()
-    });
-    let (mut store, woken) = store_running(&vibestd, exec).await;
-    store.open(Page::Project(ProjectKey::repository("github.com/me/shop")));
-    let pane = RowId::session(LOCAL, ID);
-    store.show_chat(&pane);
-    store.read_named_picture(&pane, "a/0:page.png", "/work/page.png");
-    shows(&mut store, &woken, |store| {
-        store.chat_file(&pane, "a/0:page.png").is_some()
-    })
-    .await;
-    assert_eq!(store.chat_file(&pane, "a/0:page.png").unwrap()[..], *b"/work/page.png");
-}
-
-#[tokio::test]
 async fn a_file_of_the_conversation_opens_in_the_panel() {
     let vibestd = FakeVibestd::from_state_fixture(&with_file("delivery.md", "text/markdown"));
     // Every path that is looked for is there.

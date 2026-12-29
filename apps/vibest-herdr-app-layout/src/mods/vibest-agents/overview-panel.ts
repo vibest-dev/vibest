@@ -1,14 +1,6 @@
 import { branchLabel, changesLabel, shortFolder, syncLabel } from "@vibest/state/branch"
-import { focusCardTarget, ISSUES_NOT_LOADED, overviewUnknown, type ProjectBundle } from "@vibest/state/panel-data"
-import {
-  agentCards,
-  failureLine,
-  type FocusItem,
-  focusOf,
-  openIssueCount,
-  projectRows,
-  workingAmong,
-} from "@vibest/state/project-focus"
+import { ISSUES_NOT_LOADED, overviewUnknown, type ProjectBundle } from "@vibest/state/panel-data"
+import { openIssueCount, workingAgentCount } from "@vibest/state/project-focus"
 import {
   fullName,
   groupAgents,
@@ -18,21 +10,17 @@ import {
 } from "@vibest/state/project-groups"
 import { hcMachine, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
-import { type Color, div, type Element, svg } from "gpui-kit"
+import { div, type Element, svg } from "gpui-kit"
 
-import { card, sectionLabel } from "../../shared/card.ts"
-import { controlName, sessionName } from "../../shared/control-name.ts"
 import { button, readable, readableLine } from "../../shared/controls.ts"
-import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { showPanelIssue, showPanelTab } from "../../shared/panel-tabs.ts"
-import { peekSession, type Selected } from "../../shared/session-ui.ts"
+import { showPanelChanges, showPanelTab } from "../../shared/panel-tabs.ts"
+import type { Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
-  CARD_STACK_GAP,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   PANEL_INSET,
@@ -44,54 +32,7 @@ import {
 import type { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { paneText } from "./panel-parts.ts"
-
-const focusCard = (t: Theme, item: FocusItem): Element => {
-  const agent = item.session
-
-  const title =
-    item.kind === "session" && agent && failureLine(agent) === null
-      ? harnessTitle(agent.session.title, harnessVisual(agent.session.harness, []))
-      : item.title
-
-  const target = item.kind === "issue" ? "issues" : focusCardTarget(item)
-
-  const open =
-    target === null
-      ? null
-      : () => {
-          if (target === "issues") showPanelIssue(item.id)
-          else peekSession(target)
-        }
-
-  const name =
-    item.session && item.kind !== "issue" ? controlName("Open session", sessionName(item.session.session)) : item.title
-
-  return card(t, `focus-${item.id}`, name, open)
-    .gap(CARD_PART_GAP)
-    .child(
-      (open === null || item.kind === "session" ? readable("title", title) : div().child(title))
-        .text_size(BODY)
-        .font_medium(),
-    )
-    .when(item.detail !== "", (el) =>
-      el.child(
-        div()
-          .id(`focus-detail-${item.id}`)
-          .truncate()
-          .text_size(META)
-          .text_color(t.muted)
-          .tooltip(item.detail)
-          .child(item.detail),
-      ),
-    )
-}
-
-const focusSection = (t: Theme, title: string, color: Color, items: readonly FocusItem[]): Element =>
-  v_flex()
-    .flex_none()
-    .gap(CARD_STACK_GAP)
-    .child(sectionLabel(title, color))
-    .children(items.map((item) => focusCard(t, item)))
+import { readySection } from "./ready-panel.ts"
 
 const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
   button(`overview-${tab}`, "Show", label)
@@ -226,7 +167,7 @@ const contextSection = (
     .when(c !== null, (el) =>
       el.child(
         detailRow(t, "changes", detailIcon(t, "git-compare"), changesLabel(c!), lineCounts(t, c!.add, c!.del), () =>
-          showPanelTab("changes"),
+          showPanelChanges(),
         ),
       ),
     )
@@ -247,9 +188,7 @@ export const overviewBody = (
 
   const group = shown?.group
   const issues = bundle?.issues ?? []
-  const cards = agentCards(projectRows(group), issues)
-  const focus = focusOf(cards, issues, ui.attention)
-  const working = group ? workingAmong(focus, groupAgents(group, shown!.top)) : 0
+  const working = group ? workingAgentCount(groupAgents(group, shown!.top), ui.attention) : 0
   const openIssues = openIssueCount(issues)
 
   const children: Element[] = []
@@ -258,7 +197,9 @@ export const overviewBody = (
 
   if (bundle?.loadFailed) children.push(readable("load-error", ISSUES_NOT_LOADED).text_size(BODY).text_color(t.muted))
 
-  if (focus.toReview.length > 0) children.push(focusSection(t, "Ready to review", t.done, focus.toReview))
+  const ready = readySection(t, ui.ready)
+
+  if (ready !== null) children.push(ready)
 
   if (working > 0 || openIssues > 0) children.push(elsewhere(t, working, openIssues))
 

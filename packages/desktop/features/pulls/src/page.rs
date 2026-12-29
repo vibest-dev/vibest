@@ -3,10 +3,13 @@
 //!
 //! The page of one pull request, in five parts.
 
+use std::rc::Rc;
+
 use rune::text::advance;
 use rune::{Color, Cx, El, ScrollSpec, TextStyle, Tx, col, icon, row, text};
 use rune_kit::Kit;
 use vibest_client::live::now;
+use vibest_client::prose_files::{scope_hub, scope_project};
 use vibest_client::pulls_page::{Patch, Pull, PullPage, PullsPage, SECTIONS, Section};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
@@ -19,16 +22,18 @@ use vibest_ui::beside::{PageEdge, back_button, list_button};
 use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon};
 use vibest_ui::feedback::copy_button;
 use vibest_ui::icons;
+use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{badge, icon_button, icon_place, list_line, pill};
-use vibest_ui::prose::{markdown, readable, selectable};
+use vibest_ui::prose::{self, markdown, readable, selectable};
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR, SPACING_1_5,
-    TAB_HEIGHT, TAB_ROUNDED, TAB_TYPOGRAPHY, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR,
+    SPACING_1_5, TAB_HEIGHT, TAB_ROUNDED, TAB_TYPOGRAPHY, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
 
+use crate::comments;
 use crate::diff::file_line;
 use crate::list::AGE;
 use crate::{PageId, Target, next, with_target};
@@ -50,7 +55,7 @@ pub(crate) enum PullBar {
     Leading(El),
 }
 
-pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, edge: Option<PageEdge>, k: &Kit, p: &Palette) -> El {
+pub fn view(app: &App, cx: &Cx<App>, id: PageId, pull: &Pull, edge: Option<PageEdge>, k: &Rc<Kit>, p: &Palette) -> El {
     view_target(app, cx, Target::Page(id), pull, PullBar::Edge(edge), k, p)
 }
 
@@ -59,25 +64,31 @@ pub(crate) fn view_target(
     cx: &Cx<App>,
     target: Target,
     pull: &Pull,
-    bar: PullBar,
-    k: &Kit,
+    pull_bar: PullBar,
+    k: &Rc<Kit>,
     p: &Palette,
 ) -> El {
     let page = target.pulls(app).page.page();
     let detail = page.and_then(|page| page.detail.value.as_ref());
     let state = detail.map_or(pull.tab.state, |detail| detail.state);
     let notice = page.map_or("", |page| page.detail.notice.as_str());
-    let shell = col()
-        .key(scope(&pull.url))
+    let comment_bar = match target {
+        Target::Page(id) => comments::bar(app, id, k, p),
+        Target::Slot(_) => None,
+    };
+    let body = col()
         .w_full()
         .grow(1.0)
         .shrink()
         .min_h(0.0)
-        .gap(INLINE_GAP);
+        .gap(INLINE_GAP)
+        .px(EDGE)
+        .pb(if comment_bar.is_some() { 0.0 } else { EDGE });
+    let shell = col().key(scope(&pull.url)).w_full().grow(1.0).shrink().min_h(0.0);
     let head = col()
         .w_full()
         .gap(INLINE_GAP_TIGHT)
-        .child(header(app, target, pull, state, detail, bar, k, p));
+        .child(header(app, target, pull, state, detail, pull_bar, k, p));
     let (Some(page), Some(detail)) = (page, detail) else {
         let (words, tone) = match notice {
             "" => ("Loading pull request…", p.muted_foreground),
@@ -86,9 +97,12 @@ pub(crate) fn view_target(
         // The parts are there for the keyboard before what is in them.
         let shown = page.map(|page| page.section).unwrap_or_default();
         return shell
-            .child(head)
-            .child(tabs(cx, target, None, shown, p))
-            .child(line(words, tone).key("pull-note"));
+            .child(
+                body.child(head)
+                    .child(tabs(cx, target, None, shown, p))
+                    .child(line(words, tone).key("pull-note")),
+            )
+            .children(comment_bar);
     };
     let title = text(detail.title.as_str()).font(TEXT_BASE_SEMIBOLD).color(p.foreground);
     let author = detail.author.as_deref();
@@ -105,12 +119,18 @@ pub(crate) fn view_target(
         .w_full()
         .px(CONTROL_INSET_X)
         .child(selectable(title.wrap().w_full()));
+    let room = cx.layout_size(&scope(&pull.url)).unwrap_or([760.0, 640.0]);
     shell
-        .child(head.child(title).child(branches))
-        .children((!notice.is_empty()).then(|| line(notice, target.notice_tone(app, notice, p)).key("pull-notice")))
-        .children(next::line(app, target, page, k, p))
-        .child(tabs(cx, target, Some(detail), page.section, p))
-        .child(at_once(part(app, target, pull, page, detail, k, p)))
+        .child(
+            body.child(head.child(title).child(branches))
+                .children(
+                    (!notice.is_empty()).then(|| line(notice, target.notice_tone(app, notice, p)).key("pull-notice")),
+                )
+                .children(next::line(app, target, page, k, p))
+                .child(tabs(cx, target, Some(detail), page.section, p))
+                .child(at_once(part(app, target, pull, page, detail, room, k))),
+        )
+        .children(comment_bar)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -148,7 +168,7 @@ fn header(
     let badge = badge(pull_icon(state, p), state.label(), pull_color(state, p), k);
     let url = pull.url.clone();
     let open = icon_button(&icons::EXTERNAL_LINK, "Open on GitHub", false)
-        .on_press(move |_: &mut App, tx: &mut Tx| drop(tx.open_url(url.as_str())));
+        .on_press(move |app: &mut App, tx: &mut Tx| prose::open_url(app, url.as_str(), tx));
     let refresh = icon_button(&icons::REFRESH_CW, "Refresh", false)
         .on_press(move |app: &mut App| with_target(app, target, PullsPage::refresh_page));
     let project_env = target.project_env(app);
@@ -296,9 +316,20 @@ fn tabs(cx: &Cx<App>, target: Target, detail: Option<&PullDetail>, shown: Sectio
     col().w_full().pl(CONTROL_INSET_X).child(row)
 }
 
-fn part(app: &App, target: Target, pull: &Pull, page: &PullPage, detail: &PullDetail, k: &Kit, p: &Palette) -> El {
+fn part(
+    app: &App,
+    target: Target,
+    pull: &Pull,
+    page: &PullPage,
+    detail: &PullDetail,
+    room: [f32; 2],
+    k: &Rc<Kit>,
+) -> El {
+    let p = k.ext::<Palette>();
+    let p: &Palette = &p;
     let number = pull.tab.number;
-    if page.section == Section::Changes && !target.pulls(app).diff.files().is_empty() {
+    let pulls = target.pulls(app);
+    if page.section == Section::Changes && !pulls.diff.files().is_empty() {
         let (settings, palette) = (app[&FILES].settings(), p.clone());
         let diff = diff_view(
             app,
@@ -306,10 +337,15 @@ fn part(app: &App, target: Target, pull: &Pull, page: &PullPage, detail: &PullDe
             move |app| &target.pulls(app).diff,
             move |app| &mut target.pulls_mut(app).diff,
             |view| {
-                view.key(target.key(&format!("pull-diff-{number}")))
+                let view = view
+                    .key(target.key(&format!("pull-diff-{number}")))
                     .code_font(code_font(&settings.terminal_font, settings.terminal_font_size as f32))
                     .header_height(LIST_ROW_HEIGHT)
-                    .file_header(move |app: &App, at, is_folded| file_line(app, target, at, is_folded, &palette))
+                    .file_header(move |app: &App, at, is_folded| file_line(app, target, at, is_folded, &palette));
+                match target {
+                    Target::Page(id) => comments::on_lines(view, id, pulls, k),
+                    Target::Slot(_) => view,
+                }
             },
         );
         let diff = vibest_ui::reading::remember_lines(diff, "prs");
@@ -325,7 +361,29 @@ fn part(app: &App, target: Target, pull: &Pull, page: &PullPage, detail: &PullDe
     };
     let missing = missing.map(|line| line.key("pull-missing"));
     let empty = |words: &str| (vec![line(words, p.muted_foreground)], None);
-    let markdown = |name: String, words: &str| markdown(app, &name, words, k).build(k);
+    let scope = pulls.page.pull_project_id().map_or_else(
+        || scope_project(&app[&STORE]),
+        |(env, proj)| scope_hub(&app[&STORE], env, proj, None),
+    );
+    let markdown = |name: String, words: &str| {
+        let drawn = markdown(app, &name, words, k);
+        markdown_files::attach(
+            app,
+            drawn,
+            &name,
+            words,
+            scope.clone(),
+            Layout {
+                text_width: (room[0] - 2.0 * CONTROL_INSET_X).max(160.0),
+                pane_height: room[1],
+                image_key: format!("pull-img-{name}"),
+                revision: format!("pull:{number}:{name}#{}", page.detail.version),
+                is_live: false,
+            },
+            k,
+        )
+        .build(k)
+    };
     let (rows, more): (Vec<El>, Option<String>) = match page.section {
         Section::Description if detail.body.trim().is_empty() => empty("No description provided."),
         Section::Description => {

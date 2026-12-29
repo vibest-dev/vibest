@@ -244,6 +244,12 @@ impl NextRepository {
     }
 }
 
+/// Whether the reply to `next_query` says this pull request comes from a fork repository.
+pub fn pull_is_fork(json: &str) -> Option<bool> {
+    let mut data: BTreeMap<String, NextRepository> = reply(json).ok()?;
+    Some(data.remove("r0")?.pull_request.is_cross_repository)
+}
+
 /// The reply to `next_query` for this pull request; None when it is merged or closed.
 pub fn pull_next(json: &str, pull: &PullDetail) -> Result<Option<PullNext>, String> {
     let mut data: BTreeMap<String, NextRepository> = reply(json)?;

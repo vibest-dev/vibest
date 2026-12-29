@@ -14,6 +14,8 @@ import { runtimeChoicePlugin } from "./runtime-choice.ts"
 
 export { SqliteFile } from "@vibest/plugin-harnesses/sqlite-file"
 
+export { idleStop }
+
 export interface Builtin {
   readonly source: string
   readonly revision: string

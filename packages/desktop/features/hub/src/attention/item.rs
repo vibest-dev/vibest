@@ -8,6 +8,7 @@ use rune_kit::{Button, Kit};
 use vibest_api::types::IssueInfo;
 use vibest_client::live::now;
 use vibest_client::model::asker;
+use vibest_client::prose_files::scope_hub;
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::attention::attention_target;
@@ -19,14 +20,24 @@ use vibest_ui::parts::pill;
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED,
-    INLINE_GAP, INPUT_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, INPUT_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, lines};
 
 use super::choice::key_of;
 use super::{ANSWER_FIELD, ATTENTION, TEXT_WIDTH, asks_form, is_away, why_away};
-use crate::{form, part, prose};
+use crate::{form, part, prose_in};
+
+/// Measures the available Markdown text width and visible height inside the open question pane.
+pub(super) fn pane_size(cx: &Cx<App>, id: &str) -> (f32, f32) {
+    let width = cx
+        .layout_size(&format!("question-words-box-{id}"))
+        .or_else(|| cx.layout_size("question-pane").map(|[w, h]| [w - 2.0 * SPACING_3, h]))
+        .map_or(TEXT_WIDTH, |[w, _]| w.min(TEXT_WIDTH));
+    let height = cx.layout_size("question-pane").map_or(400.0, |[_, h]| h);
+    (width, height)
+}
 
 pub(super) fn answer_key(id: &str) -> String {
     format!("attention-answer-{id}")
@@ -62,7 +73,8 @@ pub(super) fn item_parts(
     let task = asker.and_then(|session| session.session.task.as_deref());
     let task = task.filter(|task| !has_form && !task.trim().is_empty());
     let task = task.map(|task| {
-        let task = prose(app, &format!("attention-task-{id}"), task, k);
+        let scope = scope_hub(store, on, info.project_id.as_str(), asker);
+        let task = prose_in(app, &format!("attention-task-{id}"), task, scope, pane_size(cx, id), k);
         part("Working on", task, &p)
     });
     let form = is_kept || asks_form(info);

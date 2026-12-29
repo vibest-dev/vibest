@@ -48,6 +48,8 @@ export interface PullListUi {
   readonly notice: string
   readonly loading: boolean
   readonly manyRepositories: boolean
+  readonly selectedUrl: string | null
+  readonly compact: boolean
   readonly search: InputState
   readonly menu: FilterMenu
   readonly states: ReadonlySet<string>
@@ -74,6 +76,8 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
     ...pull.progress.map((at) => ({ label: PROGRESS_LABELS[at], color: isDone(at) ? t.ansi2 : t.ansi3 })),
   ]
 
+  const selected = ui.selectedUrl === pull.url
+
   return button(
     "pull-" + pull.url,
     controlName(
@@ -81,6 +85,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
       [pull.title, pull.agent, ...states.map((state) => state.label)].filter(Boolean).join(", "),
     ),
   )
+    .selected(selected)
     .w_full()
     .min_w(0)
     .flex_none()
@@ -91,7 +96,8 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
     .items_center()
     .rounded(RADIUS)
     .cursor_pointer()
-    .hover((el) => el.bg(t.hover))
+    .when(selected, (el) => el.bg(hoverFill(t)))
+    .hover((el) => el.bg(selected ? hoverFill(t) : t.hover))
     .tooltip(`#${pull.number} · ${pull.title}`)
     .on_click((event, cx) => {
       ui.open(pull, event.click_count === 2)
@@ -121,7 +127,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
             .children(states.map(({ label, color }) => div().flex_none().text_color(color).child(label))),
         ),
     )
-    .child(lineCounts(t, pull.additions, pull.deletions))
+    .when(!ui.compact, (el) => el.child(lineCounts(t, pull.additions, pull.deletions)))
     .child(
       div()
         .flex_none()
@@ -349,7 +355,7 @@ const toolbar = (t: Theme, ui: PullListUi): Element => {
 
 export const pullListView = (t: Theme, ui: PullListUi): Element => {
   const body = v_flex()
-    .id("prs")
+    .id("prs-list-pane")
     .size_full()
     .min_h(0)
     .p(PANEL_INSET)

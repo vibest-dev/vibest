@@ -45,6 +45,7 @@ pub mod library;
 pub mod live;
 pub mod machine_links;
 pub mod mark;
+pub mod markdown_files;
 pub mod model;
 pub mod news;
 pub mod panel_data;

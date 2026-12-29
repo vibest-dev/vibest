@@ -106,7 +106,7 @@ pub fn close_tab(open: &[PanelTab], tab: PanelTab) -> (Vec<PanelTab>, Option<Pan
 }
 
 /// The project a file belongs to, when it is one of its documents.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct FileProject {
     pub directory: String,
     pub label: String,
@@ -200,7 +200,7 @@ pub struct PanelFile {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shown_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pull: Option<FilePull>,
+    pub pull: Option<Box<FilePull>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub issue: Option<Box<IssueRef>>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -263,12 +263,12 @@ impl Store {
             path: url.into(),
             on: place.place.on,
             // Its page asks GitHub for the state.
-            pull: Some(FilePull {
+            pull: Some(Box::new(FilePull {
                 number: pull.number,
                 state: PullState::Open,
                 environment_id: Some(place.place.environment_id),
                 project_id: Some(place.place.project_id),
-            }),
+            })),
             ..PanelFile::default()
         };
         self.open_item(PanelItem::File(file), false);
@@ -302,12 +302,12 @@ impl Store {
         let file = PanelFile {
             path: url.into(),
             on: github.on,
-            pull: Some(FilePull {
+            pull: Some(Box::new(FilePull {
                 number: pull.number,
                 state: PullState::Open,
                 environment_id: Some(environment_id.to_owned()),
                 project_id: Some(project_id.to_owned()),
-            }),
+            })),
             ..PanelFile::default()
         };
         let item = PanelItem::File(file.clone());

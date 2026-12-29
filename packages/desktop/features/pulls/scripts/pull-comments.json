@@ -1,0 +1,178 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "programs": [
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":1,\"nodes\":[{\"number\":31,\"title\":\"Include discounts in the cart total\",\"url\":\"https://github.com/acme/vibest/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"additions\":137,\"deletions\":31,\"updatedAt\":\"2026-12-23T12:00:00Z\",\"headRefName\":\"fix/cart\",\"mergeable\":\"CONFLICTING\",\"reviewDecision\":\"CHANGES_REQUESTED\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"FAILURE\"}}}]}}]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"acme\", name: \"vibest\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"vibest\") { pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName mergeable reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"vibest\") { pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": [
+        "gh",
+        "query=query { r0: repository(owner: \"me\", name: \"vibest\") { pullRequests(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) { totalCount nodes { number title url state isDraft additions deletions updatedAt headRefName } } } }"
+      ],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"totalCount\":0,\"nodes\":[]}}}}"
+    },
+    {
+      "words": ["gh", "graphql"],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequest\":{\"number\":31,\"title\":\"Include discounts in the cart total\",\"url\":\"https://github.com/acme/vibest/pull/31\",\"state\":\"OPEN\",\"isDraft\":false,\"body\":\"The total of a cart left discounts out.\",\"author\":{\"login\":\"sam\"},\"headRefName\":\"fix/cart\",\"baseRefName\":\"main\",\"additions\":3,\"deletions\":1,\"files\":{\"totalCount\":2,\"nodes\":[{\"path\":\"app/cart.go\",\"additions\":2,\"deletions\":1},{\"path\":\"app/cart_test.go\",\"additions\":1,\"deletions\":0}]},\"commits\":{\"totalCount\":1,\"nodes\":[{\"commit\":{\"abbreviatedOid\":\"abc1234\",\"messageHeadline\":\"Count the discounts\",\"committedDate\":\"2026-12-22T00:00:00Z\",\"author\":{\"name\":\"Sam\",\"user\":null}}}]},\"tip\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"totalCount\":0,\"nodes\":[]}}}}]},\"reviews\":{\"totalCount\":0,\"nodes\":[]}}}}}"
+    },
+    {
+      "words": ["gh", "repos/acme/vibest/pulls/31"],
+      "stdout": "diff --git a/app/cart.go b/app/cart.go\nindex 1111111..2222222 100644\n--- a/app/cart.go\n+++ b/app/cart.go\n@@ -1,3 +1,4 @@\n package app\n \n-var total = sum(items)\n+var total = sum(items) - sum(discounts)\n+var freeDelivery = subtotalAfterDiscounts(items, discounts) >= 25\ndiff --git a/app/cart_test.go b/app/cart_test.go\nnew file mode 100644\nindex 0000000..3333333\n--- /dev/null\n+++ b/app/cart_test.go\n@@ -0,0 +1,1 @@\n+package app\n"
+    },
+    {
+      "words": ["worktree", "list"],
+      "stdout": "worktree /work\nHEAD 2222222\nbranch refs/heads/fix/cart\n"
+    }
+  ],
+  "answers": {
+    "POST /api/session/ses_000000000001FixtureFixture/send": {
+      "sessionId": "ses_000000000001FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    },
+    "POST /api/session/ses_000000000002FixtureFixture/send": {
+      "sessionId": "ses_000000000002FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/acme/vibest"
+    },
+    {
+      "t": 1.0,
+      "type": "tap",
+      "key": "tab-prs",
+      "wait_s": 2
+    },
+    {
+      "t": 1.8,
+      "type": "tap",
+      "key": "pull-https://github.com/acme/vibest/pull/31",
+      "wait_s": 2
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "pull-section-Changes",
+      "wait_s": 2
+    },
+    {
+      "t": 3.0,
+      "type": "drag",
+      "key": "df0.n3/gutter/nn",
+      "to": "df0.n4/gutter/nn",
+      "wait_s": 2
+    },
+    {
+      "t": 3.6,
+      "type": "tap",
+      "key": "df0.n4/gutter/plus",
+      "wait_s": 2
+    },
+    {
+      "t": 4.1,
+      "type": "type",
+      "text": "Clamp negative totals to zero."
+    },
+    {
+      "t": 5.3,
+      "type": "tap",
+      "key": "comment-keep",
+      "wait_s": 2
+    },
+    {
+      "t": 5.8,
+      "type": "tap",
+      "key": "df1.n1/gutter/plus",
+      "wait_s": 2
+    },
+    {
+      "t": 6.3,
+      "type": "type",
+      "text": "Add a zero-discount case."
+    },
+    {
+      "t": 7.4,
+      "type": "tap",
+      "key": "comment-keep",
+      "wait_s": 2
+    },
+    {
+      "t": 7.9,
+      "type": "tap",
+      "key": "comments-agent",
+      "wait_s": 2
+    },
+    {
+      "t": 8.4,
+      "type": "tap",
+      "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 8.9,
+      "type": "tap",
+      "key": "comments-send",
+      "wait_s": 2
+    },
+    {
+      "t": 9.4,
+      "type": "move",
+      "key": "shown-sent-2",
+      "wait_s": 2
+    },
+    {
+      "t": 9.9,
+      "type": "tap",
+      "key": "comments",
+      "wait_s": 2
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"shown-comment-1\")",
+    "any(.elements[]; .key == \"shown-comment-2\")",
+    "any(.elements[]; .key == \"listed-sent-1\")",
+    "any(.elements[]; .key == \"listed-sent-2\")",
+    "any(.elements[]; .key == \"comments\" and .label == \"2 comments sent\")",
+    "any(.elements[]; .key == \"comments-agent\" and .label == \"Send to: Fix slow session list\")",
+    "any(.elements[]; .key == \"comments-send\" and .disabled)",
+    "any(.elements[]; .text == \"app/cart.go, lines 3-4\")",
+    "any(.elements[]; .text == \"app/cart_test.go, line 1\")",
+    "any(.elements[]; .text == \"Clamp negative totals to zero.\")",
+    "any(.elements[]; .text == \"Add a zero-discount case.\")"
+  ]
+}

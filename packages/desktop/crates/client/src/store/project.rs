@@ -79,6 +79,20 @@ pub(super) fn issues_problem(snapshot: &Snapshot, environment_id: &str) -> Optio
     why.or(away.then(|| ISSUES_NOT_LOADED.into()))
 }
 
+/// The merged issues of one project member on its machine.
+pub(super) fn issues_of(snapshot: &Snapshot, member: &ProjectMember) -> Vec<IssueInfo> {
+    let at = key(member);
+    let listed = snapshot.issues.get(&at.0).and_then(|all| all.get(&at.1));
+    let updates: Vec<IssueInfo> = snapshot
+        .state
+        .issues
+        .iter()
+        .filter(|u| u.environment_id == at.0 && u.issue.project_id.as_str() == at.1)
+        .map(|u| u.issue.clone())
+        .collect();
+    merge_issues(listed.map_or(&[][..], Vec::as_slice), &updates)
+}
+
 pub fn project_data(
     snapshot: &Snapshot,
     group: &ProjectGroup,
@@ -88,15 +102,7 @@ pub fn project_data(
 ) -> ProjectData {
     let at = key(member);
     let read = snapshot.issues.get(&at.0);
-    let listed = read.and_then(|all| all.get(&at.1));
-    let updates: Vec<IssueInfo> = snapshot
-        .state
-        .issues
-        .iter()
-        .filter(|u| u.environment_id == at.0 && u.issue.project_id.as_str() == at.1)
-        .map(|u| u.issue.clone())
-        .collect();
-    let issues = merge_issues(listed.map_or(&[][..], Vec::as_slice), &updates);
+    let issues = issues_of(snapshot, member);
     let problem = issues_problem(snapshot, &at.0);
     let cards = agent_cards(&group.sessions, &issues);
     let parent = session.or_else(|| session_of(group, last_agent?));

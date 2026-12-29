@@ -2480,6 +2480,7 @@ name = "vibest-state"
 version = "0.0.0"
 dependencies = [
  "jiff",
+ "rune-markdown",
  "serde",
  "serde_json",
  "unicode-normalization",

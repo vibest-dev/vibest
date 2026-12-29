@@ -474,6 +474,7 @@ async fn answering_first_request_of_an_agent_clears_its_evidence_before_second_r
                         path: "artifacts/req_1.md".into(),
                         artifact: true,
                     },
+                    issue: None,
                 },
                 environment_id: HERE.to_owned(),
                 project_id: "prj_00000000000cFixtureFixture".into(),

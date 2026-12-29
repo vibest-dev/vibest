@@ -23,7 +23,7 @@ export type ContextMenuAction =
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
   | { readonly kind: "open-file"; readonly file: PanelFile }
-  | { readonly kind: "show-panel-tab"; readonly tab: PanelTab }
+  | { readonly kind: "show-panel-changes" }
   | { readonly kind: "files-toggle-md" }
   | { readonly kind: "files-toggle-wrap" }
   | { readonly kind: "archive-project"; readonly projectKey: string }
@@ -474,7 +474,7 @@ export const fileToolbarContextItems = (input: FileToolbarContextInput): Context
       id: "file-toolbar-show-changes",
       label: "Show changes",
       icon: "git-compare",
-      action: { kind: "show-panel-tab", tab: "changes" },
+      action: { kind: "show-panel-changes" },
     })
   }
 

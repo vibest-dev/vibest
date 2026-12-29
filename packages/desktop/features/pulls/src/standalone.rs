@@ -12,7 +12,6 @@ use vibest_ui::icons;
 use vibest_ui::messages;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::icon_button;
-use vibest_ui::style::EDGE;
 use vibest_ui::theme::Palette;
 
 use crate::{Pulls, Target, page, with_target};
@@ -132,8 +131,6 @@ pub fn view(app: &App, cx: &mut Cx<App>, slot: usize, is_right: bool, on_close: 
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .px(EDGE)
-            .pb(EDGE)
             .child(at_once(body)),
     )
 }

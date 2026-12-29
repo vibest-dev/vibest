@@ -63,25 +63,18 @@ export interface Place {
   readonly owners: readonly OwnerSession[]
 }
 
-export const placeIn = (
-  chosen: { readonly group: ProjectGroup; readonly top: VibestSession | null; readonly member?: ProjectMember },
-  focus: { readonly group: ProjectGroup; readonly session: VibestSession } | null,
-  page: StartPlace | undefined,
+export const placeForMember = (
+  group: ProjectGroup,
+  member: ProjectMember,
+  wanted?: string | undefined,
+  session?: VibestSession | undefined,
 ) => {
-  const session = focus?.group.key === chosen.group.key ? focus.session : chosen.top
-
-  const member = page
-    ? chosen.group.members.find(
-        (m) => m.environmentId === page.environmentId && m.project.project.projectId === page.projectId,
-      )
-    : (chosen.member ?? activeProjectMember(chosen.group, session))
-
-  if (!member || member.machine === undefined) return null
+  if (member.machine === undefined) return null
 
   const { directory: root, repositories } = member.project.project
-  const wanted = session?.session.directory ?? root
+  const target = wanted ?? session?.session.directory ?? root
 
-  const owners = chosen.group.sessions
+  const owners = group.sessions
     .filter(
       (s) =>
         s.session.environmentId === member.environmentId && s.session.projectId === member.project.project.projectId,
@@ -95,12 +88,30 @@ export const placeIn = (
     projectId: member.project.project.projectId,
     environmentId: member.environmentId,
     project,
-    key: JSON.stringify([project, wanted]),
+    key: JSON.stringify([project, target]),
     root,
     repositories: repositoriesOf(repositories.map((r) => r.path)),
     github: githubRepositories(repositories),
     on: member.machine,
-    wanted,
+    wanted: target,
     owners,
   }
+}
+
+export const placeIn = (
+  chosen: { readonly group: ProjectGroup; readonly top: VibestSession | null; readonly member?: ProjectMember },
+  focus: { readonly group: ProjectGroup; readonly session: VibestSession } | null,
+  page: StartPlace | undefined,
+) => {
+  const session = focus?.group.key === chosen.group.key ? focus.session : chosen.top
+
+  const member = page
+    ? chosen.group.members.find(
+        (m) => m.environmentId === page.environmentId && m.project.project.projectId === page.projectId,
+      )
+    : (chosen.member ?? activeProjectMember(chosen.group, session))
+
+  if (!member) return null
+
+  return placeForMember(chosen.group, member, undefined, session ?? undefined)
 }

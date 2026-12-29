@@ -26,8 +26,10 @@ use vibest_ui::{hover, icons, motion};
 use super::choice::{EvidenceKey, Place, evidence_key, item_evidence_key, waiting_key};
 use super::evidence::{MenuOf, exact_member, toggle_evidence, toggle_issue_in_project, waiting_project_id};
 use super::item::{answer_key, asked_by, issue_link, item_parts, target_session};
+use super::list::resolve_action;
 use super::{
-    ATTENTION, agent, is_away, is_closed, put_away_ask, resolve, select_ask, sending, toggle_hub_issue_ask, why_away,
+    ATTENTION, agent, asks_form, is_away, is_closed, put_away_ask, resolve, select_ask, sending, toggle_hub_issue_ask,
+    why_away,
 };
 
 /// Minimum upper-pane width at which "Open to the right" is offered on evidence chips.
@@ -357,7 +359,7 @@ fn build_item(
     Vec<El>,
     Option<El>,
     bool,
-    Option<String>,
+    Option<(String, bool)>,
 ) {
     let store = &app[&STORE];
     let (info, on) = (ask.ask.info, ask.ask.environment_id);
@@ -405,8 +407,8 @@ fn build_item(
         project,
         k,
     );
-    let resolvable =
-        (!is_away(store, ask) && !is_closed(app, &key) && !sending(app, &key)).then(|| info.project_id.to_string());
+    let resolvable = (!is_away(store, ask) && !is_closed(app, &key) && !sending(app, &key))
+        .then(|| (info.project_id.to_string(), asks_form(info)));
     let has_controls = !parts.controls.is_empty();
     (
         info.summary.to_string(),
@@ -439,7 +441,7 @@ fn build_agent(
     Vec<El>,
     Option<El>,
     bool,
-    Option<String>,
+    Option<(String, bool)>,
 ) {
     let key = waiting_key(waiting);
     let known = app[&ATTENTION].known.get(&key);
@@ -479,7 +481,7 @@ fn header(
     total: usize,
     prev: Option<AskKey>,
     next: Option<AskKey>,
-    resolvable: Option<String>,
+    resolvable: Option<(String, bool)>,
     k: &Kit,
     p: &Palette,
 ) -> El {
@@ -509,9 +511,10 @@ fn header(
             .key("attention-next");
         row().center_y().gap(SPACING_1).child(prev_btn).child(next_btn)
     });
-    let resolve_btn = resolvable.map(|project_id| {
+    let resolve_btn = resolvable.map(|(project_id, has_form)| {
         let ask = key.clone();
-        icon_button(&icons::CHECK, "Close without an answer", false)
+        let (glyph, label) = resolve_action(has_form);
+        icon_button(glyph, label, false)
             .side(BUTTON_ICON_XS_SIZE)
             .on_press(move |app: &mut App| resolve(app, &ask, &project_id, None))
             .build(k)

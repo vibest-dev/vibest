@@ -9,6 +9,7 @@ use vibest_state::identity::{Field, RowId};
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Kit, Markdown};
 use vibest_client::live::now;
+use vibest_client::prose_files::scope_session;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::Doing;
@@ -16,11 +17,12 @@ use vibest_state::model::relative_time;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::feedback::copy_button;
+use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::parts::{chevron, pill, raised, working_mark};
 use vibest_ui::prose::{self, readable, selectable};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT,
-    LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_TILE_SM, SPACING_2, SPACING_3, TEXT_SM,
+    LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_MD, SIZE_ICON, SIZE_READ, SIZE_TILE_SM, SPACING_2, SPACING_3, TEXT_SM,
     TEXT_SM_MEDIUM, TEXT_SM_PROSE, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
@@ -56,6 +58,7 @@ pub struct Drawing<'a> {
     /// The width of the column. A line has its inset more on each side, where that of a line that opens shows under the
     /// pointer: its icon begins where the words of the others do.
     pub width: f32,
+    pub height: f32,
     pub k: &'a Rc<Kit>,
     pub p: &'a Palette,
 }
@@ -144,9 +147,21 @@ impl Drawing<'_> {
 
     /// The agent's words with this id, which it may be writing just now.
     fn words(&self, key: &str, id: &str, words: &str, is_live: bool) -> El {
-        let drawn = markdown(self.app, self.pane, key, words, is_live, self.k);
-        let drawn = selectable(self.with_named(drawn, id, words).build(self.k));
-        col().w_full().px(CONTROL_INSET_X).py(EDGE).child(drawn)
+        let drawn = markdown_in(
+            self.app,
+            self.pane,
+            key,
+            &format!("chat-named-{id}"),
+            words,
+            (self.width, self.height),
+            is_live,
+            self.k,
+        );
+        col()
+            .w_full()
+            .px(CONTROL_INSET_X)
+            .py(EDGE)
+            .child(selectable(drawn.build(self.k)))
     }
 
     /// What an answer and the line under it share: the pointer over one is over both.
@@ -515,13 +530,50 @@ fn stop(pane: &RowId, k: &Kit) -> El {
 /// written (`is_live`) come in softly, and what is still open in them, such as a list or a block of code, is drawn as
 /// what it becomes.
 pub fn markdown(app: &App, pane: &RowId, key: &str, words: &str, is_live: bool, k: &Rc<Kit>) -> Markdown {
-    let pane = pane.clone();
-    prose::chat_markdown(app, &format!("chat-text-{pane}-{key}"), words, is_live, k)
+    markdown_in(
+        app,
+        pane,
+        key,
+        &format!("chat-named-{key}"),
+        words,
+        (SIZE_READ, 560.0),
+        is_live,
+        k,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn markdown_in(
+    app: &App,
+    pane: &RowId,
+    key: &str,
+    image_key: &str,
+    words: &str,
+    (width, height): (f32, f32),
+    is_live: bool,
+    k: &Rc<Kit>,
+) -> Markdown {
+    let md_key = format!("chat-text-{pane}-{key}");
+    let drawn = prose::chat_markdown(app, &md_key, words, is_live, k)
         .streaming(is_live)
         .reveal(if is_live { REVEAL } else { 0.0 })
-        .stable_block_paths(true)
-        .on_link_key(pane.clone())
-        .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| open_link(app, &pane, link, tx))
+        .stable_block_paths(true);
+    let scope = scope_session(&app[&STORE], pane);
+    markdown_files::attach(
+        app,
+        drawn,
+        &md_key,
+        words,
+        scope,
+        Layout {
+            text_width: width,
+            pane_height: height,
+            image_key: image_key.to_owned(),
+            revision: format!("{pane}:{image_key}"),
+            is_live,
+        },
+        k,
+    )
 }
 
 /// One line of text whose whole words show under the pointer when it is cut.
@@ -538,19 +590,6 @@ pub fn words(message: &str) -> El {
 fn is_long(message: &str, lines: usize) -> bool {
     let taken = message.lines().map(|line| 1 + line.chars().count() / LETTERS);
     taken.sum::<usize>() > lines
-}
-
-/// A page opens in the browser, and a path is a file of the session's folder.
-fn open_link(app: &mut App, pane: &RowId, link: &str, tx: &mut Tx) {
-    if app[&STORE].open_pull(link) {
-        return;
-    }
-    if link.contains("://") || link.starts_with("mailto:") {
-        return drop(tx.open_url(link));
-    }
-    let store = &app[&STORE];
-    let (folder, machine) = store.folder_of(pane).unzip();
-    store.open_link(machine.flatten(), folder, link.to_owned());
 }
 
 #[cfg(test)]

@@ -4,12 +4,13 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::time::{Duration, Instant};
 
-use vibest_state::finish::{Errand, PullNext};
+use vibest_state::finish::{Act, Errand, PullNext};
 use vibest_state::panel_tabs::FilePull;
-use vibest_state::pulls::{Folds, PullDetail, PullFilter, PullList, PullState};
+use vibest_state::pulls::{Connection, Folds, Loaded, PullDetail, PullFilter, PullList, PullRow, PullState};
 use vibest_state::worktrees::Worktree;
 
 use super::REFRESH;
+use crate::github::{GitHub, PullNow};
 use crate::work::Job;
 
 /// What was asked from GitHub, and why the last question had no answer.
@@ -18,6 +19,8 @@ pub struct Asked<T> {
     pub notice: String,
     /// When it was asked the last time.
     pub at: Option<Instant>,
+    /// Incremented each time a new value is loaded.
+    pub version: u64,
 }
 
 impl<T> Default for Asked<T> {
@@ -26,6 +29,7 @@ impl<T> Default for Asked<T> {
             value: None,
             notice: String::new(),
             at: None,
+            version: 0,
         }
     }
 }
@@ -35,6 +39,7 @@ impl<T> Asked<T> {
         self.at = Some(Instant::now());
         match answer {
             Ok(value) => {
+                self.version = crate::prose_files::next_revision();
                 self.value = Some(value);
                 self.notice.clear();
             }
@@ -118,6 +123,8 @@ pub enum Patch {
 #[derive(Default)]
 pub struct PullPage {
     pub detail: Asked<PullDetail>,
+    /// True when the pull request's head branch lives in a fork repository.
+    pub is_fork: bool,
     pub next: Option<PullNext>,
     /// What has an agent follow it until it is merged.
     pub follow: Option<Errand>,
@@ -163,4 +170,93 @@ pub enum PullsWatch {
     Live,
     /// Overview needs pull request states for this key: read once, no timer.
     Once(u64),
+}
+
+pub(super) struct Acting {
+    pub act: Act,
+    /// Notice title if GitHub refuses after the person moved to another pull request.
+    pub failed: String,
+    pub job: Job<Result<Result<PullNow, String>, String>>,
+}
+
+pub(super) struct Refused {
+    pub act: Act,
+    pub why: String,
+}
+
+#[derive(Clone, Default, PartialEq)]
+pub(super) struct Shown {
+    /// The project on screen for the PRs list, by its `Place.project`; None when it is not on GitHub.
+    pub project: Option<(String, GitHub)>,
+    /// Exact `(environment_id, project_id, GitHub)` for the opened pull request, which may live on another computer.
+    pub pull_project: Option<(String, String, GitHub)>,
+    /// Why the opened pull request's exact computer cannot be read right now.
+    pub pull_unavailable: Option<String>,
+    /// Whether this page owns the list (the PRs tab, not a kept pull request tab).
+    pub wants_list: bool,
+    /// Whether the open pull request is on screen and should ask GitHub.
+    pub wants_pull: bool,
+    /// None shows only the list.
+    pub pull: Option<Pull>,
+    pub environment_id: Option<String>,
+}
+
+impl Shown {
+    /// Whether this asks GitHub about the same project and repositories for the list,
+    /// ignoring `GitHub.owners` (which changes with live sessions) and any hidden open pull request.
+    pub fn same_list_target(&self, other: &Self) -> bool {
+        self.wants_list == other.wants_list
+            && self.environment_id == other.environment_id
+            && match (&self.project, &other.project) {
+                (None, None) => true,
+                (Some((a_id, a)), Some((b_id, b))) => {
+                    a_id == b_id && a.on == b.on && a.root == b.root && a.repositories == b.repositories
+                }
+                _ => false,
+            }
+    }
+
+    pub fn pull_target_key(&self) -> Option<(&str, &str, Option<&str>, &str)> {
+        self.pull_project
+            .as_ref()
+            .map(|(env, proj, github)| (env.as_str(), proj.as_str(), github.on.as_deref(), github.root.as_str()))
+    }
+}
+
+/// What GitHub has in one connection.
+pub(super) type Listed = (Connection, Vec<PullRow>, Loaded);
+
+pub(super) enum ListAsking {
+    /// Until the list is asked again.
+    Resting(Job<()>),
+    /// Each connection on its own, so that the open ones do not wait for the others.
+    Running {
+        jobs: Vec<Job<Result<Listed, String>>>,
+        /// Why one of them has no answer.
+        notice: String,
+    },
+}
+
+impl ListAsking {
+    pub fn is_ready(&self) -> bool {
+        match self {
+            ListAsking::Resting(job) => job.is_ready(),
+            ListAsking::Running { jobs, .. } => jobs.iter().any(Job::is_ready),
+        }
+    }
+}
+
+pub(super) enum PageAsking {
+    /// Until the open pull request is asked again.
+    Resting(Job<()>),
+    Running(Job<Result<PullNow, String>>),
+}
+
+impl PageAsking {
+    pub fn is_ready(&self) -> bool {
+        match self {
+            PageAsking::Resting(job) => job.is_ready(),
+            PageAsking::Running(job) => job.is_ready(),
+        }
+    }
 }
