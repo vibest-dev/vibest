@@ -82,7 +82,7 @@ fn wait_row(app: &App, waiting: &Waiting, is_open: bool, k: &Kit) -> El {
         None => row()
             .w(SIZE_TILE_SM)
             .center()
-            .child(icon(&icons::ATTENTION, SIZE_ICON).color(p.blocked)),
+            .child(icon(&icons::ATTENTION, SIZE_ICON).color(p.warning)),
     };
     let label = if info.summary.is_empty() {
         "Attention".into()

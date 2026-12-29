@@ -20,7 +20,8 @@ use vibest_ui::beside::{ListWidth, PageEdge, Side, beside, keeps_on_double, narr
 use vibest_ui::look::for_menu;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{
-    chevron, counted_label, empty_state, icon_button, icon_place, list_row, pane_text, pill, status_icon,
+    chevron, counted_label, empty_state, icon_button, icon_place, inline_icon_button, list_row, pane_text, pill,
+    status_icon,
 };
 use vibest_ui::style::{
     BUTTON_XS_HEIGHT, EDGE, GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, RADIUS_LG, RADIUS_MD, RADIUS_SM, SIZE_ICON_SM,
@@ -429,7 +430,7 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
             0 => "0 of 0".to_string(),
             hits => format!("{} of {hits}", issues.looked.hit + 1),
         };
-        let clear = icon_button(&icons::X, "Clear issue search", false).on_press(clear_search);
+        let clear = inline_icon_button(&icons::X, "Clear issue search", false).on_press(clear_search);
         row()
             .center_y()
             .gap(INLINE_GAP_TIGHT)

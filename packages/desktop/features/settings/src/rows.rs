@@ -14,9 +14,10 @@ use vibest_client::settings::{Range, Settings};
 use vibest_kernel::App;
 use vibest_ui::icons;
 use vibest_ui::look::for_list;
-use vibest_ui::parts::{icon_button, raised, section_label};
+use vibest_ui::parts::{inline_icon_button, raised, section_label};
 use vibest_ui::style::{
-    BORDER_LINE, INLINE_GAP, INPUT_HEIGHT, SPACING_0_5, SPACING_2, SPACING_3, SPACING_4, TEXT_SM, TEXT_XS,
+    BORDER_LINE, CARD_PADDING, CARD_ROUNDED, INLINE_GAP, INPUT_HEIGHT, SPACING_0_5, SPACING_2, SPACING_4, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -176,12 +177,12 @@ pub fn choice<T: Copy + PartialEq + 'static>(
 pub fn section(app: &App, (title, rows): Group, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let count = rows.len();
-    let card = raised(col(), &p).w_full().px(SPACING_3);
+    let card = raised(col(), &p).radius(CARD_ROUNDED).w_full().px(CARD_PADDING);
     let card = rows.into_iter().enumerate().fold(card, |card, (at, row)| {
         card.child(setting(app, row, k))
             .children((at + 1 < count).then(|| rule(BORDER_LINE, p.border)))
     });
-    let title = section_label(title, p.muted_foreground).px(SPACING_3);
+    let title = section_label(title, p.muted_foreground).px(CARD_PADDING);
     col().w_full().gap(SECTION_GAP).child(title).child(card)
 }
 
@@ -198,7 +199,7 @@ fn setting(app: &App, item: Row, k: &Kit) -> El {
         .child(text(item.title.as_str()).font(TEXT_SM).color(p.foreground).wrap())
         .children(about);
     let reset = item.reset.clone().map(|back| {
-        icon_button(&icons::REFRESH_CW, "Back to the usual", false)
+        inline_icon_button(&icons::REFRESH_CW, "Back to the usual", false)
             .on_press(move |app: &mut App| back(app))
             .build(k)
             .key(format!("reset-{}", item.key))

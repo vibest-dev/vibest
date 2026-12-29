@@ -78,15 +78,20 @@ pub fn pull_color(state: PullState, p: &Palette) -> Color {
     }
 }
 
-/// The state of a pull request as an icon.
+/// The state of a pull request as an icon in a list.
 pub fn pull_icon(state: PullState, p: &Palette) -> El {
+    pull_icon_sized(state, SIZE_ICON_SM, p)
+}
+
+/// The state of a pull request as an icon at a given size (e.g. `BADGE_ICON` inside a badge).
+pub fn pull_icon_sized(state: PullState, size: f32, p: &Palette) -> El {
     let glyph = match state {
         PullState::Open => &icons::PULL_REQUEST,
         PullState::Draft => &icons::PULL_REQUEST_DRAFT,
         PullState::Merged => &icons::GIT_MERGE,
         PullState::Closed => &icons::PULL_REQUEST_CLOSED,
     };
-    icon(glyph, SIZE_ICON_SM).color(pull_color(state, p))
+    icon(glyph, size).color(pull_color(state, p))
 }
 
 /// The text of a file and of its changes: the terminal's font, as large as the person has it there.

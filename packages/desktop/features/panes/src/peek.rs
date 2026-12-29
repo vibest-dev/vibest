@@ -14,7 +14,7 @@ use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{AgentStatus, Session, shown_status, status_label_of};
 use vibest_state::split_layout::Side;
 use vibest_ui::apps::{self, Badge, Row, row_of};
-use vibest_ui::parts::{Bar, bar_lead, icon_button, pill, status_word, tone};
+use vibest_ui::parts::{Bar, bar_lead, icon_button, pill, status_mark_tone, status_word};
 use vibest_ui::prose::copy_selected;
 use vibest_ui::style::{
     EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_XL, SIZE_BAR, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM,
@@ -302,7 +302,7 @@ fn bar(
     let p = k.ext::<Palette>();
     let labelled = status.filter(|status| status_label_of(*status).is_some());
     let badge = labelled.map(|status| Badge {
-        state: tone(status, &p),
+        state: status_mark_tone(status, &p),
         ring: p.popover,
         waits: false,
     });

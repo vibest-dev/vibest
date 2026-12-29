@@ -19,16 +19,17 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::{CheckState, PullCheck, PullCommit, PullDetail, PullFile, PullReview, PullState, shown_of};
 use vibest_state::start::pull_task;
 use vibest_ui::beside::{PageEdge, back_button, list_button};
-use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon};
-use vibest_ui::feedback::copy_button;
+use vibest_ui::changed::{code_font, diff_view, line_count_words, line_counts, pull_color, pull_icon_sized};
+use vibest_ui::feedback::copy_bar_button;
 use vibest_ui::icons;
 use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{badge, icon_button, icon_place, list_line, pill};
 use vibest_ui::prose::{self, markdown, readable, selectable};
 use vibest_ui::style::{
-    CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_TOOLBAR,
-    SPACING_1_5, TAB_HEIGHT, TAB_ROUNDED, TAB_TYPOGRAPHY, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BADGE_ICON, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM,
+    SIZE_TOOLBAR, SPACING_1_5, TAB_HEIGHT, TAB_ROUNDED, TAB_TYPOGRAPHY, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_XS,
 };
 use vibest_ui::tab_row::too_many;
 use vibest_ui::theme::Palette;
@@ -165,7 +166,12 @@ fn header(
         ),
         _ => None,
     };
-    let badge = badge(pull_icon(state, p), state.label(), pull_color(state, p), k);
+    let badge = badge(
+        pull_icon_sized(state, BADGE_ICON, p),
+        state.label(),
+        pull_color(state, p),
+        k,
+    );
     let url = pull.url.clone();
     let open = icon_button(&icons::EXTERNAL_LINK, "Open on GitHub", false)
         .on_press(move |app: &mut App, tx: &mut Tx| prose::open_url(app, url.as_str(), tx));
@@ -205,7 +211,7 @@ fn header(
         .child(
             row()
                 .gap(INLINE_GAP_TIGHT)
-                .child(copy_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
+                .child(copy_bar_button(app, "pull-copy-link", "Copy link", pull.url.clone(), k))
                 .child(open.build(k).key("pull-open"))
                 .child(refresh.build(k).key("pull-refresh"))
                 .children(toggle),
@@ -490,9 +496,9 @@ fn commit(commit: &PullCommit, p: &Palette) -> El {
 
 fn check(at: usize, check: &PullCheck, p: &Palette) -> El {
     let (glyph, tone) = match check.state {
-        CheckState::Pass => (&icons::CHECK, p.done),
-        CheckState::Fail => (&icons::X, p.destructive_foreground),
-        CheckState::Pending => (&icons::MINUS, p.blocked),
+        CheckState::Pass => (&icons::CHECK, p.success),
+        CheckState::Fail => (&icons::X, p.destructive),
+        CheckState::Pending => (&icons::MINUS, p.warning),
     };
     list_line()
         .key(format!("pull-check-{at}"))

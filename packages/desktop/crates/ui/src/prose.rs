@@ -15,7 +15,7 @@ use vibest_kernel::{App, Slot};
 use crate::feedback::{copies, last_copied};
 use crate::icons;
 use crate::messages;
-use crate::parts::icon_button;
+use crate::parts::inline_icon_button;
 use crate::style::{
     BUTTON_ICON_XS_ROUNDED, BUTTON_ICON_XS_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, markdown_look, markdown_surface,
 };
@@ -325,7 +325,7 @@ fn clear_corner(part: &mut El, room: f32) {
 fn wrap_button(doc: &str, code_key: &str, index: usize, wrapped: bool, k: &Kit) -> El {
     let label = if wrapped { "Unwrap lines" } else { "Wrap lines" };
     let doc = doc.to_string();
-    icon_button(&icons::WRAP_TEXT, label, wrapped)
+    inline_icon_button(&icons::WRAP_TEXT, label, wrapped)
         .on_press(move |app: &mut App, _: &mut Tx| app[&WRAPPED].toggle(&doc, index))
         .build(k)
         .key(format!("{code_key}-wrap"))

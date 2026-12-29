@@ -154,8 +154,8 @@ fn group(label: &str, k: &Kit, parts: Vec<El>) -> El {
 fn buttons(app: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
     let k = cx.kit();
     let sizes = [
-        ("Beside text", ControlSize::Regular),
-        ("Alone", ControlSize::Large),
+        ("Small", ControlSize::Small),
+        ("Standard", ControlSize::Regular),
         ("In a dialog", ControlSize::ExtraLarge),
     ];
     page(vec![
@@ -430,7 +430,7 @@ fn app_icons(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
             &k,
             vec![
                 stack(&["claude"], badge(p.working, false)),
-                stack(&["claude", "vim"], badge(p.blocked, true)),
+                stack(&["claude", "vim"], badge(p.warning, true)),
                 stack(&["vite", "shell", "claude", "psql"], None),
             ],
         ),

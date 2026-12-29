@@ -9,6 +9,7 @@ use vibest_client::pulls_page::Section;
 use vibest_kernel::App;
 use vibest_state::pulls::shown_of;
 use vibest_ui::hover;
+use vibest_ui::look::for_tooltip;
 use vibest_ui::style::{CONTROL_INSET_X, SIZE_POPOVER, SPACING_1_5, TEXT_XS_MEDIUM};
 use vibest_ui::theme::Palette;
 
@@ -61,5 +62,5 @@ pub fn view(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .open(true)
         .on_hover_tx(hover::content)
         .child(body)
-        .build_overlay(&k, over);
+        .build_overlay(&for_tooltip(&k), over);
 }

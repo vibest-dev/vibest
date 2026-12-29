@@ -18,7 +18,7 @@ use vibest_ui::look::for_menu;
 use vibest_ui::parts::{file_badge, file_badge_width, file_glyph, icon_button, status_icon, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_XS_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, SPACING_1_5, TAB_HEIGHT, TAB_PADDING, TAB_TYPOGRAPHY, TEXT_XS,
+    BUTTON_ICON_SM_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, SPACING_1_5, TAB_HEIGHT, TAB_PADDING, TAB_TYPOGRAPHY, TEXT_XS,
 };
 use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
@@ -232,7 +232,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
         .children(add)
         .children(zoom)
         .children(grow)
-        .children(last.then(|| el().size(BUTTON_ICON_XS_SIZE, BUTTON_ICON_XS_SIZE)));
+        .children(last.then(|| el().size(BUTTON_ICON_SM_SIZE, BUTTON_ICON_SM_SIZE)));
     let target = id.to_owned();
     let pinned = usize::from(place.pinned());
     takes_between(

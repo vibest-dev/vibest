@@ -20,7 +20,7 @@ use vibest_ui::stories::{self, Story};
 #[cfg(feature = "tooling")]
 use vibest_ui::style::SPACING_6;
 use vibest_ui::style::{
-    BORDER_LINE, CARD_ROUNDED, EDGE, INLINE_GAP, SIZE_ICON, SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM,
+    BORDER_LINE, EDGE, INLINE_GAP, PANEL_CARD_ROUNDED, SIZE_ICON, SPACING_1_5, SPACING_3, TEXT_SM, TEXT_SM_MEDIUM,
     TEXT_SM_MONO,
 };
 use vibest_ui::theme::Palette;
@@ -170,7 +170,7 @@ fn card(app: &App, problem: &Problem, start: Start, k: &Kit) -> El {
         .gap(INLINE_GAP)
         .px(SPACING_3)
         .py(SPACING_1_5)
-        .radius(CARD_ROUNDED)
+        .radius(PANEL_CARD_ROUNDED)
         .border(BORDER_LINE, k.c.warning.border)
         .fill(p.background)
         .child(icon(&icons::WARNING, SIZE_ICON).color(k.c.warning.icon))

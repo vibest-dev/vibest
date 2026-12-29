@@ -17,11 +17,11 @@ use vibest_state::model::{shown_status, status_label_of};
 use vibest_ui::apps::{Badge, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
-use vibest_ui::parts::{status_word, tone};
+use vibest_ui::parts::{status_mark_tone, status_word};
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{
-    CARD_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_TILE, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO,
-    TEXT_XS,
+    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PANEL_CARD_ROUNDED, SIZE_TILE, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_SM_MONO, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -230,7 +230,7 @@ impl Drawing<'_> {
         let harness = session.map_or("", |session| session.session.harness.as_str());
         let badge = status.filter(|status| status_label_of(*status).is_some());
         let badge = badge.map(|status| Badge {
-            state: tone(status, p),
+            state: status_mark_tone(status, p),
             ring: p.background,
             waits: false,
         });
@@ -315,7 +315,7 @@ fn output_in(name: &str, said: &AnsiLog, bounded: bool, k: &Kit) -> El {
         .shrink()
         .min_h(0.0)
         .fill(p.canvas)
-        .clip_rounded(CARD_ROUNDED)
+        .clip_rounded(PANEL_CARD_ROUNDED)
         .child(inner);
     col()
         .w_full()

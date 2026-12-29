@@ -16,9 +16,9 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
 use vibest_ui::beside::open_list_item;
 use vibest_ui::changed::pull_icon;
-use vibest_ui::parts::{pill, raised, status_icon, tone, working_mark};
+use vibest_ui::parts::{pill, raised, status_icon, status_mark_tone, tone, working_mark};
 use vibest_ui::style::{
-    BUTTON_XS_ROUNDED, CARD_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, RADIUS_SM,
+    BUTTON_SM_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, PANEL_CARD_PADDING, RADIUS_SM,
     SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
@@ -88,13 +88,13 @@ impl Cards<'_> {
         let card = match self.is_board {
             true => raised(col(), p)
                 .radius(RADIUS_SM)
-                .padding(CARD_PADDING)
+                .padding(PANEL_CARD_PADDING)
                 .gap(SPACING_0_5)
                 .child(
                     // As wide as the card, for the ground of the button reaches into its padding.
                     row()
-                        .mx(-CARD_PADDING)
-                        .px(CARD_PADDING)
+                        .mx(-PANEL_CARD_PADDING)
+                        .px(PANEL_CARD_PADDING)
                         .h(TEXT_SM.line_height)
                         .center_y()
                         .gap(INLINE_GAP)
@@ -196,7 +196,7 @@ impl Cards<'_> {
         let waits = waits_for_you(status);
         let dot = el().size(SIZE_DOT, SIZE_DOT).radius(SIZE_DOT / 2.0);
         let mark = match waits {
-            true => dot.fill(tone(status, p)),
+            true => dot.fill(status_mark_tone(status, p)),
             false => working_mark(p),
         };
         let word = status_label_of(status).filter(|_| waits);
@@ -375,5 +375,5 @@ fn start_button(at: &IssueRef, is_board: bool, k: &Kit, p: &Palette) -> El {
     row()
         .pin(None, Some(inset), Some(inset), None)
         .group_opacity(0.0, 1.0)
-        .child(el().radius(BUTTON_XS_ROUNDED).fill(p.card).child(button))
+        .child(el().radius(BUTTON_SM_ROUNDED).fill(p.card).child(button))
 }

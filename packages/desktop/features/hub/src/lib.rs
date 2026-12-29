@@ -29,8 +29,8 @@ use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    CARD_ROUNDED, INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_2, SPACING_3, SPACING_4,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -212,11 +212,7 @@ fn list_and_detail(
 
 /// The surface of the chosen item.
 fn sheet(p: &Palette) -> El {
-    raised(col(), p)
-        .radius(CARD_ROUNDED)
-        .w_full()
-        .padding(SPACING_3)
-        .gap(PART_GAP)
+    raised(col(), p).w_full().padding(SPACING_3).gap(PART_GAP)
 }
 
 /// The first line of a sheet: the project of the item, and what else places it.

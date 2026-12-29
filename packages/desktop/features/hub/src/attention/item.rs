@@ -19,8 +19,8 @@ use vibest_ui::apps::{row_of, tile};
 use vibest_ui::parts::pill;
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_ICON_XS_ROUNDED, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED,
-    INLINE_GAP, INPUT_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, BUTTON_SM_HEIGHT, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INPUT_PADDING,
+    RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, lines};
@@ -355,7 +355,7 @@ pub(crate) fn answer_bar(first: Option<El>, buttons: Vec<El>, is_wrong: bool, ty
         .py((COMPOSER_HEIGHT - BUTTON_SM_HEIGHT) / 2.0)
         // Words that stand alone where the buttons were are level with the field too.
         .min_h(COMPOSER_HEIGHT)
-        .children(buttons.into_iter().map(|button| button.radius(BUTTON_ICON_XS_ROUNDED)))
+        .children(buttons)
         .key("buttons");
     // Why nothing can be sent stands among them.
     let buttons = readable(buttons);
