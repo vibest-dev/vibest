@@ -16,7 +16,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, tile};
 
 use crate::field::{DRAFTS, choose, name};
-use crate::file::{SMALL, place};
+use crate::file::thumbnail;
 use crate::line::single_line;
 
 const CHIP: f32 = 32.0;
@@ -107,7 +107,7 @@ fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palett
     let mark = match picture {
         Some(picture) => {
             let key = format!("chat-attached-{pane}-{at}");
-            place(key, &file.name, Some(&picture), SMALL, p)
+            thumbnail(key, &file.name, Some(&picture), p)
         }
         None => file_glyph(&file.name, p),
     };

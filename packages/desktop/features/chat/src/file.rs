@@ -17,7 +17,7 @@ use crate::turns::File;
 /// The room of a picture.
 const PICTURE: [f32; 2] = [240.0, 160.0];
 /// The room of one that is folded into a line, under that line, and of one in the field.
-pub const SMALL: [f32; 2] = [72.0, 48.0];
+const SMALL: [f32; 2] = [72.0, 48.0];
 
 /// So many of the small pictures under a line are shown in a column of this width. Where there is no room for all, the
 /// last place says how many more there are.
@@ -60,12 +60,18 @@ impl Drawing<'_> {
     }
 
     fn picture(&self, file: &File, is_small: bool) -> El {
-        let (name, room) = match is_small {
-            true => ("chat-small", SMALL),
-            false => ("chat-picture", PICTURE),
-        };
         let image = self.page.pictures.get(&file.part).and_then(Option::as_ref);
-        place(format!("{name}-{}", file.part), &file.name, image, room, self.p)
+        match is_small {
+            true => thumbnail(format!("chat-small-{}", file.part), &file.name, image, self.p),
+            false => place(
+                format!("chat-picture-{}", file.part),
+                &file.name,
+                image,
+                PICTURE,
+                true,
+                self.p,
+            ),
+        }
     }
 
     /// Another file by its name, which opens it in the panel, or in its own program when the panel cannot show it.
@@ -109,23 +115,33 @@ fn frame_size(intrinsic: Option<[f32; 2]>, room: [f32; 2]) -> [f32; 2] {
     }
 }
 
-/// The place of a picture, which takes the picture's own proportions within `room` once read. From then on a click
-/// opens it over the window.
-pub fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], p: &Palette) -> El {
+/// A fixed `72×48` thumbnail for attached pictures in the composer and folded-turn strips, keeping chips and `+N`
+/// overflow tiles uniform.
+pub fn thumbnail(key: String, name: &str, image: Option<&Image>, p: &Palette) -> El {
+    place(key, name, image, SMALL, false, p)
+}
+
+/// The place of a picture. Sent cards (`fit_frame == true`) take the picture's own proportions within `room` once read;
+/// small thumbnails keep the fixed `room` box. From then on a click opens it over the window.
+fn place(key: String, name: &str, image: Option<&Image>, room: [f32; 2], fit_frame: bool, p: &Palette) -> El {
     let Some(image) = image else {
         return frame(key, room, p);
     };
     if image.error().is_some() {
         // Words have no room in a small one.
-        return frame(key, room, p).child(match room[0] < PICTURE[0] {
-            true => icon(&icons::IMAGE, SIZE_ICON).color(p.destructive_foreground),
-            false => text("Unable to load the picture")
+        return frame(key, room, p).child(match fit_frame {
+            false => icon(&icons::IMAGE, SIZE_ICON).color(p.destructive_foreground),
+            true => text("Unable to load the picture")
                 .font(TEXT_SM)
                 .color(p.destructive_foreground),
         });
     }
-    // As large as it is, unless there is less room.
-    let size = frame_size(image.intrinsic_size(), room);
+    // Sent pictures hug their own proportions inside `room`; thumbnails stay uniform.
+    let size = if fit_frame {
+        frame_size(image.intrinsic_size(), room)
+    } else {
+        room
+    };
     let large = image.clone();
     frame(key, size, p)
         .label(format!("Open {name}"))
@@ -145,7 +161,6 @@ mod tests {
         assert_eq!(frame_size(Some([640.0, 200.0]), PICTURE), [240.0, 75.0]);
         assert_eq!(frame_size(Some([120.0, 300.0]), PICTURE), [64.0, 160.0]);
         assert_eq!(frame_size(Some([48.0, 48.0]), PICTURE), [48.0, 48.0]);
-        assert_eq!(frame_size(Some([640.0, 160.0]), SMALL), [72.0, 18.0]);
         assert_eq!(frame_size(None, PICTURE), PICTURE);
         assert_eq!(frame_size(Some([0.0, 0.0]), PICTURE), PICTURE);
     }
