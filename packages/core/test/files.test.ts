@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { fileInfo } from "@vibest/core/fakes/files"
+import { fileInfo, virtualFs } from "@vibest/core/fakes/files"
 import { Files } from "@vibest/core/files"
-import { ByteSize, Effect, FileSystem, Layer, Path, type PlatformError, Stream } from "effect"
+import { ByteSize, ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError, Stream } from "effect"
 
 const ROOT = "/repo"
 
@@ -144,4 +144,138 @@ describe("Files", () => {
       assert.isUndefined(second.next)
     }).pipe(Effect.provide(files)),
   )
+})
+
+const directoryService = (fsLayer: Layer.Layer<FileSystem.FileSystem>, home = "/Users/mira") =>
+  Files.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(fsLayer, Path.layer, ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+    ),
+  )
+
+describe("Files.listDirectories", () => {
+  it.effect(
+    "lists hidden folders, links to folders and repositories sorted by name without files, defaulting to home and reading only the asked folder",
+    () => {
+      const vfs = virtualFs({
+        directories: [
+          "/",
+          "/Users",
+          "/Users/mira",
+          "/Users/mira/.config",
+          "/Users/mira/.dotfiles",
+          "/Users/mira/.dotfiles/.git",
+          "/Users/mira/books",
+          "/Users/mira/code",
+          "/Users/mira/code/atlas",
+          "/Users/mira/code/atlas/.git",
+          "/Users/mira/Desktop",
+          "/Users/mira/worktree",
+          "/Volumes",
+          "/Volumes/SSD",
+          "/Volumes/SSD/kiln",
+          "/Volumes/SSD/kiln/.git",
+          "/Volumes/SSD/wt",
+        ],
+        files: new Map([
+          ["/Users/mira/notes.txt", 1000],
+          ["/Users/mira/worktree/.git", 1000],
+          ["/Volumes/SSD/wt/.git", 1000],
+          ["/Volumes/SSD/readme.md", 1000],
+        ]),
+        links: new Map([
+          ["/Users/mira/link-to-repo", "/Volumes/SSD/kiln"],
+          ["/Users/mira/link-to-wt", "/Volumes/SSD/wt"],
+          ["/Users/mira/link-to-file", "/Volumes/SSD/readme.md"],
+          ["/Users/mira/broken-link", "/Volumes/SSD/missing"],
+        ]),
+      })
+
+      return Effect.gen(function* () {
+        const service = yield* Files.Service
+        vfs.reset()
+        const listed = yield* service.listDirectories()
+
+        assert.strictEqual(listed.directory, "/Users/mira")
+        assert.strictEqual(listed.userHome, "/Users/mira")
+        assert.deepStrictEqual(listed.data, [
+          { name: ".config", repository: false },
+          { name: ".dotfiles", repository: true },
+          { name: "books", repository: false },
+          { name: "code", repository: false },
+          { name: "Desktop", repository: false },
+          { name: "link-to-repo", repository: true },
+          { name: "link-to-wt", repository: true },
+          { name: "worktree", repository: true },
+        ])
+        assert.deepStrictEqual(vfs.readDirs, ["/Users/mira"])
+        assert.isTrue(vfs.existsPaths.every((checked) => checked.endsWith("/.git")))
+        assert.strictEqual(vfs.existsPaths.length, 8)
+
+        vfs.reset()
+        const nested = yield* service.listDirectories("/Users/mira/code/")
+
+        assert.strictEqual(nested.directory, "/Users/mira/code")
+        assert.strictEqual(nested.userHome, "/Users/mira")
+        assert.deepStrictEqual(nested.data, [{ name: "atlas", repository: true }])
+        assert.deepStrictEqual(vfs.readDirs, ["/Users/mira/code"])
+      }).pipe(Effect.provide(directoryService(vfs.layer)))
+    },
+  )
+
+  it.effect("returns DirectoryNotFound for missing folders and files, and DirectoryUnreadable when denied", () => {
+    const vfs = virtualFs({
+      directories: ["/", "/Users", "/Users/mira", "/Users/mira/Documents"],
+      files: new Map([["/Users/mira/todo.txt", 1000]]),
+      unreadable: new Set(["/Users/mira/Documents"]),
+    })
+
+    return Effect.gen(function* () {
+      const service = yield* Files.Service
+
+      const missing = yield* Effect.flip(service.listDirectories("/Users/mira/gone"))
+      assert.strictEqual(missing._tag, "DirectoryNotFound")
+      assert.strictEqual(missing.directory, "/Users/mira/gone")
+      assert.strictEqual(missing.message, "There is no folder /Users/mira/gone")
+
+      const notFolder = yield* Effect.flip(service.listDirectories("/Users/mira/todo.txt"))
+      assert.strictEqual(notFolder._tag, "DirectoryNotFound")
+      assert.strictEqual(notFolder.directory, "/Users/mira/todo.txt")
+
+      const denied = yield* Effect.flip(service.listDirectories("/Users/mira/Documents"))
+      assert.strictEqual(denied._tag, "DirectoryUnreadable")
+      assert.strictEqual(denied.directory, "/Users/mira/Documents")
+      assert.strictEqual(denied.message, "Vibest may not read /Users/mira/Documents")
+      assert.strictEqual(denied.actionBy, "user")
+    }).pipe(Effect.provide(directoryService(vfs.layer)))
+  })
+
+  it.effect("costs one directory read plus one .git check per child folder for 300 folders and ignores files", () => {
+    const directories = ["/", "/Users", "/Users/mira", "/Users/mira/big"]
+    const files = new Map<string, number>()
+
+    for (let i = 0; i < 300; i++) {
+      const folder = `/Users/mira/big/folder-${String(i).padStart(3, "0")}`
+      directories.push(folder)
+
+      if (i % 2 === 0) directories.push(`${folder}/.git`)
+    }
+
+    for (let i = 0; i < 50; i++) files.set(`/Users/mira/big/file-${i}.txt`, 1000)
+
+    const vfs = virtualFs({ directories, files })
+
+    return Effect.gen(function* () {
+      const service = yield* Files.Service
+      vfs.reset()
+      const listed = yield* service.listDirectories("/Users/mira/big")
+
+      assert.strictEqual(listed.data.length, 300)
+      assert.strictEqual(listed.data.filter((entry) => entry.repository).length, 150)
+      assert.strictEqual(vfs.counts.readDirectoryEntries, 1)
+      assert.strictEqual(vfs.counts.stat, 0)
+      assert.strictEqual(vfs.counts.exists, 300)
+      assert.strictEqual(vfs.counts.realPath, 0)
+    }).pipe(Effect.provide(directoryService(vfs.layer)))
+  })
 })

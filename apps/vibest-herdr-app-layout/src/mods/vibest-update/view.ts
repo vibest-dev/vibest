@@ -3,7 +3,7 @@ import { type Context, div, type Element, type FocusHandle, svg } from "gpui-kit
 
 import { actionPill } from "../../shared/card.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
-import { BODY, META, monoFont, TITLE } from "../../shared/text-size.ts"
+import { BODY, monoFont, TITLE } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, CLEAR, INLINE_GAP, raisedSurface, SECTION_GAP } from "../../shared/tokens.ts"
 import { UPGRADE_COMMAND } from "../../shared/vibest-shell.ts"
@@ -44,8 +44,6 @@ const dialogButton = (
     .px(BUTTON_PAD_X)
     .gap(INLINE_GAP)
     .border_color(CLEAR)
-    .text_size(BODY)
-    .font_medium()
     .when(primary, (el) =>
       el
         .bg(t.solid)
@@ -114,7 +112,7 @@ export const updateDialogView = (t: Theme, shown: UpdateDialogShown): Element =>
                 .child(
                   raisedSurface(t, div().flex_1().min_w(0).px(CARD_INSET_X).py(6))
                     .font_family(monoFont())
-                    .text_size(META)
+                    .text_size(BODY)
                     .text_color(t.foreground)
                     .child(UPGRADE_COMMAND),
                 )

@@ -3,7 +3,7 @@ import { type AsyncContext, type Context, div, type Element, View } from "gpui-k
 import { closeOverlay, notify, props, setShared } from "herdr"
 
 import { actionPill } from "../../shared/card.ts"
-import { BODY, SECTION } from "../../shared/text-size.ts"
+import { BODY, TITLE } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, PANEL_INSET, RADIUS } from "../../shared/tokens.ts"
 import { createIssue } from "../../shared/vibest-source.ts"
@@ -71,7 +71,7 @@ export default class NewIssue extends View {
       .gap(INLINE_GAP)
       .bg(t.background)
       .text_color(t.foreground)
-      .child(div().font_semibold().text_size(SECTION).child("New issue"))
+      .child(div().font_semibold().text_size(TITLE).child("New issue"))
       .child(
         Input.new(this.title)
           .accessibility_label("Title")
