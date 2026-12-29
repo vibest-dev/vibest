@@ -1,0 +1,35 @@
+name: Walk Shared Inline Comments
+on:
+  push:
+    branches: ["walk/layout-comments"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  walk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [linux, mac]
+    runs-on: ${{ matrix.os == 'mac' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - if: matrix.os == 'linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils openbox xdotool imagemagick mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 fonts-dejavu at-spi2-core dbus dbus-x11 libglib2.0-bin python3-gi gir1.2-atspi-2.0 > /dev/null
+      - if: matrix.os == 'linux'
+        run: xvfb-run -a -s "-screen 0 1600x900x24" dbus-run-session -- bash walk/walk.sh
+      - if: matrix.os == 'mac'
+        run: bash walk/walk.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-layout-comments-${{ matrix.os }}
+          path: walk-out/
+          if-no-files-found: ignore
